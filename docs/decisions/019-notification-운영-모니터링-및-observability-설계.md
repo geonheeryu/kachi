@@ -79,6 +79,7 @@ Prometheus는 15초마다 아래 endpoint를 scrape한다.
 | --- | --- | --- |
 | `notification-service` | `host.docker.internal:8084` | `/actuator/prometheus` |
 | `notification-worker` | `host.docker.internal:8085` | `/actuator/prometheus` |
+| `ai-service` | `host.docker.internal:8083` | `/actuator/prometheus` |
 
 Grafana는 Docker network 안에서 `http://prometheus:9090` datasource를 사용한다. local 환경에서 브라우저는 Grafana `http://localhost:3000`, Prometheus `http://localhost:9094`로 접속한다.
 
@@ -94,7 +95,12 @@ Grafana dashboard JSON은 UI 상태를 포함하는 표준 export 형식이다. 
 
 ## 범위와 다음 확장
 
-1차는 notification 업무 흐름의 결과와 처리 시간을 관측한다. backlog, oldest age, Kafka lag, JVM/host resource, Alertmanager, trace, 구조화 log는 별도 요구가 생길 때 추가한다.
+1차는 notification 업무 흐름의 결과와 처리 시간을 관측한다. JVM/host resource, trace, 구조화 log는 별도 요구가 생길 때 추가한다.
+
+ai-service의 story 요약은 backlog와 oldest age gauge, 소비 그룹 lag, 경보를 둔다. 지표와 경보 조건은 ADR 034가 정한다.
+
+- 경보는 Grafana alerting으로 낸다. 규칙과 contact point는 `infra/grafana/provisioning/alerting`의 파일이다.
+- contact point는 kachi 발송 경로를 거치지 않는 webhook이다. 경보가 감시하는 대상에 notification 발송 경로가 들어 있다.
 
 상태별 backlog gauge를 추가할 때는 Prometheus scrape마다 MongoDB를 조회하지 않는다. scheduler 또는 별도 refresh 작업이 상태 count와 oldest age를 주기적으로 계산하고, Prometheus는 마지막 계산값만 읽는다.
 
@@ -106,6 +112,7 @@ Grafana dashboard JSON은 UI 상태를 포함하는 표준 export 형식이다. 
 | `infra/prometheus/prometheus.yml` | scrape job과 target 설정 |
 | `infra/grafana/provisioning/datasources/datasources.yaml` | Prometheus datasource 자동 등록 |
 | `infra/grafana/provisioning/dashboards/dashboards.yaml` | dashboard JSON 파일 자동 등록 |
+| `infra/grafana/provisioning/alerting/` | 경보 규칙과 contact point 자동 등록 |
 | `infra/grafana/dashboards/notification-overview.json` | Notification Overview panel과 PromQL |
 
 포트와 local network 경계는 [포트 구성](../포트-구성.md)을 따른다.

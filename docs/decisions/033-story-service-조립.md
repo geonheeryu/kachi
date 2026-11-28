@@ -4,7 +4,7 @@
 
 ADR 031은 요약 단위를 키워드에서 story로 바꾸고, 기사를 사건으로 묶는 조립을 새 bounded context에 두기로 했다.
 이 ADR은 그 조립을 맡는 story-service의 결정을 담는다.
-`collector.news.collected`(ADR 032)를 소비해 기사를 story에 붙이고, `story.article.attached`·`story.merged`를 발행한다.
+`collector.news.collected`(ADR 032)를 소비해 기사를 story에 붙이고, `story.article.attached`·`story.merged`·`story.split`을 발행한다.
 
 판정의 큰 틀(임베딩 후보 검색 + 판정기 2단계, 정밀도 우선)은 ADR 031이 정했다.
 여기서 정하는 것은 그 틀의 구체값과 도메인·저장·주기 작업·발행 경로다.
@@ -90,10 +90,46 @@ search 지연은 차이가 없고 upsert에서 직렬화 크기(protobuf 4KB 대
 ### 이벤트 발행
 
 - outbox 구조와 상태 전이(PENDING -> PUBLISHING -> PUBLISHED|DEAD, claim CAS, stale 회수, backoff 재시도)는 ADR 015·022를 collector(ADR 032)와 같은 형태로 갖는다. payload는 기록 시점에 계약 JSON으로 고정된다.
-- topic은 `story.article.attached`(기사가 붙은 뒤의 story 상태와 기사 내용)와 `story.merged`(생존·흡수 storyId) 둘이고 key는 storyId다. 같은 story의 이벤트가 같은 파티션이라 순서가 지켜지고, 기사 내용을 실어 ai-service가 collector도 story-service도 조회하지 않는다(ADR 031).
-- 두 topic은 compaction 없이 `cleanup.policy=delete`(retention 30일)다.
+- topic은 `story.article.attached`(기사가 붙은 뒤의 story 상태와 기사 내용)와 `story.merged`(생존·흡수 storyId), `story.split`, `story.split-rejected`이고 key는 storyId다. 같은 story의 이벤트가 같은 파티션이라 순서가 지켜지고, 기사 내용을 실어 ai-service가 collector도 story-service도 조회하지 않는다(ADR 031).
+- 분리(운영자 분리, 자동 분리)는 `story.split`(`StorySplitEvent`)을 발행한다. key는 원 storyId이고 outbox insert는 분리 트랜잭션에 있다.
+  - 필드는 원 storyId, 새 storyId, 옮긴 newsId 목록, 분리 뒤 두 story 각각의 version·키워드·기사 수, 분리 시각이다.
+  - 발행하지 않으면 ai-service의 사본이 원 story에 남아, 옮겨 간 기사가 원 story의 요약과 알림에 실린다.
+  - 분리로 생긴 story는 attach 이벤트 없이 생긴다. 소비자는 이 story의 사본이 없을 수 있다는 전제로 병합을 반영한다(ADR 034).
+- 세 이벤트는 그 story의 `Story.version`을 싣는다. `story.merged`는 생존 story의 version과 병합 뒤 키워드·기사 수도 싣는다.
+  - topic 사이에는 순서 보장이 없다. 소비자는 version이 더 높은 스냅샷만 반영해 키워드를 발행 순서대로 수렴시킨다(ADR 034).
+- outbox relay는 재시도할 수 있는 실패를 상한 없이 backoff한다. 횟수 상한에서 DEAD가 된 attach는 운영자가 되살릴 때까지 요약과 알림에서 빠진다.
+- 네 topic은 compaction 없이 `cleanup.policy=delete`(retention 30일)다.
   - key가 storyId라 한 story의 attach 이벤트 여러 건이 같은 key이고, compaction이 걸리면 이전 attach 이벤트가 지워진다. `collector.news.collected`의 compact+delete는 key(newsId)가 레코드당 유일해서 성립한 것이다.
 - producer timeout 역산(발행 시도가 visibility timeout 안에 끝나야 stale 회수와 겹치지 않는다)은 ADR 023·032와 같다.
+
+### `NEW_STORY` 분리 요청은 임베딩으로 다시 확인한 뒤 나눈다
+
+ai-service는 요약 중 LLM이 다른 사건으로 판정한 기사들의 분리를 `ai.story.split-requested`로 요청한다(ADR 034).
+story-service가 소비해 판정하고 요청의 모든 기사에 답한다.
+
+- 요청 기사들의 centroid와 남는 기사들의 centroid의 코사인이 `theta-high`(0.70) 미만이면 나누고, 이상이면 거절한다(`TOO_SIMILAR`).
+  - 병합 job은 centroid 코사인이 `theta-high` 이상인 쌍을 합친다. 그런 쌍은 나눠도 다시 합쳐진다.
+  - 이 용도로 측정한 값이 아니다.
+- 이 확인은 LLM과 독립인 신호다. LLM의 오판 한 번으로는 story가 나뉘지 않는다.
+- 거절 사유는 `TOO_SIMILAR`, `ALL_ARTICLES`(요청이 story의 기사 전부), `AUTO_SPLIT_DISABLED`, `STORY_CLOSED`, `STORY_MERGED`, `NOT_IN_STORY`다.
+  - 요청 기사 가운데 그 story에 없는 것은 `NOT_IN_STORY`로 답하고 남은 기사만 판정한다.
+  - 흡수된 story의 요청을 흡수한 story에서 대신 판정하지 않는다. ai-service가 흡수한 story의 요약을 기준으로 다시 판정한다.
+- 수락하면 운영자 분리의 분리 트랜잭션을 실행하고 `story.split`을 발행한다.
+- 거절은 `story.split-rejected`(`StorySplitRejectedEvent`)다.
+  - 필드는 requestId, storyId, newsIds, 사유, 시각이고 key는 원 storyId다.
+- 분리 또는 거절, 응답의 outbox 행, 처리한 requestId 기록은 한 트랜잭션이다. 재전달된 요청은 다시 판정하지 않는다.
+- 자동 분리는 두 story에 서로를 `noMergeWith`로 기록한다.
+  - 병합 job은 둘 중 한쪽이라도 상대를 `noMergeWith`에 가진 쌍을 건너뛴다. 한쪽만 보면 금지 상대가 다른 story에 흡수된 뒤의 쌍이 병합된다.
+  - 흡수한 story는 흡수된 story의 `noMergeWith`를 합집합으로 물려받는다.
+  - `noMergeWith`의 상대가 다른 story에 흡수됐으면 `mergedInto`를 끝까지 따라간 story를 금지 상대로 본다. 나눈 두 story가 각각 다른 story에 흡수되면 두 생존 story는 닫힌 story만 가리킨다.
+  - 금지 상대를 따라가는 일은 병합 job이 읽을 때 한다. 병합 트랜잭션이 제3 story의 문서를 고치지 않는다.
+  - `parentStoryId`로 거르지 않는다. 기사 수 상한으로 열린 후속 story에도 설정되는 값이다.
+- 운영자 병합은 `noMergeWith`를 무시하고 그 쌍을 지운다.
+- 운영자 병합에서 살아남은 story에는 `autoSplitDisabled`를 표시해 이후의 분리 요청을 거절한다. 이 표시가 없으면 운영자 병합과 자동 분리가 되풀이된다.
+- 조립은 `noMergeWith`를 보지 않는다. 떼어 낸 사건의 후속 기사가 원 story에 다시 붙으면 다시 요청된다.
+- 새로 떼어 낸 story는 먼저 떼어 낸 story와 centroid가 `theta-high` 이상이면 병합 job에서 합쳐진다. 병합 창 밖이면 합쳐지지 않고 story마다 첫 버전 알림이 나간다.
+- 소비는 재시도할 수 있는 실패를 상한 없이 backoff하고, 읽을 수 없는 요청만 DLT로 보낸다.
+- 지표는 `kachi.story.split.auto{outcome,reason}`이다. 수락률과 한 story의 반복 분리가 `theta-high`와 조립 임계값을 조정하는 근거다.
 
 ### 운영 API는 OPEN만 만진다
 
@@ -112,14 +148,18 @@ search 지연은 차이가 없고 upsert에서 직렬화 크기(protobuf 4KB 대
 - **Qdrant 벡터 양자화**: rebuild로 되돌릴 수 있는 결정이고 로컬에서 효과를 못 잰다. float32 무양자화로 시작하고 운영 메모리 측정 뒤 판단한다.
 - **판정기 상수에 LLM 유지**: 구현 없는 enum 상수는 config에 미지원 분기를 만든다(ADR 030). 지웠고, 필요 시 adapter 하나로 돌아온다.
 - **병합 job의 전수 스캔**: 창 밖에서 뒤늦게 가까워진 쌍도 잡지만 틱 비용이 누적 story 수에 비례한다. 창 밖 쌍은 다음 기사가 들어올 때 조립 후보로 다시 만나므로, 남는 것은 재현율 문제이지 정합성 문제가 아니다.
-- **분리·닫힘 이벤트 발행**: 소비자가 없어 계약을 정할 근거가 없다. `NEW_STORY` 분리 이벤트의 소비 시점은 열린 항목이다.
+- **닫힘 이벤트 발행**: 소비자가 없어 계약을 정할 근거가 없다.
+- **`NEW_STORY` 판정 한 번으로 바로 분리**: LLM 오판 한 번이 가짜 story와 알림을 만든다.
+- **자동 분리 없이 운영자 분리만**: 운영자가 보지 않으면 과병합된 story는 닫힐 때까지 다른 사건의 기사를 계속 받는다.
+- **0.60~0.70 구간을 reranker로 다시 판정**: 그 구간의 기사를 붙인 것이 같은 reranker라 같은 답이 나온다. 과병합이 생기는 구간이 거기이고, 분리 판정이 TEI 장애에 묶인다.
 
 ## 트레이드오프
 
 - 장점: 판정의 모든 상수(θ 셋, 창, 상한)가 측정에서 나왔고 골드셋 회귀로 지켜진다. 색인·병합·닫힘의 실패 창이 전부 자가 수리 경로를 갖는다.
 - 단점:
   - TEI 둘·Qdrant가 로컬 기동 메모리 7GB대의 대부분을 차지한다.
-  - 판정 오판은 남으며(정밀도 0.969) 운영자 병합·분리와 ADR 034의 `NEW_STORY` 판정이 방어선이다.
+  - 판정 오판은 남으며(정밀도 0.969) 자동 분리와 운영자 병합·분리가 방어선이다.
+  - LLM이 오판하고 centroid도 0.70 미만이면 같은 사건이 둘로 나뉜다. `noMergeWith` 때문에 자동으로는 다시 합쳐지지 않고 운영자 병합이 고친다.
   - CPU 추론은 기사당 수 초라 소비 속도가 TEI에 묶인다.
 
 ## 운영 제약
@@ -130,9 +170,9 @@ search 지연은 차이가 없고 upsert에서 직렬화 크기(protobuf 4KB 대
 
 ## 후속
 
-- ADR 034: ai-service가 `story.article.attached`·`story.merged`를 소비해 story를 요약한다.
-- `NEW_STORY` 분리 이벤트의 소비 시점, Schema Registry 도입 위치는 열린 항목이다.
-- 메트릭은 collector·ai와 함께 별도 결정으로 다룬다(ADR 019 이후).
+- ADR 034: ai-service가 `story.article.attached`·`story.merged`·`story.split`·`story.split-rejected`를 소비해 story를 요약한다.
+- Schema Registry 도입 위치는 열린 항목이다.
+- story-service outbox의 대기 나이와 DEAD 수는 지표로 내고 경보 대상이다(ADR 034).
 
 ## 출처
 
