@@ -18,10 +18,11 @@ data class StoryArticleAttachedEvent(
     val url: String,
     val source: ArticleSource,
     val publishedAt: Instant,
+    val storyVersion: Long,
     val storyKeywords: List<String>,
     val storyArticleCount: Int,
     val attachedAt: Instant,
-    override val schemaVersion: Int = StoryOutboxEvent.CURRENT_SCHEMA_VERSION
+    override val schemaVersion: Int = SCHEMA_VERSION
 ) : StoryOutboxEvent {
 
     override val type: StoryOutboxEventType
@@ -34,6 +35,7 @@ data class StoryArticleAttachedEvent(
         get() = storyId.toString()
 
     companion object {
+        const val SCHEMA_VERSION = 2
 
         /**
          * [story]는 기사를 붙인 뒤의 상태다.
@@ -49,6 +51,7 @@ data class StoryArticleAttachedEvent(
                 url = article.url,
                 source = article.source,
                 publishedAt = article.publishedAt,
+                storyVersion = story.version,
                 storyKeywords = story.keywords.map { it.value }.sorted(),
                 storyArticleCount = story.articleCount,
                 attachedAt = article.attachedAt

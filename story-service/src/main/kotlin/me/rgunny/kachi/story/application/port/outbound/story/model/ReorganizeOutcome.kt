@@ -9,5 +9,8 @@ enum class ReorganizeOutcome {
     REORGANIZED,
 
     /** story가 그 사이 바뀌어 아무것도 쓰지 않았다. */
-    STORY_CHANGED
+    STORY_CHANGED,
+
+    /** 같은 요청을 이미 처리해 아무것도 쓰지 않았다. */
+    REQUEST_ALREADY_PROCESSED
 }

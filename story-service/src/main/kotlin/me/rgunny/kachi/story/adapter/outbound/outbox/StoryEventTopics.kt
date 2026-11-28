@@ -9,12 +9,16 @@ import me.rgunny.kachi.story.domain.outbox.StoryOutboxEventType
  */
 data class StoryEventTopics(
     val articleAttached: String,
-    val merged: String
+    val merged: String,
+    val split: String,
+    val splitRejected: String
 ) {
     fun topicOf(eventType: StoryOutboxEventType): String {
         return when (eventType) {
             StoryOutboxEventType.ARTICLE_ATTACHED -> articleAttached
             StoryOutboxEventType.MERGED -> merged
+            StoryOutboxEventType.SPLIT -> split
+            StoryOutboxEventType.SPLIT_REJECTED -> splitRejected
         }
     }
 }

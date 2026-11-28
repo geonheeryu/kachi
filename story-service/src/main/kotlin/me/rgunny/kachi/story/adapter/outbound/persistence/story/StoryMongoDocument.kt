@@ -20,6 +20,7 @@ import org.springframework.data.mongodb.core.query.Update
  * `stories` 컬렉션 문서.
  *
  * [centroid]는 double 배열이고 모델은 [centroidModel]에 따로 둔다.
+ * [noMergeWith]는 병합 금지 상대 story의 id 목록이다.
  */
 @Document(collection = "stories")
 @CompoundIndexes(
@@ -45,6 +46,8 @@ data class StoryMongoDocument(
     val closedAt: Instant?,
     val parentStoryId: UUID?,
     val mergedInto: UUID?,
+    val noMergeWith: List<UUID>,
+    val autoSplitDisabled: Boolean,
     val version: Long
 ) {
 
@@ -63,6 +66,8 @@ data class StoryMongoDocument(
             closedAt = closedAt,
             parentStoryId = parentStoryId?.let { StoryId.of(it) },
             mergedInto = mergedInto?.let { StoryId.of(it) },
+            noMergeWith = noMergeWith.map { StoryId.of(it) }.toSet(),
+            autoSplitDisabled = autoSplitDisabled,
             version = version
         )
     }
@@ -80,6 +85,8 @@ data class StoryMongoDocument(
             .set(FIELD_LAST_ARTICLE_AT, lastArticleAt)
             .set(FIELD_CLOSED_AT, closedAt)
             .set(FIELD_MERGED_INTO, mergedInto)
+            .set(FIELD_NO_MERGE_WITH, noMergeWith)
+            .set(FIELD_AUTO_SPLIT_DISABLED, autoSplitDisabled)
             .set(FIELD_VERSION, version)
     }
 
@@ -94,6 +101,8 @@ data class StoryMongoDocument(
         const val FIELD_LAST_ARTICLE_AT = "lastArticleAt"
         const val FIELD_CLOSED_AT = "closedAt"
         const val FIELD_MERGED_INTO = "mergedInto"
+        const val FIELD_NO_MERGE_WITH = "noMergeWith"
+        const val FIELD_AUTO_SPLIT_DISABLED = "autoSplitDisabled"
         const val FIELD_VERSION = "version"
 
         fun fromDomain(story: Story): StoryMongoDocument {
@@ -111,6 +120,8 @@ data class StoryMongoDocument(
                 closedAt = story.closedAt,
                 parentStoryId = story.parentStoryId?.value,
                 mergedInto = story.mergedInto?.value,
+                noMergeWith = story.noMergeWith.map { it.value },
+                autoSplitDisabled = story.autoSplitDisabled,
                 version = story.version
             )
         }

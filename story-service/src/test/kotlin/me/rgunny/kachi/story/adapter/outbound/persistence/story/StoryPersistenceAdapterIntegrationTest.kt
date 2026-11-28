@@ -69,7 +69,26 @@ class StoryPersistenceAdapterIntegrationTest : PersistenceAdapterIntegrationTest
             assertNull(found.closedAt)
             assertEquals(parent, found.parentStoryId)
             assertNull(found.mergedInto)
+            assertEquals(emptySet(), found.noMergeWith)
+            assertFalse(found.autoSplitDisabled)
             assertEquals(0, found.version)
+        }
+
+        @Test
+        @DisplayName("병합 금지 상대와 자동 분리 거부 표시를 저장하고 그대로 복원한다")
+        fun saveAndRestoreNoMergeWithAndAutoSplitDisabled() = runBlocking {
+            val counterparts = setOf(StoryId.newId(), StoryId.newId())
+            val story = StoryTestFixture.restoredStory(
+                id = StoryId.newId(),
+                noMergeWith = counterparts,
+                autoSplitDisabled = true
+            )
+
+            adapter.save(story)
+            val found = assertNotNull(adapter.findById(story.id))
+
+            assertEquals(counterparts, found.noMergeWith)
+            assertTrue(found.autoSplitDisabled)
         }
 
         @Test
@@ -141,6 +160,23 @@ class StoryPersistenceAdapterIntegrationTest : PersistenceAdapterIntegrationTest
             assertEquals(2, found.articleCount)
             assertEquals(StoryTestFixture.embedding(0.5f, 0.5f), found.centroid)
             assertEquals(setOf(StoryKeyword.of("nvidia"), StoryKeyword.of("gpu")), found.keywords)
+        }
+
+        @Test
+        @DisplayName("전이가 바꾼 병합 금지 상대와 자동 분리 거부 표시를 쓴다")
+        fun updateNoMergeWithAndAutoSplitDisabled() = runBlocking {
+            val story = adapter.save(story())
+            val counterpart = StoryId.newId()
+            val other = StoryTestFixture.restoredStory(id = StoryId.newId(), noMergeWith = setOf(counterpart))
+            val absorbed = story.absorbByOperator(other, now.plusSeconds(5))
+
+            val updated = adapter.update(absorbed, expectedVersion = 0)
+
+            assertTrue(updated)
+            val found = assertNotNull(adapter.findById(story.id))
+            assertEquals(setOf(counterpart), found.noMergeWith)
+            assertTrue(found.autoSplitDisabled)
+            assertEquals(1, found.version)
         }
 
         @Test

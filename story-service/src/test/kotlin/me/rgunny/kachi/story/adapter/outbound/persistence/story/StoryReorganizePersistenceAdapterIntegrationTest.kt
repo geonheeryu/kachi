@@ -1,7 +1,9 @@
 package me.rgunny.kachi.story.adapter.outbound.persistence.story
 
+import java.time.Duration
 import java.util.UUID
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlinx.coroutines.runBlocking
@@ -20,6 +22,7 @@ import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
+import org.springframework.dao.DuplicateKeyException
 import org.springframework.data.mongodb.core.ReactiveMongoTemplate
 
 @DisplayName("StoryReorganizePersistenceAdapter 통합 테스트")
@@ -47,6 +50,7 @@ class StoryReorganizePersistenceAdapterIntegrationTest : PersistenceAdapterInteg
     fun cleanUp() {
         mongoTemplate.remove(StoryMongoDocument::class.java).all().block()
         mongoTemplate.remove(StoryArticleMongoDocument::class.java).all().block()
+        mongoTemplate.remove(StorySplitRequestMongoDocument::class.java).all().block()
         outboxCollection.clear()
     }
 
@@ -113,40 +117,216 @@ class StoryReorganizePersistenceAdapterIntegrationTest : PersistenceAdapterInteg
     }
 
     @Test
-    @DisplayName("원 story 갱신·새 story 저장·기사 이전을 함께 쓴다")
+    @DisplayName("분리는 두 story·기사 소속·outbox 행 여럿·requestId 기록을 함께 남긴다")
     fun splitWritesAllTogether() = runBlocking {
         val (story, first, second) = openedStoryWithTwoArticles()
         val newStoryId = StoryId.newId()
-        val newStory = Story.open(second.reassign(newStoryId), now, parentStoryId = story.id)
-        val original = story.recompose(listOf(first), now)
+        val moved = second.reassign(newStoryId)
+        val newStory = Story.open(moved, now, parentStoryId = story.id).recomposeAfterAutoSplit(listOf(moved), story.id, now)
+        val original = story.recomposeAfterAutoSplit(listOf(first), newStoryId, now)
+        val outboxes = listOf(splitOutbox(story.id, newStoryId), rejectedOutbox(story.id, REQUEST_ID))
 
-        val outcome = adapter.split(original, expectedVersion = story.version, newStory = newStory, movedNewsIds = listOf(second.newsId))
+        val outcome = adapter.split(
+            original = original,
+            expectedVersion = story.version,
+            newStory = newStory,
+            movedNewsIds = listOf(second.newsId),
+            outboxes = outboxes,
+            requestId = REQUEST_ID
+        )
 
         assertEquals(ReorganizeOutcome.REORGANIZED, outcome)
         val storedOriginal = assertNotNull(storyAdapter.findById(story.id))
         assertEquals(original.version, storedOriginal.version)
         assertEquals(1, storedOriginal.articleCount)
+        assertEquals(setOf(newStoryId), storedOriginal.noMergeWith)
         val storedNew = assertNotNull(storyAdapter.findById(newStoryId))
         assertEquals(StoryStatus.OPEN, storedNew.status)
         assertEquals(story.id, storedNew.parentStoryId)
+        assertEquals(setOf(story.id), storedNew.noMergeWith)
         assertEquals(listOf(first.newsId), articleAdapter.findByStory(story.id).map { it.newsId })
         assertEquals(listOf(second.newsId), articleAdapter.findByStory(newStoryId).map { it.newsId })
-        assertEquals(emptyList(), outboxCollection.findAll())
+        assertEquals(outboxes.map { it.eventKey }.toSet(), outboxCollection.findAll().map { it.eventKey }.toSet())
+        assertEquals(listOf(REQUEST_ID), processedRequestIds())
     }
 
     @Test
-    @DisplayName("원 story version이 어긋나면 새 story와 기사 이전도 남지 않는다")
+    @DisplayName("같은 requestId의 두 번째 분리는 REQUEST_ALREADY_PROCESSED이고 문서가 하나도 바뀌지 않는다")
+    fun rejectSplitOfProcessedRequest() = runBlocking {
+        val (story, first, second) = openedStoryWithTwoArticles()
+        val newStoryId = StoryId.newId()
+        val original = story.recompose(listOf(first), now)
+        adapter.split(
+            original = original,
+            expectedVersion = story.version,
+            newStory = Story.open(second.reassign(newStoryId), now, parentStoryId = story.id),
+            movedNewsIds = listOf(second.newsId),
+            outboxes = listOf(splitOutbox(story.id, newStoryId)),
+            requestId = REQUEST_ID
+        )
+        val staleNewStoryId = StoryId.newId()
+        val currentNewStoryId = StoryId.newId()
+
+        val withStaleVersion = adapter.split(
+            original = original,
+            expectedVersion = story.version,
+            newStory = Story.open(second.reassign(staleNewStoryId), now, parentStoryId = story.id),
+            movedNewsIds = listOf(second.newsId),
+            outboxes = listOf(splitOutbox(story.id, staleNewStoryId)),
+            requestId = REQUEST_ID
+        )
+        val withCurrentVersion = adapter.split(
+            original = original.recompose(listOf(first), now),
+            expectedVersion = original.version,
+            newStory = Story.open(first.reassign(currentNewStoryId), now, parentStoryId = story.id),
+            movedNewsIds = listOf(first.newsId),
+            outboxes = listOf(splitOutbox(story.id, currentNewStoryId)),
+            requestId = REQUEST_ID
+        )
+
+        assertEquals(ReorganizeOutcome.REQUEST_ALREADY_PROCESSED, withStaleVersion)
+        assertEquals(ReorganizeOutcome.REQUEST_ALREADY_PROCESSED, withCurrentVersion)
+        assertEquals(original.version, storyAdapter.findById(story.id)?.version)
+        assertNull(storyAdapter.findById(staleNewStoryId))
+        assertNull(storyAdapter.findById(currentNewStoryId))
+        assertEquals(listOf(first.newsId), articleAdapter.findByStory(story.id).map { it.newsId })
+        assertEquals(listOf(second.newsId), articleAdapter.findByStory(newStoryId).map { it.newsId })
+        assertEquals(listOf(splitEventKey(story.id, newStoryId)), outboxCollection.findAll().map { it.eventKey })
+        assertEquals(listOf(REQUEST_ID), processedRequestIds())
+    }
+
+    @Test
+    @DisplayName("원 story version이 어긋난 분리는 STORY_CHANGED이고 requestId 기록과 outbox 행이 남지 않는다")
     fun rollbackSplitWhenOriginalChanged() = runBlocking {
         val (story, first, second) = openedStoryWithTwoArticles()
         val newStoryId = StoryId.newId()
+        val original = story.recompose(listOf(first), now)
         val newStory = Story.open(second.reassign(newStoryId), now, parentStoryId = story.id)
+        val outboxes = listOf(splitOutbox(story.id, newStoryId))
 
-        val outcome = adapter.split(story.recompose(listOf(first), now), expectedVersion = 7, newStory = newStory, movedNewsIds = listOf(second.newsId))
+        val outcome = adapter.split(
+            original = original,
+            expectedVersion = 7,
+            newStory = newStory,
+            movedNewsIds = listOf(second.newsId),
+            outboxes = outboxes,
+            requestId = REQUEST_ID
+        )
 
         assertEquals(ReorganizeOutcome.STORY_CHANGED, outcome)
         assertEquals(story.version, storyAdapter.findById(story.id)?.version)
         assertNull(storyAdapter.findById(newStoryId))
         assertEquals(2, articleAdapter.findByStory(story.id).size)
+        assertEquals(emptyList(), outboxCollection.findAll())
+        assertEquals(emptyList(), processedRequestIds())
+        assertEquals(
+            ReorganizeOutcome.REORGANIZED,
+            adapter.split(original, story.version, newStory, listOf(second.newsId), outboxes, REQUEST_ID)
+        )
+    }
+
+    @Test
+    @DisplayName("requestId가 null인 분리는 requestId 기록 없이 outbox 행을 남긴다")
+    fun splitWithoutRequestId() = runBlocking {
+        val (story, first, second) = openedStoryWithTwoArticles()
+        val newStoryId = StoryId.newId()
+
+        val outcome = adapter.split(
+            original = story.recompose(listOf(first), now),
+            expectedVersion = story.version,
+            newStory = Story.open(second.reassign(newStoryId), now, parentStoryId = story.id),
+            movedNewsIds = listOf(second.newsId),
+            outboxes = listOf(splitOutbox(story.id, newStoryId)),
+            requestId = null
+        )
+
+        assertEquals(ReorganizeOutcome.REORGANIZED, outcome)
+        assertNotNull(storyAdapter.findById(newStoryId))
+        assertEquals(listOf(second.newsId), articleAdapter.findByStory(newStoryId).map { it.newsId })
+        assertEquals(listOf(splitEventKey(story.id, newStoryId)), outboxCollection.findAll().map { it.eventKey })
+        assertEquals(emptyList(), processedRequestIds())
+    }
+
+    @Test
+    @DisplayName("분리의 outbox unique 충돌은 예외이고 requestId 기록과 story 변경이 남지 않는다")
+    fun rollbackSplitWhenOutboxDuplicated() {
+        runBlocking {
+            val (story, first, second) = openedStoryWithTwoArticles()
+            val newStoryId = StoryId.newId()
+            outboxCollection.insert(splitOutbox(story.id, newStoryId))
+
+            assertFailsWith<DuplicateKeyException> {
+                adapter.split(
+                    original = story.recompose(listOf(first), now),
+                    expectedVersion = story.version,
+                    newStory = Story.open(second.reassign(newStoryId), now, parentStoryId = story.id),
+                    movedNewsIds = listOf(second.newsId),
+                    outboxes = listOf(splitOutbox(story.id, newStoryId)),
+                    requestId = REQUEST_ID
+                )
+            }
+
+            assertEquals(story.version, storyAdapter.findById(story.id)?.version)
+            assertNull(storyAdapter.findById(newStoryId))
+            assertEquals(2, articleAdapter.findByStory(story.id).size)
+            assertEquals(emptyList(), processedRequestIds())
+        }
+    }
+
+    @Test
+    @DisplayName("거절 기록은 requestId 기록과 outbox 행을 함께 남긴다")
+    fun rejectSplitWritesAllTogether() = runBlocking {
+        val storyId = StoryId.newId()
+        val outboxes = listOf(rejectedOutbox(storyId, REQUEST_ID, "TOO_SIMILAR"), rejectedOutbox(storyId, REQUEST_ID, "NOT_IN_STORY"))
+
+        val outcome = adapter.rejectSplit(REQUEST_ID, outboxes)
+
+        assertEquals(ReorganizeOutcome.REORGANIZED, outcome)
+        assertEquals(outboxes.map { it.eventKey }.toSet(), outboxCollection.findAll().map { it.eventKey }.toSet())
+        assertEquals(listOf(REQUEST_ID), processedRequestIds())
+    }
+
+    @Test
+    @DisplayName("같은 requestId의 두 번째 거절 기록은 REQUEST_ALREADY_PROCESSED이고 outbox 행이 늘지 않는다")
+    fun rejectSplitOfProcessedRequestTwice() = runBlocking {
+        val storyId = StoryId.newId()
+        adapter.rejectSplit(REQUEST_ID, listOf(rejectedOutbox(storyId, REQUEST_ID, "TOO_SIMILAR")))
+
+        val outcome = adapter.rejectSplit(REQUEST_ID, listOf(rejectedOutbox(storyId, REQUEST_ID, "NOT_IN_STORY")))
+
+        assertEquals(ReorganizeOutcome.REQUEST_ALREADY_PROCESSED, outcome)
+        assertEquals(listOf(rejectedEventKey(REQUEST_ID, "TOO_SIMILAR")), outboxCollection.findAll().map { it.eventKey })
+        assertEquals(listOf(REQUEST_ID), processedRequestIds())
+    }
+
+    @Test
+    @DisplayName("requestId 기록 없이 같은 eventKey의 outbox 행만 있으면 REQUEST_ALREADY_PROCESSED이고 아무것도 늘지 않는다")
+    fun rejectSplitWhenOutboxDuplicated() = runBlocking {
+        val storyId = StoryId.newId()
+        outboxCollection.insert(rejectedOutbox(storyId, REQUEST_ID, "TOO_SIMILAR"))
+
+        val outcome = adapter.rejectSplit(
+            REQUEST_ID,
+            listOf(rejectedOutbox(storyId, REQUEST_ID, "NOT_IN_STORY"), rejectedOutbox(storyId, REQUEST_ID, "TOO_SIMILAR"))
+        )
+
+        assertEquals(ReorganizeOutcome.REQUEST_ALREADY_PROCESSED, outcome)
+        assertEquals(listOf(rejectedEventKey(REQUEST_ID, "TOO_SIMILAR")), outboxCollection.findAll().map { it.eventKey })
+        assertEquals(emptyList(), processedRequestIds())
+    }
+
+    @Test
+    @DisplayName("story_split_requests의 처리 시각에 30일 TTL index가 만들어진다")
+    fun createTtlIndex() {
+        val index = mongoTemplate.indexOps(StorySplitRequestMongoDocument::class.java)
+            .indexInfo
+            .collectList()
+            .block()
+            .orEmpty()
+            .single { it.name == StorySplitRequestMongoDocument.TTL_INDEX_NAME }
+
+        assertEquals(listOf("processedAt"), index.indexFields.map { it.key })
+        assertEquals(Duration.ofDays(30), index.expireAfter.orElse(null))
     }
 
     /** 두 story와 기사 소속이 병합 전 그대로인지 본다. */
@@ -204,5 +384,42 @@ class StoryReorganizePersistenceAdapterIntegrationTest : PersistenceAdapterInteg
 
     private fun mergedEventKey(merged: Story): String {
         return "${merged.id.value}>${merged.mergedInto!!.value}"
+    }
+
+    private fun splitOutbox(storyId: StoryId, newStoryId: StoryId): StoryOutbox {
+        return StoryTestFixture.outbox(
+            eventType = StoryOutboxEventType.SPLIT,
+            eventKey = splitEventKey(storyId, newStoryId),
+            partitionKey = storyId.value.toString()
+        )
+    }
+
+    private fun splitEventKey(storyId: StoryId, newStoryId: StoryId): String {
+        return "split:${storyId.value}:${newStoryId.value}"
+    }
+
+    private fun rejectedOutbox(storyId: StoryId, requestId: String, reason: String = "TOO_SIMILAR"): StoryOutbox {
+        return StoryTestFixture.outbox(
+            eventType = StoryOutboxEventType.SPLIT_REJECTED,
+            eventKey = rejectedEventKey(requestId, reason),
+            partitionKey = storyId.value.toString()
+        )
+    }
+
+    private fun rejectedEventKey(requestId: String, reason: String): String {
+        return "split-rejected:$requestId:$reason"
+    }
+
+    /** `story_split_requests`에 기록된 requestId 전부. */
+    private fun processedRequestIds(): List<String> {
+        return mongoTemplate.findAll(StorySplitRequestMongoDocument::class.java)
+            .collectList()
+            .block()
+            .orEmpty()
+            .map { it.id }
+    }
+
+    private companion object {
+        const val REQUEST_ID = "split-request-1"
     }
 }

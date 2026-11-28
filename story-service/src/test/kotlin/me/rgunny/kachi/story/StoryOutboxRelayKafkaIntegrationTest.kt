@@ -154,6 +154,7 @@ class StoryOutboxRelayKafkaIntegrationTest {
             url = "https://kachi.com/news/1",
             source = ArticleSource.NAVER,
             publishedAt = now.minus(Duration.ofHours(1)),
+            storyVersion = 0,
             storyKeywords = listOf("nvidia"),
             storyArticleCount = 1,
             attachedAt = now
@@ -164,6 +165,9 @@ class StoryOutboxRelayKafkaIntegrationTest {
         return StoryMergedEvent(
             storyId = UUID.randomUUID(),
             mergedStoryId = UUID.randomUUID(),
+            storyVersion = 1,
+            storyKeywords = listOf("nvidia"),
+            storyArticleCount = 2,
             mergedAt = Instant.now()
         )
     }

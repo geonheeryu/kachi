@@ -16,5 +16,7 @@ class StoryEventTopicsTest {
 
         assertEquals(StoryTestFixture.EVENT_TOPIC_ARTICLE_ATTACHED, topics.topicOf(StoryOutboxEventType.ARTICLE_ATTACHED))
         assertEquals(StoryTestFixture.EVENT_TOPIC_MERGED, topics.topicOf(StoryOutboxEventType.MERGED))
+        assertEquals(StoryTestFixture.EVENT_TOPIC_SPLIT, topics.topicOf(StoryOutboxEventType.SPLIT))
+        assertEquals(StoryTestFixture.EVENT_TOPIC_SPLIT_REJECTED, topics.topicOf(StoryOutboxEventType.SPLIT_REJECTED))
     }
 }

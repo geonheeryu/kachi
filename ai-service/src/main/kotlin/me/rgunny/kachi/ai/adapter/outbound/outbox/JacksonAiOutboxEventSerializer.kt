@@ -57,8 +57,8 @@ class JacksonAiOutboxEventSerializer(
     private fun toContract(event: StorySplitRequestedEvent): AiStorySplitRequestedEvent {
         return AiStorySplitRequestedEvent(
             schemaVersion = event.schemaVersion,
+            requestId = event.eventKey,
             storyId = event.storyId.toString(),
-            summaryId = event.summaryId.toString(),
             newsIds = event.newsIds.map { it.toString() },
             requestedAt = event.requestedAt
         )

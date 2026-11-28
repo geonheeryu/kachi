@@ -29,6 +29,7 @@ class StoryEventMapperTest {
             url = "https://news.example.com/1",
             source = StoryArticleSource.NAVER,
             publishedAt = Instant.parse("2026-06-02T23:00:00Z"),
+            storyVersion = 1,
             storyKeywords = listOf("NVIDIA", "GPU"),
             storyArticleCount = 2,
             attachedAt = AiTestFixture.NOW
@@ -64,6 +65,9 @@ class StoryEventMapperTest {
             StoryMergedEvent(
                 storyId = AiTestFixture.STORY_ID.value.toString(),
                 mergedStoryId = AiTestFixture.OTHER_STORY_ID.value.toString(),
+                storyVersion = 2,
+                storyKeywords = listOf("NVIDIA", "GPU"),
+                storyArticleCount = 3,
                 mergedAt = AiTestFixture.NOW
             )
         )
@@ -77,14 +81,17 @@ class StoryEventMapperTest {
     @DisplayName("모르는 schemaVersion은 거부한다")
     fun rejectUnknownSchemaVersion() {
         assertFailsWith<IllegalArgumentException> {
-            StoryEventMapper.toRecordCommand(attachedEvent(schemaVersion = 2))
+            StoryEventMapper.toRecordCommand(attachedEvent(schemaVersion = StoryArticleAttachedEvent.CURRENT_SCHEMA_VERSION + 1))
         }
         assertFailsWith<IllegalArgumentException> {
             StoryEventMapper.toMergeCommand(
                 StoryMergedEvent(
-                    schemaVersion = 2,
+                    schemaVersion = StoryMergedEvent.CURRENT_SCHEMA_VERSION + 1,
                     storyId = AiTestFixture.STORY_ID.value.toString(),
                     mergedStoryId = AiTestFixture.OTHER_STORY_ID.value.toString(),
+                    storyVersion = 2,
+                    storyKeywords = listOf("NVIDIA", "GPU"),
+                    storyArticleCount = 3,
                     mergedAt = AiTestFixture.NOW
                 )
             )

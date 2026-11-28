@@ -9,6 +9,8 @@ import me.rgunny.kachi.story.adapter.outbound.persistence.story.StoryAssemblyPer
 import me.rgunny.kachi.story.adapter.outbound.persistence.story.StoryMongoDocument
 import me.rgunny.kachi.story.adapter.outbound.persistence.story.StoryPersistenceAdapter
 import me.rgunny.kachi.story.adapter.outbound.persistence.story.StoryReorganizePersistenceAdapter
+import me.rgunny.kachi.story.adapter.outbound.persistence.story.StorySplitRequestMongoDocument
+import me.rgunny.kachi.story.config.StoryApplicationConfig
 import me.rgunny.kachi.story.config.StoryMongoTransactionConfig
 import org.junit.jupiter.api.BeforeEach
 import org.springframework.beans.factory.annotation.Autowired
@@ -34,6 +36,7 @@ import org.springframework.test.context.ActiveProfiles
     StoryReorganizePersistenceAdapter::class,
     StoryOutboxPersistenceAdapter::class,
     StoryMongoTransactionConfig::class,
+    StoryApplicationConfig::class,
     StoryServiceTestContainersConfig::class
 )
 abstract class PersistenceAdapterIntegrationTest {
@@ -56,6 +59,7 @@ abstract class PersistenceAdapterIntegrationTest {
         val DOCUMENT_TYPES: List<Class<*>> = listOf(
             StoryMongoDocument::class.java,
             StoryArticleMongoDocument::class.java,
+            StorySplitRequestMongoDocument::class.java,
             StoryOutboxMongoDocument::class.java
         )
     }

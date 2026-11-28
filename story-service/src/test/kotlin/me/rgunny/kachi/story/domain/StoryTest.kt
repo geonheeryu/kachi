@@ -11,6 +11,7 @@ import me.rgunny.kachi.story.fixture.StoryTestFixture.NOW
 import me.rgunny.kachi.story.fixture.StoryTestFixture.STORY_ID
 import me.rgunny.kachi.story.fixture.StoryTestFixture.article
 import me.rgunny.kachi.story.fixture.StoryTestFixture.embedding
+import me.rgunny.kachi.story.fixture.StoryTestFixture.restoredStory
 import me.rgunny.kachi.story.fixture.StoryTestFixture.story
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Nested
@@ -19,6 +20,7 @@ import org.junit.jupiter.api.Test
 @DisplayName("Story")
 class StoryTest {
     private val otherStoryId = StoryId.of(UUID.fromString("018f0000-0000-7000-8000-000000000002"))
+    private val thirdStoryId = StoryId.of(UUID.fromString("018f0000-0000-7000-8000-000000000003"))
     private val otherNewsId = NewsId.of(UUID.fromString("018f0000-0000-7000-8000-000000000010"))
 
     @Nested
@@ -42,6 +44,8 @@ class StoryTest {
             assertNull(story.closedAt)
             assertNull(story.parentStoryId)
             assertNull(story.mergedInto)
+            assertEquals(emptySet(), story.noMergeWith)
+            assertFalse(story.autoSplitDisabled)
             assertEquals(0, story.version)
         }
 
@@ -72,12 +76,29 @@ class StoryTest {
             assertFailsWith<IllegalArgumentException> { restore(version = -1) }
         }
 
+        @Test
+        @DisplayName("자기 자신을 병합 금지 상대로 둘 수 없다")
+        fun rejectSelfInNoMergeWith() {
+            assertFailsWith<IllegalArgumentException> { restore(noMergeWith = setOf(otherStoryId, STORY_ID)) }
+        }
+
+        @Test
+        @DisplayName("병합 금지 상대와 자동 분리 거부 표시를 그대로 복원한다")
+        fun restoreSplitFields() {
+            val restored = restore(noMergeWith = setOf(otherStoryId), autoSplitDisabled = true)
+
+            assertEquals(setOf(otherStoryId), restored.noMergeWith)
+            assertTrue(restored.autoSplitDisabled)
+        }
+
         private fun restore(
             status: StoryStatus = StoryStatus.OPEN,
             articleCount: Int = 1,
             keywords: Set<StoryKeyword> = setOf(StoryKeyword.of("nvidia")),
             closedAt: java.time.Instant? = null,
             mergedInto: StoryId? = null,
+            noMergeWith: Set<StoryId> = emptySet(),
+            autoSplitDisabled: Boolean = false,
             version: Long = 0
         ): Story {
             return Story.restore(
@@ -91,8 +112,90 @@ class StoryTest {
                 closedAt = closedAt,
                 parentStoryId = null,
                 mergedInto = mergedInto,
+                noMergeWith = noMergeWith,
+                autoSplitDisabled = autoSplitDisabled,
                 version = version
             )
+        }
+    }
+
+    @Nested
+    @DisplayName("mergeBlockedWith()")
+    inner class MergeBlockedWith {
+
+        @Test
+        @DisplayName("한쪽만 상대를 갖고 있어도 양쪽에서 막힌다")
+        fun blockedWhenEitherSideHoldsTheOther() {
+            val holder = restoredStory(noMergeWith = setOf(otherStoryId))
+            val other = restoredStory(id = otherStoryId)
+
+            assertTrue(holder.mergeBlockedWith(other, emptyMap()))
+            assertTrue(other.mergeBlockedWith(holder, emptyMap()))
+        }
+
+        @Test
+        @DisplayName("서로를 갖지 않으면 막히지 않는다")
+        fun notBlockedWhenNeitherHoldsTheOther() {
+            val story = restoredStory(noMergeWith = setOf(thirdStoryId))
+            val other = restoredStory(id = otherStoryId)
+
+            assertFalse(story.mergeBlockedWith(other, emptyMap()))
+            assertFalse(other.mergeBlockedWith(story, emptyMap()))
+        }
+
+        @Test
+        @DisplayName("parentStoryId는 병합을 막지 않는다")
+        fun parentDoesNotBlock() {
+            val parent = restoredStory()
+            val child = restoredStory(id = otherStoryId, parentStoryId = STORY_ID)
+
+            assertFalse(parent.mergeBlockedWith(child, emptyMap()))
+            assertFalse(child.mergeBlockedWith(parent, emptyMap()))
+        }
+
+        @Test
+        @DisplayName("금지 상대가 흡수됐으면 끝까지 따라간 story와 양쪽에서 막힌다")
+        fun blockedWithSurvivorOfAbsorbedCounterpart() {
+            val holder = restoredStory(noMergeWith = setOf(thirdStoryId))
+            val survivor = restoredStory(id = otherStoryId)
+            val survivorIds = mapOf(thirdStoryId to otherStoryId)
+
+            assertTrue(holder.mergeBlockedWith(survivor, survivorIds))
+            assertTrue(survivor.mergeBlockedWith(holder, survivorIds))
+        }
+
+        @Test
+        @DisplayName("양쪽의 금지 상대가 각각 상대편에 흡수됐어도 막힌다")
+        fun blockedWhenBothCounterpartsWereAbsorbedCrosswise() {
+            val fourthStoryId = StoryId.of(UUID.fromString("018f0000-0000-7000-8000-000000000004"))
+            val first = restoredStory(noMergeWith = setOf(thirdStoryId))
+            val second = restoredStory(id = otherStoryId, noMergeWith = setOf(fourthStoryId))
+            val survivorIds = mapOf(thirdStoryId to otherStoryId, fourthStoryId to STORY_ID)
+
+            assertTrue(first.mergeBlockedWith(second, survivorIds))
+            assertTrue(second.mergeBlockedWith(first, survivorIds))
+            assertFalse(first.mergeBlockedWith(second, emptyMap()))
+        }
+
+        @Test
+        @DisplayName("금지 상대가 자기 자신에 흡수됐으면 그 항목은 막지 않는다")
+        fun counterpartAbsorbedIntoSelfDoesNotBlock() {
+            val holder = restoredStory(noMergeWith = setOf(thirdStoryId))
+            val other = restoredStory(id = otherStoryId)
+            val survivorIds = mapOf(thirdStoryId to STORY_ID)
+
+            assertFalse(holder.mergeBlockedWith(other, survivorIds))
+            assertFalse(other.mergeBlockedWith(holder, survivorIds))
+        }
+
+        @Test
+        @DisplayName("따라간 끝이 제3의 story면 막히지 않는다")
+        fun notBlockedWhenSurvivorIsThirdStory() {
+            val fourthStoryId = StoryId.of(UUID.fromString("018f0000-0000-7000-8000-000000000004"))
+            val holder = restoredStory(noMergeWith = setOf(thirdStoryId))
+            val other = restoredStory(id = otherStoryId)
+
+            assertFalse(holder.mergeBlockedWith(other, mapOf(thirdStoryId to fourthStoryId)))
         }
     }
 
@@ -118,6 +221,17 @@ class StoryTest {
             assertEquals(setOf(StoryKeyword.of("nvidia"), StoryKeyword.of("ai")), attached.keywords)
             assertEquals(later.publishedAt, attached.lastArticleAt)
             assertEquals(1, attached.version)
+        }
+
+        @Test
+        @DisplayName("병합 금지 상대와 자동 분리 거부 표시는 그대로다")
+        fun keepSplitFields() {
+            val story = restoredStory(noMergeWith = setOf(otherStoryId), autoSplitDisabled = true)
+
+            val attached = story.attach(article(newsId = otherNewsId), NOW)
+
+            assertEquals(setOf(otherStoryId), attached.noMergeWith)
+            assertTrue(attached.autoSplitDisabled)
         }
 
         @Test
@@ -172,6 +286,15 @@ class StoryTest {
         }
 
         @Test
+        @DisplayName("병합 금지 상대와 자동 분리 거부 표시는 그대로다")
+        fun keepSplitFields() {
+            val closed = restoredStory(noMergeWith = setOf(otherStoryId), autoSplitDisabled = true).close(NOW)
+
+            assertEquals(setOf(otherStoryId), closed.noMergeWith)
+            assertTrue(closed.autoSplitDisabled)
+        }
+
+        @Test
         @DisplayName("두 번 닫을 수 없다")
         fun rejectDoubleClose() {
             assertFailsWith<IllegalStateException> { story().close(NOW).close(NOW) }
@@ -217,10 +340,91 @@ class StoryTest {
         fun rejectWhenClosed() {
             assertFailsWith<IllegalStateException> { story().close(NOW).recompose(listOf(article()), NOW) }
         }
+
+        @Test
+        @DisplayName("병합 금지 상대와 자동 분리 거부 표시를 바꾸지 않는다")
+        fun keepSplitFields() {
+            val story = restoredStory(noMergeWith = setOf(thirdStoryId), autoSplitDisabled = true)
+
+            val recomposed = story.recompose(listOf(article()), NOW)
+
+            assertEquals(setOf(thirdStoryId), recomposed.noMergeWith)
+            assertTrue(recomposed.autoSplitDisabled)
+            assertEquals(emptySet(), story().recompose(listOf(article()), NOW).noMergeWith)
+        }
     }
 
     @Nested
-    @DisplayName("mergeInto() · absorb()")
+    @DisplayName("recomposeAfterAutoSplit()")
+    inner class RecomposeAfterAutoSplit {
+        private val kept = article(embedding = embedding(1f, 0f), publishedAt = NOW.minus(Duration.ofHours(2)))
+        private val leaving = article(
+            newsId = otherNewsId,
+            embedding = embedding(0f, 1f),
+            keywords = listOf("ai"),
+            publishedAt = NOW.minus(Duration.ofHours(1))
+        )
+        private val origin = story(kept).attach(leaving, NOW)
+
+        @Test
+        @DisplayName("원 story와 새 story가 서로를 병합 금지 상대로 갖고 version은 한 번씩 오른다")
+        fun bothSidesHoldEachOther() {
+            val moved = leaving.reassign(otherStoryId)
+
+            val originAfter = origin.recomposeAfterAutoSplit(listOf(kept), otherStoryId, NOW)
+            val opened = Story.open(moved, NOW, parentStoryId = origin.id)
+            val created = opened.recomposeAfterAutoSplit(listOf(moved), origin.id, NOW)
+
+            assertEquals(setOf(otherStoryId), originAfter.noMergeWith)
+            assertEquals(origin.version + 1, originAfter.version)
+            assertEquals(setOf(origin.id), created.noMergeWith)
+            assertEquals(opened.version + 1, created.version)
+            assertEquals(origin.id, created.parentStoryId)
+            assertTrue(originAfter.mergeBlockedWith(created, emptyMap()))
+            assertTrue(created.mergeBlockedWith(originAfter, emptyMap()))
+        }
+
+        @Test
+        @DisplayName("파생 상태는 recompose와 같게 다시 계산한다")
+        fun recomputeDerivedState() {
+            val originAfter = origin.recomposeAfterAutoSplit(listOf(kept), otherStoryId, NOW)
+
+            assertEquals(embedding(1f, 0f), originAfter.centroid)
+            assertEquals(1, originAfter.articleCount)
+            assertEquals(setOf(StoryKeyword.of("nvidia")), originAfter.keywords)
+            assertEquals(kept.publishedAt, originAfter.lastArticleAt)
+            assertFalse(originAfter.autoSplitDisabled)
+        }
+
+        @Test
+        @DisplayName("이미 가진 병합 금지 상대에 더한다")
+        fun addToExisting() {
+            val story = restoredStory(noMergeWith = setOf(thirdStoryId))
+
+            val after = story.recomposeAfterAutoSplit(listOf(article()), otherStoryId, NOW)
+
+            assertEquals(setOf(thirdStoryId, otherStoryId), after.noMergeWith)
+            assertEquals(setOf(thirdStoryId), story.noMergeWith)
+            assertFalse(story.autoSplitDisabled)
+            assertEquals(0, story.version)
+        }
+
+        @Test
+        @DisplayName("자기 자신, 빈 목록, 다른 story의 기사, 닫힌 story는 거부한다")
+        fun rejectInvalid() {
+            assertFailsWith<IllegalArgumentException> { origin.recomposeAfterAutoSplit(listOf(kept), origin.id, NOW) }
+            assertFailsWith<IllegalArgumentException> { origin.recomposeAfterAutoSplit(emptyList(), otherStoryId, NOW) }
+            assertFailsWith<IllegalArgumentException> {
+                origin.recomposeAfterAutoSplit(listOf(leaving.reassign(otherStoryId)), otherStoryId, NOW)
+            }
+            assertFailsWith<IllegalStateException> {
+                origin.close(NOW).recomposeAfterAutoSplit(listOf(kept), otherStoryId, NOW)
+            }
+        }
+    }
+
+    @Nested
+    @DisplayName("mergeInto() · absorb() · absorbByOperator()")
     inner class Merge {
         private val target = story(article(embedding = embedding(1f, 0f), publishedAt = NOW.minus(Duration.ofHours(5))))
         private val other = story(
@@ -261,12 +465,83 @@ class StoryTest {
             assertEquals(setOf(StoryKeyword.of("nvidia"), StoryKeyword.of("ai")), absorbed.keywords)
             assertEquals(other.lastArticleAt, absorbed.lastArticleAt)
             assertEquals(StoryStatus.OPEN, absorbed.status)
+            assertEquals(target.version + 1, absorbed.version)
+            assertEquals(emptySet(), absorbed.noMergeWith)
+            assertFalse(absorbed.autoSplitDisabled)
+        }
+
+        @Test
+        @DisplayName("흡수된 쪽은 병합 금지 상대와 자동 분리 거부 표시를 그대로 둔다")
+        fun mergedSideKeepsSplitFields() {
+            val source = restoredStory(id = otherStoryId, noMergeWith = setOf(thirdStoryId), autoSplitDisabled = true)
+
+            val merged = source.mergeInto(target, NOW)
+
+            assertEquals(setOf(thirdStoryId), merged.noMergeWith)
+            assertTrue(merged.autoSplitDisabled)
+        }
+
+        @Test
+        @DisplayName("병합 금지 상대는 두 story의 합집합에서 두 story의 id를 뺀 값이다")
+        fun absorbUnionsNoMergeWithWithoutBothIds() {
+            val fourthStoryId = StoryId.of(UUID.fromString("018f0000-0000-7000-8000-000000000004"))
+            val survivor = restoredStory(noMergeWith = setOf(otherStoryId, thirdStoryId))
+            val source = restoredStory(id = otherStoryId, noMergeWith = setOf(STORY_ID, fourthStoryId))
+
+            assertEquals(setOf(thirdStoryId, fourthStoryId), survivor.absorb(source, NOW).noMergeWith)
+            assertEquals(setOf(thirdStoryId, fourthStoryId), survivor.absorbByOperator(source, NOW).noMergeWith)
+        }
+
+        @Test
+        @DisplayName("금지 상대를 흡수한 story는 그 상대의 금지 쌍을 물려받아 원 story와 막힌다")
+        fun inheritedPairStaysBlocked() {
+            val origin = restoredStory(noMergeWith = setOf(otherStoryId))
+            val split = restoredStory(id = otherStoryId, noMergeWith = setOf(STORY_ID))
+            val absorber = restoredStory(id = thirdStoryId)
+
+            val absorbed = absorber.absorb(split, NOW)
+
+            assertEquals(setOf(STORY_ID), absorbed.noMergeWith)
+            assertTrue(origin.mergeBlockedWith(absorbed, emptyMap()))
+            assertTrue(absorbed.mergeBlockedWith(origin, emptyMap()))
+        }
+
+        @Test
+        @DisplayName("병합 job은 둘 중 하나의 자동 분리 거부 표시를 물려받는다")
+        fun absorbInheritsAutoSplitDisabled() {
+            val plain = restoredStory()
+            val disabled = restoredStory(id = otherStoryId, autoSplitDisabled = true)
+            val plainOther = restoredStory(id = otherStoryId)
+
+            assertTrue(plain.absorb(disabled, NOW).autoSplitDisabled)
+            assertTrue(disabled.absorb(restoredStory(id = thirdStoryId), NOW).autoSplitDisabled)
+            assertFalse(plain.absorb(plainOther, NOW).autoSplitDisabled)
+        }
+
+        @Test
+        @DisplayName("운영자 병합은 자동 분리 거부를 표시하고 파생 상태는 absorb와 같다")
+        fun operatorMergeDisablesAutoSplit() {
+            val byOperator = target.absorbByOperator(other, NOW)
+            val byJob = target.absorb(other, NOW)
+
+            assertTrue(byOperator.autoSplitDisabled)
+            assertEquals(byJob.centroid, byOperator.centroid)
+            assertEquals(byJob.articleCount, byOperator.articleCount)
+            assertEquals(byJob.keywords, byOperator.keywords)
+            assertEquals(byJob.lastArticleAt, byOperator.lastArticleAt)
+            assertEquals(target.version + 1, byOperator.version)
+            assertEquals(emptySet(), target.noMergeWith)
+            assertFalse(target.autoSplitDisabled)
+            assertEquals(0, target.version)
         }
 
         @Test
         @DisplayName("자기 자신이나 닫힌 story와는 합칠 수 없다")
         fun rejectSelfOrClosed() {
             assertFailsWith<IllegalArgumentException> { target.absorb(target, NOW) }
+            assertFailsWith<IllegalArgumentException> { target.absorbByOperator(target, NOW) }
+            assertFailsWith<IllegalArgumentException> { target.absorbByOperator(other.close(NOW), NOW) }
+            assertFailsWith<IllegalStateException> { target.close(NOW).absorbByOperator(other, NOW) }
             assertFailsWith<IllegalArgumentException> { target.absorb(other.close(NOW), NOW) }
             assertFailsWith<IllegalArgumentException> { other.mergeInto(target.close(NOW), NOW) }
             assertFailsWith<IllegalStateException> { other.close(NOW).mergeInto(target, NOW) }

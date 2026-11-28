@@ -31,7 +31,9 @@ class StoryEventsConfig {
             kafkaTemplate = kafkaTemplate,
             topics = StoryEventTopics(
                 articleAttached = properties.topics.articleAttached,
-                merged = properties.topics.merged
+                merged = properties.topics.merged,
+                split = properties.topics.split,
+                splitRejected = properties.topics.splitRejected
             )
         )
     }
@@ -44,6 +46,16 @@ class StoryEventsConfig {
     @Bean
     fun storyMergedTopic(properties: StoryEventsProperties): NewTopic {
         return retainedTopic(properties.topics.merged, properties)
+    }
+
+    @Bean
+    fun storySplitTopic(properties: StoryEventsProperties): NewTopic {
+        return retainedTopic(properties.topics.split, properties)
+    }
+
+    @Bean
+    fun storySplitRejectedTopic(properties: StoryEventsProperties): NewTopic {
+        return retainedTopic(properties.topics.splitRejected, properties)
     }
 
     private fun retainedTopic(name: String, properties: StoryEventsProperties): NewTopic {

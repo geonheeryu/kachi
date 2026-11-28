@@ -6,6 +6,7 @@ import kotlin.test.assertFailsWith
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.config.YamlPropertiesFactoryBean
+import org.springframework.boot.context.properties.bind.BindException
 import org.springframework.boot.context.properties.bind.Binder
 import org.springframework.boot.context.properties.source.MapConfigurationPropertySource
 import org.springframework.core.io.ClassPathResource
@@ -21,6 +22,25 @@ class StoryConsumerPropertiesTest {
         assertFailsWith<IllegalArgumentException> { properties(autoOffsetReset = "") }
         assertFailsWith<IllegalArgumentException> { StoryConsumerProperties.Topics(newsCollected = " ") }
         assertFailsWith<IllegalArgumentException> { StoryConsumerProperties.Dlt(topic = "") }
+    }
+
+    @Test
+    @DisplayName("split-request의 group-id·topic·dlt topic은 비어 있을 수 없다")
+    fun rejectBlankSplitRequestNames() {
+        assertFailsWith<IllegalArgumentException> { splitRequest(groupId = " ") }
+        assertFailsWith<IllegalArgumentException> { splitRequest(groupId = "") }
+        assertFailsWith<IllegalArgumentException> { splitRequest(topic = " ") }
+        assertFailsWith<IllegalArgumentException> { splitRequest(dltTopic = "") }
+    }
+
+    @Test
+    @DisplayName("split-request의 group-id가 없는 설정은 바인딩되지 않는다")
+    fun rejectMissingSplitRequestGroupId() {
+        val source = MapConfigurationPropertySource(productionYaml().filterKeys { it != "kachi.story.consumer.split-request.group-id" })
+
+        assertFailsWith<BindException> {
+            Binder(source).bind(StoryConsumerProperties.PREFIX, StoryConsumerProperties::class.java).get()
+        }
     }
 
     @Test
@@ -42,10 +62,7 @@ class StoryConsumerPropertiesTest {
     @Test
     @DisplayName("운영 application.yaml의 kachi.story.consumer 값이 그대로 바인딩된다")
     fun bindProductionYaml() {
-        val factory = YamlPropertiesFactoryBean()
-        factory.setResources(ClassPathResource("application.yaml"))
-        val yaml = requireNotNull(factory.getObject()) { "application.yaml을 읽지 못했습니다" }
-        val source = MapConfigurationPropertySource(yaml.entries.associate { (key, value) -> key.toString() to value.toString() })
+        val source = MapConfigurationPropertySource(productionYaml())
 
         val properties = Binder(source).bind(StoryConsumerProperties.PREFIX, StoryConsumerProperties::class.java).get()
 
@@ -58,6 +75,10 @@ class StoryConsumerPropertiesTest {
         assertEquals(Duration.ofSeconds(1), properties.retry.initialBackoff)
         assertEquals(Duration.ofSeconds(30), properties.retry.maxBackoff)
         assertEquals(2.0, properties.retry.multiplier)
+        assertEquals(false, properties.splitRequest.enabled)
+        assertEquals("story-service-split-request", properties.splitRequest.groupId)
+        assertEquals("ai.story.split-requested", properties.splitRequest.topic)
+        assertEquals("story.split-request.dlt", properties.splitRequest.dlt.topic)
     }
 
     private fun properties(
@@ -73,8 +94,35 @@ class StoryConsumerPropertiesTest {
             maxPollRecords = maxPollRecords,
             topics = StoryConsumerProperties.Topics(newsCollected = "collector.news.collected"),
             dlt = StoryConsumerProperties.Dlt(topic = "story.assembly.dlt"),
-            retry = retry()
+            retry = retry(),
+            splitRequest = StoryConsumerProperties.SplitRequest(
+                enabled = false,
+                groupId = "story-service-split-request",
+                topic = "ai.story.split-requested",
+                dlt = StoryConsumerProperties.Dlt(topic = "story.split-request.dlt")
+            )
         )
+    }
+
+    private fun splitRequest(
+        groupId: String = "story-service-split-request",
+        topic: String = "ai.story.split-requested",
+        dltTopic: String = "story.split-request.dlt"
+    ): StoryConsumerProperties.SplitRequest {
+        return StoryConsumerProperties.SplitRequest(
+            enabled = false,
+            groupId = groupId,
+            topic = topic,
+            dlt = StoryConsumerProperties.Dlt(topic = dltTopic)
+        )
+    }
+
+    private fun productionYaml(): Map<String, String> {
+        val factory = YamlPropertiesFactoryBean()
+        factory.setResources(ClassPathResource("application.yaml"))
+        val yaml = requireNotNull(factory.getObject()) { "application.yaml을 읽지 못했습니다" }
+
+        return yaml.entries.associate { (key, value) -> key.toString() to value.toString() }
     }
 
     private fun retry(

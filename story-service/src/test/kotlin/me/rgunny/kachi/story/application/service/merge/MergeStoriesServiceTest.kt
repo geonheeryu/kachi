@@ -6,6 +6,7 @@ import java.util.UUID
 import kotlin.math.sqrt
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlinx.coroutines.runBlocking
@@ -197,6 +198,161 @@ class MergeStoriesServiceTest {
     }
 
     @Test
+    @DisplayName("서로를 noMergeWith에 가진 쌍은 centroid가 θ_high 이상이어도 합치지 않는다")
+    fun skipPairBlockedOnBothSides() = runBlocking {
+        val older = seedStory(base, openedAt = NOW.minus(Duration.ofHours(2)))
+        val newer = seedStory(near, openedAt = NOW.minus(Duration.ofHours(1)))
+        store.stories[older.id] = blocked(older, setOf(newer.id))
+        store.stories[newer.id] = blocked(newer, setOf(older.id))
+
+        val result = service().mergeOpenStories()
+
+        assertEquals(2, result.scannedCount)
+        assertEquals(0, result.mergedCount)
+        assertEquals(0, result.conflictedCount)
+        assertTrue(store.stories.values.all { it.status == StoryStatus.OPEN })
+        assertTrue(store.mergeCalls.isEmpty())
+        assertTrue(store.outboxes.isEmpty())
+    }
+
+    @Test
+    @DisplayName("한쪽만 상대를 noMergeWith에 가진 쌍도 합치지 않는다")
+    fun skipPairBlockedOnOneSide() = runBlocking {
+        val older = seedStory(base, openedAt = NOW.minus(Duration.ofHours(2)))
+        val newer = seedStory(near, openedAt = NOW.minus(Duration.ofHours(1)))
+        store.stories[newer.id] = blocked(newer, setOf(older.id))
+
+        val result = service().mergeOpenStories()
+
+        assertEquals(0, result.mergedCount)
+        assertTrue(store.stories.values.all { it.status == StoryStatus.OPEN })
+        assertTrue(store.mergeCalls.isEmpty())
+    }
+
+    @Test
+    @DisplayName("앞선 병합으로 금지 쌍을 물려받은 생존자는 그 상대와 같은 틱에 합치지 않는다")
+    fun skipPartnerBlockedByInheritedPair() = runBlocking {
+        val openedAt = NOW.minus(Duration.ofHours(1))
+        val subject = seedStory(base, openedAt = openedAt, storyId = SMALLER_STORY_ID)
+        val first = seedStory(base, openedAt = openedAt, storyId = LARGER_STORY_ID)
+        val second = seedStory(near, openedAt = openedAt, storyId = LARGEST_STORY_ID)
+        store.stories[first.id] = blocked(first, setOf(second.id))
+
+        val result = service().mergeOpenStories()
+
+        assertEquals(1, result.mergedCount)
+        val survivor = store.stories.getValue(subject.id)
+        assertEquals(2, survivor.articleCount)
+        assertEquals(setOf(second.id), survivor.noMergeWith)
+        assertEquals(subject.id, store.stories.getValue(first.id).mergedInto)
+        assertEquals(StoryStatus.OPEN, store.stories.getValue(second.id).status)
+        assertEquals(1, store.mergeCalls.size)
+    }
+
+    @Test
+    @DisplayName("금지 쌍의 양쪽이 각각 다른 story에 흡수되면 흡수한 두 story를 합치지 않는다")
+    fun skipPairWhoseBlockedCounterpartsWereAbsorbedCrosswise() = runBlocking {
+        val c = seedStory(base, openedAt = NOW.minus(Duration.ofHours(2)))
+        val d = seedStory(near, openedAt = NOW.minus(Duration.ofHours(1)))
+        val a = seedAbsorbed(into = d, noMergeWith = setOf(B_STORY_ID), storyId = A_STORY_ID)
+        val b = seedAbsorbed(into = c, noMergeWith = setOf(A_STORY_ID), storyId = B_STORY_ID)
+        store.stories[c.id] = blocked(c, setOf(a.id))
+        store.stories[d.id] = blocked(d, setOf(b.id))
+
+        val result = service().mergeOpenStories()
+
+        assertEquals(2, result.scannedCount)
+        assertEquals(0, result.mergedCount)
+        assertEquals(StoryStatus.OPEN, store.stories.getValue(c.id).status)
+        assertEquals(StoryStatus.OPEN, store.stories.getValue(d.id).status)
+        assertTrue(store.mergeCalls.isEmpty())
+        assertTrue(store.outboxes.isEmpty())
+    }
+
+    @Test
+    @DisplayName("금지 상대가 두 단계에 걸쳐 흡수됐어도 끝까지 따라간 story와 합치지 않는다")
+    fun skipPairBlockedThroughTwoStepMergeChain() = runBlocking {
+        val a = seedStory(base, openedAt = NOW.minus(Duration.ofHours(2)))
+        val e = seedStory(near, openedAt = NOW.minus(Duration.ofHours(1)))
+        val c = seedAbsorbed(into = e)
+        val b = seedAbsorbed(into = c)
+        store.stories[a.id] = blocked(a, setOf(b.id))
+
+        val result = service().mergeOpenStories()
+
+        assertEquals(0, result.mergedCount)
+        assertTrue(store.stories.values.filter { it.id == a.id || it.id == e.id }.all { it.status == StoryStatus.OPEN })
+        assertTrue(store.mergeCalls.isEmpty())
+    }
+
+    @Test
+    @DisplayName("mergedInto 사슬이 돌아도 끝나고 그 금지 상대는 병합을 막지 않는다")
+    fun finishOnCyclicMergeChain() = runBlocking {
+        val a = seedStory(base, openedAt = NOW.minus(Duration.ofHours(2)))
+        val x = seedStory(near, openedAt = NOW.minus(Duration.ofHours(1)))
+        store.stories[A_STORY_ID] = absorbedStory(id = A_STORY_ID, mergedInto = B_STORY_ID)
+        store.stories[B_STORY_ID] = absorbedStory(id = B_STORY_ID, mergedInto = A_STORY_ID)
+        store.stories[a.id] = blocked(a, setOf(A_STORY_ID))
+
+        val result = service().mergeOpenStories()
+
+        assertEquals(1, result.mergedCount)
+        assertEquals(a.id, store.stories.getValue(x.id).mergedInto)
+    }
+
+    @Test
+    @DisplayName("금지 상대가 자기 자신에 흡수된 story는 다른 story와 합쳐진다")
+    fun mergeWhenBlockedCounterpartWasAbsorbedIntoSelf() = runBlocking {
+        val a = seedStory(base, openedAt = NOW.minus(Duration.ofHours(2)))
+        val x = seedStory(near, openedAt = NOW.minus(Duration.ofHours(1)))
+        val b = seedAbsorbed(into = a)
+        store.stories[a.id] = blocked(a, setOf(b.id))
+
+        val result = service().mergeOpenStories()
+
+        assertEquals(1, result.mergedCount)
+        assertEquals(a.id, store.stories.getValue(x.id).mergedInto)
+        assertEquals(2, store.stories.getValue(a.id).articleCount)
+    }
+
+    @Test
+    @DisplayName("noMergeWith가 빈 story끼리는 금지 상대를 조회하지 않는다")
+    fun skipCounterpartLookupWithoutNoMergeWith() = runBlocking {
+        val older = seedStory(base, openedAt = NOW.minus(Duration.ofHours(2)))
+        val newer = seedStory(near, openedAt = NOW.minus(Duration.ofHours(1)))
+
+        service().mergeOpenStories()
+
+        assertEquals(listOf(setOf(older.id)), store.findByIdsCalls)
+        assertEquals(older.id, store.stories.getValue(newer.id).mergedInto)
+    }
+
+    @Test
+    @DisplayName("금지 상대는 사슬 한 단계에 한 번씩 묶어 조회하고 같은 틱에서 다시 조회하지 않는다")
+    fun lookUpCounterpartsOncePerChainStep() = runBlocking {
+        val a = seedStory(base, openedAt = NOW.minus(Duration.ofHours(2)))
+        val e = seedStory(near, openedAt = NOW.minus(Duration.ofHours(1)))
+        val c = seedAbsorbed(into = e)
+        val b = seedAbsorbed(into = c)
+        store.stories[a.id] = blocked(a, setOf(b.id))
+
+        service().mergeOpenStories()
+
+        assertEquals(listOf(setOf(a.id), setOf(b.id), setOf(c.id), setOf(e.id)), store.findByIdsCalls)
+    }
+
+    @Test
+    @DisplayName("주기 병합의 생존자는 autoSplitDisabled를 새로 얻지 않는다")
+    fun periodicMergeKeepsAutoSplitEnabled() = runBlocking {
+        val older = seedStory(base, openedAt = NOW.minus(Duration.ofHours(2)))
+        seedStory(near, openedAt = NOW.minus(Duration.ofHours(1)))
+
+        service().mergeOpenStories()
+
+        assertFalse(store.stories.getValue(older.id).autoSplitDisabled)
+    }
+
+    @Test
     @DisplayName("scan-window 밖에서 연 story는 스캔하지 않는다")
     fun skipStoriesOutsideScanWindow() = runBlocking {
         seedStory(base, openedAt = NOW.minus(Duration.ofHours(25)))
@@ -244,6 +400,26 @@ class MergeStoriesServiceTest {
         assertEquals(newer.id, store.stories.getValue(older.id).mergedInto)
         assertEquals(StoryOutboxEventType.MERGED, store.outboxes.single().eventType)
         assertTrue(index.points.values.all { it.storyId == newer.id })
+    }
+
+    @Test
+    @DisplayName("운영자 병합은 금지 쌍을 합치고 그 쌍을 지우며 autoSplitDisabled를 남긴다")
+    fun mergePairIgnoresNoMergeWithAndDisablesAutoSplit() = runBlocking {
+        val target = seedStory(base, openedAt = NOW.minus(Duration.ofHours(2)))
+        val source = seedStory(far, openedAt = NOW.minus(Duration.ofHours(1)))
+        val other = StoryId.newId()
+        store.stories[target.id] = blocked(target, setOf(source.id))
+        store.stories[source.id] = blocked(source, setOf(target.id, other))
+
+        val result = service().mergeStoryPair(MergeStoryPairCommand(targetStoryId = target.id, sourceStoryId = source.id))
+
+        val survivor = store.stories.getValue(target.id)
+        assertEquals(2, survivor.articleCount)
+        assertEquals(setOf(other), survivor.noMergeWith)
+        assertTrue(survivor.autoSplitDisabled)
+        assertTrue(result.survivor.autoSplitDisabled)
+        assertEquals(target.id, store.stories.getValue(source.id).mergedInto)
+        assertEquals(StoryOutboxEventType.MERGED, store.outboxes.single().eventType)
     }
 
     @Test
@@ -339,6 +515,51 @@ class MergeStoriesServiceTest {
         return story
     }
 
+    /**
+     * [story]와 같은 상태에 병합 금지 상대만 [noMergeWith]로 바꾼 story.
+     */
+    private fun blocked(story: Story, noMergeWith: Set<StoryId>): Story {
+        return StoryTestFixture.restoredStory(
+            id = story.id,
+            status = story.status,
+            centroid = story.centroid,
+            articleCount = story.articleCount,
+            keywords = story.keywords,
+            openedAt = story.openedAt,
+            lastArticleAt = story.lastArticleAt,
+            closedAt = story.closedAt,
+            parentStoryId = story.parentStoryId,
+            mergedInto = story.mergedInto,
+            noMergeWith = noMergeWith,
+            autoSplitDisabled = story.autoSplitDisabled,
+            version = story.version
+        )
+    }
+
+    /**
+     * [into]에 흡수돼 닫힌 story를 저장소에만 심는다.
+     */
+    private fun seedAbsorbed(into: Story, noMergeWith: Set<StoryId> = emptySet(), storyId: StoryId = StoryId.newId()): Story {
+        val absorbed = absorbedStory(id = storyId, mergedInto = into.id, noMergeWith = noMergeWith)
+        store.stories[absorbed.id] = absorbed
+
+        return absorbed
+    }
+
+    /**
+     * [mergedInto]에 흡수돼 닫힌 story.
+     */
+    private fun absorbedStory(id: StoryId, mergedInto: StoryId, noMergeWith: Set<StoryId> = emptySet()): Story {
+        return StoryTestFixture.restoredStory(
+            id = id,
+            status = StoryStatus.CLOSED,
+            openedAt = NOW.minus(Duration.ofHours(3)),
+            closedAt = NOW.minus(Duration.ofMinutes(30)),
+            mergedInto = mergedInto,
+            noMergeWith = noMergeWith
+        )
+    }
+
     /** story 단위 이전이 항상 실패하는 색인. */
     private class FailingReassignIndexPort(
         private val delegate: InMemoryCandidateIndexPort
@@ -352,5 +573,8 @@ class MergeStoriesServiceTest {
     private companion object {
         val SMALLER_STORY_ID: StoryId = StoryId.of(UUID.fromString("018f0000-0000-7000-8000-0000000000c1"))
         val LARGER_STORY_ID: StoryId = StoryId.of(UUID.fromString("018f0000-0000-7000-8000-0000000000c2"))
+        val LARGEST_STORY_ID: StoryId = StoryId.of(UUID.fromString("018f0000-0000-7000-8000-0000000000c3"))
+        val A_STORY_ID: StoryId = StoryId.of(UUID.fromString("018f0000-0000-7000-8000-0000000000a1"))
+        val B_STORY_ID: StoryId = StoryId.of(UUID.fromString("018f0000-0000-7000-8000-0000000000b1"))
     }
 }

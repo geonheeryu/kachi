@@ -7,18 +7,14 @@ import me.rgunny.kachi.story.application.exception.StoryOperationException
 import me.rgunny.kachi.story.application.port.inbound.split.SplitStoryUseCase
 import me.rgunny.kachi.story.application.port.inbound.split.model.SplitStoryCommand
 import me.rgunny.kachi.story.application.port.inbound.split.model.SplitStoryResult
-import me.rgunny.kachi.story.application.port.outbound.candidateindex.CandidateIndexPort
-import me.rgunny.kachi.story.application.port.outbound.candidateindex.model.IndexedArticle
 import me.rgunny.kachi.story.application.port.outbound.story.StoryArticlePersistencePort
 import me.rgunny.kachi.story.application.port.outbound.story.StoryPersistencePort
-import me.rgunny.kachi.story.application.port.outbound.story.StoryReorganizePersistencePort
 import me.rgunny.kachi.story.application.port.outbound.story.model.ReorganizeOutcome
 import me.rgunny.kachi.story.domain.NewsId
 import me.rgunny.kachi.story.domain.Story
 import me.rgunny.kachi.story.domain.StoryArticle
 import me.rgunny.kachi.story.domain.StoryId
 import me.rgunny.kachi.story.domain.StoryStatus
-import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
 
 /**
@@ -26,14 +22,14 @@ import org.springframework.stereotype.Service
  *
  * 새 story는 옮긴 기사에서, 원 story는 남은 기사에서 파생 상태를 다시 계산한다.
  * 쓰기는 원 story의 version 조건부라, 그 사이 story가 바뀌면 실패로 알린다.
+ * `StorySplitEvent` outbox 행을 분리와 함께 쓰고, 두 story의 `noMergeWith`는 바꾸지 않는다.
  * 기사 사본이 임베딩을 갖고 있어 색인 이전에 재임베딩은 없다.
  */
 @Service
 class SplitStoryService(
     private val storyPersistencePort: StoryPersistencePort,
     private val storyArticlePersistencePort: StoryArticlePersistencePort,
-    private val reorganizePersistencePort: StoryReorganizePersistencePort,
-    private val candidateIndexPort: CandidateIndexPort,
+    private val splitWriter: StorySplitWriter,
     private val clock: Clock
 ) : SplitStoryUseCase {
 
@@ -49,18 +45,18 @@ class SplitStoryService(
         val newStory = Story.open(moved.first(), now, parentStoryId = story.id).recompose(moved, now)
         val original = story.recompose(remaining, now)
 
-        val outcome = reorganizePersistencePort.split(
+        val outcome = splitWriter.write(
             original = original,
             expectedVersion = story.version,
             newStory = newStory,
-            movedNewsIds = moved.map { it.newsId }
+            moved = moved,
+            extraOutboxes = emptyList(),
+            requestId = null,
+            now = now
         )
-        if (outcome == ReorganizeOutcome.STORY_CHANGED) {
+        if (outcome != ReorganizeOutcome.REORGANIZED) {
             throw StoryOperationException(StoryOperationErrorCode.REORGANIZE_CONFLICT, "storyId=${story.id.value}")
         }
-
-        reindexMoved(moved)
-        logSplit(original, newStory, moved.size)
 
         return SplitStoryResult(
             original = original,
@@ -99,31 +95,5 @@ class SplitStoryService(
         }
 
         return movedNewsIds
-    }
-
-    private suspend fun reindexMoved(moved: List<StoryArticle>) {
-        runCatching { candidateIndexPort.upsert(moved.map(IndexedArticle::from)) }
-            .onFailure { error ->
-                log.warn(
-                    "Failed to reindex articles of split story: newStoryId={}, articleCount={}",
-                    moved.first().storyId.value,
-                    moved.size,
-                    error
-                )
-            }
-    }
-
-    private fun logSplit(original: Story, newStory: Story, movedCount: Int) {
-        log.info(
-            "Story split: storyId={}, newStoryId={}, movedCount={}, remainingCount={}",
-            original.id.value,
-            newStory.id.value,
-            movedCount,
-            original.articleCount
-        )
-    }
-
-    private companion object {
-        val log = LoggerFactory.getLogger(SplitStoryService::class.java)
     }
 }

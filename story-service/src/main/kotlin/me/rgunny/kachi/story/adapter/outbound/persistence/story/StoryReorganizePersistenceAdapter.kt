@@ -1,5 +1,7 @@
 package me.rgunny.kachi.story.adapter.outbound.persistence.story
 
+import java.time.Clock
+import java.time.Instant
 import kotlinx.coroutines.reactor.awaitSingle
 import me.rgunny.kachi.story.adapter.outbound.persistence.outbox.StoryOutboxMongoDocument
 import me.rgunny.kachi.story.application.port.outbound.story.StoryReorganizePersistencePort
@@ -21,11 +23,13 @@ import org.springframework.transaction.reactive.executeAndAwait
  * story 재편성 쓰기를 한 트랜잭션으로 묶는 출력 포트의 MongoDB 구현.
  *
  * 같은 병합의 outbox unique 충돌은 트랜잭션 전체를 되돌리므로 story와 기사 소속도 남지 않는다.
+ * 분리의 outbox unique 충돌은 [DuplicateKeyException]으로 던진다.
  */
 @Component
 class StoryReorganizePersistenceAdapter(
     private val mongoTemplate: ReactiveMongoTemplate,
-    private val transactionalOperator: TransactionalOperator
+    private val transactionalOperator: TransactionalOperator,
+    private val clock: Clock
 ) : StoryReorganizePersistencePort {
 
     /**
@@ -58,18 +62,24 @@ class StoryReorganizePersistenceAdapter(
     }
 
     /**
-     * 원 story CAS update, 새 story insert, 기사 reassign 순이다.
-     * CAS가 0건이면 트랜잭션을 되돌린다.
+     * requestId 기록 insert, 원 story CAS update, 새 story insert, 기사 reassign, outbox insert 순이다.
+     * requestId가 이미 기록돼 있거나 CAS가 0건이면 트랜잭션을 되돌린다.
      */
     override suspend fun split(
         original: Story,
         expectedVersion: Long,
         newStory: Story,
-        movedNewsIds: List<NewsId>
+        movedNewsIds: List<NewsId>,
+        outboxes: List<StoryOutbox>,
+        requestId: String?
     ): ReorganizeOutcome {
         require(newStory.parentStoryId == original.id) { "원 story의 후속이 아닌 새 story입니다: parent=${newStory.parentStoryId}, original=${original.id}" }
 
         return transactionalOperator.executeAndAwait { transaction ->
+            if (requestId != null && !recordRequest(requestId)) {
+                transaction.setRollbackOnly()
+                return@executeAndAwait ReorganizeOutcome.REQUEST_ALREADY_PROCESSED
+            }
             if (!casUpdate(original, expectedVersion)) {
                 transaction.setRollbackOnly()
                 return@executeAndAwait ReorganizeOutcome.STORY_CHANGED
@@ -77,7 +87,43 @@ class StoryReorganizePersistenceAdapter(
 
             mongoTemplate.insert(StoryMongoDocument.fromDomain(newStory)).awaitSingle()
             reassignArticles(newsIds = movedNewsIds, to = newStory.id)
+            insertOutboxes(outboxes)
             ReorganizeOutcome.REORGANIZED
+        }
+    }
+
+    /**
+     * requestId 기록 insert, outbox insert 순이다.
+     * requestId가 이미 기록돼 있거나 outbox unique 충돌이 나면 트랜잭션을 되돌리고 [ReorganizeOutcome.REQUEST_ALREADY_PROCESSED]다.
+     * 거절 outbox의 eventKey는 requestId를 담고 있어 같은 행이 있으면 그 요청에 이미 답한 것이다.
+     */
+    override suspend fun rejectSplit(requestId: String, outboxes: List<StoryOutbox>): ReorganizeOutcome {
+        return try {
+            transactionalOperator.executeAndAwait { transaction ->
+                if (!recordRequest(requestId)) {
+                    transaction.setRollbackOnly()
+                    return@executeAndAwait ReorganizeOutcome.REQUEST_ALREADY_PROCESSED
+                }
+
+                insertOutboxes(outboxes)
+                ReorganizeOutcome.REORGANIZED
+            }
+        } catch (e: DuplicateKeyException) {
+            ReorganizeOutcome.REQUEST_ALREADY_PROCESSED
+        }
+    }
+
+    /**
+     * [requestId]를 처리한 요청으로 기록한다.
+     *
+     * 이미 기록돼 있으면 false다.
+     */
+    private suspend fun recordRequest(requestId: String): Boolean {
+        return try {
+            mongoTemplate.insert(StorySplitRequestMongoDocument(id = requestId, processedAt = Instant.now(clock))).awaitSingle()
+            true
+        } catch (e: DuplicateKeyException) {
+            false
         }
     }
 
@@ -89,6 +135,10 @@ class StoryReorganizePersistenceAdapter(
         ).awaitSingle().matchedCount
 
         return matched == 1L
+    }
+
+    private suspend fun insertOutboxes(outboxes: List<StoryOutbox>) {
+        outboxes.forEach { mongoTemplate.insert(StoryOutboxMongoDocument.fromDomain(it)).awaitSingle() }
     }
 
     private suspend fun reassignArticles(from: StoryId, to: StoryId) {
