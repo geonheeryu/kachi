@@ -65,10 +65,14 @@ class SplitRequestedKafkaListener(
     }
 
     private fun readCommand(payload: String): HandleSplitRequestCommand {
-        val event = try {
+        // 예외 없이 null로 읽히는 JSON 리터럴 null
+        val event: AiStorySplitRequestedEvent? = try {
             jsonMapper.readValue(payload, AiStorySplitRequestedEvent::class.java)
         } catch (exception: JacksonException) {
             throw InvalidSplitRequestedMessageException("invalid ai story split requested payload", exception)
+        }
+        if (event == null) {
+            throw InvalidSplitRequestedMessageException("ai story split requested payload is null")
         }
 
         return SplitRequestedEventMapper.toCommand(event)

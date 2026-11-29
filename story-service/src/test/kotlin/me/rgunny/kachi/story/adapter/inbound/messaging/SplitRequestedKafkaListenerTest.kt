@@ -61,6 +61,14 @@ class SplitRequestedKafkaListenerTest {
     }
 
     @Test
+    @DisplayName("payload가 JSON 리터럴 null이면 읽을 수 없는 요청이다")
+    fun rejectNullPayload() {
+        assertFailsWith<InvalidSplitRequestedMessageException> { listener.consume("null") }
+
+        assertEquals(0, useCase.commands.size)
+    }
+
+    @Test
     @DisplayName("지원하지 않는 schemaVersion은 읽을 수 없는 요청이다")
     fun rejectUnsupportedSchemaVersion() {
         val payload = jsonMapper.writeValueAsString(event(schemaVersion = AiStorySplitRequestedEvent.CURRENT_SCHEMA_VERSION + 1))
