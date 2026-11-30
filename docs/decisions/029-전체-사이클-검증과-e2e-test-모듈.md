@@ -120,7 +120,7 @@ e2e는 `./gradlew :e2e-test:e2eTest`로 따로 돈다.
 - 컨테이너 열두 개를 띄우는 데 몇 분이 걸려 평소의 `./gradlew test`에 넣기에는 무겁다.
 - JUnit 태그로 거르는 안은 아홉 모듈 전부에 필터를 심어야 하고 선례가 없다.
   task 분리는 모듈 하나의 빌드 파일로 닫힌다.
-- CI가 생기면 별도 job으로 붙인다.
+- CI에서는 `test` job과 별도인 `e2e` job이 `e2eTest`를 실행한다(`.github/workflows/ci.yml`). stub만 쓰므로 비밀 값이 필요 없다.
 
 Docker가 없으면 e2e도 다른 통합 테스트처럼 실패한다.
 `assumeTrue`로 skip하지 않는다.
@@ -204,6 +204,6 @@ ai-service는 옮겼고 worker의 `*RealIntegrationTest`는 같은 규칙으로 
 
 ## 후속
 
-- CI가 생기면 `e2eTest`를 별도 job으로 붙인다.
+- CI의 `e2e` job이 안정적으로 통과하면 `main`의 필수 status check에 더한다(`docs/user-intervention.md` 6번).
 - Q1(requestId 조회 API)이 열리면 e2e의 Mongo 직접 조회를 그 API로 바꾼다.
 - Dockerfile이 생기면 서비스 컨테이너를 `ImageFromDockerfile`로 바꾼다.
