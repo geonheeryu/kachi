@@ -1,6 +1,5 @@
-package me.rgunny.kachi.ai.config
+package me.rgunny.kachi.ai.adapter.outbound.llm.openai
 
-import me.rgunny.kachi.ai.adapter.outbound.llm.LlmHttpExceptionClassifier
 import me.rgunny.kachi.ai.support.TestStubResponse
 import me.rgunny.kachi.ai.support.TestStubServer
 import org.junit.jupiter.api.AfterEach
@@ -19,8 +18,8 @@ import kotlin.test.assertTrue
 /**
  * 제공자 층과 모델 층의 값이 각자 자리에 붙는지 실제 HTTP로 보는 테스트.
  */
-@DisplayName("LlmWebClients")
-class LlmWebClientsTest {
+@DisplayName("OpenAiWebClients")
+class OpenAiWebClientsTest {
 
     private val server = TestStubServer()
 
@@ -33,7 +32,7 @@ class LlmWebClientsTest {
     @DisplayName("api key가 있으면 제공자 WebClient가 모든 요청에 Bearer 헤더를 싣는다")
     fun bearerHeaderPerProvider() {
         server.respond(PATH, ok())
-        val webClient = LlmWebClients.forProvider(baseUrl = server.baseUrl, apiKey = "api-key", connectTimeout = CONNECT)
+        val webClient = OpenAiWebClients.forProvider(baseUrl = server.baseUrl, apiKey = "api-key", connectTimeout = CONNECT)
 
         webClient.get().uri(PATH).retrieve().bodyToMono<String>().block()
 
@@ -44,7 +43,7 @@ class LlmWebClientsTest {
     @DisplayName("api key가 없으면 Authorization 헤더를 싣지 않는다")
     fun omitBearerHeaderWithoutApiKey() {
         server.respond(PATH, ok())
-        val webClient = LlmWebClients.forProvider(baseUrl = server.baseUrl, apiKey = "", connectTimeout = CONNECT)
+        val webClient = OpenAiWebClients.forProvider(baseUrl = server.baseUrl, apiKey = "", connectTimeout = CONNECT)
 
         webClient.get().uri(PATH).retrieve().bodyToMono<String>().block()
 
@@ -58,18 +57,18 @@ class LlmWebClientsTest {
     @DisplayName("모델 WebClient는 제공자의 연결 설정을 물려받고 응답 timeout만 자기 값으로 갖는다")
     fun responseTimeoutPerModel() {
         server.respond(PATH, ok(delay = Duration.ofMillis(600)))
-        val provider = LlmWebClients.forProvider(baseUrl = server.baseUrl, apiKey = "api-key", connectTimeout = CONNECT)
-        val impatient = LlmWebClients.forModel(provider, responseTimeout = Duration.ofMillis(150))
-        val patient = LlmWebClients.forModel(provider, responseTimeout = Duration.ofSeconds(5))
+        val provider = OpenAiWebClients.forProvider(baseUrl = server.baseUrl, apiKey = "api-key", connectTimeout = CONNECT)
+        val impatient = OpenAiWebClients.forModel(provider, responseTimeout = Duration.ofMillis(150))
+        val patient = OpenAiWebClients.forModel(provider, responseTimeout = Duration.ofSeconds(5))
 
-        // block()은 TimeoutException을 ReactiveException으로 감싼다. adapter가 보는 것은 cause 체인이고, classifier도 체인을 훑는다.
+        // block()은 TimeoutException을 ReactiveException으로 감싼다. client가 보는 것은 cause 체인이고, classifier도 체인을 훑는다.
         val exception = assertFailsWith<RuntimeException> {
             impatient.get().uri(PATH).retrieve().bodyToMono<String>().block()
         }
         val body = patient.get().uri(PATH).retrieve().bodyToMono<String>().block()
 
         assertIs<TimeoutException>(exception.cause)
-        assertTrue(LlmHttpExceptionClassifier.isTimeout(exception))
+        assertTrue(OpenAiHttpExceptionClassifier.isTimeout(exception))
         assertEquals("{}", body)
         assertEquals("Bearer api-key", server.requestHeaders.last()["authorization"])
     }

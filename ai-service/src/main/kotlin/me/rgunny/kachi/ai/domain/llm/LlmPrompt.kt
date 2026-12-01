@@ -9,7 +9,7 @@ package me.rgunny.kachi.ai.domain.llm
  *
  * 사용자 메시지는 자연어가 아니라 입력 데이터의 JSON이다. 외부에서 온 값(기사 제목, 키워드)이 지시로 읽히지 않도록
  * [system]이 그 값을 인용 데이터로 선언하고, 직렬화가 줄바꿈·따옴표를 이스케이프한다.
- * 입력 객체는 용도마다 달라 각 object가 만들고, API 규격별 adapter가 그것을 JSON 문자열로 옮긴다.
+ * 입력 객체는 용도마다 달라 각 object가 만들고, adapter가 API 규격과 무관하게 한 곳에서 JSON 문자열로 옮긴다.
  */
 sealed interface LlmPrompt {
     val use: LlmUse

@@ -1,10 +1,10 @@
 package me.rgunny.kachi.ai.support
 
 import me.rgunny.kachi.ai.adapter.outbound.llm.GuardedLlmModel
+import me.rgunny.kachi.ai.adapter.outbound.llm.openai.OpenAiWebClients
 import me.rgunny.kachi.ai.config.LlmCircuitBreakerConfig
 import me.rgunny.kachi.ai.config.LlmConfig
 import me.rgunny.kachi.ai.config.LlmProperties
-import me.rgunny.kachi.ai.config.LlmWebClients
 import me.rgunny.kachi.ai.domain.llm.LlmModel
 import me.rgunny.kachi.ai.domain.llm.LlmProvider
 import me.rgunny.kachi.ai.domain.llm.LlmUse
@@ -36,7 +36,7 @@ class LlmProfileCandidates(
 ) {
     val properties: LlmProperties = bind()
 
-    /** 후보 모델마다 가드·adapter·WebClient를 씌운 것. */
+    /** 후보 모델마다 전송 client·`PromptingLlmModel`·가드를 조립한 것. */
     val models: List<GuardedLlmModel> = assemble()
 
     /** 용도마다 설정된 순서의 (용도, 모델) 쌍. */
@@ -52,7 +52,7 @@ class LlmProfileCandidates(
     fun providerWebClient(provider: LlmProvider): WebClient {
         val settings = properties.providers.getValue(provider)
 
-        return LlmWebClients.forProvider(
+        return OpenAiWebClients.forProvider(
             baseUrl = settings.baseUrl,
             apiKey = settings.apiKey,
             connectTimeout = settings.connectTimeout

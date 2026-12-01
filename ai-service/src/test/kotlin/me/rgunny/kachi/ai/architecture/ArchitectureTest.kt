@@ -87,6 +87,25 @@ class ArchitectureTest {
 
         @ArchTest
         @JvmField
+        val llm_vendor_packages_do_not_depend_on_each_other: ArchRule = slices()
+            .matching("..adapter.outbound.llm.(*)..")
+            .should().notDependOnEachOther()
+
+        @ArchTest
+        @JvmField
+        val llm_root_does_not_depend_on_vendor_or_transport: ArchRule = noClasses()
+            .that().resideInAPackage("..adapter.outbound.llm")
+            .should().dependOnClassesThat()
+            .resideInAnyPackage(
+                "..adapter.outbound.llm.*..",
+                "org.springframework.web.reactive..",
+                "io.netty..",
+                "reactor.."
+            )
+            .because("llm 루트는 API 규격과 전송 수단을 모른다. 규격별 전송은 vendor 패키지가 LlmCompletionClient로 구현한다 (ADR 030)")
+
+        @ArchTest
+        @JvmField
         val outbound_adapter_packages_are_named_after_ports: ArchRule = classes()
             .that().resideInAPackage("..adapter.outbound..")
             .should().resideInAnyPackage(
