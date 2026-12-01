@@ -16,10 +16,6 @@ sealed interface StoryOutboxEvent {
 
     /** 발행 순서를 지켜야 하는 단위. story id이며, 같은 story의 이벤트는 같은 파티션으로 가서 순서가 지켜진다. */
     val partitionKey: String
-
-    companion object {
-        const val CURRENT_SCHEMA_VERSION = 1
-    }
 }
 
 /** 이벤트를 발행 대기 행으로 만든다. */

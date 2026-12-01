@@ -10,12 +10,15 @@ import me.rgunny.kachi.story.application.exception.StoryOperationException
 import me.rgunny.kachi.story.application.port.inbound.split.model.SplitStoryCommand
 import me.rgunny.kachi.story.application.port.outbound.candidateindex.CandidateIndexPort
 import me.rgunny.kachi.story.application.port.outbound.candidateindex.model.IndexedArticle
+import me.rgunny.kachi.story.application.port.outbound.outbox.model.StorySplitEvent
 import me.rgunny.kachi.story.application.port.outbound.story.model.ReorganizeOutcome
 import me.rgunny.kachi.story.domain.Story
 import me.rgunny.kachi.story.domain.StoryArticle
 import me.rgunny.kachi.story.domain.StoryId
 import me.rgunny.kachi.story.domain.StoryKeyword
 import me.rgunny.kachi.story.domain.StoryStatus
+import me.rgunny.kachi.story.domain.outbox.StoryOutboxEventType
+import me.rgunny.kachi.story.fake.FakeStoryOutboxEventSerializer
 import me.rgunny.kachi.story.fake.InMemoryCandidateIndexPort
 import me.rgunny.kachi.story.fake.InMemoryStoryStore
 import me.rgunny.kachi.story.fixture.StoryTestFixture
@@ -30,6 +33,7 @@ import org.junit.jupiter.api.Test
 class SplitStoryServiceTest {
     private val store = InMemoryStoryStore()
     private val index = InMemoryCandidateIndexPort()
+    private val serializer = FakeStoryOutboxEventSerializer()
 
     @Test
     @DisplayName("옮긴 기사와 남은 기사에서 두 story의 파생 상태를 다시 계산한다")
@@ -59,6 +63,32 @@ class SplitStoryServiceTest {
         assertEquals(story.id, newStory.parentStoryId)
         assertEquals(NOW, newStory.openedAt)
         assertTrue(store.articles.values.filter { it.storyId == newStory.id }.map { it.newsId }.containsAll(listOf(newsId(2), newsId(3))))
+    }
+
+    @Test
+    @DisplayName("분리 outbox 행은 SPLIT 이벤트 하나이고 두 story의 noMergeWith는 비어 있다")
+    fun writeSplitOutboxRowWithoutNoMergeWith() = runBlocking {
+        val (story, _) = seedStory(
+            article(newsId = newsId(1), embedding = embedding(1f, 0f)),
+            article(newsId = newsId(2), embedding = embedding(0f, 1f))
+        )
+
+        val result = service().split(SplitStoryCommand(story.id, listOf(newsId(2))))
+
+        val outbox = store.outboxes.single()
+        assertEquals(StoryOutboxEventType.SPLIT, outbox.eventType)
+        assertEquals(story.id.value.toString(), outbox.partitionKey)
+        val event = serializer.serialized.single() as StorySplitEvent
+        assertEquals(story.id.value, event.storyId)
+        assertEquals(result.newStory.id.value, event.newStoryId)
+        assertEquals(listOf(newsId(2).value), event.newsIds)
+        assertEquals(story.version + 1, event.storyVersion)
+        assertEquals(result.newStory.version, event.newStoryVersion)
+        assertEquals(NOW, event.splitAt)
+        assertEquals(FakeStoryOutboxEventSerializer.payloadOf(event), outbox.payload)
+        assertTrue(store.stories.getValue(story.id).noMergeWith.isEmpty())
+        assertTrue(store.stories.getValue(result.newStory.id).noMergeWith.isEmpty())
+        assertTrue(store.processedRequestIds.isEmpty())
     }
 
     @Test
@@ -126,32 +156,28 @@ class SplitStoryServiceTest {
 
         assertEquals(StoryOperationErrorCode.REORGANIZE_CONFLICT, conflict.errorCode)
         assertEquals(story.version, store.stories.getValue(story.id).version)
+        assertTrue(store.outboxes.isEmpty())
     }
 
     @Test
     @DisplayName("색인 이전이 실패해도 분리는 유지된다")
     fun keepSplitWhenReindexFails() = runBlocking {
         val (story, _) = seedStory(article(newsId = newsId(1)), article(newsId = newsId(2)))
-        val service = SplitStoryService(
-            storyPersistencePort = store,
-            storyArticlePersistencePort = store,
-            reorganizePersistencePort = store,
-            candidateIndexPort = FailingUpsertIndexPort(index),
-            clock = StoryTestFixture.CLOCK
-        )
-
-        val result = service.split(SplitStoryCommand(story.id, listOf(newsId(2))))
+        val result = service(FailingUpsertIndexPort(index)).split(SplitStoryCommand(story.id, listOf(newsId(2))))
 
         assertEquals(result.newStory.id, store.articles.getValue(newsId(2)).storyId)
         assertEquals(story.id, index.points.getValue(newsId(2)).storyId)
     }
 
-    private fun service(): SplitStoryService {
+    private fun service(candidateIndexPort: CandidateIndexPort = index): SplitStoryService {
         return SplitStoryService(
             storyPersistencePort = store,
             storyArticlePersistencePort = store,
-            reorganizePersistencePort = store,
-            candidateIndexPort = index,
+            splitWriter = StorySplitWriter(
+                reorganizePersistencePort = store,
+                candidateIndexPort = candidateIndexPort,
+                eventSerializer = serializer
+            ),
             clock = StoryTestFixture.CLOCK
         )
     }

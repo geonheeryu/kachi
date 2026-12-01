@@ -25,6 +25,17 @@ class Embedding private constructor(
 
             return Embedding(model, values.copyOf())
         }
+
+        /**
+         * 임베딩들의 산술 평균.
+         *
+         * [embeddings]는 하나 이상이고 모델이 모두 같아야 한다.
+         */
+        fun meanOf(embeddings: List<Embedding>): Embedding {
+            require(embeddings.isNotEmpty()) { "평균을 낼 임베딩은 하나 이상이어야 합니다" }
+
+            return embeddings.reduceIndexed { index, mean, embedding -> mean.meanWith(embedding, index, 1) }
+        }
     }
 
     /**

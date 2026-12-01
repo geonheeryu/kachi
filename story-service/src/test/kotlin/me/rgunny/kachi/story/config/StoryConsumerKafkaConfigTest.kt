@@ -1,23 +1,33 @@
 package me.rgunny.kachi.story.config
 
+import io.micrometer.core.instrument.MeterRegistry
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry
 import java.time.Duration
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
+import me.rgunny.kachi.story.adapter.inbound.messaging.SplitRequestedKafkaListener
 import me.rgunny.kachi.story.adapter.inbound.messaging.exception.InvalidNewsCollectedMessageException
+import me.rgunny.kachi.story.adapter.inbound.messaging.exception.InvalidSplitRequestedMessageException
 import me.rgunny.kachi.story.application.exception.StoryAssemblyException
+import me.rgunny.kachi.story.application.port.inbound.split.HandleSplitRequestUseCase
+import me.rgunny.kachi.story.fake.RecordingHandleSplitRequestUseCase
+import org.apache.kafka.clients.consumer.ConsumerRecord
+import org.apache.kafka.common.TopicPartition
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
+import org.springframework.boot.test.context.runner.ApplicationContextRunner
 import org.springframework.kafka.core.DefaultKafkaConsumerFactory
 import org.springframework.kafka.core.DefaultKafkaProducerFactory
 import org.springframework.kafka.core.KafkaTemplate
 import org.springframework.kafka.listener.ContainerProperties
 import org.springframework.kafka.listener.DefaultErrorHandler
 import org.springframework.util.backoff.ExponentialBackOff
+import tools.jackson.databind.json.JsonMapper
 
 /**
- * 기사 이벤트 listener의 error handler 조립을 본다.
+ * 기사 이벤트 listener와 분리 요청 listener의 error handler 조립, 분리 요청 listener의 등록 조건을 본다.
  *
- * 기사 결함은 재시도 없이 DLT, 그 밖의 실패는 상한 없는 backoff라는 분류가 여기서 정해진다.
+ * 기사 결함과 읽을 수 없는 분리 요청은 재시도 없이 각자의 DLT, 그 밖의 실패는 상한 없는 backoff라는 분류가 여기서 정해진다.
  */
 @DisplayName("StoryConsumerKafkaConfig")
 class StoryConsumerKafkaConfigTest {
@@ -58,6 +68,70 @@ class StoryConsumerKafkaConfigTest {
         assertEquals(false, handler.removeClassification(InvalidNewsCollectedMessageException::class.java))
         assertNull(handler.removeClassification(StoryAssemblyException::class.java))
         assertNull(handler.removeClassification(IllegalStateException::class.java))
+        assertNull(handler.removeClassification(InvalidSplitRequestedMessageException::class.java))
+    }
+
+    @Test
+    @DisplayName("분리 요청 listener factory는 레코드마다 offset을 커밋한다")
+    fun buildSplitRequestFactoryWithRecordAck() {
+        val factory = config.splitRequestKafkaListenerContainerFactory(
+            consumerFactory = DefaultKafkaConsumerFactory<String, String>(emptyMap<String, Any>()),
+            splitRequestErrorHandler = DefaultErrorHandler()
+        )
+
+        assertEquals(ContainerProperties.AckMode.RECORD, factory.containerProperties.ackMode)
+    }
+
+    @Test
+    @DisplayName("분리 요청 error handler는 읽을 수 없는 요청 예외만 재시도 불가로 분류한다")
+    fun classifyOnlyInvalidSplitRequestAsNotRetryable() {
+        val handler = config.splitRequestErrorHandler(
+            kafkaTemplate = KafkaTemplate(DefaultKafkaProducerFactory<String, String>(emptyMap<String, Any>())),
+            properties = properties()
+        )
+
+        assertEquals(false, handler.removeClassification(InvalidSplitRequestedMessageException::class.java))
+        assertNull(handler.removeClassification(InvalidNewsCollectedMessageException::class.java))
+        assertNull(handler.removeClassification(IllegalArgumentException::class.java))
+        assertNull(handler.removeClassification(IllegalStateException::class.java))
+    }
+
+    @Test
+    @DisplayName("읽을 수 없는 분리 요청은 story.split-request.dlt의 같은 번호 파티션으로 간다")
+    fun routeInvalidSplitRequestToDedicatedDlt() {
+        val record = ConsumerRecord<String, String>("ai.story.split-requested", 2, 7L, "key", "{not json")
+
+        val destination = config.splitRequestDltDestination(properties().splitRequest, record)
+
+        assertEquals(TopicPartition("story.split-request.dlt", 2), destination)
+    }
+
+    @Test
+    @DisplayName("split-request.enabled가 false이거나 없으면 분리 요청 listener 빈이 없다")
+    fun skipSplitRequestListenerWhenDisabled() {
+        listenerContextRunner().withPropertyValues("kachi.story.consumer.split-request.enabled=false").run { context ->
+            assertEquals(0, context.getBeansOfType(SplitRequestedKafkaListener::class.java).size)
+        }
+        listenerContextRunner().run { context ->
+            assertEquals(0, context.getBeansOfType(SplitRequestedKafkaListener::class.java).size)
+        }
+    }
+
+    @Test
+    @DisplayName("split-request.enabled가 true면 분리 요청 listener 빈이 있다")
+    fun registerSplitRequestListenerWhenEnabled() {
+        listenerContextRunner().withPropertyValues("kachi.story.consumer.split-request.enabled=true").run { context ->
+            assertNull(context.startupFailure)
+            assertEquals(1, context.getBeansOfType(SplitRequestedKafkaListener::class.java).size)
+        }
+    }
+
+    private fun listenerContextRunner(): ApplicationContextRunner {
+        return ApplicationContextRunner()
+            .withBean(HandleSplitRequestUseCase::class.java, { RecordingHandleSplitRequestUseCase() })
+            .withBean(JsonMapper::class.java, { JsonMapper.builder().build() })
+            .withBean(MeterRegistry::class.java, { SimpleMeterRegistry() })
+            .withUserConfiguration(SplitRequestedKafkaListener::class.java)
     }
 
     private fun properties(): StoryConsumerProperties {
@@ -68,7 +142,13 @@ class StoryConsumerKafkaConfigTest {
             maxPollRecords = 10,
             topics = StoryConsumerProperties.Topics(newsCollected = "collector.news.collected"),
             dlt = StoryConsumerProperties.Dlt(topic = "story.assembly.dlt"),
-            retry = retry()
+            retry = retry(),
+            splitRequest = StoryConsumerProperties.SplitRequest(
+                enabled = false,
+                groupId = "story-service-split-request",
+                topic = "ai.story.split-requested",
+                dlt = StoryConsumerProperties.Dlt(topic = "story.split-request.dlt")
+            )
         )
     }
 

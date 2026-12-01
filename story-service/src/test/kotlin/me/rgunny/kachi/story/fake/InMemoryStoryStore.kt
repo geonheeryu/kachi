@@ -18,6 +18,7 @@ import me.rgunny.kachi.story.domain.outbox.StoryOutbox
  * story·기사·outbox를 한 메모리 저장 상태로 두고 네 영속 포트를 함께 대신하는 fake.
  *
  * 조립 쓰기의 결과는 [attachOutcomes]에 지정한 값을 먼저 쓰고, 비면 저장 상태로 판정한다.
+ * 분리와 거절 기록은 requestId가 [processedRequestIds]에 있으면 아무것도 쓰지 않는다.
  */
 class InMemoryStoryStore : StoryPersistencePort, StoryArticlePersistencePort, StoryAssemblyPersistencePort, StoryReorganizePersistencePort {
 
@@ -25,16 +26,25 @@ class InMemoryStoryStore : StoryPersistencePort, StoryArticlePersistencePort, St
     val articles: MutableMap<NewsId, StoryArticle> = linkedMapOf()
     val outboxes: MutableList<StoryOutbox> = mutableListOf()
 
+    /** 분리나 거절로 처리를 마친 요청의 requestId. */
+    val processedRequestIds: MutableSet<String> = linkedSetOf()
+
     val openStoryCalls: MutableList<Story> = mutableListOf()
 
     /** attach 호출마다 넘어온 story와 expectedVersion. */
     val attachCalls: MutableList<Pair<Story, Long>> = mutableListOf()
+
+    /** findByIds 호출마다 넘어온 id 집합. */
+    val findByIdsCalls: MutableList<Set<StoryId>> = mutableListOf()
 
     /** merge 호출마다 넘어온 (target, source). */
     val mergeCalls: MutableList<Pair<Story, Story>> = mutableListOf()
 
     /** split 호출마다 넘어온 (original, newStory). */
     val splitCalls: MutableList<Pair<Story, Story>> = mutableListOf()
+
+    /** rejectSplit 호출마다 넘어온 requestId. */
+    val rejectSplitCalls: MutableList<String> = mutableListOf()
 
     /** 호출 순서별로 강제할 쓰기 결과. 비면 저장 상태로 판정한다. */
     val attachOutcomes: ArrayDeque<AttachOutcome> = ArrayDeque()
@@ -66,7 +76,11 @@ class InMemoryStoryStore : StoryPersistencePort, StoryArticlePersistencePort, St
 
     override suspend fun findById(id: StoryId): Story? = stories[id]
 
-    override suspend fun findByIds(ids: Collection<StoryId>): List<Story> = ids.mapNotNull { stories[it] }
+    override suspend fun findByIds(ids: Collection<StoryId>): List<Story> {
+        findByIdsCalls += ids.toSet()
+
+        return ids.mapNotNull { stories[it] }
+    }
 
     override suspend fun update(story: Story, expectedVersion: Long): Boolean {
         val stored = stories[story.id] ?: return false
@@ -195,13 +209,18 @@ class InMemoryStoryStore : StoryPersistencePort, StoryArticlePersistencePort, St
         original: Story,
         expectedVersion: Long,
         newStory: Story,
-        movedNewsIds: List<NewsId>
+        movedNewsIds: List<NewsId>,
+        outboxes: List<StoryOutbox>,
+        requestId: String?
     ): ReorganizeOutcome {
         splitCalls += original to newStory
         beforeWrite?.invoke()
         failure?.let { throw it }
         splitOutcomes.removeFirstOrNull()?.let { return it }
 
+        if (requestId != null && requestId in processedRequestIds) {
+            return ReorganizeOutcome.REQUEST_ALREADY_PROCESSED
+        }
         val stored = stories[original.id]
         if (stored == null || stored.version != expectedVersion) {
             return ReorganizeOutcome.STORY_CHANGED
@@ -211,6 +230,21 @@ class InMemoryStoryStore : StoryPersistencePort, StoryArticlePersistencePort, St
         movedNewsIds.forEach { newsId ->
             articles[newsId]?.let { articles[newsId] = it.reassign(newStory.id) }
         }
+        this.outboxes += outboxes
+        requestId?.let { processedRequestIds += it }
+
+        return ReorganizeOutcome.REORGANIZED
+    }
+
+    override suspend fun rejectSplit(requestId: String, outboxes: List<StoryOutbox>): ReorganizeOutcome {
+        rejectSplitCalls += requestId
+        beforeWrite?.invoke()
+        failure?.let { throw it }
+
+        if (!processedRequestIds.add(requestId)) {
+            return ReorganizeOutcome.REQUEST_ALREADY_PROCESSED
+        }
+        this.outboxes += outboxes
 
         return ReorganizeOutcome.REORGANIZED
     }

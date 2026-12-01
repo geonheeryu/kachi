@@ -11,8 +11,11 @@ import me.rgunny.kachi.story.domain.outbox.StoryOutboxEventType
 data class StoryMergedEvent(
     val storyId: UUID,
     val mergedStoryId: UUID,
+    val storyVersion: Long,
+    val storyKeywords: List<String>,
+    val storyArticleCount: Int,
     val mergedAt: Instant,
-    override val schemaVersion: Int = StoryOutboxEvent.CURRENT_SCHEMA_VERSION
+    override val schemaVersion: Int = SCHEMA_VERSION
 ) : StoryOutboxEvent {
 
     override val type: StoryOutboxEventType
@@ -25,17 +28,22 @@ data class StoryMergedEvent(
         get() = storyId.toString()
 
     companion object {
+        const val SCHEMA_VERSION = 2
 
         /**
-         * [merged]는 흡수된 뒤의 상태다.
+         * [merged]는 흡수된 뒤의 상태이고 [survivor]는 흡수한 뒤의 상태다.
          */
-        fun from(merged: Story): StoryMergedEvent {
+        fun from(merged: Story, survivor: Story): StoryMergedEvent {
             val target = requireNotNull(merged.mergedInto) { "흡수되지 않은 story입니다: ${merged.id}" }
             val mergedAt = requireNotNull(merged.closedAt) { "닫히지 않은 story입니다: ${merged.id}" }
+            require(target == survivor.id) { "흡수한 story가 아닙니다: mergedInto=$target, survivor=${survivor.id}" }
 
             return StoryMergedEvent(
                 storyId = target.value,
                 mergedStoryId = merged.id.value,
+                storyVersion = survivor.version,
+                storyKeywords = survivor.keywords.map { it.value }.sorted(),
+                storyArticleCount = survivor.articleCount,
                 mergedAt = mergedAt
             )
         }

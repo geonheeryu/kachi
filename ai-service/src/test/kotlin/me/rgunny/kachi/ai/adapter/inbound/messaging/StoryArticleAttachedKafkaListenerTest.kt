@@ -20,14 +20,14 @@ class StoryArticleAttachedKafkaListenerTest {
         jsonMapper = JsonMapper.builder().addModule(KotlinModule.Builder().build()).build()
     )
 
-    private fun payload(schemaVersion: Int = 1): String {
+    private fun payload(schemaVersion: Int = 2): String {
         return """
             {"schemaVersion":$schemaVersion,
              "storyId":"${AiTestFixture.STORY_ID.value}",
              "newsId":"${AiTestFixture.NEWS_ID}",
              "title":"기사","excerpt":"발췌문","url":"https://news.example.com/1",
              "source":"GOOGLE","publishedAt":"2026-06-02T23:00:00Z",
-             "storyKeywords":["NVIDIA"],"storyArticleCount":1,
+             "storyVersion":1,"storyKeywords":["NVIDIA"],"storyArticleCount":1,
              "attachedAt":"2026-06-03T00:00:00Z"}
         """.trimIndent()
     }

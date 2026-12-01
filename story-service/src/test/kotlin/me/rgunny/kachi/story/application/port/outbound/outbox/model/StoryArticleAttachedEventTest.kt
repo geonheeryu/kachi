@@ -16,7 +16,7 @@ import org.junit.jupiter.api.Test
 class StoryArticleAttachedEventTest {
 
     @Test
-    @DisplayName("기사 내용과 붙인 뒤 story의 키워드·기사 수를 싣는다")
+    @DisplayName("기사 내용과 붙인 뒤 story의 version·키워드·기사 수를 싣는다")
     fun snapshotOfStoryAfterAttach() {
         val first = article(keywords = listOf("nvidia"))
         val second = article(newsId = NewsId.of(UUID.randomUUID()), keywords = listOf("ai"))
@@ -25,10 +25,12 @@ class StoryArticleAttachedEventTest {
         val event = StoryArticleAttachedEvent.from(story, second)
 
         assertEquals(StoryOutboxEventType.ARTICLE_ATTACHED, event.type)
-        assertEquals(1, event.schemaVersion)
+        assertEquals(2, event.schemaVersion)
         assertEquals("${story.id.value}:${second.newsId.value}", event.eventKey)
         assertEquals(story.id.value.toString(), event.partitionKey)
         assertEquals(second.title, event.title)
+        assertEquals(story.version, event.storyVersion)
+        assertEquals(1L, event.storyVersion)
         assertEquals(listOf("ai", "nvidia"), event.storyKeywords)
         assertEquals(2, event.storyArticleCount)
         assertEquals(second.attachedAt, event.attachedAt)

@@ -10,6 +10,7 @@ import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
 import tools.jackson.databind.json.JsonMapper
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 
 /**
  * payload 형식을 발행 계약으로 고정하는 테스트.
@@ -48,15 +49,18 @@ class JacksonAiOutboxEventSerializerTest {
     }
 
     @Test
-    @DisplayName("분리 요청 이벤트를 계약대로 직렬화한다")
+    @DisplayName("분리 요청 이벤트를 schemaVersion 2 계약대로 직렬화하고 summaryId를 싣지 않는다")
     fun serializeStorySplitRequested() {
         val summary = AiTestFixture.storySummary(version = 2, developmentKind = StoryDevelopmentKind.NEW_STORY)
         val event = StorySplitRequestedEvent.from(summary)
 
         val payload = parse(serializer.serialize(event))
 
-        assertEquals(setOf("schemaVersion", "storyId", "summaryId", "newsIds", "requestedAt"), payload.keys)
-        assertEquals(AiOutboxEvent.CURRENT_SCHEMA_VERSION, payload["schemaVersion"])
+        assertEquals(setOf("schemaVersion", "requestId", "storyId", "newsIds", "requestedAt"), payload.keys)
+        assertFalse(payload.containsKey("summaryId"))
+        assertEquals(StorySplitRequestedEvent.SCHEMA_VERSION, payload["schemaVersion"])
+        assertEquals(event.eventKey, payload["requestId"])
+        assertEquals("split:${AiTestFixture.STORY_ID.value}:2", payload["requestId"])
         assertEquals(AiTestFixture.STORY_ID.value.toString(), payload["storyId"])
         assertEquals(listOf(AiTestFixture.NEWS_ID.toString()), payload["newsIds"])
         assertEquals("2026-06-03T00:00:00Z", payload["requestedAt"])

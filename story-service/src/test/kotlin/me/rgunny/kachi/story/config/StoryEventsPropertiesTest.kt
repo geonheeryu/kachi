@@ -14,6 +14,8 @@ class StoryEventsPropertiesTest {
     fun rejectBlankTopic() {
         assertFailsWith<IllegalArgumentException> { StoryTestFixture.eventsProperties(articleAttachedTopic = " ") }
         assertFailsWith<IllegalArgumentException> { StoryTestFixture.eventsProperties(mergedTopic = " ") }
+        assertFailsWith<IllegalArgumentException> { StoryTestFixture.eventsProperties(splitTopic = " ") }
+        assertFailsWith<IllegalArgumentException> { StoryTestFixture.eventsProperties(splitRejectedTopic = " ") }
     }
 
     @Test

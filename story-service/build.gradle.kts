@@ -16,6 +16,7 @@ java {
 
 dependencies {
     // Contract
+    implementation(project(":ai-contract"))
     implementation(project(":collector-contract"))
     implementation(project(":story-contract"))
 

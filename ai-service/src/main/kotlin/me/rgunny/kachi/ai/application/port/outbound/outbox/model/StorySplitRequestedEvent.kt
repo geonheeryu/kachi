@@ -11,11 +11,10 @@ import java.util.UUID
  */
 data class StorySplitRequestedEvent(
     val storyId: UUID,
-    val summaryId: UUID,
     val version: Long,
     val newsIds: List<UUID>,
     val requestedAt: Instant,
-    override val schemaVersion: Int = AiOutboxEvent.CURRENT_SCHEMA_VERSION
+    override val schemaVersion: Int = SCHEMA_VERSION
 ) : AiOutboxEvent {
 
     override val type: AiOutboxEventType
@@ -31,6 +30,7 @@ data class StorySplitRequestedEvent(
         get() = storyId.toString()
 
     companion object {
+        const val SCHEMA_VERSION = 2
 
         fun from(summary: StorySummary): StorySplitRequestedEvent {
             require(summary.developmentKind == StoryDevelopmentKind.NEW_STORY) {
@@ -39,7 +39,6 @@ data class StorySplitRequestedEvent(
 
             return StorySplitRequestedEvent(
                 storyId = summary.storyId.value,
-                summaryId = summary.id.value,
                 version = summary.version,
                 newsIds = summary.newNewsIds,
                 requestedAt = summary.createdAt

@@ -85,15 +85,15 @@ GET /api/v1/internal/keywords/active
 
 ### story-service
 
-요약할 story와 기사는 story-service의 이벤트(`story.article.attached`, `story.merged`)가 실어 온 값으로 받는다(ADR 034).
+요약할 story와 기사는 story-service의 이벤트(`story.article.attached`, `story.merged`, `story.split`)가 실어 온 값으로 받는다(ADR 034).
 ai-service는 collector-service와 story-service의 API를 호출하지 않는다.
 
 ## 실행 모델
 
 `collector-service`의 실행 모델과 동일하게 scheduler와 internal API를 둘 다 지원한다.
 
-- scheduler: 주기 키워드 확장, 대기 상한을 넘긴 story의 요약 tick
-- internal API: 수동 키워드 확장 또는 수동 story 요약 tick
+- scheduler: 주기 키워드 확장, 요약 예정 시각이 지난 story를 집는 요약 워커
+- internal API: 수동 키워드 확장
 
 중복 실행 방지는 application service가 아니라 `adapter.in`의 `AiExecutionExecutor`가 담당한다.
 초기에는 단일 인스턴스를 가정하고 JVM 내부 lock을 사용한다.

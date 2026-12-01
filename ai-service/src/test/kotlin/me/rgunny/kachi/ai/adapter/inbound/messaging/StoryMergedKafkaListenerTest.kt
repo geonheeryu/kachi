@@ -20,11 +20,12 @@ class StoryMergedKafkaListenerTest {
         jsonMapper = JsonMapper.builder().addModule(KotlinModule.Builder().build()).build()
     )
 
-    private fun payload(schemaVersion: Int = 1): String {
+    private fun payload(schemaVersion: Int = 2): String {
         return """
             {"schemaVersion":$schemaVersion,
              "storyId":"${AiTestFixture.STORY_ID.value}",
              "mergedStoryId":"${AiTestFixture.OTHER_STORY_ID.value}",
+             "storyVersion":2,"storyKeywords":["NVIDIA"],"storyArticleCount":3,
              "mergedAt":"2026-06-03T00:00:00Z"}
         """.trimIndent()
     }

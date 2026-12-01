@@ -129,10 +129,20 @@ kachi:
         initial-backoff: 1s
         max-backoff: 30s
         multiplier: 2.0
+      split-request:
+        # ai-service의 분리 응답 소비가 배포된 뒤에 켠다
+        enabled: false
+        group-id: story-service-split-request
+        topic: ai.story.split-requested
+        dlt:
+          # 읽을 수 없는 요청 전용
+          topic: story.split-request.dlt
     events:
       enabled: true
       topics:
         article-attached: story.article.attached
         merged: story.merged
+        split: story.split
+        split-rejected: story.split-rejected
       # delete 정책의 보존 기간
       retention: 30d

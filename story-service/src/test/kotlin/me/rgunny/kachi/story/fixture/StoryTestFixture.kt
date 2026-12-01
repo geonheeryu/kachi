@@ -24,6 +24,7 @@ import me.rgunny.kachi.story.domain.Story
 import me.rgunny.kachi.story.domain.StoryArticle
 import me.rgunny.kachi.story.domain.StoryId
 import me.rgunny.kachi.story.domain.StoryKeyword
+import me.rgunny.kachi.story.domain.StoryStatus
 import me.rgunny.kachi.story.domain.outbox.StoryOutbox
 import me.rgunny.kachi.story.domain.outbox.StoryOutboxClaim
 import me.rgunny.kachi.story.domain.outbox.StoryOutboxEventType
@@ -156,14 +157,20 @@ object StoryTestFixture {
 
     const val EVENT_TOPIC_ARTICLE_ATTACHED: String = "story.article.attached"
     const val EVENT_TOPIC_MERGED: String = "story.merged"
+    const val EVENT_TOPIC_SPLIT: String = "story.split"
+    const val EVENT_TOPIC_SPLIT_REJECTED: String = "story.split-rejected"
 
     fun eventTopics(
         articleAttached: String = EVENT_TOPIC_ARTICLE_ATTACHED,
-        merged: String = EVENT_TOPIC_MERGED
+        merged: String = EVENT_TOPIC_MERGED,
+        split: String = EVENT_TOPIC_SPLIT,
+        splitRejected: String = EVENT_TOPIC_SPLIT_REJECTED
     ): StoryEventTopics {
         return StoryEventTopics(
             articleAttached = articleAttached,
-            merged = merged
+            merged = merged,
+            split = split,
+            splitRejected = splitRejected
         )
     }
 
@@ -171,13 +178,17 @@ object StoryTestFixture {
         enabled: Boolean = true,
         articleAttachedTopic: String = EVENT_TOPIC_ARTICLE_ATTACHED,
         mergedTopic: String = EVENT_TOPIC_MERGED,
+        splitTopic: String = EVENT_TOPIC_SPLIT,
+        splitRejectedTopic: String = EVENT_TOPIC_SPLIT_REJECTED,
         retention: Duration = Duration.ofDays(30)
     ): StoryEventsProperties {
         return StoryEventsProperties(
             enabled = enabled,
             topics = StoryEventsProperties.Topics(
                 articleAttached = articleAttachedTopic,
-                merged = mergedTopic
+                merged = mergedTopic,
+                split = splitTopic,
+                splitRejected = splitRejectedTopic
             ),
             retention = retention
         )
@@ -261,6 +272,41 @@ object StoryTestFixture {
         parentStoryId: StoryId? = null
     ): Story {
         return Story.open(first, now, parentStoryId)
+    }
+
+    /**
+     * 상태·병합 금지 상대·자동 분리 거부 표시를 지정해 복원한 story.
+     */
+    fun restoredStory(
+        id: StoryId = STORY_ID,
+        status: StoryStatus = StoryStatus.OPEN,
+        centroid: Embedding = embedding(1f, 0f),
+        articleCount: Int = 1,
+        keywords: Set<StoryKeyword> = setOf(StoryKeyword.of("nvidia")),
+        openedAt: Instant = NOW,
+        lastArticleAt: Instant = NOW,
+        closedAt: Instant? = null,
+        parentStoryId: StoryId? = null,
+        mergedInto: StoryId? = null,
+        noMergeWith: Set<StoryId> = emptySet(),
+        autoSplitDisabled: Boolean = false,
+        version: Long = 0
+    ): Story {
+        return Story.restore(
+            id = id,
+            status = status,
+            centroid = centroid,
+            articleCount = articleCount,
+            keywords = keywords,
+            openedAt = openedAt,
+            lastArticleAt = lastArticleAt,
+            closedAt = closedAt,
+            parentStoryId = parentStoryId,
+            mergedInto = mergedInto,
+            noMergeWith = noMergeWith,
+            autoSplitDisabled = autoSplitDisabled,
+            version = version
+        )
     }
 
     // ---- assembly ----

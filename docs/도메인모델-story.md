@@ -26,6 +26,8 @@ _Aggregate Root_
 - `closedAt`: 닫힌 시각. CLOSED에서만 존재한다
 - `parentStoryId`: 닫힌 story의 후속으로 열렸을 때 그 계보
 - `mergedInto`: 병합으로 흡수됐을 때 살아남은 story
+- `noMergeWith`: `Set<StoryId>` 자동 분리로 갈라진 상대 story. 병합 job이 합치지 않는 쌍이다
+- `autoSplitDisabled`: 운영자가 병합한 story인지. true면 분리 요청을 거절한다
 - `version`: 전이마다 1 오르는 CAS 기준
 
 #### 행위(Behaviors)
@@ -36,6 +38,9 @@ _Aggregate Root_
 - `close(now)`: 닫는다
 - `mergeInto(target, now)` / `absorb(other, now)`: 병합의 두 쪽. 흡수된 쪽은 CLOSED가 되고 `mergedInto`를 남긴다
 - `recompose(articles, now)`: 분리 뒤 구성 기사 전체에서 파생 상태를 다시 계산한다
+- `recomposeAfterAutoSplit(articles, counterpart, now)`: 자동 분리의 양쪽이 쓰는 전이. `recompose`에 더해 상대 story를 `noMergeWith`에 넣는다
+- `absorbByOperator(other, now)`: 운영자 병합. `absorb`에 더해 `autoSplitDisabled`를 남긴다
+- `mergeBlockedWith(other, survivorIds)`: 둘 중 한쪽이라도 상대를 `noMergeWith`에 갖는지. `survivorIds`는 흡수된 story의 id에서 `mergedInto`를 끝까지 따라간 story의 id로 가는 대응이다
 - `acceptsMore(maxArticles)`: 병합 대상이 될 수 있는지. OPEN이고 상한 아래여야 한다
 
 #### 규칙(Rules)
@@ -47,6 +52,10 @@ _Aggregate Root_
 - `attach`·`absorb`는 centroid의 임베딩 모델이 같아야 한다.
 - `mergedInto`는 CLOSED에서만, `closedAt`은 CLOSED와 함께만 존재한다.
 - 자기 자신을 흡수하거나 자기 자신의 후속일 수 없다.
+- 흡수한 story는 흡수된 story의 `noMergeWith`와 `autoSplitDisabled`를 물려받는다.
+- 운영자 병합은 그 쌍을 `noMergeWith`에서 지우고 `autoSplitDisabled`를 남긴다.
+- 자기 자신을 `noMergeWith`에 둘 수 없다.
+- `noMergeWith`의 상대가 다른 story에 흡수됐으면 `mergedInto`를 끝까지 따라간 story가 금지 상대다.
 
 ### 스토리 식별자(StoryId)
 
@@ -139,6 +148,36 @@ _Sealed_
 
 코사인 유사도는 -1과 1 사이, 판정 점수는 0과 1 사이다.
 
+### 분리 판정(AutoSplitDecision)
+
+_Value Object_
+
+분리 요청 하나에 대한 판정이다. 요청된 newsId는 빠짐없이 옮길 집합이나 사유별 거절 집합 중 한 곳에 든다.
+
+- `movedNewsIds`: 새 story로 옮길 기사. 비어 있으면 나누지 않는다
+- `rejectedNewsIds`: `Map<SplitRejectionReason, Set<NewsId>>` 사유별 거절 기사
+- `static decide(story, articles, requestedNewsIds, thetaHigh)`: 아래 순서로 판정한다
+
+판정 순서는 다음과 같다.
+
+1. story가 흡수됐으면 요청 전부가 `STORY_MERGED`다.
+2. story가 닫혔으면 요청 전부가 `STORY_CLOSED`다.
+3. 요청 가운데 그 story의 기사가 아닌 것은 `NOT_IN_STORY`다. 남은 요청 기사로 아래를 본다.
+4. `autoSplitDisabled`면 `AUTO_SPLIT_DISABLED`다.
+5. 남은 요청 기사가 story의 기사 전부면 `ALL_ARTICLES`다.
+6. 요청 기사들의 centroid와 남는 기사들의 centroid의 코사인이 θ_high 이상이면 `TOO_SIMILAR`이고, 미만이면 옮긴다.
+
+### 분리 거절 사유(SplitRejectionReason)
+
+_Enum_
+
+- `TOO_SIMILAR`: 두 centroid의 코사인이 θ_high 이상이다
+- `ALL_ARTICLES`: 요청이 story의 기사 전부다
+- `AUTO_SPLIT_DISABLED`: 운영자가 병합한 story다
+- `STORY_CLOSED`: story가 닫혔다
+- `STORY_MERGED`: story가 다른 story에 흡수됐다
+- `NOT_IN_STORY`: 그 기사가 요청의 story에 없다
+
 ## 임베딩과 judge
 
 ### 임베딩(Embedding)
@@ -148,6 +187,7 @@ _Value Object_
 - `model`: `EmbeddingModel`, `values`: 벡터. 차원은 모델이 정한다
 - `cosine(other)`: 코사인 유사도. 같은 모델끼리만. 부동소수 오차로 범위를 벗어난 값은 -1과 1로 자른다
 - `meanWith(other, weight, otherWeight)`: 가중 평균. centroid 증분 갱신과 병합에 쓴다
+- `static meanOf(embeddings)`: 산술 평균. 분리 뒤 centroid와 분리 판정이 함께 쓴다. 빈 목록은 실패한다
 - 벡터와 모델이 한 타입에 있어, 다른 모델의 벡터를 평균하는 실수를 타입이 막는다
 
 ### 임베딩 모델(EmbeddingModel)
@@ -184,7 +224,7 @@ _Value Object_
 
 - `StoryOutboxId`: UUID v7
 - `StoryOutboxStatus`: `PENDING`, `PUBLISHING`, `PUBLISHED`, `DEAD`
-- `StoryOutboxEventType`: `ARTICLE_ATTACHED`, `MERGED`
+- `StoryOutboxEventType`: `ARTICLE_ATTACHED`, `MERGED`, `SPLIT`, `SPLIT_REJECTED`
 
 ### 재시도 정책(StoryOutboxRetryPolicy)
 

@@ -99,6 +99,32 @@ class EmbeddingTest {
         }
     }
 
+    @Nested
+    @DisplayName("meanOf()")
+    inner class MeanOf {
+
+        @Test
+        @DisplayName("임베딩들의 산술 평균이다")
+        fun arithmeticMean() {
+            val mean = Embedding.meanOf(listOf(embedding(1f, 0f), embedding(0f, 1f), embedding(0f, 1f), embedding(1f, 2f)))
+
+            assertEquals(0.5f, mean.values[0])
+            assertEquals(1f, mean.values[1])
+        }
+
+        @Test
+        @DisplayName("하나면 그 임베딩이다")
+        fun singleEmbedding() {
+            assertEquals(embedding(1f, 2f), Embedding.meanOf(listOf(embedding(1f, 2f))))
+        }
+
+        @Test
+        @DisplayName("빈 목록은 거부한다")
+        fun rejectEmpty() {
+            assertFailsWith<IllegalArgumentException> { Embedding.meanOf(emptyList()) }
+        }
+    }
+
     @Test
     @DisplayName("같은 모델·같은 값이면 같다")
     fun equality() {

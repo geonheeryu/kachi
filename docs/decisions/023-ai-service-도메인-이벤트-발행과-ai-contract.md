@@ -27,6 +27,8 @@ payload는 outbox에 기록할 때 이미 계약 JSON으로 직렬화되어 있�
 | `STORY_SPLIT_REQUESTED` | `ai.story.split-requested` | storyId | `AiStorySplitRequestedEvent` |
 | `STORY_QUARANTINED` | `ai.story.quarantined` | storyId | `AiStoryQuarantinedEvent` |
 
+`AiStorySplitRequestedEvent`의 필드는 requestId, storyId, newsIds, requestedAt이다. requestId는 요청 하나의 식별자이고 소비자는 값의 형식을 해석하지 않는다.
+
 `AiSummaryCreatedEvent`는 story 요약 버전 하나를 싣는다. 필드는 summaryId, storyId, version, keywords, developmentKind, title, content, sentiment, sourceNewsCount, provider, model, promptVersion, createdAt이고, 필드와 발행 조건은 ADR 034가 정한다.
 
 계약 클래스는 `ai-contract` 모듈에 둔다. 소비자(notification-routing)가 같은 타입으로 읽도록 notification-contract와 같은 형태의 독립 모듈이다. 
@@ -164,4 +166,4 @@ kachi:
 ## 후속
 
 - Kafka Testcontainers로 relay -> 발행 -> 계약대로 읽히는지 검증하는 통합 테스트 (ADR 029에서 추가했다)
-- 소비자: notification-routing (ADR 027·035)
+- 소비자: notification-routing (ADR 027·035), `ai.story.split-requested`는 story-service (ADR 033)

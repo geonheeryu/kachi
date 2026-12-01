@@ -155,6 +155,9 @@ class AiStorySummaryCycleIntegrationTest {
                 StoryMergedEvent(
                     storyId = absorbing.toString(),
                     mergedStoryId = absorbed.toString(),
+                    storyVersion = 5,
+                    storyKeywords = listOf("gpu", "nvidia"),
+                    storyArticleCount = 4,
                     mergedAt = Instant.now()
                 )
             )
@@ -185,6 +188,8 @@ class AiStorySummaryCycleIntegrationTest {
         relayUseCase.relay()
         val record = recordsOf(AiTestFixture.EVENT_TOPIC_STORY_SPLIT_REQUESTED, key = storyId.toString(), expected = 1).single()
         val event = jsonMapper.readValue(record.value(), AiStorySplitRequestedEvent::class.java)
+        assertEquals(AiStorySplitRequestedEvent.CURRENT_SCHEMA_VERSION, event.schemaVersion)
+        assertEquals("split:$storyId:2", event.requestId)
         assertEquals(storyId.toString(), event.storyId)
         assertEquals(3, event.newsIds.size)
     }
@@ -272,6 +277,7 @@ class AiStorySummaryCycleIntegrationTest {
                 url = "https://news.example.com/$storyId/$index",
                 source = StoryArticleSource.GOOGLE,
                 publishedAt = Instant.now().minusSeconds(600),
+                storyVersion = index.toLong(),
                 storyKeywords = keywords,
                 storyArticleCount = index + 1,
                 attachedAt = Instant.now().minusSeconds((count - index).toLong())
