@@ -1,6 +1,9 @@
 package me.rgunny.kachi.ai.architecture
 
+import com.tngtech.archunit.base.DescribedPredicate.not
 import com.tngtech.archunit.core.domain.JavaClass
+import com.tngtech.archunit.core.domain.JavaClass.Predicates.resideInAPackage
+import com.tngtech.archunit.core.domain.JavaClass.Predicates.resideInAnyPackage
 import com.tngtech.archunit.core.importer.ImportOption
 import com.tngtech.archunit.junit.AnalyzeClasses
 import com.tngtech.archunit.junit.ArchTest
@@ -95,12 +98,16 @@ class ArchitectureTest {
         @JvmField
         val llm_root_does_not_depend_on_vendor_or_transport: ArchRule = noClasses()
             .that().resideInAPackage("..adapter.outbound.llm")
-            .should().dependOnClassesThat()
-            .resideInAnyPackage(
-                "..adapter.outbound.llm.*..",
-                "org.springframework.web.reactive..",
-                "io.netty..",
-                "reactor.."
+            .should().dependOnClassesThat(
+                resideInAPackage("..adapter.outbound.llm.*..")
+                    .and(not(resideInAPackage("..adapter.outbound.llm.dto..")))
+                    .or(
+                        resideInAnyPackage(
+                            "org.springframework.web.reactive..",
+                            "io.netty..",
+                            "reactor.."
+                        )
+                    )
             )
             .because("llm 루트는 API 규격과 전송 수단을 모른다. 규격별 전송은 vendor 패키지가 LlmCompletionClient로 구현한다 (ADR 030)")
 

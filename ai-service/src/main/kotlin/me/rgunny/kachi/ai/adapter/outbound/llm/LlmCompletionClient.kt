@@ -7,6 +7,7 @@ import me.rgunny.kachi.ai.application.exception.LlmProviderException
  *
  * API 규격마다 구현이 하나다.
  * 응답 text는 JSON 객체 하나를 담아야 하고, 구현은 규격이 주는 수단으로 그것을 요청한다.
+ * 응답이 주지 않은 값은 [LlmCompletion]이 정한 값으로 채워 돌려준다.
  * 실패는 전부 [LlmProviderException]이다.
  */
 interface LlmCompletionClient {

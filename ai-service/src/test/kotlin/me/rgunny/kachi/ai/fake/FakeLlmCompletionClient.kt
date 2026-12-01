@@ -25,8 +25,8 @@ class FakeLlmCompletionClient(
     companion object {
 
         fun completionOf(
-            text: String?,
-            servedModel: String? = "test-model",
+            text: String,
+            servedModel: String = "test-model",
             usage: TokenUsage = TokenUsage(inputTokens = 0, outputTokens = 0)
         ): LlmCompletion {
             return LlmCompletion(text = text, servedModel = servedModel, usage = usage)

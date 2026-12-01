@@ -37,7 +37,7 @@ class OpenAiChatClient(
     override suspend fun complete(request: LlmCompletionRequest): LlmCompletion {
         val options = OpenAiRequestOptions.from(model.options)
 
-        val response = try {
+        return try {
             webClient.post()
                 .uri(CHAT_COMPLETIONS_PATH)
                 .bodyValue(
@@ -62,6 +62,7 @@ class OpenAiChatClient(
                     }
                 }
                 .awaitSingle()
+                .let(::completionOf)
         } catch (exception: CancellationException) {
             // coroutine 취소(provider 장애 아님)
             throw exception
@@ -70,10 +71,17 @@ class OpenAiChatClient(
         } catch (exception: Exception) {
             throw transportException(exception)
         }
+    }
 
+    /**
+     * 응답을 [LlmCompletion]으로 옮기고 응답이 주지 않은 값을 채운다.
+     *
+     * token 수가 음수면 [IllegalArgumentException]을 던진다.
+     */
+    private fun completionOf(response: OpenAiChatResponse): LlmCompletion {
         return LlmCompletion(
-            text = response.choices.firstOrNull()?.message?.content,
-            servedModel = response.model,
+            text = response.choices.firstOrNull()?.message?.content.orEmpty(),
+            servedModel = response.model?.takeIf { it.isNotBlank() } ?: model.code,
             usage = TokenUsage(
                 inputTokens = response.usage?.prompt_tokens ?: 0,
                 outputTokens = response.usage?.completion_tokens ?: 0
@@ -124,7 +132,7 @@ class OpenAiChatClient(
     }
 
     /**
-     * 응답을 받지 못했거나 읽지 못한 실패를 분류한다.
+     * 응답을 받지 못했거나 읽지 못했거나 값이 규격을 벗어난 실패를 분류한다.
      *
      * timeout은 예외 체인 전체에서 찾는다(최상위 타입만으로는 판별 불가).
      */
@@ -132,7 +140,7 @@ class OpenAiChatClient(
         val code = when {
             OpenAiHttpExceptionClassifier.isTimeout(exception) -> LlmFailureCode.LLM_TIMEOUT
             exception is WebClientRequestException -> LlmFailureCode.LLM_NETWORK_ERROR
-            // body 해석 실패(provider 계약 위반, 재시도 없음)
+            // body 해석 실패와 범위를 벗어난 값(provider 계약 위반, 재시도 없음)
             else -> LlmFailureCode.LLM_INVALID_RESPONSE
         }
 

@@ -84,14 +84,52 @@ class OpenAiChatClientTest {
     }
 
     @Test
-    @DisplayName("응답이 usage·모델·choices를 보고하지 않으면 사용량은 0, 모델과 text는 null이다")
+    @DisplayName("응답이 usage·모델·choices를 보고하지 않으면 사용량은 0, 모델은 요청한 code, text는 빈 문자열이다")
     fun fillMissingResponseFields() = runBlocking {
         val completion = clientOf(CapturingExchangeFunction("""{"choices":[]}""")).complete(REQUEST)
 
-        assertNull(completion.text)
-        assertNull(completion.servedModel)
+        assertEquals("", completion.text)
+        assertEquals(MODEL.code, completion.servedModel)
         assertEquals(0, completion.usage.inputTokens)
         assertEquals(0, completion.usage.outputTokens)
+    }
+
+    @Test
+    @DisplayName("응답이 모델을 보고하지 않으면 기록 모델은 요청한 code다")
+    fun recordRequestedModelWhenResponseOmitsModel() = runBlocking {
+        val blank = clientOf(
+            CapturingExchangeFunction("""{"model":"  ","choices":[{"message":{"content":"{}"}}]}""")
+        ).complete(REQUEST)
+        val missing = clientOf(
+            CapturingExchangeFunction("""{"choices":[{"message":{"content":"{}"}}]}""")
+        ).complete(REQUEST)
+
+        assertEquals(MODEL.code, blank.servedModel)
+        assertEquals(MODEL.code, missing.servedModel)
+    }
+
+    @Test
+    @DisplayName("응답 message의 content가 null이면 text는 빈 문자열이다")
+    fun fillNullContentWithEmptyText() = runBlocking {
+        val completion = clientOf(
+            CapturingExchangeFunction("""{"model":"test-model","choices":[{"message":{"content":null}}]}""")
+        ).complete(REQUEST)
+
+        assertEquals("", completion.text)
+    }
+
+    @Test
+    @DisplayName("응답의 token 수가 음수면 INVALID_RESPONSE로 분류한다")
+    fun classifyNegativeUsageAsInvalidResponse() = runBlocking {
+        val client = clientOf(
+            CapturingExchangeFunction(
+                """{"model":"test-model","choices":[{"message":{"content":"{}"}}],"usage":{"prompt_tokens":-1,"completion_tokens":8}}"""
+            )
+        )
+
+        val exception = assertFailsWith<LlmProviderException> { client.complete(REQUEST) }
+
+        assertEquals(LlmFailureCode.LLM_INVALID_RESPONSE, exception.failure.code)
     }
 
     @Test

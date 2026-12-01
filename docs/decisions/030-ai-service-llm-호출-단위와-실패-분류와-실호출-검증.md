@@ -124,6 +124,8 @@ ExpandKeywordsService -> LlmProviderPort.expandKeyword()        KEYWORD_EXPANSIO
 | 요청 본문 구성, 전송, 응답 디코딩, 실패를 `LlmFailureCode`로 분류 | `LlmCompletionClient` 구현(`OpenAiChatClient`) | 그렇다 |
 
 - `LlmCompletionClient`는 system 메시지, user 메시지, 출력 token 상한을 받아 텍스트, 응답이 보고한 모델, token 사용량을 돌려준다.
+  - 응답이 주지 않은 값은 구현이 채운다. 텍스트는 빈 문자열, 모델은 요청한 code, token 수는 0이다. 빈 텍스트를 실패로 볼지는 `PromptingLlmModel`이 정한다.
+  - 구현이 던지는 실패는 전부 `LlmProviderException`이다. 응답의 값이 범위를 벗어난 것(음수 token 수)도 `LLM_INVALID_RESPONSE`로 옮긴다.
 - 응답 텍스트는 JSON 객체 하나여야 한다. 요청 필드가 아니라 계약 문장으로 요구하고, 구현은 규격이 주는 수단(OpenAI 규격은 `response_format`)으로 그것을 요청한다.
 - 전송 수단은 구현이 고른다. `OpenAiChatClient`는 WebClient를 쓴다. `PromptingLlmModel`과 조립은 전송 수단을 모른다.
 
@@ -176,7 +178,7 @@ ExpandKeywordsService -> LlmProviderPort.expandKeyword()        KEYWORD_EXPANSIO
 | 5xx | `LLM_SERVER_ERROR` | PROVIDER | true |
 | timeout | `LLM_TIMEOUT` | PROVIDER | true |
 | 연결·IO | `LLM_NETWORK_ERROR` | PROVIDER | true |
-| JSON 계약 위반, 빈 content | `LLM_INVALID_RESPONSE` | INPUT | false |
+| JSON 계약 위반, 빈 content, 범위를 벗어난 응답 값(음수 token 수) | `LLM_INVALID_RESPONSE` | INPUT | false |
 | 가드 차단 | `LLM_NOT_PERMITTED` | NONE | true |
 | 그 외 | `LLM_UNKNOWN_ERROR` | PROVIDER | true |
 

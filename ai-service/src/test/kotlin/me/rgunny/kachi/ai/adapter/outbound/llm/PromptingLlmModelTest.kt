@@ -64,20 +64,15 @@ class PromptingLlmModelTest {
         assertEquals(2, userInput.path("maxExpansions").asInt())
     }
 
-    @ParameterizedTest
-    @ValueSource(strings = ["", "   "])
-    @DisplayName("응답이 모델을 보고하지 않으면 기록 모델은 요청한 code다")
-    fun recordRequestedModelWhenResponseOmitsModel(servedModel: String) = runBlocking {
-        val blank = modelOf(
-            FakeLlmCompletionClient(completionOf(text = """{"keywords":["GPU"]}""", servedModel = servedModel))
-        ).expandKeyword(keyword = AiKeyword.of("NVIDIA"), maxExpansions = 2)
-        val missing = modelOf(
-            FakeLlmCompletionClient(completionOf(text = """{"keywords":["GPU"]}""", servedModel = null))
+    @Test
+    @DisplayName("기록 모델은 client가 돌려준 모델이고 요청 모델은 요청한 code다")
+    fun recordServedModelAndRequestedModel() = runBlocking {
+        val result = modelOf(
+            FakeLlmCompletionClient(completionOf(text = """{"keywords":["GPU"]}""", servedModel = "served-model"))
         ).expandKeyword(keyword = AiKeyword.of("NVIDIA"), maxExpansions = 2)
 
-        assertEquals(MODEL.code, blank.metadata.requestedModel)
-        assertEquals(MODEL.code, blank.metadata.model)
-        assertEquals(MODEL.code, missing.metadata.model)
+        assertEquals(MODEL.code, result.metadata.requestedModel)
+        assertEquals("served-model", result.metadata.model)
     }
 
     @Test
@@ -207,18 +202,16 @@ class PromptingLlmModelTest {
         assertEquals(LlmFailureCode.LLM_INVALID_RESPONSE, exception.failure.code)
     }
 
-    @Test
+    @ParameterizedTest
+    @ValueSource(strings = ["", "   "])
     @DisplayName("응답 content가 비어 있으면 INVALID_RESPONSE로 분류한다")
-    fun classifyEmptyContentAsInvalidResponse() = runBlocking {
-        val blank = assertFailsWith<LlmProviderException> {
-            summarizeStory(modelOf(FakeLlmCompletionClient(completionOf("   "))))
-        }
-        val missing = assertFailsWith<LlmProviderException> {
-            summarizeStory(modelOf(FakeLlmCompletionClient(completionOf(null))))
+    fun classifyEmptyContentAsInvalidResponse(text: String) = runBlocking {
+        val exception = assertFailsWith<LlmProviderException> {
+            summarizeStory(modelOf(FakeLlmCompletionClient(completionOf(text))))
         }
 
-        assertEquals(LlmFailureCode.LLM_INVALID_RESPONSE, blank.failure.code)
-        assertEquals(LlmFailureCode.LLM_INVALID_RESPONSE, missing.failure.code)
+        assertEquals(LlmFailureCode.LLM_INVALID_RESPONSE, exception.failure.code)
+        assertEquals("LLM response content is empty", exception.failure.message)
     }
 
     @Test

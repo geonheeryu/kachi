@@ -1,5 +1,7 @@
 package me.rgunny.kachi.ai.adapter.outbound.llm
 
+import me.rgunny.kachi.ai.adapter.outbound.llm.dto.ParsedKeywordExpansion
+import me.rgunny.kachi.ai.adapter.outbound.llm.dto.ParsedStorySummary
 import me.rgunny.kachi.ai.application.exception.LlmProviderException
 import me.rgunny.kachi.ai.application.port.outbound.llm.LlmProviderPort
 import me.rgunny.kachi.ai.application.port.outbound.llm.model.LlmGenerationMetadata
@@ -147,8 +149,8 @@ class PromptingLlmModel(
 
     private fun LlmCompletion.content(): String {
         return text
-            ?.trim()
-            ?.takeIf { it.isNotBlank() }
+            .trim()
+            .takeIf { it.isNotBlank() }
             ?: throw invalidResponse("LLM response content is empty")
     }
 
@@ -188,8 +190,7 @@ class PromptingLlmModel(
         return LlmGenerationMetadata(
             provider = model.provider,
             requestedModel = model.code,
-            // 응답이 보고한 모델 우선(요청 code와 다를 수 있음)
-            model = completion.servedModel?.takeIf { it.isNotBlank() } ?: model.code,
+            model = completion.servedModel,
             promptVersion = prompt.version,
             tokenUsage = completion.usage
         )

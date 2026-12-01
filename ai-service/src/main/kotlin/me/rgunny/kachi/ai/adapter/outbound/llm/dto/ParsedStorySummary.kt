@@ -1,4 +1,4 @@
-package me.rgunny.kachi.ai.adapter.outbound.llm
+package me.rgunny.kachi.ai.adapter.outbound.llm.dto
 
 import me.rgunny.kachi.ai.domain.summary.NewsSummarySentiment
 import me.rgunny.kachi.ai.domain.summary.StoryDevelopmentKind
