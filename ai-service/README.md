@@ -125,7 +125,7 @@ LLM 호출의 단위는 모델이다. 어느 회사의 어느 모델을 어느 �
 
 | enum | 뜻 | 상수 |
 | --- | --- | --- |
-| `LlmApi` | 요청·응답 규격. adapter 하나가 규격 하나를 맡는다 | `OPENAI_CHAT_COMPLETIONS` |
+| `LlmApi` | 요청·응답 규격. 전송 client 하나가 규격 하나를 맡는다 | `OPENAI_CHAT_COMPLETIONS` |
 | `LlmProvider` | 한 계정으로 부르는 회사 | `GROQ`, `MISTRAL`, `OLLAMA`, `OPENROUTER`, `TOGETHER`, `CEREBRAS`, `MOONSHOT` |
 | `LlmModel` | 한 제공자의 모델 하나. wire id와 요청 옵션을 함께 갖는다 | `GROQ_QWEN3_27B`, `MISTRAL_SMALL_2603`, `OLLAMA_QWEN3_27B` |
 | `LlmUse` | 호출 용도. 용도마다 후보 순서가 따로 있다 | `STORY_SUMMARY`, `KEYWORD_EXPANSION` |
@@ -393,7 +393,7 @@ DOCKER_HOST=unix://$HOME/.docker/run/docker.sock ./gradlew :ai-service:test
 ./gradlew :ai-service:realTest -Pkachi.llm.profile=default   # 기본 yaml만. Groq·Mistral 후보
 ```
 
-프로파일의 설정을 Spring 컨텍스트 없이 바인딩해 운영과 같은 조립(adapter·가드·WebClient)으로 후보를 만든다.
+프로파일의 설정을 Spring 컨텍스트 없이 바인딩해 운영과 같은 조립(전송 client·`PromptingLlmModel`·가드)으로 후보를 만든다.
 `default`는 기본 yaml만 쓰고, 그 밖의 이름은 `application-<profile>.yaml`이 있어야 한다.
 secret은 기동 스크립트와 같은 순서로 찾는다. 환경변수 -> `.env.<profile>` -> `.env`이며 없으면 skip이 아니라 실패다.
 

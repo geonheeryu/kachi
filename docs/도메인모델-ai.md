@@ -319,7 +319,7 @@ _Value Object_
 _Enum_
 
 - `OPENAI_CHAT_COMPLETIONS`
-- 요청·응답 JSON의 모양. 코드가 분기하는 유일한 축이며 규격마다 adapter 하나가 있다.
+- 요청·응답 JSON의 모양. 코드가 분기하는 유일한 축이며 규격마다 전송 client 하나가 있다.
 
 ### 제공자(LlmProvider)
 
