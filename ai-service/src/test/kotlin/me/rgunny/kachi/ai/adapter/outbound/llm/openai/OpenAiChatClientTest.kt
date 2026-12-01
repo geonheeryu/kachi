@@ -118,18 +118,26 @@ class OpenAiChatClientTest {
         assertEquals("", completion.text)
     }
 
-    @Test
+    @ParameterizedTest
+    @CsvSource("-1, 8", "12, -1")
     @DisplayName("응답의 token 수가 음수면 INVALID_RESPONSE로 분류한다")
-    fun classifyNegativeUsageAsInvalidResponse() = runBlocking {
+    fun classifyNegativeUsageAsInvalidResponse(
+        promptTokens: Int,
+        completionTokens: Int
+    ) = runBlocking {
         val client = clientOf(
             CapturingExchangeFunction(
-                """{"model":"test-model","choices":[{"message":{"content":"{}"}}],"usage":{"prompt_tokens":-1,"completion_tokens":8}}"""
+                """{"model":"test-model","choices":[{"message":{"content":"{}"}}],"usage":{"prompt_tokens":$promptTokens,"completion_tokens":$completionTokens}}"""
             )
         )
 
         val exception = assertFailsWith<LlmProviderException> { client.complete(REQUEST) }
 
         assertEquals(LlmFailureCode.LLM_INVALID_RESPONSE, exception.failure.code)
+        assertEquals(
+            "LLM usage is negative. prompt_tokens=$promptTokens, completion_tokens=$completionTokens",
+            exception.failure.message
+        )
     }
 
     @Test
