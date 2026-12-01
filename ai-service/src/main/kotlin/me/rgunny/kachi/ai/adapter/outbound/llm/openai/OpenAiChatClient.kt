@@ -76,8 +76,6 @@ class OpenAiChatClient(
 
     /**
      * 응답을 [LlmCompletion]으로 옮기고 응답이 주지 않은 값을 채운다.
-     *
-     * token 수가 음수면 [LlmFailureCode.LLM_INVALID_RESPONSE]의 [LlmProviderException]을 던진다.
      */
     private fun completionOf(response: OpenAiChatResponse): LlmCompletion {
         val inputTokens = response.usage?.prompt_tokens ?: 0
