@@ -1,6 +1,9 @@
 package me.rgunny.kachi.ai.architecture
 
+import com.tngtech.archunit.base.DescribedPredicate.not
 import com.tngtech.archunit.core.domain.JavaClass
+import com.tngtech.archunit.core.domain.JavaClass.Predicates.resideInAPackage
+import com.tngtech.archunit.core.domain.JavaClass.Predicates.resideInAnyPackage
 import com.tngtech.archunit.core.importer.ImportOption
 import com.tngtech.archunit.junit.AnalyzeClasses
 import com.tngtech.archunit.junit.ArchTest
@@ -84,6 +87,29 @@ class ArchitectureTest {
         val outbound_adapters_do_not_depend_on_each_other: ArchRule = slices()
             .matching("..adapter.outbound.(*)..")
             .should().notDependOnEachOther()
+
+        @ArchTest
+        @JvmField
+        val llm_vendor_packages_do_not_depend_on_each_other: ArchRule = slices()
+            .matching("..adapter.outbound.llm.(*)..")
+            .should().notDependOnEachOther()
+
+        @ArchTest
+        @JvmField
+        val llm_root_and_dto_do_not_depend_on_vendor_or_transport: ArchRule = noClasses()
+            .that().resideInAnyPackage("..adapter.outbound.llm", "..adapter.outbound.llm.dto..")
+            .should().dependOnClassesThat(
+                resideInAPackage("..adapter.outbound.llm.*..")
+                    .and(not(resideInAPackage("..adapter.outbound.llm.dto..")))
+                    .or(
+                        resideInAnyPackage(
+                            "org.springframework.web.reactive..",
+                            "io.netty..",
+                            "reactor.."
+                        )
+                    )
+            )
+            .because("llm 루트와 llm/dto는 API 규격과 전송 수단을 모른다. 규격별 전송은 vendor 패키지가 LlmCompletionClient로 구현한다 (ADR 030)")
 
         @ArchTest
         @JvmField

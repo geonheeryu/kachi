@@ -1,4 +1,4 @@
-package me.rgunny.kachi.ai.adapter.outbound.llm.openai
+package me.rgunny.kachi.ai.adapter.outbound.llm.openai.dto
 
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test

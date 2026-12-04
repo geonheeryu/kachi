@@ -53,7 +53,7 @@ ai-service는 story 요약과 키워드 확장에 외부 LLM을 쓴다. 이전 �
 API 규격과 제공자를 나눈 이유는 둘이 다른 축이기 때문이다.
 
 - Groq·Mistral·Ollama는 회사가 셋이지만 규격은 OpenAI Chat Completions 하나다. 반대로 Google은 회사 하나가 규격 둘을 낸다.
-- 회사 하나에 규격 하나라고 전제한 enum은 이 사실을 표현하지 못해, 회사가 늘 때마다 같은 규격의 adapter를 복제하게 된다.
+- 회사 하나에 규격 하나라고 전제한 enum은 이 사실을 표현하지 못해, 회사가 늘 때마다 같은 규격의 전송 코드를 복제하게 된다.
 
 이름은 정체를 따른다.
 
@@ -70,7 +70,7 @@ data class LlmRequestOptions(val reasoningEffort: ReasoningEffort, val thinking:
 ```
 
 - `OMIT`은 요청에 그 필드를 싣지 않는다는 뜻이다. 한 제공자만 값을 갖고 나머지는 null인 공용 필드를 두지 않는다.
-- 새 철자가 오면 필드 하나와 adapter 매핑 한 줄이 늘고, 모든 모델 상수가 그 값을 명시해야 하므로 컴파일이 누락을 잡는다.
+- 새 철자가 오면 필드 하나와 규격별 매핑 한 줄이 늘고, 모든 모델 상수가 그 값을 명시해야 하므로 컴파일이 누락을 잡는다.
 
 ### yaml은 환경 의존 값과 선택만 갖는다
 
@@ -91,7 +91,7 @@ kachi.ai.llm:
     hold: { reprobe-after: 1h }
 ```
 
-- `enabled`와 `mode`는 없다. 모델이 쓰인다는 것은 어느 용도의 `candidates`에 있다는 뜻이고, 참조되지 않은 제공자와 모델은 WebClient도 서킷도 만들지 않는다.
+- `enabled`와 `mode`는 없다. 모델이 쓰인다는 것은 어느 용도의 `candidates`에 있다는 뜻이고, 참조되지 않은 제공자와 모델은 전송 client도 서킷도 만들지 않는다.
 - **시간은 모델의 속성이고 비율은 전역 정책이다.**
   - `timeout`과 `slow-after`는 모델마다 선언한다. 같은 모델도 호스팅에 따라 수십 배 다르므로 코드가 아니라 yaml이다.
   - failure rate·slow call rate·sliding window·half-open 허용 수는 어느 모델에나 같은 정책이라 `guard`에 한 번 둔다.
@@ -103,31 +103,50 @@ kachi.ai.llm:
 
 ```text
 LlmProperties(yaml, 바인딩 직후 검증)
-   ├ 제공자마다  provider.api ──▶ adapter                         전략 패턴 (규격마다 LlmProviderPort 구현 하나)
-   ├ 후보 모델마다 adapter + model + timeout ──▶ GuardedLlmModel     데코레이터 패턴 (같은 포트로 감쌈: 서킷 · cooldown · hold)
-   └ 용도마다    candidates 순서 ──▶ RoutingLlmProvider            컴포지트 패턴 (같은 포트로 후보를 묶음) + 순차 failover
-SummarizeStoryService ──▶ LlmProviderPort.prepareStorySummary() STORY_SUMMARY 후보를 순서대로
-ExpandKeywordsService ──▶ LlmProviderPort.expandKeyword()  KEYWORD_EXPANSION 후보를 순서대로
+   ├ 제공자마다    provider.api -> 규격의 client factory          전략 패턴 (규격마다 LlmCompletionClient 구현 하나)
+   ├ 후보 모델마다 client -> PromptingLlmModel -> GuardedLlmModel  데코레이터 패턴 (같은 포트로 감쌈: 서킷 · cooldown · hold)
+   └ 용도마다      candidates 순서 -> RoutingLlmProvider          컴포지트 패턴 (같은 포트로 후보를 묶음) + 순차 failover
+SummarizeStoryService -> LlmProviderPort.prepareStorySummary()  STORY_SUMMARY 후보를 순서대로
+ExpandKeywordsService -> LlmProviderPort.expandKeyword()        KEYWORD_EXPANSION 후보를 순서대로
 ```
 
-세 층은 모두 같은 포트 `LlmProviderPort`를 구현하고, 위 층은 아래 층이 어느 쪽인지 모른다.
+`LlmProviderPort`의 구현은 셋이다. `PromptingLlmModel`이 모델 하나를 부르고, `GuardedLlmModel`이 그것을 감싸고, `RoutingLlmProvider`가 감싼 것 여럿을 묶는다. 위 층은 아래 층이 어느 쪽인지 모른다.
 
-- 전략 패턴은 그 포트의 구현을 규격마다 하나씩 두는 것이다.
-- 데코레이터 패턴은 구현 하나를 같은 포트로 감싸는 것이다.
-- 컴포지트 패턴은 구현 여럿을 같은 포트로 묶는 것이다.
+- 전략 패턴은 `PromptingLlmModel` 아래에서 전송을 규격마다 하나씩 두는 것이다.
+- 데코레이터 패턴은 포트 구현 하나를 같은 포트로 감싸는 것이다.
+- 컴포지트 패턴은 포트 구현 여럿을 같은 포트로 묶는 것이다.
 
-**전략 패턴.** API 규격별 호출을 전략 패턴으로 구현한다.
+**용도 로직과 전송을 나눈다.** 모델 호출 하나는 두 가지 일이다.
 
-- 공통 계약은 `LlmProviderPort`, 전략은 규격 하나를 담당하는 adapter(`OpenAiChatAdapter`)다.
-- 선택 키는 `LlmApi`이고 선택은 조립 시점에 `LlmConfig` 한 곳에서 한다.
+| 일 | 맡는 곳 | 규격에 따라 달라지는가 |
+| --- | --- | --- |
+| 프롬프트 입력 조립, 응답 JSON 파싱, 요약·확장 결과 검증, 생성 metadata | `PromptingLlmModel` | 아니다 |
+| 요청 본문 구성, 전송, 응답 디코딩, 실패를 `LlmFailureCode`로 분류 | `LlmCompletionClient` 구현(`OpenAiChatClient`) | 그렇다 |
 
-- 느슨한 결합: 가드·라우터·application 서비스는 adapter 구현을 모르고 포트 계약만 본다. adapter를 바꿔도 위 층은 바뀌지 않는다.
-- 확장성: 새 회사가 OpenAI 규격이면 `LlmProvider` 상수와 yaml 항목이 전부다. 새 규격이면 `LlmApi` 상수와 adapter 하나를 더하고, 선택 분기의 `when`이 빠진 규격을 컴파일에서 잡는다.
-- 다형성: 같은 `summarizeStory` 호출이 규격에 따라 다른 adapter로 간다. 후보 모델마다 인스턴스를 따로 만들지만 규격이 같으면 클래스는 하나다.
+- `LlmCompletionClient`는 system 메시지, user 메시지, 출력 token 상한을 받아 텍스트, 응답이 보고한 모델, token 사용량을 돌려준다.
+  - 응답이 주지 않은 값은 구현이 채운다. 생성 결과가 없어 텍스트가 비었을 때 실패로 볼지는 `PromptingLlmModel`이 정한다.
+  - 구현이 던지는 실패는 전부 `LlmProviderException`이다. 응답의 값이 범위를 벗어난 것(음수 token 수)도 `LLM_INVALID_RESPONSE`로 옮긴다.
+- 응답 텍스트는 JSON 객체 하나여야 한다. 요청 필드가 아니라 계약 문장으로 요구하고, 구현은 규격이 주는 수단(OpenAI 규격은 `response_format`)으로 그것을 요청한다.
+- 전송 수단은 구현이 고른다. `OpenAiChatClient`는 WebClient를 쓴다. `PromptingLlmModel`과 조립은 전송 수단을 모른다.
 
-**데코레이터 패턴.** 차단을 데코레이터 패턴으로 구현한다. `GuardedLlmModel`이 adapter를 같은 포트로 감싸 모델 하나의 서킷·cooldown·hold를 관리한다. 401·402·403은 계정 문제라 제공자 단위 hold를 가드들이 공유한다(`ProviderHoldRegistry`).
+두 선택지를 버렸다.
 
-- 느슨한 결합: adapter는 자기가 차단될 수 있다는 사실을 모르고 실패를 분류해 던질 뿐이다.
+- 규격별 adapter가 `LlmProviderPort`를 직접 구현: 파싱과 검증이 규격 수만큼 복제되고, 요약 규칙이 바뀌면 규격마다 고친다.
+- 규격별 factory를 목록으로 주입해 `LlmApi`로 찾기: 조립 코드는 닫히지만 빠진 규격이 컴파일이 아니라 기동에서 드러난다.
+
+**전략 패턴.** API 규격별 전송을 전략 패턴으로 구현한다.
+
+- 공통 계약은 `LlmCompletionClient`, 전략은 규격 하나를 담당하는 client(`OpenAiChatClient`)다.
+- 선택 키는 `LlmApi`이고 선택은 조립 시점에 `LlmConfig`의 `when` 한 곳에서 한다.
+- 규격마다 factory(`OpenAiChatClientFactory`)가 제공자의 연결 자원을 한 번 만들고 모델마다 client를 낸다.
+
+- 느슨한 결합: `PromptingLlmModel`·가드·라우터·application 서비스는 client 구현을 모른다. 규격의 패키지끼리는 서로 의존하지 않고, llm 루트와 `llm/dto`는 규격의 패키지와 WebClient·Netty·Reactor에 의존하지 않는다. ArchUnit이 검사한다.
+- 확장성: 새 회사가 OpenAI 규격이면 `LlmProvider` 상수와 yaml 항목이 전부다. 새 규격이면 `LlmApi` 상수, client, factory를 더하고 `when`에 분기 하나를 더한다. 빠진 분기는 컴파일이 잡는다. 프롬프트·파싱·검증과 다른 규격의 코드는 고치지 않는다.
+- 다형성: 같은 `complete` 호출이 규격에 따라 다른 client로 간다. 후보 모델마다 인스턴스를 따로 만들지만 규격이 같으면 클래스는 하나다.
+
+**데코레이터 패턴.** 차단을 데코레이터 패턴으로 구현한다. `GuardedLlmModel`이 `PromptingLlmModel`을 같은 포트로 감싸 모델 하나의 서킷·cooldown·hold를 관리한다. 401·402·403은 계정 문제라 제공자 단위 hold를 가드들이 공유한다(`ProviderHoldRegistry`).
+
+- 느슨한 결합: 감싸인 쪽은 자기가 차단될 수 있다는 사실을 모르고 실패를 분류해 던질 뿐이다.
 - 확장성: 차단 장치를 더하거나 상태 저장소를 Redis로 옮겨도 이 층 안에서 끝난다.
 - 다형성: 라우터는 후보가 가드로 감싸였는지 모르고 `LlmProviderCandidate` 계약으로만 다룬다.
 
@@ -159,7 +178,7 @@ ExpandKeywordsService ──▶ LlmProviderPort.expandKeyword()  KEYWORD_EXPANSI
 | 5xx | `LLM_SERVER_ERROR` | PROVIDER | true |
 | timeout | `LLM_TIMEOUT` | PROVIDER | true |
 | 연결·IO | `LLM_NETWORK_ERROR` | PROVIDER | true |
-| JSON 계약 위반, 빈 content | `LLM_INVALID_RESPONSE` | INPUT | false |
+| JSON 계약 위반, 빈 content, 범위를 벗어난 응답 값(음수 token 수) | `LLM_INVALID_RESPONSE` | INPUT | false |
 | 가드 차단 | `LLM_NOT_PERMITTED` | NONE | true |
 | 그 외 | `LLM_UNKNOWN_ERROR` | PROVIDER | true |
 
@@ -241,7 +260,7 @@ story 격리를 "전 후보 합의"로 좁힌 이유는 격리의 오판 비용�
 ## 검토한 대안
 
 - 요청 옵션을 `Map<String, Any>`로: 어떤 키가 유효한지 아무도 모르고 오타가 실호출까지 간다.
-- 회사마다 adapter 클래스: 같은 규격의 코드가 회사 수만큼 복제된다. 규격과 회사를 나눈 이유가 이것이다.
+- 회사마다 client 클래스: 같은 규격의 코드가 회사 수만큼 복제된다. 규격과 회사를 나눈 이유가 이것이다.
 - 실호출 게이트를 시스템 프로퍼티나 JUnit 태그로: 프로퍼티는 IDE에서 매번 VM 옵션이 필요하고, 태그는 러너에 따라 같은 클릭의 결과가 달라진다. 소스셋은 디렉토리가 곧 스위치다.
 - 기동 시 자동 probe: 재기동마다 호출이 나가고 테스트 stub이 `/models`까지 흉내 내야 한다.
 - INPUT 실패를 첫 후보에서 즉시 확정: 호출은 1회로 끝나지만 모델 탓 실패가 story를 영구 격리한다.
@@ -252,10 +271,11 @@ story 격리를 "전 후보 합의"로 좁힌 이유는 격리의 오판 비용�
 - 장점:
   - 죽은 모델이나 결제 문제가 story를 격리시키지 않는다. 그 단위만 빠지고 다음 후보로 넘어간다.
   - 모델·제공자·옵션의 오타와 누락을 컴파일이 잡고, 존재와 계약은 realTest가 잡는다.
-  - 새 회사는 상수 하나, 새 규격은 adapter 하나, 후보 변경은 yaml 한 줄이다.
+  - 새 회사는 상수 하나, 새 규격은 client와 factory 하나씩, 후보 변경은 yaml 한 줄이다.
 - 단점:
   - 새 모델은 코드 변경과 커밋이다. 다만 검증을 거쳐 커밋하는 것이 어차피 규칙이다.
   - 나쁜 story 하나가 격리되기까지 시도당 후보 수만큼 호출이 든다.
+  - `LlmCompletionClient`의 구현이 하나인 동안에도 인터페이스와 factory가 있다. 계약의 필드는 구현이 쓰는 것만 둔다.
   - 서킷·cooldown·hold는 인스턴스마다 독립이다. 인스턴스가 늘면 Redis로 옮긴다.
 
 ## 운영 제약

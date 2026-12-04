@@ -61,10 +61,10 @@ notification-core의 `RetryFailure`(ADR 014)와 어휘를 맞추되 코드 의�
 
 ### provider 예외 매핑
 
-`OpenAiChatAdapter`가 HTTP status와 응답을 실패 코드로 옮긴다.
+`OpenAiChatClient`가 HTTP status와 응답을 실패 코드로 옮긴다.
 
 - HTTP 오류는 Mono 체인 안에서 `LlmProviderException`으로 바꾼다(`exchangeToMono`). 서킷은 체인을 지나는 예외만 보므로 체인 밖 catch에서 바꾸면 늦다.
-- timeout은 예외 cause 체인을 훑어 판정한다(`LlmHttpExceptionClassifier`).
+- timeout은 예외 cause 체인을 훑어 판정한다(`OpenAiHttpExceptionClassifier`).
 - 표에 없는 4xx는 `LLM_UNKNOWN_ERROR`(PROVIDER·transient)다. Retry-After는 429에만 보존한다.
 
 ### 실패 원인 기록

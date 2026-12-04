@@ -1,5 +1,6 @@
 package me.rgunny.kachi.ai.adapter.outbound.llm.openai
 
+import me.rgunny.kachi.ai.adapter.outbound.llm.openai.dto.OpenAiThinking
 import me.rgunny.kachi.ai.domain.llm.LlmRequestOptions
 import me.rgunny.kachi.ai.domain.llm.ReasoningEffort
 import me.rgunny.kachi.ai.domain.llm.Thinking

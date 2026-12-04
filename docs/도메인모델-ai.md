@@ -319,7 +319,7 @@ _Value Object_
 _Enum_
 
 - `OPENAI_CHAT_COMPLETIONS`
-- 요청·응답 JSON의 모양. 코드가 분기하는 유일한 축이며 규격마다 adapter 하나가 있다.
+- 요청·응답 JSON의 모양. 코드가 분기하는 유일한 축이며 규격마다 전송 client 하나가 있다.
 
 ### 제공자(LlmProvider)
 
@@ -436,7 +436,7 @@ ai-service가 정의한 표준 LLM 실패 코드다. 각 상수가 `code`, `defa
 | `LLM_SERVER_ERROR` | 5xx | PROVIDER | true |
 | `LLM_TIMEOUT` | timeout | PROVIDER | true |
 | `LLM_NETWORK_ERROR` | 연결·I/O | PROVIDER | true |
-| `LLM_INVALID_RESPONSE` | 200이지만 JSON 계약 위반, 빈 content | INPUT | false |
+| `LLM_INVALID_RESPONSE` | 200이지만 JSON 계약 위반, 빈 content, 범위를 벗어난 응답 값(음수 token 수) | INPUT | false |
 | `LLM_NOT_PERMITTED` | 서킷·cooldown·hold가 호출 전에 막음 | NONE | true |
 | `LLM_UNKNOWN_ERROR` | 그 외 | PROVIDER | true |
 
