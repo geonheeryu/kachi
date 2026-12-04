@@ -96,8 +96,8 @@ class ArchitectureTest {
 
         @ArchTest
         @JvmField
-        val llm_root_does_not_depend_on_vendor_or_transport: ArchRule = noClasses()
-            .that().resideInAPackage("..adapter.outbound.llm")
+        val llm_root_and_dto_do_not_depend_on_vendor_or_transport: ArchRule = noClasses()
+            .that().resideInAnyPackage("..adapter.outbound.llm", "..adapter.outbound.llm.dto..")
             .should().dependOnClassesThat(
                 resideInAPackage("..adapter.outbound.llm.*..")
                     .and(not(resideInAPackage("..adapter.outbound.llm.dto..")))
@@ -109,7 +109,7 @@ class ArchitectureTest {
                         )
                     )
             )
-            .because("llm 루트는 API 규격과 전송 수단을 모른다. 규격별 전송은 vendor 패키지가 LlmCompletionClient로 구현한다 (ADR 030)")
+            .because("llm 루트와 llm/dto는 API 규격과 전송 수단을 모른다. 규격별 전송은 vendor 패키지가 LlmCompletionClient로 구현한다 (ADR 030)")
 
         @ArchTest
         @JvmField

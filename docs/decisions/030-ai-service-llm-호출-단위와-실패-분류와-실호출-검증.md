@@ -140,7 +140,7 @@ ExpandKeywordsService -> LlmProviderPort.expandKeyword()        KEYWORD_EXPANSIO
 - 선택 키는 `LlmApi`이고 선택은 조립 시점에 `LlmConfig`의 `when` 한 곳에서 한다.
 - 규격마다 factory(`OpenAiChatClientFactory`)가 제공자의 연결 자원을 한 번 만들고 모델마다 client를 낸다.
 
-- 느슨한 결합: `PromptingLlmModel`·가드·라우터·application 서비스는 client 구현을 모른다. 규격의 패키지끼리는 서로 의존하지 않고, llm 루트는 규격의 패키지와 WebClient·Netty·Reactor에 의존하지 않는다. ArchUnit이 검사한다.
+- 느슨한 결합: `PromptingLlmModel`·가드·라우터·application 서비스는 client 구현을 모른다. 규격의 패키지끼리는 서로 의존하지 않고, llm 루트와 `llm/dto`는 규격의 패키지와 WebClient·Netty·Reactor에 의존하지 않는다. ArchUnit이 검사한다.
 - 확장성: 새 회사가 OpenAI 규격이면 `LlmProvider` 상수와 yaml 항목이 전부다. 새 규격이면 `LlmApi` 상수, client, factory를 더하고 `when`에 분기 하나를 더한다. 빠진 분기는 컴파일이 잡는다. 프롬프트·파싱·검증과 다른 규격의 코드는 고치지 않는다.
 - 다형성: 같은 `complete` 호출이 규격에 따라 다른 client로 간다. 후보 모델마다 인스턴스를 따로 만들지만 규격이 같으면 클래스는 하나다.
 
