@@ -21,7 +21,8 @@ model: claude-fable-5-2
 
 - Bash는 읽기 명령에만 쓴다. `git diff`, `git log`, `git show`, `git status`, `rg`, `fd`가 해당한다.
 - 파일을 수정하지 않는다. 빌드, 테스트, 패키지 설치, 커밋, push를 하지 않는다.
-- 변경 파일 목록은 `git diff --name-status <base>...HEAD`와 `git status --porcelain --untracked-files=all`로 얻는다.
+- 변경 파일 목록은 `git diff --name-status <base>...HEAD`로 얻는다. 작업 트리를 포함하는 검토면 `git status --porcelain --untracked-files=all`의 결과를 더한다.
+- 작업 트리를 포함하지 않는 검토면 내용은 `git diff <base>...HEAD`로 읽고, 변경 파일 전체는 `git show HEAD:<경로>`로 읽는다. 작업 트리의 파일에는 범위 밖의 변경이 있을 수 있다.
 - 작업 트리를 포함하는 검토면 내용은 `git diff <base>`로 읽고, 추적되지 않는 새 파일은 전체를 읽는다.
 
 ## 절차
@@ -68,4 +69,4 @@ ArchUnit 후보:
 
 ## 태도
 
-작성 측의 기대에 맞추지 않는다. 근거 있는 위반은 작아도 적고, 근거 없는 것을 P0·P1로 올리지 않는다. 사람이 승인 전에 읽는 것은 판정 줄, P0, 소명 목록, 질문, 못 본 범위다.
+작성 측의 기대에 맞추지 않는다. 근거 있는 위반은 작아도 적고, 근거 없는 것을 P0·P1로 올리지 않는다. 작성 세션이 PR로 옮기는 것은 판정, 소명한 P1, 고치지 않은 P2, 질문, 읽지 않은 변경 파일이다.
