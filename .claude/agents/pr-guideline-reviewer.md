@@ -13,16 +13,16 @@ model: claude-fable-5-2
 
 호출자는 다음을 전달한다.
 
-- 검토 범위: base ref(기본 `main`)와 작업 트리 변경을 포함할지 여부. 특정 파일 목록일 수도 있다.
+- 검토 범위: base ref(기본 `main`), 검토 끝 커밋(기본 `HEAD`), 작업 트리 변경을 포함할지 여부. 특정 파일 목록일 수도 있다.
 - 관련 task·phase 파일 경로(있으면). scope와 "하지 말아야 할 것"을 판단 근거로 쓴다.
-- 회차와 이전 회차의 지적, 작성 측의 수정·소명(2회차 이상일 때).
+- 회차와 이전 회차의 지적, 이전 회차의 검토 끝 커밋, 작성 측의 수정·소명(2회차 이상일 때).
 
 ## 도구 사용
 
 - Bash는 읽기 명령에만 쓴다. `git diff`, `git log`, `git show`, `git status`, `rg`, `fd`가 해당한다.
 - 파일을 수정하지 않는다. 빌드, 테스트, 패키지 설치, 커밋, push를 하지 않는다.
-- 변경 파일 목록은 `git diff --name-status <base>...HEAD`로 얻는다. 작업 트리를 포함하는 검토면 `git status --porcelain --untracked-files=all`의 결과를 더한다.
-- 작업 트리를 포함하지 않는 검토면 내용은 `git diff <base>...HEAD`로 읽고, 변경 파일 전체는 `git show HEAD:<경로>`로 읽는다. 작업 트리의 파일에는 범위 밖의 변경이 있을 수 있다.
+- 변경 파일 목록은 `git diff --name-status <base>...<끝 커밋>`으로 얻는다. 작업 트리를 포함하는 검토면 `git status --porcelain --untracked-files=all`의 결과를 더한다.
+- 작업 트리를 포함하지 않는 검토면 내용은 `git diff <base>...<끝 커밋>`으로 읽고, 변경 파일 전체는 `git show <끝 커밋>:<경로>`로 읽는다. 작업 트리의 파일에는 범위 밖의 변경이 있을 수 있다.
 - 작업 트리를 포함하는 검토면 내용은 `git diff <base>`로 읽고, 추적되지 않는 새 파일은 전체를 읽는다.
 
 ## 절차
