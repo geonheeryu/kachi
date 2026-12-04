@@ -81,7 +81,7 @@ kachi.ai.llm:
     OLLAMA:  { base-url: http://localhost:11434/v1, billing: self-hosted, connect-timeout: 2s }
   models:
     GROQ_QWEN3_27B:   { timeout: 10s,  slow-after: 8s }
-    OLLAMA_QWEN3_9B: { timeout: 150s, slow-after: 120s }
+    OLLAMA_QWEN3_9B:  { timeout: 150s, slow-after: 120s }
   uses:
     STORY_SUMMARY:     { candidates: [GROQ_QWEN3_27B, MISTRAL_SMALL_2603] }
     KEYWORD_EXPANSION: { candidates: [GROQ_QWEN3_27B, MISTRAL_SMALL_2603] }
