@@ -127,7 +127,7 @@ LLM 호출의 단위는 모델이다. 어느 회사의 어느 모델을 어느 �
 | --- | --- | --- |
 | `LlmApi` | 요청·응답 규격. 전송 client 하나가 규격 하나를 맡는다 | `OPENAI_CHAT_COMPLETIONS` |
 | `LlmProvider` | 한 계정으로 부르는 회사 | `GROQ`, `MISTRAL`, `OLLAMA`, `OPENROUTER`, `TOGETHER`, `CEREBRAS`, `MOONSHOT` |
-| `LlmModel` | 한 제공자의 모델 하나. wire id와 요청 옵션을 함께 갖는다 | `GROQ_QWEN3_27B`, `MISTRAL_SMALL_2603`, `OLLAMA_QWEN3_27B` |
+| `LlmModel` | 한 제공자의 모델 하나. wire id와 요청 옵션을 함께 갖는다 | `GROQ_QWEN3_27B`, `MISTRAL_SMALL_2603`, `OLLAMA_QWEN3_9B` |
 | `LlmUse` | 호출 용도. 용도마다 후보 순서가 따로 있다 | `STORY_SUMMARY`, `KEYWORD_EXPANSION` |
 
 `LlmModel` 상수는 실호출 검증을 통과한 것만 둔다.
@@ -150,8 +150,8 @@ yaml은 `kachi.ai.llm` 아래에 있다.
 | 프로파일 | 후보 | 비고 |
 | --- | --- | --- |
 | 기본(`application.yaml`) | `GROQ_QWEN3_27B` -> `MISTRAL_SMALL_2603` | `GROQ_API_KEY`·`MISTRAL_API_KEY`가 있어야 뜬다 |
-| `local` | `OLLAMA_QWEN3_27B` | 같은 머신의 Ollama. 키가 없고 `ollama pull qwen3.8:27b`가 먼저다 |
-| `test` | `OLLAMA_QWEN3_27B` | 주소가 테스트 stub이다 |
+| `local` | `OLLAMA_QWEN3_9B` | 같은 머신의 Ollama. 키가 없고 `ollama pull qwen3.5:9b`가 먼저다 |
+| `test` | `OLLAMA_QWEN3_9B` | 주소가 테스트 stub이다 |
 
 env로 덮을 때는 Spring relaxed binding 이름을 쓴다. Ollama가 다른 머신에 있으면 `KACHI_AI_LLM_PROVIDERS_OLLAMA_BASEURL`이다.
 api-key 검증은 후보에 오른 제공자에만 건다. 정의만 있는 클라우드 제공자 때문에 local이 뜨지 못하면 안 되기 때문이다.
@@ -193,7 +193,7 @@ GET /api/v1/internal/llm/models
   "success": true,
   "data": [
     {
-      "model": "OLLAMA_QWEN3_27B",
+      "model": "OLLAMA_QWEN3_9B",
       "provider": "ollama",
       "billing": "SELF_HOSTED",
       "circuitBreakerState": "CLOSED",
@@ -348,7 +348,7 @@ KACHI_USER_SERVICE_BASE_URL=http://localhost:8080
 kachi.ai.scheduler.keyword-expansion.enabled=true
 kachi.ai.scheduler.story-summary.enabled=true
 kachi.ai.consumer.max-poll-records=1
-kachi.ai.llm.uses.*.candidates=[OLLAMA_QWEN3_27B]
+kachi.ai.llm.uses.*.candidates=[OLLAMA_QWEN3_9B]
 ```
 
 실행:
@@ -408,9 +408,9 @@ secret은 기동 스크립트와 같은 순서로 찾는다. 환경변수 -> `.e
 결과는 stdout에 한 줄씩 나온다. 어느 주소를 검증했는지 보이도록 base-url을 싣는다.
 
 ```text
-[realTest] profile=local listed model=OLLAMA_QWEN3_27B code=ollama/qwen3.8:27b billing=SELF_HOSTED baseUrl=http://localhost:11434/v1
-[realTest] profile=local digest model=OLLAMA_QWEN3_27B code=ollama/qwen3.8:27b digest=22130167c4c2...
-[realTest] profile=local generated model=OLLAMA_QWEN3_27B code=ollama/qwen3.8:27b use=STORY_SUMMARY served=qwen3.8:27b latency=41205ms tokens=402/97 developmentKind=DEVELOPMENT sentiment=POSITIVE title="..."
+[realTest] profile=local listed model=OLLAMA_QWEN3_9B code=ollama/qwen3.5:9b billing=SELF_HOSTED baseUrl=http://localhost:11434/v1
+[realTest] profile=local digest model=OLLAMA_QWEN3_9B code=ollama/qwen3.5:9b digest=6488c96fa5fa...
+[realTest] profile=local generated model=OLLAMA_QWEN3_9B code=ollama/qwen3.5:9b use=STORY_SUMMARY served=qwen3.5:9b latency=12866ms tokens=430/95 developmentKind=DEVELOPMENT sentiment=POSITIVE title="..."
 ```
 
 IntelliJ에서는 소스셋이 갈려 있어 `src/test` 전체를 어느 러너로 돌려도 realTest가 섞이지 않는다. realTest 클래스를 직접 실행하면 실호출이 나간다.

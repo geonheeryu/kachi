@@ -60,7 +60,7 @@ class GuardedLlmModelAdminTest {
     fun rejectUnknownModel() {
         circuitBreakers.getValue(OPEN_MODEL).transitionToOpenState()
 
-        assertFalse(admin.reset(LlmModel.OLLAMA_QWEN3_27B))
+        assertFalse(admin.reset(LlmModel.OLLAMA_QWEN3_9B))
 
         assertEquals(CircuitBreaker.State.OPEN, circuitBreakers.getValue(OPEN_MODEL).state)
     }
@@ -108,7 +108,7 @@ class GuardedLlmModelAdminTest {
     @Test
     @DisplayName("후보에 없는 모델의 probe는 아무것도 부르지 않고 null이다")
     fun returnNullForUnknownProbeTarget() = runBlocking {
-        assertNull(admin.probe(LlmModel.OLLAMA_QWEN3_27B))
+        assertNull(admin.probe(LlmModel.OLLAMA_QWEN3_9B))
 
         assertTrue(delegates.values.all { it.callCount == 0 })
     }

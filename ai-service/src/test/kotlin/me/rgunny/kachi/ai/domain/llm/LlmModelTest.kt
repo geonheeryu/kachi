@@ -13,7 +13,7 @@ class LlmModelTest {
 
     // Ollama tag는 이동 alias지만 digest 고정 호출이 미확인이라 예외다. 다른 제공자의 이동 alias는 여기서 막는다.
     @ParameterizedTest
-    @EnumSource(value = LlmModel::class, mode = EnumSource.Mode.EXCLUDE, names = ["OLLAMA_QWEN3_27B"])
+    @EnumSource(value = LlmModel::class, mode = EnumSource.Mode.EXCLUDE, names = ["OLLAMA_QWEN3_9B"])
     @DisplayName("모델 code는 latest로 끝나는 이동 alias가 아니다")
     fun rejectMovingAlias(model: LlmModel) {
         assertFalse(model.code.endsWith("latest"), model.code)

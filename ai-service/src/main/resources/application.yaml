@@ -107,7 +107,7 @@ kachi:
       models:
         GROQ_QWEN3_27B: { timeout: 10s, slow-after: 8s }
         MISTRAL_SMALL_2603: { timeout: 10s, slow-after: 8s }
-        OLLAMA_QWEN3_27B: { timeout: 150s, slow-after: 120s }
+        OLLAMA_QWEN3_9B: { timeout: 150s, slow-after: 120s }
       # 용도마다 시도할 모델의 순서. 여기 없는 모델은 클라이언트도 서킷도 만들지 않는다.
       uses:
         STORY_SUMMARY:

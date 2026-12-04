@@ -99,7 +99,7 @@ class LlmCircuitBreakerConfigTest {
     @DisplayName("후보가 아닌 모델의 설정은 registry에 없다")
     fun registryOmitsUnreferencedModel() {
         val registry = config.llmCircuitBreakerRegistry(AiTestFixture.llmProperties())
-        val ollama = LlmModel.OLLAMA_QWEN3_27B.qualifiedCode
+        val ollama = LlmModel.OLLAMA_QWEN3_9B.qualifiedCode
 
         assertTrue(registry.getConfiguration(ollama).isEmpty)
         assertFailsWith<io.github.resilience4j.core.ConfigurationNotFoundException> {

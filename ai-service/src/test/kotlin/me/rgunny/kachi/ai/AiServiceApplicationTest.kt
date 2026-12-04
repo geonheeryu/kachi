@@ -167,10 +167,10 @@ class AiServiceApplicationTest {
     @DisplayName("test 프로파일의 후보는 모든 용도에서 Ollama 모델 하나다")
     fun bindTestProfileCandidates() {
         LlmUse.entries.forEach { use ->
-            assertEquals(listOf(LlmModel.OLLAMA_QWEN3_27B), llmProperties.candidates(use), use.name)
+            assertEquals(listOf(LlmModel.OLLAMA_QWEN3_9B), llmProperties.candidates(use), use.name)
         }
-        assertEquals(setOf(LlmModel.OLLAMA_QWEN3_27B), llmProperties.candidateModels)
-        assertEquals("http://llm-test", llmProperties.providerOf(LlmModel.OLLAMA_QWEN3_27B).baseUrl)
+        assertEquals(setOf(LlmModel.OLLAMA_QWEN3_9B), llmProperties.candidateModels)
+        assertEquals("http://llm-test", llmProperties.providerOf(LlmModel.OLLAMA_QWEN3_9B).baseUrl)
     }
 
     @Test
@@ -195,13 +195,13 @@ class AiServiceApplicationTest {
     fun registerCircuitBreakerPerCandidateModel() {
         val names = circuitBreakerRegistry.allCircuitBreakers.map { it.name }.toSet()
 
-        assertEquals(setOf(LlmModel.OLLAMA_QWEN3_27B.qualifiedCode), names)
+        assertEquals(setOf(LlmModel.OLLAMA_QWEN3_9B.qualifiedCode), names)
     }
 
     @Test
     @DisplayName("컨텍스트의 서킷 브레이커 설정은 운영 yaml의 비율과 그 모델의 slow-after를 합친 값이다")
     fun bindProductionCircuitBreakerConfig() {
-        val config = circuitBreakerRegistry.circuitBreaker(LlmModel.OLLAMA_QWEN3_27B.qualifiedCode).circuitBreakerConfig
+        val config = circuitBreakerRegistry.circuitBreaker(LlmModel.OLLAMA_QWEN3_9B.qualifiedCode).circuitBreakerConfig
 
         assertEquals(6, config.slidingWindowSize)
         assertEquals(3, config.minimumNumberOfCalls)

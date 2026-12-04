@@ -58,7 +58,7 @@ Usage: ./scripts/cycle.sh <start|stop|status|reset>
   TEI 주소는 story-service와 같은 KACHI_STORY_TEI_EMBEDDING_BASE_URL·KACHI_STORY_TEI_RERANKER_BASE_URL로 준다.
 
   ai-service의 LLM 후보는 local 프로파일(application-local.yaml)이 Ollama 하나로 둔다. env로 덮는 값은 없다.
-  Ollama 서버(localhost:11434)와 모델 qwen3.8:27b는 미리 준비한다. 다른 주소는 KACHI_AI_LLM_PROVIDERS_OLLAMA_BASEURL로 준다.
+  Ollama 서버(localhost:11434)와 모델 qwen3.5:9b는 미리 준비한다. 다른 주소는 KACHI_AI_LLM_PROVIDERS_OLLAMA_BASEURL로 준다.
 USAGE
 }
 
@@ -92,10 +92,10 @@ wait_for_kafka() {
 }
 
 # Ollama 서버가 떠 있고 모델을 받아 뒀는지 본다. 없으면 ai-service가 기동은 되지만 요약마다 실패한다.
-# 모델은 ai-service의 LlmModel.OLLAMA_QWEN3_27B.code와 같은 값이다. 후보 모델은 코드에 있어 env로 바꾸지 않는다.
+# 모델은 ai-service의 LlmModel.OLLAMA_QWEN3_9B.code와 같은 값이다. 후보 모델은 코드에 있어 env로 바꾸지 않는다.
 wait_for_ollama() {
   local base="${KACHI_AI_LLM_PROVIDERS_OLLAMA_BASEURL:-http://localhost:11434/v1}"
-  local model="qwen3.8:27b"
+  local model="qwen3.5:9b"
   if ! curl -fsS "${base%/v1}/api/tags" >/dev/null 2>&1; then
     echo "ollama is not running at ${base%/v1}. run 'ollama serve' first." >&2
     return 1
