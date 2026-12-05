@@ -91,18 +91,25 @@ Finnhub Company News는 회사 symbol 기반 뉴스 조회다.
 같은 `NewsProviderPort`로 연결하되, keyword 해석의 차이는 adapter 문서와 설정에 명시한다.
 현재 Finnhub provider는 collector keyword를 company symbol로 보고 대문자로 정규화해 요청한다.
 
-### 실패 분류는 다음 단계
+### 실패 사유는 adapter가 분류한다
 
-현재 `CollectNewsService`는 provider 예외를 잡아 `ProviderFailureReason.UNKNOWN`으로 기록한다.
-HTTP 401/403, 429, 5xx, timeout, invalid response를 세분화하는 작업은 별도 고도화로 남긴다.
+provider adapter는 호출과 응답 해석에서 난 예외를 `NewsProviderException`으로 바꿔 던진다.
+예외는 `ProviderFailureReason` 하나를 갖는다.
+`CollectNewsService`는 그 사유를 수집 실행에 기록하고 WARN 로그를 남긴다. 이 예외가 아닌 실패는 `UNKNOWN`이다.
 
-초기 provider 추가 단계에서는 다음을 우선한다.
+| 조건 | 사유 |
+| --- | --- |
+| 원인에 connect·read·write·response timeout이 있다 | `TIMEOUT` |
+| 응답 status 429 | `RATE_LIMITED` |
+| 그 밖의 4xx | `CLIENT_ERROR` |
+| 5xx | `SERVER_ERROR` |
+| 본문을 JSON·XML로 읽지 못했거나, 크기 상한을 넘었거나, 오류가 아닌 status 응답의 Content-Type을 지원하지 않는다 | `INVALID_RESPONSE` |
+| 연결 실패, 응답 수신 중 연결 끊김 | `NETWORK_ERROR` |
+| 위에 없는 예외 | `UNKNOWN` |
 
-- provider bean wiring
-- credential 기본 정책
-- 요청 path/query/header 검증
-- 응답 DTO -> `CollectedArticle` 변환
-- 필수값 누락 항목 제외
+- 판정은 위에서 아래 순서다. 200 응답의 본문을 받다가 난 timeout은 status가 아니라 원인으로 `TIMEOUT`이 된다.
+- application 계층은 WebClient와 Netty의 예외 타입을 모른다. 분류는 `adapter/outbound/news`의 `NewsProviderFailureClassifier`가 한다.
+- 사유는 기록과 로그에만 쓴다. 사유에 따른 재시도는 없다.
 
 ## 결과
 
@@ -114,12 +121,11 @@ HTTP 401/403, 429, 5xx, timeout, invalid response를 세분화하는 작업은 �
 
 ## 제외한 것
 
-현재는 provider별 retry, 서킷 브레이커, rate limit backoff, 상세 실패 사유 매핑을 구현하지 않는다.
+현재는 provider별 retry, 서킷 브레이커, rate limit backoff를 구현하지 않는다.
 kachi 프로젝트 전체 파이프라인 구성 이후 개별 서비스별 고도화 단계에서 진행한다.
 외부 provider 호출 정책이 실제 운영 데이터로 확인되면 다음 항목을 별도 결정으로 추가한다.
 
 - provider별 retry 조건
-- HTTP status별 `ProviderFailureReason` 매핑
 - 429 대응 scheduler interval 또는 backoff
 - provider별 서킷 브레이커
 - provider 응답 품질 평가와 우선순위

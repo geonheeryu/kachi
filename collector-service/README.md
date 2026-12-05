@@ -329,7 +329,6 @@ curl -X POST "http://localhost:8082/api/v1/internal/collections/news" \
 ## 다음 작업
 
 - `CollectionRun` 조회 API 추가
-- provider 실패 사유 세분화
 - Google RSS 리다이렉트 URL을 원문 URL로 해석
 - Google RSS 제목/언론사명 정규화
 - 분산 실행이 필요해지는 시점에 distributed lock 도입

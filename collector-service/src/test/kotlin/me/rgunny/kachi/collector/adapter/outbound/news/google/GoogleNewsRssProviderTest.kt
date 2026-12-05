@@ -1,13 +1,16 @@
 package me.rgunny.kachi.collector.adapter.outbound.news.google
 
 import kotlinx.coroutines.runBlocking
+import me.rgunny.kachi.collector.application.exception.NewsProviderException
 import me.rgunny.kachi.collector.domain.CollectedKeyword
 import me.rgunny.kachi.collector.domain.NewsSource
+import me.rgunny.kachi.collector.domain.ProviderFailureReason
 import me.rgunny.kachi.collector.config.GoogleNewsConfig
 import me.rgunny.kachi.collector.config.GoogleNewsProperties
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Nested
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.assertThrows
 import org.springframework.http.HttpStatus
 import org.springframework.web.reactive.function.client.ClientResponse
 import org.springframework.web.reactive.function.client.ExchangeFunction
@@ -138,19 +141,40 @@ class GoogleNewsRssProviderTest {
 
             assertEquals(0, articles.size)
         }
+
+        @Test
+        @DisplayName("429 응답은 RATE_LIMITED 사유의 NewsProviderException으로 던진다")
+        fun throwRateLimitedOn429() {
+            val provider = providerOf(xml = "", status = HttpStatus.TOO_MANY_REQUESTS)
+
+            val thrown = assertThrows<NewsProviderException> { runBlocking { provider.collect(keyword) } }
+
+            assertEquals(ProviderFailureReason.RATE_LIMITED, thrown.failureReason)
+            assertEquals(NewsSource.GOOGLE, thrown.source)
+        }
+
+        @Test
+        @DisplayName("XML로 읽을 수 없는 본문은 INVALID_RESPONSE 사유의 NewsProviderException으로 던진다")
+        fun throwInvalidResponseOnMalformedXml() {
+            val provider = providerOf("<rss><channel>")
+
+            val thrown = assertThrows<NewsProviderException> { runBlocking { provider.collect(keyword) } }
+
+            assertEquals(ProviderFailureReason.INVALID_RESPONSE, thrown.failureReason)
+        }
     }
 
-    private fun providerOf(xml: String): GoogleNewsRssProvider {
+    private fun providerOf(xml: String, status: HttpStatus = HttpStatus.OK): GoogleNewsRssProvider {
         return GoogleNewsConfig().googleNewsRssProvider(
-            googleNewsWebClient = webClientReturning(xml),
+            googleNewsWebClient = webClientReturning(xml, status),
             properties = properties
         )
     }
 
-    private fun webClientReturning(body: String): WebClient {
+    private fun webClientReturning(body: String, status: HttpStatus): WebClient {
         val exchangeFunction = ExchangeFunction {
             Mono.just(
-                ClientResponse.create(HttpStatus.OK)
+                ClientResponse.create(status)
                     .body(body)
                     .build()
             )

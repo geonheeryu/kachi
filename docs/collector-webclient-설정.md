@@ -223,4 +223,4 @@ Finnhub 응답 변환 기준:
 | RSS XML 평균/최대 크기 | `max-in-memory-size` |
 | 수집 실행 1회 전체 소요 시간 | provider timeout, 병렬도 |
 
-provider 오류 분류를 추가하면 timeout, 429, 5xx, XML 파싱 실패를 `ProviderFailureReason`으로 변환한다.
+provider adapter는 timeout, 429, 5xx, XML 파싱 실패를 `ProviderFailureReason`으로 분류해 던진다. 분류 기준은 ADR 009에 있다.
