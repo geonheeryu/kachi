@@ -52,7 +52,7 @@ class NewsCollectedKafkaListener(
             throw retrying(command, exception)
         }
 
-        log.info(
+        log.debug(
             "collector news consumed newsId={} storyId={} decision={} replayed={}",
             result.newsId.value,
             result.storyId.value,

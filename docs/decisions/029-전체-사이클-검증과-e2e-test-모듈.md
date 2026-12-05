@@ -84,6 +84,7 @@ LLM·user-service 호출은 테스트 JVM 안의 HTTP stub이 받는다.
 - **프로파일은 `local`이고 인프라 주소와 토글은 환경변수로 덮는다.**
   - 모듈에 `application-e2e.yaml`을 심지 않는다.
     테스트 설정은 테스트 쪽에 있어야 한다.
+  - local seed 관리자의 세 채널 주소도 환경변수로 준다. 형식만 맞춘 값이고 발송은 mock sender가 받는다.
 - **바깥과 닿는 지점만 stub이다.**
   - 뉴스 provider는 collector가 부르는 provider 하나만 켜고, stub이 그 provider의 실제 응답 형식으로 답한다.
   - LLM stub은 story 요약 응답 형식(`developmentKind` 포함)으로 답한다.
@@ -147,7 +148,7 @@ ai-service는 옮겼고 worker의 `*RealIntegrationTest`는 같은 규칙으로 
 - `docs/전체-사이클-스모크.md`가 실제 LLM과 3채널 webhook으로 수집 -> 요약 -> 수신을 확인하는 체크리스트다.
 
 요약 알림을 실주소로 받으려면 실주소 바인딩을 가진 사용자가 키워드를 구독해야 한다.
-그래서 local seed가 관리자 계정에도 seed 키워드를 3채널로 구독시킨다.
+그래서 local seed가 구독자 계정(`subscriber@kachi.local`)을 만들고, 주소를 넣은 채널로 seed 키워드에 구독시킨다.
 
 ### e2e가 찾은 결함
 
@@ -178,9 +179,10 @@ ai-service는 옮겼고 worker의 `*RealIntegrationTest`는 같은 규칙으로 
   - bootJar 복사로 같은 경계를 얻는다.
 - **user-service DB에 구독·바인딩을 직접 넣는다.**
   - JWT가 필요 없지만 주소 암호화·정규화·바인딩 생명주기를 거치지 않는다.
-- **스모크의 요약 알림 수신자를 seed user 주소 설정으로 푼다.**
-  - 관리자 주소 설정이 이미 있으므로 설정을 하나 더 늘리는 대신 관리자를 구독시켰다.
-  - OAuth 로그인 후 curl로 구독하는 절차도 가능하지만 매번 브라우저를 거친다.
+- **관리자 계정을 seed 키워드에 구독시킨다.**
+  - 요약 알림과 격리 알림이 같은 주소로 간다.
+- **OAuth 로그인 후 curl로 구독한다.**
+  - 매번 브라우저를 거친다.
 
 ## 트레이드오프
 
