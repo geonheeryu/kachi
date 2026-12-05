@@ -98,6 +98,7 @@ ai.summary.created (key = storyId)
 
 - 머리의 키워드는 story의 키워드 전체가 아니라 그 수신자가 구독한 것이다. 다른 키워드로 이 story에 닿은 수신자에게 자기가 구독하지 않은 키워드를 보이지 않는다.
 - 표기는 user-service 응답의 `displayName`이다. 순서는 canonicalKey 오름차순이라 같은 구독이면 본문 머리가 같다.
+- `{sentiment}`는 한국어 표기(긍정, 중립, 부정, 미분류)이고 `{createdAt}`은 한국 표준시의 `yyyy-MM-dd HH:mm`이다.
 - 격리 본문은 storyId, 사유, 격리 시각, 키워드, 미요약 수와 가장 오래된 미요약 시각, 대상 기사(제목, 출처, URL), 후보별 실패 코드, 운영 API 경로를 담는다.
 - 제외 본문은 storyId, 키워드, 제외된 기사(제목, 출처, URL, 사유), 운영 API 경로를 담는다.
 - 2000자를 넘으면 잘라내고 경고 로그를 남긴다. Discord의 한도가 가장 작다.
