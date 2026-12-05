@@ -54,6 +54,8 @@ class StoryQuarantineNotificationE2ETest : KachiCycleE2ETestBase() {
             val sent = notifications.awaitSentChannels(adminId, requestIdPrefix = "qrt:$eventKey:u:$adminId:c:", expectedCount = channels.size)
             assertEquals(channels.toSet(), sent, "admin $adminId")
         }
+        // 관리자가 아닌 수신자의 격리 알림 0건(전체 격리 알림 수와 관리자별 채널 수 합의 일치)
+        assertEquals(admins.values.sumOf { it.size }.toLong(), notifications.countByRequestIdPrefix("qrt:$eventKey:"))
         assertEquals(0, notifications.countByRequestIdPrefix("sum:$storyId:"))
     }
 }

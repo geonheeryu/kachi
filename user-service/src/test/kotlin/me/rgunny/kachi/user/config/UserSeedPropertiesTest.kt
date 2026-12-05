@@ -15,7 +15,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertNull
 
 /**
- * [UserSeedProperties]와 [SeedChannelAddresses]의 기본값, 주소 정규화, `application-local.yaml`의 환경변수 연결을 보는 단위 테스트.
+ * [UserSeedProperties]와 [SeedChannelAddressProperties]의 기본값, 주소 정규화, `application-local.yaml`의 환경변수 연결을 보는 단위 테스트.
  */
 @DisplayName("UserSeedProperties")
 class UserSeedPropertiesTest {
@@ -33,7 +33,7 @@ class UserSeedPropertiesTest {
     @Test
     @DisplayName("공백뿐인 값은 null이고 앞뒤 공백은 잘라 돌려준다")
     fun blankIsNullAndTrimmed() {
-        val addresses = SeedChannelAddresses(
+        val addresses = SeedChannelAddressProperties(
             slack = "  https://hooks.slack.com/services/T/B/X  ",
             discord = "   ",
             telegram = "123456"
@@ -48,8 +48,8 @@ class UserSeedPropertiesTest {
     @DisplayName("구독자 주소와 관리자 주소는 각자의 값을 돌려준다")
     fun subscriberAndAdminValuesAreIndependent() {
         val properties = UserSeedProperties(
-            subscriberAddresses = SeedChannelAddresses(slack = "https://hooks.slack.com/services/T/B/subscriber"),
-            adminAddresses = SeedChannelAddresses(telegram = "123456")
+            subscriberAddresses = SeedChannelAddressProperties(slack = "https://hooks.slack.com/services/T/B/subscriber"),
+            adminAddresses = SeedChannelAddressProperties(telegram = "123456")
         )
 
         assertEquals("https://hooks.slack.com/services/T/B/subscriber", properties.subscriberAddresses.of(SubscriptionChannel.SLACK))
@@ -73,7 +73,7 @@ class UserSeedPropertiesTest {
         )
 
         assertEquals(
-            SeedChannelAddresses(
+            SeedChannelAddressProperties(
                 slack = "https://hooks.slack.com/services/T/B/subscriber",
                 discord = "https://discord.com/api/webhooks/1/subscriber",
                 telegram = "111111"
@@ -81,7 +81,7 @@ class UserSeedPropertiesTest {
             properties.subscriberAddresses
         )
         assertEquals(
-            SeedChannelAddresses(
+            SeedChannelAddressProperties(
                 slack = "https://hooks.slack.com/services/T/B/admin",
                 discord = "https://discord.com/api/webhooks/2/admin",
                 telegram = "222222"

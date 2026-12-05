@@ -2,7 +2,6 @@ package me.rgunny.kachi.user.config
 
 import java.time.Clock
 import java.time.Duration
-import java.time.ZoneOffset
 import java.util.UUID
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -134,8 +133,8 @@ class LocalSeedDataConfigIntegrationTest : PersistenceAdapterIntegrationTest() {
     fun seedOnlyConfiguredChannels() {
         runSeed(
             properties(
-                subscriber = SeedChannelAddresses(telegram = SUBSCRIBER_TELEGRAM),
-                admin = SeedChannelAddresses(slack = ADMIN_SLACK)
+                subscriber = SeedChannelAddressProperties(telegram = SUBSCRIBER_TELEGRAM),
+                admin = SeedChannelAddressProperties(slack = ADMIN_SLACK)
             ),
             UserTestFixture.CLOCK
         )
@@ -181,7 +180,7 @@ class LocalSeedDataConfigIntegrationTest : PersistenceAdapterIntegrationTest() {
     fun clearOnlyAdminSide() {
         runSeed(configured(), UserTestFixture.CLOCK)
         flushAndClear()
-        val later = Clock.fixed(UserTestFixture.NOW.plus(Duration.ofHours(1)), ZoneOffset.UTC)
+        val later = UserTestFixture.clockAfter(Duration.ofHours(1))
 
         runSeed(properties(subscriber = subscriberAddresses()), later)
         flushAndClear()
@@ -256,13 +255,13 @@ class LocalSeedDataConfigIntegrationTest : PersistenceAdapterIntegrationTest() {
     fun rebindWhenConfiguredAddressDiffers() {
         runSeed(
             properties(
-                subscriber = SeedChannelAddresses(slack = PREVIOUS_SUBSCRIBER_SLACK),
-                admin = SeedChannelAddresses(slack = PREVIOUS_ADMIN_SLACK)
+                subscriber = SeedChannelAddressProperties(slack = PREVIOUS_SUBSCRIBER_SLACK),
+                admin = SeedChannelAddressProperties(slack = PREVIOUS_ADMIN_SLACK)
             ),
             UserTestFixture.CLOCK
         )
         flushAndClear()
-        val later = Clock.fixed(UserTestFixture.NOW.plus(Duration.ofHours(1)), ZoneOffset.UTC)
+        val later = UserTestFixture.clockAfter(Duration.ofHours(1))
 
         runSeed(configured(), later)
         flushAndClear()
@@ -283,7 +282,7 @@ class LocalSeedDataConfigIntegrationTest : PersistenceAdapterIntegrationTest() {
     fun keepBindingWhenAddressIsSame() {
         runSeed(configured(), UserTestFixture.CLOCK)
         flushAndClear()
-        val later = Clock.fixed(UserTestFixture.NOW.plus(Duration.ofHours(1)), ZoneOffset.UTC)
+        val later = UserTestFixture.clockAfter(Duration.ofHours(1))
 
         runSeed(configured(), later)
         flushAndClear()
@@ -295,7 +294,7 @@ class LocalSeedDataConfigIntegrationTest : PersistenceAdapterIntegrationTest() {
     @Test
     @DisplayName("구독자나 관리자의 주소 형식이 채널과 맞지 않으면 아무것도 심지 않고 시드가 실패한다")
     fun failOnInvalidConfiguredAddress() {
-        val invalidSlack = SeedChannelAddresses(slack = "https://example.com/not-slack")
+        val invalidSlack = SeedChannelAddressProperties(slack = "https://example.com/not-slack")
 
         assertFailsWith<IllegalArgumentException> {
             runSeed(properties(subscriber = invalidSlack, admin = adminAddresses()), UserTestFixture.CLOCK)
@@ -338,24 +337,24 @@ class LocalSeedDataConfigIntegrationTest : PersistenceAdapterIntegrationTest() {
 
     private fun telegramOnly(): UserSeedProperties {
         return properties(
-            subscriber = SeedChannelAddresses(telegram = SUBSCRIBER_TELEGRAM),
-            admin = SeedChannelAddresses(telegram = ADMIN_TELEGRAM)
+            subscriber = SeedChannelAddressProperties(telegram = SUBSCRIBER_TELEGRAM),
+            admin = SeedChannelAddressProperties(telegram = ADMIN_TELEGRAM)
         )
     }
 
     private fun properties(
-        subscriber: SeedChannelAddresses = SeedChannelAddresses(),
-        admin: SeedChannelAddresses = SeedChannelAddresses()
+        subscriber: SeedChannelAddressProperties = SeedChannelAddressProperties(),
+        admin: SeedChannelAddressProperties = SeedChannelAddressProperties()
     ): UserSeedProperties {
         return UserSeedProperties(subscriberAddresses = subscriber, adminAddresses = admin)
     }
 
-    private fun subscriberAddresses(): SeedChannelAddresses {
-        return SeedChannelAddresses(slack = SUBSCRIBER_SLACK, discord = SUBSCRIBER_DISCORD, telegram = SUBSCRIBER_TELEGRAM)
+    private fun subscriberAddresses(): SeedChannelAddressProperties {
+        return SeedChannelAddressProperties(slack = SUBSCRIBER_SLACK, discord = SUBSCRIBER_DISCORD, telegram = SUBSCRIBER_TELEGRAM)
     }
 
-    private fun adminAddresses(): SeedChannelAddresses {
-        return SeedChannelAddresses(slack = ADMIN_SLACK, discord = ADMIN_DISCORD, telegram = ADMIN_TELEGRAM)
+    private fun adminAddresses(): SeedChannelAddressProperties {
+        return SeedChannelAddressProperties(slack = ADMIN_SLACK, discord = ADMIN_DISCORD, telegram = ADMIN_TELEGRAM)
     }
 
     private companion object {

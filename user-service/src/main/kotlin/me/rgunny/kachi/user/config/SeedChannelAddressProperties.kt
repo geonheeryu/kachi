@@ -7,13 +7,17 @@ import me.rgunny.kachi.user.domain.SubscriptionChannel
  *
  * 비어 있는 채널에는 바인딩을 심지 않는다.
  */
-data class SeedChannelAddresses(
+data class SeedChannelAddressProperties(
     val slack: String = "",
     val discord: String = "",
     val telegram: String = ""
 ) {
 
-    /** 설정된 주소. 공백뿐이면 null이다. */
+    /**
+     * [channel]에 설정된 주소.
+     *
+     * 앞뒤 공백을 잘라 돌려주고, 공백뿐이면 null이다.
+     */
     fun of(channel: SubscriptionChannel): String? {
         val value = when (channel) {
             SubscriptionChannel.SLACK -> slack

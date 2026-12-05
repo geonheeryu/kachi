@@ -9,6 +9,6 @@ import org.springframework.boot.context.properties.ConfigurationProperties
  */
 @ConfigurationProperties(prefix = "kachi.user.seed")
 data class UserSeedProperties(
-    val subscriberAddresses: SeedChannelAddresses = SeedChannelAddresses(),
-    val adminAddresses: SeedChannelAddresses = SeedChannelAddresses()
+    val subscriberAddresses: SeedChannelAddressProperties = SeedChannelAddressProperties(),
+    val adminAddresses: SeedChannelAddressProperties = SeedChannelAddressProperties()
 )

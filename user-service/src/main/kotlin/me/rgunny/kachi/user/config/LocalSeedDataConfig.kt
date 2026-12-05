@@ -232,7 +232,7 @@ class LocalSeedDataConfig {
      *
      * 형식이 틀린 주소가 있으면 [IllegalArgumentException]을 던진다.
      */
-    private fun configuredAddresses(addresses: SeedChannelAddresses): List<ChannelAddress> {
+    private fun configuredAddresses(addresses: SeedChannelAddressProperties): List<ChannelAddress> {
         return SubscriptionChannel.entries.mapNotNull { channel ->
             addresses.of(channel)?.let { ChannelAddress.of(channel, it) }
         }
