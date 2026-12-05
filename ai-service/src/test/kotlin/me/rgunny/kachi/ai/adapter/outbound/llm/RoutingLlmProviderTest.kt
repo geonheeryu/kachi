@@ -28,7 +28,7 @@ class RoutingLlmProviderTest {
     private val callLog = mutableListOf<String>()
     private val first = candidate(LlmModel.GROQ_QWEN3_27B)
     private val second = candidate(LlmModel.MISTRAL_SMALL_2603)
-    private val third = candidate(LlmModel.OLLAMA_QWEN3_27B)
+    private val third = candidate(LlmModel.OLLAMA_QWEN3_9B)
     private val router = router(
         summary = listOf(first, second),
         expansion = listOf(first, second)

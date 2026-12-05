@@ -156,7 +156,7 @@ class OpenAiChatClientTest {
         val omitted = CapturingExchangeFunction(completionResponse())
         clientOf(omitted, model = LlmModel.GROQ_QWEN3_27B).complete(REQUEST)
         val none = CapturingExchangeFunction(completionResponse())
-        clientOf(none, model = LlmModel.OLLAMA_QWEN3_27B).complete(REQUEST)
+        clientOf(none, model = LlmModel.OLLAMA_QWEN3_9B).complete(REQUEST)
 
         assertTrue(omitted.sentBody.path("reasoning_effort").isMissingNode)
         assertEquals("none", none.sentBody.path("reasoning_effort").asString())

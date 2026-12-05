@@ -47,7 +47,7 @@ ai-service는 story 요약과 키워드 확장에 외부 LLM을 쓴다. 이전 �
 | --- | --- | --- | --- |
 | API 규격 | 요청·응답 JSON의 모양. 코드가 분기하는 유일한 축 | `LlmApi` | `OPENAI_CHAT_COMPLETIONS` |
 | 제공자 | 한 계정으로 부르는 한 서비스. 회사와 계정 | `LlmProvider` | `GROQ`, `MISTRAL`, `OLLAMA` |
-| 모델 | 그 제공자에서 부르는 모델 하나 | `LlmModel` | `GROQ_QWEN3_27B`, `OLLAMA_QWEN3_27B` |
+| 모델 | 그 제공자에서 부르는 모델 하나 | `LlmModel` | `GROQ_QWEN3_27B`, `OLLAMA_QWEN3_9B` |
 | 용도 | 앱이 LLM을 부르는 이유. `LlmProviderPort`의 메서드와 1:1 | `LlmUse` | `STORY_SUMMARY`, `KEYWORD_EXPANSION` |
 
 API 규격과 제공자를 나눈 이유는 둘이 다른 축이기 때문이다.
@@ -81,7 +81,7 @@ kachi.ai.llm:
     OLLAMA:  { base-url: http://localhost:11434/v1, billing: self-hosted, connect-timeout: 2s }
   models:
     GROQ_QWEN3_27B:   { timeout: 10s,  slow-after: 8s }
-    OLLAMA_QWEN3_27B: { timeout: 150s, slow-after: 120s }
+    OLLAMA_QWEN3_9B:  { timeout: 150s, slow-after: 120s }
   uses:
     STORY_SUMMARY:     { candidates: [GROQ_QWEN3_27B, MISTRAL_SMALL_2603] }
     KEYWORD_EXPANSION: { candidates: [GROQ_QWEN3_27B, MISTRAL_SMALL_2603] }

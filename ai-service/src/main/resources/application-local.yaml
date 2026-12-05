@@ -10,7 +10,7 @@ spring:
     bootstrap-servers: localhost:9092
     consumer:
       properties:
-        # 로컬 Ollama의 요약 한 건이 분 단위라 한 poll의 처리 시간이 길다
+        # 로컬 Ollama의 요약 한 건이 모델 timeout까지 걸릴 수 있어 한 poll의 처리 시간이 길다
         max.poll.interval.ms: 600000
 
 kachi:
@@ -34,6 +34,6 @@ kachi:
     llm:
       uses:
         STORY_SUMMARY:
-          candidates: [OLLAMA_QWEN3_27B]
+          candidates: [OLLAMA_QWEN3_9B]
         KEYWORD_EXPANSION:
-          candidates: [OLLAMA_QWEN3_27B]
+          candidates: [OLLAMA_QWEN3_9B]

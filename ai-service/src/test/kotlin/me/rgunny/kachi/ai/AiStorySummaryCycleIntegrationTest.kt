@@ -339,7 +339,7 @@ class AiStorySummaryCycleIntegrationTest {
     }
 
     companion object {
-        private val MODEL = LlmModel.OLLAMA_QWEN3_27B
+        private val MODEL = LlmModel.OLLAMA_QWEN3_9B
         private val POLL_TIMEOUT: Duration = Duration.ofSeconds(20)
         private const val DLT_TOPIC = "ai.story.dlt"
 

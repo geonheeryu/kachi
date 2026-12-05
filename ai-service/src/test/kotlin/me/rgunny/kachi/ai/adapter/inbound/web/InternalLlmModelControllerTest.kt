@@ -196,6 +196,6 @@ class InternalLlmModelControllerTest {
 
     private companion object {
         val MODEL: LlmModel = AiTestFixture.LLM_MODEL
-        val OTHER_MODEL: LlmModel = LlmModel.OLLAMA_QWEN3_27B
+        val OTHER_MODEL: LlmModel = LlmModel.OLLAMA_QWEN3_9B
     }
 }

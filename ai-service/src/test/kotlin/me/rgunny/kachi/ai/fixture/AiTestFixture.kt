@@ -453,7 +453,7 @@ object AiTestFixture {
         models: Map<LlmModel, LlmProperties.ModelProperties> = mapOf(
             LlmModel.GROQ_QWEN3_27B to modelProperties(),
             LlmModel.MISTRAL_SMALL_2603 to modelProperties(timeout = Duration.ofSeconds(20), slowAfter = Duration.ofSeconds(15)),
-            LlmModel.OLLAMA_QWEN3_27B to modelProperties(timeout = Duration.ofSeconds(150), slowAfter = Duration.ofSeconds(120))
+            LlmModel.OLLAMA_QWEN3_9B to modelProperties(timeout = Duration.ofSeconds(150), slowAfter = Duration.ofSeconds(120))
         ),
         uses: Map<LlmUse, LlmProperties.UseProperties> = mapOf(
             LlmUse.STORY_SUMMARY to LlmProperties.UseProperties(listOf(LlmModel.GROQ_QWEN3_27B, LlmModel.MISTRAL_SMALL_2603)),

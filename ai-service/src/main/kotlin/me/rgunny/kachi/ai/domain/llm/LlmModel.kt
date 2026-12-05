@@ -23,9 +23,9 @@ enum class LlmModel(
         code = "mistral-small-2603",
         options = LlmRequestOptions(reasoningEffort = ReasoningEffort.OMIT, thinking = Thinking.OMIT)
     ),
-    OLLAMA_QWEN3_27B(
+    OLLAMA_QWEN3_9B(
         provider = LlmProvider.OLLAMA,
-        code = "qwen3.8:27b",
+        code = "qwen3.5:9b",
         options = LlmRequestOptions(reasoningEffort = ReasoningEffort.NONE, thinking = Thinking.OMIT)
     );
 

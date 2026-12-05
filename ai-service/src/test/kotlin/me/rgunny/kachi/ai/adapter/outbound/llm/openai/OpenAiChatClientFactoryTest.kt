@@ -59,7 +59,7 @@ class OpenAiChatClientFactoryTest {
     @DisplayName("api key가 없으면 client의 요청에 Authorization 헤더가 없다")
     fun noBearerHeaderWithoutApiKey() = runBlocking {
         server.respond(PATH, completion())
-        val client = factoryOf(apiKey = "").create(LlmModel.OLLAMA_QWEN3_27B, responseTimeout = TIMEOUT)
+        val client = factoryOf(apiKey = "").create(LlmModel.OLLAMA_QWEN3_9B, responseTimeout = TIMEOUT)
 
         client.complete(REQUEST)
 

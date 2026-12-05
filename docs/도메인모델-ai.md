@@ -334,7 +334,7 @@ _Enum_
 
 _Enum_
 
-- `GROQ_QWEN3_27B`, `MISTRAL_SMALL_2603`, `OLLAMA_QWEN3_27B`
+- `GROQ_QWEN3_27B`, `MISTRAL_SMALL_2603`, `OLLAMA_QWEN3_9B`
 - 속성: `provider`, `code`(요청에 싣는 wire id), `options`(`LlmRequestOptions`), `qualifiedCode`(`provider.code/code`, 파생)
 - 실호출 검증을 통과한 것만 둔다.
 - 제공이 끝난 모델은 상수를 지운다.

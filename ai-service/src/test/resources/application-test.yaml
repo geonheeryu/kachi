@@ -34,6 +34,6 @@ kachi:
           base-url: http://llm-test
       uses:
         STORY_SUMMARY:
-          candidates: [OLLAMA_QWEN3_27B]
+          candidates: [OLLAMA_QWEN3_9B]
         KEYWORD_EXPANSION:
-          candidates: [OLLAMA_QWEN3_27B]
+          candidates: [OLLAMA_QWEN3_9B]

@@ -103,12 +103,12 @@ class LlmPropertiesTest {
     fun allowSelfHostedCandidateWithoutApiKey() {
         val properties = AiTestFixture.llmProperties(
             uses = mapOf(
-                LlmUse.STORY_SUMMARY to LlmProperties.UseProperties(listOf(LlmModel.OLLAMA_QWEN3_27B)),
-                LlmUse.KEYWORD_EXPANSION to LlmProperties.UseProperties(listOf(LlmModel.OLLAMA_QWEN3_27B))
+                LlmUse.STORY_SUMMARY to LlmProperties.UseProperties(listOf(LlmModel.OLLAMA_QWEN3_9B)),
+                LlmUse.KEYWORD_EXPANSION to LlmProperties.UseProperties(listOf(LlmModel.OLLAMA_QWEN3_9B))
             )
         )
 
-        assertEquals("", properties.providerOf(LlmModel.OLLAMA_QWEN3_27B).apiKey)
+        assertEquals("", properties.providerOf(LlmModel.OLLAMA_QWEN3_9B).apiKey)
     }
 
     @Test
@@ -160,7 +160,7 @@ class LlmPropertiesTest {
         assertEquals(Duration.ofSeconds(2), groq.connectTimeout)
         assertEquals(LlmBilling.SELF_HOSTED, properties.providers.getValue(LlmProvider.OLLAMA).billing)
 
-        val ollama = properties.models.getValue(LlmModel.OLLAMA_QWEN3_27B)
+        val ollama = properties.models.getValue(LlmModel.OLLAMA_QWEN3_9B)
         assertEquals(Duration.ofSeconds(150), ollama.timeout)
         assertEquals(Duration.ofSeconds(120), ollama.slowAfter)
 
