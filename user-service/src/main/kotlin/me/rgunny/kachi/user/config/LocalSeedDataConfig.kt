@@ -36,22 +36,21 @@ import org.springframework.context.annotation.Profile
 /**
  * 로컬 개발용 시드 데이터.
  *
- * `local` 프로파일에서만 기동 시 한 번 실행되어 시드 키워드와 관리자 사용자를 심는다.
- * 관리자의 바인딩은 [UserSeedProperties]에 주소가 설정된 채널에만 심고, 관리자는 그 채널들로 시드 키워드를 구독한다.
- * 주소가 설정된 채널이 없으면 바인딩과 구독을 심지 않고, 활성 키워드 API는 비어 있다.
- * 재기동하면 관리자의 바인딩과 구독을 설정에 다시 맞춘다.
- * 주소가 바뀐 채널은 새 주소로 바꾸고, 주소를 비운 채널은 바인딩을 해지하고 구독 채널에서 빼며, 설정된 채널이 없어지면 구독을 비활성화한다.
- * 키워드와 관리자 사용자는 find-or-create라 재기동해도 중복이 생기지 않는다.
- *
- * 유스케이스가 아니라 JPA repository를 직접 쓴다. 유스케이스를 거치면 활성 사용자·채널 바인딩 검증을 시드가 만족시켜야 하고,
- * repository를 직접 만지는 코드는 레이어 규칙상 config에만 둘 수 있다.
+ * `local` 프로파일에서 기동할 때 시드 키워드와 시드 사용자 둘(구독자, 관리자)을 심는다.
+ * 구독자(`subscriber@kachi.local`, USER)는 [UserSeedProperties.subscriberAddresses]에 주소가 설정된 채널의 바인딩을 갖고, 그 채널들로 시드 키워드를 구독한다.
+ * 관리자(`admin@kachi.local`, ADMIN)는 [UserSeedProperties.adminAddresses]에 주소가 설정된 채널의 바인딩만 갖고, 시드는 관리자의 구독을 만들거나 고치지 않는다.
+ * 재기동하면 두 사용자의 바인딩을 각자의 설정에 다시 맞춘다.
+ * 주소가 바뀐 채널은 새 주소로 바꾸고, 주소를 비운 채널은 바인딩을 해지한다.
+ * 구독자의 구독은 주소가 설정된 채널로 맞추고, 그런 채널이 없으면 비활성화한다.
+ * 키워드와 두 사용자는 find-or-create라 재기동해도 중복이 생기지 않는다.
+ * 유스케이스를 거치지 않고 JPA repository를 직접 쓴다.
  */
 @Configuration
 @Profile("local")
 @EnableConfigurationProperties(UserSeedProperties::class)
 class LocalSeedDataConfig {
 
-    /** canonical 키워드 -> 관리자 사용자 -> 주소가 설정된 채널의 바인딩 -> 나머지 채널의 바인딩 해지 -> 구독 순으로 맞추고 결과를 한 줄 남긴다. */
+    /** 주소 형식 검증 -> canonical 키워드 -> 구독자의 바인딩과 구독 -> 관리자의 바인딩 순으로 맞추고 결과를 한 줄 남긴다. */
     @Bean
     fun localSeedDataInitializer(
         userJpaRepository: UserJpaRepository,
@@ -64,68 +63,85 @@ class LocalSeedDataConfig {
     ): ApplicationRunner {
         return ApplicationRunner {
             val now = Instant.now(clock)
+            val subscriberAddresses = configuredAddresses(seedProperties.subscriberAddresses)
+            val adminAddresses = configuredAddresses(seedProperties.adminAddresses)
             val keywords = SEED_KEYWORD_NAMES.map { findOrCreateKeyword(keywordJpaRepository, it, now) }
-            val adminUser = findOrCreateAdminUser(userJpaRepository, now)
-            val adminAddresses = configuredAdminAddresses(seedProperties)
-            adminAddresses.forEach { address ->
-                findOrCreateBinding(channelBindingJpaRepository, addressCipherPort, adminUser, address, now)
-            }
-            val adminChannels = adminAddresses.map { it.channel }.toSet()
-            SubscriptionChannel.entries.filterNot { it in adminChannels }.forEach { channel ->
-                revokeBinding(channelBindingJpaRepository, addressCipherPort, adminUser, channel, now)
-            }
-            val adminSubscriptions = keywords.mapNotNull {
-                syncSubscription(subscriptionJpaRepository, adminUser, it, adminChannels, now)
+
+            val subscriber = findOrCreateUser(userJpaRepository, SEED_SUBSCRIBER_EMAIL) { newSubscriber(now) }
+            val subscriberChannels = syncBindings(channelBindingJpaRepository, addressCipherPort, subscriber, subscriberAddresses, now)
+            val subscriberSubscriptions = keywords.mapNotNull {
+                syncSubscription(subscriptionJpaRepository, subscriber, it, subscriberChannels, now)
             }
 
+            val admin = findOrCreateUser(userJpaRepository, SEED_ADMIN_EMAIL) { newAdmin(now) }
+            val adminChannels = syncBindings(channelBindingJpaRepository, addressCipherPort, admin, adminAddresses, now)
+
+            if (subscriberChannels.isEmpty()) {
+                log.warn("Local seed subscriber has no configured address, so no keyword is active and news collection does not run")
+            }
             if (adminChannels.isEmpty()) {
-                log.warn("Local seed created no binding and no subscription because no admin address is configured")
+                log.warn("Local seed admin has no configured address, so admin notifications are not sent")
             }
             log.info(
-                "Local seed data initialized keywords={} adminUserId={} adminChannels={} adminSubscriptionCount={}",
+                "Local seed data initialized keywords={} subscriberUserId={} subscriberChannels={} subscriberSubscriptionCount={} adminUserId={} adminChannels={}",
                 keywords.map { it.canonicalKey.value },
-                adminUser.id,
-                adminChannels,
-                adminSubscriptions.size
+                subscriber.id,
+                subscriberChannels,
+                subscriberSubscriptions.size,
+                admin.id,
+                adminChannels
             )
         }
     }
 
-    /**
-     * 관리자 사용자를 이메일로 찾고 없으면 ADMIN 역할로 만든다.
-     * 가입 경로는 역할을 USER로 고정하므로 `restore`로 직접 조립한다.
-     */
-    private fun findOrCreateAdminUser(userJpaRepository: UserJpaRepository, registeredAt: Instant): User {
-        val existingUser = userJpaRepository.findByEmail(SEED_ADMIN_EMAIL)
+    /** 이름을 정규화해 canonical 키워드를 찾고 없으면 원문을 displayName으로 만든다. */
+    private fun findOrCreateKeyword(
+        keywordJpaRepository: KeywordJpaRepository,
+        name: String,
+        createdAt: Instant
+    ): Keyword {
+        val canonicalKey = CanonicalKey.of(name)
+        val existing = keywordJpaRepository.findByCanonicalKey(canonicalKey.value)
+        if (existing != null) {
+            return existing.toDomain()
+        }
+
+        val keyword = Keyword.create(displayName = KeywordName.of(name), createdAt = createdAt)
+
+        return keywordJpaRepository.save(KeywordJpaEntity.from(keyword)).toDomain()
+    }
+
+    /** 사용자를 이메일로 찾고 없으면 [newUser]가 만든 사용자를 저장한다. */
+    private fun findOrCreateUser(userJpaRepository: UserJpaRepository, email: String, newUser: () -> User): User {
+        val existingUser = userJpaRepository.findByEmail(email)
         if (existingUser != null) {
             return existingUser.toDomain()
         }
 
-        val adminUser = User.restore(
-            id = UserId.newId(),
-            email = Email.of(SEED_ADMIN_EMAIL),
-            nickname = Nickname.of(SEED_ADMIN_NICKNAME),
-            status = UserStatus.ACTIVE,
-            role = UserRole.ADMIN,
-            authProvider = AuthProvider.LOCAL,
-            providerUserId = null,
-            registeredAt = registeredAt,
-            lastLoginAt = null,
-            deactivatedAt = null
-        )
-
-        return userJpaRepository.save(UserJpaEntity.from(adminUser)).toDomain()
+        return userJpaRepository.save(UserJpaEntity.from(newUser())).toDomain()
     }
 
     /**
-     * 주소가 설정된 채널의 관리자 주소를 돌려준다.
+     * 사용자의 채널 바인딩을 [addresses]에 맞추고 주소가 설정된 채널을 돌려준다.
      *
-     * 형식이 틀린 주소가 있으면 [IllegalArgumentException]을 던진다.
+     * [addresses]에 있는 채널은 그 주소로 ACTIVE가 되고, 나머지 채널의 바인딩은 해지된다.
      */
-    private fun configuredAdminAddresses(seedProperties: UserSeedProperties): List<ChannelAddress> {
-        return SubscriptionChannel.entries.mapNotNull { channel ->
-            seedProperties.adminAddresses.of(channel)?.let { ChannelAddress.of(channel, it) }
+    private fun syncBindings(
+        channelBindingJpaRepository: ChannelBindingJpaRepository,
+        addressCipherPort: AddressCipherPort,
+        user: User,
+        addresses: List<ChannelAddress>,
+        now: Instant
+    ): Set<SubscriptionChannel> {
+        addresses.forEach { address ->
+            findOrCreateBinding(channelBindingJpaRepository, addressCipherPort, user, address, now)
         }
+        val channels = addresses.map { it.channel }.toSet()
+        SubscriptionChannel.entries.filterNot { it in channels }.forEach { channel ->
+            revokeBinding(channelBindingJpaRepository, addressCipherPort, user, channel, now)
+        }
+
+        return channels
     }
 
     /**
@@ -173,23 +189,6 @@ class LocalSeedDataConfig {
         channelBindingJpaRepository.save(ChannelBindingJpaEntity.from(binding.revoke(revokedAt), addressCipherPort))
     }
 
-    /** 이름을 정규화해 canonical 키워드를 찾고 없으면 원문을 displayName으로 만든다. */
-    private fun findOrCreateKeyword(
-        keywordJpaRepository: KeywordJpaRepository,
-        name: String,
-        createdAt: Instant
-    ): Keyword {
-        val canonicalKey = CanonicalKey.of(name)
-        val existing = keywordJpaRepository.findByCanonicalKey(canonicalKey.value)
-        if (existing != null) {
-            return existing.toDomain()
-        }
-
-        val keyword = Keyword.create(displayName = KeywordName.of(name), createdAt = createdAt)
-
-        return keywordJpaRepository.save(KeywordJpaEntity.from(keyword)).toDomain()
-    }
-
     /**
      * 사용자의 구독을 [channels]에 맞춘다.
      *
@@ -228,10 +227,50 @@ class LocalSeedDataConfig {
         return subscriptionJpaRepository.save(SubscriptionJpaEntity.from(synced)).toDomain()
     }
 
+    /**
+     * 주소가 설정된 채널의 주소를 돌려준다.
+     *
+     * 형식이 틀린 주소가 있으면 [IllegalArgumentException]을 던진다.
+     */
+    private fun configuredAddresses(addresses: SeedChannelAddresses): List<ChannelAddress> {
+        return SubscriptionChannel.entries.mapNotNull { channel ->
+            addresses.of(channel)?.let { ChannelAddress.of(channel, it) }
+        }
+    }
+
+    /** USER 역할의 LOCAL 구독자. */
+    private fun newSubscriber(registeredAt: Instant): User {
+        return User.register(
+            email = Email.of(SEED_SUBSCRIBER_EMAIL),
+            nickname = Nickname.of(SEED_SUBSCRIBER_NICKNAME),
+            authProvider = AuthProvider.LOCAL,
+            providerUserId = null,
+            registeredAt = registeredAt
+        )
+    }
+
+    /** `User.restore`로 조립한 ADMIN 역할의 LOCAL 관리자. */
+    private fun newAdmin(registeredAt: Instant): User {
+        return User.restore(
+            id = UserId.newId(),
+            email = Email.of(SEED_ADMIN_EMAIL),
+            nickname = Nickname.of(SEED_ADMIN_NICKNAME),
+            status = UserStatus.ACTIVE,
+            role = UserRole.ADMIN,
+            authProvider = AuthProvider.LOCAL,
+            providerUserId = null,
+            registeredAt = registeredAt,
+            lastLoginAt = null,
+            deactivatedAt = null
+        )
+    }
+
     companion object {
         private val log = LoggerFactory.getLogger(LocalSeedDataConfig::class.java)
 
         private val SEED_KEYWORD_NAMES = listOf("TRUMP", "NVIDIA", "SPACE-X", "TESLA", "이란")
+        private const val SEED_SUBSCRIBER_EMAIL = "subscriber@kachi.local"
+        private const val SEED_SUBSCRIBER_NICKNAME = "subscriber"
         private const val SEED_ADMIN_EMAIL = "admin@kachi.local"
         private const val SEED_ADMIN_NICKNAME = "admin"
     }

@@ -5,23 +5,35 @@ import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.EnumSource
+import org.springframework.boot.context.properties.bind.Bindable
+import org.springframework.boot.context.properties.bind.Binder
+import org.springframework.boot.env.YamlPropertySourceLoader
+import org.springframework.core.env.MapPropertySource
+import org.springframework.core.env.StandardEnvironment
+import org.springframework.core.io.ClassPathResource
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
 
+/**
+ * [UserSeedProperties]와 [SeedChannelAddresses]의 기본값, 주소 정규화, `application-local.yaml`의 환경변수 연결을 보는 단위 테스트.
+ */
 @DisplayName("UserSeedProperties")
 class UserSeedPropertiesTest {
 
     @ParameterizedTest
     @EnumSource(SubscriptionChannel::class)
-    @DisplayName("설정이 없으면 모든 채널의 관리자 주소가 null이다")
+    @DisplayName("설정이 없으면 모든 채널의 구독자 주소와 관리자 주소가 null이다")
     fun defaultIsNull(channel: SubscriptionChannel) {
-        assertNull(UserSeedProperties().adminAddresses.of(channel))
+        val properties = UserSeedProperties()
+
+        assertNull(properties.subscriberAddresses.of(channel))
+        assertNull(properties.adminAddresses.of(channel))
     }
 
     @Test
     @DisplayName("공백뿐인 값은 null이고 앞뒤 공백은 잘라 돌려준다")
     fun blankIsNullAndTrimmed() {
-        val addresses = UserSeedProperties.AdminAddresses(
+        val addresses = SeedChannelAddresses(
             slack = "  https://hooks.slack.com/services/T/B/X  ",
             discord = "   ",
             telegram = "123456"
@@ -30,5 +42,75 @@ class UserSeedPropertiesTest {
         assertEquals("https://hooks.slack.com/services/T/B/X", addresses.of(SubscriptionChannel.SLACK))
         assertNull(addresses.of(SubscriptionChannel.DISCORD))
         assertEquals("123456", addresses.of(SubscriptionChannel.TELEGRAM))
+    }
+
+    @Test
+    @DisplayName("구독자 주소와 관리자 주소는 각자의 값을 돌려준다")
+    fun subscriberAndAdminValuesAreIndependent() {
+        val properties = UserSeedProperties(
+            subscriberAddresses = SeedChannelAddresses(slack = "https://hooks.slack.com/services/T/B/subscriber"),
+            adminAddresses = SeedChannelAddresses(telegram = "123456")
+        )
+
+        assertEquals("https://hooks.slack.com/services/T/B/subscriber", properties.subscriberAddresses.of(SubscriptionChannel.SLACK))
+        assertNull(properties.subscriberAddresses.of(SubscriptionChannel.TELEGRAM))
+        assertNull(properties.adminAddresses.of(SubscriptionChannel.SLACK))
+        assertEquals("123456", properties.adminAddresses.of(SubscriptionChannel.TELEGRAM))
+    }
+
+    @Test
+    @DisplayName("application-local.yaml은 구독자 주소를 KACHI_SUBSCRIBER_*에서, 관리자 주소를 KACHI_ADMIN_*에서 읽는다")
+    fun bindSeedAddressesFromEnvironment() {
+        val properties = bindLocalSeed(
+            mapOf(
+                "KACHI_SUBSCRIBER_SLACK_WEBHOOK_URL" to "https://hooks.slack.com/services/T/B/subscriber",
+                "KACHI_SUBSCRIBER_DISCORD_WEBHOOK_URL" to "https://discord.com/api/webhooks/1/subscriber",
+                "KACHI_SUBSCRIBER_TELEGRAM_CHAT_ID" to "111111",
+                "KACHI_ADMIN_SLACK_WEBHOOK_URL" to "https://hooks.slack.com/services/T/B/admin",
+                "KACHI_ADMIN_DISCORD_WEBHOOK_URL" to "https://discord.com/api/webhooks/2/admin",
+                "KACHI_ADMIN_TELEGRAM_CHAT_ID" to "222222"
+            )
+        )
+
+        assertEquals(
+            SeedChannelAddresses(
+                slack = "https://hooks.slack.com/services/T/B/subscriber",
+                discord = "https://discord.com/api/webhooks/1/subscriber",
+                telegram = "111111"
+            ),
+            properties.subscriberAddresses
+        )
+        assertEquals(
+            SeedChannelAddresses(
+                slack = "https://hooks.slack.com/services/T/B/admin",
+                discord = "https://discord.com/api/webhooks/2/admin",
+                telegram = "222222"
+            ),
+            properties.adminAddresses
+        )
+    }
+
+    @ParameterizedTest
+    @EnumSource(SubscriptionChannel::class)
+    @DisplayName("application-local.yaml은 환경변수가 없으면 두 사용자의 주소를 비운다")
+    fun bindEmptySeedAddressesWithoutEnvironment(channel: SubscriptionChannel) {
+        val properties = bindLocalSeed(emptyMap())
+
+        assertNull(properties.subscriberAddresses.of(channel))
+        assertNull(properties.adminAddresses.of(channel))
+    }
+
+    /** 시스템 환경변수 대신 [variables]만 보이는 환경에서 `application-local.yaml`의 `kachi.user.seed`를 바인딩한다. */
+    private fun bindLocalSeed(variables: Map<String, Any>): UserSeedProperties {
+        val environment = StandardEnvironment()
+        environment.propertySources.remove(StandardEnvironment.SYSTEM_ENVIRONMENT_PROPERTY_SOURCE_NAME)
+        environment.propertySources.remove(StandardEnvironment.SYSTEM_PROPERTIES_PROPERTY_SOURCE_NAME)
+        environment.propertySources.addFirst(MapPropertySource("variables", variables))
+        YamlPropertySourceLoader().load("application-local", ClassPathResource("application-local.yaml"))
+            .forEach { environment.propertySources.addLast(it) }
+
+        return Binder.get(environment)
+            .bind("kachi.user.seed", Bindable.of(UserSeedProperties::class.java))
+            .orElseGet { UserSeedProperties() }
     }
 }
