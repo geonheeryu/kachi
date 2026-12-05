@@ -67,7 +67,11 @@ class KachiCluster private constructor() : AutoCloseable {
                 "SPRING_DATASOURCE_PASSWORD" to KachiInfrastructure.MYSQL_PASSWORD,
                 "SPRING_JPA_SHOW_SQL" to "false",
                 "KACHI_JWT_SECRET" to jwtSecret,
-                "KACHI_USER_TELEGRAM_BOT_USERNAME" to TELEGRAM_BOT_USERNAME
+                "KACHI_USER_TELEGRAM_BOT_USERNAME" to TELEGRAM_BOT_USERNAME,
+                // local seed 관리자의 세 채널 주소(형식만 맞춘 값, 발송은 mock sender)
+                "KACHI_ADMIN_SLACK_WEBHOOK_URL" to "${UserServiceClient.SLACK_WEBHOOK_PREFIX}e2e-seed-admin",
+                "KACHI_ADMIN_DISCORD_WEBHOOK_URL" to "${UserServiceClient.DISCORD_WEBHOOK_PREFIX}e2e-seed-admin",
+                "KACHI_ADMIN_TELEGRAM_CHAT_ID" to SEED_ADMIN_TELEGRAM_CHAT_ID
             )
         )
         userService.start()
@@ -164,6 +168,7 @@ class KachiCluster private constructor() : AutoCloseable {
     companion object {
         const val NOTIFICATION_DATABASE = "kachi_notification"
         const val TELEGRAM_BOT_USERNAME = "kachi_e2e_bot"
+        private const val SEED_ADMIN_TELEGRAM_CHAT_ID = "900000001"
         const val QUARANTINE_FAILURE_THRESHOLD = 2
         // outbox relay의 initial-delay·fixed-delay(기본 15s·5s)
         private const val RELAY_DELAY = "1s"

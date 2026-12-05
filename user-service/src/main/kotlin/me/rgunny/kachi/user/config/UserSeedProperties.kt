@@ -11,7 +11,11 @@ data class UserSeedProperties(
     val adminAddresses: AdminAddresses = AdminAddresses()
 ) {
 
-    /** 채널별 주소. 비어 있으면 그 채널은 형식만 맞춘 자리표시 주소로 심는다. */
+    /**
+     * 시드 관리자의 채널별 주소.
+     *
+     * 비어 있는 채널에는 바인딩과 구독을 심지 않는다.
+     */
     data class AdminAddresses(
         val slack: String = "",
         val discord: String = "",

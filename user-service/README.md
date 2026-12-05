@@ -356,7 +356,7 @@ Schema 변경은 Flyway migration으로 관리하고, JPA `ddl-auto`는 `validat
 | `kachi.user.telegram.bot-username` | `KACHI_USER_TELEGRAM_BOT_USERNAME` | 연결 링크 `https://t.me/{bot}?start=`의 봇 계정명 |
 | `kachi.jwt.secret` | `KACHI_JWT_SECRET` | access token 서명 키 |
 | `kachi.oauth2.success-redirect-uri` | `KACHI_OAUTH2_SUCCESS_REDIRECT_URI` | OAuth2 로그인 성공 뒤 token을 넘길 frontend 주소 |
-| `kachi.user.seed.admin-addresses.{slack,discord,telegram}` | `KACHI_USER_SEED_ADMIN_SLACK_WEBHOOK_URL`, `KACHI_USER_SEED_ADMIN_DISCORD_WEBHOOK_URL`, `KACHI_USER_SEED_ADMIN_TELEGRAM_CHAT_ID` | local 프로필에서 관리자 사용자에게 심는 채널 주소. 비우면 심지 않는다 |
+| `kachi.user.seed.admin-addresses.{slack,discord,telegram}` | `KACHI_ADMIN_SLACK_WEBHOOK_URL`, `KACHI_ADMIN_DISCORD_WEBHOOK_URL`, `KACHI_ADMIN_TELEGRAM_CHAT_ID` | local 프로필에서 관리자 사용자에게 심는 채널 주소. 비우면 심지 않는다 |
 
 로컬 값은 `.env.example`에 있다. 암호화 키는 운영 비밀이며 바꾸면 기존 암호문을 복호화할 수 없다.
 
