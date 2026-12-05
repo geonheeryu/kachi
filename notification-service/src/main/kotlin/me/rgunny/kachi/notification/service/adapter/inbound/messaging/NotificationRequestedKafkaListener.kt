@@ -82,7 +82,7 @@ class NotificationRequestedKafkaListener(
             elapsed = elapsed(startedAt),
         )
 
-        log.info(
+        log.debug(
             "notification requested event consumed requestId={} notificationId={} status={} duplicated={}",
             event.requestId,
             result.notificationId.id,

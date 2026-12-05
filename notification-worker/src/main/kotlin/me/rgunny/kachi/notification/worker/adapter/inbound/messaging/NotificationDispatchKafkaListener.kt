@@ -4,6 +4,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
 import me.rgunny.kachi.notification.application.port.inbound.dispatch.model.DispatchFailureClassification
 import me.rgunny.kachi.notification.application.port.inbound.dispatch.model.DispatchNotificationCommand
+import me.rgunny.kachi.notification.application.port.inbound.dispatch.model.DispatchNotificationResult
 import me.rgunny.kachi.notification.application.port.inbound.dispatch.DispatchNotificationUseCase
 import me.rgunny.kachi.notification.contract.NotificationDispatchEvent
 import me.rgunny.kachi.notification.worker.adapter.inbound.messaging.exception.InvalidDispatchMessageException
@@ -70,18 +71,24 @@ class NotificationDispatchKafkaListener(
         // 3. 재시도 가능한 vendor 실패는 ack하지 않는다.
         // 예외를 넘겨 Kafka retry/DLT 정책을 태운다.
         if (result.failureClassification == DispatchFailureClassification.RETRYABLE) {
+            logFailure("notification dispatch will be retried", command, result)
             throw RetryableDispatchMessageException(result)
         }
 
         // 4. 성공, 중복 skip, non-retryable DEAD는 현재 record 처리가 끝났으므로 offset을 commit한다.
         acknowledgment.acknowledge()
-        log.info(
-            "notification dispatch message consumed notificationId={} status={} duplicated={} attempted={} classification={}",
+        if (result.failureClassification == DispatchFailureClassification.NON_RETRYABLE) {
+            logFailure("notification dispatch ended without retry", command, result)
+            return@runBlocking
+        }
+        log.debug(
+            "notification dispatch message consumed notificationId={} requestId={} channel={} status={} duplicated={} attempted={}",
             result.notificationId.id,
+            command.requestId,
+            command.channel,
             result.status,
             result.duplicated,
             result.dispatchAttempted,
-            result.failureClassification,
         )
     }
 
@@ -94,11 +101,36 @@ class NotificationDispatchKafkaListener(
         }
     }
 
-    private companion object {
-        val log = LoggerFactory.getLogger(NotificationDispatchKafkaListener::class.java)
-    }
-
     private fun elapsed(startedAt: Long): Duration {
         return Duration.ofNanos(System.nanoTime() - startedAt)
+    }
+
+    /**
+     * 실패로 끝난 발송을 채널과 실패 분류와 함께 남긴다.
+     *
+     * 실패 메시지는 남기지 않는다.
+     */
+    private fun logFailure(
+        description: String,
+        command: DispatchNotificationCommand,
+        result: DispatchNotificationResult,
+    ) {
+        log.warn(
+            "{} notificationId={} requestId={} channel={} status={} attempted={} failureCode={} failureCategory={} failureSource={} statusCode={}",
+            description,
+            result.notificationId.id,
+            command.requestId,
+            command.channel,
+            result.status,
+            result.dispatchAttempted,
+            result.failure?.code,
+            result.failure?.category,
+            result.failure?.source,
+            result.failure?.statusCode,
+        )
+    }
+
+    private companion object {
+        val log = LoggerFactory.getLogger(NotificationDispatchKafkaListener::class.java)
     }
 }
