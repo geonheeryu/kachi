@@ -107,18 +107,21 @@ Grafana dashboard JSON은 UI 상태를 포함하는 표준 export 형식이다. 
 | 규칙 | query | 조건 | `for` | `noDataState` | `execErrState` |
 | --- | --- | --- | --- | --- | --- |
 | scrape 대상 down | `up` | 1 미만 | 2m | `Alerting` | `Alerting` |
-| 발송 DEAD | `sum by (channel) (increase(kachi_notification_dispatch_total{result="dead"}[5m]))` | 0 초과 | 0s | `OK` | `Error` |
-| 회수 DEAD | `sum(increase(kachi_notification_processing_recovery_total{result="dead"}[5m]))` | 0 초과 | 0s | `OK` | `Error` |
-| DLT 도착 | `sum(increase(kachi_notification_dlt_persist_total[5m]))` | 0 초과 | 0s | `OK` | `Error` |
+| 발송 DEAD | `sum by (channel) ((kachi_notification_dispatch_total{result="dead"} unless kachi_notification_dispatch_total{result="dead"} offset 5m) or increase(kachi_notification_dispatch_total{result="dead"}[5m]))` | 0 초과 | 0s | `OK` | `Error` |
+| 회수 DEAD | `sum((kachi_notification_processing_recovery_total{result="dead"} unless kachi_notification_processing_recovery_total{result="dead"} offset 5m) or increase(kachi_notification_processing_recovery_total{result="dead"}[5m]))` | 0 초과 | 0s | `OK` | `Error` |
+| DLT 도착 | `sum((kachi_notification_dlt_persist_total unless kachi_notification_dlt_persist_total offset 5m) or increase(kachi_notification_dlt_persist_total[5m]))` | 0 초과 | 0s | `OK` | `Error` |
 
 - 비교는 PromQL이 아니라 Grafana의 threshold 식에 둔다. PromQL에 `up == 0`이나 `> 0`을 쓰면 정상일 때 결과가 비어 NoData가 된다.
 - 값이 없는 경우(Prometheus 정지, scrape 대상 소멸)는 "scrape 대상 down" 규칙 하나가 맡는다.
 - DLT 도착을 따로 본다. 재시도를 다 쓰거나 준비되지 않은 채 DLT로 간 건은 DEAD 상태가 되지 않아 발송 DEAD metric에 잡히지 않는다.
 - notification-service outbox는 DEAD metric이 없어 경보 대상이 아니다.
-- 경보가 읽는 counter series 9개는 notification-worker가 기동 때 0으로 등록한다. counter는 첫 기록 때 값 1로 생겨 `increase()`가 그 첫 건을 세지 못한다.
+- counter 규칙 셋의 식은 series마다 5분 전에 표본이 없으면 지금 값을, 있으면 5분 증가분을 쓴다(`(m unless m offset 5m) or increase(m[5m])`).
+  - notification-worker는 뜬 직후에 회수 tick과 listener를 돌린다. 그때 난 DEAD는 첫 scrape에서 값 1 이상으로 처음 보이고 `increase()`만으로는 세지 못한다.
+  - Prometheus가 5분 넘게 내려가 있었거나 TSDB를 지운 뒤에는 worker에 그 전부터 쌓인 값이 5분 동안 경보로 나온다. 내려가 있던 동안에 난 건과 구분하지 않는다.
+  - Grafana가 내려가 있던 동안 5분 창을 벗어난 증가는 경보로 나오지 않는다.
+- 경보가 읽는 counter series 9개는 notification-worker가 기동 때 0으로 등록한다. 0건인 상태와 series가 없는 상태가 구분되고 식의 결과가 비지 않는다.
   - 대상: `kachi.notification.dispatch`의 channel 6개(`status=DEAD`, `classification=NON_RETRYABLE`, `result=dead`), `kachi.notification.processing.recovery`의 `result=dead`, `kachi.notification.dlt.persist`의 `result=persisted`와 `result=persist_failed`.
   - `scripts/cycle.sh`는 Prometheus를 서비스보다 먼저 띄워 값 0을 첫 기록보다 먼저 scrape하게 한다(ADR 029).
-  - 이전 series가 없는 첫 기동에서 첫 scrape(15초) 전에 난 DEAD는 값 1로 처음 보여 세지 못한다.
 - contact point는 Slack incoming webhook 하나다. 주소는 필수 env `GRAFANA_ALERT_SLACK_WEBHOOK_URL`에서 받는다(ADR 005).
 - contact point는 kachi 발송 경로를 거치지 않는다. 경보가 감시하는 대상에 그 경로가 들어 있다.
 - 경보 본문은 Grafana 기본 template이고 규칙 이름, 그 series의 label 전부, annotation, 식의 값이 들어간다. 수신자 id와 주소는 metric tag에 없어 본문에 실리지 않는다.
