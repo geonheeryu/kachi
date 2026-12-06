@@ -355,8 +355,8 @@ Schema 변경은 Flyway migration으로 관리하고, JPA `ddl-auto`는 `validat
 | `kachi.user.binding.link-token-ttl` | - | Telegram 연결 링크 만료. 기본 `10m` |
 | `kachi.user.telegram.bot-username` | `KACHI_USER_TELEGRAM_BOT_USERNAME` | 연결 링크 `https://t.me/{bot}?start=`의 봇 계정명 |
 | `kachi.jwt.secret` | `KACHI_JWT_SECRET` | access token 서명 키(base64로 표기한 32바이트 이상). `local` 프로필에서도 기본값이 없는 필수 값이다 |
-| `spring.datasource.password` | `MYSQL_PASSWORD` | MySQL 접속 비밀번호. `local` 프로필에서도 기본값이 없는 필수 값이다 |
-| `spring.data.redis.password` | `REDIS_PASSWORD` | Redis 접속 비밀번호. `local` 프로필에서도 기본값이 없는 필수 값이다 |
+| `spring.datasource.password` | `MYSQL_PASSWORD` | MySQL 접속 비밀번호. `local` 프로필이 읽고 기본값이 없는 필수 값이다 |
+| `spring.data.redis.password` | `REDIS_PASSWORD` | Redis 접속 비밀번호. `local` 프로필이 읽고 기본값이 없는 필수 값이다 |
 | `kachi.oauth2.success-redirect-uri` | `KACHI_OAUTH2_SUCCESS_REDIRECT_URI` | OAuth2 로그인 성공 뒤 token을 넘길 frontend 주소 |
 | `kachi.user.seed.subscriber-addresses.{slack,discord,telegram}` | `KACHI_SUBSCRIBER_SLACK_WEBHOOK_URL`, `KACHI_SUBSCRIBER_DISCORD_WEBHOOK_URL`, `KACHI_SUBSCRIBER_TELEGRAM_CHAT_ID` | local 프로필에서 시드 구독자(`subscriber@kachi.local`)에게 심는 채널 주소. 비운 채널에는 바인딩과 구독을 심지 않는다 |
 | `kachi.user.seed.admin-addresses.{slack,discord,telegram}` | `KACHI_ADMIN_SLACK_WEBHOOK_URL`, `KACHI_ADMIN_DISCORD_WEBHOOK_URL`, `KACHI_ADMIN_TELEGRAM_CHAT_ID` | local 프로필에서 시드 관리자(`admin@kachi.local`)에게 심는 채널 주소. 비운 채널에는 바인딩을 심지 않는다 |

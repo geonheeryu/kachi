@@ -29,14 +29,14 @@ infra/docker-compose.observability.yml
 
 노출 범위와 자격 증명은 다음과 같다.
 
-- 호스트에 게시하는 포트 10개(MySQL `3306`, Redis `6379`, MongoDB `27017`, Kafka `9092`, Qdrant `6333`·`6334`, TEI 임베딩 `8090`, TEI 판정기 `8091`, Prometheus `9094`, Grafana `3000`)는 모두 `127.0.0.1`에 묶는다. 포트 번호 변수(`MYSQL_PORT` 등)는 그대로 두고 바인드 주소는 env로 열지 않는다.
+- 호스트에 publish하는 포트 10개(MySQL `3306`, Redis `6379`, MongoDB `27017`, Kafka `9092`, Qdrant `6333`·`6334`, TEI 임베딩 `8090`, TEI 판정기 `8091`, Prometheus `9094`, Grafana `3000`)는 모두 `127.0.0.1`에 묶는다. 포트 번호 변수(`MYSQL_PORT` 등)는 그대로 두고 바인드 주소는 env로 열지 않는다.
 - Redis는 `REDIS_PASSWORD`를 필수로 받아 `--requirepass`로 뜬다.
 - MySQL의 `MYSQL_PASSWORD`, `MYSQL_ROOT_PASSWORD`는 기본값이 없는 필수 값이다.
 - Grafana 관리자 계정은 `GRAFANA_ADMIN_USER`, `GRAFANA_ADMIN_PASSWORD`에서 받고 익명 접근을 끈다.
-- Prometheus는 자체 인증을 두지 않는다. 접속 경로는 loopback 게시와 `obs-network`뿐이다.
+- Prometheus는 자체 인증을 두지 않는다. 접속 경로는 loopback publish와 `obs-network`뿐이다.
 - 필수 값 검사는 compose 보간(`${VAR:?}`)이 아니라 각 컨테이너의 기동 명령이 한다. 값이 비면 컨테이너가 변수 이름을 stderr에 쓰고 종료한다.
-- MongoDB, Kafka, Qdrant, TEI는 인증이 없고 loopback 게시만 한다. 네 컴포넌트의 인증은 미구현이다.
-- 서비스 7개의 HTTP 리스너는 `local` 프로파일에서 `server.address: 127.0.0.1`로 loopback에 묶는다. user-service의 `/api/v1/internal/**`는 인증 없이 열려 있고 채널 바인딩 조회가 복호화한 주소를 돌려주므로, 같은 호스트의 서비스만 부를 수 있어야 한다(ADR 026의 전제).
+- MongoDB, Kafka, Qdrant, TEI는 인증이 없고 loopback에만 publish한다. 네 컴포넌트의 인증은 미구현이다.
+- 서비스 7개의 HTTP listener는 `local` 프로파일에서 `server.address: 127.0.0.1`로 loopback에 묶는다. user-service의 `/api/v1/internal/**`는 인증 없이 열려 있고 채널 바인딩 조회가 복호화한 주소를 돌려주므로, 같은 호스트의 서비스만 부를 수 있어야 한다(ADR 026의 전제).
 
 `docker-compose.yml`에는 프로젝트 공통 요소를 둔다.
 
@@ -134,7 +134,7 @@ MongoDB command 의미와 이유:
 | --- | --- | --- |
 | `mongod` | MongoDB server process 실행 | Docker container의 main process로 MongoDB server를 직접 실행한다. |
 | `--replSet ${MONGO_REPLICA_SET:-rs0}` | replica set 이름을 지정해 mongod를 replica set 모드로 실행 | MongoDB multi-document transaction은 standalone에서 동작하지 않으므로 로컬도 replica set topology로 맞춘다. |
-| `--bind_ip_all` | 컨테이너 안의 모든 network interface에서 접속 허용 | 포트 게시와 Docker network 접속이 모두 컨테이너의 network interface로 들어온다. 호스트 쪽 노출 범위는 `127.0.0.1` 게시가 정한다. |
+| `--bind_ip_all` | 컨테이너 안의 모든 network interface에서 접속 허용 | 포트 publish와 Docker network 접속이 모두 컨테이너의 network interface로 들어온다. 호스트 쪽 노출 범위는 `127.0.0.1` publish가 정한다. |
 
 `--replSet`만으로 replica set이 바로 초기화되지는 않는다.
 healthcheck는 `rs.status()`로 초기화 여부를 확인하고, 아직 초기화되지 않았으면 단일 멤버 replica set을 `rs.initiate(...)`로 만든다.
@@ -262,7 +262,6 @@ Redis 7은 현재 refresh token 저장소 요구사항인 TTL, key 존재 확인
 
 기본값은 Redis 표준 포트인 `6379`로 둔다.
 다만 로컬 머신에 이미 Redis가 떠 있거나 다른 프로젝트가 같은 포트를 사용하면 `REDIS_PORT` 환경변수로 변경할 수 있게 한다.
-게시 주소는 `127.0.0.1`로 고정하고 env로 바꾸지 않는다.
 
 ### Redis 인증
 
@@ -270,11 +269,13 @@ Redis에는 user-service의 refresh token과 notification-worker의 수신 주�
 인증이 없으면 포트에 접속한 프로세스가 token을 읽거나 지우고 캐시된 주소를 바꿔 쓸 수 있으므로 `--requirepass`로 인증을 요구한다.
 비밀번호는 기동 인자로만 받고 volume(AOF)에 저장되지 않아, env의 값을 바꾸면 컨테이너를 다시 띄우는 것으로 적용된다.
 
-### 게시 주소 `127.0.0.1`
+### publish 주소 `127.0.0.1`
 
-포트를 `0.0.0.0`에 게시하면 같은 네트워크의 다른 기기도 접속한다.
+포트를 `0.0.0.0`에 publish하면 같은 네트워크의 다른 기기도 접속한다.
 서비스는 호스트에서 `localhost`로 인프라에 접속하고, Prometheus는 컨테이너에서 `host.docker.internal`로 나가 서비스를 scrape하므로 loopback 밖에서 받을 연결이 없다.
 바인드 주소를 env로 열면 env 파일 한 줄로 인증 없는 MongoDB, Kafka, Qdrant, TEI가 네트워크에 열리므로 compose 파일에 고정한다.
+
+Prometheus의 scrape는 Docker Desktop에서만 성립한다. Docker Desktop의 `host.docker.internal`은 호스트의 loopback으로 이어지지만, Linux Docker Engine의 `host-gateway`는 bridge 주소라 `127.0.0.1`에 묶인 서비스에 닿지 않는다.
 
 ### Grafana 관리자 계정과 익명 접근
 
@@ -392,7 +393,7 @@ Docker Compose의 `deploy.resources`는 일반 `docker compose up` 로컬 실행
 - Redis가 필요한 user-service refresh token 저장소를 로컬에서 재현할 수 있다.
 - MongoDB가 필요한 collector-service 저장소를 로컬에서 재현할 수 있다.
 - 현재 구현 범위에 필요한 인프라만 실행한다.
-- 인프라의 게시 포트와 서비스의 HTTP 포트는 같은 호스트에서만 접속할 수 있다.
+- 인프라가 publish한 포트와 서비스의 HTTP 포트는 같은 호스트에서만 접속할 수 있다.
 - MySQL, Redis, Grafana 컨테이너와 user-service, notification-service, notification-worker는 필수 자격 증명이 없으면 기동하지 않는다.
 - 인프라가 늘어날 때 공통 compose에 network/volume을 추가하고, 서비스별 compose를 조합하는 방식으로 확장한다.
 - Docker Compose는 로컬 개발 편의용이며 운영 배포 설정과 동일하다고 보지 않는다.

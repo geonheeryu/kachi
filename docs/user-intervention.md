@@ -23,7 +23,7 @@
 
 필수 키를 뺀 값은 외부 서비스 계정에서 발급받는다. OAuth 클라이언트(Google, Kakao), 뉴스 provider(Naver, Finnhub), LLM provider(OpenRouter, Groq, Together, Cerebras, Mistral), 알림 채널(Slack·Discord 웹훅, Telegram 봇 토큰과 chat id)이 해당한다. 에이전트는 `.env.example`과 `scripts/`만 작성하고 실제 값은 넣지 않는다(`AGENTS.md` 작업 방식). 전역 훅이 `.env*` 편집을 막는다.
 
-필수 키는 모든 프로파일에서 기본값이 없다. 값이 없으면 컨테이너는 변수 이름을 stderr에 쓰고 종료하고, 서비스는 기동에 실패한다.
+필수 키는 기본값이 없다. 값이 없으면 컨테이너는 변수 이름을 stderr에 쓰고 종료하고, 서비스는 기동에 실패한다. 서비스 쪽에서 `KACHI_JWT_SECRET`과 `KACHI_USER_BINDING_KEY`는 모든 프로파일이 읽고, `MYSQL_PASSWORD`와 `REDIS_PASSWORD`는 `local` 프로파일이 읽는다.
 
 | 키 | 읽는 곳 | 값을 만드는 명령 |
 |---|---|---|

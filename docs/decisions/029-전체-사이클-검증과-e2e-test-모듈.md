@@ -81,7 +81,9 @@ LLM·user-service 호출은 테스트 JVM 안의 HTTP stub이 받는다.
   - 이미지는 `amazoncorretto:21-al2023-headless`이고, 이미지를 빌드하지 않는다.
   - 배포판은 로컬 개발 JDK(`.sdkmanrc`의 Corretto 21)와 같게 두어 로컬 실행과 컨테이너 런타임이 같은 JDK다.
   - Dockerfile이 생기면 바꾸는 지점은 컨테이너 클래스 하나다.
-- **프로파일은 `local`이고 인프라 주소와 토글은 환경변수로 덮는다.**
+- **프로파일은 `local`이고 listener 주소, 인프라 주소, 자격 증명, 토글은 환경변수로 덮는다.**
+  - listener 주소는 `SERVER_ADDRESS=0.0.0.0`이다. `local` 프로파일의 `127.0.0.1`은 Testcontainers의 포트 매핑과 Docker network 호출을 받지 못한다.
+  - 자격 증명(`MYSQL_PASSWORD`, `REDIS_PASSWORD`, `KACHI_JWT_SECRET`, `KACHI_USER_BINDING_KEY`)은 테스트 JVM이 실행마다 만들어 인프라 컨테이너와 서비스 컨테이너에 같은 값으로 넘긴다.
   - 모듈에 `application-e2e.yaml`을 심지 않는다.
     테스트 설정은 테스트 쪽에 있어야 한다.
   - local seed 관리자의 세 채널 주소도 환경변수로 준다. 형식만 맞춘 값이고 발송은 mock sender가 받는다.
