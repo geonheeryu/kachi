@@ -169,15 +169,56 @@ class SummarizeStoryServiceTest {
         @DisplayName("DEVELOPMENT는 버전과 요약 생성 이벤트 하나를 함께 남긴다")
         fun developmentPublishesSummaryCreated() {
             seedStory(pending = 3)
-            store.summaries += AiTestFixture.storySummary(version = 1)
+            val previous = AiTestFixture.storySummary(version = 1)
+            store.summaries += previous
             markLatestVersion()
             llm.storyDevelopmentKind = StoryDevelopmentKind.DEVELOPMENT
+            llm.storyContent = "${previous.content} 후속 전개"
 
             val result = summarize() as CreatedStorySummaryResult
 
             assertTrue(result.published)
+            assertEquals(StoryDevelopmentKind.DEVELOPMENT, result.developmentKind)
             assertEquals(2, store.summaries.size)
             assertEquals(AiOutboxEventType.SUMMARY_CREATED, store.outboxes.single().eventType)
+        }
+
+        @Test
+        @DisplayName("DEVELOPMENT 판정이어도 본문이 직전 버전과 같으면 NO_CHANGE로 저장하고 이벤트를 남기지 않는다")
+        fun sameContentDevelopmentDowngradesToNoChange() {
+            seedStory(pending = 3)
+            val previous = AiTestFixture.storySummary(version = 1)
+            store.summaries += previous
+            markLatestVersion()
+            llm.storyDevelopmentKind = StoryDevelopmentKind.DEVELOPMENT
+            llm.storyContent = previous.content
+
+            val result = summarize() as CreatedStorySummaryResult
+
+            assertEquals(StoryDevelopmentKind.NO_CHANGE, result.developmentKind)
+            assertFalse(result.published)
+            assertEquals(2, store.summaries.size)
+            assertEquals(StoryDevelopmentKind.NO_CHANGE, store.summaries.last().developmentKind)
+            assertTrue(store.outboxes.isEmpty())
+            assertEquals(0, store.stories.getValue(AiTestFixture.STORY_ID).pendingCount)
+            assertTrue(store.articles.values.none { it.pending })
+        }
+
+        @Test
+        @DisplayName("NEW_STORY 판정은 본문이 직전 버전과 같아도 분리 요청 이벤트만 남긴다")
+        fun sameContentNewStoryPublishesSplitRequest() {
+            seedStory(pending = 3)
+            val previous = AiTestFixture.storySummary(version = 1)
+            store.summaries += previous
+            markLatestVersion()
+            llm.storyDevelopmentKind = StoryDevelopmentKind.NEW_STORY
+            llm.storyContent = previous.content
+
+            val result = summarize() as CreatedStorySummaryResult
+
+            assertEquals(StoryDevelopmentKind.NEW_STORY, result.developmentKind)
+            assertTrue(result.published)
+            assertEquals(AiOutboxEventType.STORY_SPLIT_REQUESTED, store.outboxes.single().eventType)
         }
 
         @Test

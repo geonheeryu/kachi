@@ -112,10 +112,11 @@ class SummarizeStoryService(
 
         resetStoryFailures(quarantine, summary.createdAt)
         log.info(
-            "Story summary created: storyId={}, version={}, developmentKind={}, newArticles={}, published={}",
+            "Story summary created: storyId={}, version={}, developmentKind={}, judgedKind={}, newArticles={}, published={}",
             story.storyId.value,
             summary.version,
             summary.developmentKind,
+            llmResult.developmentKind,
             target.size,
             outboxes.isNotEmpty()
         )
@@ -164,8 +165,9 @@ class SummarizeStoryService(
             title = llmResult.title,
             content = llmResult.content,
             sentiment = llmResult.sentiment,
-            // 첫 버전의 전개 종류 고정(비교 대상 없음, LLM 판정 무시)
-            developmentKind = if (previous == null) StoryDevelopmentKind.DEVELOPMENT else llmResult.developmentKind,
+            // 직전 버전이 답한 전개 종류(직전 버전 없으면 DEVELOPMENT 고정)
+            developmentKind = previous?.developmentKindOfNext(llmResult.developmentKind, llmResult.content)
+                ?: StoryDevelopmentKind.DEVELOPMENT,
             provider = llmResult.metadata.provider,
             model = llmResult.metadata.model,
             requestedModel = llmResult.metadata.requestedModel,
