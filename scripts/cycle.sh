@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 #
 # 전체 사이클 스모크용 기동 스크립트.
-# TEI -> 인프라(core, qdrant) -> Mongo index -> user-service -> 나머지 서비스 순으로 띄운다.
+# TEI -> 인프라(core, qdrant) -> observability(prometheus, grafana) -> Mongo index -> user-service -> 나머지 서비스 순으로 띄운다.
 # story-service는 TEI 두 서버(임베딩, 판정기)와 Qdrant가 떠 있어야 기동한다.
 # ai-service의 LLM 후보는 local 프로파일이 같은 머신의 Ollama 하나로 둔다. 그 서버와 모델이 준비됐는지 먼저 본다.
 # 절차와 확인 항목은 docs/전체-사이클-스모크.md에 있다.
@@ -37,6 +37,8 @@ HEALTH_TIMEOUT="${HEALTH_TIMEOUT:-180}"
 TEI_VOLUME="${TEI_VOLUME:-kachi_tei-data}"
 TEI_EMBEDDING_URL="${KACHI_STORY_TEI_EMBEDDING_BASE_URL:-http://localhost:8090}"
 TEI_RERANKER_URL="${KACHI_STORY_TEI_RERANKER_BASE_URL:-http://localhost:8091}"
+PROMETHEUS_URL="${PROMETHEUS_URL:-http://localhost:9094}"
+GRAFANA_URL="${GRAFANA_URL:-http://localhost:3000}"
 
 # user-service 다음에 띄우는 서비스.
 # collector·ai·routing·worker는 user-service를 호출하고, story-service와 notification-service는 호출하지 않는다.
@@ -46,16 +48,19 @@ usage() {
   cat <<'USAGE'
 Usage: ./scripts/cycle.sh <start|stop|status|reset>
 
-  start   TEI(tei-embedding tei-reranker) -> 인프라(mysql redis mongo kafka qdrant) -> Mongo index
-          -> user-service -> 나머지 6개 순으로 띄운다.
-  stop    서비스 7개를 내리고 인프라와 TEI를 내린다.
-  status  서비스, 인프라, TEI 상태를 본다.
+  start   TEI(tei-embedding tei-reranker) -> 인프라(mysql redis mongo kafka qdrant)
+          -> observability(prometheus grafana) -> Mongo index -> user-service -> 나머지 6개 순으로 띄운다.
+  stop    서비스 7개를 내리고 인프라, TEI, observability를 내린다.
+  status  서비스, 인프라, TEI, observability 상태를 본다.
   reset   서비스 7개를 내리고 mysql·redis·mongo·kafka·qdrant의 컨테이너와 데이터 volume을 지운다.
           TEI 가중치(kachi_tei-data)와 observability는 남는다. 다음 start가 스키마·시드·인덱스·컬렉션·topic을 다시 만든다.
 
   TEI는 첫 기동에 모델 가중치를 내려받는다. volume kachi_tei-data가 없으면 TEI를 띄우지 않고 실패한다.
   첫 기동은 './scripts/infra.sh tei start'로 따로 한다(docs/user-intervention.md 3번).
   TEI 주소는 story-service와 같은 KACHI_STORY_TEI_EMBEDDING_BASE_URL·KACHI_STORY_TEI_RERANKER_BASE_URL로 준다.
+
+  Grafana는 http://localhost:3000, Prometheus는 http://localhost:9094에서 본다.
+  stop 뒤에 시계열을 보려면 './scripts/infra.sh observability start'로 observability만 띄운다.
 
   ai-service의 LLM 후보는 local 프로파일(application-local.yaml)이 Ollama 하나로 둔다. env로 덮는 값은 없다.
   Ollama 서버(localhost:11434)와 모델 qwen3.5:9b는 미리 준비한다. 다른 주소는 KACHI_AI_LLM_PROVIDERS_OLLAMA_BASEURL로 준다.
@@ -128,6 +133,26 @@ wait_for_tei() {
   echo "tei is ready."
 }
 
+# compose의 prometheus·grafana에는 healthcheck가 없어 --wait가 컨테이너 실행까지만 기다린다. 두 HTTP endpoint가 응답할 때까지 기다린다.
+wait_for_observability() {
+  local url i
+  if ! "$INFRA" observability start; then
+    echo "observability did not start. check './scripts/infra.sh observability logs'." >&2
+    return 1
+  fi
+  for url in "$PROMETHEUS_URL/-/ready" "$GRAFANA_URL/api/health"; do
+    for ((i = 0; i < 60; i++)); do
+      curl -fsS "$url" >/dev/null 2>&1 && break
+      sleep 1
+    done
+    if ((i == 60)); then
+      echo "observability did not become ready in 60s: $url" >&2
+      return 1
+    fi
+  done
+  echo "observability is ready."
+}
+
 # 어댑터의 auto-index-creation이 만들지 않는 index는 스크립트로 만든다. 여러 번 실행해도 같은 결과다.
 create_mongo_indexes() {
   local script
@@ -152,6 +177,7 @@ start() {
   wait_for_tei || return 1
   "$INFRA" core start || return 1
   "$INFRA" qdrant start || return 1
+  wait_for_observability || return 1
   wait_for_kafka || return 1
   create_mongo_indexes || return 1
   compile_all || return 1
@@ -179,6 +205,7 @@ stop() {
   "$INFRA" core stop
   "$INFRA" qdrant stop
   "$INFRA" tei stop
+  "$INFRA" observability stop
 }
 
 status() {
@@ -186,6 +213,7 @@ status() {
   "$INFRA" core status
   "$INFRA" qdrant status
   "$INFRA" tei status
+  "$INFRA" observability status
 }
 
 # 사이클의 데이터는 전부 기동 시 다시 만들어진다. MySQL 스키마와 시드(Flyway, local 프로파일 시드), Mongo 인덱스(start), Qdrant 컬렉션(story-service 기동),

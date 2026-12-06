@@ -92,7 +92,7 @@ docker compose -f infra/docker-compose.yml -f infra/docker-compose.mysql.yml -f 
 `docker compose -p kachi ps`로 전체 상태를 한 번에 확인하고, 조합한 파일에 `down`을 주면 함께 정리된다.
 
 Grafana는 `http://localhost:3000`, Prometheus는 `http://localhost:9094`에서 확인한다.
-notification metric은 `notification-routing`, `notification-service`, `notification-worker`의 `/actuator/prometheus`를 Prometheus가 scrape한다.
+Prometheus는 `notification-routing`, `notification-service`, `notification-worker`, `story-service`의 `/actuator/prometheus`를 scrape한다.
 
 설정은 두 층으로 나뉜다. `application.yaml`은 환경과 무관한 동작 정의와 함께
 secret·서비스 간 URL·인스턴스 식별자를 `${ENV}` 형태로 요구하고, `application-local.yaml`은
@@ -139,7 +139,7 @@ SPRING_PROFILES_ACTIVE=dev ./scripts/app.sh user-service start   # dev, .env.dev
 
 전체 사이클을 한 번에 띄워 실제 LLM·채널로 확인할 때는 `cycle.sh`를 쓴다.
 
-- 인프라 -> Mongo index -> user-service -> 나머지 순으로 기동한다.
+- TEI -> 인프라 -> 관측 스택(Prometheus·Grafana) -> Mongo index -> user-service -> 나머지 순으로 기동한다.
 - ai-service의 LLM 후보는 local 프로파일의 Ollama 하나라 먼저 준비됐는지 본다.
 - 확인 절차는 [docs/전체-사이클-스모크.md](./docs/전체-사이클-스모크.md)에 있다.
 

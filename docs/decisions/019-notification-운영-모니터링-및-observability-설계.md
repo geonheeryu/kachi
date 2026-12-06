@@ -79,7 +79,8 @@ Prometheus는 15초마다 아래 endpoint를 scrape한다.
 | --- | --- | --- |
 | `notification-service` | `host.docker.internal:8084` | `/actuator/prometheus` |
 | `notification-worker` | `host.docker.internal:8085` | `/actuator/prometheus` |
-| `ai-service` | `host.docker.internal:8083` | `/actuator/prometheus` |
+| `notification-routing` | `host.docker.internal:8086` | `/actuator/prometheus` |
+| `story-service` | `host.docker.internal:8087` | `/actuator/prometheus` |
 
 Grafana는 Docker network 안에서 `http://prometheus:9090` datasource를 사용한다. local 환경에서 브라우저는 Grafana `http://localhost:3000`, Prometheus `http://localhost:9094`로 접속한다.
 
