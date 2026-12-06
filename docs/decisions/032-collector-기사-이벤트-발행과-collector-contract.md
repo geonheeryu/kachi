@@ -49,7 +49,7 @@ Fowler가 Event-Carried State Transfer라고 부른 방식이고, ADR 031이 정
 - Naver 응답 가운데 언론사 코드가 `kachi.collector.providers.naver.excluded-press-codes`(`["077", "091"]`)에 있는 item은 adapter가 뺀다.
   - 077과 091은 영문 사진 캡션을 내는 매체다. 제목과 발췌문이 사진 설명이라 검색어와 무관한 story에 붙는다.
 - 언론사 코드는 `link`의 host가 `n.news.naver.com`이고 path가 `/mnews/article/{oid}/{aid}`일 때의 `oid`다. `originallink`가 있어도 `link`의 코드로 판정한다.
-  - 두 가동에서 host가 `naver.com`으로 끝나는 Naver 기사는 모두 이 꼴이고 코드는 077과 091뿐이다(2026-12-05 가동 362건, 2026-12-06 가동 81건).
+  - 2026-12-05와 2026-12-06의 전체 사이클 실행에서 저장된 Naver 기사 가운데 URL host가 `naver.com`으로 끝나는 것은 362건과 81건이다. 모두 이 꼴이고 그 코드는 077과 091뿐이다.
 - 그 꼴이 아닌 `link`는 언론사 코드 없이 통과시킨다.
 - `excluded-press-codes`의 원소가 숫자 3자리가 아니면 기동에 실패한다.
 - `excluded-press-codes`가 비면 아무것도 제외하지 않는다.
