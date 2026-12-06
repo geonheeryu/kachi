@@ -30,3 +30,10 @@ scrape_configs:
       - targets: ["host.docker.internal:8086"]
         labels:
           application: notification-routing
+
+  - job_name: story-service
+    metrics_path: /actuator/prometheus
+    static_configs:
+      - targets: ["host.docker.internal:8087"]
+        labels:
+          application: story-service
