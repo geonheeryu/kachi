@@ -3,9 +3,13 @@ spring:
     redis:
       host: localhost
       port: 6379
+      password: ${REDIS_PASSWORD}
     mongodb:
       auto-index-creation: true
   mongodb:
     uri: mongodb://localhost:27017/kachi_notification?replicaSet=rs0
   kafka:
     bootstrap-servers: localhost:9092
+
+server:
+  address: 127.0.0.1

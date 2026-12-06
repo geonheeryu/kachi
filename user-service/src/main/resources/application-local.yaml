@@ -1,11 +1,11 @@
 kachi:
   jwt:
-    secret: ${KACHI_JWT_SECRET:YUCDjV24k7qJu6C82BxdVsEkHfb65UtJDNPSOqjljhA=}
+    secret: ${KACHI_JWT_SECRET}
   oauth2:
     success-redirect-uri: ${KACHI_OAUTH2_SUCCESS_REDIRECT_URI:http://localhost:5173/oauth2/callback}
   user:
     binding:
-      encryption-key: ${KACHI_USER_BINDING_KEY:nEzIn3Dn7DZqxYs2v8sMuFnXGNcPcj54q6nGJp0EJCA=}
+      encryption-key: ${KACHI_USER_BINDING_KEY}
     telegram:
       bot-username: ${KACHI_USER_TELEGRAM_BOT_USERNAME:kachi_local_bot}
     seed:
@@ -23,10 +23,11 @@ spring:
     redis:
       host: localhost
       port: 6379
+      password: ${REDIS_PASSWORD}
   datasource:
     url: jdbc:mysql://localhost:3306/kachi?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=Asia/Seoul
     username: rgunny
-    password: ${MYSQL_PASSWORD:rgunny}
+    password: ${MYSQL_PASSWORD}
   security:
     oauth2:
       client:
@@ -40,3 +41,6 @@ spring:
           naver:
             client-id: ${NAVER_CLIENT_ID:local-naver-client-id}
             client-secret: ${NAVER_CLIENT_SECRET:local-naver-client-secret}
+
+server:
+  address: 127.0.0.1
