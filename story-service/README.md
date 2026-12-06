@@ -48,7 +48,7 @@ Kafka ai.story.split-requested (split-request.enabled가 true일 때)
           -> CandidateIndexPort.upsert  -> Qdrant
 ```
 
-판정은 후보 점수 `max(centroid 유사도, 최근 기사 5건과의 최대 유사도)`가 θ_high(0.70) 이상이면 자동 병합,
+판정은 후보 점수(그 story의 최근 기사 5건, 검색이 돌려준 기사와의 최대 코사인)가 θ_high(0.70) 이상이면 자동 병합,
 θ_low(0.60) 미만이면 새 story, 사이면 판정기 점수 θ_judge(0.30)가 정한다. 값의 근거는 ADR 033의 골드셋 측정이다.
 
 소비 실패 중 기사 결함(payload 불량, 모르는 schemaVersion, TEI INPUT 귀속)만 DLT(`story.assembly.dlt`)로 가고,
@@ -59,7 +59,7 @@ Kafka ai.story.split-requested (split-request.enabled가 true일 때)
 ai-service는 요약 중 LLM이 다른 사건으로 판정한 기사들의 분리를 `ai.story.split-requested`로 요청한다.
 이 서비스는 LLM 판정만으로 나누지 않고 임베딩으로 다시 확인한 뒤, 요청의 모든 기사에 `story.split`(나눔) 또는 `story.split-rejected`(거절)로 답한다.
 
-- 요청 기사들의 centroid와 남는 기사들의 centroid의 코사인이 θ_high(0.70) 미만이면 나눈다. 병합 job은 θ_high 이상인 쌍을 합치므로 그런 쌍은 나눠도 다시 합쳐진다.
+- 요청 기사들과 남는 기사들의 기사 쌍 평균 코사인이 θ_high(0.70) 미만이면 나눈다. 병합 job은 같은 값이 θ_high 이상인 쌍을 합치므로 그런 쌍은 나눠도 다시 합쳐진다.
 - 나눈 두 story는 서로를 `noMergeWith`에 기록하고, 병합 job은 한쪽이라도 상대를 가진 쌍을 건너뛴다. 흡수한 story는 흡수된 story의 `noMergeWith`를 물려받고, 금지 상대가 다른 story에 흡수됐으면 `mergedInto`를 따라간 story를 금지 상대로 본다.
 - 운영자 병합은 `noMergeWith`를 무시하고 그 쌍을 지운다. 살아남은 story에는 `autoSplitDisabled`가 남아 이후의 분리 요청을 거절한다.
 - 같은 requestId의 요청은 한 번만 판정한다. 분리 또는 거절, 응답의 outbox 행, requestId 기록이 한 트랜잭션이다.
@@ -68,7 +68,7 @@ ai-service는 요약 중 LLM이 다른 사건으로 판정한 기사들의 분�
 
 | 거절 사유 | 뜻 |
 | --- | --- |
-| `TOO_SIMILAR` | 두 centroid의 코사인이 θ_high 이상이다 |
+| `TOO_SIMILAR` | 요청 기사들과 남는 기사들의 기사 쌍 평균 코사인이 θ_high 이상이다 |
 | `ALL_ARTICLES` | 요청이 story의 기사 전부다 |
 | `AUTO_SPLIT_DISABLED` | 운영자가 병합한 story다 |
 | `STORY_CLOSED` | story가 닫혔다 |
@@ -146,7 +146,7 @@ kachi:
 ```
 
 - 닫기: `lastArticleAt`이 `close-after` 지난 OPEN story를 닫고 색인에서 그 story의 벡터를 지운다.
-- 병합: `openedAt`이 `scan-window` 안인 OPEN story끼리 centroid 유사도 ≥ θ_high면 합친다. 생존자는 먼저 연 쪽이다.
+- 병합: `openedAt`이 `scan-window` 안인 OPEN story끼리 기사 쌍 평균 코사인이 θ_high 이상이면 합친다. 생존자는 먼저 연 쪽이다.
 - 정리: 후보 창(`assembly.candidate-window`)을 지난 기사 벡터를 지운다. 보관 창 키는 조립의 것을 같이 읽는다.
 - relay: PENDING claim -> 발행 -> finalize CAS. visibility timeout이 지난 PUBLISHING 행을 회수한다.
 
