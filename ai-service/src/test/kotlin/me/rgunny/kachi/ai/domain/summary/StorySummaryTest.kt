@@ -7,7 +7,6 @@ import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.EnumSource
-import org.junit.jupiter.params.provider.ValueSource
 
 @DisplayName("StorySummary")
 class StorySummaryTest {
@@ -55,14 +54,25 @@ class StorySummaryTest {
     }
 
     @ParameterizedTest
-    @EnumSource(StoryDevelopmentKind::class)
-    @DisplayName("DEVELOPMENT 판정의 본문이 직전 버전과 같으면 직전 버전의 종류와 무관하게 NO_CHANGE다")
+    @EnumSource(value = StoryDevelopmentKind::class, names = ["DEVELOPMENT", "NO_CHANGE"])
+    @DisplayName("DEVELOPMENT 판정의 본문이 DEVELOPMENT나 NO_CHANGE인 직전 버전과 같으면 NO_CHANGE다")
     fun sameContentDevelopmentBecomesNoChange(previousKind: StoryDevelopmentKind) {
         val previous = AiTestFixture.storySummary(version = 2, developmentKind = previousKind)
 
         assertEquals(
             StoryDevelopmentKind.NO_CHANGE,
-            previous.developmentKindOfNext(StoryDevelopmentKind.DEVELOPMENT, "story 요약 본문")
+            previous.developmentKindOfNext(StoryDevelopmentKind.DEVELOPMENT, previous.content)
+        )
+    }
+
+    @Test
+    @DisplayName("DEVELOPMENT 판정의 본문이 NEW_STORY인 직전 버전과 같으면 DEVELOPMENT 그대로다")
+    fun sameContentAsNewStoryKeepsDevelopment() {
+        val previous = AiTestFixture.storySummary(version = 2, developmentKind = StoryDevelopmentKind.NEW_STORY)
+
+        assertEquals(
+            StoryDevelopmentKind.DEVELOPMENT,
+            previous.developmentKindOfNext(StoryDevelopmentKind.DEVELOPMENT, previous.content)
         )
     }
 
@@ -73,15 +83,39 @@ class StorySummaryTest {
 
         assertEquals(
             StoryDevelopmentKind.NO_CHANGE,
-            previous.developmentKindOfNext(StoryDevelopmentKind.DEVELOPMENT, "  story 요약 본문\n")
+            previous.developmentKindOfNext(StoryDevelopmentKind.DEVELOPMENT, "  ${previous.content}\n")
         )
     }
 
-    @ParameterizedTest
-    @ValueSource(strings = ["story  요약 본문", "story 요약 본문.", "Story 요약 본문"])
-    @DisplayName("글자 하나라도 다른 본문의 DEVELOPMENT 판정은 그대로다")
-    fun differentContentKeepsDevelopment(content: String) {
+    @Test
+    @DisplayName("안쪽 공백 하나가 더해진 본문의 DEVELOPMENT 판정은 그대로다")
+    fun innerWhitespaceKeepsDevelopment() {
         val previous = AiTestFixture.storySummary(version = 2)
+
+        assertEquals(
+            StoryDevelopmentKind.DEVELOPMENT,
+            previous.developmentKindOfNext(StoryDevelopmentKind.DEVELOPMENT, previous.content.replaceFirst(" ", "  "))
+        )
+    }
+
+    @Test
+    @DisplayName("문장부호 하나가 더해진 본문의 DEVELOPMENT 판정은 그대로다")
+    fun trailingPunctuationKeepsDevelopment() {
+        val previous = AiTestFixture.storySummary(version = 2)
+
+        assertEquals(
+            StoryDevelopmentKind.DEVELOPMENT,
+            previous.developmentKindOfNext(StoryDevelopmentKind.DEVELOPMENT, "${previous.content}.")
+        )
+    }
+
+    @Test
+    @DisplayName("첫 글자의 대소문자만 다른 본문의 DEVELOPMENT 판정은 그대로다")
+    fun letterCaseKeepsDevelopment() {
+        val previous = AiTestFixture.storySummary(version = 2)
+        val content = previous.content.replaceFirstChar {
+            if (it.isLowerCase()) it.uppercaseChar() else it.lowercaseChar()
+        }
 
         assertEquals(
             StoryDevelopmentKind.DEVELOPMENT,
@@ -97,7 +131,7 @@ class StorySummaryTest {
 
         assertEquals(
             StoryDevelopmentKind.DEVELOPMENT,
-            previous.developmentKindOfNext(StoryDevelopmentKind.DEVELOPMENT, "story 요약 본문 후속")
+            previous.developmentKindOfNext(StoryDevelopmentKind.DEVELOPMENT, "${previous.content} 후속")
         )
     }
 
@@ -109,7 +143,7 @@ class StorySummaryTest {
 
         assertEquals(
             StoryDevelopmentKind.NEW_STORY,
-            previous.developmentKindOfNext(StoryDevelopmentKind.NEW_STORY, "story 요약 본문")
+            previous.developmentKindOfNext(StoryDevelopmentKind.NEW_STORY, previous.content)
         )
     }
 
@@ -121,7 +155,7 @@ class StorySummaryTest {
 
         assertEquals(
             StoryDevelopmentKind.NO_CHANGE,
-            previous.developmentKindOfNext(StoryDevelopmentKind.NO_CHANGE, "story 요약 본문 후속")
+            previous.developmentKindOfNext(StoryDevelopmentKind.NO_CHANGE, "${previous.content} 후속")
         )
     }
 }

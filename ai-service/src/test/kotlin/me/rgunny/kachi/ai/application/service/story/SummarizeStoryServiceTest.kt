@@ -222,6 +222,26 @@ class SummarizeStoryServiceTest {
         }
 
         @Test
+        @DisplayName("직전 버전이 NEW_STORY면 DEVELOPMENT 판정의 본문이 같아도 요약 생성 이벤트 하나를 남긴다")
+        fun sameContentAsNewStoryPublishesSummaryCreated() {
+            seedStory(pending = 3)
+            store.summaries += AiTestFixture.storySummary(version = 1)
+            val previous = AiTestFixture.storySummary(version = 2, developmentKind = StoryDevelopmentKind.NEW_STORY)
+            store.summaries += previous
+            markLatestVersion(latestVersion = 2)
+            llm.storyDevelopmentKind = StoryDevelopmentKind.DEVELOPMENT
+            llm.storyContent = previous.content
+
+            val result = summarize() as CreatedStorySummaryResult
+
+            assertEquals(3, result.version)
+            assertEquals(StoryDevelopmentKind.DEVELOPMENT, result.developmentKind)
+            assertTrue(result.published)
+            assertEquals(StoryDevelopmentKind.DEVELOPMENT, store.summaries.last().developmentKind)
+            assertEquals(AiOutboxEventType.SUMMARY_CREATED, store.outboxes.single().eventType)
+        }
+
+        @Test
         @DisplayName("NO_CHANGE는 버전만 남기고 이벤트를 남기지 않는다")
         fun noChangeSkipsPublish() {
             seedStory(pending = 3)
@@ -251,13 +271,13 @@ class SummarizeStoryServiceTest {
             assertEquals(AiOutboxEventType.STORY_SPLIT_REQUESTED, store.outboxes.single().eventType)
         }
 
-        private fun markLatestVersion() {
+        private fun markLatestVersion(latestVersion: Long = 1) {
             val story = store.stories.getValue(AiTestFixture.STORY_ID)
             store.stories[AiTestFixture.STORY_ID] = AiStory.restore(
                 storyId = story.storyId,
                 keywords = story.keywords,
                 articleCount = story.articleCount,
-                latestVersion = 1,
+                latestVersion = latestVersion,
                 latestVersionAt = AiTestFixture.NOW,
                 pendingCount = story.pendingCount,
                 oldestPendingAt = story.oldestPendingAt,
