@@ -169,15 +169,153 @@ class SummarizeStoryServiceTest {
         @DisplayName("DEVELOPMENT는 버전과 요약 생성 이벤트 하나를 함께 남긴다")
         fun developmentPublishesSummaryCreated() {
             seedStory(pending = 3)
-            store.summaries += AiTestFixture.storySummary(version = 1)
+            val previous = AiTestFixture.storySummary(version = 1)
+            store.summaries += previous
             markLatestVersion()
             llm.storyDevelopmentKind = StoryDevelopmentKind.DEVELOPMENT
+            llm.storyContent = "${previous.content} 후속 전개"
 
             val result = summarize() as CreatedStorySummaryResult
 
             assertTrue(result.published)
+            assertEquals(StoryDevelopmentKind.DEVELOPMENT, result.developmentKind)
             assertEquals(2, store.summaries.size)
             assertEquals(AiOutboxEventType.SUMMARY_CREATED, store.outboxes.single().eventType)
+        }
+
+        @Test
+        @DisplayName("DEVELOPMENT 판정이어도 본문이 직전 버전과 같으면 NO_CHANGE로 저장하고 이벤트를 남기지 않는다")
+        fun sameContentDevelopmentDowngradesToNoChange() {
+            seedStory(pending = 3)
+            val previous = AiTestFixture.storySummary(version = 1)
+            store.summaries += previous
+            markLatestVersion()
+            llm.storyDevelopmentKind = StoryDevelopmentKind.DEVELOPMENT
+            llm.storyContent = previous.content
+
+            val result = summarize() as CreatedStorySummaryResult
+
+            assertEquals(StoryDevelopmentKind.NO_CHANGE, result.developmentKind)
+            assertFalse(result.published)
+            assertEquals(2, store.summaries.size)
+            assertEquals(StoryDevelopmentKind.NO_CHANGE, store.summaries.last().developmentKind)
+            assertTrue(store.outboxes.isEmpty())
+            assertEquals(0, store.stories.getValue(AiTestFixture.STORY_ID).pendingCount)
+            assertTrue(store.articles.values.none { it.pending })
+        }
+
+        @Test
+        @DisplayName("NEW_STORY 판정은 본문이 직전 버전과 같아도 분리 요청 이벤트만 남긴다")
+        fun sameContentNewStoryPublishesSplitRequest() {
+            seedStory(pending = 3)
+            val previous = AiTestFixture.storySummary(version = 1)
+            store.summaries += previous
+            markLatestVersion()
+            llm.storyDevelopmentKind = StoryDevelopmentKind.NEW_STORY
+            llm.storyContent = previous.content
+
+            val result = summarize() as CreatedStorySummaryResult
+
+            assertEquals(StoryDevelopmentKind.NEW_STORY, result.developmentKind)
+            assertTrue(result.published)
+            assertEquals(AiOutboxEventType.STORY_SPLIT_REQUESTED, store.outboxes.single().eventType)
+        }
+
+        @Test
+        @DisplayName("본문이 가장 최근 DEVELOPMENT 버전과 같으면 직전 버전이 NEW_STORY여도 NO_CHANGE로 저장한다")
+        fun sameContentAsLatestDevelopmentBehindNewStoryDowngradesToNoChange() {
+            seedStory(pending = 3)
+            store.summaries += AiTestFixture.storySummary(version = 1, content = CONTENT_A)
+            store.summaries += AiTestFixture.storySummary(
+                version = 2,
+                content = CONTENT_B,
+                developmentKind = StoryDevelopmentKind.NEW_STORY
+            )
+            markLatestVersion(latestVersion = 2)
+            llm.storyDevelopmentKind = StoryDevelopmentKind.DEVELOPMENT
+            llm.storyContent = CONTENT_A
+
+            val result = summarize() as CreatedStorySummaryResult
+
+            assertEquals(3, result.version)
+            assertEquals(StoryDevelopmentKind.NO_CHANGE, result.developmentKind)
+            assertFalse(result.published)
+            assertEquals(StoryDevelopmentKind.NO_CHANGE, store.summaries.last().developmentKind)
+            assertTrue(store.outboxes.isEmpty())
+        }
+
+        @Test
+        @DisplayName("본문이 가장 최근 DEVELOPMENT 버전과 다르면 직전 NEW_STORY·NO_CHANGE 버전과 같아도 요약 생성 이벤트 하나를 남긴다")
+        fun differentContentFromLatestDevelopmentBehindNewStoryAndNoChangePublishesSummaryCreated() {
+            seedStory(pending = 3)
+            store.summaries += AiTestFixture.storySummary(version = 1, content = CONTENT_A)
+            store.summaries += AiTestFixture.storySummary(
+                version = 2,
+                content = CONTENT_B,
+                developmentKind = StoryDevelopmentKind.NEW_STORY
+            )
+            store.summaries += AiTestFixture.storySummary(
+                version = 3,
+                content = CONTENT_B,
+                developmentKind = StoryDevelopmentKind.NO_CHANGE
+            )
+            markLatestVersion(latestVersion = 3)
+            llm.storyDevelopmentKind = StoryDevelopmentKind.DEVELOPMENT
+            llm.storyContent = CONTENT_B
+
+            val result = summarize() as CreatedStorySummaryResult
+
+            assertEquals(4, result.version)
+            assertEquals(StoryDevelopmentKind.DEVELOPMENT, result.developmentKind)
+            assertTrue(result.published)
+            assertEquals(AiOutboxEventType.SUMMARY_CREATED, store.outboxes.single().eventType)
+        }
+
+        @Test
+        @DisplayName("본문이 가장 최근 DEVELOPMENT 버전과 다르면 직전 NO_CHANGE 버전과 같아도 요약 생성 이벤트 하나를 남긴다")
+        fun differentContentFromLatestDevelopmentBehindNoChangePublishesSummaryCreated() {
+            seedStory(pending = 3)
+            store.summaries += AiTestFixture.storySummary(version = 1, content = CONTENT_A)
+            store.summaries += AiTestFixture.storySummary(
+                version = 2,
+                content = CONTENT_B,
+                developmentKind = StoryDevelopmentKind.NO_CHANGE
+            )
+            markLatestVersion(latestVersion = 2)
+            llm.storyDevelopmentKind = StoryDevelopmentKind.DEVELOPMENT
+            llm.storyContent = CONTENT_B
+
+            val result = summarize() as CreatedStorySummaryResult
+
+            assertEquals(3, result.version)
+            assertEquals(StoryDevelopmentKind.DEVELOPMENT, result.developmentKind)
+            assertTrue(result.published)
+            assertEquals(AiOutboxEventType.SUMMARY_CREATED, store.outboxes.single().eventType)
+        }
+
+        @Test
+        @DisplayName("본문이 가장 최근 DEVELOPMENT 버전과 같으면 NO_CHANGE로 저장하되 직전 요약과 누적 수는 최신 버전에서 잇는다")
+        fun sameContentAsLatestDevelopmentBehindNoChangeKeepsLatestAsPrevious() {
+            seedStory(pending = 3)
+            store.summaries += AiTestFixture.storySummary(version = 1, sourceNewsCount = 2, content = CONTENT_A)
+            store.summaries += AiTestFixture.storySummary(
+                version = 2,
+                sourceNewsCount = 5,
+                content = CONTENT_B,
+                developmentKind = StoryDevelopmentKind.NO_CHANGE
+            )
+            markLatestVersion(latestVersion = 2)
+            llm.storyDevelopmentKind = StoryDevelopmentKind.DEVELOPMENT
+            llm.storyContent = CONTENT_A
+
+            val result = summarize() as CreatedStorySummaryResult
+
+            assertEquals(3, result.version)
+            assertEquals(StoryDevelopmentKind.NO_CHANGE, result.developmentKind)
+            assertFalse(result.published)
+            assertTrue(store.outboxes.isEmpty())
+            assertEquals(CONTENT_B, llm.lastStoryPreviousSummary!!.content)
+            assertEquals(8, store.summaries.last().sourceNewsCount)
         }
 
         @Test
@@ -210,13 +348,13 @@ class SummarizeStoryServiceTest {
             assertEquals(AiOutboxEventType.STORY_SPLIT_REQUESTED, store.outboxes.single().eventType)
         }
 
-        private fun markLatestVersion() {
+        private fun markLatestVersion(latestVersion: Long = 1) {
             val story = store.stories.getValue(AiTestFixture.STORY_ID)
             store.stories[AiTestFixture.STORY_ID] = AiStory.restore(
                 storyId = story.storyId,
                 keywords = story.keywords,
                 articleCount = story.articleCount,
-                latestVersion = 1,
+                latestVersion = latestVersion,
                 latestVersionAt = AiTestFixture.NOW,
                 pendingCount = story.pendingCount,
                 oldestPendingAt = story.oldestPendingAt,
@@ -330,5 +468,10 @@ class SummarizeStoryServiceTest {
 
             assertEquals(0, quarantines.quarantines.getValue(AiTestFixture.STORY_ID).consecutiveFailures)
         }
+    }
+
+    private companion object {
+        const val CONTENT_A = "엔비디아가 차세대 GPU를 발표했다."
+        const val CONTENT_B = "엔비디아 주가가 신제품 발표 뒤 8% 올랐다."
     }
 }
