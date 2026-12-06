@@ -24,7 +24,10 @@ import me.rgunny.kachi.collector.fixture.CollectorTestFixture
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Nested
 import org.junit.jupiter.api.Test
+import java.time.Duration
+import java.time.Instant
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 
 @DisplayName("CollectNewsService")
 class CollectNewsServiceTest {
@@ -208,6 +211,83 @@ class CollectNewsServiceTest {
             assertEquals(1, newsPersistence.savedNews.size)
             assertEquals(listOf(keyword, aiKeyword), newsPersistence.savedNews.first().matchedKeywords)
         }
+
+        @Test
+        @DisplayName("발행 뒤 정확히 48시간인 기사는 저장하고 48시간 1초인 기사는 저장하지 않는다")
+        fun saveOnlyArticlesWithinMaxAge() = runBlocking {
+            val googleProvider = FakeNewsProviderPort(
+                source = NewsSource.GOOGLE,
+                articles = listOf(
+                    article(NewsSource.GOOGLE, "48시간 전 뉴스", "https://kachi.com/news/1", publishedAt = hoursAgo(48)),
+                    article(
+                        NewsSource.GOOGLE,
+                        "48시간 1초 전 뉴스",
+                        "https://kachi.com/news/2",
+                        publishedAt = hoursAgo(48).minusSeconds(1)
+                    )
+                )
+            )
+            val service = serviceOf(googleProvider)
+
+            val result = service.collect(CollectNewsCommand(keywords = listOf(keyword)))
+
+            assertEquals(CollectionRunStatus.SUCCEEDED, result.status)
+            assertEquals(1, result.collectedCount)
+            assertEquals(0, result.duplicateCount)
+            assertEquals(listOf("https://kachi.com/news/1"), newsPersistence.savedNews.map { it.url.value })
+        }
+
+        @Test
+        @DisplayName("나이 상한을 넘긴 기사는 기존 URL 조회와 저장에 넘기지 않는다")
+        fun excludeArticlesOverMaxAgeBeforeLookupAndSave() = runBlocking {
+            val excludedUrlHash = NewsUrl.of("https://kachi.com/news/2").hash
+            val googleProvider = FakeNewsProviderPort(
+                source = NewsSource.GOOGLE,
+                articles = listOf(
+                    article(NewsSource.GOOGLE, "최근 뉴스", "https://kachi.com/news/1"),
+                    article(NewsSource.GOOGLE, "오래된 뉴스", "https://kachi.com/news/2", publishedAt = hoursAgo(49))
+                )
+            )
+            val service = serviceOf(googleProvider)
+
+            service.collect(CollectNewsCommand(keywords = listOf(keyword)))
+
+            val lookedUpUrlHashes = newsPersistence.lookedUpUrlHashes.single()
+            assertEquals(setOf(NewsUrl.of("https://kachi.com/news/1").hash), lookedUpUrlHashes)
+            assertFalse(excludedUrlHash in lookedUpUrlHashes)
+            assertFalse(newsPersistence.saveRequests.any { it.urlHash == excludedUrlHash })
+            assertEquals(1, newsPersistence.saveRequests.size)
+        }
+
+        @Test
+        @DisplayName("받는 기사, 제외 기사, 기존 기사, 같은 URL 기사가 섞이면 수집 건수에서 저장과 중복을 뺀 값이 제외 수다")
+        fun countExcludedAsFetchedMinusSavedAndDuplicate() = runBlocking {
+            newsPersistence.existingNewsKeys = mutableSetOf(NewsSource.GOOGLE to NewsUrl.of("https://kachi.com/news/3").hash)
+            val googleProvider = FakeNewsProviderPort(
+                source = NewsSource.GOOGLE,
+                articles = listOf(
+                    article(NewsSource.GOOGLE, "받는 뉴스", "https://kachi.com/news/1"),
+                    article(NewsSource.GOOGLE, "제외 뉴스 1", "https://kachi.com/news/2", publishedAt = hoursAgo(49)),
+                    article(NewsSource.GOOGLE, "기존 뉴스", "https://kachi.com/news/3"),
+                    article(NewsSource.GOOGLE, "같은 URL 뉴스", "https://kachi.com/news/4"),
+                    article(NewsSource.GOOGLE, "같은 URL 뉴스", "https://kachi.com/news/4"),
+                    article(NewsSource.GOOGLE, "제외 뉴스 2", "https://kachi.com/news/5", publishedAt = hoursAgo(72))
+                )
+            )
+            val service = serviceOf(googleProvider)
+
+            service.collect(CollectNewsCommand(keywords = listOf(keyword)))
+
+            val providerResult = collectionRunPersistence.savedRuns.last().providerResults.single()
+            assertEquals(6, providerResult.fetchedCount)
+            assertEquals(2, providerResult.savedCount)
+            assertEquals(2, providerResult.duplicateCount)
+            assertEquals(2, providerResult.fetchedCount - providerResult.savedCount - providerResult.duplicateCount)
+            assertEquals(
+                listOf("https://kachi.com/news/1", "https://kachi.com/news/4"),
+                newsPersistence.savedNews.map { it.url.value }
+            )
+        }
     }
 
     private fun serviceOf(vararg providers: NewsProviderPort): CollectNewsService {
@@ -217,19 +297,29 @@ class CollectNewsServiceTest {
             newsPersistencePort = newsPersistence,
             collectionRunPersistencePort = collectionRunPersistence,
             eventSerializer = FakeCollectorOutboxEventSerializer(),
+            policy = CollectNewsPolicy(maxAge = MAX_AGE),
             clock = clock
         )
     }
 
-    private fun article(source: NewsSource, title: String, url: String): CollectedArticle {
+    private fun article(
+        source: NewsSource,
+        title: String,
+        url: String,
+        publishedAt: Instant = CollectorTestFixture.NOW
+    ): CollectedArticle {
         return CollectedArticle(
             source = source,
             title = title,
             excerpt = "$title 발췌문",
             url = url,
             language = "ko",
-            publishedAt = CollectorTestFixture.NOW
+            publishedAt = publishedAt
         )
+    }
+
+    private fun hoursAgo(hours: Long): Instant {
+        return CollectorTestFixture.NOW.minus(Duration.ofHours(hours))
     }
 
     private class FakeKeywordReaderPort : KeywordReaderPort {
@@ -259,8 +349,11 @@ class CollectNewsServiceTest {
     private class FakeNewsPersistencePort : NewsPersistencePort {
         var existingNewsKeys: MutableSet<Pair<NewsSource, String>> = mutableSetOf()
         val savedNews: MutableList<News> = mutableListOf()
+        val lookedUpUrlHashes: MutableList<Set<String>> = mutableListOf()
+        val saveRequests: MutableList<News> = mutableListOf()
 
         override suspend fun findExistingUrlHashes(source: NewsSource, urlHashes: Set<String>): Set<String> {
+            lookedUpUrlHashes.add(urlHashes)
             return existingNewsKeys
                 .filter { (existingSource, existingUrlHash) ->
                     existingSource == source && existingUrlHash in urlHashes
@@ -272,6 +365,7 @@ class CollectNewsServiceTest {
         val savedOutboxes: MutableList<CollectorOutbox> = mutableListOf()
 
         override suspend fun save(news: News, outbox: CollectorOutbox): SaveNewsResult {
+            saveRequests.add(news)
             val newsKey = news.source to news.urlHash
             if (newsKey in existingNewsKeys) {
                 return SaveNewsResult.DUPLICATED
@@ -295,5 +389,9 @@ class CollectNewsServiceTest {
             savedRuns.add(collectionRun)
             return collectionRun
         }
+    }
+
+    private companion object {
+        val MAX_AGE: Duration = Duration.ofHours(48)
     }
 }

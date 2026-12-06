@@ -36,6 +36,7 @@ class CollectNewsService(
     private val newsPersistencePort: NewsPersistencePort,
     private val collectionRunPersistencePort: CollectionRunPersistencePort,
     private val eventSerializer: CollectorOutboxEventSerializer,
+    private val policy: CollectNewsPolicy,
     private val clock: Clock
 ) : CollectNewsUseCase {
 
@@ -97,12 +98,17 @@ class CollectNewsService(
             }
         }
 
-        // 2. provider 응답을 News 도메인으로 변환하고, 같은 URL은 키워드를 합쳐 하나로 만든다.
-        val candidates = collectedArticles.map { it.toNews(collectedAt) }
-        val mergedCandidates = mergeCandidatesByUrl(candidates)
-        val batchDuplicateCount = collectedArticles.size - mergedCandidates.size
+        // 2. provider 응답을 News 도메인으로 변환하고, 나이 상한을 넘긴 기사를 뺀다.
+        val (candidates, excludedCandidates) = collectedArticles
+            .map { it.toNews(collectedAt) }
+            .partition { policy.accepts(it.publishedAt, it.collectedAt) }
+        logExcludedByMaxAge(provider.source, excludedCandidates.size)
 
-        // 3. 이미 저장된 URL은 저장 대상에서 제외한다.
+        // 3. 남은 기사 중 같은 URL은 키워드를 합쳐 하나로 만든다.
+        val mergedCandidates = mergeCandidatesByUrl(candidates)
+        val batchDuplicateCount = candidates.size - mergedCandidates.size
+
+        // 4. 이미 저장된 URL은 저장 대상에서 제외한다.
         val existingUrlHashes = newsPersistencePort.findExistingUrlHashes(
             source = provider.source,
             mergedCandidates.map { it.urlHash }.toSet()
@@ -111,7 +117,7 @@ class CollectNewsService(
         var savedCount = 0
         var duplicateCount = batchDuplicateCount + (mergedCandidates.size - newCandidates.size)
 
-        // 4. 저장 중 unique 충돌이 나면 실패가 아니라 중복으로 집계한다.
+        // 5. 저장 중 unique 충돌이 나면 실패가 아니라 중복으로 집계한다.
         for (news in newCandidates) {
             // 기사 저장과 발행 대기 행 기록이 한 트랜잭션이다. 소비자는 이 행의 payload만으로 기사를 안다.
             val event = NewsCollectedEvent.from(news)
@@ -187,6 +193,13 @@ class CollectNewsService(
             failureReason,
             error.toFailureMessage()
         )
+    }
+
+    private fun logExcludedByMaxAge(source: NewsSource, excludedCount: Int) {
+        if (excludedCount == 0) {
+            return
+        }
+        log.info("News excluded by max age: source={}, excluded={}, maxAge={}", source, excludedCount, policy.maxAge)
     }
 
     private companion object {
