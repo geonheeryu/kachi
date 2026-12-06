@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
 #
 # 전체 사이클 스모크용 기동 스크립트.
-# TEI -> 인프라(core, qdrant) -> Mongo index -> user-service -> 나머지 서비스 -> observability(prometheus, grafana) 순으로 띄운다.
-# observability는 서비스가 모두 healthy가 된 뒤 띄우고, 내릴 때는 맨 먼저 내린다. 서비스가 없는 동안 떠 있으면 "수집 대상 down" 경보가 울린다.
+# 기동 순서: TEI -> 인프라(core, qdrant) -> Mongo index -> prometheus -> user-service -> 나머지 서비스 -> grafana.
+# prometheus 기동 시점: 서비스보다 먼저(notification-worker가 기동 때 값 0으로 등록하는 counter 시리즈를 첫 기록보다 먼저 scrape).
+# grafana 기동 시점: 서비스의 health 확인이 끝난 뒤(서비스가 없는 동안의 "scrape 대상 down" 경보 방지).
+# 정지 순서: grafana·prometheus가 맨 먼저(같은 경보 방지).
 # story-service는 TEI 두 서버(임베딩, 판정기)와 Qdrant가 떠 있어야 기동한다.
 # ai-service의 LLM 후보는 local 프로파일이 같은 머신의 Ollama 하나로 둔다. 그 서버와 모델이 준비됐는지 먼저 본다.
 # 절차와 확인 항목은 docs/전체-사이클-스모크.md에 있다.
@@ -50,7 +52,8 @@ usage() {
 Usage: ./scripts/cycle.sh <start|stop|status|reset>
 
   start   TEI(tei-embedding tei-reranker) -> 인프라(mysql redis mongo kafka qdrant)
-          -> Mongo index -> user-service -> 나머지 6개 -> observability(prometheus grafana) 순으로 띄운다.
+          -> Mongo index -> prometheus -> user-service -> 나머지 6개 -> grafana 순으로 띄운다.
+          prometheus는 서비스보다 먼저, grafana는 서비스의 health 확인이 끝난 뒤 띄운다.
   stop    observability를 먼저 내리고 서비스 7개, 인프라, TEI를 내린다.
   status  서비스, 인프라, TEI, observability 상태를 본다.
   reset   observability를 먼저 내리고 서비스 7개를 내린 뒤 mysql·redis·mongo·kafka·qdrant의 컨테이너와 데이터 volume을 지운다.
@@ -62,7 +65,7 @@ Usage: ./scripts/cycle.sh <start|stop|status|reset>
 
   Grafana는 http://localhost:3000, Prometheus는 http://localhost:9094에서 본다.
   stop 뒤에 시계열을 보려면 './scripts/infra.sh observability start'로 observability만 띄운다.
-  서비스 없이 observability만 띄우면 2분 뒤 서비스 job의 "수집 대상 down" 경보가 Slack으로 간다.
+  서비스 없이 observability만 띄우면 2분 뒤 서비스 job의 "scrape 대상 down" 경보가 Slack으로 간다.
 
   ai-service의 LLM 후보는 local 프로파일(application-local.yaml)이 Ollama 하나로 둔다. env로 덮는 값은 없다.
   Ollama 서버(localhost:11434)와 모델 qwen3.5:9b는 미리 준비한다. 다른 주소는 KACHI_AI_LLM_PROVIDERS_OLLAMA_BASEURL로 준다.
@@ -135,30 +138,52 @@ wait_for_tei() {
   echo "tei is ready."
 }
 
-# compose의 prometheus·grafana에는 healthcheck가 없어 --wait가 컨테이너 실행까지만 기다린다. 두 HTTP endpoint가 응답할 때까지 기다린다.
-wait_for_observability() {
-  local url i
-  if ! "$INFRA" observability start; then
-    echo "observability did not start. check './scripts/infra.sh observability logs'." >&2
+# Prometheus 기동과 ready endpoint 응답 대기(compose에 healthcheck가 없어 --wait는 컨테이너 실행까지만 대기)
+wait_for_prometheus() {
+  local url="$PROMETHEUS_URL/-/ready"
+  local i
+  if ! "$INFRA" prometheus start; then
+    echo "prometheus did not start. check './scripts/infra.sh prometheus logs'." >&2
     return 1
   fi
-  # 이미 떠 있던 Prometheus와 Grafana는 바뀐 설정 파일을 읽지 않으므로 다시 띄운다.
-  # 설정이 틀리면 프로세스가 종료해 아래 ready 확인이 실패한다.
-  if ! "$INFRA" observability restart >/dev/null; then
-    echo "observability did not restart. check './scripts/infra.sh observability logs'." >&2
+  # 이미 떠 있던 프로세스의 설정 파일 재적재(설정 오류 시 프로세스 종료로 아래 ready 확인 실패)
+  if ! "$INFRA" prometheus restart >/dev/null; then
+    echo "prometheus did not restart. check './scripts/infra.sh prometheus logs'." >&2
     return 1
   fi
-  for url in "$PROMETHEUS_URL/-/ready" "$GRAFANA_URL/api/health"; do
-    for ((i = 0; i < 60; i++)); do
-      curl -fsS --max-time 2 "$url" >/dev/null 2>&1 && break
-      sleep 1
-    done
-    if ((i == 60)); then
-      echo "observability did not become ready in 60s: $url. check './scripts/infra.sh observability logs'." >&2
-      return 1
-    fi
+  for ((i = 0; i < 60; i++)); do
+    curl -fsS --max-time 2 "$url" >/dev/null 2>&1 && break
+    sleep 1
   done
-  echo "observability is ready."
+  if ((i == 60)); then
+    echo "prometheus did not become ready in 60s: $url. check './scripts/infra.sh prometheus logs'." >&2
+    return 1
+  fi
+  echo "prometheus is ready."
+}
+
+# Grafana 기동과 health endpoint 응답 대기(compose에 healthcheck가 없어 --wait는 컨테이너 실행까지만 대기)
+wait_for_grafana() {
+  local url="$GRAFANA_URL/api/health"
+  local i
+  if ! "$INFRA" grafana start; then
+    echo "grafana did not start. check './scripts/infra.sh grafana logs'." >&2
+    return 1
+  fi
+  # 이미 떠 있던 프로세스의 provisioning 파일 재적재(설정 오류 시 프로세스 종료로 아래 health 확인 실패)
+  if ! "$INFRA" grafana restart >/dev/null; then
+    echo "grafana did not restart. check './scripts/infra.sh grafana logs'." >&2
+    return 1
+  fi
+  for ((i = 0; i < 60; i++)); do
+    curl -fsS --max-time 2 "$url" >/dev/null 2>&1 && break
+    sleep 1
+  done
+  if ((i == 60)); then
+    echo "grafana did not become ready in 60s: $url. check './scripts/infra.sh grafana logs'." >&2
+    return 1
+  fi
+  echo "grafana is ready."
 }
 
 # 어댑터의 auto-index-creation이 만들지 않는 index는 스크립트로 만든다. 여러 번 실행해도 같은 결과다.
@@ -187,6 +212,7 @@ start() {
   "$INFRA" qdrant start || return 1
   wait_for_kafka || return 1
   create_mongo_indexes || return 1
+  wait_for_prometheus || return 1
   compile_all || return 1
 
   "$APP" user-service start
@@ -206,7 +232,7 @@ start() {
   wait_for_health "http://localhost:8084" notification-service
   wait_for_health "http://localhost:8085" notification-worker
 
-  wait_for_observability || return 1
+  wait_for_grafana || return 1
 }
 
 stop() {

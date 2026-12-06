@@ -7,7 +7,7 @@ groups:
     interval: 1m
     rules:
       - uid: kachi-scrape-target-down
-        title: 수집 대상 down
+        title: scrape 대상 down
         # threshold 식의 refId
         condition: C
         data:
@@ -37,7 +37,7 @@ groups:
         execErrState: Alerting
         for: 2m
         annotations:
-          summary: '수집 대상 {{ $labels.job }}이 2분 넘게 응답하지 않는다.'
+          summary: 'scrape 대상 {{ $labels.job }}이 2분 넘게 응답하지 않는다.'
 
       - uid: kachi-dispatch-dead
         title: 발송 DEAD
