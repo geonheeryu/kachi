@@ -17,7 +17,7 @@ services:
       interval: 10s
       timeout: 5s
       retries: 5
-    # 빈 비밀번호 검사와 --requirepass 추가 뒤 이미지의 원래 entrypoint 실행
+    # 빈 비밀번호를 막는 wrapper(compose 보간의 필수 검사는 다른 대상의 stop·reset까지 실패)
     entrypoint:
       - sh
       - -c

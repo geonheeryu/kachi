@@ -27,7 +27,7 @@ infra/docker-compose.observability.yml
 
 `scripts/infra.sh`가 이 파일을 모두 한 compose 명령에 합치고 `.env.<profile>`과 `.env`를 읽은 뒤 대상 서비스만 띄우거나 멈춘다. 실행 명령은 README 6장에 있다.
 
-노출 범위와 자격 증명은 다음과 같다.
+노출 범위와 credential은 다음과 같다.
 
 - 호스트에 publish하는 포트 10개(MySQL `3306`, Redis `6379`, MongoDB `27017`, Kafka `9092`, Qdrant `6333`·`6334`, TEI 임베딩 `8090`, TEI 판정기 `8091`, Prometheus `9094`, Grafana `3000`)는 모두 `127.0.0.1`에 묶는다. 포트 번호 변수(`MYSQL_PORT` 등)는 그대로 두고 바인드 주소는 env로 열지 않는다.
 - Redis는 `REDIS_PASSWORD`를 필수로 받아 `--requirepass`로 뜬다.
@@ -201,7 +201,7 @@ MySQL 8.0은 현재 사용하는 `com.mysql:mysql-connector-j`와 호환되고, 
 
 ### `MYSQL_*` 기본값과 필수 값
 
-compose에는 자격 증명이 아닌 값에만 기본값을 둔다.
+compose에는 credential이 아닌 값에만 기본값을 둔다.
 
 | 환경변수 | 기본값 | 이유 |
 | --- | --- | --- |
@@ -220,11 +220,11 @@ MySQL 공식 이미지는 빈 volume을 초기화할 때만 root 비밀번호를
 `application.yaml`에는 환경변수 기반 필수 설정 구조를 둔다.
 운영 또는 CI에서 값이 누락되면 애플리케이션 기동 시점에 바로 드러나게 하기 위함이다.
 
-`application-local.yaml`에는 자격 증명이 아닌 로컬 기본값을 둔다.
+`application-local.yaml`에는 credential이 아닌 로컬 기본값을 둔다.
 MySQL, Redis, MongoDB, Kafka의 접속 주소와 OAuth2 callback처럼 로컬에서 반복 실행해야 하는 값은 기본값을 제공한다.
 따라서 `REDIS_HOST`, `REDIS_PORT`, `MYSQL_HOST`, `MYSQL_PORT`, `MYSQL_DATABASE`, `MYSQL_USER`, `MONGO_HOST`, `MONGO_PORT`, `MONGO_DATABASE`, `KAFKA_BOOTSTRAP_SERVERS`의 로컬 기본값은 `application-local.yaml`에만 둔다.
 
-자격 증명은 `local` 프로파일에서도 기본값 없이 env에서 읽고, 값이 없으면 애플리케이션이 기동에 실패한다.
+credential은 `local` 프로파일에서도 기본값 없이 env에서 읽고, 값이 없으면 애플리케이션이 기동에 실패한다.
 
 - user-service는 `spring.datasource.password: ${MYSQL_PASSWORD}`, `kachi.jwt.secret: ${KACHI_JWT_SECRET}`, `kachi.user.binding.encryption-key: ${KACHI_USER_BINDING_KEY}`를 읽는다.
 - user-service, notification-service, notification-worker는 `spring.data.redis.password: ${REDIS_PASSWORD}`를 읽는다.
@@ -394,6 +394,6 @@ Docker Compose의 `deploy.resources`는 일반 `docker compose up` 로컬 실행
 - MongoDB가 필요한 collector-service 저장소를 로컬에서 재현할 수 있다.
 - 현재 구현 범위에 필요한 인프라만 실행한다.
 - 인프라가 publish한 포트와 서비스의 HTTP 포트는 같은 호스트에서만 접속할 수 있다.
-- MySQL, Redis, Grafana 컨테이너와 user-service, notification-service, notification-worker는 필수 자격 증명이 없으면 기동하지 않는다.
+- MySQL, Redis, Grafana 컨테이너와 user-service, notification-service, notification-worker는 필수 credential이 없으면 기동하지 않는다.
 - 인프라가 늘어날 때 공통 compose에 network/volume을 추가하고, 서비스별 compose를 조합하는 방식으로 확장한다.
 - Docker Compose는 로컬 개발 편의용이며 운영 배포 설정과 동일하다고 보지 않는다.

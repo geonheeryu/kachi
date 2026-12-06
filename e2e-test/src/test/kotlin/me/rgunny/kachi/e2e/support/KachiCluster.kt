@@ -10,7 +10,7 @@ import org.testcontainers.lifecycle.Startables
  * Slack·Discord 주소는 user-service가 실제 vendor 접두사를 강제해 stub URL을 바인딩에 넣을 수 없다(ADR 029).
  * 서비스는 local 프로파일로 뜨고, 환경변수로 덮는 것은 인프라·stub 주소, 주기 작업의 대기 시간, 시나리오가 정하는 격리 임계치,
  * 시나리오 밖에서 stub을 부르는 주기 작업의 스위치, local seed 관리자의 채널 주소다.
- * local 프로파일이 환경변수로만 받는 자격 증명·비밀 값은 테스트 JVM이 만든 값을 같은 이름의 환경변수로 넘긴다.
+ * local 프로파일이 환경변수로만 받는 credential·비밀 값은 테스트 JVM이 만든 값을 같은 이름의 환경변수로 넘긴다.
  *
  * user-service가 seed 데이터를 심고 뜬 뒤 나머지 여섯이 함께 뜬다.
  * JVM 하나에 한 번 뜬다. [shared]의 첫 호출이 띄우고 JVM 종료 hook이 내린다.

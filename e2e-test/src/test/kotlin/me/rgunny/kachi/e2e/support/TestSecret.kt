@@ -3,7 +3,7 @@ package me.rgunny.kachi.e2e.support
 import java.security.SecureRandom
 import java.util.Base64
 
-/** 테스트 JVM이 기동마다 새로 만드는 자격 증명·비밀 값의 생성기. */
+/** 테스트 JVM이 기동마다 새로 만드는 credential·비밀 값의 생성기. */
 object TestSecret {
     private val random = SecureRandom()
 

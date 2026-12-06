@@ -98,8 +98,8 @@ Prometheus는 `notification-routing`, `notification-service`, `notification-work
 
 설정은 두 층으로 나뉜다. `application.yaml`은 환경과 무관한 동작 정의와 함께
 secret·서비스 간 URL·인스턴스 식별자를 `${ENV}` 형태로 요구하고, `application-local.yaml`은
-인프라 접속 주소와 자격 증명이 아닌 로컬 값을 덮어쓴다. 다른 프로파일은 `${ENV}` 값이 빠지면 기동 시점에 실패하고,
-`local`도 자격 증명에는 기본값이 없어 필수 키(`MYSQL_PASSWORD`, `REDIS_PASSWORD`, `KACHI_JWT_SECRET`, `KACHI_USER_BINDING_KEY` 등)가 빠지면 실패한다.
+인프라 접속 주소와 credential이 아닌 로컬 값을 덮어쓴다. 다른 프로파일은 `${ENV}` 값이 빠지면 기동 시점에 실패하고,
+`local`도 credential에는 기본값이 없어 필수 키(`MYSQL_PASSWORD`, `REDIS_PASSWORD`, `KACHI_JWT_SECRET`, `KACHI_USER_BINDING_KEY` 등)가 빠지면 실패한다.
 필수 키 목록과 값을 만드는 명령은 [docs/user-intervention.md](./docs/user-intervention.md) 1번에 있다. API 키·웹훅 URL·비밀번호 같은 secret만 env 파일에 둔다.
 
 ```
