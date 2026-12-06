@@ -107,18 +107,19 @@ Grafana dashboard JSON은 UI 상태를 포함하는 표준 export 형식이다. 
 | 규칙 | query | 조건 | `for` | `noDataState` | `execErrState` |
 | --- | --- | --- | --- | --- | --- |
 | scrape 대상 down | `up` | 1 미만 | 2m | `Alerting` | `Alerting` |
-| 발송 DEAD | `sum by (channel) ((kachi_notification_dispatch_total{result="dead"} and on (job, instance) (process_uptime_seconds < 300)) or increase(kachi_notification_dispatch_total{result="dead"}[5m]))` | 0 초과 | 0s | `OK` | `Error` |
-| 회수 DEAD | `sum((kachi_notification_processing_recovery_total{result="dead"} and on (job, instance) (process_uptime_seconds < 300)) or increase(kachi_notification_processing_recovery_total{result="dead"}[5m]))` | 0 초과 | 0s | `OK` | `Error` |
-| DLT 도착 | `sum((kachi_notification_dlt_persist_total and on (job, instance) (process_uptime_seconds < 300)) or increase(kachi_notification_dlt_persist_total[5m]))` | 0 초과 | 0s | `OK` | `Error` |
+| 발송 DEAD | `sum by (channel) (((kachi_notification_dispatch_total{result="dead"} and on (job, instance) (process_uptime_seconds < 300)) > 0) or increase(kachi_notification_dispatch_total{result="dead"}[5m]))` | 0 초과 | 0s | `OK` | `Error` |
+| 회수 DEAD | `sum(((kachi_notification_processing_recovery_total{result="dead"} and on (job, instance) (process_uptime_seconds < 300)) > 0) or increase(kachi_notification_processing_recovery_total{result="dead"}[5m]))` | 0 초과 | 0s | `OK` | `Error` |
+| DLT 도착 | `sum(((kachi_notification_dlt_persist_total and on (job, instance) (process_uptime_seconds < 300)) > 0) or increase(kachi_notification_dlt_persist_total[5m]))` | 0 초과 | 0s | `OK` | `Error` |
 
 - 비교는 PromQL이 아니라 Grafana의 threshold 식에 둔다. PromQL에 `up == 0`이나 `> 0`을 쓰면 정상일 때 결과가 비어 NoData가 된다.
 - 값이 없는 경우(Prometheus 정지, scrape 대상 소멸)는 "scrape 대상 down" 규칙 하나가 맡는다.
 - DLT 도착을 따로 본다. 재시도를 다 쓰거나 준비되지 않은 채 DLT로 간 건은 DEAD 상태가 되지 않아 발송 DEAD metric에 잡히지 않는다.
 - notification-service outbox는 DEAD metric이 없어 경보 대상이 아니다.
-- counter 규칙 셋의 식은 series마다 프로세스가 뜬 지 5분이 안 됐으면 counter의 지금 값을, 그 밖에는 5분 증가분을 쓴다(`(m and on (job, instance) (process_uptime_seconds < 300)) or increase(m[5m])`).
+- counter 규칙 셋의 식은 series마다 프로세스가 뜬 지 5분이 안 됐고 counter가 0보다 크면 counter의 지금 값을, 그 밖에는 5분 증가분을 쓴다(`((m and on (job, instance) (process_uptime_seconds < 300)) > 0) or increase(m[5m])`).
   - notification-worker는 뜬 직후에 회수 tick과 listener를 돌린다. 그때 난 DEAD는 첫 scrape에서 값 1 이상으로 처음 보이고 `increase()`만으로는 세지 못한다. counter는 프로세스 기동 때 0에서 시작하므로 기동 5분 안의 값은 그 5분 안의 증가분과 같다.
+  - 값이 0인 series는 지금 값 쪽에서 뺀다. 같은 instance에서 프로세스가 다시 뜨면 새 프로세스의 값 0이 직전 프로세스의 5분 증가분을 가린다.
   - 새 series를 5분 전 표본의 유무(`m unless m offset 5m`)로 가리지 않는다. scrape가 잠깐 실패하면 쌓여 있던 값이 경보로 나오고, 정지 직후 다시 띄우면 이전 프로세스의 표본이 남아 있어 새 값을 놓친다.
-  - Grafana가 내려가 있던 동안 5분 창을 벗어난 증가는 경보로 나오지 않는다.
+  - Grafana가 평가하지 않는 동안 위 5분을 벗어난 값과 증가는 경보로 나오지 않는다.
 - 경보가 읽는 counter series 9개는 notification-worker가 기동 때 0으로 등록한다. 기동 5분 뒤에 처음 기록되는 series가 값 1로 생기면 `increase()`가 그 건을 세지 못한다.
   - 대상: `kachi.notification.dispatch`의 channel 6개(`status=DEAD`, `classification=NON_RETRYABLE`, `result=dead`), `kachi.notification.processing.recovery`의 `result=dead`, `kachi.notification.dlt.persist`의 `result=persisted`와 `result=persist_failed`.
 - contact point는 Slack incoming webhook 하나다. 주소는 필수 env `GRAFANA_ALERT_SLACK_WEBHOOK_URL`에서 받는다(ADR 005).
