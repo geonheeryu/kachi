@@ -148,7 +148,7 @@ ai-service는 옮겼고 worker의 `*RealIntegrationTest`는 같은 규칙으로 
 
 - `scripts/cycle.sh`가 TEI -> 인프라 -> Mongo index -> Prometheus -> user-service -> 나머지 -> Grafana 순으로 띄우고, `stop`과 `reset`은 observability stack(Prometheus·Grafana)부터 내린다.
   - Prometheus는 서비스보다 먼저 떠서 서비스가 뜬 직후부터 scrape한다. 경보 식이 읽는 5분 창에 기동 구간이 들어간다(ADR 019).
-  - `start`는 Grafana를 먼저 내린 뒤 Prometheus를 다시 띄운다. Grafana가 떠 있는 채 Prometheus가 내려가면 규칙 평가가 datasource 오류가 된다.
+  - `start`는 Grafana를 먼저 내린 뒤 Prometheus를 다시 띄운다. Grafana가 떠 있는 채 Prometheus가 내려가면 규칙 평가가 datasource 오류가 된다. `start`가 도중에 실패하면 내리기 전에 떠 있던 Grafana를 다시 띄우고 끝낸다.
   - user-service를 뺀 서비스 여섯의 health 대기는 기한 하나(`HEALTH_TIMEOUT`, 기본 180초)를 함께 쓴다. Grafana가 서비스 기동 뒤 5분 창을 넘겨 뜨지 않게 한다.
   - Grafana가 서비스보다 먼저 떠 있으면 컴파일과 기동에 걸리는 시간 동안, 서비스보다 늦게 내려가면 그 사이에 "scrape 대상 down" 경보(ADR 019)가 울린다.
 - `docs/전체-사이클-스모크.md`가 실제 LLM과 3채널 webhook으로 수집 -> 요약 -> 수신을 확인하는 체크리스트다.
