@@ -2,7 +2,7 @@
 
 ## 결정
 
-notification의 1차 관측성은 Prometheus scrape, Micrometer business metric, Grafana dashboard로 구성한다.
+notification의 1차 관측성은 Prometheus scrape, Micrometer business metric, Grafana dashboard, Grafana alerting으로 구성한다.
 
 ```text
 notification-service ─┐
@@ -14,6 +14,7 @@ notification-worker ──┘
 - business metric은 runtime adapter가 Micrometer로 기록한다.
 - `notification-core`는 Spring/Micrometer에 의존하지 않는다. core use case 결과를 service/worker adapter가 metric으로 변환한다.
 - Grafana는 Prometheus를 datasource로 사용하며, notification 흐름의 처리량과 실패 결과를 표시한다.
+- Grafana alerting이 같은 datasource를 평가해 경보를 Slack으로 보낸다.
 - trace와 구조화 log 수집은 이 구성에 포함하지 않는다.
 
 ## 관측 대상
@@ -85,7 +86,7 @@ Prometheus는 15초마다 아래 endpoint를 scrape한다.
 | `notification-routing` | `host.docker.internal:8086` | `/actuator/prometheus` |
 | `story-service` | `host.docker.internal:8087` | `/actuator/prometheus` |
 
-서비스 7개는 actuator 노출을 `health,prometheus`로 두고, `/actuator/prometheus`는 인증 없이 local 프로파일의 loopback listener로만 받는다. user-service, collector-service, ai-service를 scrape하는 목적은 "수집 대상 down" 경보의 `up`이고, 세 서비스의 업무 지표는 이 결정의 범위가 아니다.
+서비스 7개는 actuator 노출을 `health,prometheus`로 두고, `/actuator/prometheus`는 인증 없이 local 프로파일의 loopback listener로만 받는다. user-service, collector-service, ai-service를 scrape하는 목적은 "scrape 대상 down" 경보의 `up`이고, 세 서비스의 business metric은 이 결정의 범위가 아니다.
 
 Grafana는 Docker network 안에서 `http://prometheus:9090` datasource를 사용한다. local 환경에서 브라우저는 Grafana `http://localhost:3000`, Prometheus `http://localhost:9094`로 접속한다.
 
@@ -105,21 +106,22 @@ Grafana dashboard JSON은 UI 상태를 포함하는 표준 export 형식이다. 
 
 | 규칙 | query | 조건 | `for` | `noDataState` | `execErrState` |
 | --- | --- | --- | --- | --- | --- |
-| 수집 대상 down | `up` | 1 미만 | 2m | `Alerting` | `Alerting` |
+| scrape 대상 down | `up` | 1 미만 | 2m | `Alerting` | `Alerting` |
 | 발송 DEAD | `sum by (channel) (increase(kachi_notification_dispatch_total{result="dead"}[5m]))` | 0 초과 | 0s | `OK` | `Error` |
 | 회수 DEAD | `sum(increase(kachi_notification_processing_recovery_total{result="dead"}[5m]))` | 0 초과 | 0s | `OK` | `Error` |
 | DLT 도착 | `sum(increase(kachi_notification_dlt_persist_total[5m]))` | 0 초과 | 0s | `OK` | `Error` |
 
 - 비교는 PromQL이 아니라 Grafana의 threshold 식에 둔다. PromQL에 `up == 0`이나 `> 0`을 쓰면 정상일 때 결과가 비어 NoData가 된다.
-- 값이 없는 경우(Prometheus 정지, scrape 대상 소멸)는 "수집 대상 down" 규칙 하나가 맡는다.
-- DLT 도착을 따로 본다. 재시도를 다 쓰거나 준비되지 않은 채 DLT로 간 건은 DEAD 상태가 되지 않아 발송 DEAD 지표에 잡히지 않는다.
-- notification-service outbox는 DEAD 지표가 없어 경보 대상이 아니다.
-- 경보가 읽는 counter 시리즈 9개는 notification-worker가 기동 때 0으로 등록한다. counter는 첫 기록 때 값 1로 생겨 `increase()`가 그 첫 건을 세지 못한다.
+- 값이 없는 경우(Prometheus 정지, scrape 대상 소멸)는 "scrape 대상 down" 규칙 하나가 맡는다.
+- DLT 도착을 따로 본다. 재시도를 다 쓰거나 준비되지 않은 채 DLT로 간 건은 DEAD 상태가 되지 않아 발송 DEAD metric에 잡히지 않는다.
+- notification-service outbox는 DEAD metric이 없어 경보 대상이 아니다.
+- 경보가 읽는 counter series 9개는 notification-worker가 기동 때 0으로 등록한다. counter는 첫 기록 때 값 1로 생겨 `increase()`가 그 첫 건을 세지 못한다.
   - 대상: `kachi.notification.dispatch`의 channel 6개(`status=DEAD`, `classification=NON_RETRYABLE`, `result=dead`), `kachi.notification.processing.recovery`의 `result=dead`, `kachi.notification.dlt.persist`의 `result=persisted`와 `result=persist_failed`.
-  - 이전 시계열이 없는 첫 기동에서 첫 scrape(15초) 전에 난 DEAD는 값 1로 처음 보여 세지 못한다.
-- contact point는 Slack incoming webhook 하나다. 주소는 env `GRAFANA_ALERT_SLACK_WEBHOOK_URL`에서 받고, 값이 비면 Grafana 컨테이너가 변수 이름을 stderr에 쓰고 종료한다.
+  - `scripts/cycle.sh`는 Prometheus를 서비스보다 먼저 띄워 값 0을 첫 기록보다 먼저 scrape하게 한다(ADR 029).
+  - 이전 series가 없는 첫 기동에서 첫 scrape(15초) 전에 난 DEAD는 값 1로 처음 보여 세지 못한다.
+- contact point는 Slack incoming webhook 하나다. 주소는 필수 env `GRAFANA_ALERT_SLACK_WEBHOOK_URL`에서 받는다(ADR 005).
 - contact point는 kachi 발송 경로를 거치지 않는다. 경보가 감시하는 대상에 그 경로가 들어 있다.
-- 경보 본문에는 규칙 이름과 label(`job`, `channel`)만 들어간다. 수신자 id와 주소는 지표 tag에 없다.
+- 경보 본문은 Grafana 기본 template이고 규칙 이름, 그 series의 label 전부, annotation, 식의 값이 들어간다. 수신자 id와 주소는 metric tag에 없어 본문에 실리지 않는다.
 - notification policy는 기본 receiver 하나이고 `group_by`는 `grafana_folder`와 `alertname`이다.
 - `repeat_interval`은 4시간이다. 해소되지 않은 경보의 재알림은 이 반복 간격이 맡는다.
 

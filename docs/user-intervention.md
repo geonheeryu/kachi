@@ -42,7 +42,7 @@ MySQL과 Grafana는 첫 초기화 때의 비밀번호를 volume에 남겨, env�
 
 `KACHI_USER_BINDING_KEY`를 바꾸면 기존 채널 바인딩 주소의 암호문을 복호화할 수 없다.
 
-서비스 없이 `./scripts/infra.sh observability start`만 실행하면 서비스 job 7개의 "수집 대상 down" 경보가 2분 뒤 `GRAFANA_ALERT_SLACK_WEBHOOK_URL`의 채널로 가고, 서비스를 띄우거나 observability stack을 내릴 때까지 4시간마다 반복된다. 경보 규칙은 ADR 019에 있다.
+서비스 없이 `./scripts/infra.sh observability start`만 실행하면 서비스 job 7개의 "scrape 대상 down" 경보가 2분 뒤 `GRAFANA_ALERT_SLACK_WEBHOOK_URL`의 채널로 가고, 서비스를 띄우거나 observability stack을 내릴 때까지 4시간마다 반복된다. 경보 규칙은 ADR 019에 있다.
 
 ## 2. Testcontainers 실행 조건
 

@@ -89,7 +89,7 @@ observability stack까지 함께 실행:
 ./scripts/infra.sh observability start
 ```
 
-서비스 없이 observability stack만 띄우면 2분 뒤 "수집 대상 down" 경보가 실제 경보 채널로 가고 4시간마다 반복된다. 경보 채널과 필수 키는 [docs/user-intervention.md](./docs/user-intervention.md) 1번에 있다.
+서비스 없이 observability stack만 띄우면 "scrape 대상 down" 경보가 실제 경보 채널로 간다. 경보 채널과 필수 키는 [docs/user-intervention.md](./docs/user-intervention.md) 1번에 있다.
 
 `infra.sh`는 `.env.<profile>`과 `.env`를 읽어 compose에 넘긴다. MySQL·Redis·Grafana 컨테이너는 필수 비밀번호가 없으면 종료하므로, env 파일을 읽지 않는 `docker compose` 직접 실행으로는 뜨지 않는다.
 모든 compose 파일은 `infra/docker-compose.yml`의 `kachi` project로 묶이고, `docker compose -p kachi ps`로 전체 상태를 한 번에 확인한다.
@@ -144,7 +144,7 @@ SPRING_PROFILES_ACTIVE=dev ./scripts/app.sh user-service start   # dev, .env.dev
 
 전체 사이클을 한 번에 띄워 실제 LLM·채널로 확인할 때는 `cycle.sh`를 쓴다.
 
-- TEI -> 인프라 -> Mongo index -> user-service -> 나머지 -> observability stack(Prometheus·Grafana) 순으로 기동하고, `stop`은 observability stack부터 내린다.
+- TEI -> 인프라 -> Mongo index -> Prometheus -> user-service -> 나머지 -> Grafana 순으로 기동하고, `stop`은 observability stack(Prometheus·Grafana)부터 내린다.
 - ai-service의 LLM 후보는 local 프로파일의 Ollama 하나라 먼저 준비됐는지 본다.
 - 확인 절차는 [docs/전체-사이클-스모크.md](./docs/전체-사이클-스모크.md)에 있다.
 
