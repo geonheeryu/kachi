@@ -12,6 +12,7 @@ services:
     ports:
       - "9094:9090"
     volumes:
+      # 파일 하나만 mount하면 호스트에서 파일이 교체될 때(git checkout) 컨테이너가 그 파일을 잃어 디렉터리를 mount한다.
       - ./prometheus:/etc/prometheus:ro
       - prometheus-data:/prometheus
 
