@@ -146,7 +146,8 @@ ai-service는 옮겼고 worker의 `*RealIntegrationTest`는 같은 규칙으로 
 테스트전략대로 `src/test`는 실제 provider와 vendor를 부르지 않는다. 모델이 실제로 있는지는 `src/realTest`가 본다(ADR 030).
 사람이 끝까지 확인하는 절차로 두 가지를 둔다.
 
-- `scripts/cycle.sh`가 TEI -> 인프라 -> observability stack(Prometheus·Grafana) -> Mongo index -> user-service -> 나머지 순으로 띄운다.
+- `scripts/cycle.sh`가 TEI -> 인프라 -> Mongo index -> user-service -> 나머지 -> observability stack(Prometheus·Grafana) 순으로 띄우고, `stop`과 `reset`은 observability stack부터 내린다.
+  - observability stack이 서비스보다 먼저 떠 있으면 컴파일과 기동에 걸리는 시간 동안, 서비스보다 늦게 내려가면 그 사이에 "수집 대상 down" 경보(ADR 019)가 울린다.
 - `docs/전체-사이클-스모크.md`가 실제 LLM과 3채널 webhook으로 수집 -> 요약 -> 수신을 확인하는 체크리스트다.
 
 요약 알림을 실주소로 받으려면 실주소 바인딩을 가진 사용자가 키워드를 구독해야 한다.

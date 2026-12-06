@@ -89,12 +89,14 @@ observability stack까지 함께 실행:
 ./scripts/infra.sh observability start
 ```
 
+서비스 없이 observability stack만 띄우면 2분 뒤 "수집 대상 down" 경보가 실제 경보 채널로 가고 4시간마다 반복된다. 경보 채널과 필수 키는 [docs/user-intervention.md](./docs/user-intervention.md) 1번에 있다.
+
 `infra.sh`는 `.env.<profile>`과 `.env`를 읽어 compose에 넘긴다. MySQL·Redis·Grafana 컨테이너는 필수 비밀번호가 없으면 종료하므로, env 파일을 읽지 않는 `docker compose` 직접 실행으로는 뜨지 않는다.
 모든 compose 파일은 `infra/docker-compose.yml`의 `kachi` project로 묶이고, `docker compose -p kachi ps`로 전체 상태를 한 번에 확인한다.
 
 Grafana는 `http://localhost:3000`, Prometheus는 `http://localhost:9094`에서 확인한다.
 Grafana 로그인 계정은 env의 `GRAFANA_ADMIN_USER`, `GRAFANA_ADMIN_PASSWORD`이고 익명 접근은 꺼져 있다.
-Prometheus는 `notification-routing`, `notification-service`, `notification-worker`, `story-service`의 `/actuator/prometheus`를 scrape한다.
+Prometheus는 서비스 7개의 `/actuator/prometheus`를 scrape하고, Grafana alerting이 경보를 Slack으로 보낸다. scrape 대상과 경보 규칙은 [ADR 019](./docs/decisions/019-notification-운영-모니터링-및-observability-설계.md)에 있다.
 
 설정은 두 층으로 나뉜다. `application.yaml`은 환경과 무관한 동작 정의와 함께
 secret·서비스 간 URL·인스턴스 식별자를 `${ENV}` 형태로 요구하고, `application-local.yaml`은
@@ -142,7 +144,7 @@ SPRING_PROFILES_ACTIVE=dev ./scripts/app.sh user-service start   # dev, .env.dev
 
 전체 사이클을 한 번에 띄워 실제 LLM·채널로 확인할 때는 `cycle.sh`를 쓴다.
 
-- TEI -> 인프라 -> observability stack(Prometheus·Grafana) -> Mongo index -> user-service -> 나머지 순으로 기동한다.
+- TEI -> 인프라 -> Mongo index -> user-service -> 나머지 -> observability stack(Prometheus·Grafana) 순으로 기동하고, `stop`은 observability stack부터 내린다.
 - ai-service의 LLM 후보는 local 프로파일의 Ollama 하나라 먼저 준비됐는지 본다.
 - 확인 절차는 [docs/전체-사이클-스모크.md](./docs/전체-사이클-스모크.md)에 있다.
 

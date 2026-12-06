@@ -18,7 +18,7 @@ notification-routing과 notification-worker는 같은 internal API로 키워드�
 - 내 채널 바인딩 등록(Slack·Discord webhook, Telegram 연결 링크), 조회, 해지 API
 - 활성 키워드, 키워드·역할별 수신자, 구독 수신자 페이지, 수신 주소, Telegram 연결 internal API
 - Spring Security 기반 JWT 인증 필터
-- Actuator health endpoint
+- Actuator `health`·`prometheus` endpoint (둘 다 인증 없이 열린다)
 
 ## API
 

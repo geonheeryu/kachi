@@ -77,11 +77,15 @@ Prometheus는 15초마다 아래 endpoint를 scrape한다.
 
 | job | target | endpoint |
 | --- | --- | --- |
+| `user-service` | `host.docker.internal:8080` | `/actuator/prometheus` |
+| `collector-service` | `host.docker.internal:8082` | `/actuator/prometheus` |
+| `ai-service` | `host.docker.internal:8083` | `/actuator/prometheus` |
 | `notification-service` | `host.docker.internal:8084` | `/actuator/prometheus` |
 | `notification-worker` | `host.docker.internal:8085` | `/actuator/prometheus` |
 | `notification-routing` | `host.docker.internal:8086` | `/actuator/prometheus` |
 | `story-service` | `host.docker.internal:8087` | `/actuator/prometheus` |
-| `ai-service` | `host.docker.internal:8083` | `/actuator/prometheus` |
+
+서비스 7개는 actuator 노출을 `health,prometheus`로 두고, `/actuator/prometheus`는 인증 없이 local 프로파일의 loopback listener로만 받는다. user-service, collector-service, ai-service를 scrape하는 목적은 "수집 대상 down" 경보의 `up`이고, 세 서비스의 업무 지표는 이 결정의 범위가 아니다.
 
 Grafana는 Docker network 안에서 `http://prometheus:9090` datasource를 사용한다. local 환경에서 브라우저는 Grafana `http://localhost:3000`, Prometheus `http://localhost:9094`로 접속한다.
 
@@ -95,14 +99,35 @@ Grafana는 Docker network 안에서 `http://prometheus:9090` datasource를 사�
 
 Grafana dashboard JSON은 UI 상태를 포함하는 표준 export 형식이다. 각 panel의 PromQL은 같은 파일의 `targets[].expr`에 정의한다.
 
+## 경보
+
+경보는 Grafana alerting으로 낸다. 규칙, contact point, notification policy는 `infra/grafana/provisioning/alerting/`의 file provisioning으로 등록하고, 규칙 그룹 하나를 1분마다 평가한다.
+
+| 규칙 | query | 조건 | `for` | `noDataState` | `execErrState` |
+| --- | --- | --- | --- | --- | --- |
+| 수집 대상 down | `up` | 1 미만 | 2m | `Alerting` | `Alerting` |
+| 발송 DEAD | `sum by (channel) (increase(kachi_notification_dispatch_total{result="dead"}[5m]))` | 0 초과 | 0s | `OK` | `Error` |
+| 회수 DEAD | `sum(increase(kachi_notification_processing_recovery_total{result="dead"}[5m]))` | 0 초과 | 0s | `OK` | `Error` |
+| DLT 도착 | `sum(increase(kachi_notification_dlt_persist_total[5m]))` | 0 초과 | 0s | `OK` | `Error` |
+
+- 비교는 PromQL이 아니라 Grafana의 threshold 식에 둔다. PromQL에 `up == 0`이나 `> 0`을 쓰면 정상일 때 결과가 비어 NoData가 된다.
+- 값이 없는 경우(Prometheus 정지, scrape 대상 소멸)는 "수집 대상 down" 규칙 하나가 맡는다.
+- DLT 도착을 따로 본다. 재시도를 다 쓰거나 준비되지 않은 채 DLT로 간 건은 DEAD 상태가 되지 않아 발송 DEAD 지표에 잡히지 않는다.
+- notification-service outbox는 DEAD 지표가 없어 경보 대상이 아니다.
+- 경보가 읽는 counter 시리즈 9개는 notification-worker가 기동 때 0으로 등록한다. counter는 첫 기록 때 값 1로 생겨 `increase()`가 그 첫 건을 세지 못한다.
+  - 대상: `kachi.notification.dispatch`의 channel 6개(`status=DEAD`, `classification=NON_RETRYABLE`, `result=dead`), `kachi.notification.processing.recovery`의 `result=dead`, `kachi.notification.dlt.persist`의 `result=persisted`와 `result=persist_failed`.
+  - 이전 시계열이 없는 첫 기동에서 첫 scrape(15초) 전에 난 DEAD는 값 1로 처음 보여 세지 못한다.
+- contact point는 Slack incoming webhook 하나다. 주소는 env `GRAFANA_ALERT_SLACK_WEBHOOK_URL`에서 받고, 값이 비면 Grafana 컨테이너가 변수 이름을 stderr에 쓰고 종료한다.
+- contact point는 kachi 발송 경로를 거치지 않는다. 경보가 감시하는 대상에 그 경로가 들어 있다.
+- 경보 본문에는 규칙 이름과 label(`job`, `channel`)만 들어간다. 수신자 id와 주소는 지표 tag에 없다.
+- notification policy는 기본 receiver 하나이고 `group_by`는 `grafana_folder`와 `alertname`이다.
+- `repeat_interval`은 4시간이다. 해소되지 않은 경보의 재알림은 이 반복 간격이 맡는다.
+
 ## 범위와 다음 확장
 
 1차는 notification 업무 흐름의 결과와 처리 시간을 관측한다. JVM/host resource, trace, 구조화 log는 별도 요구가 생길 때 추가한다.
 
-ai-service의 story 요약은 backlog와 oldest age gauge, 소비 그룹 lag, 경보를 둔다. 지표와 경보 조건은 ADR 034가 정한다.
-
-- 경보는 Grafana alerting으로 낸다. 규칙과 contact point는 `infra/grafana/provisioning/alerting`의 파일이다.
-- contact point는 kachi 발송 경로를 거치지 않는 webhook이다. 경보가 감시하는 대상에 notification 발송 경로가 들어 있다.
+ai-service의 story 요약은 backlog와 oldest age gauge, 소비 그룹 lag, 경보를 둔다. 지표와 경보 조건은 ADR 034가 정하고, 그 지표와 경보는 미구현이다.
 
 상태별 backlog gauge를 추가할 때는 Prometheus scrape마다 MongoDB를 조회하지 않는다. scheduler 또는 별도 refresh 작업이 상태 count와 oldest age를 주기적으로 계산하고, Prometheus는 마지막 계산값만 읽는다.
 
@@ -114,7 +139,7 @@ ai-service의 story 요약은 backlog와 oldest age gauge, 소비 그룹 lag, �
 | `infra/prometheus/prometheus.yml` | scrape job과 target 설정 |
 | `infra/grafana/provisioning/datasources/datasources.yaml` | Prometheus datasource 자동 등록 |
 | `infra/grafana/provisioning/dashboards/dashboards.yaml` | dashboard JSON 파일 자동 등록 |
-| `infra/grafana/provisioning/alerting/` | 경보 규칙과 contact point 자동 등록 |
+| `infra/grafana/provisioning/alerting/` | 경보 규칙 그룹, Slack contact point, notification policy를 한 파일씩 자동 등록 |
 | `infra/grafana/dashboards/notification-overview.json` | Notification Overview panel과 PromQL |
 
 포트와 local network 경계는 [포트 구성](../포트-구성.md)을 따른다.

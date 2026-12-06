@@ -33,6 +33,7 @@ infra/docker-compose.observability.yml
 - Redis는 `REDIS_PASSWORD`를 필수로 받아 `--requirepass`로 뜬다.
 - MySQL의 `MYSQL_PASSWORD`, `MYSQL_ROOT_PASSWORD`는 기본값이 없는 필수 값이다.
 - Grafana 관리자 계정은 `GRAFANA_ADMIN_USER`, `GRAFANA_ADMIN_PASSWORD`에서 받고 익명 접근을 끈다.
+- Grafana의 경보 contact point 주소 `GRAFANA_ALERT_SLACK_WEBHOOK_URL`과 `secret_key`(`GF_SECURITY_SECRET_KEY`)로 넘기는 `GRAFANA_SECRET_KEY`는 기본값이 없는 필수 값이다. 경보 규칙과 contact point는 ADR 019가 정한다.
 - Prometheus는 자체 인증을 두지 않는다. 접속 경로는 loopback publish와 `obs-network`뿐이다.
 - 필수 값 검사는 compose 보간(`${VAR:?}`)이 아니라 각 컨테이너의 기동 명령이 한다. 값이 비면 컨테이너가 변수 이름을 stderr에 쓰고 종료한다.
 - MongoDB, Kafka, Qdrant, TEI는 인증이 없고 loopback에만 publish한다. 네 컴포넌트의 인증은 미구현이다.
@@ -168,13 +169,15 @@ services:
     environment:
       GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:-}
       GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-}
+      GF_SECURITY_SECRET_KEY: ${GRAFANA_SECRET_KEY:-}
+      GRAFANA_ALERT_SLACK_WEBHOOK_URL: ${GRAFANA_ALERT_SLACK_WEBHOOK_URL:-}
       GF_AUTH_ANONYMOUS_ENABLED: "false"
       GF_USERS_ALLOW_SIGN_UP: "false"
     ports:
       - "127.0.0.1:3000:3000"
 ```
 
-기동 명령은 `GRAFANA_ADMIN_USER`나 `GRAFANA_ADMIN_PASSWORD`가 비면 `<변수 이름> is required`를 stderr에 쓰고 종료한다.
+기동 명령은 `GRAFANA_ADMIN_USER`, `GRAFANA_ADMIN_PASSWORD`, `GRAFANA_SECRET_KEY`, `GRAFANA_ALERT_SLACK_WEBHOOK_URL` 중 하나가 비면 `<변수 이름> is required`를 stderr에 쓰고 종료한다.
 
 ## 이유
 
@@ -284,6 +287,12 @@ Grafana는 `GF_SECURITY_ADMIN_USER`, `GF_SECURITY_ADMIN_PASSWORD`가 비면 `adm
 관리자 비밀번호는 첫 초기화 때 volume의 DB에 저장되어, env의 값을 바꾸면 volume을 지우고 다시 초기화해야 새 값이 적용된다.
 
 Prometheus는 자체 인증을 두지 않아 같은 호스트의 프로세스는 metric을 인증 없이 조회한다. Grafana는 `obs-network`의 `http://prometheus:9090`으로 접속한다.
+
+### Grafana `secret_key`
+
+Grafana는 DB에 저장하는 secret을 `secret_key`로 암호화하고, contact point의 Slack webhook 주소가 그 secret에 든다.
+`secret_key`를 설정하지 않으면 Grafana 배포본에 공개된 기본 키가 쓰여, volume의 DB를 읽은 누구나 webhook 주소를 복호화한다. 그래서 `GRAFANA_SECRET_KEY`를 기본값 없는 필수 값으로 받는다.
+키를 처음 넣거나 바꾸면 기존 volume의 암호문을 복호화하지 못하므로 Grafana volume을 지우고 다시 초기화한다. 실행 명령은 [user-intervention.md](../user-intervention.md) 1번에 있다.
 
 ### 필수 값 검사는 컨테이너 기동 명령에서
 

@@ -16,8 +16,9 @@
 ## 1. `.env`·`.env.<profile>`의 실제 값
 
 - [ ] `.env.example`의 키 목록대로 실제 값을 넣는다. 키 목록은 `.env.example`이 기준이고, 읽는 순서는 루트 README 6장에 있다.
-- [ ] `.env.local`에 필수 키 7개를 넣는다. 아래 표의 명령으로 값을 만든다.
-- [ ] 필수 키를 처음 넣었거나 `MYSQL_*`·`GRAFANA_ADMIN_*` 값을 바꿨으면 `./scripts/infra.sh mysql reset`과 `./scripts/infra.sh observability reset`을 한 번 실행한다.
+- [ ] `.env.local`에 필수 키 9개를 넣는다. 아래 표의 명령으로 값을 만든다.
+- [ ] Slack에서 경보를 받을 채널의 incoming webhook을 발급받아 `GRAFANA_ALERT_SLACK_WEBHOOK_URL`에 넣는다. `KACHI_SUBSCRIBER_*`·`KACHI_ADMIN_*`로 알림을 받는 채널과 다른 채널을 쓴다. 같은 워크스페이스여도 URL은 채널마다 다르다.
+- [ ] 필수 키를 처음 넣었거나 `MYSQL_*`·`GRAFANA_ADMIN_*`·`GRAFANA_SECRET_KEY` 값을 바꿨으면 `./scripts/infra.sh mysql reset`과 `./scripts/infra.sh observability reset`을 한 번 실행한다.
 - [ ] `.env`·`.env.local`에서 `KACHI_COLLECTOR_SERVICE_BASE_URL` 줄을 지운다. ai-service는 collector-service를 호출하지 않아 이 키를 읽는 설정이 없다.
 - [ ] `.env.local`에 키워드 알림을 받을 주소는 `KACHI_SUBSCRIBER_*`에, 관리자 알림용 Slack webhook은 `KACHI_ADMIN_SLACK_WEBHOOK_URL`에 넣는다. 두 키에 같은 주소를 넣으면 요약 알림과 격리 알림이 한 채널로 섞인다.
 
@@ -32,12 +33,16 @@
 | `REDIS_PASSWORD` | Redis 컨테이너, user-service, notification-service, notification-worker | `openssl rand -base64 32` |
 | `GRAFANA_ADMIN_USER` | Grafana 컨테이너 | 없음. 로그인에 쓸 계정 이름을 정한다 |
 | `GRAFANA_ADMIN_PASSWORD` | Grafana 컨테이너 | `openssl rand -base64 32` |
+| `GRAFANA_SECRET_KEY` | Grafana 컨테이너 | `openssl rand -base64 32` |
+| `GRAFANA_ALERT_SLACK_WEBHOOK_URL` | Grafana 컨테이너 | 없음. Slack에서 경보 채널의 incoming webhook을 발급받는다 |
 | `KACHI_JWT_SECRET` | user-service | `openssl rand -base64 32`. base64로 표기한 32바이트 이상이어야 한다 |
 | `KACHI_USER_BINDING_KEY` | user-service | `openssl rand -base64 32`. base64로 표기한 정확히 32바이트여야 한다 |
 
-MySQL과 Grafana는 첫 초기화 때의 비밀번호를 volume에 남겨, env의 값을 바꿔도 기존 volume에는 적용되지 않는다. `reset`은 두 컨테이너와 데이터 volume을 지우고, 다음 `start`가 새 값으로 초기화한다. Redis는 비밀번호를 volume에 저장하지 않아 컨테이너를 다시 띄우면 새 값이 적용된다. 결정 이유는 ADR 005에 있다.
+MySQL과 Grafana는 첫 초기화 때의 비밀번호를 volume에 남겨, env의 값을 바꿔도 기존 volume에는 적용되지 않는다. Grafana는 volume의 contact point 주소를 `GRAFANA_SECRET_KEY`로 암호화해, 키를 넣거나 바꾸면 기존 volume을 복호화하지 못한다. `reset`은 두 컨테이너와 데이터 volume을 지우고, 다음 `start`가 새 값으로 초기화한다. Redis는 비밀번호를 volume에 저장하지 않아 컨테이너를 다시 띄우면 새 값이 적용된다. 결정 이유는 ADR 005에 있다.
 
 `KACHI_USER_BINDING_KEY`를 바꾸면 기존 채널 바인딩 주소의 암호문을 복호화할 수 없다.
+
+서비스 없이 `./scripts/infra.sh observability start`만 실행하면 서비스 job 7개의 "수집 대상 down" 경보가 2분 뒤 `GRAFANA_ALERT_SLACK_WEBHOOK_URL`의 채널로 가고, 서비스를 띄우거나 observability stack을 내릴 때까지 4시간마다 반복된다. 경보 규칙은 ADR 019에 있다.
 
 ## 2. Testcontainers 실행 조건
 

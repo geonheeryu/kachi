@@ -14,18 +14,20 @@
 /actuator/health
 ```
 
-노출 범위는 `health`로 제한한다.
+노출 범위는 `health`와 `prometheus`로 제한한다.
 
 ```yaml
 management:
   endpoints:
     web:
       exposure:
-        include: health
+        include: health,prometheus
 ```
 
 헬스체크 endpoint는 인증 없이 접근할 수 있게 한다.
 이 endpoint는 사용자 데이터나 내부 설정을 반환하는 API가 아니라 서비스 상태 확인용 API이기 때문이다.
+
+`/actuator/prometheus`도 인증 없이 연다. security chain은 이 한 경로를 permitAll에 더하고, 접속 경로는 local 프로파일의 loopback listener뿐이다. scrape 대상과 목적은 ADR 019에 있다.
 
 서버 종료 방식은 graceful shutdown으로 둔다.
 
@@ -60,7 +62,7 @@ Graceful shutdown은 종료 신호를 받은 뒤 새 요청을 더 받지 않고
 
 ## 제외한 것
 
-현재는 `/actuator/prometheus`, custom health indicator, readiness/liveness group을 추가하지 않는다.
+custom health indicator와 readiness/liveness group은 추가하지 않는다.
 
-아직 Prometheus, Kubernetes, 별도 로드밸런서 구성이 없기 때문이다.
+Kubernetes와 별도 로드밸런서 구성이 없기 때문이다.
 해당 인프라가 도입되면 필요한 endpoint와 보안 정책을 별도 결정으로 추가한다.
