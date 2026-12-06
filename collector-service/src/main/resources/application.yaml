@@ -30,7 +30,7 @@ management:
 kachi:
   collector:
     news:
-      # 수집 시점의 기사 나이 상한 (story-service close-after 이하)
+      # 수집 시점의 기사 나이 상한 (ADR 032)
       max-age: 48h
     outbox:
       relay:

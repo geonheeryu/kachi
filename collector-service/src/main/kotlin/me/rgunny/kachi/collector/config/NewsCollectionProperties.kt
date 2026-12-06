@@ -13,11 +13,11 @@ import java.time.Duration
 data class NewsCollectionProperties(
     val maxAge: Duration
 ) {
-    companion object {
-        const val PREFIX = "kachi.collector.news"
-    }
-
     fun toPolicy(): CollectNewsPolicy {
         return CollectNewsPolicy(maxAge = maxAge)
+    }
+
+    companion object {
+        const val PREFIX = "kachi.collector.news"
     }
 }
