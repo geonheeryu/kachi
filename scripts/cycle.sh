@@ -32,13 +32,15 @@ export SPRING_PROFILES_ACTIVE="$PROFILE"
 
 MONGO_CONTAINER="${MONGO_CONTAINER:-kachi-mongo}"
 KAFKA_CONTAINER="${KAFKA_CONTAINER:-kachi-kafka}"
+PROMETHEUS_CONTAINER="${PROMETHEUS_CONTAINER:-kachi-prometheus}"
 USER_SERVICE_URL="${KACHI_USER_SERVICE_BASE_URL:-http://localhost:8080}"
 HEALTH_TIMEOUT="${HEALTH_TIMEOUT:-180}"
 TEI_VOLUME="${TEI_VOLUME:-kachi_tei-data}"
 TEI_EMBEDDING_URL="${KACHI_STORY_TEI_EMBEDDING_BASE_URL:-http://localhost:8090}"
 TEI_RERANKER_URL="${KACHI_STORY_TEI_RERANKER_BASE_URL:-http://localhost:8091}"
-PROMETHEUS_URL="${PROMETHEUS_URL:-http://localhost:9094}"
-GRAFANA_URL="${GRAFANA_URL:-http://localhost:3000}"
+PROMETHEUS_URL="http://localhost:9094"
+GRAFANA_URL="http://localhost:3000"
+PROMETHEUS_CONFIG="$ROOT/infra/prometheus/prometheus.yml"
 
 # user-service 다음에 띄우는 서비스.
 # collector·ai·routing·worker는 user-service를 호출하고, story-service와 notification-service는 호출하지 않는다.
@@ -142,7 +144,7 @@ wait_for_observability() {
   fi
   for url in "$PROMETHEUS_URL/-/ready" "$GRAFANA_URL/api/health"; do
     for ((i = 0; i < 60; i++)); do
-      curl -fsS "$url" >/dev/null 2>&1 && break
+      curl -fsS --max-time 2 "$url" >/dev/null 2>&1 && break
       sleep 1
     done
     if ((i == 60)); then
@@ -150,7 +152,33 @@ wait_for_observability() {
       return 1
     fi
   done
+  # 이미 떠 있던 Prometheus는 바뀐 prometheus.yml을 읽지 않는다. SIGHUP으로 설정을 다시 읽힌다.
+  # signal handler를 걸기 전에 SIGHUP을 받으면 프로세스가 죽으므로 ready 뒤에 보낸다.
+  if ! docker kill --signal HUP "$PROMETHEUS_CONTAINER" >/dev/null; then
+    echo "prometheus config reload failed: $PROMETHEUS_CONTAINER" >&2
+    return 1
+  fi
+  wait_for_prometheus_jobs || return 1
   echo "observability is ready."
+}
+
+# prometheus.yml의 job이 모두 scrape target 목록에 나타날 때까지 기다린다. reload가 설정을 반영했는지 여기서 확인한다.
+wait_for_prometheus_jobs() {
+  local jobs job missing targets i
+  jobs="$(sed -n 's/^ *- job_name: *//p' "$PROMETHEUS_CONFIG")"
+  for ((i = 0; i < 30; i++)); do
+    targets="$(curl -fsS --max-time 2 "$PROMETHEUS_URL/api/v1/targets" 2>/dev/null)"
+    missing=""
+    for job in $jobs; do
+      [[ "$targets" == *"\"job\":\"$job\""* ]] || missing="$missing $job"
+    done
+    [[ -z "$missing" ]] && return 0
+    sleep 1
+  done
+  for job in $missing; do
+    echo "prometheus did not load job $job. check './scripts/infra.sh observability logs'." >&2
+  done
+  return 1
 }
 
 # 어댑터의 auto-index-creation이 만들지 않는 index는 스크립트로 만든다. 여러 번 실행해도 같은 결과다.
