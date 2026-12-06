@@ -3,7 +3,9 @@ package me.rgunny.kachi.ai.adapter.outbound.persistence.summary
 import java.util.UUID
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlinx.coroutines.reactor.awaitSingle
 import kotlinx.coroutines.runBlocking
 import me.rgunny.kachi.ai.adapter.outbound.persistence.PersistenceAdapterIntegrationTest
 import me.rgunny.kachi.ai.adapter.outbound.persistence.story.AiStoryArticleMongoDocument
@@ -11,6 +13,8 @@ import me.rgunny.kachi.ai.adapter.outbound.persistence.story.AiStoryArticlePersi
 import me.rgunny.kachi.ai.adapter.outbound.persistence.story.AiStoryMongoDocument
 import me.rgunny.kachi.ai.adapter.outbound.persistence.story.AiStoryPersistenceAdapter
 import me.rgunny.kachi.ai.domain.story.AiStory
+import me.rgunny.kachi.ai.domain.summary.StoryDevelopmentKind
+import me.rgunny.kachi.ai.domain.summary.StorySummary
 import me.rgunny.kachi.ai.fixture.AiTestFixture
 import me.rgunny.kachi.ai.support.AiOutboxCollection
 import org.junit.jupiter.api.BeforeEach
@@ -59,6 +63,12 @@ class StorySummaryPersistenceAdapterIntegrationTest : PersistenceAdapterIntegrat
         articleAdapter.openStory(story, AiTestFixture.storyArticle())
 
         story
+    }
+
+    private fun seedVersion(summary: StorySummary): StorySummary = runBlocking {
+        mongoTemplate.insert(StorySummaryMongoDocument.fromDomain(summary)).awaitSingle()
+
+        summary
     }
 
     @Test
@@ -189,5 +199,49 @@ class StorySummaryPersistenceAdapterIntegrationTest : PersistenceAdapterIntegrat
 
         assertEquals(listOf(2L, 1L), adapter.findByStory(AiTestFixture.STORY_ID, 10).map { it.version })
         assertEquals(2L, adapter.findLatest(AiTestFixture.STORY_ID)?.version)
+    }
+
+    @Test
+    @DisplayName("버전이 없으면 가장 최근 DEVELOPMENT 버전은 null이다")
+    fun findLatestDevelopmentWithoutVersion() = runBlocking {
+        assertNull(adapter.findLatestDevelopment(AiTestFixture.STORY_ID))
+    }
+
+    @Test
+    @DisplayName("최신 버전이 DEVELOPMENT면 그 버전을 읽는다")
+    fun findLatestDevelopmentWhenLatestIsDevelopment() = runBlocking {
+        seedVersion(AiTestFixture.storySummary(version = 1))
+        val latest = seedVersion(AiTestFixture.storySummary(version = 2))
+
+        val found = adapter.findLatestDevelopment(AiTestFixture.STORY_ID)!!
+
+        assertEquals(latest.id, found.id)
+        assertEquals(2L, found.version)
+        assertEquals(StoryDevelopmentKind.DEVELOPMENT, found.developmentKind)
+    }
+
+    @Test
+    @DisplayName("뒤 버전이 NO_CHANGE·NEW_STORY면 그 앞의 DEVELOPMENT 버전을 읽는다")
+    fun findLatestDevelopmentSkippingOtherKinds() = runBlocking {
+        val development = seedVersion(AiTestFixture.storySummary(version = 1))
+        seedVersion(AiTestFixture.storySummary(version = 2, developmentKind = StoryDevelopmentKind.NO_CHANGE))
+        seedVersion(AiTestFixture.storySummary(version = 3, developmentKind = StoryDevelopmentKind.NEW_STORY))
+
+        val found = adapter.findLatestDevelopment(AiTestFixture.STORY_ID)!!
+
+        assertEquals(development.id, found.id)
+        assertEquals(1L, found.version)
+    }
+
+    @Test
+    @DisplayName("다른 story의 더 높은 DEVELOPMENT 버전은 읽지 않는다")
+    fun findLatestDevelopmentWithinStory() = runBlocking {
+        val own = seedVersion(AiTestFixture.storySummary(version = 1))
+        seedVersion(AiTestFixture.storySummary(storyId = AiTestFixture.OTHER_STORY_ID, version = 5))
+
+        val found = adapter.findLatestDevelopment(AiTestFixture.STORY_ID)!!
+
+        assertEquals(own.id, found.id)
+        assertEquals(AiTestFixture.STORY_ID, found.storyId)
     }
 }
