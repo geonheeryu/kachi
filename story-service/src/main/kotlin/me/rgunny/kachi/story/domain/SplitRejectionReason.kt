@@ -4,7 +4,7 @@ package me.rgunny.kachi.story.domain
  * 분리 요청을 거절한 사유.
  */
 enum class SplitRejectionReason {
-    /** 요청 기사들과 남는 기사들의 centroid가 병합 임계값 이상으로 가까운 요청. */
+    /** 요청 기사들과 남는 기사들의 기사 쌍 평균 코사인이 병합 임계값 이상인 요청. */
     TOO_SIMILAR,
 
     /** story의 기사 전부를 떼어 달라는 요청. */

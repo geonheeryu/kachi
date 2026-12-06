@@ -20,7 +20,7 @@ class AutoSplitDecision private constructor(
         /**
          * 분리 요청을 판정한다.
          *
-         * [articles]는 [story]의 기사 전체이고, [thetaHigh]는 병합 job이 쓰는 centroid 코사인 임계값이다.
+         * [articles]는 [story]의 기사 전체이고, [thetaHigh]는 병합 job이 쓰는 기사 쌍 평균 코사인 임계값이다.
          * [requestedNewsIds]가 비어 있거나 [articles]에 다른 story의 기사가 있으면 [IllegalArgumentException]을 던진다.
          */
         fun decide(
@@ -55,9 +55,9 @@ class AutoSplitDecision private constructor(
             if (remaining.isEmpty()) {
                 return rejected(notInStory, SplitRejectionReason.ALL_ARTICLES, inStory)
             }
-            // 6. 두 centroid의 코사인이 임계값 이상이면 거절하고, 미만이면 옮긴다.
+            // 6. 옮길 기사들과 남는 기사들의 기사 쌍 평균 코사인이 임계값 이상이면 거절하고, 미만이면 옮긴다.
             val similarity = Embedding.meanOf(moving.map { it.embedding })
-                .cosine(Embedding.meanOf(remaining.map { it.embedding }))
+                .meanPairCosine(Embedding.meanOf(remaining.map { it.embedding }))
             if (similarity >= thetaHigh) {
                 return rejected(notInStory, SplitRejectionReason.TOO_SIMILAR, inStory)
             }

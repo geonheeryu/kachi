@@ -4,7 +4,7 @@ package me.rgunny.kachi.story.contract
  * 분리 요청 거절 이벤트에서 사용하는 거절 사유 계약.
  */
 enum class StorySplitRejectionReason {
-    /** 요청 기사들과 남는 기사들의 centroid가 병합 임계값 이상으로 가까운 요청. */
+    /** 요청 기사들과 남는 기사들의 기사 쌍 평균 코사인이 병합 임계값 이상인 요청. */
     TOO_SIMILAR,
 
     /** story의 기사 전부를 떼어 달라는 요청. */

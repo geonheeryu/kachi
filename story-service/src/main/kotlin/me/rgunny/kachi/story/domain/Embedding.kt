@@ -64,6 +64,23 @@ class Embedding private constructor(
     }
 
     /**
+     * 두 임베딩의 내적.
+     *
+     * 두 임베딩이 각각 단위 벡터들의 산술 평균이면 두 묶음 사이 벡터 쌍 코사인의 산술 평균이다.
+     * 값을 자르거나 정규화하지 않는다.
+     */
+    fun meanPairCosine(other: Embedding): Double {
+        requireSameModel(other)
+
+        var dot = 0.0
+        for (i in vector.indices) {
+            dot += vector[i].toDouble() * other.vector[i].toDouble()
+        }
+
+        return dot
+    }
+
+    /**
      * 가중 평균. 이 벡터가 [weight]개, [other]가 [otherWeight]개의 평균일 때 둘을 합친 평균이다.
      */
     fun meanWith(other: Embedding, weight: Int, otherWeight: Int): Embedding {
