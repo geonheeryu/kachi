@@ -152,6 +152,7 @@ story 하나의 요약 버전 하나다. 직전 버전 요약과 새 기사를 L
 
 - `static create(...)`: 요약 버전을 생성한다. 키워드와 기사 id 중복을 제거하고 제목·본문을 trim한다
 - `static restore(...)`: 저장소 snapshot을 복원한다
+- `developmentKindOfNext(judged, content)`: 자신을 직전 버전으로 하는 다음 버전의 전개 종류를 답한다
 
 #### 규칙(Rules)
 
@@ -159,6 +160,7 @@ story 하나의 요약 버전 하나다. 직전 버전 요약과 새 기사를 L
 - 버전은 1 이상이고 첫 버전은 `DEVELOPMENT`여야 한다.
 - 키워드와 새 기사는 하나 이상이어야 하고, 누적 기사 수는 새 기사 수 이상이어야 한다.
 - 제목·본문·모델·요청 모델은 빈 값일 수 없다.
+- LLM이 `DEVELOPMENT`로 판정한 다음 버전의 본문(trim)이 직전 버전의 본문과 글자까지 같으면 다음 버전은 `NO_CHANGE`다. 제목은 보지 않고, `NEW_STORY`와 `NO_CHANGE` 판정은 그대로 둔다.
 
 ### story 요약 식별자(StorySummaryId)
 
@@ -172,7 +174,7 @@ _Enum_
 
 - `NEW_STORY`: 새 기사 전부가 이 story와 다른 사건이다. 분리 요청을 낸다
 - `DEVELOPMENT`: 직전 요약에 없던 정보가 더해졌다. 요약 생성 이벤트를 낸다
-- `NO_CHANGE`: 직전 요약 대비 새 정보가 없다. 이벤트를 내지 않는다
+- `NO_CHANGE`: 직전 요약 대비 새 정보가 없다. 이벤트를 내지 않는다. LLM의 판정이 `DEVELOPMENT`여도 본문이 직전 버전의 본문과 같은 버전은 이 값이다
 - 세 경우 모두 버전을 저장하고 기사를 실린 것으로 표시한다.
 
 ### 감성(NewsSummarySentiment)
