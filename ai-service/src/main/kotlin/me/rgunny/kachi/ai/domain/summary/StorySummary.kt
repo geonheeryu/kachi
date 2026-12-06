@@ -36,6 +36,19 @@ class StorySummary private constructor(
     val createdAt: Instant
 ) {
 
+    /**
+     * 이 버전을 직전 버전으로 하는 다음 버전의 전개 종류를 답한다.
+     *
+     * [judged]가 [StoryDevelopmentKind.DEVELOPMENT]이고 앞뒤 공백을 뗀 [content]가 이 버전의 본문과 글자까지 같으면 [StoryDevelopmentKind.NO_CHANGE]를 돌려준다.
+     * 그 밖에는 [judged]를 그대로 돌려준다.
+     */
+    fun developmentKindOfNext(judged: StoryDevelopmentKind, content: String): StoryDevelopmentKind {
+        if (judged == StoryDevelopmentKind.DEVELOPMENT && content.trim() == this.content) {
+            return StoryDevelopmentKind.NO_CHANGE
+        }
+        return judged
+    }
+
     companion object {
 
         fun create(
