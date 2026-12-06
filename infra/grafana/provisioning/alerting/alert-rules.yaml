@@ -50,8 +50,8 @@ groups:
             datasourceUid: prometheus
             model:
               refId: A
-              # 기동 5분 안의 프로세스는 현재 값, 그 밖에는 5분 증가분
-              expr: 'sum by (channel) ((kachi_notification_dispatch_total{result="dead"} and on (job, instance) (process_uptime_seconds < 300)) or increase(kachi_notification_dispatch_total{result="dead"}[5m]))'
+              # 기동 5분 안이고 0보다 큰 series는 현재 값, 그 밖에는 5분 증가분
+              expr: 'sum by (channel) (((kachi_notification_dispatch_total{result="dead"} and on (job, instance) (process_uptime_seconds < 300)) > 0) or increase(kachi_notification_dispatch_total{result="dead"}[5m]))'
               instant: true
               range: false
           - refId: C
@@ -81,8 +81,8 @@ groups:
             datasourceUid: prometheus
             model:
               refId: A
-              # 기동 5분 안의 프로세스는 현재 값, 그 밖에는 5분 증가분
-              expr: 'sum((kachi_notification_processing_recovery_total{result="dead"} and on (job, instance) (process_uptime_seconds < 300)) or increase(kachi_notification_processing_recovery_total{result="dead"}[5m]))'
+              # 기동 5분 안이고 0보다 큰 series는 현재 값, 그 밖에는 5분 증가분
+              expr: 'sum(((kachi_notification_processing_recovery_total{result="dead"} and on (job, instance) (process_uptime_seconds < 300)) > 0) or increase(kachi_notification_processing_recovery_total{result="dead"}[5m]))'
               instant: true
               range: false
           - refId: C
@@ -112,8 +112,8 @@ groups:
             datasourceUid: prometheus
             model:
               refId: A
-              # 기동 5분 안의 프로세스는 현재 값, 그 밖에는 5분 증가분
-              expr: 'sum((kachi_notification_dlt_persist_total and on (job, instance) (process_uptime_seconds < 300)) or increase(kachi_notification_dlt_persist_total[5m]))'
+              # 기동 5분 안이고 0보다 큰 series는 현재 값, 그 밖에는 5분 증가분
+              expr: 'sum(((kachi_notification_dlt_persist_total and on (job, instance) (process_uptime_seconds < 300)) > 0) or increase(kachi_notification_dlt_persist_total[5m]))'
               instant: true
               range: false
           - refId: C
