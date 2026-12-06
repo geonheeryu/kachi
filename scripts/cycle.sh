@@ -35,6 +35,7 @@ export SPRING_PROFILES_ACTIVE="$PROFILE"
 
 MONGO_CONTAINER="${MONGO_CONTAINER:-kachi-mongo}"
 KAFKA_CONTAINER="${KAFKA_CONTAINER:-kachi-kafka}"
+GRAFANA_CONTAINER="${GRAFANA_CONTAINER:-kachi-grafana}"
 USER_SERVICE_URL="${KACHI_USER_SERVICE_BASE_URL:-http://localhost:8080}"
 HEALTH_TIMEOUT="${HEALTH_TIMEOUT:-180}"
 TEI_VOLUME="${TEI_VOLUME:-kachi_tei-data}"
@@ -76,14 +77,15 @@ wait_for_health() {
   local url="$1/actuator/health"
   local name="$2"
   local timeout="${3:-$HEALTH_TIMEOUT}"
-  local i
-  # 0 이하 대기 초의 하한(최소 한 번의 확인)
-  ((timeout > 0)) || timeout=1
-  for ((i = 0; i < timeout; i++)); do
-    if curl -fsS "$url" >/dev/null 2>&1; then
+  # 0 이하 대기 초의 하한(기한 없이 한 번의 확인)
+  ((timeout > 0)) || timeout=0
+  local deadline=$((SECONDS + timeout))
+  while :; do
+    if curl -fsS --max-time 2 "$url" >/dev/null 2>&1; then
       echo "$name is healthy."
       return 0
     fi
+    ((SECONDS < deadline)) || break
     sleep 1
   done
   echo "$name did not become healthy in ${timeout}s: $url" >&2
@@ -209,7 +211,22 @@ compile_all() {
   fi
 }
 
+# 기동 전 grafana 실행 여부의 기억과 기동 실패 시 grafana 복구를 맡는 start 진입점
 start() {
+  local grafana_was_running=false
+  local exit_code
+  [[ -n "$(docker ps -q --filter "name=^${GRAFANA_CONTAINER}$" --filter status=running 2>/dev/null)" ]] && grafana_was_running=true
+  start_in_order
+  exit_code=$?
+  # 기동 실패 전에 떠 있던 grafana의 재기동(서비스가 도는 동안의 경보 평가 유지)
+  if ((exit_code != 0)) && [[ "$grafana_was_running" == true ]]; then
+    "$INFRA" grafana start >/dev/null 2>&1
+  fi
+  return "$exit_code"
+}
+
+# TEI부터 grafana까지의 순서대로 기동
+start_in_order() {
   wait_for_tei || return 1
   "$INFRA" core start || return 1
   "$INFRA" qdrant start || return 1
