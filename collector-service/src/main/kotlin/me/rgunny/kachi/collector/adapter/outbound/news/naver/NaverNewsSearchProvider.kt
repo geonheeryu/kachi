@@ -8,6 +8,7 @@ import me.rgunny.kachi.collector.domain.NewsSource
 import org.springframework.web.reactive.function.client.WebClient
 import me.rgunny.kachi.collector.adapter.outbound.news.HtmlText
 import me.rgunny.kachi.collector.adapter.outbound.news.NewsProviderFailureClassifier
+import java.net.URI
 import java.time.Instant
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
@@ -41,9 +42,29 @@ class NaverNewsSearchProvider(
             .bodyToMono(NaverNewsSearchResponse::class.java)
             .awaitSingle()
 
-        // 2. 제목·URL·발췌문·발행 시각 중 하나라도 없는 item은 adapter 안에서 제외한다. 도메인 News는 넷을 모두 요구한다.
-        return response.items.orEmpty()
-            .mapNotNull { toCollectedArticleOrNull(it) }
+        // 2. 제외 목록에 있는 언론사의 item을 뺀다. 언론사 코드는 link에서만 읽는다.
+        val items = response.items.orEmpty()
+            .filterNot { isExcludedPress(it) }
+
+        // 3. 제목·URL·발췌문·발행 시각 중 하나라도 없는 item은 adapter 안에서 제외한다. 도메인 News는 넷을 모두 요구한다.
+        return items.mapNotNull { toCollectedArticleOrNull(it) }
+    }
+
+    private fun isExcludedPress(item: NaverNewsItem): Boolean {
+        val pressCode = pressCodeOf(item.link.orEmpty()) ?: return false
+        return pressCode in settings.excludedPressCodes
+    }
+
+    /**
+     * Naver 뉴스 link에서 언론사 코드(oid)를 읽는다.
+     *
+     * host가 n.news.naver.com이고 path가 /mnews/article/{oid}/{aid}가 아니면 null이다.
+     */
+    private fun pressCodeOf(link: String): String? {
+        val uri = runCatching { URI(link.trim()) }.getOrNull() ?: return null
+        if (!NAVER_NEWS_HOST.equals(uri.host, ignoreCase = true)) return null
+
+        return ARTICLE_PATH.matchEntire(uri.rawPath.orEmpty())?.groupValues?.get(1)
     }
 
     private fun toCollectedArticleOrNull(item: NaverNewsItem): CollectedArticle? {
@@ -83,5 +104,11 @@ class NaverNewsSearchProvider(
         private const val LANGUAGE = "ko"
         private const val NAVER_CLIENT_ID_HEADER = "X-Naver-Client-Id"
         private const val NAVER_CLIENT_SECRET_HEADER = "X-Naver-Client-Secret"
+
+        // 언론사 코드를 path에 싣는 Naver 뉴스 host
+        private const val NAVER_NEWS_HOST = "n.news.naver.com"
+
+        // 언론사 코드(oid)와 기사 번호(aid)로 이루어진 기사 path
+        private val ARTICLE_PATH = Regex("""^/mnews/article/(\d+)/(\d+)$""")
     }
 }

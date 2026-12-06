@@ -64,7 +64,8 @@ class NaverNewsConfig {
                 clientSecret = properties.clientSecret,
                 display = properties.display,
                 start = properties.start,
-                sort = properties.sort
+                sort = properties.sort,
+                excludedPressCodes = properties.excludedPressCodes.toSet()
             )
         )
     }

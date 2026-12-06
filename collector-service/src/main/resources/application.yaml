@@ -83,6 +83,7 @@ kachi:
         display: 100
         start: 1
         sort: date
+        excluded-press-codes: ["077", "091"]
         connect-timeout: 2s
         response-timeout: 5s
         read-timeout: 5s

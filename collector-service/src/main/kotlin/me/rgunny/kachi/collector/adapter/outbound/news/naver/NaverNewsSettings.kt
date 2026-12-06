@@ -11,5 +11,6 @@ data class NaverNewsSettings(
     val clientSecret: String,
     val display: Int,
     val start: Int,
-    val sort: String
+    val sort: String,
+    val excludedPressCodes: Set<String>
 )
