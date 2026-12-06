@@ -12,12 +12,12 @@ services:
     networks:
       - app-network
     healthcheck:
-      # redis-cli ping은 NOAUTH 응답에도 0으로 끝나므로 응답이 PONG인지 본다.
+      # PONG 응답 확인(redis-cli ping은 NOAUTH 응답에도 0으로 종료)
       test: ["CMD-SHELL", "redis-cli ping | grep -q PONG"]
       interval: 10s
       timeout: 5s
       retries: 5
-    # 비밀번호가 비면 종료하고, 있으면 command에 --requirepass를 붙여 이미지의 원래 entrypoint로 넘긴다.
+    # 빈 비밀번호 검사와 --requirepass 추가 뒤 이미지의 원래 entrypoint 실행
     entrypoint:
       - sh
       - -c

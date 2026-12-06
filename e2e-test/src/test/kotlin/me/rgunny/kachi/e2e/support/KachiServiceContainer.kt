@@ -13,8 +13,10 @@ import java.time.Duration
 /**
  * 서비스 모듈의 bootJar를 JDK 컨테이너에 복사해 실행한다.
  *
- * 이미지를 빌드하지 않는다. jar 경로는 Gradle `e2eTest` task가 `kachi.e2e.jar.<module>` 시스템 프로퍼티로 넘긴다.
- * 프로파일은 `local`이고 listener 주소, 인프라 주소와 토글은 env로 덮는다. 기동 완료는 `/actuator/health` 200으로 본다.
+ * 이미지를 빌드하지 않는다.
+ * jar 경로는 Gradle `e2eTest` task가 `kachi.e2e.jar.<module>` 시스템 프로퍼티로 넘긴다.
+ * 프로파일은 `local`이고 listener 주소, 인프라 주소와 토글은 env로 덮는다.
+ * 기동 완료는 `/actuator/health` 200으로 본다.
  * 컨테이너 로그는 `e2e.<module>` 로거로 흘려 실패 시 원인을 볼 수 있게 한다.
  */
 class KachiServiceContainer(

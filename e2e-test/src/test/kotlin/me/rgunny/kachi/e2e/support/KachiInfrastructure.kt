@@ -80,9 +80,8 @@ class KachiInfrastructure : AutoCloseable {
         "jdbc:mysql://$MYSQL_ALIAS:3306/$MYSQL_DATABASE?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=Asia/Seoul"
 
     /**
-     * Redis 키를 컨테이너 안의 redis-cli로 읽는다. 드라이버 의존성 없이 키 존재만 보면 된다.
+     * Redis 키를 컨테이너 안의 redis-cli로 읽는다.
      *
-     * redis-cli는 컨테이너 env `REDISCLI_AUTH`로 인증한다.
      * 인증이나 scan이 실패하면 [IllegalStateException]을 던진다.
      */
     fun redisKeys(pattern: String): List<String> {
