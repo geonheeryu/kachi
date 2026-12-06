@@ -120,6 +120,7 @@ Grafana dashboard JSON은 UI 상태를 포함하는 표준 export 형식이다. 
   - 값이 0인 series는 지금 값 쪽에서 뺀다. 같은 instance에서 프로세스가 다시 뜨면 새 프로세스의 값 0이 직전 프로세스의 5분 증가분을 가린다.
   - 새 series를 5분 전 표본의 유무(`m unless m offset 5m`)로 가리지 않는다. scrape가 잠깐 실패하면 쌓여 있던 값이 경보로 나오고, 정지 직후 다시 띄우면 이전 프로세스의 표본이 남아 있어 새 값을 놓친다.
   - Grafana가 평가하지 않는 동안 위 5분을 벗어난 값과 증가는 경보로 나오지 않는다.
+  - 첫 scrape 전에 counter를 올린 프로세스가 다음 평가 전에 다시 뜨면 그 값은 경보로 나오지 않는다.
 - 경보가 읽는 counter series 9개는 notification-worker가 기동 때 0으로 등록한다. 기동 5분 뒤에 처음 기록되는 series가 값 1로 생기면 `increase()`가 그 건을 세지 못한다.
   - 대상: `kachi.notification.dispatch`의 channel 6개(`status=DEAD`, `classification=NON_RETRYABLE`, `result=dead`), `kachi.notification.processing.recovery`의 `result=dead`, `kachi.notification.dlt.persist`의 `result=persisted`와 `result=persist_failed`.
 - contact point는 Slack incoming webhook 하나다. 주소는 필수 env `GRAFANA_ALERT_SLACK_WEBHOOK_URL`에서 받는다(ADR 005).
