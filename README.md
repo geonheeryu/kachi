@@ -79,25 +79,28 @@ user-service
 로컬 인프라 실행:
 
 ```sh
-docker compose -f infra/docker-compose.yml -f infra/docker-compose.mysql.yml -f infra/docker-compose.redis.yml -f infra/docker-compose.mongo.yml -f infra/docker-compose.kafka.yml up -d
+./scripts/infra.sh core start
 ```
 
 observability stack까지 함께 실행:
 
 ```sh
-docker compose -f infra/docker-compose.yml -f infra/docker-compose.mysql.yml -f infra/docker-compose.redis.yml -f infra/docker-compose.mongo.yml -f infra/docker-compose.kafka.yml -f infra/docker-compose.observability.yml up -d
+./scripts/infra.sh core start
+./scripts/infra.sh observability start
 ```
 
-모든 compose 파일은 `infra/docker-compose.yml`의 `kachi` project로 묶인다.
-`docker compose -p kachi ps`로 전체 상태를 한 번에 확인하고, 조합한 파일에 `down`을 주면 함께 정리된다.
+`infra.sh`는 `.env.<profile>`과 `.env`를 읽어 compose에 넘긴다. MySQL·Redis·Grafana 컨테이너는 필수 비밀번호가 없으면 종료하므로, env 파일을 읽지 않는 `docker compose` 직접 실행으로는 뜨지 않는다.
+모든 compose 파일은 `infra/docker-compose.yml`의 `kachi` project로 묶이고, `docker compose -p kachi ps`로 전체 상태를 한 번에 확인한다.
 
 Grafana는 `http://localhost:3000`, Prometheus는 `http://localhost:9094`에서 확인한다.
+Grafana 로그인 계정은 env의 `GRAFANA_ADMIN_USER`, `GRAFANA_ADMIN_PASSWORD`이고 익명 접근은 꺼져 있다.
 Prometheus는 `notification-routing`, `notification-service`, `notification-worker`, `story-service`의 `/actuator/prometheus`를 scrape한다.
 
 설정은 두 층으로 나뉜다. `application.yaml`은 환경과 무관한 동작 정의와 함께
 secret·서비스 간 URL·인스턴스 식별자를 `${ENV}` 형태로 요구하고, `application-local.yaml`은
-인프라 접속 주소와 로컬 더미 값을 덮어쓴다. 그래서 `local`은 환경변수 없이도 뜨고,
-다른 프로파일은 값이 빠지면 기동 시점에 실패한다. API 키·웹훅 URL 같은 secret만 env 파일에 둔다.
+인프라 접속 주소와 자격 증명이 아닌 로컬 값을 덮어쓴다. 다른 프로파일은 `${ENV}` 값이 빠지면 기동 시점에 실패하고,
+`local`도 자격 증명에는 기본값이 없어 필수 키(`MYSQL_PASSWORD`, `REDIS_PASSWORD`, `KACHI_JWT_SECRET`, `KACHI_USER_BINDING_KEY` 등)가 빠지면 실패한다.
+필수 키 목록과 값을 만드는 명령은 [docs/user-intervention.md](./docs/user-intervention.md) 1번에 있다. API 키·웹훅 URL·비밀번호 같은 secret만 env 파일에 둔다.
 
 ```
 .env.example    필요한 키 목록. 값은 비어 있고 스크립트가 읽지 않는다.

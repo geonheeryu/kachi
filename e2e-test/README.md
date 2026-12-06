@@ -38,6 +38,10 @@
 
 | 서비스 | 환경변수 | 값 | 이유 |
 | --- | --- | --- | --- |
+| 서비스 7개 | `SERVER_ADDRESS` | `0.0.0.0` | local 프로파일은 리스너를 `127.0.0.1`에 묶는다. 컨테이너 안에서는 Testcontainers의 포트 매핑과 Docker network 호출이 loopback 밖에서 들어온다. |
+| user-service, notification-service, notification-worker | `REDIS_PASSWORD` | 테스트 JVM이 만든 값 | local 프로파일에 기본값이 없다. Redis 컨테이너도 같은 값으로 `--requirepass`를 건다. |
+| user-service | `MYSQL_PASSWORD` | 테스트 JVM이 만든 값 | local 프로파일에 기본값이 없다. `application-local.yaml`의 `${MYSQL_PASSWORD}` 배선을 지나도록 `SPRING_DATASOURCE_PASSWORD`가 아니라 이 키로 넘긴다. |
+| user-service | `KACHI_JWT_SECRET`, `KACHI_USER_BINDING_KEY` | 테스트 JVM이 만든 값 | local 프로파일에 기본값이 없다. 값을 환경변수에서 읽지 않는 것은 CI의 `e2e` job에 비밀 값이 없어서다. |
 | collector-service | `KACHI_COLLECTOR_PROVIDERS_NAVER_ENABLED`, `..._FINNHUB_ENABLED` | `false` | credential이 없으면 기동에 실패하는 provider다. |
 | collector-service | `KACHI_COLLECTOR_SCHEDULER_NEWS_ENABLED` | `false` | 수집은 테스트가 internal API로 일으킨다. 스케줄러 실행과 겹치면 API가 409를 돌려준다. |
 | collector, story, ai | `KACHI_*_OUTBOX_RELAY_INITIALDELAY`, `..._FIXEDDELAY` | `1s` | 기본값은 15s와 5s다. |

@@ -351,15 +351,17 @@ Schema 변경은 Flyway migration으로 관리하고, JPA `ddl-auto`는 `validat
 
 | 키 | 환경변수 | 뜻 |
 | --- | --- | --- |
-| `kachi.user.binding.encryption-key` | `KACHI_USER_BINDING_KEY` | 바인딩 주소 암호화 키. base64로 표기한 32바이트 |
+| `kachi.user.binding.encryption-key` | `KACHI_USER_BINDING_KEY` | 바인딩 주소 암호화 키(base64로 표기한 32바이트). `local` 프로필에서도 기본값이 없는 필수 값이다 |
 | `kachi.user.binding.link-token-ttl` | - | Telegram 연결 링크 만료. 기본 `10m` |
 | `kachi.user.telegram.bot-username` | `KACHI_USER_TELEGRAM_BOT_USERNAME` | 연결 링크 `https://t.me/{bot}?start=`의 봇 계정명 |
-| `kachi.jwt.secret` | `KACHI_JWT_SECRET` | access token 서명 키 |
+| `kachi.jwt.secret` | `KACHI_JWT_SECRET` | access token 서명 키(base64로 표기한 32바이트 이상). `local` 프로필에서도 기본값이 없는 필수 값이다 |
+| `spring.datasource.password` | `MYSQL_PASSWORD` | MySQL 접속 비밀번호. `local` 프로필에서도 기본값이 없는 필수 값이다 |
+| `spring.data.redis.password` | `REDIS_PASSWORD` | Redis 접속 비밀번호. `local` 프로필에서도 기본값이 없는 필수 값이다 |
 | `kachi.oauth2.success-redirect-uri` | `KACHI_OAUTH2_SUCCESS_REDIRECT_URI` | OAuth2 로그인 성공 뒤 token을 넘길 frontend 주소 |
 | `kachi.user.seed.subscriber-addresses.{slack,discord,telegram}` | `KACHI_SUBSCRIBER_SLACK_WEBHOOK_URL`, `KACHI_SUBSCRIBER_DISCORD_WEBHOOK_URL`, `KACHI_SUBSCRIBER_TELEGRAM_CHAT_ID` | local 프로필에서 시드 구독자(`subscriber@kachi.local`)에게 심는 채널 주소. 비운 채널에는 바인딩과 구독을 심지 않는다 |
 | `kachi.user.seed.admin-addresses.{slack,discord,telegram}` | `KACHI_ADMIN_SLACK_WEBHOOK_URL`, `KACHI_ADMIN_DISCORD_WEBHOOK_URL`, `KACHI_ADMIN_TELEGRAM_CHAT_ID` | local 프로필에서 시드 관리자(`admin@kachi.local`)에게 심는 채널 주소. 비운 채널에는 바인딩을 심지 않는다 |
 
-로컬 값은 `.env.example`에 있다. 암호화 키는 운영 비밀이며 바꾸면 기존 암호문을 복호화할 수 없다.
+키 목록은 `.env.example`에 있고 값은 비어 있다. 필수 값을 만드는 명령은 [user-intervention.md](../docs/user-intervention.md) 1번에 있다. 암호화 키는 바꾸면 기존 암호문을 복호화할 수 없다.
 
 ## 실행
 
@@ -368,8 +370,10 @@ Schema 변경은 Flyway migration으로 관리하고, JPA `ddl-auto`는 `validat
 로컬 인프라 실행:
 
 ```sh
-docker compose -f infra/docker-compose.yml -f infra/docker-compose.mysql.yml -f infra/docker-compose.redis.yml up -d
+./scripts/infra.sh user start
 ```
+
+`infra.sh`는 `.env.local`과 `.env`를 읽어 compose에 넘긴다. MySQL과 Redis 컨테이너는 `MYSQL_PASSWORD`, `MYSQL_ROOT_PASSWORD`, `REDIS_PASSWORD`가 없으면 종료하므로, env 파일을 읽지 않는 `docker compose` 직접 실행으로는 뜨지 않는다.
 
 로컬 환경변수 로드:
 

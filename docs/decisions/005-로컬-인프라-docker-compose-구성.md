@@ -12,7 +12,7 @@ notification 모듈이 Kafka 기반 dispatch/outbox/worker 흐름으로 확장�
 
 ## 결정
 
-프로젝트에는 user-service 실행에 필요한 MySQL/Redis, collector-service와 notification 실행에 필요한 MongoDB, notification dispatch 흐름에 필요한 Kafka Docker Compose를 둔다.
+프로젝트에는 user-service 실행에 필요한 MySQL/Redis, collector-service와 notification 실행에 필요한 MongoDB, notification dispatch 흐름에 필요한 Kafka, story-service에 필요한 TEI·Qdrant, 관측성 stack의 Docker Compose를 둔다.
 
 ```text
 infra/docker-compose.yml
@@ -20,18 +20,23 @@ infra/docker-compose.mysql.yml
 infra/docker-compose.redis.yml
 infra/docker-compose.mongo.yml
 infra/docker-compose.kafka.yml
+infra/docker-compose.tei.yml
+infra/docker-compose.qdrant.yml
 infra/docker-compose.observability.yml
 ```
 
-실행 명령:
+`scripts/infra.sh`가 이 파일을 모두 한 compose 명령에 합치고 `.env.<profile>`과 `.env`를 읽은 뒤 대상 서비스만 띄우거나 멈춘다. 실행 명령은 README 6장에 있다.
 
-```sh
-docker compose -f infra/docker-compose.yml -f infra/docker-compose.mysql.yml -f infra/docker-compose.redis.yml -f infra/docker-compose.mongo.yml -f infra/docker-compose.kafka.yml up -d
-```
+노출 범위와 자격 증명은 다음과 같다.
 
-```sh
-docker compose -f infra/docker-compose.yml -f infra/docker-compose.mysql.yml -f infra/docker-compose.redis.yml -f infra/docker-compose.mongo.yml -f infra/docker-compose.kafka.yml -f infra/docker-compose.observability.yml up -d
-```
+- 호스트에 게시하는 포트 10개(MySQL `3306`, Redis `6379`, MongoDB `27017`, Kafka `9092`, Qdrant `6333`·`6334`, TEI 임베딩 `8090`, TEI 판정기 `8091`, Prometheus `9094`, Grafana `3000`)는 모두 `127.0.0.1`에 묶는다. 포트 번호 변수(`MYSQL_PORT` 등)는 그대로 두고 바인드 주소는 env로 열지 않는다.
+- Redis는 `REDIS_PASSWORD`를 필수로 받아 `--requirepass`로 뜬다.
+- MySQL의 `MYSQL_PASSWORD`, `MYSQL_ROOT_PASSWORD`는 기본값이 없는 필수 값이다.
+- Grafana 관리자 계정은 `GRAFANA_ADMIN_USER`, `GRAFANA_ADMIN_PASSWORD`에서 받고 익명 접근을 끈다.
+- Prometheus는 자체 인증을 두지 않는다. 접속 경로는 loopback 게시와 `obs-network`뿐이다.
+- 필수 값 검사는 compose 보간(`${VAR:?}`)이 아니라 각 컨테이너의 기동 명령이 한다. 값이 비면 컨테이너가 변수 이름을 stderr에 쓰고 종료한다.
+- MongoDB, Kafka, Qdrant, TEI는 인증이 없고 loopback 게시만 한다. 네 컴포넌트의 인증은 미구현이다.
+- 서비스 7개의 HTTP 리스너는 `local` 프로파일에서 `server.address: 127.0.0.1`로 loopback에 묶는다. user-service의 `/api/v1/internal/**`는 인증 없이 열려 있고 채널 바인딩 조회가 복호화한 주소를 돌려주므로, 같은 호스트의 서비스만 부를 수 있어야 한다(ADR 026의 전제).
 
 `docker-compose.yml`에는 프로젝트 공통 요소를 둔다.
 
@@ -57,18 +62,22 @@ services:
   mysql:
     image: mysql:8.0
     container_name: kachi-mysql
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-}
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-kachi}
+      MYSQL_USER: ${MYSQL_USER:-rgunny}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-}
     ports:
-      - "${MYSQL_PORT:-3306}:3306"
+      - "127.0.0.1:${MYSQL_PORT:-3306}:3306"
     volumes:
       - mysql-data:/var/lib/mysql
     networks:
       - app-network
     healthcheck:
       test: ["CMD", "mysqladmin", "ping", "-h", "localhost"]
-    command:
-      - --character-set-server=utf8mb4
-      - --collation-server=utf8mb4_unicode_ci
 ```
+
+기동 명령은 `MYSQL_ROOT_PASSWORD`나 `MYSQL_PASSWORD`가 비면 `<변수 이름> is required`를 stderr에 쓰고 종료한다. 두 값이 있으면 `--character-set-server=utf8mb4 --collation-server=utf8mb4_unicode_ci`로 mysqld를 띄운다.
 
 `docker-compose.redis.yml`에는 Redis 서비스만 둔다.
 
@@ -77,16 +86,18 @@ services:
   redis:
     image: redis:7-alpine
     container_name: kachi-redis
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-}
+      REDISCLI_AUTH: ${REDIS_PASSWORD:-}
     ports:
-      - "${REDIS_PORT:-6379}:6379"
+      - "127.0.0.1:${REDIS_PORT:-6379}:6379"
     volumes:
       - redis-data:/data
     networks:
       - app-network
-    healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
-    command: redis-server --appendonly yes
 ```
+
+기동 명령은 `REDIS_PASSWORD`가 비면 `REDIS_PASSWORD is required`를 stderr에 쓰고 종료한다. 값이 있으면 `redis-server --appendonly yes --requirepass <값>`을 `exec`로 실행해 PID 1을 넘긴다.
 
 `docker-compose.mongo.yml`에는 MongoDB 서비스만 둔다.
 notification의 multi-document transaction 검증을 위해 MongoDB는 standalone이 아니라 단일 노드 replica set으로 실행한다.
@@ -101,7 +112,7 @@ services:
       MONGO_INITDB_DATABASE: ${MONGO_DATABASE:-kachi_collector}
       TZ: Asia/Seoul
     ports:
-      - "${MONGO_PORT:-27017}:27017"
+      - "127.0.0.1:${MONGO_PORT:-27017}:27017"
     volumes:
       - mongo-data:/data/db
     networks:
@@ -123,7 +134,7 @@ MongoDB command 의미와 이유:
 | --- | --- | --- |
 | `mongod` | MongoDB server process 실행 | Docker container의 main process로 MongoDB server를 직접 실행한다. |
 | `--replSet ${MONGO_REPLICA_SET:-rs0}` | replica set 이름을 지정해 mongod를 replica set 모드로 실행 | MongoDB multi-document transaction은 standalone에서 동작하지 않으므로 로컬도 replica set topology로 맞춘다. |
-| `--bind_ip_all` | 모든 network interface에서 접속 허용 | host에서 실행하는 애플리케이션과 Docker network 접근을 모두 허용한다. |
+| `--bind_ip_all` | 컨테이너 안의 모든 network interface에서 접속 허용 | 포트 게시와 Docker network 접속이 모두 컨테이너의 network interface로 들어온다. 호스트 쪽 노출 범위는 `127.0.0.1` 게시가 정한다. |
 
 `--replSet`만으로 replica set이 바로 초기화되지는 않는다.
 healthcheck는 `rs.status()`로 초기화 여부를 확인하고, 아직 초기화되지 않았으면 단일 멤버 replica set을 `rs.initiate(...)`로 만든다.
@@ -139,12 +150,31 @@ services:
     image: apache/kafka:3.9.1
     container_name: kachi-kafka
     ports:
-      - "${KAFKA_PORT:-9092}:9092"
+      - "127.0.0.1:${KAFKA_PORT:-9092}:9092"
     volumes:
       - kafka-data:/var/lib/kafka/data
     networks:
       - app-network
 ```
+
+Qdrant, TEI, Prometheus의 `ports`도 같은 `127.0.0.1:` 접두어를 쓴다. `docker-compose.observability.yml`의 Grafana는 관리자 계정을 env에서 받는다.
+
+```yaml
+services:
+  grafana:
+    image: grafana/grafana:11.4.0
+    container_name: kachi-grafana
+    networks: [obs-network]
+    environment:
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:-}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-}
+      GF_AUTH_ANONYMOUS_ENABLED: "false"
+      GF_USERS_ALLOW_SIGN_UP: "false"
+    ports:
+      - "127.0.0.1:3000:3000"
+```
+
+기동 명령은 `GRAFANA_ADMIN_USER`나 `GRAFANA_ADMIN_PASSWORD`가 비면 `<변수 이름> is required`를 stderr에 쓰고 종료한다.
 
 ## 이유
 
@@ -154,20 +184,13 @@ services:
 notification 모듈은 요청 접수 후 outbox를 통해 `notification.dispatch`를 발행하고 worker가 이를 consume하는 구조이므로 Kafka가 로컬 필수 인프라가 된다.
 
 따라서 Kafka는 notification-service/worker adapter를 구현하는 시점에 `docker-compose.kafka.yml`로 분리 추가한다.
-Kafka가 필요 없는 user/collector 개발에서는 해당 compose 파일을 조합하지 않으면 된다.
+Kafka가 필요 없는 user/collector 개발에서는 `scripts/infra.sh`의 대상(`user`, `collector`)이 Kafka를 고르지 않는다.
 
 ### 공통 compose와 서비스 compose 분리
 
-공통 compose와 서비스별 compose를 분리하면 필요한 인프라만 조합해서 실행할 수 있다.
-
-예:
-
-```sh
-docker compose -f infra/docker-compose.yml -f infra/docker-compose.mysql.yml -f infra/docker-compose.redis.yml -f infra/docker-compose.mongo.yml -f infra/docker-compose.kafka.yml up -d
-```
-
-MySQL, Redis, MongoDB, Kafka를 함께 실행할 때는 공통 compose에 서비스별 compose를 조합한다.
-다른 인프라가 필요해지면 같은 방식으로 `docker-compose.{component}.yml`을 추가한다.
+공통 compose에는 project name, network, volume을 두고 컴포넌트마다 서비스 compose 파일 하나를 둔다.
+`scripts/infra.sh`는 모든 파일을 한 compose 명령에 합치고 대상 서비스 이름만 골라 실행하므로, 필요한 인프라만 띄울 수 있다.
+다른 인프라가 필요해지면 `docker-compose.{component}.yml`을 추가하고 `scripts/infra.sh`의 파일 목록에 더한다.
 
 ### `mysql:8.0`
 
@@ -176,30 +199,37 @@ MySQL은 user-service의 JPA 저장소 실행을 위한 로컬 관계형 DB로 �
 MySQL 8.0은 현재 사용하는 `com.mysql:mysql-connector-j`와 호환되고, UUID 문자열 컬럼과 일반 B-tree 인덱스 사용에 충분하다.
 버전 차이로 인한 SQL dialect, collation, 인증 방식 차이를 줄이기 위해 로컬 기본 이미지는 명시적으로 `mysql:8.0`으로 고정한다.
 
-### `MYSQL_*` 기본값
+### `MYSQL_*` 기본값과 필수 값
 
-로컬 compose에는 다음 기본값을 둔다.
+compose에는 자격 증명이 아닌 값에만 기본값을 둔다.
 
 | 환경변수 | 기본값 | 이유 |
 | --- | --- | --- |
 | `MYSQL_DATABASE` | `kachi` | user-service 기본 데이터베이스 |
-| `MYSQL_USER` | `rgunny` | 로컬 개발 계정 |
-| `MYSQL_PASSWORD` | `rgunny` | 로컬 개발용 비밀번호 |
-| `MYSQL_ROOT_PASSWORD` | `root` | 컨테이너 초기화용 root 비밀번호 |
+| `MYSQL_USER` | `rgunny` | user-service 접속 계정 |
+| `MYSQL_PASSWORD` | 없음(필수) | user-service 접속 계정의 비밀번호 |
+| `MYSQL_ROOT_PASSWORD` | 없음(필수) | 컨테이너 초기화용 root 비밀번호 |
 | `MYSQL_PORT` | `3306` | MySQL 표준 포트 |
 
-이 값은 로컬 개발 편의용이며 운영 secret으로 사용하지 않는다.
-운영 공통 설정은 환경변수 주입을 요구하고 기본 비밀번호를 제공하지 않는다.
+저장소에 커밋한 비밀번호는 저장소를 읽는 누구나 아는 값이라 인증 구실을 하지 못하므로, 두 비밀번호는 프로파일과 무관하게 env로 받는다.
+MySQL 공식 이미지는 빈 volume을 초기화할 때만 root 비밀번호를 요구하고, 그 뒤에는 env가 비어도 기존 volume으로 뜬다. 그래서 기동 명령이 volume 상태와 무관하게 두 값을 검사한다.
+비밀번호는 첫 초기화 때 volume에 저장되므로, env의 값을 바꾸면 volume을 지우고 다시 초기화해야 새 값이 적용된다.
 
 ### 설정 파일 분리
 
 `application.yaml`에는 환경변수 기반 필수 설정 구조를 둔다.
 운영 또는 CI에서 값이 누락되면 애플리케이션 기동 시점에 바로 드러나게 하기 위함이다.
 
-`application-local.yaml`에는 로컬 개발 기본값을 둔다.
-MySQL, Redis, MongoDB, Kafka, OAuth2 callback처럼 로컬에서 반복 실행해야 하는 값은 기본값을 제공해 별도 `.env` 없이도 빠르게 실행할 수 있게 한다.
+`application-local.yaml`에는 자격 증명이 아닌 로컬 기본값을 둔다.
+MySQL, Redis, MongoDB, Kafka의 접속 주소와 OAuth2 callback처럼 로컬에서 반복 실행해야 하는 값은 기본값을 제공한다.
+따라서 `REDIS_HOST`, `REDIS_PORT`, `MYSQL_HOST`, `MYSQL_PORT`, `MYSQL_DATABASE`, `MYSQL_USER`, `MONGO_HOST`, `MONGO_PORT`, `MONGO_DATABASE`, `KAFKA_BOOTSTRAP_SERVERS`의 로컬 기본값은 `application-local.yaml`에만 둔다.
 
-따라서 `REDIS_HOST`, `REDIS_PORT`, `MYSQL_HOST`, `MYSQL_PORT`, `MYSQL_DATABASE`, `MYSQL_USER`, `MYSQL_PASSWORD`, `MONGO_HOST`, `MONGO_PORT`, `MONGO_DATABASE`, `KAFKA_BOOTSTRAP_SERVERS`의 로컬 기본값은 `application-local.yaml`에만 둔다.
+자격 증명은 `local` 프로파일에서도 기본값 없이 env에서 읽고, 값이 없으면 애플리케이션이 기동에 실패한다.
+
+- user-service는 `spring.datasource.password: ${MYSQL_PASSWORD}`, `kachi.jwt.secret: ${KACHI_JWT_SECRET}`, `kachi.user.binding.encryption-key: ${KACHI_USER_BINDING_KEY}`를 읽는다.
+- user-service, notification-service, notification-worker는 `spring.data.redis.password: ${REDIS_PASSWORD}`를 읽는다.
+
+커밋된 JWT 서명 키로는 누구나 유효한 access token을 만들 수 있고, 커밋된 바인딩 키로는 DB의 채널 주소 암호문을 누구나 복호화할 수 있다.
 
 ### `ddl-auto`
 
@@ -232,6 +262,33 @@ Redis 7은 현재 refresh token 저장소 요구사항인 TTL, key 존재 확인
 
 기본값은 Redis 표준 포트인 `6379`로 둔다.
 다만 로컬 머신에 이미 Redis가 떠 있거나 다른 프로젝트가 같은 포트를 사용하면 `REDIS_PORT` 환경변수로 변경할 수 있게 한다.
+게시 주소는 `127.0.0.1`로 고정하고 env로 바꾸지 않는다.
+
+### Redis 인증
+
+Redis에는 user-service의 refresh token과 notification-worker의 수신 주소 캐시(webhook URL, chat id)가 평문으로 있다.
+인증이 없으면 포트에 접속한 프로세스가 token을 읽거나 지우고 캐시된 주소를 바꿔 쓸 수 있으므로 `--requirepass`로 인증을 요구한다.
+비밀번호는 기동 인자로만 받고 volume(AOF)에 저장되지 않아, env의 값을 바꾸면 컨테이너를 다시 띄우는 것으로 적용된다.
+
+### 게시 주소 `127.0.0.1`
+
+포트를 `0.0.0.0`에 게시하면 같은 네트워크의 다른 기기도 접속한다.
+서비스는 호스트에서 `localhost`로 인프라에 접속하고, Prometheus는 컨테이너에서 `host.docker.internal`로 나가 서비스를 scrape하므로 loopback 밖에서 받을 연결이 없다.
+바인드 주소를 env로 열면 env 파일 한 줄로 인증 없는 MongoDB, Kafka, Qdrant, TEI가 네트워크에 열리므로 compose 파일에 고정한다.
+
+### Grafana 관리자 계정과 익명 접근
+
+Grafana는 `GF_SECURITY_ADMIN_USER`, `GF_SECURITY_ADMIN_PASSWORD`가 비면 `admin/admin`으로 초기화하므로, compose 보간이 아니라 기동 명령에서 빈 값을 막는다.
+익명 Viewer는 계정 없이 대시보드와 그 패널이 질의한 metric을 보므로 끈다.
+관리자 비밀번호는 첫 초기화 때 volume의 DB에 저장되어, env의 값을 바꾸면 volume을 지우고 다시 초기화해야 새 값이 적용된다.
+
+Prometheus는 자체 인증을 두지 않아 같은 호스트의 프로세스는 metric을 인증 없이 조회한다. Grafana는 `obs-network`의 `http://prometheus:9090`으로 접속한다.
+
+### 필수 값 검사는 컨테이너 기동 명령에서
+
+`scripts/infra.sh`는 모든 compose 파일을 한 명령에 합쳐 쓴다.
+compose 보간 `${VAR:?}`는 합친 파일 전체를 해석할 때 실패하므로, 값이 없으면 그 변수와 무관한 대상의 `stop`·`reset`까지 실패한다.
+그래서 compose는 `${VAR:-}`로 빈 값을 넘기고, 그 값을 쓰는 컨테이너의 기동 명령이 검사해 종료한다.
 
 ### `mongo:7.0`
 
@@ -319,6 +376,7 @@ app-network
 ### Healthcheck
 
 MySQL은 `mysqladmin ping`, Redis는 `redis-cli ping`, MongoDB는 `mongosh` 기반 replica set status/init healthcheck를 둔다.
+Redis의 `redis-cli`는 컨테이너 env `REDISCLI_AUTH`로 인증해 비밀번호를 명령 인자에 드러내지 않는다. `redis-cli ping`은 `NOAUTH` 응답에도 exit 0이므로 응답이 `PONG`일 때만 통과한다.
 로컬에서 컨테이너가 떠 있는지 Docker 상태만으로 빠르게 확인할 수 있고, 나중에 의존 서비스가 늘어날 때 readiness 판단 근거로 확장할 수 있다.
 
 ### Resource limit 미적용
@@ -334,5 +392,7 @@ Docker Compose의 `deploy.resources`는 일반 `docker compose up` 로컬 실행
 - Redis가 필요한 user-service refresh token 저장소를 로컬에서 재현할 수 있다.
 - MongoDB가 필요한 collector-service 저장소를 로컬에서 재현할 수 있다.
 - 현재 구현 범위에 필요한 인프라만 실행한다.
+- 인프라의 게시 포트와 서비스의 HTTP 포트는 같은 호스트에서만 접속할 수 있다.
+- MySQL, Redis, Grafana 컨테이너와 user-service, notification-service, notification-worker는 필수 자격 증명이 없으면 기동하지 않는다.
 - 인프라가 늘어날 때 공통 compose에 network/volume을 추가하고, 서비스별 compose를 조합하는 방식으로 확장한다.
 - Docker Compose는 로컬 개발 편의용이며 운영 배포 설정과 동일하다고 보지 않는다.

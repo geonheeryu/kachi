@@ -16,12 +16,28 @@
 ## 1. `.env`·`.env.<profile>`의 실제 값
 
 - [ ] `.env.example`의 키 목록대로 실제 값을 넣는다. 키 목록은 `.env.example`이 기준이고, 읽는 순서는 루트 README 6장에 있다.
+- [ ] `.env.local`에 필수 키 7개를 넣는다. 아래 표의 명령으로 값을 만든다.
+- [ ] 필수 키를 처음 넣었거나 `MYSQL_*`·`GRAFANA_ADMIN_*` 값을 바꿨으면 `./scripts/infra.sh mysql reset`과 `./scripts/infra.sh observability reset`을 한 번 실행한다.
 - [ ] `.env`·`.env.local`에서 `KACHI_COLLECTOR_SERVICE_BASE_URL` 줄을 지운다. ai-service는 collector-service를 호출하지 않아 이 키를 읽는 설정이 없다.
 - [ ] `.env.local`에 키워드 알림을 받을 주소는 `KACHI_SUBSCRIBER_*`에, 관리자 알림용 Slack webhook은 `KACHI_ADMIN_SLACK_WEBHOOK_URL`에 넣는다. 두 키에 같은 주소를 넣으면 요약 알림과 격리 알림이 한 채널로 섞인다.
 
-값은 모두 외부 서비스 계정에서 발급받는다. OAuth 클라이언트(Google, Kakao), 뉴스 provider(Naver, Finnhub), LLM provider(OpenRouter, Groq, Together, Cerebras, Mistral), 알림 채널(Slack·Discord 웹훅, Telegram 봇 토큰과 chat id), JWT secret과 바인딩 키가 해당한다. 에이전트는 `.env.example`과 `scripts/`만 작성하고 실제 값은 넣지 않는다(`AGENTS.md` 작업 방식). 전역 훅이 `.env*` 편집을 막는다.
+필수 키를 뺀 값은 외부 서비스 계정에서 발급받는다. OAuth 클라이언트(Google, Kakao), 뉴스 provider(Naver, Finnhub), LLM provider(OpenRouter, Groq, Together, Cerebras, Mistral), 알림 채널(Slack·Discord 웹훅, Telegram 봇 토큰과 chat id)이 해당한다. 에이전트는 `.env.example`과 `scripts/`만 작성하고 실제 값은 넣지 않는다(`AGENTS.md` 작업 방식). 전역 훅이 `.env*` 편집을 막는다.
 
-`local` 프로파일은 값이 없어도 기동한다. 다른 프로파일은 값이 없으면 기동에 실패한다(README 6장).
+필수 키는 모든 프로파일에서 기본값이 없다. 값이 없으면 컨테이너는 변수 이름을 stderr에 쓰고 종료하고, 서비스는 기동에 실패한다.
+
+| 키 | 읽는 곳 | 값을 만드는 명령 |
+|---|---|---|
+| `MYSQL_PASSWORD` | MySQL 컨테이너, user-service | `openssl rand -base64 32` |
+| `MYSQL_ROOT_PASSWORD` | MySQL 컨테이너 | `openssl rand -base64 32` |
+| `REDIS_PASSWORD` | Redis 컨테이너, user-service, notification-service, notification-worker | `openssl rand -base64 32` |
+| `GRAFANA_ADMIN_USER` | Grafana 컨테이너 | 없음. 로그인에 쓸 계정 이름을 정한다 |
+| `GRAFANA_ADMIN_PASSWORD` | Grafana 컨테이너 | `openssl rand -base64 32` |
+| `KACHI_JWT_SECRET` | user-service | `openssl rand -base64 32`. base64로 표기한 32바이트 이상이어야 한다 |
+| `KACHI_USER_BINDING_KEY` | user-service | `openssl rand -base64 32`. base64로 표기한 정확히 32바이트여야 한다 |
+
+MySQL과 Grafana는 첫 초기화 때의 비밀번호를 volume에 남겨, env의 값을 바꿔도 기존 volume에는 적용되지 않는다. `reset`은 두 컨테이너와 데이터 volume을 지우고, 다음 `start`가 새 값으로 초기화한다. Redis는 비밀번호를 volume에 저장하지 않아 컨테이너를 다시 띄우면 새 값이 적용된다. 결정 이유는 ADR 005에 있다.
+
+`KACHI_USER_BINDING_KEY`를 바꾸면 기존 채널 바인딩 주소의 암호문을 복호화할 수 없다.
 
 ## 2. Testcontainers 실행 조건
 
