@@ -1,5 +1,6 @@
 package me.rgunny.kachi.notification.worker.adapter.monitoring
 
+import io.micrometer.core.instrument.Counter
 import io.micrometer.core.instrument.MeterRegistry
 import me.rgunny.kachi.notification.application.port.inbound.dispatch.model.DispatchFailureClassification
 import me.rgunny.kachi.notification.application.port.inbound.dispatch.model.DispatchNotificationCommand
@@ -18,11 +19,29 @@ import java.time.Duration
  * notification-worker runtime metric recorder.
  *
  * worker adapter가 core dispatch/DLT 결과를 metric으로 변환한다.
+ *
+ * 경보가 읽는 counter 시리즈 9개는 생성 시점에 값 0으로 등록한다.
+ * 등록 대상은 docs/decisions/019-notification-운영-모니터링-및-observability-설계.md 를 참고한다.
  */
 @Component
 class NotificationWorkerMetrics(
     private val registry: MeterRegistry,
 ) {
+
+    init {
+        // 발송 DEAD 시리즈 (core가 DEAD를 NON_RETRYABLE로만 완료)
+        NotificationChannel.entries.forEach { channel ->
+            dispatchCounter(
+                channel = channel.name,
+                status = NotificationStatus.DEAD.name,
+                classification = DispatchFailureClassification.NON_RETRYABLE.name,
+                result = NotificationWorkerMetricContract.Results.Dispatch.DEAD,
+            )
+        }
+        processingRecoveryCounter(NotificationWorkerMetricContract.Results.ProcessingRecovery.DEAD)
+        dltPersistCounter(NotificationWorkerMetricContract.Results.Dlt.PERSISTED)
+        dltPersistCounter(NotificationWorkerMetricContract.Results.Dlt.PERSIST_FAILED)
+    }
 
     /**
      * core dispatch 결과를 고정된 metric 이름과
@@ -34,12 +53,11 @@ class NotificationWorkerMetrics(
         elapsed: Duration,
     ) {
         val metricResult = dispatchResult(result)
-        registry.counter(
-            NotificationWorkerMetricContract.Names.DISPATCH,
-            NotificationWorkerMetricContract.Tags.CHANNEL, command.channel.name,
-            NotificationWorkerMetricContract.Tags.STATUS, result.status.name,
-            NotificationWorkerMetricContract.Tags.CLASSIFICATION, result.failureClassification.name,
-            NotificationWorkerMetricContract.Tags.RESULT, metricResult,
+        dispatchCounter(
+            channel = command.channel.name,
+            status = result.status.name,
+            classification = result.failureClassification.name,
+            result = metricResult,
         ).increment()
         registry.timer(
             NotificationWorkerMetricContract.Names.DISPATCH_DURATION,
@@ -70,13 +88,11 @@ class NotificationWorkerMetrics(
     ) {
         // core 결과가 없으므로 상태와 분류를 추정하지 않는다.
         // 확인할 수 없는 tag는 고정값으로 채워 시계열 schema를 유지한다.
-        registry.counter(
-            NotificationWorkerMetricContract.Names.DISPATCH,
-            NotificationWorkerMetricContract.Tags.CHANNEL,
-            command?.channel?.name ?: NotificationWorkerMetricContract.TagValues.UNKNOWN,
-            NotificationWorkerMetricContract.Tags.STATUS, NotificationWorkerMetricContract.TagValues.UNKNOWN,
-            NotificationWorkerMetricContract.Tags.CLASSIFICATION, DispatchFailureClassification.NONE.name,
-            NotificationWorkerMetricContract.Tags.RESULT, result,
+        dispatchCounter(
+            channel = command?.channel?.name ?: NotificationWorkerMetricContract.TagValues.UNKNOWN,
+            status = NotificationWorkerMetricContract.TagValues.UNKNOWN,
+            classification = DispatchFailureClassification.NONE.name,
+            result = result,
         ).increment()
         registry.timer(
             NotificationWorkerMetricContract.Names.DISPATCH_DURATION,
@@ -87,19 +103,11 @@ class NotificationWorkerMetrics(
     }
 
     fun recordDltPersisted() {
-        registry.counter(
-            NotificationWorkerMetricContract.Names.DLT_PERSIST,
-            NotificationWorkerMetricContract.Tags.RESULT,
-            NotificationWorkerMetricContract.Results.Dlt.PERSISTED,
-        ).increment()
+        dltPersistCounter(NotificationWorkerMetricContract.Results.Dlt.PERSISTED).increment()
     }
 
     fun recordDltPersistFailure() {
-        registry.counter(
-            NotificationWorkerMetricContract.Names.DLT_PERSIST,
-            NotificationWorkerMetricContract.Tags.RESULT,
-            NotificationWorkerMetricContract.Results.Dlt.PERSIST_FAILED,
-        ).increment()
+        dltPersistCounter(NotificationWorkerMetricContract.Results.Dlt.PERSIST_FAILED).increment()
     }
 
     fun recordSender(
@@ -192,27 +200,15 @@ class NotificationWorkerMetrics(
         ).record(elapsed)
 
         if (result.recoveredToRetryWait > 0) {
-            registry.counter(
-                NotificationWorkerMetricContract.Names.PROCESSING_RECOVERY,
-                NotificationWorkerMetricContract.Tags.RESULT,
-                NotificationWorkerMetricContract.Results.ProcessingRecovery.RETRY_WAIT,
-            )
+            processingRecoveryCounter(NotificationWorkerMetricContract.Results.ProcessingRecovery.RETRY_WAIT)
                 .increment(result.recoveredToRetryWait.toDouble())
         }
         if (result.recoveredToDead > 0) {
-            registry.counter(
-                NotificationWorkerMetricContract.Names.PROCESSING_RECOVERY,
-                NotificationWorkerMetricContract.Tags.RESULT,
-                NotificationWorkerMetricContract.Results.ProcessingRecovery.DEAD,
-            )
+            processingRecoveryCounter(NotificationWorkerMetricContract.Results.ProcessingRecovery.DEAD)
                 .increment(result.recoveredToDead.toDouble())
         }
         if (result.staleProcessingSkipped > 0) {
-            registry.counter(
-                NotificationWorkerMetricContract.Names.PROCESSING_RECOVERY,
-                NotificationWorkerMetricContract.Tags.RESULT,
-                NotificationWorkerMetricContract.Results.ProcessingRecovery.SKIPPED,
-            )
+            processingRecoveryCounter(NotificationWorkerMetricContract.Results.ProcessingRecovery.SKIPPED)
                 .increment(result.staleProcessingSkipped.toDouble())
         }
     }
@@ -261,5 +257,34 @@ class NotificationWorkerMetrics(
                 NotificationWorkerMetricContract.Results.Sender.PERMANENT_FAILURE
             }
         }
+    }
+
+    private fun dispatchCounter(
+        channel: String,
+        status: String,
+        classification: String,
+        result: String,
+    ): Counter {
+        return registry.counter(
+            NotificationWorkerMetricContract.Names.DISPATCH,
+            NotificationWorkerMetricContract.Tags.CHANNEL, channel,
+            NotificationWorkerMetricContract.Tags.STATUS, status,
+            NotificationWorkerMetricContract.Tags.CLASSIFICATION, classification,
+            NotificationWorkerMetricContract.Tags.RESULT, result,
+        )
+    }
+
+    private fun processingRecoveryCounter(result: String): Counter {
+        return registry.counter(
+            NotificationWorkerMetricContract.Names.PROCESSING_RECOVERY,
+            NotificationWorkerMetricContract.Tags.RESULT, result,
+        )
+    }
+
+    private fun dltPersistCounter(result: String): Counter {
+        return registry.counter(
+            NotificationWorkerMetricContract.Names.DLT_PERSIST,
+            NotificationWorkerMetricContract.Tags.RESULT, result,
+        )
     }
 }

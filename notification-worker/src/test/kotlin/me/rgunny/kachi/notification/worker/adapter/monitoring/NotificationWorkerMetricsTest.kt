@@ -243,6 +243,53 @@ class NotificationWorkerMetricsTest {
         }
     }
 
+    @Test
+    @DisplayName("생성 직후 경보가 읽는 counter 시리즈 9개를 값 0으로 노출한다")
+    fun registerAlertedCountersAtZero() {
+        val prometheusRegistry = PrometheusMeterRegistry(PrometheusConfig.DEFAULT)
+        NotificationWorkerMetrics(prometheusRegistry)
+
+        val zeroSamples = samples(prometheusRegistry.scrape()).filter { it.endsWith(" 0.0") }
+
+        assertEquals(9, zeroSamples.size, zeroSamples.joinToString("\n"))
+        NotificationChannel.entries.forEach { channel ->
+            val expected = "kachi_notification_dispatch_total{channel=\"${channel.name}\"," +
+                "classification=\"NON_RETRYABLE\",result=\"dead\",status=\"DEAD\"} 0.0"
+            assertTrue(zeroSamples.contains(expected), "missing zero sample: $expected")
+        }
+        listOf(
+            "kachi_notification_processing_recovery_total{result=\"dead\"} 0.0",
+            "kachi_notification_dlt_persist_total{result=\"persisted\"} 0.0",
+            "kachi_notification_dlt_persist_total{result=\"persist_failed\"} 0.0",
+        ).forEach { expected ->
+            assertTrue(zeroSamples.contains(expected), "missing zero sample: $expected")
+        }
+    }
+
+    @Test
+    @DisplayName("NON_RETRYABLE DEAD 기록은 0으로 등록한 시리즈를 증가시킨다")
+    fun recordDeadDispatchOnRegisteredSeries() {
+        val prometheusRegistry = PrometheusMeterRegistry(PrometheusConfig.DEFAULT)
+        val prometheusMetrics = NotificationWorkerMetrics(prometheusRegistry)
+
+        prometheusMetrics.recordDispatch(
+            command(),
+            dispatchResult(
+                NotificationStatus.DEAD,
+                failureClassification = DispatchFailureClassification.NON_RETRYABLE,
+            ),
+            ELAPSED,
+        )
+
+        val slackDeadSamples = samples(prometheusRegistry.scrape()).filter {
+            it.startsWith("kachi_notification_dispatch_total{") &&
+                it.contains("channel=\"SLACK\"") &&
+                it.contains("result=\"dead\"")
+        }
+        assertEquals(1, slackDeadSamples.size, slackDeadSamples.joinToString("\n"))
+        assertTrue(slackDeadSamples.single().endsWith(" 1.0"), slackDeadSamples.single())
+    }
+
     private fun command(): DispatchNotificationCommand {
         return DispatchNotificationCommand(
             notificationId = NotificationId.newId(),
@@ -256,6 +303,7 @@ class NotificationWorkerMetricsTest {
     private fun dispatchResult(
         status: NotificationStatus,
         duplicated: Boolean = false,
+        failureClassification: DispatchFailureClassification = DispatchFailureClassification.NONE,
     ): DispatchNotificationResult {
         return DispatchNotificationResult(
             notificationId = NotificationId.newId(),
@@ -263,12 +311,16 @@ class NotificationWorkerMetricsTest {
             duplicated = duplicated,
             dispatchAttempted = !duplicated,
             dispatchCompletedAt = NOW,
-            failureClassification = DispatchFailureClassification.NONE,
+            failureClassification = failureClassification,
         )
     }
 
     private fun assertCounter(name: String, expected: Double, vararg tags: String) {
         assertEquals(expected, registry.get(name).tags(*tags).counter().count())
+    }
+
+    private fun samples(scrape: String): List<String> {
+        return scrape.lines().filter { it.isNotBlank() && !it.startsWith("#") }
     }
 
     private fun assertTagKeys(name: String, expected: Set<String>) {
