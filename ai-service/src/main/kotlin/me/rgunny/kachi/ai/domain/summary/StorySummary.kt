@@ -37,17 +37,17 @@ class StorySummary private constructor(
 ) {
 
     /**
-     * 이 버전을 직전 버전으로 하는 다음 버전의 전개 종류를 답한다.
+     * 이 버전을 가장 최근 [StoryDevelopmentKind.DEVELOPMENT] 버전으로 하는 다음 버전의 전개 종류를 답한다.
      *
-     * 이 버전이 [StoryDevelopmentKind.NEW_STORY]이면 [judged]를 그대로 돌려준다.
+     * 이 버전이 [StoryDevelopmentKind.DEVELOPMENT]가 아니면 [IllegalStateException]을 던진다.
      * [judged]가 [StoryDevelopmentKind.DEVELOPMENT]이고 앞뒤 공백을 뗀 [content]가 이 버전의 본문과 글자까지 같으면 [StoryDevelopmentKind.NO_CHANGE]를 돌려준다.
      * 그 밖에는 [judged]를 그대로 돌려준다.
      *
      * 자세한 결정 배경은 docs/decisions/034-ai-service-story-요약.md 를 참고한다.
      */
     fun developmentKindOfNext(judged: StoryDevelopmentKind, content: String): StoryDevelopmentKind {
-        if (developmentKind == StoryDevelopmentKind.NEW_STORY) {
-            return judged
+        check(developmentKind == StoryDevelopmentKind.DEVELOPMENT) {
+            "DEVELOPMENT 버전만 다음 버전의 전개 종류를 답할 수 있습니다: $developmentKind"
         }
         if (judged == StoryDevelopmentKind.DEVELOPMENT && content.trim() == this.content) {
             return StoryDevelopmentKind.NO_CHANGE

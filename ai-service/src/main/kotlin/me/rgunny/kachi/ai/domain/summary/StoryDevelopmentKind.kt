@@ -15,7 +15,7 @@ enum class StoryDevelopmentKind {
     /**
      * 직전 요약 대비 새 정보가 없는 전개.
      *
-     * LLM의 판정이 [DEVELOPMENT]여도 본문이 [NEW_STORY]가 아닌 직전 버전의 본문과 같은 버전은 이 값이다.
+     * LLM의 판정이 [DEVELOPMENT]여도 본문이 가장 최근 [DEVELOPMENT] 버전의 본문과 같은 버전은 이 값이다.
      */
     NO_CHANGE
 }
