@@ -1,6 +1,8 @@
 package me.rgunny.kachi.story.fake
 
 import java.time.Duration
+import kotlin.math.sqrt
+import kotlin.random.Random
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.delay
 import me.rgunny.kachi.story.adapter.outbound.tei.TeiClient
@@ -12,7 +14,7 @@ import tools.jackson.module.kotlin.KotlinModule
 /**
  * 호출을 기록하고 정해 둔 실패·응답을 돌려주는 추론 서버 클라이언트.
  *
- * [failures]에 쌓인 예외를 호출마다 하나씩 던지고, 비면 결정적 벡터와 점수를 돌려준다.
+ * [failures]에 쌓인 예외를 호출마다 하나씩 던지고, 비면 결정적 단위 벡터와 점수를 돌려준다.
  */
 class FakeTeiClient(
     private val dimension: Int = 4,
@@ -36,7 +38,7 @@ class FakeTeiClient(
         embeddedBatches += texts
         beforeAnswer()
 
-        return texts.map { text -> FloatArray(dimension) { i -> ((text.hashCode() shr i) and 0xff) / 255f } }
+        return texts.map { text -> unitVector(text) }
     }
 
     override suspend fun rerank(query: String, texts: List<String>): List<Double> {
@@ -60,6 +62,14 @@ class FakeTeiClient(
             delay(callDelay.toMillis())
         }
         failures.removeFirstOrNull()?.let { throw it }
+    }
+
+    private fun unitVector(text: String): FloatArray {
+        val random = Random(text.hashCode())
+        val values = FloatArray(dimension) { random.nextFloat() * 2 - 1 }
+        val norm = sqrt(values.sumOf { it.toDouble() * it }).toFloat()
+
+        return FloatArray(values.size) { values[it] / norm }
     }
 
     companion object {

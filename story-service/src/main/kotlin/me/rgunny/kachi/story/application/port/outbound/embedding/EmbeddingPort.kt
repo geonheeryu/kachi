@@ -11,5 +11,6 @@ interface EmbeddingPort {
 
     val model: EmbeddingModel
 
+    /** 입력 순서대로 단위 벡터를 돌려준다. */
     suspend fun embed(texts: List<EmbeddingText>): List<Embedding>
 }
