@@ -67,8 +67,7 @@ Provider마다 base URL, endpoint path, timeout, max body size, 인증 header가
 
 Naver와 Finnhub는 credential이 없으면 모든 호출이 실패한다.
 켜진 provider의 credential이 비어 있는 채로 뜨면 수집 실행마다 그 provider가 실패한다. 기동 시점에 실패시켜 설정 누락을 바로 드러낸다.
-
-credential이 없는 환경은 그 provider를 끈다. 꺼진 provider는 bean을 만들지 않는다. test 프로필이 이렇게 끈다.
+꺼진 provider는 bean을 만들지 않는다.
 
 ```yaml
 kachi:
@@ -112,7 +111,6 @@ provider adapter는 호출과 응답 해석에서 난 예외를 `NewsProviderExc
 
 - application/domain 계층은 외부 provider의 HTTP 계약을 알지 않는다.
 - provider 추가 시 `Properties`, `Config`, `Provider`, DTO, 단위 테스트를 같은 구조로 추가한다.
-- credential이 없는 환경은 credential provider를 꺼야 collector-service context가 뜬다.
 - credential provider를 켰는데 설정이 비어 있으면 기동 시점에 명확히 실패한다.
 - provider별 timeout과 max body size를 독립적으로 조정할 수 있다.
 

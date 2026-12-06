@@ -39,19 +39,23 @@ Fowler가 Event-Carried State Transfer라고 부른 방식이고, ADR 031이 정
   - provider 설정이 정하는 사실이므로 adapter가 채우고 story-service는 판별하지 않는다.
 - 도메인 `News`에 null 속성은 없다. 제목·발췌문·URL·언어·발행 시각 중 하나라도 없는 provider item은 adapter가 기사로 만들지 않는다.
   - 값이 없는 기사를 nullable로 받아 두면 소비자마다 "없으면 어떻게"가 생기고, 그 분기는 운영 데이터 없이 정할 근거가 없다. 수집 시점에 제외한다.
-- 수집 시점에 발행 뒤 `kachi.collector.news.max-age`(`48h`)를 넘긴 기사는 저장하지 않는다. 판정 식은 `Duration.between(publishedAt, collectedAt) > maxAge`다.
+- 수집 시각에서 발행 시각을 뺀 값이 `kachi.collector.news.max-age`(`48h`)보다 크면 그 기사는 저장하지 않는다.
   - 정확히 `max-age`인 기사와 `publishedAt`이 `collectedAt`보다 뒤인 기사는 저장한다.
-  - 값이 0 이하면 기동에 실패한다. 검증은 application의 정책 타입이 한다.
   - story-service는 `lastArticleAt`(기사의 `publishedAt`)이 `close-after`(48시간)보다 오래된 story를 닫는다. 그보다 오래된 기사는 새 story를 열자마자 닫히게 하면서도 요약과 알림은 나간다.
-  - 불변식은 `max-age ≤ close-after`다. 두 값은 서로 다른 서비스의 설정이고 코드로 묶지 않는다.
-  - 판정은 application이 같은 실행 안의 URL 병합과 기존 URL 조회보다 먼저 한다. 기준 시각은 저장되고 이벤트에 실리는 `collectedAt`이다.
+- `max-age`가 0 이하면 기동에 실패한다.
+- 불변식은 `max-age ≤ close-after`다. 두 값은 서로 다른 서비스의 설정이고 코드로 묶지 않는다.
+- 나이 판정은 같은 실행 안의 URL 병합과 기존 URL 조회보다 먼저 한다.
+- 나이의 기준 시각은 저장되고 이벤트에 실리는 `collectedAt`이다.
 - Naver 응답 가운데 언론사 코드가 `kachi.collector.providers.naver.excluded-press-codes`(`["077", "091"]`)에 있는 item은 adapter가 뺀다.
-  - 코드는 `link`의 host가 `n.news.naver.com`이고 path가 `/mnews/article/{oid}/{aid}`일 때의 `oid`다. 그 꼴이 아닌 `link`는 통과시킨다. `originallink`가 있어도 `link`의 코드로 판정한다.
-  - 원소가 숫자 3자리가 아니면 기동에 실패한다. 목록이 비면 아무것도 제외하지 않는다.
   - 077과 091은 영문 사진 캡션을 내는 매체다. 제목과 발췌문이 사진 설명이라 검색어와 무관한 story에 붙는다.
-- 제외 수를 위한 필드를 수집 결과에 두지 않는다.
-  - `max-age` 제외 수는 `fetchedCount - savedCount - duplicateCount`다. 제외가 한 건이라도 있는 실행은 provider당 INFO 로그 한 줄을 남긴다.
-  - adapter가 뺀 item(결손 item, 제외 언론사)은 `fetchedCount`에 들어가지 않는다. provider 포트가 변환된 기사 목록만 돌려준다.
+- 언론사 코드는 `link`의 host가 `n.news.naver.com`이고 path가 `/mnews/article/{oid}/{aid}`일 때의 `oid`다. `originallink`가 있어도 `link`의 코드로 판정한다.
+  - 두 가동에서 host가 `naver.com`으로 끝나는 Naver 기사는 모두 이 꼴이고 코드는 077과 091뿐이다(2026-12-05 가동 362건, 2026-12-06 가동 81건).
+- 그 꼴이 아닌 `link`는 언론사 코드 없이 통과시킨다.
+- `excluded-press-codes`의 원소가 숫자 3자리가 아니면 기동에 실패한다.
+- `excluded-press-codes`가 비면 아무것도 제외하지 않는다.
+- 제외 수를 위한 필드를 수집 결과에 두지 않는다. `max-age` 제외 수는 `fetchedCount - savedCount - duplicateCount`다.
+- `max-age` 제외가 한 건이라도 있는 실행은 provider마다 로그 한 줄을 남긴다.
+- adapter가 뺀 item(결손 item, 제외 언론사)은 `fetchedCount`에 들어가지 않는다. provider 포트가 변환된 기사 목록만 돌려준다.
 - `titleFingerprint`를 지운다. 제목이 같은 기사를 묶는 일은 story-service의 임베딩 경로가 더 정확하게 한다(ADR 031).
 
 ### URL 정규화
@@ -148,7 +152,10 @@ collector에는 기사 기간 조회 API(`GET /api/v1/internal/news`)가 없다.
 ## 운영 제약
 
 - Mongo가 replica set이 아니면 저장이 트랜잭션 오류로 실패한다.
-- `max-age` 판정은 수집 시점에 한 번이다. 저장하지 않은 기사는 provider가 돌려주는 동안 주기마다 다시 받아 다시 판정한다. 나이는 늘기만 하므로 결과가 뒤집히지 않는다. 제외한 기사를 기록하는 저장소는 없다.
+- `max-age` 판정은 수집 시점에 한 번이다. 저장하지 않은 기사는 provider가 돌려주는 동안 주기마다 다시 받아 다시 판정하고, 나이는 늘기만 하므로 결과가 뒤집히지 않는다.
+- 제외한 기사를 기록하는 저장소는 없다.
+- `max-age`가 `close-after`와 같으면 상한 직전에 발행된 기사가 연 story는 다음 닫기 주기에 닫힌다.
+- Finnhub은 `lookback-days`(7일) 안의 기사를 돌려주므로 `max-age`를 넘긴 기사가 실행마다 제외 수에 잡힌다.
 - `max-age` 제외 수는 실행마다 같은 기사를 다시 센다.
 - 언론사 코드 제외는 세지 않는다. Naver가 `link`의 꼴을 바꾸면 제외가 조용히 멈춘다. 증상은 한글이 없는 Naver 제목의 비율로 드러난다.
 - relay를 끈 채 쌓인 PENDING은 켜는 즉시 batch 50건씩 발행된다. 오래된 기사가 한꺼번에 나가는 것이 원치 않는 결과면 켜기 전에 outbox 조회 API로 양을 본다.

@@ -94,6 +94,7 @@ kachi:
         display: 100
         start: 1
         sort: date
+        excluded-press-codes: ["077", "091"]
       finnhub:
         enabled: false
         base-url: https://finnhub.io
@@ -168,6 +169,7 @@ ceid={country-code}:{language-code}
 | `display` | `100` | Naver Search API의 최대 page size를 사용한다. |
 | `start` | `1` | 첫 페이지부터 수집한다. |
 | `sort` | `date` | 최신 뉴스 수집을 우선한다. |
+| `excluded-press-codes` | `["077", "091"]` | 수집하지 않는 언론사 코드다. 판정 규칙은 ADR 032의 기사 모델 절에 있다. |
 | `max-in-memory-size` | `524288` | JSON body 역직렬화에 512KB 상한을 둔다. |
 
 Naver 응답 변환 기준:
@@ -175,6 +177,7 @@ Naver 응답 변환 기준:
 - `title`은 HTML entity unescape 후 HTML tag를 제거한다.
 - URL은 `originallink`를 우선 사용하고, 없으면 `link`를 사용한다.
 - `pubDate`는 RFC 1123 형식으로 파싱하고, 실패하면 그 item을 제외한다.
+- `link`의 언론사 코드가 `excluded-press-codes`에 있는 item을 제외한다.
 
 ## Finnhub Company News
 
