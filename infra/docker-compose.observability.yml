@@ -10,7 +10,7 @@ services:
       - "--storage.tsdb.path=/prometheus"
       - "--storage.tsdb.retention.time=24h"
     ports:
-      - "9094:9090"
+      - "127.0.0.1:9094:9090"
     volumes:
       # 파일 하나만 mount하면 호스트에서 파일이 교체될 때(git checkout) 컨테이너가 그 파일을 잃어 디렉터리를 mount한다.
       - ./prometheus:/etc/prometheus:ro
@@ -20,14 +20,22 @@ services:
     image: grafana/grafana:11.4.0
     container_name: kachi-grafana
     networks: [obs-network]
+    # Grafana는 빈 관리자 env를 무시하고 admin으로 초기화하므로 기동 전에 검사하고 이미지의 원래 entrypoint로 넘긴다.
+    entrypoint:
+      - sh
+      - -c
+      - |
+        [ -n "$$GF_SECURITY_ADMIN_USER" ] || { echo "GRAFANA_ADMIN_USER is required" >&2; exit 1; }
+        [ -n "$$GF_SECURITY_ADMIN_PASSWORD" ] || { echo "GRAFANA_ADMIN_PASSWORD is required" >&2; exit 1; }
+        exec /run.sh "$$@"
+      - /run.sh
     environment:
-      GF_SECURITY_ADMIN_USER: admin
-      GF_SECURITY_ADMIN_PASSWORD: admin
-      GF_AUTH_ANONYMOUS_ENABLED: "true"
-      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:-}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-}
+      GF_AUTH_ANONYMOUS_ENABLED: "false"
       GF_USERS_ALLOW_SIGN_UP: "false"
     ports:
-      - "3000:3000"
+      - "127.0.0.1:3000:3000"
     volumes:
       - ./grafana/provisioning:/etc/grafana/provisioning:ro
       - ./grafana/dashboards:/var/lib/grafana/dashboards:ro
