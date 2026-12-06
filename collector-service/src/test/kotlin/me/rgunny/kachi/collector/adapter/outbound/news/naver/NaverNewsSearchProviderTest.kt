@@ -210,7 +210,8 @@ class NaverNewsSearchProviderTest {
                 CapturingExchangeFunction(
                     searchResponseOf(
                         "" to "https://m.sports.naver.com/article/077/0001234567",
-                        "" to "https://n.news.naver.com/article/077/0001234567"
+                        "" to "https://n.news.naver.com/article/077/0001234567",
+                        "" to "https://news.example.com/mnews/article/077/0001234567?sid=104"
                     )
                 )
             )
@@ -220,7 +221,8 @@ class NaverNewsSearchProviderTest {
             assertEquals(
                 listOf(
                     "https://m.sports.naver.com/article/077/0001234567",
-                    "https://n.news.naver.com/article/077/0001234567"
+                    "https://n.news.naver.com/article/077/0001234567",
+                    "https://news.example.com/mnews/article/077/0001234567?sid=104"
                 ),
                 articles.map { it.url }
             )
