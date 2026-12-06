@@ -125,7 +125,7 @@ class StoryMaintenanceIntegrationTest : PersistenceAdapterIntegrationTest() {
     @DisplayName("병합은 기사와 색인 payload를 생존자로 옮기고 MERGED outbox 행을 남긴다")
     fun mergeMovesArticlesAndIndexPayload() = runBlocking {
         val older = seedStory(StoryTestFixture.embedding(1f, 0f), openedAt = NOW.minus(Duration.ofHours(2)))
-        val newer = seedStory(StoryTestFixture.embedding(0.75f, 0.25f), openedAt = NOW.minus(Duration.ofHours(1)), autoMergedDecision = true)
+        val newer = seedStory(StoryTestFixture.unitEmbedding(0.75f, 0.25f), openedAt = NOW.minus(Duration.ofHours(1)), autoMergedDecision = true)
         val service = MergeStoriesService(
             storyPersistencePort = storyAdapter,
             candidateIndexPort = indexAdapter,

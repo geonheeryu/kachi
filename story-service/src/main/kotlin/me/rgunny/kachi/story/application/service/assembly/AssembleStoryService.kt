@@ -238,6 +238,9 @@ class AssembleStoryService(
 
     /**
      * 비교 기사는 story의 최근 기사와 검색이 돌려준 그 story의 기사를 합친 것이다.
+     *
+     * 점수는 비교 기사와의 코사인 가운데 최대다.
+     * 비교 기사가 없으면 null이다.
      */
     private suspend fun candidate(story: Story, storyHits: List<CandidateHit>, embedding: Embedding): CandidateStory? {
         val recent = storyArticlePersistencePort.findRecentByStory(story.id, policy.recentArticles)
@@ -247,9 +250,8 @@ class AssembleStoryService(
             .mapNotNull { storyArticlePersistencePort.findByNewsId(it.newsId) }
 
         val bestArticle = (recent + hitArticles).maxByOrNull { embedding.cosine(it.embedding) } ?: return null
-        val score = maxOf(story.centroid.cosine(embedding), embedding.cosine(bestArticle.embedding))
 
-        return CandidateStory(story = story, score = score, bestArticle = bestArticle)
+        return CandidateStory(story = story, score = embedding.cosine(bestArticle.embedding), bestArticle = bestArticle)
     }
 
     /**

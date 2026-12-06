@@ -39,6 +39,7 @@ import me.rgunny.kachi.story.fixture.StoryTestFixture.article
 import me.rgunny.kachi.story.fixture.StoryTestFixture.assemblyPolicy
 import me.rgunny.kachi.story.fixture.StoryTestFixture.command
 import me.rgunny.kachi.story.fixture.StoryTestFixture.embedding
+import me.rgunny.kachi.story.fixture.StoryTestFixture.unitEmbedding
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Nested
 import org.junit.jupiter.api.Test
@@ -123,6 +124,26 @@ class AssembleStoryServiceTest {
             assertNotEquals(candidate.id, result.storyId)
             assertTrue(judge.scoredSubjects.isEmpty())
             assertEquals(2, store.stories.size)
+        }
+
+        @Test
+        @DisplayName("story의 centroid 코사인이 θ_high 이상이어도 비교 기사와의 최대 코사인이 θ_low 아래면 judge 없이 새 story를 연다")
+        fun openStoryWhenOnlyCentroidIsClose() = runBlocking {
+            val policy = assemblyPolicy()
+            val scattered = seedStory(unitEmbedding(0.5f, 1f), unitEmbedding(0.5f, -1f))
+            val bestArticleCosine = store.articles.values.maxOf { incoming.cosine(it.embedding) }
+            assertTrue(scattered.centroid.cosine(incoming) >= policy.thetaHigh)
+            assertTrue(bestArticleCosine < policy.thetaLow)
+
+            val result = service(policy).assemble(command)
+
+            val decision = assertIs<NewStoryLinkDecision>(result.decision)
+            assertEquals(scattered.id, decision.candidateStoryId)
+            assertEquals(bestArticleCosine, decision.similarity!!, TOLERANCE)
+            assertNotEquals(scattered.id, result.storyId)
+            assertNull(store.stories.getValue(result.storyId).parentStoryId)
+            assertTrue(judge.scoredSubjects.isEmpty())
+            assertTrue(store.attachCalls.isEmpty())
         }
 
         @Test
@@ -231,6 +252,27 @@ class AssembleStoryServiceTest {
             val candidate = judge.scoredCandidates.single().single()
             assertEquals(grayArticle.embeddingText, candidate.text)
             assertEquals(0.65, candidate.similarity, TOLERANCE)
+        }
+
+        @Test
+        @DisplayName("story의 centroid 코사인이 θ_high 이상이어도 비교 기사와의 최대 코사인이 회색 구간이면 judge에 넣는다")
+        fun judgeWhenOnlyCentroidIsAboveThetaHigh() = runBlocking {
+            val policy = assemblyPolicy()
+            val scattered = seedStory(unitEmbedding(0.65f, 0.76f), unitEmbedding(0.65f, -0.76f))
+            val bestArticleCosine = store.articles.values.maxOf { incoming.cosine(it.embedding) }
+            assertTrue(scattered.centroid.cosine(incoming) >= policy.thetaHigh)
+            assertTrue(bestArticleCosine >= policy.thetaLow && bestArticleCosine < policy.thetaHigh)
+            judge.defaultScore = 0.8
+
+            val result = service(policy).assemble(command)
+
+            val decision = assertIs<JudgedLinkDecision>(result.decision)
+            assertTrue(decision.merged)
+            assertEquals(scattered.id, decision.candidateStoryId)
+            assertEquals(bestArticleCosine, decision.similarity, TOLERANCE)
+            assertEquals(scattered.id, result.storyId)
+            assertEquals(command.embeddingText, judge.scoredSubjects.single())
+            assertEquals(bestArticleCosine, judge.scoredCandidates.single().single().similarity, TOLERANCE)
         }
 
         @Test

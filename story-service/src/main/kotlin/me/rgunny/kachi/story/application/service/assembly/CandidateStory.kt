@@ -6,7 +6,7 @@ import me.rgunny.kachi.story.domain.StoryArticle
 /**
  * 후보 검색이 돌려준 story 하나와 새 기사에 대한 점수.
  *
- * [score]는 centroid 유사도와 비교 기사 유사도 중 큰 값이고, [bestArticle]은 그 최대를 낸 기사다.
+ * [score]는 비교 기사와의 코사인 가운데 최대이고, [bestArticle]은 그 최대를 낸 기사다.
  */
 class CandidateStory(
     val story: Story,

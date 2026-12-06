@@ -28,7 +28,7 @@ import org.springframework.stereotype.Service
 /**
  * OPEN story 쌍을 합치는 유스케이스.
  *
- * 주기 병합은 최근에 연 story를 스캔해 centroid가 θ_high 이상 가까워진 쌍을 찾고, 생존자는 먼저 연 쪽(`openedAt` 동률이면 id 문자열이 작은 쪽)이다.
+ * 주기 병합은 최근에 연 story를 스캔해 기사 쌍 평균 코사인이 θ_high 이상인 쌍을 찾고, 생존자는 먼저 연 쪽(`openedAt` 동률이면 id 문자열이 작은 쪽)이다.
  * 주기 병합은 한쪽이라도 상대를 `noMergeWith`에 가진 쌍을 건너뛴다.
  * `noMergeWith`의 story가 다른 story에 흡수됐으면 `mergedInto`를 끝까지 따라간 story를 금지 상대로 본다.
  * 운영자 병합은 지정한 쌍을 θ 검사와 `noMergeWith` 검사 없이 합치고 지정한 쪽이 생존하며, 생존자에 `autoSplitDisabled`를 표시한다.
@@ -150,9 +150,10 @@ class MergeStoriesService(
     }
 
     /**
-     * [subject]와 합칠 수 있는 story를 가까운 순으로 세운다.
+     * [subject]와 합칠 수 있는 story를 기사 쌍 평균 코사인의 내림차순으로 세운다.
      *
-     * 후보는 OPEN이고, centroid 모델이 같고, centroid 코사인이 θ_high 이상이고, 합산 기사 수가 상한 아래이고, [subject]와 병합 금지 쌍이 아닌 story다.
+     * 후보는 OPEN이고, centroid 모델이 같고, 기사 쌍 평균 코사인이 θ_high 이상이고, 합산 기사 수가 상한 아래이고, [subject]와 병합 금지 쌍이 아닌 story다.
+     * 기사 쌍 평균 코사인은 두 centroid의 [me.rgunny.kachi.story.domain.Embedding.meanPairCosine]이다.
      */
     private suspend fun partnersOf(
         subject: Story,
@@ -179,9 +180,11 @@ class MergeStoriesService(
         return openPartners
             .filterNot { subject.mergeBlockedWith(it, survivorIds) }
             .filter { it.centroid.model == subject.centroid.model }
-            .filter { subject.centroid.cosine(it.centroid) >= assemblyPolicy.thetaHigh }
             .filter { subject.articleCount + it.articleCount <= assemblyPolicy.maxArticles }
-            .sortedByDescending { subject.centroid.cosine(it.centroid) }
+            .map { it to subject.centroid.meanPairCosine(it.centroid) }
+            .filter { (_, closeness) -> closeness >= assemblyPolicy.thetaHigh }
+            .sortedByDescending { (_, closeness) -> closeness }
+            .map { (partner, _) -> partner }
     }
 
     /**

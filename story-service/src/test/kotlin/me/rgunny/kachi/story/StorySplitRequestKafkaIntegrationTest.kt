@@ -246,7 +246,7 @@ class StorySplitRequestKafkaIntegrationTest {
     }
 
     @Test
-    @DisplayName("주기 병합은 나눈 두 story를 centroid가 thetaHigh 이상이어도 다시 합치지 않는다")
+    @DisplayName("주기 병합은 나눈 두 story를 기사 쌍 평균 코사인이 thetaHigh 이상이어도 다시 합치지 않는다")
     fun keepSplitStoriesApartOnMerge() {
         val storyId = StoryId.newId()
         val leaving = article(storyId, TESLA_VECTOR, "tesla")
@@ -260,7 +260,7 @@ class StorySplitRequestKafkaIntegrationTest {
         assertEquals(2, merged.scannedCount)
         assertEquals(0, merged.mergedCount)
 
-        // 두 story의 centroid를 같은 벡터(코사인 1)로 덮어쓴다.
+        // 두 story의 centroid를 같은 단위 벡터(기사 쌍 평균 코사인 1)로 덮어쓴다.
         overwriteStories(Update().set(StoryMongoDocument.FIELD_CENTROID, centroidValuesOf(NVIDIA_VECTOR)))
 
         val mergedWithNearCentroids = runBlocking { mergeOpenStoriesUseCase.mergeOpenStories() }
@@ -397,7 +397,7 @@ class StorySplitRequestKafkaIntegrationTest {
         val NVIDIA_VECTOR: Embedding = StoryTestFixture.embedding(1f, 0f)
 
         /** [NVIDIA_VECTOR]와 코사인이 0.99인 벡터. */
-        val NEAR_NVIDIA_VECTOR: Embedding = StoryTestFixture.embedding(0.9f, 0.1f)
+        val NEAR_NVIDIA_VECTOR: Embedding = StoryTestFixture.unitEmbedding(0.9f, 0.1f)
 
         /** [NVIDIA_VECTOR]와 직교하는 벡터. */
         val TESLA_VECTOR: Embedding = StoryTestFixture.embedding(0f, 1f)
