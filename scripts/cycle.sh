@@ -75,15 +75,18 @@ USAGE
 wait_for_health() {
   local url="$1/actuator/health"
   local name="$2"
+  local timeout="${3:-$HEALTH_TIMEOUT}"
   local i
-  for ((i = 0; i < HEALTH_TIMEOUT; i++)); do
+  # 0 이하 대기 초의 하한(최소 한 번의 확인)
+  ((timeout > 0)) || timeout=1
+  for ((i = 0; i < timeout; i++)); do
     if curl -fsS "$url" >/dev/null 2>&1; then
       echo "$name is healthy."
       return 0
     fi
     sleep 1
   done
-  echo "$name did not become healthy in ${HEALTH_TIMEOUT}s: $url" >&2
+  echo "$name did not become healthy in ${timeout}s: $url" >&2
   return 1
 }
 
@@ -212,6 +215,8 @@ start() {
   "$INFRA" qdrant start || return 1
   wait_for_kafka || return 1
   create_mongo_indexes || return 1
+  # 떠 있던 grafana의 정지(prometheus 재시작 동안의 datasource 오류 평가 방지)
+  "$INFRA" grafana stop >/dev/null 2>&1
   wait_for_prometheus || return 1
   compile_all || return 1
 
@@ -225,12 +230,14 @@ start() {
   for service in "${FOLLOWERS[@]}"; do
     "$APP" "$service" start
   done
-  wait_for_health "http://localhost:8082" collector-service
-  wait_for_health "http://localhost:8087" story-service
-  wait_for_health "http://localhost:8083" ai-service
-  wait_for_health "http://localhost:8086" notification-routing
-  wait_for_health "http://localhost:8084" notification-service
-  wait_for_health "http://localhost:8085" notification-worker
+  # follower 여섯의 공통 health 대기 기한
+  local deadline=$((SECONDS + HEALTH_TIMEOUT))
+  wait_for_health "http://localhost:8082" collector-service $((deadline - SECONDS))
+  wait_for_health "http://localhost:8087" story-service $((deadline - SECONDS))
+  wait_for_health "http://localhost:8083" ai-service $((deadline - SECONDS))
+  wait_for_health "http://localhost:8086" notification-routing $((deadline - SECONDS))
+  wait_for_health "http://localhost:8084" notification-service $((deadline - SECONDS))
+  wait_for_health "http://localhost:8085" notification-worker $((deadline - SECONDS))
 
   wait_for_grafana || return 1
 }

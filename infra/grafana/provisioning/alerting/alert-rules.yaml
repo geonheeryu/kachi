@@ -50,7 +50,8 @@ groups:
             datasourceUid: prometheus
             model:
               refId: A
-              expr: 'sum by (channel) (increase(kachi_notification_dispatch_total{result="dead"}[5m]))'
+              # 5분 전에 없던 series는 현재 값, 그 밖에는 5분 증가분
+              expr: 'sum by (channel) ((kachi_notification_dispatch_total{result="dead"} unless kachi_notification_dispatch_total{result="dead"} offset 5m) or increase(kachi_notification_dispatch_total{result="dead"}[5m]))'
               instant: true
               range: false
           - refId: C
@@ -80,7 +81,8 @@ groups:
             datasourceUid: prometheus
             model:
               refId: A
-              expr: 'sum(increase(kachi_notification_processing_recovery_total{result="dead"}[5m]))'
+              # 5분 전에 없던 series는 현재 값, 그 밖에는 5분 증가분
+              expr: 'sum((kachi_notification_processing_recovery_total{result="dead"} unless kachi_notification_processing_recovery_total{result="dead"} offset 5m) or increase(kachi_notification_processing_recovery_total{result="dead"}[5m]))'
               instant: true
               range: false
           - refId: C
@@ -110,7 +112,8 @@ groups:
             datasourceUid: prometheus
             model:
               refId: A
-              expr: 'sum(increase(kachi_notification_dlt_persist_total[5m]))'
+              # 5분 전에 없던 series는 현재 값, 그 밖에는 5분 증가분
+              expr: 'sum((kachi_notification_dlt_persist_total unless kachi_notification_dlt_persist_total offset 5m) or increase(kachi_notification_dlt_persist_total[5m]))'
               instant: true
               range: false
           - refId: C
