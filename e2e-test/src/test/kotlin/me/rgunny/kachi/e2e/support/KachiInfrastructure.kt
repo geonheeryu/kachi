@@ -14,14 +14,20 @@ import java.time.Instant
  *
  * 서비스는 network alias(`mysql`·`mongo`·`redis`·`kafka`·`qdrant`)로 붙고, 테스트 JVM은 host에 매핑된 포트로 붙는다.
  * Mongo는 alias를 멤버 host로 replica set을 직접 초기화한다. 로컬 compose(`infra/docker-compose.mongo.yml`)와 같은 모양이다.
+ * MySQL과 Redis는 [TestSecret]이 만든 비밀번호로 인증을 요구한다.
+ * 비밀번호는 인스턴스마다 새로 만든다.
  */
 class KachiInfrastructure : AutoCloseable {
     val network: Network = Network.newNetwork()
 
+    val mysqlPassword: String = TestSecret.generate()
+
+    val redisPassword: String = TestSecret.generate()
+
     val mysql: MySQLContainer = MySQLContainer("mysql:8.0")
         .withDatabaseName(MYSQL_DATABASE)
         .withUsername(MYSQL_USER)
-        .withPassword(MYSQL_PASSWORD)
+        .withPassword(mysqlPassword)
         .withNetwork(network)
         .withNetworkAliases(MYSQL_ALIAS)
 
@@ -33,6 +39,9 @@ class KachiInfrastructure : AutoCloseable {
         .waitingFor(Wait.forListeningPort())
 
     val redis: GenericContainer<*> = GenericContainer("redis:7-alpine")
+        .withCommand("redis-server", "--requirepass", redisPassword)
+        // redisKeys의 redis-cli가 읽는 비밀번호(명령 인자 대신 env)
+        .withEnv("REDISCLI_AUTH", redisPassword)
         .withExposedPorts(REDIS_PORT)
         .withNetwork(network)
         .withNetworkAliases(REDIS_ALIAS)
@@ -70,9 +79,15 @@ class KachiInfrastructure : AutoCloseable {
     val mysqlJdbcUrlInNetwork: String =
         "jdbc:mysql://$MYSQL_ALIAS:3306/$MYSQL_DATABASE?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=Asia/Seoul"
 
-    /** Redis 키를 컨테이너 안의 redis-cli로 읽는다. 드라이버 의존성 없이 키 존재만 보면 된다. */
+    /**
+     * Redis 키를 컨테이너 안의 redis-cli로 읽는다. 드라이버 의존성 없이 키 존재만 보면 된다.
+     *
+     * redis-cli는 컨테이너 env `REDISCLI_AUTH`로 인증한다.
+     * 인증이나 scan이 실패하면 [IllegalStateException]을 던진다.
+     */
     fun redisKeys(pattern: String): List<String> {
         val result = redis.execInContainer("redis-cli", "--scan", "--pattern", pattern)
+        check(result.exitCode == 0) { "redis-cli --scan 실패(exit ${result.exitCode}): ${result.stdout}${result.stderr}" }
         return result.stdout.lines().filter { it.isNotBlank() }
     }
 
@@ -99,7 +114,6 @@ class KachiInfrastructure : AutoCloseable {
         const val MYSQL_ALIAS = "mysql"
         const val MYSQL_DATABASE = "kachi"
         const val MYSQL_USER = "rgunny"
-        const val MYSQL_PASSWORD = "rgunny"
         const val MONGO_ALIAS = "mongo"
         const val MONGO_PORT = 27017
         const val MONGO_REPLICA_SET = "rs0"

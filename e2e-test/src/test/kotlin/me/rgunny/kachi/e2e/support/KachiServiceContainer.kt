@@ -14,7 +14,7 @@ import java.time.Duration
  * 서비스 모듈의 bootJar를 JDK 컨테이너에 복사해 실행한다.
  *
  * 이미지를 빌드하지 않는다. jar 경로는 Gradle `e2eTest` task가 `kachi.e2e.jar.<module>` 시스템 프로퍼티로 넘긴다.
- * 프로파일은 `local`이고 인프라 주소와 토글은 env로 덮는다. 기동 완료는 `/actuator/health` 200으로 본다.
+ * 프로파일은 `local`이고 listener 주소, 인프라 주소와 토글은 env로 덮는다. 기동 완료는 `/actuator/health` 200으로 본다.
  * 컨테이너 로그는 `e2e.<module>` 로거로 흘려 실패 시 원인을 볼 수 있게 한다.
  */
 class KachiServiceContainer(
@@ -30,6 +30,8 @@ class KachiServiceContainer(
         // JVM 옵션은 JAVA_TOOL_OPTIONS가 아니라 명령줄로 준다. env로 주면 JVM이 stderr에 `Picked up ...`을 찍어 ERROR 로그가 남는다.
         withCommand("java", *JVM_OPTIONS, "-jar", JAR_PATH)
         withEnv("SPRING_PROFILES_ACTIVE", "local")
+        // 포트 매핑과 network alias가 닿는 listener 주소(local 프로파일의 loopback 바인딩 대체)
+        withEnv("SERVER_ADDRESS", "0.0.0.0")
         environment.forEach { (name, value) -> withEnv(name, value) }
         withNetwork(network)
         withNetworkAliases(module)

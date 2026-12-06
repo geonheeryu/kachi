@@ -2,8 +2,6 @@ package me.rgunny.kachi.e2e.support
 
 import org.testcontainers.Testcontainers
 import org.testcontainers.lifecycle.Startables
-import java.security.SecureRandom
-import java.util.Base64
 
 /**
  * e2e 전체가 공유하는 실행 환경: 인프라 다섯 개, 테스트 JVM 안의 외부 vendor stub 넷, 서비스 컨테이너 일곱 개.
@@ -12,6 +10,7 @@ import java.util.Base64
  * Slack·Discord 주소는 user-service가 실제 vendor 접두사를 강제해 stub URL을 바인딩에 넣을 수 없다(ADR 029).
  * 서비스는 local 프로파일로 뜨고, 환경변수로 덮는 것은 인프라·stub 주소, 주기 작업의 대기 시간, 시나리오가 정하는 격리 임계치,
  * 시나리오 밖에서 stub을 부르는 주기 작업의 스위치, local seed 관리자의 채널 주소다.
+ * local 프로파일이 환경변수로만 받는 자격 증명·비밀 값은 테스트 JVM이 만든 값을 같은 이름의 환경변수로 넘긴다.
  *
  * user-service가 seed 데이터를 심고 뜬 뒤 나머지 여섯이 함께 뜬다.
  * JVM 하나에 한 번 뜬다. [shared]의 첫 호출이 띄우고 JVM 종료 hook이 내린다.
@@ -22,7 +21,8 @@ class KachiCluster private constructor() : AutoCloseable {
     val llm = TestLlmServer()
     val teiEmbedding = TestTeiServer(TestTeiRole.EMBEDDING)
     val teiReranker = TestTeiServer(TestTeiRole.RERANKER)
-    val jwtSecret: String = generateSecret()
+    val jwtSecret: String = TestSecret.generate()
+    private val bindingKey: String = TestSecret.generate()
 
     lateinit var userService: KachiServiceContainer
         private set
@@ -64,8 +64,10 @@ class KachiCluster private constructor() : AutoCloseable {
             environment = commonEnvironment(database = "kachi_user") + mapOf(
                 "SPRING_DATASOURCE_URL" to infrastructure.mysqlJdbcUrlInNetwork,
                 "SPRING_DATASOURCE_USERNAME" to KachiInfrastructure.MYSQL_USER,
-                "SPRING_DATASOURCE_PASSWORD" to KachiInfrastructure.MYSQL_PASSWORD,
+                "MYSQL_PASSWORD" to infrastructure.mysqlPassword,
+                "REDIS_PASSWORD" to infrastructure.redisPassword,
                 "KACHI_JWT_SECRET" to jwtSecret,
+                "KACHI_USER_BINDING_KEY" to bindingKey,
                 "KACHI_USER_TELEGRAM_BOT_USERNAME" to TELEGRAM_BOT_USERNAME,
                 // local seed 관리자의 세 채널 주소(형식만 맞춘 값, 발송은 mock sender)
                 "KACHI_ADMIN_SLACK_WEBHOOK_URL" to "${UserServiceClient.SLACK_WEBHOOK_PREFIX}e2e-seed-admin",
@@ -127,12 +129,15 @@ class KachiCluster private constructor() : AutoCloseable {
         notificationService = service(
             module = "notification-service",
             port = 8084,
-            environment = commonEnvironment(database = NOTIFICATION_DATABASE)
+            environment = commonEnvironment(database = NOTIFICATION_DATABASE) + mapOf(
+                "REDIS_PASSWORD" to infrastructure.redisPassword
+            )
         )
         worker = service(
             module = "notification-worker",
             port = 8085,
             environment = commonEnvironment(database = NOTIFICATION_DATABASE) + mapOf(
+                "REDIS_PASSWORD" to infrastructure.redisPassword,
                 "KACHI_USER_SERVICE_BASE_URL" to userServiceUrl,
                 // 실 sender를 전부 끄면 mock sender가 모든 채널을 맡는다.
                 "KACHI_NOTIFICATION_SENDER_SLACK_ENABLED" to "false",
@@ -158,11 +163,6 @@ class KachiCluster private constructor() : AutoCloseable {
     }
 
     private fun hostUrl(port: Int): String = "http://host.testcontainers.internal:$port"
-
-    private fun generateSecret(): String {
-        val bytes = ByteArray(32).also { SecureRandom().nextBytes(it) }
-        return Base64.getEncoder().encodeToString(bytes)
-    }
 
     companion object {
         const val NOTIFICATION_DATABASE = "kachi_notification"
