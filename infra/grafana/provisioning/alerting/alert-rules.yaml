@@ -1,0 +1,130 @@
+apiVersion: 1
+
+groups:
+  - orgId: 1
+    name: kachi
+    folder: Kachi
+    interval: 1m
+    rules:
+      - uid: kachi-scrape-target-down
+        title: 수집 대상 down
+        # threshold 식의 refId
+        condition: C
+        data:
+          # 비교 연산자 없는 instant query
+          - refId: A
+            relativeTimeRange:
+              from: 600
+              to: 0
+            datasourceUid: prometheus
+            model:
+              refId: A
+              expr: 'up'
+              instant: true
+              range: false
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator:
+                    type: lt
+                    params: [1]
+        # Prometheus 정지나 scrape 대상 소멸로 값이 없는 경우의 상태
+        noDataState: Alerting
+        execErrState: Alerting
+        for: 2m
+        annotations:
+          summary: '수집 대상 {{ $labels.job }}이 2분 넘게 응답하지 않는다.'
+
+      - uid: kachi-dispatch-dead
+        title: 발송 DEAD
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 600
+              to: 0
+            datasourceUid: prometheus
+            model:
+              refId: A
+              expr: 'sum by (channel) (increase(kachi_notification_dispatch_total{result="dead"}[5m]))'
+              instant: true
+              range: false
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator:
+                    type: gt
+                    params: [0]
+        noDataState: OK
+        execErrState: Error
+        for: 0s
+        annotations:
+          summary: '{{ $labels.channel }} 채널의 발송이 최근 5분 안에 DEAD로 끝났다.'
+
+      - uid: kachi-recovery-dead
+        title: 회수 DEAD
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 600
+              to: 0
+            datasourceUid: prometheus
+            model:
+              refId: A
+              expr: 'sum(increase(kachi_notification_processing_recovery_total{result="dead"}[5m]))'
+              instant: true
+              range: false
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator:
+                    type: gt
+                    params: [0]
+        noDataState: OK
+        execErrState: Error
+        for: 0s
+        annotations:
+          summary: 'PROCESSING에 머문 발송의 회수가 최근 5분 안에 DEAD로 끝났다.'
+
+      - uid: kachi-dispatch-dlt
+        title: DLT 도착
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 600
+              to: 0
+            datasourceUid: prometheus
+            model:
+              refId: A
+              expr: 'sum(increase(kachi_notification_dlt_persist_total[5m]))'
+              instant: true
+              range: false
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator:
+                    type: gt
+                    params: [0]
+        noDataState: OK
+        execErrState: Error
+        for: 0s
+        annotations:
+          summary: '최근 5분 안에 발송 메시지가 DLT에 도착했다.'

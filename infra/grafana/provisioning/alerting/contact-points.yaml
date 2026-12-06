@@ -1,0 +1,11 @@
+apiVersion: 1
+
+contactPoints:
+  - orgId: 1
+    name: kachi-slack
+    receivers:
+      - uid: kachi-slack
+        type: slack
+        settings:
+          # Slack incoming webhook 주소(env 보간)
+          url: ${GRAFANA_ALERT_SLACK_WEBHOOK_URL}
