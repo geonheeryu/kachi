@@ -20,8 +20,8 @@ import java.time.Duration
  *
  * worker adapter가 core dispatch/DLT 결과를 metric으로 변환한다.
  *
- * 경보가 읽는 counter 시리즈 9개는 생성 시점에 값 0으로 등록한다.
- * 등록 대상은 docs/decisions/019-notification-운영-모니터링-및-observability-설계.md 를 참고한다.
+ * 경보가 읽는 counter 시리즈는 생성 시점에 값 0으로 등록한다.
+ * 0으로 등록하는 까닭은 docs/decisions/019-notification-운영-모니터링-및-observability-설계.md 를 참고한다.
  */
 @Component
 class NotificationWorkerMetrics(
