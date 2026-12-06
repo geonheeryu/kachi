@@ -34,9 +34,6 @@ kachi.collector.providers.naver
 kachi.collector.providers.finnhub
 ```
 
-Google News RSS는 API key가 없으므로 기본 활성화한다.
-Naver와 Finnhub는 credential이 필요하므로 기본 비활성화한다.
-
 | Provider | 기본 enabled | 인증 | 비고 |
 | --- | --- | --- | --- |
 | Google News RSS | `true` | 없음 | 초기 수집 흐름 검증용으로 사용 |
@@ -51,11 +48,11 @@ Provider 응답은 adapter 안에서 `CollectedArticle`로 변환한다.
 
 ```text
 provider response DTO
-  -> CollectedArticle(source, title, url, publishedAt)
+  -> CollectedArticle(source, title, excerpt, url, language, publishedAt)
 ```
 
-제목과 URL이 비어 있는 항목은 adapter에서 제외한다.
-날짜를 파싱할 수 없거나 제공하지 않는 경우 해당 기사 `publishedAt`만 `null`로 둔다.
+`CollectedArticle`에 null 속성은 없다.
+제목·발췌문·URL·발행 시각 중 하나라도 비어 있거나 날짜를 파싱할 수 없는 항목은 adapter에서 제외한다.
 
 ## 이유
 
@@ -66,12 +63,12 @@ Provider마다 base URL, endpoint path, timeout, max body size, 인증 header가
 하나의 공용 WebClient를 공유하면 설정이 섞이고, 특정 provider의 장애나 성능 특성을 분리해서 조정하기 어렵다.
 따라서 provider별 WebClient bean을 두고 `@Qualifier`로 주입 대상을 명시한다.
 
-### Credential provider 기본 비활성화
+### 켜진 credential provider는 credential이 없으면 기동에 실패한다
 
 Naver와 Finnhub는 credential이 없으면 모든 호출이 실패한다.
-기본 enabled를 `true`로 두면 로컬 실행, CI context load, credential 없는 배포 검증이 provider 설정 오류로 깨진다.
+켜진 provider의 credential이 비어 있는 채로 뜨면 수집 실행마다 그 provider가 실패한다. 기동 시점에 실패시켜 설정 누락을 바로 드러낸다.
 
-따라서 credential provider는 명시적으로 켠 경우에만 bean을 생성한다.
+credential이 없는 환경은 그 provider를 끈다. 꺼진 provider는 bean을 만들지 않는다. test 프로필이 이렇게 끈다.
 
 ```yaml
 kachi:
@@ -115,7 +112,7 @@ provider adapter는 호출과 응답 해석에서 난 예외를 `NewsProviderExc
 
 - application/domain 계층은 외부 provider의 HTTP 계약을 알지 않는다.
 - provider 추가 시 `Properties`, `Config`, `Provider`, DTO, 단위 테스트를 같은 구조로 추가한다.
-- credential이 없는 환경에서도 기본 collector-service context load가 가능하다.
+- credential이 없는 환경은 credential provider를 꺼야 collector-service context가 뜬다.
 - credential provider를 켰는데 설정이 비어 있으면 기동 시점에 명확히 실패한다.
 - provider별 timeout과 max body size를 독립적으로 조정할 수 있다.
 

@@ -37,6 +37,7 @@ _Aggregate Root_
 - 중복 키워드는 제거한다.
 - 모든 속성이 있어야 기사다. 도메인에 null 속성은 없다.
   - 제목·발췌문·URL·언어·발행 시각 중 하나라도 없는 item은 provider adapter가 기사로 만들지 않는다.
+- 수집 시점에 발행 뒤 `max-age`(48시간)를 넘긴 기사는 뉴스로 만들지 않는다. 판정은 application의 수집 정책이 하고, 값의 근거는 ADR 032의 기사 모델 절에 있다.
 - URL hash는 같은 페이지의 재수집을 막는 값이다. 실제 저장 중복 방어는 persistence 계층의 `(source, urlHash)` unique index에서 처리한다.
 - 기사들 사이의 관계(같은 사건인가)는 collector가 판단하지 않는다. 그 일은 story 컨텍스트의 몫이다.
 - 저장 후 수정하는 행위는 없다. 수집된 뉴스는 불변 기록이다.
@@ -174,7 +175,7 @@ provider 하나의 수집 결과다.
 
 - `source`: `NewsSource` 뉴스 provider
 - `status`: `ProviderCollectionStatus` provider 수집 상태
-- `fetchedCount`: provider에서 가져온 원본 건수
+- `fetchedCount`: provider adapter가 기사로 변환해 돌려준 건수
 - `savedCount`: 신규 저장 건수
 - `duplicateCount`: 중복 제외 건수
 - `failureReason`: `ProviderFailureReason?` 실패 사유 분류

@@ -50,6 +50,7 @@ CollectorOutboxRelayScheduler
 
 `CollectNewsCommand.keywords`가 비어 있으면 `user-service`에서 활성 키워드를 조회한다.
 수동 실행 요청에서 키워드를 직접 넘기면 해당 키워드만 수집한다.
+수집 시점에 발행 뒤 `kachi.collector.news.max-age`(기본 `48h`)를 넘긴 기사는 저장하지 않는다.
 
 ## API
 
@@ -233,7 +234,9 @@ kachi:
         client-secret: ${NAVER_CLIENT_SECRET}
         display: 100
         sort: date
+        excluded-press-codes: ["077", "091"]
 ```
+`excluded-press-codes`에 있는 언론사 코드의 기사는 수집하지 않는다. 코드는 `link`(`n.news.naver.com/mnews/article/{oid}/{aid}`)의 `oid`다.
 기본으로 켜져 있고 credential이 없으면 기동에 실패한다. 쓰지 않을 환경은 `KACHI_COLLECTOR_PROVIDERS_NAVER_ENABLED=false`로 끈다.
 
 ### Finnhub Company News

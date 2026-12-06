@@ -77,6 +77,7 @@ search 지연은 차이가 없고 upsert에서 직렬화 크기(protobuf 4KB 대
 ### 주기 작업: 닫기·병합·정리
 
 - 닫기: `lastArticleAt`이 48시간 지난 OPEN story를 CLOSED로 바꾸고 색인에서 그 story의 벡터를 지운다. 닫힌 뒤 온 같은 사건의 기사는 새 story가 되고 `parentStoryId`로 잇는다.
+  - collector가 저장하는 기사의 나이 상한 `max-age`는 닫기 기준 `close-after`(48시간) 이하여야 한다. 상한의 판정 규칙은 [ADR 032](032-collector-기사-이벤트-발행과-collector-contract.md)의 기사 모델 절에 있다.
 - 병합: 어린 OPEN story끼리 centroid 유사도 ≥ θ_high면 합친다.
   - 동시 생성 경합(같은 사건의 첫 기사 둘이 동시에 와 story가 둘 생김)과 Mongo 커밋·색인 upsert 사이 창을 흡수하는 작업이라, 스캔은 `openedAt`이 창 안인 story만 본다. 틱 비용이 유입 속도에 비례하고 누적 story 수와 무관하다.
   - 생존자는 먼저 연 쪽이다(동률이면 StoryId 문자열이 작은 쪽). `openedAt`은 병합 시점에 변하지 않아 어느 인스턴스가 언제 계산해도 같은 답이고, `parentStoryId` 계보의 방향과 일치한다.
