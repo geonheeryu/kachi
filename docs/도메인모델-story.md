@@ -91,7 +91,7 @@ _Aggregate Root_
 - `source`: `ArticleSource`, `language`: `ArticleLanguage`
 - `publishedAt`, `collectedAt`: 시각
 - `matchedKeywords`: `List<StoryKeyword>` 기사에 매칭된 키워드
-- `embedding`: `Embedding` 이 기사의 벡터. 재임베딩 없이 분리·재구축에 쓴다
+- `embedding`: `Embedding` 이 기사의 벡터. 단위 벡터다. 재임베딩 없이 분리·재구축에 쓴다
 - `storyId`: `StoryId` 소속. 이 컨텍스트가 정본인 값이다
 - `decision`: `LinkDecision` 붙인 시점의 판정 기록
 - `attachedAt`: 붙인 시각
