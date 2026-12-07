@@ -22,6 +22,10 @@ class NewsProviderHealthController(
     private val newsProviderPorts: List<NewsProviderPort>
 ) {
 
+    /**
+     * 실패는 [me.rgunny.kachi.collector.application.exception.NewsProviderException]이 그대로 올라가 502로 응답된다.
+     * 응답 메시지에 실패 코드와 호출 시점의 상세(status, 원인 예외의 메시지)가 실린다.
+     */
     @GetMapping(ApiPaths.INTERNAL_NEWS_PROVIDER_HEALTH, version = ApiVersions.V1)
     suspend fun checkNewsProvider(
         @PathVariable source: String,

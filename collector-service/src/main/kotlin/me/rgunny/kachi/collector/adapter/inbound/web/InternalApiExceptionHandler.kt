@@ -5,6 +5,7 @@ import me.rgunny.kachi.collector.adapter.inbound.web.response.ErrorCode
 import me.rgunny.kachi.collector.application.exception.CollectorErrorCode
 import me.rgunny.kachi.collector.application.exception.CollectorException
 import me.rgunny.kachi.collector.application.exception.CollectorOutboxErrorCode
+import me.rgunny.kachi.collector.application.exception.NewsProviderErrorCode
 import org.slf4j.LoggerFactory
 import org.springframework.http.ResponseEntity
 import org.springframework.web.bind.annotation.ExceptionHandler
@@ -52,7 +53,14 @@ class InternalApiExceptionHandler {
 
         val ERROR_CODES: Map<CollectorErrorCode, ErrorCode> = mapOf(
             CollectorOutboxErrorCode.OUTBOX_NOT_FOUND to ErrorCode.COLLECTOR_OUTBOX_NOT_FOUND,
-            CollectorOutboxErrorCode.OUTBOX_NOT_RECOVERABLE to ErrorCode.COLLECTOR_OUTBOX_NOT_RECOVERABLE
+            CollectorOutboxErrorCode.OUTBOX_NOT_RECOVERABLE to ErrorCode.COLLECTOR_OUTBOX_NOT_RECOVERABLE,
+            NewsProviderErrorCode.TIMEOUT to ErrorCode.NEWS_PROVIDER_CALL_FAILED,
+            NewsProviderErrorCode.RATE_LIMITED to ErrorCode.NEWS_PROVIDER_CALL_FAILED,
+            NewsProviderErrorCode.CLIENT_ERROR to ErrorCode.NEWS_PROVIDER_CALL_FAILED,
+            NewsProviderErrorCode.SERVER_ERROR to ErrorCode.NEWS_PROVIDER_CALL_FAILED,
+            NewsProviderErrorCode.NETWORK_ERROR to ErrorCode.NEWS_PROVIDER_CALL_FAILED,
+            NewsProviderErrorCode.INVALID_RESPONSE to ErrorCode.NEWS_PROVIDER_CALL_FAILED,
+            NewsProviderErrorCode.UNKNOWN to ErrorCode.NEWS_PROVIDER_CALL_FAILED
         )
     }
 }
