@@ -109,7 +109,8 @@ provider adapter는 호출과 응답 해석에서 난 예외를 `NewsProviderExc
 
 - 판정은 위에서 아래 순서다. 200 응답의 본문을 받다가 난 timeout은 status가 아니라 원인으로 `TIMEOUT`이 된다.
 - application 계층은 WebClient와 Netty의 예외 타입을 모른다. 분류는 `adapter/outbound/news`의 `NewsProviderFailureClassifier`가 한다.
-- 사유는 기록과 로그에만 쓴다. 사유에 따른 재시도는 없다.
+- 사유는 수집 실행 기록, 로그, provider health API의 실패 응답(502, 응답 메시지에 실패 코드)에 쓴다.
+- 사유에 따른 재시도는 없다.
 
 ## 결과
 

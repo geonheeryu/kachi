@@ -39,7 +39,7 @@ class NewsProviderHealthControllerTest {
 
     @BeforeEach
     fun resetProvider() {
-        // 컨트롤러 슬라이스 컨텍스트는 테스트끼리 공유되므로 호출 기록을 되돌린다.
+        // 호출 기록 초기화(테스트끼리 공유하는 슬라이스 컨텍스트)
         googleProvider.lastKeyword = null
         googleProvider.articles = emptyList()
         googleProvider.failure = null

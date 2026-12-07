@@ -30,6 +30,9 @@ class InternalApiExceptionHandler {
             log.error("Unmapped internal API failure: code={}", exception.errorCode.code, exception)
             return failure(ErrorCode.INTERNAL_ERROR, message = null)
         }
+        if (errorCode == ErrorCode.NEWS_PROVIDER_CALL_FAILED) {
+            logNewsProviderFailure(exception)
+        }
 
         return failure(errorCode, exception.message)
     }
@@ -46,6 +49,14 @@ class InternalApiExceptionHandler {
     private fun failure(errorCode: ErrorCode, message: String?): ResponseEntity<ApiResponse<Unit>> {
         return ResponseEntity.status(errorCode.status)
             .body(ApiResponse.failure(errorCode, message))
+    }
+
+    private fun logNewsProviderFailure(exception: CollectorException) {
+        if (exception.errorCode == NewsProviderErrorCode.UNKNOWN) {
+            log.warn("News provider health check failed: code={}", exception.errorCode.code, exception)
+            return
+        }
+        log.warn("News provider health check failed: message={}", exception.message)
     }
 
     private companion object {
