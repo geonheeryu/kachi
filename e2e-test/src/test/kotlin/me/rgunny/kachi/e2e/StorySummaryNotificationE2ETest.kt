@@ -83,8 +83,10 @@ class StorySummaryNotificationE2ETest : KachiCycleE2ETestBase() {
         // F. 주소는 user-service에서 세 번 받았다.
         assertEquals(3.0, resolvedFromUserService() - resolvedBefore)
 
-        // G. 관리자에게 간 이 story의 요약 알림 0건
-        users.admins().keys.forEach { adminId ->
+        // G. 관리자에게는 이 story의 요약 알림이 가지 않는다.
+        val admins = users.admins()
+        assertTrue(admins.isNotEmpty(), "local seed 관리자가 있어야 한다")
+        admins.keys.forEach { adminId ->
             assertTrue(notifications.findByRecipient(adminId, "sum:$storyId:").isEmpty(), "admin $adminId")
         }
     }
