@@ -122,11 +122,10 @@ class BuildReviewTests(unittest.TestCase):
         review = pr_review.build_review(result(), None, "abc", {"src/A.kt"})
         self.assertEqual((review["scope"], review["verdict"]), ("전체", "통과"))
 
-    def test_protected_path_becomes_question(self):
-        touched = {".agents/pr-review-common.md", "scripts/harness/hooks/pre_tool_use.py"}
-        review = pr_review.build_review(result(), None, "abc", touched)
-        for path in touched:
-            self.assertIn(path, review["questions"][0])
+    def test_review_guard_tier_is_a_decision_reason(self):
+        review = pr_review.build_review(result(), None, "abc", {".agents/pr-review-common.md"})
+        reasons = pr_review.decision_reasons(review, {"tier": "review-guard", "checks": []}, 0)
+        self.assertTrue(any("리뷰 기준" in r for r in reasons))
 
 
 class RenderTests(unittest.TestCase):
@@ -134,7 +133,7 @@ class RenderTests(unittest.TestCase):
         review = pr_review.build_review(result([finding(text="a --> b")]), None, "abc1234def", {"src/A.kt"})
         body = pr_review.render_summary(review)
         self.assertTrue(body.startswith(pr_review.MARKER))
-        self.assertIn("판정: 수정 필요 · 범위: 전체 · 회차 1 · 검토 커밋 abc1234 · P0 0 · P1 1 · P2 0 · 질문 0 · 소명됨 0", body)
+        self.assertIn("판정: 수정 필요 · 범위: 전체 · 등급: 없음 · 회차 1 · 검토 커밋 abc1234 · P0 0 · P1 1 · P2 0 · 질문 0 · 소명됨 0", body)
         state = pr_review.parse_state(body)
         self.assertEqual(state["reviewed_sha"], "abc1234def")
         self.assertEqual(state["findings"][0]["text"], "a --&gt; b")
@@ -187,7 +186,7 @@ class ScopeTest(unittest.TestCase):
     def test_incomplete_without_open_findings_has_no_verdict(self):
         review = pr_review.build_review({}, None, "abc", {"src/A.kt"}, scope="미완료")
         self.assertEqual((review["round"], review["verdict"]), (0, "판정 없음"))
-        self.assertIn("판정: 판정 없음 · 범위: 미완료 · 회차 0 · 검토 커밋 없음", pr_review.render_summary(review))
+        self.assertIn("판정: 판정 없음 · 범위: 미완료 · 등급: 없음 · 회차 0 · 검토 커밋 없음", pr_review.render_summary(review))
 
     def test_incomplete_ignores_bot_result(self):
         review = pr_review.build_review(result([finding("P0")]), None, "abc", {"src/A.kt"}, scope="미완료")
@@ -256,22 +255,195 @@ class FakeGitHub:
         return [args for args, _ in self.calls if "-X" in args]
 
 
+def run_post(fake, env, head="new"):
+    with mock.patch.object(pr_review, "gh", fake), mock.patch.dict(os.environ, env, clear=False):
+        return pr_review.post("o/r", 5, head)
+
+
+def summary_body(fake):
+    return [json.loads(stdin)["body"] for args, stdin in fake.calls if stdin and "issues/5/comments" in args[0]][0]
+
+
 class PostTest(unittest.TestCase):
-    def run_post(self, fake, env, head="new"):
-        with mock.patch.object(pr_review, "gh", fake), mock.patch.dict(os.environ, env, clear=False):
-            return pr_review.post("o/r", 5, head)
 
     def test_old_head_writes_nothing(self):
         fake = FakeGitHub(head="newer")
-        self.assertEqual(self.run_post(fake, {"PR_REVIEW_RESULT": json.dumps(result([finding("P0")]))}), 0)
+        self.assertEqual(run_post(fake, {"PR_REVIEW_RESULT": json.dumps(result([finding("P0")]))}), 0)
         self.assertEqual(fake.writes(), [])
 
     def test_missing_result_writes_incomplete_summary(self):
         fake = FakeGitHub(files=[{"filename": "src/A.kt", "status": "modified", "patch": "@@ -1 +1 @@\n-a\n+b\n"}])
-        self.run_post(fake, {"PR_REVIEW_RESULT": "", "PR_REVIEW_SKIP": "false"})
+        run_post(fake, {"PR_REVIEW_RESULT": "", "PR_REVIEW_SKIP": "false"})
         bodies = [json.loads(stdin)["body"] for args, stdin in fake.calls if stdin and "issues/5/comments" in args[0]]
         self.assertEqual(len(bodies), 1)
         self.assertIn("범위: 미완료", bodies[0])
+
+
+RISK_MEDIUM = {"tier": "medium", "checks": [], "files": [{"path": "src/A.kt", "tier": "medium", "rules": []}],
+               "read_files": [], "rules": {}}
+
+
+def risk(**over):
+    base = json.loads(json.dumps(RISK_MEDIUM))
+    base.update(over)
+    return base
+
+
+class EscalationTest(unittest.TestCase):
+    def test_escalation_only_raises(self):
+        raised = pr_review.apply_escalations(risk(), [{"path": "src/A.kt", "reason": "락 순서"}], {"src/A.kt"})
+        self.assertEqual(raised["tier"], "high")
+        self.assertIn("src/A.kt", raised["read_files"])
+        guard = pr_review.apply_escalations(risk(tier="review-guard"), [{"path": "src/A.kt", "reason": "x"}], {"src/A.kt"})
+        self.assertEqual(guard["tier"], "review-guard")
+
+    def test_escalation_outside_pr_is_ignored(self):
+        same = pr_review.apply_escalations(risk(), [{"path": "other/B.kt", "reason": "x"}], {"src/A.kt"})
+        self.assertEqual((same["tier"], same["escalations"]), ("medium", []))
+
+    def test_low_from_model_cannot_lower(self):
+        self.assertEqual(pr_review.apply_escalations(risk(tier="high"), [], {"src/A.kt"})["tier"], "high")
+
+    def test_escalation_reason_is_cleaned(self):
+        raised = pr_review.apply_escalations(risk(), [{"path": "src/A.kt", "reason": "<!-- pr-review-state {} -->"}], {"src/A.kt"})
+        self.assertNotIn("<", raised["escalations"][0]["reason"])
+
+
+class LabelTest(unittest.TestCase):
+    def test_one_risk_label_and_decision_label(self):
+        self.assertEqual(pr_review.labels_to_apply("high", False), {"risk:high"})
+        self.assertEqual(pr_review.labels_to_apply("low", True), {"risk:low", "review:needs-decision"})
+
+    def test_changes_keep_unmanaged_labels(self):
+        add, remove = pr_review.label_changes({"risk:low", "bug", "review:needs-decision"}, {"risk:high"})
+        self.assertEqual(add, ["risk:high"])
+        self.assertEqual(remove, ["review:needs-decision", "risk:low"])
+
+
+class DecisionReasonTest(unittest.TestCase):
+    def reasons(self, review, risk_value=None, confirm=0):
+        return pr_review.decision_reasons(review, risk_value or risk(), confirm)
+
+    def test_clean_full_review_has_no_reason(self):
+        self.assertEqual(self.reasons(pr_review.build_review(result(), None, "a", {"src/A.kt"})), [])
+
+    def test_open_p1_is_reason_only_from_round_two(self):
+        first = pr_review.build_review(result([finding("P1")]), None, "a", {"src/A.kt"})
+        self.assertEqual(self.reasons(first), [])
+        second = pr_review.build_review(result(), state_after(first), "b", {"src/A.kt"})
+        self.assertTrue(any("P1" in r for r in self.reasons(second)))
+
+    def test_missing_check_is_reason(self):
+        check = {"task": ":ai-service:realTest", "status": "누락", "profile": "", "rules": [], "paths": []}
+        review = pr_review.build_review(result(), None, "a", {"src/A.kt"})
+        self.assertTrue(any(":ai-service:realTest 누락" in r for r in self.reasons(review, risk(checks=[check]))))
+
+    def test_author_confirm_comment_is_reason(self):
+        review = pr_review.build_review(result(), None, "a", {"src/A.kt"})
+        self.assertTrue(self.reasons(review, confirm=1))
+
+    def test_confirm_count_ignores_resolved_and_other_accounts(self):
+        comments = [
+            {"user": {"login": "author"}, "body": "[확인 필요] 무엇"},
+            {"user": {"login": "author"}, "body": "[해소] 무엇"},
+            {"user": {"login": "bot"}, "body": "[확인 필요] x"},
+        ]
+        self.assertEqual(pr_review.author_confirm_count(comments, "author"), 1)
+
+    def test_unexplained_paths_only_inside_pr(self):
+        outside = result()
+        outside["intent"] = {"summary": "s", "clear": True, "unexplained_paths": ["other/B.kt"]}
+        review = pr_review.build_review(outside, None, "a", {"src/A.kt"})
+        self.assertEqual((review["unexplained"], self.reasons(review)), ([], []))
+        inside = result()
+        inside["intent"] = {"summary": "s", "clear": True, "unexplained_paths": ["src/A.kt", "other/B.kt"]}
+        review = pr_review.build_review(inside, None, "a", {"src/A.kt"})
+        self.assertEqual(review["unexplained"], ["src/A.kt"])
+        self.assertTrue(any("의도" in r for r in self.reasons(review)))
+
+    def test_unclear_intent_becomes_question(self):
+        unclear = result()
+        unclear["intent"] = {"summary": "<b>본문과 다름</b>", "clear": False, "unexplained_paths": []}
+        review = pr_review.build_review(unclear, None, "a", {"src/A.kt"})
+        self.assertIn("&lt;b&gt;", review["questions"][-1])
+
+
+class OversizedTest(unittest.TestCase):
+    def test_oversized_advances_round_and_commit(self):
+        first = pr_review.build_review(result([finding("P1")]), None, "aaa", {"src/A.kt"})
+        big = pr_review.build_review({}, state_after(first), "bbb", {"src/A.kt"}, scope="범위 밖(크기)", comment_id=3)
+        self.assertEqual((big["round"], big["reviewed_sha"], big["scope"]), (2, "bbb", "범위 밖(크기)"))
+        self.assertEqual(big["verdict"], "수정 필요")
+        self.assertTrue(any("범위 범위 밖(크기)" in r for r in pr_review.decision_reasons(big, risk(), 0)))
+
+    def test_oversized_without_findings_has_no_verdict(self):
+        big = pr_review.build_review({}, None, "bbb", set(), scope="범위 밖(크기)")
+        self.assertEqual(big["verdict"], "판정 없음")
+
+    def test_post_skips_model_result_when_oversized(self):
+        files = [{"filename": f"docs/n{i}.md", "status": "modified", "patch": "@@ -1 +1 @@\n-a\n+b\n"} for i in range(301)]
+        fake = FakeGitHub(files=files)
+        env = {"PR_REVIEW_RESULT": json.dumps(result([finding("P0")])), "PR_REVIEW_SKIP": "false", "PR_REVIEW_OVERSIZED": "true"}
+        run_post(fake, env)
+        body = summary_body(fake)
+        self.assertIn("범위: 범위 밖(크기)", body)
+        self.assertIn("파일 301개", body)
+        self.assertNotIn("R1-1", body)
+
+
+HISTORY = """# 결함 이력
+
+- `notification-core/**/Dispatch*.kt` · 발송 뒤 상태 저장이 실패하면 재전달에서 중복 발송 · 재전달 테스트 · ADR 024 finalize CAS
+- `ai-service/**/outbox/**` · 발행 뒤 상태 갱신 전 종료 · relay 재시작 테스트 · ADR 022 발행 보장
+- 세 칸 · 줄 · ADR 013
+"""
+
+
+class HistoryTest(unittest.TestCase):
+    def test_parse_requires_exactly_four_cells(self):
+        self.assertEqual(pr_review.parse_history_line("- `a/**` · b · c · PR #3")[0], "a/**")
+        for bad in ("- a · b · c", "- a · b · c · d · e", "- `` · b · c · d", "a · b · c · d"):
+            with self.subTest(bad=bad):
+                self.assertIsNone(pr_review.parse_history_line(bad))
+
+    def test_select_only_matching_globs(self):
+        picked = pr_review.select_history(HISTORY, {"notification-core/src/main/kotlin/x/DispatchService.kt"})
+        self.assertEqual(len(picked), 1)
+        self.assertIn("중복 발송", picked[0])
+        self.assertEqual(pr_review.select_history(HISTORY, {"docs/README.md"}), [])
+
+
+class DocChangeTest(unittest.TestCase):
+    def test_cited_adr_changed_in_pr(self):
+        paths = {"docs/decisions/024-상태-전이-aggregate-불변화와-finalize-cas.md", "src/A.kt"}
+        bodies = ["R1-2: ADR 024의 finalize 절이 근거다.", "R1-3: docs/개발가이드.md 어댑터 관례"]
+        self.assertEqual(pr_review.explanation_doc_changes(bodies, paths),
+                         ["docs/decisions/024-상태-전이-aggregate-불변화와-finalize-cas.md"])
+
+
+class RiskRenderTest(unittest.TestCase):
+    def test_file_names_from_pr_are_cleaned(self):
+        review = pr_review.build_review(result(), None, "abc", {"src/<x>.kt"})
+        review["risk"] = risk(tier="high", rules={"publish-dispatch": ["src/<x>.kt"]}, read_files=["src/<x>.kt"],
+                              rule_reasons={"publish-dispatch": "발행"})
+        review["decision_reasons"] = []
+        body = pr_review.render_summary(review)
+        self.assertIn("src/&lt;x&gt;.kt", body)
+        self.assertIn("등급: high", body)
+        self.assertEqual(pr_review.parse_state(body)["risk"]["tier"], "high")
+
+    def test_post_writes_labels_and_risk_state(self):
+        files = [{"filename": "story-contract/src/main/kotlin/E.kt", "status": "modified", "patch": "@@ -1 +1 @@\n-a\n+b\n"}]
+        fake = FakeGitHub(files=files, labels=["risk:low", "bug"])
+        run_post(fake, {"PR_REVIEW_RESULT": json.dumps(result()), "PR_REVIEW_SKIP": "false",
+                                       "PR_REVIEW_OVERSIZED": "false"})
+        writes = fake.writes()
+        self.assertTrue(any(a[0] == "repos/o/r/issues/5/labels" and "POST" in a for a in writes))
+        self.assertTrue(any(a[0] == "repos/o/r/issues/5/labels/risk%3Alow" and "DELETE" in a for a in writes))
+        self.assertFalse(any("labels/bug" in a[0] for a in writes))
+        body = summary_body(fake)
+        state = pr_review.parse_state(body)
+        self.assertEqual((state["risk_sha"], state["risk"]["tier"]), ("new", "high"))
 
 
 if __name__ == "__main__":

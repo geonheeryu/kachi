@@ -1,19 +1,25 @@
 #!/usr/bin/env python3
 """PR 검토 봇(2단)의 입력을 모으고, 봇이 낸 구조화 결과를 검증해 코멘트로 쓴다.
 
-봇은 코멘트 도구와 셸 없이 파일만 읽고 JSON을 낸다. 회차, 지적 번호, 판정, 게시 범위는
-봇이 아니라 이 스크립트가 정한다. 규칙의 원본은 .agents/pr-review-common.md다.
+봇은 코멘트 도구와 셸 없이 파일만 읽고 JSON을 낸다. 회차, 지적 번호, 판정, 범위, 위험 등급, 레이블은
+봇이 아니라 이 스크립트가 정한다. 규칙의 원본은 .agents/pr-review-common.md이고,
+위험 등급의 규칙은 .agents/pr-risk-rules.json, 결정은 docs/decisions/041-pr-위험-등급과-레이블.md다.
 
   collect  PR 정보, 작성자 코멘트, 이전 지적, diff를 --out 디렉터리에 쓴다.
            이전 회차가 검토한 커밋과 head가 같고 그 뒤 작성자 코멘트가 없으면 GITHUB_OUTPUT에 skip=true를 쓴다.
            작성자 코멘트의 가장 큰 ID를 GITHUB_OUTPUT의 reviewed_comment_id로 쓴다.
+           파일 수나 줄 수가 크기 기준을 넘으면 diff를 받지 않고 oversized=true를 쓴다.
+           결함 이력에서 PR 경로와 글롭이 맞는 줄을 시스템 프롬프트 파일 끝에 붙인다.
   post     환경 변수 PR_REVIEW_RESULT(봇의 JSON)를 검증해 인라인 코멘트와 요약 1개를 쓴다.
            결과가 없거나 형식이 다르면 범위 "미완료"로 요약을 쓰고 회차를 올리지 않는다.
            PR_REVIEW_SKIP=true면 회차와 지적을 그대로 두고 요약만 다시 쓴다.
+           크기 기준을 넘은 PR은 범위 "범위 밖(크기)"로 회차를 올린다.
+           매 실행 위험 등급을 다시 계산해 요약과 레이블(risk:*, review:needs-decision)을 고친다.
            이 실행의 커밋이 PR의 현재 head가 아니면 아무것도 쓰지 않는다.
 
 Usage: python3 scripts/harness/pr_review.py collect --repo O/R --pr N --head SHA --out DIR
-       python3 scripts/harness/pr_review.py post --repo O/R --pr N --head SHA
+              [--rules JSON] [--defect-history MD --system-prompt MD]
+       python3 scripts/harness/pr_review.py post --repo O/R --pr N --head SHA [--rules JSON]
 exit 0 완료
 """
 from __future__ import annotations
@@ -26,6 +32,11 @@ import shutil
 import subprocess
 import sys
 from pathlib import Path
+from urllib.parse import quote
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+import pr_risk  # noqa: E402
 
 MARKER = "<!-- pr-review-bot -->"
 STATE_OPEN = "<!-- pr-review-state"
@@ -40,23 +51,12 @@ MAX_ROUND = 2
 INLINE_LIMIT = 10
 NEW_LIMIT = 30
 TEXT_LIMIT = 1200
-PROTECTED_PATHS = (
-    ".github/workflows/pr-review.yml",
-    ".github/workflows/ci.yml",
-    "harness.json",
-    ".agents/pr-review-common.md",
-    ".agents/pr-review-exclusions.md",
-    ".agents/code-review-guideline.md",
-    ".agents/skills/pr-review/SKILL.md",
-    ".claude/agents/pr-guideline-reviewer.md",
-    ".claude/agents/pr-defect-reviewer.md",
-    ".claude/settings.json",
-    "scripts/harness/pr_review.py",
-    "scripts/harness/hooks/pre_tool_use.py",
-    "scripts/harness/hooks/stop.py",
-    "scripts/harness/githooks/pre-commit",
-    "scripts/harness/githooks/pre-push",
-)
+RISK_LABELS = tuple(f"risk:{tier}" for tier in pr_risk.TIERS)
+DECISION_LABEL = "review:needs-decision"
+MANAGED_LABELS = RISK_LABELS + (DECISION_LABEL,)
+CONFIRM_HEAD = "[확인 필요]"
+READ_LIST_LIMIT = 10
+HISTORY_HEADING = "## 이 PR 경로의 결함 이력"
 SECRET_PATTERNS = (
     re.compile(r"sk-ant-[A-Za-z0-9_\-]{8,}"),
     re.compile(r"gh[pousr]_[A-Za-z0-9]{20,}"),
@@ -197,9 +197,10 @@ def build_review(
         finding["inline"] = index < INLINE_LIMIT
 
     questions = [clean(q) for q in (result.get("questions") or []) if str(q).strip()][:NEW_LIMIT]
-    touched = sorted(pr_paths & set(PROTECTED_PATHS))
-    if touched:
-        questions.insert(0, "이 PR이 리뷰 기준이나 차단 장치를 바꾼다. 사람이 직접 읽어야 한다: " + ", ".join(touched))
+    intent = result.get("intent") if isinstance(result.get("intent"), dict) else {}
+    if intent.get("clear") is False:
+        questions.append("PR 본문과 변경이 맞지 않는다: " + clean(intent.get("summary", ""), 400))
+    unexplained = sorted(pr_paths & {str(p) for p in (intent.get("unexplained_paths") or [])})
     everything = previous + new
     still_open = [f for f in everything if f["status"] == OPEN]
     p0 = sum(1 for f in still_open if f["grade"] == "P0")
@@ -219,6 +220,8 @@ def build_review(
         "questions": questions,
         "reviewed": clean(result.get("reviewed", "")),
         "not_reviewed": clean(result.get("not_reviewed", "")),
+        "unexplained": [clean(p, 300) for p in unexplained],
+        "escalations": [e for e in (result.get("risk_escalations") or []) if isinstance(e, dict)],
     }
 
 
@@ -245,7 +248,152 @@ def carry_review(state: dict) -> dict:
         "questions": [clean(q) for q in state.get("questions", [])],
         "reviewed": clean(state.get("reviewed", "")),
         "not_reviewed": clean(state.get("not_reviewed", "")),
+        "unexplained": [clean(p, 300) for p in state.get("unexplained", [])],
+        "escalations": [],
     }
+
+
+def apply_escalations(risk: dict, escalations: list[dict], pr_paths: set[str]) -> dict:
+    """모델이 낸 상향을 PR 파일에만 적용한다. 등급은 올라가기만 하고 내려가지 않는다."""
+    accepted = []
+    for item in escalations:
+        path = str(item.get("path", ""))
+        if path not in pr_paths:
+            continue
+        accepted.append({"path": clean(path, 300), "reason": clean(item.get("reason", ""), 300)})
+        for f in risk.get("files", []):
+            if f["path"] == path:
+                f["tier"] = pr_risk.strictest([f["tier"], "high"])
+        if path not in risk.setdefault("read_files", []):
+            risk["read_files"].append(path)
+    if accepted:
+        risk["tier"] = pr_risk.strictest([risk["tier"], "high"])
+    risk["escalations"] = accepted
+    return risk
+
+
+def author_confirm_count(comments: list[dict], author: str) -> int:
+    """작성 세션이 단 `[확인 필요]` 코멘트 수. `[해소]`로 바뀐 것은 세지 않는다."""
+    return sum(
+        1 for c in comments
+        if (c.get("user") or {}).get("login") == author and (c.get("body") or "").lstrip().startswith(CONFIRM_HEAD)
+    )
+
+
+def decision_reasons(review: dict, risk: dict, confirm_count: int) -> list[str]:
+    """review:needs-decision을 붙이는 사유. 하나라도 있으면 사람이 정할 것이 있다."""
+    reasons = []
+    if review["p0"]:
+        reasons.append(f"남은 P0 {review['p0']}건")
+    if review["p1"] and review["round"] >= MAX_ROUND:
+        reasons.append(f"{MAX_ROUND}회차 뒤 남은 P1 {review['p1']}건")
+    if review["questions"]:
+        reasons.append(f"봇 질문 {len(review['questions'])}건")
+    if confirm_count:
+        reasons.append(f"작성 측의 확인 필요 {confirm_count}건")
+    if risk.get("tier") == "review-guard":
+        reasons.append("리뷰 기준·차단 장치·CI를 바꾼다. 해당 파일을 사람이 읽는다")
+    if str(risk.get("reason", "")).startswith(pr_risk.UNDECIDABLE):
+        reasons.append("위험 등급 " + clean(risk["reason"], 300))
+    for check in risk.get("checks", []):
+        if check["status"] != pr_risk.RAN:
+            reasons.append(f"필수 검증 {check['task']} {check['status']}")
+    if review["scope"] != SCOPE_FULL:
+        reasons.append(f"범위 {review['scope']}")
+    if review.get("unexplained"):
+        reasons.append(f"PR 의도와 맞지 않는 파일 {len(review['unexplained'])}개: " + ", ".join(review["unexplained"]))
+    return reasons
+
+
+def labels_to_apply(tier: str, needs_decision: bool) -> set[str]:
+    return {f"risk:{tier}"} | ({DECISION_LABEL} if needs_decision else set())
+
+
+def label_changes(current: set[str], wanted: set[str]) -> tuple[list[str], list[str]]:
+    """(더할 것, 뺄 것). 이 스크립트가 관리하지 않는 레이블은 건드리지 않는다."""
+    managed = current & set(MANAGED_LABELS)
+    return sorted(wanted - managed), sorted(managed - wanted)
+
+
+def explanation_doc_changes(bodies: list[str], pr_paths: set[str]) -> list[str]:
+    """소명이 근거로 든 문서(`.md` 경로, `ADR NNN`) 가운데 이 PR이 바꾼 것."""
+    changed = set()
+    for body in bodies:
+        for path in re.findall(r"[\w./가-힣-]+\.md", body):
+            if path in pr_paths:
+                changed.add(path)
+        for number in re.findall(r"ADR\s*(\d{3})", body):
+            changed.update(p for p in pr_paths if p.startswith(f"docs/decisions/{number}-"))
+    return sorted(changed)
+
+
+def parse_history_line(line: str) -> tuple[str, str, str, str] | None:
+    """결함 이력 한 줄 `- <경로 글롭> · <결함 조건> · <확인 방법> · <출처>`를 네 칸으로 나눈다."""
+    if not line.startswith("- "):
+        return None
+    cells = [c.strip() for c in line[2:].split(" · ")]
+    if len(cells) != 4 or not all(cells):
+        return None
+    glob = cells[0].strip("`").strip()
+    if not glob:
+        return None
+    return glob, cells[1], cells[2], cells[3]
+
+
+def select_history(text: str, paths: set[str]) -> list[str]:
+    """PR 경로 하나라도 글롭이 맞는 이력 줄."""
+    picked = []
+    for line in text.splitlines():
+        parsed = parse_history_line(line)
+        if parsed and any(pr_risk.glob_match(p, parsed[0]) for p in paths):
+            picked.append(line)
+    return picked
+
+
+def append_history(system_prompt: Path, history: Path, paths: set[str]) -> int:
+    lines = select_history(history.read_text(encoding="utf-8"), paths) if history.exists() else []
+    if lines:
+        with system_prompt.open("a", encoding="utf-8") as handle:
+            handle.write("\n\n" + HISTORY_HEADING + "\n\n" + "\n".join(lines) + "\n")
+    return len(lines)
+
+
+def risk_lines(review: dict) -> list[str]:
+    risk = review.get("risk")
+    if not risk:
+        return []
+    lines = ["", "**사람이 읽을 파일**"]
+    read = set(risk.get("read_files", []))
+    reasons = risk.get("rule_reasons", {})
+    listed = []
+    for rule_id, paths in (risk.get("rules") or {}).items():
+        mine = [p for p in paths if p in read]
+        if not mine:
+            continue
+        shown = ", ".join(f"`{clean(p, 300)}`" for p in mine[:READ_LIST_LIMIT])
+        more = f" 외 {len(mine) - READ_LIST_LIMIT}개" if len(mine) > READ_LIST_LIMIT else ""
+        listed.append(f"- {clean(reasons.get(rule_id, rule_id), 200)}({rule_id}): {shown}{more}")
+    for item in risk.get("escalations", []):
+        listed.append(f"- 봇 상향(high): `{item['path']}` {item['reason']}")
+    lines += listed or ["없음"]
+    lines += ["", "**필수 검증**"]
+    checks = [
+        f"- {c['task']}: {c['status']}" + (f" (프로파일 {clean(c['profile'], 50)})" if c["profile"] else "")
+        for c in risk.get("checks", [])
+    ]
+    if checks:
+        checks.append("실행 신고는 PR 본문의 자기 신고이고 실행 증거가 아니다.")
+    lines += checks or ["없음"]
+    factors = risk.get("factors") or {}
+    if review["scope"] == SCOPE_OVERSIZED:
+        lines += ["", f"파일 {factors.get('files', 0)}개, 바뀐 줄 {factors.get('lines', 0)}줄로 크기 기준을 넘어 봇이 읽지 않았다."]
+    if review.get("doc_changes"):
+        lines += ["", "소명 근거 문서가 이 PR에서 바뀜: " + ", ".join(f"`{clean(p, 300)}`" for p in review["doc_changes"])]
+    lines += ["", "**결정 필요**"]
+    lines += [f"- {r}" for r in review.get("decision_reasons", [])] or ["없음"]
+    if review.get("label_error"):
+        lines.append("레이블을 쓰지 못했다. 레이블이 저장소에 있는지와 post job의 권한을 확인한다.")
+    return lines
 
 
 def finding_line(finding: dict) -> str:
@@ -257,7 +405,8 @@ def verdict_line(review: dict) -> str:
     explained = sum(1 for f in review["previous"] if f["status"] == EXPLAINED)
     commit = review["reviewed_sha"][:7] or "없음"
     return (
-        f"판정: {review['verdict']} · 범위: {review['scope']} · 회차 {review['round']} · 검토 커밋 {commit}"
+        f"판정: {review['verdict']} · 범위: {review['scope']} · 등급: {(review.get('risk') or {}).get('tier', '없음')}"
+        f" · 회차 {review['round']} · 검토 커밋 {commit}"
         f" · P0 {review['p0']} · P1 {review['p1']} · P2 {review['p2']}"
         f" · 질문 {len(review['questions'])} · 소명됨 {explained}"
     )
@@ -275,6 +424,12 @@ def encode_state(review: dict) -> str:
         "questions": review["questions"],
         "reviewed": review["reviewed"],
         "not_reviewed": review["not_reviewed"],
+        "unexplained": review.get("unexplained", []),
+        "risk_sha": review.get("risk_sha", ""),
+        "risk": {
+            "tier": (review.get("risk") or {}).get("tier", ""),
+            "rules": {k: len(v) for k, v in ((review.get("risk") or {}).get("rules") or {}).items()},
+        },
         "findings": [{k: f.get(k) for k in keys} for f in review["previous"] + review["new"]],
     }
     encoded = json.dumps(state, ensure_ascii=False).replace("<", "\\u003c").replace(">", "\\u003e")
@@ -290,6 +445,7 @@ def render_summary(review: dict) -> str:
         lines.append("봇 결과가 없거나 형식이 맞지 않아 이번 커밋은 검토되지 않았다. 사람이 읽는다.")
     if review["round"] > MAX_ROUND and any(f["status"] == OPEN for f in previous):
         lines.append(f"회차가 {MAX_ROUND}를 넘었다. 이전 지적 가운데 남은 것은 더 왕복하지 않고 사람이 확인한다.")
+    lines += risk_lines(review)
     lines += ["", "**새 지적**"]
     lines += [finding_line(f) + ("" if f.get("inline") else " (인라인 없음)") for f in new] or ["없음"]
     lines += ["", f"**이전 지적** 해결됨 {counts[RESOLVED]} · 소명됨 {counts[EXPLAINED]} · 남음 {counts[OPEN]}"]
@@ -368,7 +524,10 @@ def use_since_diff(state: dict | None) -> bool:
     return bool(state and state.get("reviewed_sha") and state.get("scope") == SCOPE_FULL)
 
 
-def collect(repo: str, pr: int, head: str, out: Path) -> int:
+def collect(
+    repo: str, pr: int, head: str, out: Path, rules_path: Path = pr_risk.DEFAULT_RULES,
+    history: Path | None = None, system_prompt: Path | None = None,
+) -> int:
     info = json.loads(gh(f"repos/{repo}/pulls/{pr}"))
     if is_stale(info, head):
         set_output("skip", "true")
@@ -384,6 +543,15 @@ def collect(repo: str, pr: int, head: str, out: Path) -> int:
         print("이전 회차가 이 커밋을 이미 검토했고 그 뒤 작성자 코멘트가 없다. 건너뛴다.")
         return 0
     set_output("skip", "false")
+    files = pr_files(repo, pr)
+    if pr_risk.is_oversized(files, pr_risk.load_rules(rules_path)):
+        # GitHub diff API는 파일 300개·2만 줄을 넘으면 거절한다. 모델을 돌리지 않는다.
+        set_output("oversized", "true")
+        print(f"파일 {len(files)}개로 크기 기준을 넘었다. 모델 검토를 하지 않는다.")
+        return 0
+    set_output("oversized", "false")
+    if history and system_prompt:
+        print(f"결함 이력 {append_history(system_prompt, history, file_paths(files))}줄을 붙였다.")
 
     # PR이 같은 이름의 디렉터리를 커밋해 두었을 수 있다. 입력은 이 스크립트가 쓴 것만 남긴다.
     shutil.rmtree(out, ignore_errors=True)
@@ -411,23 +579,61 @@ def collect(repo: str, pr: int, head: str, out: Path) -> int:
     return 0
 
 
-def post(repo: str, pr: int, head: str) -> int:
+def content_reader(repo: str, base: str, head: str):
+    """pr_risk가 YAML 키를 풀 때 읽는 파일 내용. 읽지 못하면 None이고 파일 단위로 판정된다."""
+    def read(side: str, path: str) -> str | None:
+        ref = base if side == "base" else head
+        out = gh(
+            f"repos/{repo}/contents/{quote(path)}?ref={ref}", "-H", "Accept: application/vnd.github.raw", check=False
+        )
+        return out or None
+    return read
+
+
+def write_labels(repo: str, pr: int, current: set[str], wanted: set[str]) -> bool:
+    add, remove = label_changes(current, wanted)
+    ok = True
+    if add:
+        payload = json.dumps({"labels": add})
+        ok = bool(gh(f"repos/{repo}/issues/{pr}/labels", "-X", "POST", "--input", "-", stdin=payload, check=False))
+    for name in remove:
+        ok = bool(gh(f"repos/{repo}/issues/{pr}/labels/{quote(name, safe='')}", "-X", "DELETE", check=False)) and ok
+    return ok
+
+
+def post(repo: str, pr: int, head: str, rules_path: Path = pr_risk.DEFAULT_RULES) -> int:
     current = json.loads(gh(f"repos/{repo}/pulls/{pr}"))
     if is_stale(current, head):
         print("이 실행의 커밋이 PR의 현재 head가 아니다. 아무것도 쓰지 않는다.")
         return 0
+    author = (current.get("user") or {}).get("login", "")
+    rules = pr_risk.load_rules(rules_path)
     files = pr_files(repo, pr)
+    pr_paths = file_paths(files)
     comments = issue_comments(repo, pr)
     summary = find_previous_summary(comments)
     state = parse_state(summary["body"]) if summary else None
+    oversized = os.environ.get("PR_REVIEW_OVERSIZED") == "true" or pr_risk.is_oversized(files, rules)
     fresh = not (os.environ.get("PR_REVIEW_SKIP") == "true" and state)
     if not fresh:
         review = carry_review(state)
     else:
-        result = validate_result(os.environ.get("PR_REVIEW_RESULT", ""))
-        scope = SCOPE_FULL if result is not None else SCOPE_INCOMPLETE
+        result = None if oversized else validate_result(os.environ.get("PR_REVIEW_RESULT", ""))
+        scope = SCOPE_OVERSIZED if oversized else SCOPE_FULL if result is not None else SCOPE_INCOMPLETE
         comment_id = int(os.environ.get("PR_REVIEW_COMMENT_ID") or 0)
-        review = build_review(result or {}, state, head, file_paths(files), scope, comment_id)
+        review = build_review(result or {}, state, head, pr_paths, scope, comment_id)
+
+    base = (current.get("base") or {}).get("sha", "")
+    risk = pr_risk.assess(files, rules, current.get("body") or "", content_reader(repo, base, head))
+    risk = apply_escalations(risk, review.get("escalations", []), pr_paths)
+    review_comments = json_lines(gh(f"repos/{repo}/pulls/{pr}/comments", "--paginate", "--jq", ".[] | @json"))
+    review["risk"], review["risk_sha"] = risk, head
+    review["doc_changes"] = explanation_doc_changes(
+        [c.get("body") or "" for c in comments if (c.get("user") or {}).get("login") == author], pr_paths
+    )
+    review["decision_reasons"] = decision_reasons(
+        review, risk, author_confirm_count(comments + review_comments, author)
+    )
 
     for finding in review["new"] if fresh and review["scope"] == SCOPE_FULL else []:
         if not finding["inline"]:
@@ -439,12 +645,16 @@ def post(repo: str, pr: int, head: str) -> int:
         if not gh(f"repos/{repo}/pulls/{pr}/comments", "-X", "POST", "--input", "-", stdin=payload, check=False):
             finding["inline"] = False
 
+    labels = {lab["name"] for lab in current.get("labels") or []}
+    wanted = labels_to_apply(risk["tier"], bool(review["decision_reasons"]))
+    review["label_error"] = not write_labels(repo, pr, labels, wanted)
+
     payload = json.dumps({"body": render_summary(review)})
     if summary:
         gh(f"repos/{repo}/issues/comments/{summary['id']}", "-X", "PATCH", "--input", "-", stdin=payload)
     else:
         gh(f"repos/{repo}/issues/{pr}/comments", "-X", "POST", "--input", "-", stdin=payload)
-    print(f"판정 {review['verdict']}, 범위 {review['scope']}, 회차 {review['round']}")
+    print(f"판정 {review['verdict']}, 범위 {review['scope']}, 등급 {risk['tier']}, 회차 {review['round']}")
     return 0
 
 
@@ -455,13 +665,15 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--pr", required=True, type=int)
     parser.add_argument("--head", required=True)
     parser.add_argument("--out", type=Path)
+    parser.add_argument("--rules", type=Path, default=pr_risk.DEFAULT_RULES)
+    parser.add_argument("--defect-history", type=Path)
+    parser.add_argument("--system-prompt", type=Path)
     args = parser.parse_args(argv)
     if args.command == "collect":
         if not args.out:
             parser.error("collect에는 --out이 필요하다")
-        return collect(args.repo, args.pr, args.head, args.out)
-    return post(args.repo, args.pr, args.head)
-
+        return collect(args.repo, args.pr, args.head, args.out, args.rules, args.defect_history, args.system_prompt)
+    return post(args.repo, args.pr, args.head, args.rules)
 
 if __name__ == "__main__":
     sys.exit(main())
