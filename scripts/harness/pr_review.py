@@ -12,7 +12,7 @@
            결함 이력에서 PR 경로와 글롭이 맞는 줄을 시스템 프롬프트 파일 끝에 붙인다.
   post     환경 변수 PR_REVIEW_RESULT(봇의 JSON)를 검증해 인라인 코멘트와 요약 1개를 쓴다.
            결과가 없거나 형식이 다르면 범위 "미완료"로 요약을 쓰고 회차를 올리지 않는다.
-           PR_REVIEW_SKIP=true면 회차와 지적을 그대로 두고 요약만 다시 쓴다.
+           PR_REVIEW_SKIP=true이거나, 결과가 없어도 collect의 건너뛰기 조건에 맞으면 회차와 지적을 그대로 두고 요약만 다시 쓴다.
            크기 기준을 넘은 PR은 범위 "범위 밖(크기)"로 회차를 올린다.
            매 실행 위험 등급을 다시 계산해 요약과 레이블(risk:*, review:needs-decision)을 고친다.
            이 실행의 커밋이 PR의 현재 head가 아니면 아무것도 쓰지 않는다.
@@ -51,6 +51,9 @@ MAX_ROUND = 2
 INLINE_LIMIT = 10
 NEW_LIMIT = 30
 TEXT_LIMIT = 1200
+# GitHub 코멘트 본문 상한은 65,536자다. 넘으면 요약을 쓰지 못하고 옛 커밋의 요약이 남는다.
+SUMMARY_LIMIT = 60000
+SHORTEN_STEPS = (300, 100, 0)
 RISK_LABELS = tuple(f"risk:{tier}" for tier in pr_risk.TIERS)
 DECISION_LABEL = "review:needs-decision"
 MANAGED_LABELS = RISK_LABELS + (DECISION_LABEL,)
@@ -98,7 +101,7 @@ def filter_patch(patch: str, paths: set[str]) -> str:
 
 
 def validate_result(raw: str) -> dict | None:
-    """봇 결과가 스키마의 필수 필드를 갖췄을 때만 돌려준다. 아니면 None(범위 미완료)."""
+    """봇 결과가 스키마의 필수 필드를 갖추고 선택 필드의 형식이 맞을 때만 돌려준다. 아니면 None(범위 미완료)."""
     try:
         result = json.loads(raw or "")
     except json.JSONDecodeError:
@@ -109,7 +112,27 @@ def validate_result(raw: str) -> dict | None:
         return None
     if not all(isinstance(result.get(k), str) for k in ("reviewed", "not_reviewed")):
         return None
+    if "intent" in result and not valid_intent(result["intent"]):
+        return None
+    if "risk_escalations" in result and not valid_escalations(result["risk_escalations"]):
+        return None
     return result
+
+
+def valid_intent(intent: object) -> bool:
+    return (
+        isinstance(intent, dict)
+        and isinstance(intent.get("summary"), str)
+        and isinstance(intent.get("clear"), bool)
+        and isinstance(intent.get("unexplained_paths"), list)
+        and all(isinstance(p, str) for p in intent["unexplained_paths"])
+    )
+
+
+def valid_escalations(items: object) -> bool:
+    return isinstance(items, list) and all(
+        isinstance(i, dict) and isinstance(i.get("path"), str) and isinstance(i.get("reason"), str) for i in items
+    )
 
 
 def parse_state(body: str) -> dict | None:
@@ -264,14 +287,19 @@ def carry_review(state: dict) -> dict:
     }
 
 
-def apply_escalations(risk: dict, escalations: list[dict], pr_paths: set[str]) -> dict:
-    """모델이 낸 상향을 PR 파일에만 적용한다. 등급은 올라가기만 하고 내려가지 않는다."""
+def apply_escalations(risk: dict, escalations: list[dict], pr_paths: set[str], carried: list[dict] = ()) -> dict:
+    """모델이 낸 상향을 PR 파일에만 적용한다. 등급은 올라가기만 하고 내려가지 않는다.
+
+    carried는 이전 실행이 받아들인 상향이다. 뒤 커밋이 그 파일의 이름을 바꿔 PR 파일에서 빠져도 PR 등급은 high로 남는다.
+    경로는 다음 실행이 PR 파일과 대조하므로 고치지 않고 저장하고, 요약에 그릴 때 clean한다.
+    """
+    kept = {str(item.get("path", "")) for item in carried if isinstance(item, dict)}
     accepted = []
     for item in escalations:
         path = str(item.get("path", ""))
-        if path not in pr_paths:
+        if path not in pr_paths and path not in kept:
             continue
-        accepted.append({"path": clean(path, 300), "reason": clean(item.get("reason", ""), 300)})
+        accepted.append({"path": path, "reason": clean(item.get("reason", ""), 300)})
         for f in risk.get("files", []):
             if f["path"] == path:
                 f["tier"] = pr_risk.strictest([f["tier"], "high"])
@@ -385,7 +413,7 @@ def risk_lines(review: dict) -> list[str]:
         more = f" 외 {len(mine) - READ_LIST_LIMIT}개" if len(mine) > READ_LIST_LIMIT else ""
         listed.append(f"- {clean(reasons.get(rule_id, rule_id), 200)}({rule_id}): {shown}{more}")
     for item in risk.get("escalations", []):
-        listed.append(f"- 봇 상향(high): `{item['path']}` {item['reason']}")
+        listed.append(f"- 봇 상향(high): `{clean(item['path'], 300)}` {clean(item['reason'], 300)}")
     lines += listed or ["없음"]
     lines += ["", "**필수 검증**"]
     checks = [
@@ -398,7 +426,8 @@ def risk_lines(review: dict) -> list[str]:
     factors = risk.get("factors") or {}
     if review["scope"] == SCOPE_OVERSIZED:
         size = f"파일 {factors.get('files', 0)}개, 바뀐 줄 {factors.get('lines', 0)}줄"
-        if risk.get("oversized"):
+        # 규칙 파일을 읽지 못하면 risk에 크기 판정이 없다. post가 기본 기준으로 센 값을 쓴다.
+        if review.get("size_exceeded", risk.get("oversized")):
             lines += ["", f"{size}로 크기 기준을 넘어 봇이 읽지 않았다."]
         else:
             lines += ["", f"{size}로 센 크기는 기준 안이지만 GitHub이 diff를 거절해 봇이 읽지 않았다."]
@@ -475,8 +504,38 @@ def render_summary(review: dict) -> str:
         lines.append(f"P2 {review['p2']}건은 게시하지 않았다.")
     if review["dropped"]:
         lines.append(f"새 지적이 {NEW_LIMIT}건을 넘어 {review['dropped']}건은 게시하지 않았다.")
+    if review.get("shortened") is not None:
+        lines.append(f"요약이 코멘트 길이 상한을 넘어 지적·질문·범위 글을 {review['shortened']}자로 줄였다.")
     lines += ["", encode_state(review)]
     return "\n".join(lines) + "\n"
+
+
+def shorten(review: dict, limit: int) -> dict:
+    def cut(text: str) -> str:
+        return text[:limit]
+
+    def cut_finding(f: dict) -> dict:
+        return dict(f, text=cut(f.get("text", "")), note=cut(f.get("note", "")))
+
+    return dict(
+        review,
+        previous=[cut_finding(f) for f in review["previous"]],
+        new=[cut_finding(f) for f in review["new"]],
+        questions=[cut(q) for q in review["questions"]],
+        reviewed=cut(review["reviewed"]),
+        not_reviewed=cut(review["not_reviewed"]),
+        shortened=limit,
+    )
+
+
+def fit_summary(review: dict) -> str:
+    """요약이 코멘트 상한을 넘으면 글을 단계적으로 줄인다. 지적 번호, 등급, 경로, 상태는 줄이지 않는다."""
+    body = render_summary(review)
+    for limit in SHORTEN_STEPS:
+        if len(body) <= SUMMARY_LIMIT:
+            break
+        body = render_summary(shorten(review, limit))
+    return body
 
 
 def gh(*args: str, stdin: str | None = None, check: bool = True) -> str:
@@ -655,9 +714,14 @@ def post(repo: str, pr: int, head: str, rules_path: Path = pr_risk.DEFAULT_RULES
     comments = issue_comments(repo, pr)
     summary = find_previous_summary(comments)
     state = parse_state(summary["body"]) if summary else None
-    oversized = os.environ.get("PR_REVIEW_OVERSIZED") == "true" or pr_risk.is_oversized(files, rules or {})
+    size_exceeded = pr_risk.is_oversized(files, rules or {})
+    oversized = os.environ.get("PR_REVIEW_OVERSIZED") == "true" or size_exceeded
     result = None if oversized else validate_result(os.environ.get("PR_REVIEW_RESULT", ""))
-    fresh = not (os.environ.get("PR_REVIEW_SKIP") == "true" and state)
+    skipped = os.environ.get("PR_REVIEW_SKIP") == "true"
+    # collect가 건너뛰기 전에 실패하거나 취소된 실행도, 건너뛸 조건이면 이전 검토를 그대로 다시 그린다.
+    # 그 뒤 작성자 코멘트가 있으면 판정받지 않은 소명이 있으므로 미완료다.
+    unreviewed_rerun = not oversized and result is None and should_skip(state, head, comments, author)
+    fresh = not ((skipped or unreviewed_rerun) and state)
     if not fresh:
         review = carry_review(state)
     else:
@@ -671,9 +735,9 @@ def post(repo: str, pr: int, head: str, rules_path: Path = pr_risk.DEFAULT_RULES
         # 파일 API의 patch는 merge base 기준이다. 삭제 줄의 키 경로는 merge base의 파일에서 푼다.
         base = merge_base(repo, (current.get("base") or {}).get("sha", ""), head)
         risk = pr_risk.assess(files, rules, current.get("body") or "", content_reader(repo, base, head))
-    risk = apply_escalations(risk, review.get("escalations", []), pr_paths)
+    risk = apply_escalations(risk, review.get("escalations", []), pr_paths, (state or {}).get("escalations") or [])
     review_comments = json_lines(gh(f"repos/{repo}/pulls/{pr}/comments", "--paginate", "--jq", ".[] | @json"))
-    review["risk"], review["risk_sha"] = risk, head
+    review["risk"], review["risk_sha"], review["size_exceeded"] = risk, head, size_exceeded
     review["doc_changes"] = explanation_doc_changes(
         [c.get("body") or "" for c in comments if (c.get("user") or {}).get("login") == author], pr_paths
     )
@@ -695,7 +759,7 @@ def post(repo: str, pr: int, head: str, rules_path: Path = pr_risk.DEFAULT_RULES
     wanted = labels_to_apply(risk["tier"], bool(review["decision_reasons"]))
     review["label_error"] = not write_labels(repo, pr, labels, wanted)
 
-    payload = json.dumps({"body": render_summary(review)})
+    payload = json.dumps({"body": fit_summary(review)})
     if summary:
         gh(f"repos/{repo}/issues/comments/{summary['id']}", "-X", "PATCH", "--input", "-", stdin=payload)
     else:

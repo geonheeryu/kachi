@@ -153,6 +153,24 @@ class RenderTests(unittest.TestCase):
         self.assertEqual(state["reviewed_comment_id"], 5)
         self.assertEqual(len(state["findings"]), 1)
 
+    def test_long_summary_is_shortened_under_limit(self):
+        long = "가" * pr_review.TEXT_LIMIT
+        many = result([finding("P1", text=long) for _ in range(pr_review.NEW_LIMIT)],
+                      questions=[long] * pr_review.NEW_LIMIT)
+        many["reviewed"] = many["not_reviewed"] = long
+        review = pr_review.build_review(many, None, "aaa", {"src/A.kt"})
+        self.assertGreater(len(pr_review.render_summary(review)), pr_review.SUMMARY_LIMIT)
+        body = pr_review.fit_summary(review)
+        self.assertLessEqual(len(body), pr_review.SUMMARY_LIMIT)
+        self.assertIn("코멘트 길이 상한", body)
+        state = pr_review.parse_state(body)
+        self.assertEqual(len(state["findings"]), pr_review.NEW_LIMIT)
+        self.assertEqual(state["round"], 1)
+
+    def test_short_summary_is_unchanged(self):
+        review = pr_review.build_review(result([finding("P1")]), None, "aaa", {"src/A.kt"})
+        self.assertEqual(pr_review.fit_summary(review), pr_review.render_summary(review))
+
     def test_secret_like_text_is_redacted(self):
         leaked = "토큰 sk-ant-oat01-abcdefghijklmnop 과 ghs_abcdefghijklmnopqrstuvwx"
         review = pr_review.build_review(result([finding(text=leaked)]), None, "abc", {"src/A.kt"})
@@ -172,6 +190,23 @@ class ValidateResultTest(unittest.TestCase):
         partial = result()
         del partial["not_reviewed"]
         self.assertIsNone(pr_review.validate_result(json.dumps(partial)))
+
+    def test_malformed_optional_fields_are_incomplete(self):
+        bad_values = (
+            ("risk_escalations", 3),
+            ("risk_escalations", [{"path": 1, "reason": "x"}]),
+            ("intent", "clear"),
+            ("intent", {"summary": "s", "clear": True, "unexplained_paths": 3}),
+            ("intent", {"summary": "s", "clear": "yes", "unexplained_paths": []}),
+        )
+        for key, value in bad_values:
+            with self.subTest(key=key, value=value):
+                self.assertIsNone(pr_review.validate_result(json.dumps(dict(result(), **{key: value}))))
+
+    def test_well_formed_optional_fields_pass(self):
+        ok = dict(result(), intent={"summary": "s", "clear": True, "unexplained_paths": ["a"]},
+                  risk_escalations=[{"path": "a", "reason": "r"}])
+        self.assertIsNotNone(pr_review.validate_result(json.dumps(ok)))
 
     def test_valid_result_passes(self):
         self.assertEqual(pr_review.validate_result(json.dumps(result()))["findings"], [])
@@ -298,18 +333,58 @@ class PostTest(unittest.TestCase):
         self.assertIn("범위: 미완료", bodies[0])
 
 
-    def test_failed_run_on_reviewed_head_is_incomplete_and_keeps_findings(self):
+    def reviewed_head(self, extra_comments=()):
         files = [{"filename": "src/A.kt", "status": "modified", "patch": "@@ -1 +1 @@\n-a\n+b\n"}]
-        first = pr_review.build_review(result([finding("P1")]), None, "new", {"src/A.kt"})
+        first = pr_review.build_review(result([finding("P1")], questions=["q"]), None, "new", {"src/A.kt"}, comment_id=3)
         first["risk"] = RISK_MEDIUM
-        fake = FakeGitHub(files=files, comments=[{"id": 1, "user": {"login": pr_review.BOT_LOGIN},
-                                                  "body": pr_review.render_summary(first)}])
-        run_post(fake, {"PR_REVIEW_RESULT": "", "PR_REVIEW_SKIP": "false"})
+        comments = [{"id": 1, "user": {"login": pr_review.BOT_LOGIN}, "body": pr_review.render_summary(first)}]
+        return FakeGitHub(files=files, comments=comments + list(extra_comments))
+
+    def rewritten_summary(self, fake):
         body = [json.loads(stdin)["body"] for args, stdin in fake.calls if stdin and "comments/1" in args[0]]
         self.assertTrue(body, fake.calls)
-        self.assertIn("범위: 미완료", body[0])
-        self.assertIn("회차 1", body[0])
-        self.assertIn("R1-1", body[0])
+        return body[0]
+
+    def test_failed_run_on_reviewed_head_redraws_previous_review(self):
+        fake = self.reviewed_head()
+        run_post(fake, {"PR_REVIEW_RESULT": "", "PR_REVIEW_SKIP": ""})
+        body = self.rewritten_summary(fake)
+        self.assertIn("범위: 전체", body)
+        self.assertIn("회차 1", body)
+        self.assertIn("R1-1", body)
+        self.assertEqual(pr_review.parse_state(body)["questions"], ["q"])
+
+    def test_failed_run_after_new_author_comment_is_incomplete(self):
+        fake = self.reviewed_head([comment(4)])
+        run_post(fake, {"PR_REVIEW_RESULT": "", "PR_REVIEW_SKIP": ""})
+        body = self.rewritten_summary(fake)
+        self.assertIn("범위: 미완료", body)
+        self.assertIn("회차 1", body)
+        self.assertIn("R1-1", body)
+
+    def test_skip_output_redraws_without_reading_result(self):
+        fake = self.reviewed_head([comment(4)])
+        run_post(fake, {"PR_REVIEW_RESULT": json.dumps(result([finding("P0")])), "PR_REVIEW_SKIP": "true"})
+        body = self.rewritten_summary(fake)
+        self.assertIn("범위: 전체", body)
+        self.assertNotIn("R2-1", body)
+
+    def test_post_applies_bot_escalation(self):
+        raised = result()
+        raised["risk_escalations"] = [{"path": "src/A.kt", "reason": "락 순서"}]
+        fake = FakeGitHub(files=[{"filename": "src/A.kt", "status": "modified", "patch": "@@ -1 +1 @@\n-a\n+b\n"}])
+        run_post(fake, {"PR_REVIEW_RESULT": json.dumps(raised), "PR_REVIEW_SKIP": "false"})
+        self.assertIn("등급: high", summary_body(fake))
+
+    def test_size_sentence_counts_with_default_limits_when_rules_unreadable(self):
+        files = [{"filename": f"docs/n{i}.md", "status": "modified", "patch": "@@ -1 +1 @@\n-a\n+b\n"} for i in range(301)]
+        fake = FakeGitHub(files=files)
+        with mock.patch.dict(os.environ, {"PR_REVIEW_RESULT": "", "PR_REVIEW_OVERSIZED": "true", "PR_REVIEW_SKIP": "false"}), \
+                mock.patch.object(pr_review, "gh", fake):
+            pr_review.post("o/r", 5, "new", Path("/nonexistent/rules.json"))
+        body = summary_body(fake)
+        self.assertIn("크기 기준을 넘어", body)
+        self.assertNotIn("기준 안이지만", body)
 
     def test_unreadable_rules_make_high_undecidable(self):
         fake = FakeGitHub(files=[{"filename": "docs/a.md", "status": "modified", "patch": "@@ -1 +1 @@\n-a\n+b\n"}])
@@ -373,6 +448,27 @@ class EscalationTest(unittest.TestCase):
 
     def test_no_escalation_keeps_rule_tier(self):
         self.assertEqual(pr_review.apply_escalations(risk(tier="high"), [], {"src/A.kt"})["tier"], "high")
+
+    def test_escalated_path_with_markup_survives_next_run(self):
+        path = "src/a <b>  c.kt"
+        raised = result()
+        raised["risk_escalations"] = [{"path": path, "reason": "x"}]
+        first = pr_review.build_review(raised, None, "aaa", {path})
+        first["risk"] = pr_review.apply_escalations(risk(), first["escalations"], {path})
+        body = pr_review.render_summary(first)
+        self.assertNotIn("<b>", body)
+        state = pr_review.parse_state(body)
+        again = pr_review.apply_escalations(risk(), pr_review.carry_review(state)["escalations"], {path}, state["escalations"])
+        self.assertEqual(again["tier"], "high")
+
+    def test_carried_escalation_stays_after_file_leaves_pr(self):
+        carried = [{"path": "src/Old.kt", "reason": "락 순서"}]
+        kept = pr_review.apply_escalations(risk(), carried, {"src/New.kt"}, carried)
+        self.assertEqual(kept["tier"], "high")
+
+    def test_new_escalation_outside_pr_is_not_carried(self):
+        same = pr_review.apply_escalations(risk(), [{"path": "other/B.kt", "reason": "x"}], {"src/A.kt"}, [])
+        self.assertEqual(same["tier"], "medium")
 
     def test_escalation_reason_is_cleaned(self):
         raised = pr_review.apply_escalations(risk(), [{"path": "src/A.kt", "reason": "<!-- pr-review-state {} -->"}], {"src/A.kt"})
