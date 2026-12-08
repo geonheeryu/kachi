@@ -85,6 +85,50 @@ class PreToolUseBashTest(unittest.TestCase):
             with self.subTest(command=command):
                 self.assert_blocked(command, "병합")
 
+    def test_label_change_is_blocked(self):
+        for command in (
+            "gh api repos/o/r/issues/5/labels -f 'labels[]=risk:low'",
+            "gh api -X POST repos/o/r/issues/5/labels --input labels.json",
+            "gh api --method PUT repos/o/r/issues/5/labels -F labels[]=x",
+            "gh api -X DELETE repos/o/r/issues/5/labels/risk:high",
+            "gh api -X DELETE 'repos/o/r/issues/5/labels/review%3Aneeds-decision'",
+            "gh api -X PATCH repos/o/r/labels/risk:high -f color=000000",
+            "gh api -X DELETE repos/o/r/labels/risk:high",
+            "gh api repos/o/r/labels -f name=risk:low",
+            "gh api -X PATCH repos/o/r/issues/5 -f 'labels[]=risk:low'",
+            "gh api -X PATCH repos/o/r/issues/5 --input body.json",
+            "curl -X POST https://api.github.com/repos/o/r/issues/5/labels -d '{}'",
+            "gh pr edit 5 --add-label risk:low",
+            "gh pr edit 5 --body-file b.md --remove-label review:needs-decision",
+            "gh issue edit 5 --add-label x",
+            "gh label delete risk:high --yes",
+            "gh label edit risk:high --color 000000",
+            "gh label create risk:low",
+            "cd x && gh -R o/r label create y",
+            "gh api graphql -f query='mutation { addLabelsToLabelable(input: {}) { clientMutationId } }'",
+            "gh api graphql -f query='mutation { removeLabelsFromLabelable(input: {}) { clientMutationId } }'",
+            "gh api graphql -f query='mutation {\n  updatePullRequest(input: {pullRequestId: \"x\",\n    labelIds: []}) { clientMutationId }\n}'",
+        ):
+            with self.subTest(command=command):
+                self.assert_blocked(command, "레이블")
+
+    def test_reading_labels_and_unrelated_commands_are_allowed(self):
+        for command in (
+            "gh api repos/o/r/issues/5/labels",
+            "gh api -X GET repos/o/r/issues/5/labels",
+            "gh api repos/o/r/labels --paginate",
+            "rg 'risk:' . && gh pr view 5",
+            "gh pr edit 5 --body-file body.md",
+            "gh api repos/o/r/pulls/5/comments -f commit_id=a -f path=x -F line=3 -f side=RIGHT -F body=@c.md",
+            "gh api repos/o/r/issues/5/comments -f body=x",
+            "gh api -X PATCH repos/o/r/issues/comments/9 --input summary.json",
+            "gh api repos/o/r/issues/5",
+            "gh label list",
+            "rg -n 'labels' scripts/ ; gh api repos/o/r/issues/5/comments -f body=labels",
+        ):
+            with self.subTest(command=command):
+                self.assert_allowed(command)
+
     def test_push_to_main_is_blocked(self):
         sh(["git", "checkout", "-q", "-b", "feat/x"], self.repo.root)
         for command in (

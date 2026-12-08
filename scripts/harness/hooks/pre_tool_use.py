@@ -7,6 +7,7 @@ stdin으로 Claude Code 훅 JSON(tool_name, tool_input, cwd)을 받는다.
 항상 차단:
   - DESTRUCTIVE_GIT의 명령                    미커밋 작업을 지우는 명령
   - check_human_only의 명령                   PR 병합, 강제 push, main으로의 push, --no-verify. 병합은 사람만 한다
+  - check_label_change의 명령                 PR·이슈 레이블 변경. 레이블은 검토 봇의 출력이다(ADR 041)
   - harness.json frozen_paths 안의 파일 편집   러너 세션이면 phase의 unfreeze는 허용
 러너 세션(HARNESS_HEADLESS=1)에서만 차단:
   - git commit, git push                     세션은 커밋하지 않고 러너가 커밋한다
@@ -60,6 +61,14 @@ HUMAN_ONLY = [
     (re.compile(r"\bgit/refs/heads/main\b"), "git/refs/heads/main API: main에는 직접 쓰지 않습니다"),
     (re.compile(r"\bcore\.hooksPath\b"), "core.hooksPath: pre-commit과 pre-push 검사를 건너뜁니다"),
 ]
+# 레이블 변경. 레이블은 검토 봇이 요약의 상태 주석에서 계산해 쓰고, 작성 세션이 바꿀 흐름은 없다.
+LABEL_API = re.compile(r"\b(?:issues/[^/\s'\"]+/labels|repos/[^/\s'\"]+/[^/\s'\"]+/labels)(?![\w-])")
+LABEL_CLI = re.compile(r"\bgh\b.*\b(?:pr|issue)\s+edit\b.*\s--(?:add|remove)-label\b|\bgh\b.*\blabel\s+(?:create|edit|delete|clone)\b")
+LABEL_GRAPHQL = re.compile(r"\b(?:addLabelsToLabelable|removeLabelsFromLabelable|clearLabelsFromLabelable|createLabel|updateLabel|deleteLabel)\b|\b(?:updatePullRequest|updateIssue)\b[\s\S]*\blabelIds\b")
+ISSUE_ITSELF = re.compile(r"\bissues/[^/\s'\"]+(?![\w/-])")
+METHOD = re.compile(r"(?:^|\s)(?:-X\s*|--method[\s=]+|--request[\s=]+)['\"]?([A-Za-z]+)")
+FIELD = re.compile(r"(?:^|\s)(?:-f|-F|--field|--raw-field|--input|-d|--data(?:-raw|-binary)?)(?=[\s=]|$)")
+INPUT = re.compile(r"(?:^|\s)--input(?=[\s=]|$)")
 
 
 def project_root(payload: dict) -> Path:
@@ -119,12 +128,35 @@ def check_human_only(command: str, cwd: Path) -> str | None:
     return None
 
 
+def request_method(segment: str) -> str:
+    """gh api와 curl은 메서드를 적지 않아도 필드가 있으면 POST로 보낸다."""
+    explicit = METHOD.search(segment)
+    if explicit:
+        return explicit.group(1).upper()
+    return "POST" if FIELD.search(segment) else "GET"
+
+
+def check_label_change(command: str) -> str | None:
+    """레이블을 바꾸는 명령. GraphQL 질의는 여러 줄에 걸치므로 명령 전체를, 나머지는 세그먼트 단위로 본다."""
+    if LABEL_GRAPHQL.search(command):
+        return "레이블 GraphQL mutation: 레이블은 검토 봇의 출력이라 바꾸지 않습니다"
+    for segment in (s.strip() for s in SEGMENT.split(command)):
+        if LABEL_CLI.search(segment):
+            return "gh 레이블 변경: 레이블은 검토 봇의 출력이라 바꾸지 않습니다"
+        method = request_method(segment)
+        if LABEL_API.search(segment) and method != "GET":
+            return f"레이블 API {method}: 레이블은 검토 봇의 출력이라 바꾸지 않습니다"
+        if ISSUE_ITSELF.search(segment) and method == "PATCH" and (re.search(r"\blabels\b", segment) or INPUT.search(segment)):
+            return "issues/<번호> PATCH의 labels: 레이블은 검토 봇의 출력이라 바꾸지 않습니다"
+    return None
+
+
 def check_bash(command: str, cwd: Path) -> str | None:
     rules = DESTRUCTIVE_GIT + (RUNNER_ONLY_GIT if is_runner_session() else [])
     for pattern, reason in rules:
         if pattern.search(command):
             return reason
-    return check_human_only(command, cwd)
+    return check_label_change(command) or check_human_only(command, cwd)
 
 
 def check_edit(root: Path, payload: dict) -> str | None:
