@@ -7,9 +7,9 @@ anchor line 6
 anchor line 7
 anchor line 8
 anchor line 9
-anchor line 10
-anchor line 11
-anchor line 12
+anchor line 10 changed
+anchor line 11 changed
+anchor line 12 changed
 anchor line 13
 anchor line 14
 anchor line 15
@@ -37,7 +37,7 @@ anchor line 36
 anchor line 37
 anchor line 38
 anchor line 39
-anchor line 40
+anchor line 40 changed
 anchor line 41
 anchor line 42
 anchor line 43
