@@ -41,7 +41,11 @@ def gh_read(*args: str) -> str:
 
 
 def git(*args: str) -> str:
-    return subprocess.run(["git", *args], capture_output=True, text=True).stdout
+    done = subprocess.run(["git", *args], capture_output=True, text=True)
+    if done.returncode != 0:
+        # 빈 출력을 결함 0건으로 읽지 않게 멈춘다
+        raise SystemExit(f"git {args[0]} 실패: {done.stderr.strip()}")
+    return done.stdout
 
 
 def fetch_merged(repo: str, limit: int) -> list[dict]:

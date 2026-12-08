@@ -57,6 +57,8 @@ MANAGED_LABELS = RISK_LABELS + (DECISION_LABEL,)
 CONFIRM_HEAD = "[확인 필요]"
 READ_LIST_LIMIT = 10
 HISTORY_HEADING = "## 이 PR 경로의 결함 이력"
+# GitHub이 큰 diff를 거절할 때의 응답. 상태 406과 too_large 오류 코드다.
+DIFF_TOO_LARGE = re.compile(r"too_large|HTTP 406|maximum number of (?:files|lines)", re.I)
 SECRET_PATTERNS = (
     re.compile(r"sk-ant-[A-Za-z0-9_\-]{8,}"),
     re.compile(r"gh[pousr]_[A-Za-z0-9]{20,}"),
@@ -221,8 +223,17 @@ def build_review(
         "reviewed": clean(result.get("reviewed", "")),
         "not_reviewed": clean(result.get("not_reviewed", "")),
         "unexplained": [clean(p, 300) for p in unexplained],
-        "escalations": [e for e in (result.get("risk_escalations") or []) if isinstance(e, dict)],
+        "escalations": merge_escalations(state, result.get("risk_escalations")),
     }
+
+
+def merge_escalations(state: dict | None, new) -> list[dict]:
+    """이전 회차까지 받아들인 상향과 이번 상향. 한 번 올린 파일은 PR이 끝날 때까지 내려가지 않는다."""
+    merged = {}
+    for item in list((state or {}).get("escalations") or []) + list(new or []):
+        if isinstance(item, dict) and str(item.get("path", "")):
+            merged.setdefault(str(item["path"]), item)
+    return list(merged.values())
 
 
 def carry_review(state: dict) -> dict:
@@ -249,7 +260,7 @@ def carry_review(state: dict) -> dict:
         "reviewed": clean(state.get("reviewed", "")),
         "not_reviewed": clean(state.get("not_reviewed", "")),
         "unexplained": [clean(p, 300) for p in state.get("unexplained", [])],
-        "escalations": [],
+        "escalations": merge_escalations(state, []),
     }
 
 
@@ -426,6 +437,7 @@ def encode_state(review: dict) -> str:
         "not_reviewed": review["not_reviewed"],
         "unexplained": review.get("unexplained", []),
         "risk_sha": review.get("risk_sha", ""),
+        "escalations": (review.get("risk") or {}).get("escalations", []),
         "risk": {
             "tier": (review.get("risk") or {}).get("tier", ""),
             "rules": {k: len(v) for k, v in ((review.get("risk") or {}).get("rules") or {}).items()},
@@ -516,7 +528,9 @@ def has_new_reply(state: dict | None, comments: list[dict], author: str) -> bool
 
 
 def should_skip(state: dict | None, head: str, comments: list[dict], author: str) -> bool:
-    return bool(state) and state["reviewed_sha"] == head and not has_new_reply(state, comments, author)
+    if not state or state.get("scope") == SCOPE_INCOMPLETE:
+        return False
+    return state["reviewed_sha"] == head and not has_new_reply(state, comments, author)
 
 
 def use_since_diff(state: dict | None) -> bool:
@@ -544,10 +558,19 @@ def collect(
         return 0
     set_output("skip", "false")
     files = pr_files(repo, pr)
-    if pr_risk.is_oversized(files, pr_risk.load_rules(rules_path)):
+    if pr_risk.is_oversized(files, read_rules(rules_path) or {}):
         # GitHub diff API는 파일 300개·2만 줄을 넘으면 거절한다. 모델을 돌리지 않는다.
         set_output("oversized", "true")
         print(f"파일 {len(files)}개로 크기 기준을 넘었다. 모델 검토를 하지 않는다.")
+        return 0
+    try:
+        full = pr_diff(repo, pr)
+    except RuntimeError as exc:
+        if not DIFF_TOO_LARGE.search(str(exc)):
+            raise
+        # 바뀐 줄 수로 센 크기는 기준 안이지만 GitHub이 diff를 거절했다. 크기 초과와 같게 다룬다.
+        set_output("oversized", "true")
+        print(f"GitHub이 diff를 거절했다. 모델 검토를 하지 않는다: {exc}")
         return 0
     set_output("oversized", "false")
     if history and system_prompt:
@@ -566,7 +589,6 @@ def collect(
     )
     carried = [f for f in (state or {}).get("findings", []) if f.get("status") != RESOLVED]
     (out / "previous.json").write_text(json.dumps(carried, ensure_ascii=False, indent=2), encoding="utf-8")
-    full = pr_diff(repo, pr)
     (out / "diff.patch").write_text(full, encoding="utf-8")
     if use_since_diff(state):
         since = gh(
@@ -579,10 +601,26 @@ def collect(
     return 0
 
 
-def content_reader(repo: str, base: str, head: str):
+def read_rules(path: Path) -> dict | None:
+    """규칙 파일을 읽지 못하면 None. 호출부가 등급을 판정 불가(high)로 둔다."""
+    try:
+        return pr_risk.load_rules(path)
+    except (OSError, ValueError) as exc:
+        print(f"규칙 파일을 읽지 못했다: {path}: {exc}", file=sys.stderr)
+        return None
+
+
+def merge_base(repo: str, base: str, head: str) -> str | None:
+    out = gh(f"repos/{repo}/compare/{base}...{head}", "--jq", ".merge_base_commit.sha", check=False).strip()
+    return out or None
+
+
+def content_reader(repo: str, base: str | None, head: str):
     """pr_risk가 YAML 키를 풀 때 읽는 파일 내용. 읽지 못하면 None이고 파일 단위로 판정된다."""
     def read(side: str, path: str) -> str | None:
         ref = base if side == "base" else head
+        if not ref:
+            return None
         out = gh(
             f"repos/{repo}/contents/{quote(path)}?ref={ref}", "-H", "Accept: application/vnd.github.raw", check=False
         )
@@ -607,24 +645,31 @@ def post(repo: str, pr: int, head: str, rules_path: Path = pr_risk.DEFAULT_RULES
         print("이 실행의 커밋이 PR의 현재 head가 아니다. 아무것도 쓰지 않는다.")
         return 0
     author = (current.get("user") or {}).get("login", "")
-    rules = pr_risk.load_rules(rules_path)
+    rules = read_rules(rules_path)
     files = pr_files(repo, pr)
     pr_paths = file_paths(files)
     comments = issue_comments(repo, pr)
     summary = find_previous_summary(comments)
     state = parse_state(summary["body"]) if summary else None
-    oversized = os.environ.get("PR_REVIEW_OVERSIZED") == "true" or pr_risk.is_oversized(files, rules)
-    fresh = not (os.environ.get("PR_REVIEW_SKIP") == "true" and state)
+    oversized = os.environ.get("PR_REVIEW_OVERSIZED") == "true" or pr_risk.is_oversized(files, rules or {})
+    result = None if oversized else validate_result(os.environ.get("PR_REVIEW_RESULT", ""))
+    skipped = os.environ.get("PR_REVIEW_SKIP") == "true"
+    # 이미 검토를 마친 head의 실행이 결과 없이 끝나면 그 head의 검토 기록을 그대로 다시 그린다.
+    same_head_without_result = not oversized and result is None and state and state["reviewed_sha"] == head
+    fresh = not ((skipped or same_head_without_result) and state)
     if not fresh:
         review = carry_review(state)
     else:
-        result = None if oversized else validate_result(os.environ.get("PR_REVIEW_RESULT", ""))
         scope = SCOPE_OVERSIZED if oversized else SCOPE_FULL if result is not None else SCOPE_INCOMPLETE
         comment_id = int(os.environ.get("PR_REVIEW_COMMENT_ID") or 0)
         review = build_review(result or {}, state, head, pr_paths, scope, comment_id)
 
-    base = (current.get("base") or {}).get("sha", "")
-    risk = pr_risk.assess(files, rules, current.get("body") or "", content_reader(repo, base, head))
+    if rules is None:
+        risk = pr_risk.undecidable(f"규칙 파일을 읽지 못했다({rules_path})")
+    else:
+        # 파일 API의 patch는 merge base 기준이다. 삭제 줄의 키 경로는 merge base의 파일에서 푼다.
+        base = merge_base(repo, (current.get("base") or {}).get("sha", ""), head)
+        risk = pr_risk.assess(files, rules, current.get("body") or "", content_reader(repo, base, head))
     risk = apply_escalations(risk, review.get("escalations", []), pr_paths)
     review_comments = json_lines(gh(f"repos/{repo}/pulls/{pr}/comments", "--paginate", "--jq", ".[] | @json"))
     review["risk"], review["risk_sha"] = risk, head

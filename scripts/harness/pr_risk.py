@@ -68,7 +68,7 @@ def any_glob(path: str, patterns) -> bool:
 
 
 def parse_unified_diff(text: str) -> list[dict]:
-    """git diff 출력을 파일 항목으로 나눈다. 항목의 키는 GitHub 파일 API와 같다."""
+    """git diff 출력을 파일 항목 `filename`, `previous_filename`, `status`, `patch`로 나눈다."""
     files = []
     for section in re.split(r"(?m)^(?=diff --git )", text):
         m = re.match(r"diff --git a/(.+?) b/(.+)\n", section)
@@ -275,22 +275,24 @@ def is_oversized(files: list[dict], rules: dict) -> bool:
     return len(files) > limit.get("files", 300) or lines > limit.get("lines", 20000)
 
 
+def undecidable(reason: str) -> dict:
+    """등급을 계산하지 못한 결과. 사람이 읽도록 high로 둔다."""
+    return {
+        "tier": "high", "reason": f"{UNDECIDABLE}: {reason}", "files": [], "rules": {}, "checks": [],
+        "read_files": [], "factors": {}, "oversized": False,
+    }
+
+
 def assess(files: list[dict], rules: dict, body: str = "", content: Content | None = None) -> dict:
     try:
         return _assess(files, rules, body, content)
     except Exception as exc:  # noqa: BLE001 - 어떤 실패든 high로 낸다
-        return {
-            "tier": "high", "reason": f"{UNDECIDABLE}: {exc}", "files": [], "rules": {}, "checks": [],
-            "read_files": [], "factors": {}, "oversized": False,
-        }
+        return undecidable(str(exc))
 
 
 def _assess(files: list[dict], rules: dict, body: str, content: Content | None) -> dict:
     if not files:
-        return {
-            "tier": "high", "reason": f"{UNDECIDABLE}: 바뀐 파일이 없다", "files": [], "rules": {}, "checks": [],
-            "read_files": [], "factors": {"files": 0, "lines": 0, "modules": 0}, "oversized": False,
-        }
+        return undecidable("바뀐 파일이 없다")
     rule_list = rules["rules"]
     reasons = {r["id"]: r.get("reason", r["id"]) for r in rule_list}
     reasons.update({"patch-missing": "patch 없음", "oversized-change": "크기 초과"})

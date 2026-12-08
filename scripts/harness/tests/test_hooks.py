@@ -107,6 +107,14 @@ class PreToolUseBashTest(unittest.TestCase):
             "cd x && gh -R o/r label create y",
             "gh api graphql -f query='mutation { addLabelsToLabelable(input: {}) { clientMutationId } }'",
             "gh api graphql -f query='mutation { removeLabelsFromLabelable(input: {}) { clientMutationId } }'",
+            "gh api repos/o/r/issues/5/labels -f'labels[]=risk:low'",
+            "gh api repos/o/r/issues/5/labels -Flabels[]=x",
+            "curl -fsSL https://api.github.com/repos/o/r/issues/5/labels --json '{}'",
+            "curl https://api.github.com/repos/o/r/issues/5/labels -d'{}'",
+            "gh pr create --title t --body-file b.md --label risk:low",
+            "gh issue create -t t -b b -l x",
+            "Q='mutation { addLabelsToLabelable(input: {}) { clientMutationId } }'; gh api graphql -f query=\"$Q\"",
+            "curl -X POST https://api.github.com/graphql -d '{\"query\":\"mutation { createLabel(input: {}) { clientMutationId } }\"}'",
             "gh api graphql -f query='mutation {\n  updatePullRequest(input: {pullRequestId: \"x\",\n    labelIds: []}) { clientMutationId }\n}'",
         ):
             with self.subTest(command=command):
@@ -125,6 +133,11 @@ class PreToolUseBashTest(unittest.TestCase):
             "gh api repos/o/r/issues/5",
             "gh label list",
             "rg -n 'labels' scripts/ ; gh api repos/o/r/issues/5/comments -f body=labels",
+            "rg -n 'createLabel|labelIds' scripts/",
+            "git commit -m 'block addLabelsToLabelable and createLabel'",
+            "curl -fsSL https://api.github.com/repos/o/r/issues/5/labels",
+            "gh pr create --draft --title t --body-file b.md",
+            "gh api graphql -f query='query { repository(owner: \"o\", name: \"r\") { labels(first: 5) { nodes { name } } } }'",
         ):
             with self.subTest(command=command):
                 self.assert_allowed(command)

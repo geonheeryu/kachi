@@ -63,11 +63,13 @@ HUMAN_ONLY = [
 ]
 # 레이블 변경. 레이블은 검토 봇이 요약의 상태 주석에서 계산해 쓰고, 작성 세션이 바꿀 흐름은 없다.
 LABEL_API = re.compile(r"\b(?:issues/[^/\s'\"]+/labels|repos/[^/\s'\"]+/[^/\s'\"]+/labels)(?![\w-])")
-LABEL_CLI = re.compile(r"\bgh\b.*\b(?:pr|issue)\s+edit\b.*\s--(?:add|remove)-label\b|\bgh\b.*\blabel\s+(?:create|edit|delete|clone)\b")
+LABEL_CLI = re.compile(r"\bgh\b.*\b(?:pr|issue)\s+edit\b.*\s--(?:add|remove)-label\b|\bgh\b.*\b(?:pr|issue)\s+create\b.*\s(?:--label|-l)(?=[\s=]|$)|\bgh\b.*\blabel\s+(?:create|edit|delete|clone)\b")
 LABEL_GRAPHQL = re.compile(r"\b(?:addLabelsToLabelable|removeLabelsFromLabelable|clearLabelsFromLabelable|createLabel|updateLabel|deleteLabel)\b|\b(?:updatePullRequest|updateIssue)\b[\s\S]*\blabelIds\b")
 ISSUE_ITSELF = re.compile(r"\bissues/[^/\s'\"]+(?![\w/-])")
 METHOD = re.compile(r"(?:^|\s)(?:-X\s*|--method[\s=]+|--request[\s=]+)['\"]?([A-Za-z]+)")
-FIELD = re.compile(r"(?:^|\s)(?:-f|-F|--field|--raw-field|--input|-d|--data(?:-raw|-binary)?)(?=[\s=]|$)")
+FIELD = re.compile(r"(?:^|\s)(?:(?:-f|-F|--field|--raw-field|--input|-d|--data(?:-raw|-binary|-urlencode)?|--json)(?=[\s=]|$)|-[fF]['\"]?[\w.\[\]-]*=|-d\S)")
+# GraphQL 호출. 레이블 mutation 이름은 이 호출이 있는 명령에서만 본다(검색·커밋 메시지는 막지 않는다).
+GRAPHQL_CALL = re.compile(r"\bgh\b[^\n;|&]*\bapi\s+graphql\b|/graphql\b")
 INPUT = re.compile(r"(?:^|\s)--input(?=[\s=]|$)")
 
 
@@ -137,8 +139,9 @@ def request_method(segment: str) -> str:
 
 
 def check_label_change(command: str) -> str | None:
-    """레이블을 바꾸는 명령. GraphQL 질의는 여러 줄에 걸치므로 명령 전체를, 나머지는 세그먼트 단위로 본다."""
-    if LABEL_GRAPHQL.search(command):
+    """레이블을 바꾸는 명령. GraphQL 질의는 여러 줄과 변수에 걸치므로 GraphQL 호출이 있는 명령 전체를,
+    나머지는 세그먼트 단위로 본다."""
+    if GRAPHQL_CALL.search(command) and LABEL_GRAPHQL.search(command):
         return "레이블 GraphQL mutation: 레이블은 검토 봇의 출력이라 바꾸지 않습니다"
     for segment in (s.strip() for s in SEGMENT.split(command)):
         if LABEL_CLI.search(segment):

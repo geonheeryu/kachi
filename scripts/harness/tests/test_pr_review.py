@@ -2,7 +2,9 @@ from __future__ import annotations
 
 import json
 import os
+import tempfile
 import unittest
+from pathlib import Path
 from unittest import mock
 
 import pr_review
@@ -196,6 +198,18 @@ class ScopeTest(unittest.TestCase):
         old = pr_review.MARKER + '\n<!-- pr-review-state {"round": 2, "sha": "x", "findings": []} -->'
         self.assertIsNone(pr_review.parse_state(old))
 
+    def test_escalations_survive_carry_and_later_rounds(self):
+        raised = result()
+        raised["risk_escalations"] = [{"path": "src/A.kt", "reason": "락 순서"}]
+        first = pr_review.build_review(raised, None, "aaa", {"src/A.kt"})
+        first["risk"] = pr_review.apply_escalations(risk(), first["escalations"], {"src/A.kt"})
+        state = state_after(first)
+        self.assertEqual(pr_review.carry_review(state)["escalations"][0]["path"], "src/A.kt")
+        later = pr_review.build_review(result(), state, "bbb", {"src/A.kt"})
+        self.assertEqual([e["path"] for e in later["escalations"]], ["src/A.kt"])
+        incomplete = pr_review.build_review({}, state, "ccc", {"src/A.kt"}, scope="미완료")
+        self.assertEqual([e["path"] for e in incomplete["escalations"]], ["src/A.kt"])
+
     def test_carry_review_redraws_same_round(self):
         first = pr_review.build_review(result([finding("P1")], questions=["q"]), None, "aaa", {"src/A.kt"})
         carried = pr_review.carry_review(state_after(first))
@@ -220,6 +234,9 @@ class ReplyTest(unittest.TestCase):
         self.assertFalse(pr_review.has_new_reply(self.STATE, comments, "author"))
         self.assertTrue(pr_review.should_skip(self.STATE, "aaa", comments, "author"))
 
+    def test_incomplete_scope_is_not_skipped(self):
+        self.assertFalse(pr_review.should_skip(dict(self.STATE, scope="미완료"), "aaa", [], "author"))
+
     def test_different_head_is_not_skipped(self):
         self.assertFalse(pr_review.should_skip(self.STATE, "bbb", [], "author"))
 
@@ -240,6 +257,8 @@ class FakeGitHub:
     def __call__(self, *args, stdin=None, check=True):
         self.calls.append((args, stdin))
         path = args[0]
+        if "/compare/" in path:
+            return "mergebase\n"
         if path.endswith("/files"):
             return "\n".join(json.dumps(f) for f in self.files)
         if path.endswith("/comments") and "-X" not in args:
@@ -279,6 +298,54 @@ class PostTest(unittest.TestCase):
         self.assertIn("범위: 미완료", bodies[0])
 
 
+    def test_failed_run_on_reviewed_head_keeps_full_review(self):
+        files = [{"filename": "src/A.kt", "status": "modified", "patch": "@@ -1 +1 @@\n-a\n+b\n"}]
+        first = pr_review.build_review(result([finding("P1")]), None, "new", {"src/A.kt"})
+        first["risk"] = RISK_MEDIUM
+        fake = FakeGitHub(files=files, comments=[{"id": 1, "user": {"login": pr_review.BOT_LOGIN},
+                                                  "body": pr_review.render_summary(first)}])
+        run_post(fake, {"PR_REVIEW_RESULT": "", "PR_REVIEW_SKIP": "false"})
+        body = [json.loads(stdin)["body"] for args, stdin in fake.calls if stdin and "comments/1" in args[0]]
+        self.assertTrue(body, fake.calls)
+        self.assertIn("범위: 전체", body[0])
+        self.assertIn("R1-1", body[0])
+
+    def test_unreadable_rules_make_high_undecidable(self):
+        fake = FakeGitHub(files=[{"filename": "docs/a.md", "status": "modified", "patch": "@@ -1 +1 @@\n-a\n+b\n"}])
+        with mock.patch.dict(os.environ, {"PR_REVIEW_RESULT": json.dumps(result()), "PR_REVIEW_SKIP": "false"}), \
+                mock.patch.object(pr_review, "gh", fake):
+            pr_review.post("o/r", 5, "new", Path("/nonexistent/rules.json"))
+        body = summary_body(fake)
+        self.assertIn("판정 불가", body)
+        self.assertIn("등급: high", body)
+
+    def test_yaml_base_is_read_from_merge_base(self):
+        files = [{"filename": "src/A.kt", "status": "modified", "patch": "@@ -1 +1 @@\n-a\n+b\n"}]
+        fake = FakeGitHub(files=files)
+        run_post(fake, {"PR_REVIEW_RESULT": json.dumps(result()), "PR_REVIEW_SKIP": "false"})
+        self.assertTrue(any("/compare/" in args[0] for args, _ in fake.calls))
+
+
+def collect_call(out: Path) -> int:
+    return pr_review.collect("o/r", 5, "new", out / "input")
+
+
+class CollectTooLargeTest(unittest.TestCase):
+    def test_rejected_diff_is_oversized(self):
+        files = [{"filename": "src/A.kt", "status": "modified", "patch": "@@ -1 +1 @@\n-a\n+b\n"}]
+        fake = FakeGitHub(files=files)
+        outputs = {}
+
+        def refuse(repo, pr):
+            raise RuntimeError("gh api repos/o/r/pulls/5 실패: HTTP 406: Sorry, the diff exceeded the maximum number of lines (too_large)")
+
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(pr_review, "gh", fake), \
+                mock.patch.object(pr_review, "pr_diff", refuse), \
+                mock.patch.object(pr_review, "set_output", lambda k, v: outputs.__setitem__(k, v)):
+            self.assertEqual(collect_call(Path(tmp)), 0)
+        self.assertEqual(outputs.get("oversized"), "true")
+
+
 RISK_MEDIUM = {"tier": "medium", "checks": [], "files": [{"path": "src/A.kt", "tier": "medium", "rules": []}],
                "read_files": [], "rules": {}}
 
@@ -301,7 +368,7 @@ class EscalationTest(unittest.TestCase):
         same = pr_review.apply_escalations(risk(), [{"path": "other/B.kt", "reason": "x"}], {"src/A.kt"})
         self.assertEqual((same["tier"], same["escalations"]), ("medium", []))
 
-    def test_low_from_model_cannot_lower(self):
+    def test_no_escalation_keeps_rule_tier(self):
         self.assertEqual(pr_review.apply_escalations(risk(tier="high"), [], {"src/A.kt"})["tier"], "high")
 
     def test_escalation_reason_is_cleaned(self):
