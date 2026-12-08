@@ -1,0 +1,136 @@
+{
+  "tiers": ["low", "medium", "high", "review-guard"],
+  "default": "medium",
+  "low_paths": ["docs/**", "**/README.md", "experiments/**"],
+  "oversized": {"files": 300, "lines": 20000},
+  "rules": [
+    {
+      "id": "review-guard",
+      "tier": "review-guard",
+      "reason": "리뷰 기준·차단 장치·CI",
+      "paths": [".github/**", ".agents/**", ".claude/**", "scripts/harness/**", "scripts/doc-paths.json", "prompts/**", "AGENTS.md", "CLAUDE.md", "harness.json"]
+    },
+    {
+      "id": "service-contract",
+      "tier": "high",
+      "reason": "서비스 간 계약",
+      "paths": ["*-contract/src/main/**"]
+    },
+    {
+      "id": "publish-dispatch",
+      "tier": "high",
+      "reason": "발행·발송 정합성",
+      "paths": [
+        "**/src/main/**/outbox/**", "**/src/main/**/*Outbox*",
+        "**/src/main/**/dispatch/**", "**/src/main/**/*Dispatch*",
+        "**/src/main/**/*Idempot*", "**/src/main/**/*Dedup*", "**/src/main/**/*Guard*",
+        "**/src/main/**/sender/**"
+      ]
+    },
+    {
+      "id": "auth-code",
+      "tier": "high",
+      "reason": "인증 코드",
+      "paths": [
+        "**/src/main/**/security/**", "**/src/main/**/auth/**", "**/src/main/**/oauth/**", "**/src/main/**/token/**",
+        "**/src/main/**/*Jwt*", "**/src/main/**/*OAuth*", "**/src/main/**/*Token*"
+      ]
+    },
+    {
+      "id": "secret-config",
+      "tier": "high",
+      "reason": "설정의 비밀 값·주소·포트",
+      "paths": ["**/src/main/resources/**", "infra/**", ".env.example", "**/*compose*.yml", "**/*compose*.yaml"],
+      "lines": [
+        "(?i)(password|secret|token|api-key|apikey|credential)\\s*[:=]",
+        "^\\s*(address|ports|base-url|url|host)\\s*:",
+        "^\\s*-\\s*\"?\\d+:\\d+"
+      ]
+    },
+    {
+      "id": "dependency-added",
+      "tier": "high",
+      "reason": "의존성 추가",
+      "paths": ["**/build.gradle.kts", "settings.gradle.kts", "gradle/libs.versions.toml"],
+      "added_lines": [
+        "^\\s*(implementation|api|compileOnly|runtimeOnly|testImplementation|testRuntimeOnly|annotationProcessor|kapt|ksp|\\w+Implementation|\\w+RuntimeOnly)\\(",
+        "^\\s*(id|kotlin)\\(\"",
+        "^[\\w.-]+\\s*=\\s*\\{.*\\b(module|group|id)\\s*=",
+        "^[\\w.-]+\\s*=\\s*\"[^\"]+\"\\s*$"
+      ]
+    },
+    {
+      "id": "test-task-changed",
+      "tier": "high",
+      "reason": "테스트 작업·모듈 목록 변경",
+      "paths": ["**/build.gradle.kts", "settings.gradle.kts"],
+      "lines": ["\\b(test|realTest|e2eTest|JvmTestSuite|useJUnitPlatform|exclude|filter|include)\\b"]
+    },
+    {
+      "id": "check-weakened",
+      "tier": "high",
+      "reason": "검사 약화",
+      "paths": ["**/src/test/**", "**/src/realTest/**", "e2e-test/**"],
+      "removed_files": true
+    },
+    {
+      "id": "check-weakened",
+      "tier": "high",
+      "reason": "검사 약화",
+      "paths": ["**/*.kt", "**/*.java"],
+      "added_lines": ["@(Disabled|ArchIgnore|Ignore)\\b"]
+    },
+    {
+      "id": "check-weakened",
+      "tier": "high",
+      "reason": "검사 약화",
+      "paths": [".gitattributes"]
+    },
+    {
+      "id": "rule-source-doc",
+      "tier": "medium",
+      "reason": "규칙 원문 문서",
+      "paths": [
+        "docs/README.md", "docs/개발가이드.md", "docs/패키지구조.md", "docs/아키텍처.md", "docs/테스트전략.md", "docs/알림-멱등-가드.md",
+        "docs/decisions/013-*.md", "docs/decisions/022-*.md", "docs/decisions/024-*.md", "docs/decisions/035-*.md"
+      ]
+    },
+    {
+      "id": "infra",
+      "tier": "medium",
+      "reason": "인프라·실행 스크립트",
+      "paths": ["infra/**", "scripts/*.sh", "**/*compose*.yml", "**/*compose*.yaml", ".env.example"]
+    },
+    {
+      "id": "runtime-config",
+      "tier": "medium",
+      "reason": "실행 설정·빌드 스크립트",
+      "paths": ["**/src/main/resources/**", "**/build.gradle.kts", "settings.gradle.kts", "gradle/**"]
+    },
+    {
+      "id": "llm-code",
+      "tier": "medium",
+      "reason": "LLM 호출 코드",
+      "paths": ["ai-service/src/main/**/llm/**"],
+      "checks": [":ai-service:realTest"],
+      "accepted_profiles": ["default", "local"]
+    },
+    {
+      "id": "llm-config",
+      "tier": "medium",
+      "reason": "LLM 설정",
+      "paths": ["ai-service/src/main/resources/application*.yaml"],
+      "yaml_keys": ["kachi.ai.llm"],
+      "checks": [":ai-service:realTest"],
+      "accepted_profiles": ["default", "local"]
+    },
+    {
+      "id": "embedding-real",
+      "tier": "medium",
+      "reason": "임베딩 호출 코드",
+      "paths": ["story-service/src/main/**/embedding/**"],
+      "checks": [":story-service:realTest"],
+      "accepted_profiles": ["default"]
+    }
+  ]
+}
