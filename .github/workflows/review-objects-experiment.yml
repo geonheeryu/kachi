@@ -18,7 +18,8 @@ jobs:
       - id: p
         env:
           BODY: ${{ github.event.pull_request.body }}
-        run: echo "phase=$(printf '%s' "$BODY" | sed -n 's/.*exp-phase: \([0-9]\).*/\1/p' | head -1)" >> "$GITHUB_OUTPUT"
+        run: |
+          echo "phase=$(printf '%s' "$BODY" | sed -n 's/.*exp-phase: \([0-9]\).*/\1/p' | head -1)" >> "$GITHUB_OUTPUT"
   write:
     needs: phase
     if: needs.phase.outputs.phase != ''
