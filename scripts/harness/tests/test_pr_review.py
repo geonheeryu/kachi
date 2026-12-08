@@ -298,7 +298,7 @@ class PostTest(unittest.TestCase):
         self.assertIn("범위: 미완료", bodies[0])
 
 
-    def test_failed_run_on_reviewed_head_keeps_full_review(self):
+    def test_failed_run_on_reviewed_head_is_incomplete_and_keeps_findings(self):
         files = [{"filename": "src/A.kt", "status": "modified", "patch": "@@ -1 +1 @@\n-a\n+b\n"}]
         first = pr_review.build_review(result([finding("P1")]), None, "new", {"src/A.kt"})
         first["risk"] = RISK_MEDIUM
@@ -307,7 +307,8 @@ class PostTest(unittest.TestCase):
         run_post(fake, {"PR_REVIEW_RESULT": "", "PR_REVIEW_SKIP": "false"})
         body = [json.loads(stdin)["body"] for args, stdin in fake.calls if stdin and "comments/1" in args[0]]
         self.assertTrue(body, fake.calls)
-        self.assertIn("범위: 전체", body[0])
+        self.assertIn("범위: 미완료", body[0])
+        self.assertIn("회차 1", body[0])
         self.assertIn("R1-1", body[0])
 
     def test_unreadable_rules_make_high_undecidable(self):
@@ -320,10 +321,12 @@ class PostTest(unittest.TestCase):
         self.assertIn("등급: high", body)
 
     def test_yaml_base_is_read_from_merge_base(self):
-        files = [{"filename": "src/A.kt", "status": "modified", "patch": "@@ -1 +1 @@\n-a\n+b\n"}]
+        path = "ai-service/src/main/resources/application.yaml"
+        files = [{"filename": path, "status": "modified", "patch": "@@ -2 +2 @@\n-    model: a\n+    model: b\n"}]
         fake = FakeGitHub(files=files)
         run_post(fake, {"PR_REVIEW_RESULT": json.dumps(result()), "PR_REVIEW_SKIP": "false"})
-        self.assertTrue(any("/compare/" in args[0] for args, _ in fake.calls))
+        refs = [args[0].split("?ref=")[1] for args, _ in fake.calls if "/contents/" in args[0]]
+        self.assertIn("mergebase", refs)
 
 
 def collect_call(out: Path) -> int:

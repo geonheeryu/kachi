@@ -8,7 +8,7 @@
   collect  PR 정보, 작성자 코멘트, 이전 지적, diff를 --out 디렉터리에 쓴다.
            이전 회차가 검토한 커밋과 head가 같고 그 뒤 작성자 코멘트가 없으면 GITHUB_OUTPUT에 skip=true를 쓴다.
            작성자 코멘트의 가장 큰 ID를 GITHUB_OUTPUT의 reviewed_comment_id로 쓴다.
-           파일 수나 줄 수가 크기 기준을 넘으면 diff를 받지 않고 oversized=true를 쓴다.
+           파일 수나 줄 수가 크기 기준을 넘거나 GitHub이 diff를 거절하면 oversized=true를 쓴다.
            결함 이력에서 PR 경로와 글롭이 맞는 줄을 시스템 프롬프트 파일 끝에 붙인다.
   post     환경 변수 PR_REVIEW_RESULT(봇의 JSON)를 검증해 인라인 코멘트와 요약 1개를 쓴다.
            결과가 없거나 형식이 다르면 범위 "미완료"로 요약을 쓰고 회차를 올리지 않는다.
@@ -397,7 +397,11 @@ def risk_lines(review: dict) -> list[str]:
     lines += checks or ["없음"]
     factors = risk.get("factors") or {}
     if review["scope"] == SCOPE_OVERSIZED:
-        lines += ["", f"파일 {factors.get('files', 0)}개, 바뀐 줄 {factors.get('lines', 0)}줄로 크기 기준을 넘어 봇이 읽지 않았다."]
+        size = f"파일 {factors.get('files', 0)}개, 바뀐 줄 {factors.get('lines', 0)}줄"
+        if risk.get("oversized"):
+            lines += ["", f"{size}로 크기 기준을 넘어 봇이 읽지 않았다."]
+        else:
+            lines += ["", f"{size}로 센 크기는 기준 안이지만 GitHub이 diff를 거절해 봇이 읽지 않았다."]
     if review.get("doc_changes"):
         lines += ["", "소명 근거 문서가 이 PR에서 바뀜: " + ", ".join(f"`{clean(p, 300)}`" for p in review["doc_changes"])]
     lines += ["", "**결정 필요**"]
@@ -653,10 +657,7 @@ def post(repo: str, pr: int, head: str, rules_path: Path = pr_risk.DEFAULT_RULES
     state = parse_state(summary["body"]) if summary else None
     oversized = os.environ.get("PR_REVIEW_OVERSIZED") == "true" or pr_risk.is_oversized(files, rules or {})
     result = None if oversized else validate_result(os.environ.get("PR_REVIEW_RESULT", ""))
-    skipped = os.environ.get("PR_REVIEW_SKIP") == "true"
-    # 이미 검토를 마친 head의 실행이 결과 없이 끝나면 그 head의 검토 기록을 그대로 다시 그린다.
-    same_head_without_result = not oversized and result is None and state and state["reviewed_sha"] == head
-    fresh = not ((skipped or same_head_without_result) and state)
+    fresh = not (os.environ.get("PR_REVIEW_SKIP") == "true" and state)
     if not fresh:
         review = carry_review(state)
     else:

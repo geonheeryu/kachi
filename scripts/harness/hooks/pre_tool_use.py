@@ -63,13 +63,13 @@ HUMAN_ONLY = [
 ]
 # 레이블 변경. 레이블은 검토 봇이 요약의 상태 주석에서 계산해 쓰고, 작성 세션이 바꿀 흐름은 없다.
 LABEL_API = re.compile(r"\b(?:issues/[^/\s'\"]+/labels|repos/[^/\s'\"]+/[^/\s'\"]+/labels)(?![\w-])")
-LABEL_CLI = re.compile(r"\bgh\b.*\b(?:pr|issue)\s+edit\b.*\s--(?:add|remove)-label\b|\bgh\b.*\b(?:pr|issue)\s+create\b.*\s(?:--label|-l)(?=[\s=]|$)|\bgh\b.*\blabel\s+(?:create|edit|delete|clone)\b")
+LABEL_CLI = re.compile(r"\bgh\b.*\b(?:pr|issue)\s+edit\b.*\s--(?:add|remove)-label\b|\bgh\b.*\b(?:pr|issue)\s+create\b.*\s(?:--label(?=[\s=]|$)|-l)|\bgh\b.*\blabel\s+(?:create|edit|delete|clone)\b")
 LABEL_GRAPHQL = re.compile(r"\b(?:addLabelsToLabelable|removeLabelsFromLabelable|clearLabelsFromLabelable|createLabel|updateLabel|deleteLabel)\b|\b(?:updatePullRequest|updateIssue)\b[\s\S]*\blabelIds\b")
 ISSUE_ITSELF = re.compile(r"\bissues/[^/\s'\"]+(?![\w/-])")
 METHOD = re.compile(r"(?:^|\s)(?:-X\s*|--method[\s=]+|--request[\s=]+)['\"]?([A-Za-z]+)")
 FIELD = re.compile(r"(?:^|\s)(?:(?:-f|-F|--field|--raw-field|--input|-d|--data(?:-raw|-binary|-urlencode)?|--json)(?=[\s=]|$)|-[fF]['\"]?[\w.\[\]-]*=|-d\S)")
 # GraphQL 호출. 레이블 mutation 이름은 이 호출이 있는 명령에서만 본다(검색·커밋 메시지는 막지 않는다).
-GRAPHQL_CALL = re.compile(r"\bgh\b[^\n;|&]*\bapi\s+graphql\b|/graphql\b")
+GRAPHQL_CALL = re.compile(r"\bgh\b[^\n;|&]*\bapi\b[^\n;|&]*\sgraphql\b|/graphql\b")
 INPUT = re.compile(r"(?:^|\s)--input(?=[\s=]|$)")
 
 

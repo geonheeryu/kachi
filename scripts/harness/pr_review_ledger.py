@@ -49,8 +49,10 @@ def git(*args: str) -> str:
 
 
 def fetch_merged(repo: str, limit: int) -> list[dict]:
+    """기본 브랜치에 병합된 PR. 다른 브랜치에 병합된 PR의 커밋은 로컬 기본 브랜치 이력에 없을 수 있다."""
+    default = gh_read(f"repos/{repo}", "--jq", ".default_branch").strip()
     out = gh_read(
-        f"repos/{repo}/pulls?state=closed&per_page=100", "--paginate",
+        f"repos/{repo}/pulls?state=closed&base={default}&per_page=100", "--paginate",
         "--jq", ".[] | select(.merged_at != null) | @json",
     )
     prs = sorted(pr_review.json_lines(out), key=lambda p: p["merged_at"])[-limit:]
