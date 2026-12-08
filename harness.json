@@ -13,6 +13,6 @@
     "diff_paths": ["docs/", "README.md", "*/README.md"],
     "allowlist": "scripts/doc-paths.json"
   },
-  "frozen_paths": ["scripts/harness/hooks/", "scripts/harness/githooks/", ".claude/settings.json", ".claude/settings.local.json", ".github/workflows/pr-review.yml"],
+  "frozen_paths": ["scripts/harness/hooks/", "scripts/harness/githooks/", ".claude/settings.json", ".claude/settings.local.json", ".github/workflows/pr-review.yml", "scripts/harness/_utils.py", "scripts/harness/scope_check.py", "scripts/harness/task_state.py", "scripts/harness/check_docs.py", "scripts/harness/verify.py"],
   "commit": { "mode": "none", "language": "ko" }
 }
