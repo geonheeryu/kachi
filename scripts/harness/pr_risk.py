@@ -206,11 +206,12 @@ def left_paths(rule: dict, entry: dict) -> bool:
     return bool(old) and any_glob(old, patterns) and not any_glob(entry["filename"], patterns)
 
 
-def no_content_change(entry: dict) -> bool:
-    """GitHub이 patch를 주지 않았지만 내용 변경이 없는 파일. 순수 이름 변경과 빈 파일 추가다."""
-    if int(entry.get("changes", -1) or 0) != 0:
-        return False
-    return entry.get("status") == "renamed" or (entry.get("status") == "added" and entry.get("sha") == EMPTY_BLOB)
+def empty_file_added(entry: dict) -> bool:
+    """GitHub이 patch를 주지 않은 빈 파일 추가. blob sha로 확인한다.
+
+    이름 변경은 여기에 넣지 않는다. 바이너리도 changes가 0이고 patch가 없어 순수 이름 변경과 구분되지 않는다.
+    """
+    return entry.get("status") == "added" and entry.get("sha") == EMPTY_BLOB
 
 
 def rule_matches(rule: dict, entry: dict, content: Content | None) -> bool:
@@ -323,7 +324,7 @@ def _assess(files: list[dict], rules: dict, body: str, content: Content | None) 
         hits = [r for r in rule_list if rule_matches(r, entry, content)]
         ids = list(dict.fromkeys(r["id"] for r in hits))
         tiers = [r["tier"] for r in hits]
-        if entry.get("patch") is None and entry.get("status") != "removed" and not no_content_change(entry):
+        if entry.get("patch") is None and entry.get("status") != "removed" and not empty_file_added(entry):
             ids.append("patch-missing")
             tiers.append("high")
         if tiers:

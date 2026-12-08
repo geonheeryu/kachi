@@ -284,6 +284,7 @@ def carry_review(state: dict) -> dict:
         "not_reviewed": clean(state.get("not_reviewed", "")),
         "unexplained": [clean(p, 300) for p in state.get("unexplained", [])],
         "escalations": merge_escalations(state, []),
+        "shortened": state.get("shortened"),
     }
 
 
@@ -340,7 +341,9 @@ def decision_reasons(review: dict, risk: dict, confirm_count: int) -> list[str]:
     if review["scope"] != SCOPE_FULL:
         reasons.append(f"범위 {review['scope']}")
     if review.get("unexplained"):
-        reasons.append(f"PR 의도와 맞지 않는 파일 {len(review['unexplained'])}개: " + ", ".join(review["unexplained"]))
+        shown = review["unexplained"][:READ_LIST_LIMIT]
+        more = f" 외 {len(review['unexplained']) - len(shown)}개" if len(review["unexplained"]) > len(shown) else ""
+        reasons.append(f"PR 의도와 맞지 않는 파일 {len(review['unexplained'])}개: " + ", ".join(shown) + more)
     return reasons
 
 
@@ -469,6 +472,7 @@ def encode_state(review: dict) -> str:
         "reviewed": review["reviewed"],
         "not_reviewed": review["not_reviewed"],
         "unexplained": review.get("unexplained", []),
+        "shortened": review.get("shortened"),
         "risk_sha": review.get("risk_sha", ""),
         "escalations": (review.get("risk") or {}).get("escalations", []),
         "risk": {
@@ -720,7 +724,7 @@ def post(repo: str, pr: int, head: str, rules_path: Path = pr_risk.DEFAULT_RULES
     skipped = os.environ.get("PR_REVIEW_SKIP") == "true"
     # collect가 건너뛰기 전에 실패하거나 취소된 실행도, 건너뛸 조건이면 이전 검토를 그대로 다시 그린다.
     # 그 뒤 작성자 코멘트가 있으면 판정받지 않은 소명이 있으므로 미완료다.
-    unreviewed_rerun = not oversized and result is None and should_skip(state, head, comments, author)
+    unreviewed_rerun = result is None and should_skip(state, head, comments, author)
     fresh = not ((skipped or unreviewed_rerun) and state)
     if not fresh:
         review = carry_review(state)

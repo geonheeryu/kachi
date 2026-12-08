@@ -167,6 +167,14 @@ class RenderTests(unittest.TestCase):
         self.assertEqual(len(state["findings"]), pr_review.NEW_LIMIT)
         self.assertEqual(state["round"], 1)
 
+    def test_shortened_notice_survives_redraw(self):
+        long = "가" * pr_review.TEXT_LIMIT
+        many = result([finding("P1", text=long) for _ in range(pr_review.NEW_LIMIT)], questions=[long] * pr_review.NEW_LIMIT)
+        many["reviewed"] = many["not_reviewed"] = long
+        body = pr_review.fit_summary(pr_review.build_review(many, None, "aaa", {"src/A.kt"}))
+        redrawn = pr_review.fit_summary(pr_review.carry_review(pr_review.parse_state(body)))
+        self.assertIn("코멘트 길이 상한", redrawn)
+
     def test_short_summary_is_unchanged(self):
         review = pr_review.build_review(result([finding("P1")]), None, "aaa", {"src/A.kt"})
         self.assertEqual(pr_review.fit_summary(review), pr_review.render_summary(review))
@@ -369,6 +377,16 @@ class PostTest(unittest.TestCase):
         self.assertIn("범위: 전체", body)
         self.assertNotIn("R2-1", body)
 
+    def test_failed_run_on_reviewed_oversized_head_redraws_previous_review(self):
+        files = [{"filename": f"docs/n{i}.md", "status": "modified", "patch": "@@ -1 +1 @@\n-a\n+b\n"} for i in range(301)]
+        first = pr_review.build_review({}, None, "new", set(), scope="범위 밖(크기)", comment_id=3)
+        first["risk"] = RISK_MEDIUM
+        fake = FakeGitHub(files=files, comments=[{"id": 1, "user": {"login": pr_review.BOT_LOGIN},
+                                                  "body": pr_review.render_summary(first)}])
+        run_post(fake, {"PR_REVIEW_RESULT": "", "PR_REVIEW_SKIP": "", "PR_REVIEW_OVERSIZED": ""})
+        state = pr_review.parse_state(self.rewritten_summary(fake))
+        self.assertEqual((state["round"], state["reviewed_comment_id"]), (1, 3))
+
     def test_post_applies_bot_escalation(self):
         raised = result()
         raised["risk_escalations"] = [{"path": "src/A.kt", "reason": "락 순서"}]
@@ -526,6 +544,14 @@ class DecisionReasonTest(unittest.TestCase):
         review = pr_review.build_review(inside, None, "a", {"src/A.kt"})
         self.assertEqual(review["unexplained"], ["src/A.kt"])
         self.assertTrue(any("의도" in r for r in self.reasons(review)))
+
+    def test_unexplained_reason_lists_limited_paths(self):
+        paths = {f"src/F{i}.kt" for i in range(25)}
+        many = result()
+        many["intent"] = {"summary": "s", "clear": True, "unexplained_paths": sorted(paths)}
+        reason = [r for r in self.reasons(pr_review.build_review(many, None, "a", paths)) if "의도" in r][0]
+        self.assertIn("25개", reason)
+        self.assertIn(f"외 {25 - pr_review.READ_LIST_LIMIT}개", reason)
 
     def test_unclear_intent_becomes_question(self):
         unclear = result()

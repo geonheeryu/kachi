@@ -111,11 +111,17 @@ class TierTest(unittest.TestCase):
 
 
 class NoContentChangeTest(unittest.TestCase):
-    def test_pure_rename_without_patch_is_not_patch_missing(self):
-        moved = entry("story-service/src/main/kotlin/B.kt", patch=None, status="renamed",
-                      previous="story-service/src/main/kotlin/A.kt")
+    def test_rename_without_patch_stays_patch_missing(self):
+        # 바이너리의 이름·내용 변경도 changes 0, patch 없음으로 와서 순수 이름 변경과 구분되지 않는다
+        moved = entry("infra/certs/b.p12", patch=None, status="renamed", previous="infra/certs/a.p12")
         moved["changes"] = 0
-        self.assertNotIn("patch-missing", pr_risk.assess([moved], RULES)["rules"])
+        self.assertIn("patch-missing", pr_risk.assess([moved], RULES)["rules"])
+
+    def test_test_renamed_out_of_source_form_without_patch_is_high(self):
+        moved = entry("story-service/src/test/kotlin/ATest.kt.off", patch=None, status="renamed",
+                      previous="story-service/src/test/kotlin/ATest.kt")
+        moved["changes"] = 0
+        self.assertEqual(pr_risk.assess([moved], RULES)["tier"], "high")
 
     def test_empty_file_added_is_not_patch_missing(self):
         empty = dict(entry("story-service/src/test/kotlin/ATest.kt", patch=None, status="added"),
@@ -127,8 +133,7 @@ class NoContentChangeTest(unittest.TestCase):
         self.assertIn("patch-missing", pr_risk.assess([binary], RULES)["rules"])
 
     def test_changed_file_without_patch_is_patch_missing(self):
-        big = dict(entry("story-service/src/main/kotlin/B.kt", patch=None, status="renamed",
-                         previous="story-service/src/main/kotlin/A.kt"), changes=5000)
+        big = dict(entry("story-service/src/main/kotlin/B.kt", patch=None), changes=5000)
         self.assertIn("patch-missing", pr_risk.assess([big], RULES)["rules"])
 
 
