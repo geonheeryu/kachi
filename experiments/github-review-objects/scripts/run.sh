@@ -178,6 +178,43 @@ if [ "$job" = "checks" ] && [ "$phase" = "1" ]; then
   record check-runs-all gh api "repos/$REPO/commits/$HEAD_SHA/check-runs" --jq '[.check_runs[] | {id, name, conclusion, app: .app.slug, suite: .check_suite.id}]'
 fi
 
+if [ "$job" = "write" ] && [ "$phase" = "4" ]; then
+  # 단계 1에서 secondary rate limit으로 하지 못한 시험을 간격을 두고 다시 한다.
+  # 1. 호출 한 번에 줄 스레드 30개(회차당 새 지적 상한과 같은 수). 네 번, 호출 사이 70초.
+  for batch in 0 1 2 3; do
+    start=$((batch * 30 + 1))
+    threads_json="$(python3 -c "
+import json
+print(json.dumps([{'path':'$fix/many.txt','line':i,'side':'RIGHT','body':f'[EXP] many {i}'} for i in range($start, min($start + 30, 121))]))
+")"
+    record "threads-30-batch-$batch" gql --input - <<EOF
+{"query":"mutation(\$p:ID!,\$c:GitObjectID!,\$t:[DraftPullRequestReviewThread]){addPullRequestReview(input:{pullRequestId:\$p,commitOID:\$c,event:COMMENT,body:\"[EXP] batch $batch header\",threads:\$t}){pullRequestReview{id databaseId state}}}","variables":{"p":"$PRID","c":"$HEAD_SHA","t":$threads_json}}
+EOF
+    sleep 70
+  done
+  record threads-page-1 threads_page
+  CURSOR="$(jq -r '.data.repository.pullRequest.reviewThreads.pageInfo.endCursor' "$OUT/p4-write-threads-page-1.json")"
+  record threads-page-2 threads_page "$CURSOR"
+
+  # 2. 코멘트 길이 상한의 단위. 호출 사이 20초.
+  sleep 60
+  for f in a65536 a65537 ko65536 ko65537; do
+    python3 -c "
+n = int('$f'.lstrip('ako'))
+ch = 'a' if '$f'.startswith('a') else '가'
+open('$OUT/$f.txt', 'w').write(ch * n)
+"
+    record "comment-$f" gh api "repos/$REPO/issues/$PR/comments" -F "body=@$OUT/$f.txt" --jq '{id, len: (.body|length)}'
+    sleep 20
+  done
+
+  # 3. 실행이 죽은 경우를 흉내 내 pending 리뷰를 남긴다. 단계 2에서 다음 실행이 막히는지 본다.
+  record pending-left-open new_pending
+  R4="$(jq -r '.data.addPullRequestReview.pullRequestReview.id' "$OUT/p4-write-pending-left-open.json")"
+  record thread-in-left-pending add_thread "$R4" "$fix/anchor.txt" FILE "" "[EXP] thread in left pending"
+  record reviews-final reviews
+fi
+
 if [ "$job" = "write" ] && [ "$phase" = "2" ]; then
   # 남은 pending이 다음 실행을 막는지, 지우고 다시 만들 수 있는지.
   record reviews-at-start reviews
