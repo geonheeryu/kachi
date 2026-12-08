@@ -16,6 +16,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException
 import org.springframework.web.bind.annotation.ExceptionHandler
 import org.springframework.web.bind.annotation.RestControllerAdvice
 import org.springframework.web.bind.support.WebExchangeBindException
+import org.springframework.web.reactive.resource.NoResourceFoundException
 import org.springframework.web.server.ServerWebInputException
 
 @RestControllerAdvice
@@ -49,6 +50,12 @@ class GlobalExceptionHandler {
     fun handleServerWebInput(exception: ServerWebInputException): ResponseEntity<ApiResponse<Unit>> {
         log.debug("notification request body format failed: {}", exception.message)
         return error(ErrorCode.INVALID_FORMAT, ErrorCode.INVALID_FORMAT.message)
+    }
+
+    @ExceptionHandler(NoResourceFoundException::class)
+    fun handleNoResourceFound(exception: NoResourceFoundException): ResponseEntity<ApiResponse<Unit>> {
+        log.debug("notification request path not found: {}", exception.reason)
+        return error(ErrorCode.NOT_FOUND, ErrorCode.NOT_FOUND.message)
     }
 
     @ExceptionHandler(IllegalArgumentException::class)

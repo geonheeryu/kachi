@@ -29,7 +29,7 @@ class UserServiceClient(
     fun bindSlack(user: RegisteredUser, path: String = UUID.randomUUID().toString()) {
         http.put(
             "$baseUrl/api/v1/me/channel-bindings/SLACK",
-            mapOf("webhookUrl" to "https://hooks.slack.com/services/E2E/$path"),
+            mapOf("webhookUrl" to "$SLACK_WEBHOOK_PREFIX$path"),
             user.accessToken
         ).expect(200, 201)
     }
@@ -37,7 +37,7 @@ class UserServiceClient(
     fun bindDiscord(user: RegisteredUser, path: String = UUID.randomUUID().toString()) {
         http.put(
             "$baseUrl/api/v1/me/channel-bindings/DISCORD",
-            mapOf("webhookUrl" to "https://discord.com/api/webhooks/000000/$path"),
+            mapOf("webhookUrl" to "$DISCORD_WEBHOOK_PREFIX$path"),
             user.accessToken
         ).expect(200, 201)
     }
@@ -69,6 +69,11 @@ class UserServiceClient(
             val channels: List<String> = (0 until channelsNode.size()).map { channelsNode.get(it).asText() }
             node.path("userId").asText() to channels
         }
+    }
+
+    companion object {
+        const val SLACK_WEBHOOK_PREFIX = "https://hooks.slack.com/services/E2E/"
+        const val DISCORD_WEBHOOK_PREFIX = "https://discord.com/api/webhooks/000000/"
     }
 }
 

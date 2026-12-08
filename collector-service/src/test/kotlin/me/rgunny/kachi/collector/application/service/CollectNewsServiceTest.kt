@@ -1,6 +1,8 @@
 package me.rgunny.kachi.collector.application.service
 
 import kotlinx.coroutines.runBlocking
+import me.rgunny.kachi.collector.application.exception.NewsProviderErrorCode
+import me.rgunny.kachi.collector.application.exception.NewsProviderException
 import me.rgunny.kachi.collector.application.port.inbound.collection.model.CollectNewsCommand
 import me.rgunny.kachi.collector.application.port.outbound.news.model.CollectedArticle
 import me.rgunny.kachi.collector.application.port.outbound.collection.CollectionRunPersistencePort
@@ -123,6 +125,30 @@ class CollectNewsServiceTest {
             assertEquals(
                 ProviderFailureReason.UNKNOWN,
                 collectionRunPersistence.savedRuns.last().providerResults.last().failureReason
+            )
+        }
+
+        @Test
+        @DisplayName("provider가 사유를 분류해 던지면 그 사유를 수집 실행에 남긴다")
+        fun recordClassifiedFailureReason() = runBlocking {
+            val googleProvider = FakeNewsProviderPort(
+                source = NewsSource.GOOGLE,
+                failure = NewsProviderException(
+                    source = NewsSource.GOOGLE,
+                    errorCode = NewsProviderErrorCode.RATE_LIMITED,
+                    detail = "429 Too Many Requests"
+                )
+            )
+            val service = serviceOf(googleProvider)
+
+            val result = service.collect(CollectNewsCommand(keywords = listOf(keyword)))
+
+            val providerResult = collectionRunPersistence.savedRuns.last().providerResults.single()
+            assertEquals(CollectionRunStatus.FAILED, result.status)
+            assertEquals(ProviderFailureReason.RATE_LIMITED, providerResult.failureReason)
+            assertEquals(
+                "NEWS_PROVIDER_RATE_LIMITED news provider rejected the request by rate limit: 429 Too Many Requests",
+                providerResult.failureMessage
             )
         }
 

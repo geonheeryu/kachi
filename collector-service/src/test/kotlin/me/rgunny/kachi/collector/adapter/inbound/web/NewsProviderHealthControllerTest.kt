@@ -1,82 +1,118 @@
 package me.rgunny.kachi.collector.adapter.inbound.web
 
-import kotlinx.coroutines.runBlocking
-import me.rgunny.kachi.collector.adapter.inbound.web.response.ApiResponse
+import me.rgunny.kachi.collector.adapter.inbound.web.response.ErrorCode
+import me.rgunny.kachi.collector.application.exception.NewsProviderErrorCode
+import me.rgunny.kachi.collector.application.exception.NewsProviderException
 import me.rgunny.kachi.collector.application.port.outbound.news.model.CollectedArticle
-import me.rgunny.kachi.collector.application.port.outbound.news.NewsProviderPort
+import me.rgunny.kachi.collector.config.ApiVersionConfig
 import me.rgunny.kachi.collector.domain.CollectedKeyword
 import me.rgunny.kachi.collector.domain.NewsSource
+import me.rgunny.kachi.collector.fake.RecordingNewsProviderPort
 import me.rgunny.kachi.collector.fixture.CollectorTestFixture
+import me.rgunny.kachi.collector.support.JsonBody
+import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.EnumSource
+import org.springframework.beans.factory.annotation.Autowired
+import org.springframework.boot.test.context.TestConfiguration
+import org.springframework.boot.webflux.test.autoconfigure.WebFluxTest
+import org.springframework.context.annotation.Bean
+import org.springframework.context.annotation.Import
 import org.springframework.http.HttpStatus
+import org.springframework.test.web.reactive.server.WebTestClient
+import tools.jackson.databind.JsonNode
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
+@WebFluxTest(controllers = [NewsProviderHealthController::class])
+@Import(ApiVersionConfig::class, NewsProviderHealthControllerTest.TestBeans::class)
 @DisplayName("NewsProviderHealthController")
 class NewsProviderHealthControllerTest {
 
+    @Autowired
+    private lateinit var webTestClient: WebTestClient
+
+    @Autowired
+    private lateinit var googleProvider: RecordingNewsProviderPort
+
+    @BeforeEach
+    fun resetProvider() {
+        // 호출 기록 초기화(테스트끼리 공유하는 슬라이스 컨텍스트)
+        googleProvider.lastKeyword = null
+        googleProvider.articles = emptyList()
+        googleProvider.failure = null
+    }
+
     @Test
     @DisplayName("뉴스 provider를 실제 호출하고 샘플 응답을 반환한다")
-    fun checkNewsProvider() = runBlocking {
-        val googleProvider = FakeNewsProviderPort(
-            source = NewsSource.GOOGLE,
-            articles = listOf(
-                article("NVIDIA 실적 발표", "https://kachi.com/news/1"),
-                article("NVIDIA 신제품 공개", "https://kachi.com/news/2")
-            )
+    fun checkNewsProvider() {
+        googleProvider.articles = listOf(
+            article("NVIDIA 실적 발표", "https://kachi.com/news/1"),
+            article("NVIDIA 신제품 공개", "https://kachi.com/news/2")
         )
-        val controller = NewsProviderHealthController(listOf(googleProvider))
 
-        val response = controller.checkNewsProvider(source = "google", keyword = " NVIDIA ")
+        val json = exchange(source = "google", keyword = " NVIDIA ", expectedStatus = HttpStatus.OK)
 
-        assertEquals(HttpStatus.OK, response.statusCode)
-        assertEquals(CollectedKeyword.of("NVIDIA"), googleProvider.keyword)
+        assertEquals(CollectedKeyword.of("NVIDIA"), googleProvider.lastKeyword)
+        assertTrue(json.get("success").asBoolean())
 
-        val body = response.body as ApiResponse<*>
-        val data = body.data as NewsProviderHealthResponse
-        assertEquals(true, body.success)
-        assertEquals("GOOGLE", data.source)
-        assertEquals("NVIDIA", data.keyword)
-        assertEquals(2, data.fetchedCount)
-        assertEquals("NVIDIA 실적 발표", data.samples.first().title)
+        val data = json.get("data")
+        assertEquals("GOOGLE", data.get("source").asString())
+        assertEquals("NVIDIA", data.get("keyword").asString())
+        assertEquals(2, data.get("fetchedCount").asInt())
+        assertEquals("NVIDIA 실적 발표", data.get("samples").get(0).get("title").asString())
     }
 
     @Test
     @DisplayName("지원하지 않는 source이면 400 응답을 반환한다")
-    fun returnBadRequestWhenSourceIsInvalid() = runBlocking {
-        val controller = NewsProviderHealthController(emptyList())
+    fun returnBadRequestWhenSourceIsInvalid() {
+        val json = exchange(source = "unknown", keyword = "NVIDIA", expectedStatus = ErrorCode.INVALID_NEWS_SOURCE.status)
 
-        val response = controller.checkNewsProvider(source = "unknown", keyword = "NVIDIA")
-
-        assertEquals(HttpStatus.BAD_REQUEST, response.statusCode)
-        val body = response.body as ApiResponse<*>
-        assertEquals(false, body.success)
-        assertEquals("INVALID_NEWS_SOURCE", body.error?.code)
+        assertEquals(false, json.get("success").asBoolean())
+        assertEquals(ErrorCode.INVALID_NEWS_SOURCE.name, json.get("error").get("code").asString())
     }
 
     @Test
     @DisplayName("source는 유효하지만 활성화된 provider가 없으면 404 응답을 반환한다")
-    fun returnNotFoundWhenProviderIsNotEnabled() = runBlocking {
-        val controller = NewsProviderHealthController(emptyList())
+    fun returnNotFoundWhenProviderIsNotEnabled() {
+        val json = exchange(source = "NAVER", keyword = "NVIDIA", expectedStatus = ErrorCode.NEWS_PROVIDER_NOT_ENABLED.status)
 
-        val response = controller.checkNewsProvider(source = "GOOGLE", keyword = "NVIDIA")
-
-        assertEquals(HttpStatus.NOT_FOUND, response.statusCode)
-        val body = response.body as ApiResponse<*>
-        assertEquals(false, body.success)
-        assertEquals("NEWS_PROVIDER_NOT_ENABLED", body.error?.code)
+        assertEquals(false, json.get("success").asBoolean())
+        assertEquals(ErrorCode.NEWS_PROVIDER_NOT_ENABLED.name, json.get("error").get("code").asString())
     }
 
-    private class FakeNewsProviderPort(
-        override val source: NewsSource,
-        private val articles: List<CollectedArticle>
-    ) : NewsProviderPort {
-        var keyword: CollectedKeyword? = null
+    @ParameterizedTest
+    @EnumSource(NewsProviderErrorCode::class)
+    @DisplayName("provider 호출이 실패하면 실패 코드와 상세를 실어 502 응답을 반환한다")
+    fun returnBadGatewayWhenProviderFails(errorCode: NewsProviderErrorCode) {
+        googleProvider.failure = NewsProviderException(
+            source = NewsSource.GOOGLE,
+            errorCode = errorCode,
+            detail = FAILURE_DETAIL
+        )
 
-        override suspend fun collect(keyword: CollectedKeyword): List<CollectedArticle> {
-            this.keyword = keyword
-            return articles
-        }
+        val json = exchange(source = "GOOGLE", keyword = "NVIDIA", expectedStatus = ErrorCode.NEWS_PROVIDER_CALL_FAILED.status)
+
+        assertEquals(false, json.get("success").asBoolean())
+        assertEquals(ErrorCode.NEWS_PROVIDER_CALL_FAILED.name, json.get("error").get("code").asString())
+
+        val message = json.get("error").get("message").asString()
+        assertTrue(message.startsWith(errorCode.code), message)
+        assertTrue(message.endsWith(FAILURE_DETAIL), message)
+    }
+
+    private fun exchange(source: String, keyword: String, expectedStatus: HttpStatus): JsonNode {
+        val body = webTestClient.get()
+            .uri("${ApiPaths.V1_INTERNAL_NEWS_PROVIDER_HEALTH}?keyword={keyword}", source, keyword)
+            .exchange()
+            .expectStatus().isEqualTo(expectedStatus)
+            .expectBody(String::class.java)
+            .returnResult()
+            .responseBody
+
+        return JsonBody.parse(body)
     }
 
     private fun article(title: String, url: String): CollectedArticle {
@@ -88,5 +124,16 @@ class NewsProviderHealthControllerTest {
             language = "ko",
             publishedAt = CollectorTestFixture.NOW
         )
+    }
+
+    @TestConfiguration
+    class TestBeans {
+
+        @Bean
+        fun googleNewsProviderPort() = RecordingNewsProviderPort(NewsSource.GOOGLE)
+    }
+
+    private companion object {
+        const val FAILURE_DETAIL = "503 Service Unavailable from GET https://news.google.com/rss/search"
     }
 }
