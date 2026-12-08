@@ -52,7 +52,7 @@ story-service의 `realTest`와 전체 사이클 스모크가 이 컨테이너를
 
 ## 6. PR 검토 봇의 secret, `main` 보호, 병합 설정
 
-- [ ] 저장소 Settings > Rules > Rulesets에서 `main`에 규칙을 건다: PR 필수(필요 승인 수 0), force push 금지, 삭제 금지, 필수 status check `test`(`.github/workflows/ci.yml`의 job).
+- [ ] 저장소 Settings > Rules > Rulesets에서 `main`에 규칙을 건다: PR 필수(필요 승인 수 0), force push 금지, 삭제 금지, 필수 status check `test`와 `harness`(`.github/workflows/ci.yml`의 job). `harness`는 경로 필터 없이 모든 PR에서 돈다.
 - [ ] CI의 `e2e` job이 PR 몇 개에서 흔들림 없이 통과하면 같은 규칙의 필수 status check에 `e2e`를 더한다.
 - [ ] 저장소 Settings > Advanced Security에서 Secret Protection과 Push protection을 켠다.
 - [ ] squash 병합 커밋이 PR의 제목과 본문을 쓰게 한다: `gh api -X PATCH repos/{owner}/{repo} -f squash_merge_commit_title=PR_TITLE -f squash_merge_commit_message=PR_BODY`.
