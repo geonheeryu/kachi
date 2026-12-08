@@ -80,6 +80,57 @@ class TierTest(unittest.TestCase):
         gone = entry("story-service/src/test/kotlin/ATest.kt", "@@ -1 +0,0 @@\n-class A\n", status="removed")
         self.assertIn("check-weakened", pr_risk.assess([gone], RULES)["rules"])
 
+    def test_test_moved_out_of_ci_run_paths_weakens_checks(self):
+        moved = entry("story-service/src/realTest/kotlin/ATest.kt", patch=None, status="renamed",
+                      previous="story-service/src/test/kotlin/ATest.kt")
+        moved["changes"] = 0
+        result = pr_risk.assess([moved], RULES)
+        self.assertIn("check-weakened", result["rules"])
+        self.assertEqual(result["tier"], "high")
+
+    def test_test_renamed_inside_test_paths_is_not_weakened(self):
+        moved = entry("story-service/src/test/kotlin/BTest.kt", status="renamed",
+                      previous="story-service/src/test/kotlin/ATest.kt")
+        self.assertNotIn("check-weakened", pr_risk.assess([moved], RULES)["rules"])
+
+    def test_architecture_test_change_weakens_checks(self):
+        arch = entry("story-service/src/test/kotlin/me/rgunny/kachi/story/architecture/ArchitectureTest.kt")
+        self.assertIn("check-weakened", pr_risk.assess([arch], RULES)["rules"])
+
+    def test_build_tool_run_by_ci_is_high(self):
+        for path in ("gradlew", "gradle/wrapper/gradle-wrapper.properties"):
+            with self.subTest(path=path):
+                result = pr_risk.assess([entry(path)], RULES)
+                self.assertEqual(result["tier"], "high")
+                self.assertIn("build-tool", result["rules"])
+
+    def test_review_adr_is_rule_source_doc(self):
+        result = pr_risk.assess([entry("docs/decisions/041-pr-위험-등급과-레이블.md")], RULES)
+        self.assertEqual(result["tier"], "medium")
+        self.assertIn("rule-source-doc", result["rules"])
+
+
+class NoContentChangeTest(unittest.TestCase):
+    def test_pure_rename_without_patch_is_not_patch_missing(self):
+        moved = entry("story-service/src/main/kotlin/B.kt", patch=None, status="renamed",
+                      previous="story-service/src/main/kotlin/A.kt")
+        moved["changes"] = 0
+        self.assertNotIn("patch-missing", pr_risk.assess([moved], RULES)["rules"])
+
+    def test_empty_file_added_is_not_patch_missing(self):
+        empty = dict(entry("story-service/src/test/kotlin/ATest.kt", patch=None, status="added"),
+                     changes=0, sha=pr_risk.EMPTY_BLOB)
+        self.assertNotIn("patch-missing", pr_risk.assess([empty], RULES)["rules"])
+
+    def test_non_empty_added_file_without_patch_is_patch_missing(self):
+        binary = dict(entry("docs/a.png", patch=None, status="added"), changes=0, sha="1" * 40)
+        self.assertIn("patch-missing", pr_risk.assess([binary], RULES)["rules"])
+
+    def test_changed_file_without_patch_is_patch_missing(self):
+        big = dict(entry("story-service/src/main/kotlin/B.kt", patch=None, status="renamed",
+                         previous="story-service/src/main/kotlin/A.kt"), changes=5000)
+        self.assertIn("patch-missing", pr_risk.assess([big], RULES)["rules"])
+
 
 class GlobTest(unittest.TestCase):
     def test_double_star_matches_zero_or_more_dirs(self):
@@ -153,6 +204,19 @@ class YamlRuleTest(unittest.TestCase):
         changed = yaml_entry("    bootstrap-servers: localhost:9092", "    bootstrap-servers: kafka:9092", 2)
         result = pr_risk.assess([changed], RULES, content=self.content(YAML + "---\n"))
         self.assertIn("llm-config", result["rules"])
+
+    def test_ancestor_key_change_hits(self):
+        changed = yaml_entry("  ai:", "  ai2:", 4)
+        self.assertIn("llm-config", pr_risk.assess([changed], RULES, content=self.content(YAML))["rules"])
+
+    def test_sibling_of_prefix_does_not_hit(self):
+        changed = yaml_entry("    outbox:", "    outbox2:", 12)
+        self.assertNotIn("llm-config", pr_risk.assess([changed], RULES, content=self.content(YAML))["rules"])
+
+    def test_yml_extension_is_llm_config(self):
+        changed = dict(yaml_entry("          candidates: [OLLAMA]", "          candidates: [OTHER]", 11),
+                       filename="ai-service/src/main/resources/application-local.yml")
+        self.assertIn("llm-config", pr_risk.assess([changed], RULES, content=self.content(YAML))["rules"])
 
     def test_without_content_hits_by_file(self):
         changed = yaml_entry("    bootstrap-servers: localhost:9092", "    bootstrap-servers: kafka:9092", 2)

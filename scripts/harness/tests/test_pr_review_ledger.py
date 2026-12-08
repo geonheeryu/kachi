@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+import json
 import unittest
+from unittest import mock
 
 import pr_review
 import pr_review_ledger as ledger
@@ -64,6 +66,27 @@ class CandidateTest(unittest.TestCase):
 
     def test_repeated_explanations(self):
         self.assertEqual(ledger.repeated_explanations(PRS), ["- 재시도 없음 (PR #1, #3)"])
+
+
+class FetchMergedTest(unittest.TestCase):
+    def test_reads_only_prs_merged_into_default_branch(self):
+        calls = []
+
+        def fake(*args):
+            calls.append(args)
+            if args[0] == "repos/o/r":
+                return "trunk\n"
+            if args[0].startswith("repos/o/r/pulls?"):
+                return json.dumps({"number": 7, "merged_at": "2026-12-01T00:00:00Z", "title": "t"}) + "\n"
+            return ""
+
+        with mock.patch.object(ledger, "gh_read", fake):
+            merged = ledger.fetch_merged("o/r", 10)
+        self.assertEqual([m["number"] for m in merged], [7])
+        pulls = [a[0] for a in calls if a[0].startswith("repos/o/r/pulls?")]
+        self.assertEqual(len(pulls), 1)
+        self.assertIn("base=trunk", pulls[0])
+        self.assertIn("state=closed", pulls[0])
 
 
 if __name__ == "__main__":

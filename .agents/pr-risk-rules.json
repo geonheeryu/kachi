@@ -77,6 +77,25 @@
       "id": "check-weakened",
       "tier": "high",
       "reason": "검사 약화",
+      "paths": ["**/src/test/**", "e2e-test/**"],
+      "removed_files": true
+    },
+    {
+      "id": "check-weakened",
+      "tier": "high",
+      "reason": "검사 약화",
+      "paths": ["**/src/test/**/architecture/**"]
+    },
+    {
+      "id": "build-tool",
+      "tier": "high",
+      "reason": "CI가 실행하는 빌드 도구",
+      "paths": ["gradlew", "gradlew.bat", "gradle/wrapper/**"]
+    },
+    {
+      "id": "check-weakened",
+      "tier": "high",
+      "reason": "검사 약화",
       "paths": ["**/*.kt", "**/*.java"],
       "added_lines": ["@(Disabled|ArchIgnore|Ignore)\\b"]
     },
@@ -92,7 +111,8 @@
       "reason": "규칙 원문 문서",
       "paths": [
         "docs/README.md", "docs/개발가이드.md", "docs/패키지구조.md", "docs/아키텍처.md", "docs/테스트전략.md", "docs/알림-멱등-가드.md",
-        "docs/decisions/013-*.md", "docs/decisions/022-*.md", "docs/decisions/024-*.md", "docs/decisions/035-*.md"
+        "docs/decisions/013-*.md", "docs/decisions/022-*.md", "docs/decisions/024-*.md", "docs/decisions/035-*.md",
+        "docs/decisions/037-*.md", "docs/decisions/041-*.md", "docs/user-intervention.md"
       ]
     },
     {
@@ -119,7 +139,7 @@
       "id": "llm-config",
       "tier": "medium",
       "reason": "LLM 설정",
-      "paths": ["ai-service/src/main/resources/application*.yaml"],
+      "paths": ["ai-service/src/main/resources/application*.yaml", "ai-service/src/main/resources/application*.yml"],
       "yaml_keys": ["kachi.ai.llm"],
       "checks": [":ai-service:realTest"],
       "accepted_profiles": ["default", "local"]

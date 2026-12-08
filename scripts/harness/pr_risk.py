@@ -23,6 +23,7 @@ TIERS = ("low", "medium", "high", "review-guard")
 RANK = {tier: index for index, tier in enumerate(TIERS)}
 DEFAULT_RULES = Path(__file__).resolve().parents[2] / ".agents" / "pr-risk-rules.json"
 UNDECIDABLE = "판정 불가"
+EMPTY_BLOB = "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391"
 RAN, NOT_RUN, FAILED, PROFILE_REJECTED, MISSING = "실행 신고", "미실행", "실패", "프로파일 불인정", "누락"
 RUN_HEAD, NOT_RUN_HEAD = "- 실행: ", "- 미실행: "
 GRADLE_TASK = re.compile(r"(?<![\w-]):[\w-]+(?::[\w-]+)+")
@@ -170,7 +171,11 @@ def yaml_ancestor(lines: list[str], index: int) -> str | None:
 
 
 def under_prefix(key_path: str, prefixes) -> bool:
-    return any(key_path == p or key_path.startswith(p + ".") for p in prefixes)
+    """key_path가 prefix 아래이거나, prefix의 조상 키라 그 아래 전체의 경로를 바꿀 수 있으면 참이다."""
+    return any(
+        key_path == p or key_path.startswith(p + ".") or (key_path and p.startswith(key_path + "."))
+        for p in prefixes
+    )
 
 
 def yaml_rule_hits(entry: dict, prefixes, content: Content | None) -> bool:
@@ -192,11 +197,27 @@ def yaml_rule_hits(entry: dict, prefixes, content: Content | None) -> bool:
     return False
 
 
+def left_paths(rule: dict, entry: dict) -> bool:
+    """파일이 지워졌거나, 이름이 바뀌어 규칙의 경로 밖으로 나갔으면 참이다(`src/test`에서 `src/realTest`로 옮김)."""
+    if entry.get("status") == "removed":
+        return True
+    old = entry.get("previous_filename")
+    patterns = rule.get("paths", [])
+    return bool(old) and any_glob(old, patterns) and not any_glob(entry["filename"], patterns)
+
+
+def no_content_change(entry: dict) -> bool:
+    """GitHub이 patch를 주지 않았지만 내용 변경이 없는 파일. 순수 이름 변경과 빈 파일 추가다."""
+    if int(entry.get("changes", -1) or 0) != 0:
+        return False
+    return entry.get("status") == "renamed" or (entry.get("status") == "added" and entry.get("sha") == EMPTY_BLOB)
+
+
 def rule_matches(rule: dict, entry: dict, content: Content | None) -> bool:
     paths = [entry["filename"]] + ([entry["previous_filename"]] if entry.get("previous_filename") else [])
     if not any(any_glob(p, rule.get("paths", [])) for p in paths):
         return False
-    if rule.get("removed_files") and entry.get("status") != "removed":
+    if rule.get("removed_files") and not left_paths(rule, entry):
         return False
     changes = changed_lines(entry.get("patch") or "")
     if "lines" in rule:
@@ -302,7 +323,7 @@ def _assess(files: list[dict], rules: dict, body: str, content: Content | None) 
         hits = [r for r in rule_list if rule_matches(r, entry, content)]
         ids = list(dict.fromkeys(r["id"] for r in hits))
         tiers = [r["tier"] for r in hits]
-        if entry.get("patch") is None and entry.get("status") != "removed":
+        if entry.get("patch") is None and entry.get("status") != "removed" and not no_content_change(entry):
             ids.append("patch-missing")
             tiers.append("high")
         if tiers:
