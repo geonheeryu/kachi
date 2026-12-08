@@ -60,4 +60,15 @@ story-service의 `realTest`와 전체 사이클 스모크가 이 컨테이너를
 - [ ] 이 워크플로가 병합된 뒤의 첫 PR에서 `review` job과 `post` job이 성공하고, `github-actions[bot]`이 요약 코멘트 1개와 P0·P1 인라인 코멘트를 남기는지 확인한다. 워크플로를 들이는 PR에서는 base 브랜치에 검토 지침과 스크립트가 없어 실패한다.
 - [ ] 같은 PR에 한 번 더 push해 요약이 새로 생기지 않고 갱신되는지, 회차가 2가 되는지, `review` job 로그에 hook 실행이 없는지 확인한다.
 
+- [ ] 위험 등급 레이블 다섯 개를 만든다. `post` job은 레이블을 만들지 않고 더하고 빼기만 한다. 레이블 API 문서(https://docs.github.com/en/rest/issues/labels)에는 없는 레이블을 더할 때 만드는지가 적혀 있지 않다.
+  - `gh label create risk:low --color 0e8a16 --description "모든 파일이 문서 허용 목록 안"`
+  - `gh label create risk:medium --color fbca04 --description "규칙 기본값"`
+  - `gh label create risk:high --color d93f0b --description "계약·발행·인증·의존성·검사 약화"`
+  - `gh label create risk:review-guard --color 5319e7 --description "리뷰 기준·차단 장치·CI, 사람이 전 파일을 읽는다"`
+  - `gh label create review:needs-decision --color b60205 --description "사람이 정할 것이 있다"`
+- [ ] `post` job의 레이블 쓰기 권한은 `pull-requests: write`다. 근거: "Work with pull requests. For example, `pull-requests: write` permits an action to add a label to a pull request." (https://docs.github.com/en/actions/writing-workflows/workflow-syntax-for-github-actions, 2026-12-08 확인). 첫 PR에서 레이블 쓰기가 403이면 이 권한 판단이 틀린 것이다.
+- [ ] 위험 등급(ADR 041)을 들이는 PR은 기본 브랜치에 `.agents/pr-risk-rules.json`과 새 스크립트가 없어 pr-review 실행이 실패하거나 요약을 갱신하지 않는다. 그 PR은 draft인 채 두고 사람이 전 파일을 읽는다. 병합 뒤 첫 PR이 실제 동작 확인이다.
+- [ ] 병합 뒤 첫 PR에서 확인한다: `risk:` 레이블 하나가 붙는지, 다음 push에서 등급이 바뀌면 레이블이 교체되는지, `review:needs-decision`과 요약의 "결정 필요" 사유, 판정 줄의 범위·등급. `review` job을 취소하거나 실패시키면 `post`가 범위 `미완료` 요약을 쓰는지.
+- [ ] 워크플로나 훅을 고치는 작업은 사람이 `harness.json`의 `frozen_paths`에서 해당 경로를 뺀 뒤 시작하고, 작업 끝에 되돌린다. 작성 세션은 `frozen_paths`에서 경로를 빼지 않는다.
+
 저장소 설정과 토큰 발급에는 사람의 계정 권한이 필요하다. 이 설정들이 맡는 역할은 ADR 037에 있다.
