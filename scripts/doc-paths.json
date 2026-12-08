@@ -12,6 +12,6 @@
     ".agents/skills/*/SKILL.md",
     ".claude/agents/*.md"
   ],
-  "lineLimits": { "AGENTS.md": 60 },
+  "lineLimits": { "AGENTS.md": 60, ".agents/pr-review-defect-history.md": 80 },
   "proseExempt": ["docs/decisions/*.md", "docs/용어사전.md", "experiments/**/*.md"]
 }
