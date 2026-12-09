@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # GitHub 리뷰 객체(pending 리뷰, 스레드, 답글, resolve, check run)를 워크플로 토큰으로 다루는 실험.
-# 사용: run.sh <job> <phase>. job은 write | resolve | checks, phase는 1 | 2 | 3.
-# 입력 환경 변수: GH_TOKEN, REPO(owner/name), PR(번호), HEAD_SHA, OUT(결과 디렉터리).
+# 사용: run.sh <job> <phase>. job은 write | resolve | checks | read, phase는 1 | 2 | 3 | 4 | 5.
+# 입력 환경 변수: GH_TOKEN, REPO(owner/name), PR(번호), HEAD_SHA, OUT(결과 디렉터리). read는 HEAD_REF(head 브랜치 이름)도 받는다.
 set -uo pipefail
 
 job="$1"
@@ -245,4 +245,24 @@ if [ "$job" = "write" ] && [ "$phase" = "3" ]; then
   record reviews-after-force-push reviews
   T1="$(thread_id_by_body "[EXP] line-in-hunk")"
   record reply-after-force-push reply "$T1" "[EXP] reply after force push"
+fi
+
+if [ "$job" = "write" ] && [ "$phase" = "5" ]; then
+  # P16 대상. 병합하고 head 브랜치를 지운 뒤 읽을 요약 코멘트, 리뷰와 줄 스레드, 판정 답글을 만든다.
+  record summary-comment gh api "repos/$REPO/issues/$PR/comments" -f body='[EXP] p16 summary <!-- pr-review-state {"round":1} -->'
+  record review-with-thread gql -f query='mutation($p:ID!,$c:GitObjectID!,$path:String!){addPullRequestReview(input:{pullRequestId:$p,commitOID:$c,event:COMMENT,body:"[EXP] p16 review",threads:[{path:$path,line:11,side:RIGHT,body:"[EXP] p16 line thread"}]}){pullRequestReview{id databaseId state}}}' \
+    -f p="$PRID" -f c="$HEAD_SHA" -f path="$fix/anchor.txt"
+  T1="$(thread_id_by_body "[EXP] p16 line thread")"
+  record verdict-reply reply "$T1" "[EXP] [해결됨] $HEAD_SHA"
+  record threads-before-merge threads_page
+  record reviews-before-merge reviews
+fi
+
+if [ "$job" = "read" ] && [ "$phase" = "5" ]; then
+  # P16. 병합하고 head 브랜치를 지운 뒤 pr_review_ledger.py와 같은 경로로 읽는다.
+  record pull gh api "repos/$REPO/pulls/$PR"
+  record head-branch gh api "repos/$REPO/branches/$HEAD_REF"
+  record issue-comments gh api "repos/$REPO/issues/$PR/comments" --paginate
+  record threads-after-delete threads_page
+  record reviews-after-delete reviews
 fi

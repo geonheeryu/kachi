@@ -21,7 +21,7 @@ CI 검토 봇의 상태를 GitHub 기본 객체(봇 리뷰, 리뷰 스레드, �
 | P13 | force push 뒤 스레드와 리뷰가 남고 답글이 되는지 | 3 |
 | P14 | 다른 계정이 봇의 코멘트를 고치면 `editor`, `lastEditedAt`이 남는지, 지우면 무엇이 남는지 | 2 전 |
 | P15 | 사람의 답글이 `pull_request_review_comment` 워크플로를 일으키는지 | 2 전 |
-| P16 | 병합된 PR의 head 브랜치가 지워진 뒤에도 스레드와 리뷰를 읽는지 | 읽기 |
+| P16 | 병합된 PR의 head 브랜치가 지워진 뒤에도 요약 코멘트, 스레드, 답글, 리뷰를 읽는지 | 5 |
 
 ## 방법
 
@@ -34,7 +34,8 @@ CI 검토 봇의 상태를 GitHub 기본 객체(봇 리뷰, 리뷰 스레드, �
 - 실험 브랜치에서 기준 브랜치로 draft PR을 연다. 워크플로 `workflow.yml`(실험 브랜치의 `.github/workflows/review-objects-experiment.yml`과 같은 파일)은 PR 본문을 고칠 때(`edited`) 본문의 `exp-phase: N` 단계를 실행한다.
 - 단계마다 `scripts/run.sh`가 호출 하나의 응답 본문, stderr, 종료 코드를 파일 하나로 남기고, 워크플로가 그 파일들을 실행의 artifact로 올린다. 실패한 호출도 결과다. 원본 응답은 저장소에 두지 않는다.
 - 단계 2 전에 실험 브랜치에 push해 `anchor.txt` 10~12번 줄을 다시 바꾸고, 단계 3 전에 force push한다. force push는 단계 2의 head `4d8ea272`와 그 뒤 커밋을 하나로 합쳐 이력을 다시 쓴다.
-- P14, P15, P16은 저장소 소유자 계정으로 로컬에서 실행한다.
+- P14, P15는 저장소 소유자 계정으로 로컬에서 실행한다.
+- P16은 PR을 하나 더 연다. 실험 브랜치에서 딴 `exp/p16-head`를 head로, `exp/review-objects-base`에서 딴 `exp/p16-base`를 base로 둔다. 단계 5로 요약 코멘트, 리뷰와 줄 스레드, 판정 답글을 만들고, PR을 `exp/p16-base`로 병합하고 `exp/p16-head`를 지운 뒤, 소유자 계정으로 `run.sh read 5`를 실행해 `pr_review_ledger.py`와 같은 경로로 읽는다.
 
 ## 실행 기록
 
