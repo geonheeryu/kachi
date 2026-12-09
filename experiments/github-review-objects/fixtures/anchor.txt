@@ -7,9 +7,9 @@ anchor line 6
 anchor line 7
 anchor line 8
 anchor line 9
-anchor line 10 changed
-anchor line 11 changed
-anchor line 12 changed
+anchor line 10 changed again
+anchor line 11 changed again
+anchor line 12 changed again
 anchor line 13
 anchor line 14
 anchor line 15

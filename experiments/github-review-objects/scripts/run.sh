@@ -223,6 +223,14 @@ if [ "$job" = "write" ] && [ "$phase" = "2" ]; then
   record delete-left-pending delete_review "$LEFT"
   record pending-after-cleanup new_pending
   R5="$(jq -r '.data.addPullRequestReview.pullRequestReview.id' "$OUT/p2-write-pending-after-cleanup.json")"
+  # 코멘트 길이 상한을 더 큰 값에서 본다. 호출 사이 20초.
+  for spec in a:262144 a:262145 ko:87381 ko:87382 a:1048577; do
+    ch="${spec%%:*}"
+    n="${spec##*:}"
+    python3 -c "open('$OUT/c.txt', 'w').write(('a' if '$ch' == 'a' else '가') * $n)"
+    record "comment-$ch$n" gh api "repos/$REPO/issues/$PR/comments" -F "body=@$OUT/c.txt" --jq '{id, len: (.body|length)}'
+    sleep 20
+  done
   # push로 줄이 바뀐 뒤 outdated 스레드의 모양과 답글.
   record threads-after-push threads_page
   T1="$(thread_id_by_body "[EXP] line-in-hunk")"
