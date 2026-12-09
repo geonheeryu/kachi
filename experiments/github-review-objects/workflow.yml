@@ -1,0 +1,98 @@
+# GitHub 리뷰 객체 실험(experiments/github-review-objects). 실험 브랜치에만 있고 기본 브랜치에는 넣지 않는다.
+# PR 본문을 고치면(edited) 본문의 `exp-phase: N`에 맞는 단계를 실행한다.
+name: review-objects-experiment
+on:
+  pull_request:
+    types: [edited]
+  pull_request_review_comment:
+    types: [created]
+jobs:
+  phase:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      phase: ${{ steps.p.outputs.phase }}
+    steps:
+      - id: p
+        env:
+          BODY: ${{ github.event.pull_request.body }}
+        run: |
+          echo "phase=$(printf '%s' "$BODY" | sed -n 's/.*exp-phase: \([0-9]\).*/\1/p' | head -1)" >> "$GITHUB_OUTPUT"
+  write:
+    needs: phase
+    if: needs.phase.outputs.phase != ''
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          OUT: out
+          PHASE: ${{ needs.phase.outputs.phase }}
+        run: bash experiments/github-review-objects/scripts/run.sh write "$PHASE"
+      - if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: write-phase-${{ needs.phase.outputs.phase }}
+          path: out
+  resolve:
+    needs: [phase, write]
+    if: always() && needs.phase.outputs.phase == '1'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          OUT: out
+        run: bash experiments/github-review-objects/scripts/run.sh resolve 1
+      - if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: resolve-phase-1
+          path: out
+  checks:
+    needs: phase
+    if: needs.phase.outputs.phase == '1'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      checks: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          OUT: out
+        run: bash experiments/github-review-objects/scripts/run.sh checks 1
+      - if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: checks-phase-1
+          path: out
+  # 답글이 이 이벤트를 일으키는지만 기록한다. 쓰기 권한이 없다.
+  review-comment-event:
+    if: github.event_name == 'pull_request_review_comment'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - env:
+          AUTHOR: ${{ github.event.comment.user.login }}
+          COMMENT_ID: ${{ github.event.comment.id }}
+          REPLY_TO: ${{ github.event.comment.in_reply_to_id }}
+        run: echo "review comment event author=$AUTHOR id=$COMMENT_ID in_reply_to=$REPLY_TO"
