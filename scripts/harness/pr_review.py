@@ -4,13 +4,15 @@
 봇은 코멘트 도구와 셸 없이 파일만 읽고 JSON을 낸다. 회차, 지적 번호, 판정, 게시 범위는
 봇이 아니라 이 스크립트가 정한다. 규칙의 원본은 .agents/pr-review-common.md다.
 
-  collect  PR 정보, 작성자 코멘트, 이전 지적, diff를 --out 디렉터리에 쓴다.
-           이전 회차가 검토한 커밋과 head가 같고 그 뒤 작성자 코멘트가 없으면 GITHUB_OUTPUT에 skip=true를 쓴다.
-  post     환경 변수 PR_REVIEW_RESULT(봇의 JSON)를 검증해 인라인 코멘트와 요약 1개를 쓴다.
+  collect  PR 정보, 작성자 코멘트, 이전 지적, diff를 --out 디렉터리에 쓴다. GITHUB_OUTPUT에 seen(작성자 코멘트의 최대 ID)을 쓴다.
+           이전 회차가 검토한 커밋과 head가 같고 그 뒤 작성자 코멘트가 없으면 skip=true를 쓴다.
+  post     환경 변수 PR_REVIEW_RESULT(봇의 JSON)를 검증해 인라인 코멘트와 요약 1개를 쓴다. PR_REVIEW_SEEN은 상태에 적는다.
+           봇 결과가 없으면 이전 요약의 판정 줄만 미완료로 고친다. 요약이 이미 이 커밋의 판정을 담고 있으면 고치지 않는다.
+           실행의 커밋이 PR의 head가 아니면 쓰지 않는다.
 
 Usage: python3 scripts/harness/pr_review.py collect --repo O/R --pr N --head SHA --out DIR
        python3 scripts/harness/pr_review.py post --repo O/R --pr N --head SHA
-exit 0 완료, 1 봇 결과가 JSON이 아니거나 형식이 다름
+exit 0 완료, 1 봇 결과가 없거나 JSON 객체가 아님
 """
 from __future__ import annotations
 
@@ -30,6 +32,8 @@ GRADES = ("P0", "P1", "P2")
 OPEN, RESOLVED, EXPLAINED = "남음", "해결됨", "소명됨"
 STATUSES = (OPEN, RESOLVED, EXPLAINED)
 MAX_ROUND = 2
+INCOMPLETE_VERDICT = "판정: 판정 없음 · 범위: 미완료"
+INCOMPLETE_REASON = "봇 결과가 없다("
 INLINE_LIMIT = 10
 NEW_LIMIT = 30
 TEXT_LIMIT = 1200
@@ -99,7 +103,10 @@ def parse_state(body: str) -> dict | None:
         state = json.loads(body[start + len(STATE_OPEN):end])
     except json.JSONDecodeError:
         return None
-    return state if isinstance(state, dict) else None
+    # seen이 없는 주석은 상태로 읽지 않는다. 그 PR은 1회차부터 다시 시작한다.
+    if not isinstance(state, dict) or type(state.get("seen")) is not int:
+        return None
+    return state
 
 
 def find_previous_summary(comments: list[dict]) -> dict | None:
@@ -111,12 +118,20 @@ def find_previous_summary(comments: list[dict]) -> dict | None:
     return None
 
 
+def shows_verdict(summary: dict | None, head: str) -> bool:
+    """요약이 이 커밋의 판정을 보여 주는가. 판정 줄이 미완료면 상태의 커밋이 같아도 아니다."""
+    body = summary["body"] if summary else ""
+    state = parse_state(body)
+    incomplete = any(line.startswith(INCOMPLETE_VERDICT) for line in body.split("\n")[1:2])
+    return bool(state) and state.get("sha") == head and not incomplete
+
+
 def next_round(state: dict | None) -> int:
     return int(state["round"]) + 1 if state else 1
 
 
-def build_review(result: dict, state: dict | None, head: str, pr_paths: set[str]) -> dict:
-    """봇 결과와 이전 상태로 이번 회차의 지적 목록, 판정, 게시 대상을 정한다."""
+def build_review(result: dict, state: dict | None, head: str, pr_paths: set[str], seen: int = 0) -> dict:
+    """봇 결과와 이전 상태로 이번 회차의 지적 목록, 판정, 게시 대상을 정한다. seen은 봇이 읽은 작성자 코멘트의 최대 ID다."""
     round_no = next_round(state)
     previous = [dict(f) for f in (state or {}).get("findings", [])]
     updates = {u.get("id"): u for u in (result.get("previous") or []) if isinstance(u, dict)}
@@ -166,6 +181,7 @@ def build_review(result: dict, state: dict | None, head: str, pr_paths: set[str]
     return {
         "round": round_no,
         "head": head,
+        "seen": seen,
         "verdict": verdict,
         "p0": p0,
         "p1": p1,
@@ -190,7 +206,7 @@ def render_summary(review: dict) -> str:
     counts = {s: sum(1 for f in previous if f["status"] == s) for s in STATUSES}
     lines = [
         MARKER,
-        f"판정: {review['verdict']} · 회차 {review['round']} · 검토 커밋 {review['head'][:7]}"
+        f"판정: {review['verdict']} · 범위: 전체 · 회차 {review['round']} · 검토 커밋 {review['head'][:7]}"
         f" · P0 {review['p0']} · P1 {review['p1']} · P2 {review['p2']}"
         f" · 질문 {len(review['questions'])} · 소명됨 {len(explained)}",
         "",
@@ -214,11 +230,27 @@ def render_summary(review: dict) -> str:
     state = {
         "round": review["round"],
         "sha": review["head"],
+        "seen": review["seen"],
         "findings": [{k: f[k] for k in ("id", "grade", "path", "line", "text", "status", "note")} for f in previous + new],
     }
     encoded = json.dumps(state, ensure_ascii=False).replace("<", "\\u003c").replace(">", "\\u003e")
     lines += ["", f"{STATE_OPEN} {encoded} -->"]
     return "\n".join(lines) + "\n"
+
+
+def render_incomplete(previous: str | None, info: dict, head: str) -> str:
+    """봇 결과가 없는 실행의 요약. 이전 요약에서 판정 줄과 사유 줄만 바꾸고 나머지 줄과 끝의 숨은 주석은 그대로 둔다."""
+    state = parse_state(previous) if previous else None
+    where = f"회차 {state.get('round')} · 검토 커밋 {str(state.get('sha'))[:7]}" if state else "회차 0 · 검토 커밋 없음"
+    changed = int(info.get("additions") or 0) + int(info.get("deletions") or 0)
+    reason = f"{INCOMPLETE_REASON}파일 {int(info.get('changed_files') or 0)}개, {changed}줄). 실행 커밋 {head[:7]}."
+    if not previous:
+        return "\n".join([MARKER, f"{INCOMPLETE_VERDICT} · {where}", reason]) + "\n"
+    lines = previous.split("\n")
+    rest = lines[2:]
+    if rest and rest[0].startswith(INCOMPLETE_REASON):
+        rest = rest[1:]
+    return "\n".join([lines[0], f"{INCOMPLETE_VERDICT} · {where}", reason, *rest])
 
 
 def gh(*args: str, stdin: str | None = None, check: bool = True) -> str:
@@ -249,6 +281,36 @@ def is_stale(info: dict, head: str) -> bool:
     return (info.get("head") or {}).get("sha") != head
 
 
+def latest_author_comment(comments: list[dict], author: str) -> int:
+    """PR 작성자가 쓴 일반 코멘트의 최대 ID. 없으면 0이다."""
+    return max((int(c.get("id") or 0) for c in comments if (c.get("user") or {}).get("login") == author), default=0)
+
+
+def decide_post(info: dict, head: str, raw: str, judged: bool) -> tuple[str, dict | None]:
+    """post가 할 일을 정한다. 낡은 실행이면 "stale", 봇 결과가 JSON 객체면 "review"다.
+
+    결과가 없을 때 요약이 이 커밋의 판정을 보여 주고 있으면(judged) "keep", 아니면 "incomplete"다.
+    결과 없는 실행이 유효한 판정을 지우지 않는다.
+    """
+    if is_stale(info, head):
+        return "stale", None
+    try:
+        result = json.loads(raw)
+    except ValueError:
+        result = None
+    if isinstance(result, dict):
+        return "review", result
+    return ("keep" if judged else "incomplete"), None
+
+
+def write_summary(repo: str, pr: int, summary: dict | None, body: str) -> None:
+    payload = json.dumps({"body": body})
+    if summary:
+        gh(f"repos/{repo}/issues/comments/{summary['id']}", "-X", "PATCH", "--input", "-", stdin=payload)
+    else:
+        gh(f"repos/{repo}/issues/{pr}/comments", "-X", "POST", "--input", "-", stdin=payload)
+
+
 def collect(repo: str, pr: int, head: str, out: Path) -> int:
     info = json.loads(gh(f"repos/{repo}/pulls/{pr}"))
     if is_stale(info, head):
@@ -259,11 +321,10 @@ def collect(repo: str, pr: int, head: str, out: Path) -> int:
     comments = issue_comments(repo, pr)
     summary = find_previous_summary(comments)
     state = parse_state(summary["body"]) if summary else None
-    replied = summary and any(
-        (c.get("user") or {}).get("login") == author and c.get("created_at", "") > summary.get("updated_at", "")
-        for c in comments
-    )
-    if state and state.get("sha") == head and not replied:
+    # 요약의 수정 시각이 아니라 상태에 적힌 ID와 비교한다. 미완료 요약을 쓴 실행이 그 앞의 소명을 본 것으로 만들지 않는다.
+    seen = latest_author_comment(comments, author)
+    set_output("seen", str(seen))
+    if shows_verdict(summary, head) and seen <= state["seen"]:
         set_output("skip", "true")
         print("이전 회차가 이 커밋을 이미 검토했고 그 뒤 작성자 코멘트가 없다. 건너뛴다.")
         return 0
@@ -295,18 +356,24 @@ def collect(repo: str, pr: int, head: str, out: Path) -> int:
 
 
 def post(repo: str, pr: int, head: str) -> int:
-    try:
-        result = json.loads(os.environ.get("PR_REVIEW_RESULT", ""))
-    except json.JSONDecodeError:
-        print("봇 결과가 JSON이 아니다.", file=sys.stderr)
-        return 1
-    if not isinstance(result, dict):
-        print("봇 결과가 객체가 아니다.", file=sys.stderr)
-        return 1
-    comments = issue_comments(repo, pr)
-    summary = find_previous_summary(comments)
+    info = json.loads(gh(f"repos/{repo}/pulls/{pr}"))
+    summary = find_previous_summary(issue_comments(repo, pr))
     state = parse_state(summary["body"]) if summary else None
-    review = build_review(result, state, head, patch_paths(pr_diff(repo, pr)))
+    action, result = decide_post(info, head, os.environ.get("PR_REVIEW_RESULT", ""), shows_verdict(summary, head))
+    if action == "stale":
+        print("이 실행의 커밋이 PR의 현재 head가 아니다. 요약을 쓰지 않는다.")
+        return 0
+    if action == "keep":
+        print("봇 결과가 없다. 요약이 이 커밋의 판정을 보여 주고 있어 고치지 않는다.", file=sys.stderr)
+        return 1
+    if action == "incomplete":
+        # diff를 요청하지 않는다. diff 요청이 거절되는 큰 PR이 이 경로의 대상이다.
+        write_summary(repo, pr, summary, render_incomplete(summary["body"] if summary else None, info, head))
+        print("봇 결과가 없거나 JSON 객체가 아니다. 미완료 요약을 썼다.", file=sys.stderr)
+        return 1
+    raw_seen = os.environ.get("PR_REVIEW_SEEN", "")
+    seen = int(raw_seen) if re.fullmatch(r"[0-9]+", raw_seen) else 0
+    review = build_review(result, state, head, patch_paths(pr_diff(repo, pr)), seen)
 
     for finding in review["new"]:
         if not finding["inline"]:
@@ -318,11 +385,7 @@ def post(repo: str, pr: int, head: str) -> int:
         if not gh(f"repos/{repo}/pulls/{pr}/comments", "-X", "POST", "--input", "-", stdin=payload, check=False):
             finding["inline"] = False
 
-    payload = json.dumps({"body": render_summary(review)})
-    if summary:
-        gh(f"repos/{repo}/issues/comments/{summary['id']}", "-X", "PATCH", "--input", "-", stdin=payload)
-    else:
-        gh(f"repos/{repo}/issues/{pr}/comments", "-X", "POST", "--input", "-", stdin=payload)
+    write_summary(repo, pr, summary, render_summary(review))
     print(f"판정 {review['verdict']}, 회차 {review['round']}")
     return 0
 
