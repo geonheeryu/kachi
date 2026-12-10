@@ -1,4 +1,4 @@
-"""PreToolUse·Stop 훅이 규약 위반을 exit 2로 차단하는지 검사한다."""
+"""PreToolUse·Stop 훅이 규약 위반을 exit 2로 차단하거나 사용자 확인으로 넘기는지 검사한다."""
 
 from __future__ import annotations
 
@@ -14,12 +14,15 @@ HOOKS_DIR = SCRIPTS_DIR / "hooks"
 
 
 def run_hook(name: str, repo: Repo, payload: dict, env: dict | None = None) -> subprocess.CompletedProcess:
-    """훅을 Claude Code처럼 stdin JSON으로 실행한다. HARNESS_* 변수는 바깥 세션의 값이 섞이지 않게 지운다."""
+    """훅을 Claude Code처럼 stdin JSON으로 실행한다. HARNESS_* 변수는 바깥 세션의 값이 섞이지 않게 지운다.
+
+    Claude Code는 payload의 비ASCII 글자를 이스케이프하지 않고 UTF-8로 보낸다.
+    """
     base = {k: v for k, v in os.environ.items() if not k.startswith("HARNESS_")}
     merged = {**base, "CLAUDE_PROJECT_DIR": str(repo.root), **(env or {})}
     return subprocess.run(
-        [sys.executable, str(HOOKS_DIR / name)], cwd=str(repo.root), input=json.dumps(payload),
-        capture_output=True, text=True, env=merged,
+        [sys.executable, str(HOOKS_DIR / name)], cwd=str(repo.root), input=json.dumps(payload, ensure_ascii=False),
+        capture_output=True, encoding="utf-8", env=merged,
     )
 
 
@@ -47,6 +50,16 @@ class PreToolUseBashTest(unittest.TestCase):
     def assert_allowed(self, command: str, env: dict | None = None):
         result = run_hook("pre_tool_use.py", self.repo, bash(command, self.repo), env)
         self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout, "")
+
+    def assert_confirm(self, command: str, fragment: str, env: dict | None = None):
+        """exit 0과 표준 출력의 JSON 하나로 사용자 확인을 요청하는지 본다. 출력이 형식에 맞지 않으면 호출이 그대로 진행된다."""
+        result = run_hook("pre_tool_use.py", self.repo, bash(command, self.repo), env)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        output = json.loads(result.stdout)["hookSpecificOutput"]
+        self.assertEqual(output["hookEventName"], "PreToolUse")
+        self.assertEqual(output["permissionDecision"], "ask")
+        self.assertIn(fragment, output["permissionDecisionReason"])
 
     def test_commit_and_push_are_blocked_only_in_runner_session(self):
         self.assert_blocked("git commit -m 'x'", "러너", RUNNER_ENV)
@@ -117,7 +130,6 @@ class PreToolUseBashTest(unittest.TestCase):
             ("git commit -n -F m.txt", "commit -n"),
             ("git commit -nm x", "commit -n"),
             ("git commit -an -m x", "commit -n"),
-            ("git -c core.hooksPath=/dev/null push origin feat/x", "core.hooksPath"),
         ):
             with self.subTest(command=command):
                 self.assert_blocked(command, fragment)
@@ -125,12 +137,49 @@ class PreToolUseBashTest(unittest.TestCase):
     def test_push_without_refspec_is_blocked_on_main(self):
         self.assert_blocked("git push", "현재 브랜치가 main")
 
-    def test_destructive_git_is_blocked(self):
-        self.assert_blocked("git reset --hard HEAD~1", "reset --hard")
-        self.assert_blocked("git clean -fd", "clean")
-        self.assert_blocked("git stash", "stash")
-        self.assert_blocked("git checkout -- src/app.py", "checkout")
-        self.assert_blocked("git restore .", "restore")
+    CONFIRM_TIER = (
+        ("git reset --hard HEAD~1", "reset --hard"),
+        ("git clean -fd", "clean"),
+        ("git stash", "stash"),
+        ("git checkout -- src/app.py", "checkout"),
+        ("git restore .", "restore"),
+        ("git config core.hooksPath /tmp/x", "core.hooksPath"),
+    )
+
+    def test_destructive_git_and_hooks_path_ask_in_supervised_session(self):
+        sh(["git", "checkout", "-q", "-b", "feat/x"], self.repo.root)
+        for command, fragment in self.CONFIRM_TIER + (("git -c core.hooksPath=/dev/null push origin feat/x", "core.hooksPath"),):
+            with self.subTest(command=command):
+                self.assert_confirm(command, fragment)
+
+    def test_confirm_tier_is_blocked_in_runner_session(self):
+        for command, fragment in self.CONFIRM_TIER:
+            with self.subTest(command=command):
+                self.assert_blocked(command, fragment, RUNNER_ENV)
+
+    def test_confirm_tier_is_not_blocked_in_bypass_permissions_mode(self):
+        """감독 세션에서 확인 단은 권한 모드와 무관하게 막지 않는다. 차단 단은 그 모드에서도 막는다."""
+        for command, _ in self.CONFIRM_TIER:
+            with self.subTest(command=command):
+                payload = {**bash(command, self.repo), "permission_mode": "bypassPermissions"}
+                result = run_hook("pre_tool_use.py", self.repo, payload)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(json.loads(result.stdout)["hookSpecificOutput"]["permissionDecision"], "ask")
+        payload = {**bash("gh pr merge 1", self.repo), "permission_mode": "bypassPermissions"}
+        self.assertEqual(run_hook("pre_tool_use.py", self.repo, payload).returncode, 2)
+
+    def test_confirm_output_survives_non_utf8_stdout(self):
+        """훅이 예외로 끝나면 exit 1이고 Claude Code는 호출을 그대로 진행시킨다."""
+        self.assert_confirm("git stash", "stash", {"PYTHONIOENCODING": "ascii"})
+
+    def test_non_ascii_payload_survives_non_utf8_stdin(self):
+        """stdin을 글로 읽다 디코딩 예외가 나면 exit 1이고 확인 단과 차단 단이 함께 열린다."""
+        env = {"PYTHONIOENCODING": "ascii"}
+        self.assert_confirm("git stash push -m '임시'", "stash", env)
+        self.assert_blocked("gh pr merge 1 --subject '정리'", "gh pr merge", env)
+
+    def test_block_tier_wins_over_confirm_tier(self):
+        self.assert_blocked("git stash && gh pr merge 1", "병합")
 
     def test_read_only_git_is_allowed(self):
         for command in ("git status", "git diff --stat", "git log --oneline -3", "git stash list", "git commit-tree --help"):
