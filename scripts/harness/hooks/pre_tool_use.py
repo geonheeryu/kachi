@@ -1,13 +1,17 @@
 #!/usr/bin/env python3
-"""PreToolUse 훅. 저장소 규약을 도구 호출 시점에 차단한다.
+"""PreToolUse 훅. 저장소 규약을 도구 호출 시점에 차단하거나 사용자 확인으로 넘긴다.
 
 stdin으로 Claude Code 훅 JSON(tool_name, tool_input, cwd)을 받는다.
-위반이면 사유를 stderr에 쓰고 exit 2(차단, 권한 모드와 무관). 훅 자체의 설정 오류는 exit 1(비차단, 메시지만 표시).
+차단이면 사유를 stderr에 쓰고 exit 2(권한 모드와 무관). 확인이면 표준 출력에 permissionDecision "ask" JSON 하나만 쓰고 exit 0.
+훅 자체의 설정 오류는 exit 1(비차단, 메시지만 표시).
 
 항상 차단:
-  - DESTRUCTIVE_GIT의 명령                    미커밋 작업을 지우는 명령
   - check_human_only의 명령                   PR 병합, 강제 push, main으로의 push, --no-verify. 병합은 사람만 한다
   - harness.json frozen_paths 안의 파일 편집   러너 세션이면 phase의 unfreeze는 허용
+감독 세션에서는 권한 모드와 무관하게 사용자 확인, 러너 세션에서는 차단:
+  - DESTRUCTIVE_GIT의 명령                    미커밋 작업을 지우는 명령
+  - CONFIRM의 명령                            core.hooksPath
+  명령 글 전체를 정규식으로 보므로 글자만 든 명령도 걸린다. 그 값은 확인 한 번이다.
 러너 세션(HARNESS_HEADLESS=1)에서만 차단:
   - git commit, git push                     세션은 커밋하지 않고 러너가 커밋한다
   - phase scope 밖 파일 편집(저장소 밖 포함)
@@ -58,6 +62,8 @@ HUMAN_ONLY = [
     (re.compile(r"\b(?:mergePullRequest|enablePullRequestAutoMerge)\b"), "병합 GraphQL mutation: 병합은 사용자만 합니다"),
     (re.compile(r"\brepos/[^/\s]+/[^/\s]+/merges\b"), "merges API: 병합은 사용자만 합니다"),
     (re.compile(r"\bgit/refs/heads/main\b"), "git/refs/heads/main API: main에는 직접 쓰지 않습니다"),
+]
+CONFIRM = [
     (re.compile(r"\bcore\.hooksPath\b"), "core.hooksPath: pre-commit과 pre-push 검사를 건너뜁니다"),
 ]
 
@@ -74,7 +80,11 @@ def is_runner_session() -> bool:
 
 
 def current_branch(cwd: Path) -> str:
-    result = subprocess.run(["git", "rev-parse", "--abbrev-ref", "HEAD"], cwd=str(cwd), capture_output=True, text=True)
+    # 읽지 못하면 빈 문자열이다. 예외로 끝나면 exit 1이 되어 뒤의 확인 요청까지 건너뛴다.
+    try:
+        result = subprocess.run(["git", "rev-parse", "--abbrev-ref", "HEAD"], cwd=str(cwd), capture_output=True, text=True)
+    except (OSError, ValueError):
+        return ""
     return result.stdout.strip()
 
 
@@ -119,12 +129,19 @@ def check_human_only(command: str, cwd: Path) -> str | None:
     return None
 
 
-def check_bash(command: str, cwd: Path) -> str | None:
-    rules = DESTRUCTIVE_GIT + (RUNNER_ONLY_GIT if is_runner_session() else [])
-    for pattern, reason in rules:
+def check_bash(command: str, cwd: Path) -> tuple[str, str] | None:
+    """(결정, 사유)를 돌려준다. 결정은 "deny" 또는 "ask"다. 두 단에 모두 걸리면 차단이므로 차단 단을 먼저 본다."""
+    runner = is_runner_session()
+    for pattern, reason in RUNNER_ONLY_GIT if runner else []:
         if pattern.search(command):
-            return reason
-    return check_human_only(command, cwd)
+            return "deny", reason
+    reason = check_human_only(command, cwd)
+    if reason:
+        return "deny", reason
+    for pattern, reason in DESTRUCTIVE_GIT + CONFIRM:
+        if pattern.search(command):
+            return ("deny" if runner else "ask"), reason
+    return None
 
 
 def check_edit(root: Path, payload: dict) -> str | None:
@@ -150,23 +167,33 @@ def check_edit(root: Path, payload: dict) -> str | None:
 
 def main() -> None:
     try:
-        payload = json.loads(sys.stdin.read() or "{}")
-    except json.JSONDecodeError:
+        # 바이트로 읽는다. 글로 읽으면 표준 입력 인코딩이 UTF-8이 아닐 때 한글이 든 payload에서 예외로 끝난다.
+        payload = json.loads(sys.stdin.buffer.read() or b"{}")
+    except ValueError:
         sys.exit(0)
     tool = payload.get("tool_name", "")
     try:
         if tool == "Bash":
-            reason = check_bash((payload.get("tool_input") or {}).get("command", ""), Path(payload.get("cwd") or Path.cwd()))
+            command = (payload.get("tool_input") or {}).get("command", "")
+            verdict = check_bash(command, Path(payload.get("cwd") or Path.cwd()))
         elif tool in EDIT_TOOLS:
             reason = check_edit(project_root(payload), payload)
+            verdict = ("deny", reason) if reason else None
         else:
-            reason = None
+            verdict = None
     except HarnessError as exc:
         print(f"pre_tool_use 훅 설정 오류(차단하지 않음): {exc}", file=sys.stderr)
         sys.exit(1)
-    if reason:
-        print(f"훅이 차단했습니다. {reason}", file=sys.stderr)
-        sys.exit(2)
+    if verdict is None:
+        return
+    decision, reason = verdict
+    if decision == "ask":
+        # 표준 출력에는 이 JSON 하나만, ASCII로 쓴다. 형식에 맞지 않거나 인코딩 예외로 exit 1이 되면 Claude Code가 호출을 그대로 진행시킨다.
+        output = {"hookEventName": "PreToolUse", "permissionDecision": "ask", "permissionDecisionReason": reason}
+        print(json.dumps({"hookSpecificOutput": output}))
+        return
+    print(f"훅이 차단했습니다. {reason}", file=sys.stderr)
+    sys.exit(2)
 
 
 if __name__ == "__main__":
