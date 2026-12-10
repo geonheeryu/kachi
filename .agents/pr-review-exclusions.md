@@ -7,7 +7,7 @@ PR 검토 봇이 공통 지침(`.agents/pr-review-common.md`) 뒤에 이어서 �
 - 외부 호출에 재시도가 없다는 것. 어댑터는 호출을 한 번 하고 실패를 분류만 한다. 재시도는 저장된 상태(outbox, Kafka offset, 주기 실행)가 한다.
 - 계층 의존 방향과 패키지 배치. 아키텍처 테스트(ArchUnit)가 검사한다.
 - 마크다운 문서의 내용과 문체. PR 전의 지침 리뷰가 본다.
-- 로컬 훅(`scripts/harness/hooks/`)의 정규식과 PR 등급 규칙(계획, 미구현. `.agents/pr-risk-rules.json`, `scripts/harness/pr_risk.py`)의 glob이 잡지 못하는 명령과 경로의 변형. 둘은 작성 세션의 실수를 막는 장치이고 권한 경계가 아니다. 권한 경계는 GitHub이 강제하는 워크플로의 `permissions`와 `main`의 ruleset, 그리고 워크플로가 PR의 base 커밋에서 꺼내 쓰는 지침과 스크립트다.
+- 로컬 훅(`scripts/harness/hooks/`)의 정규식과 PR 등급 규칙(`.agents/pr-risk-rules.json`, `scripts/harness/pr_risk.py`)의 glob이 잡지 못하는 명령과 경로의 변형. 둘은 작성 세션의 실수를 막는 장치이고 권한 경계가 아니다. 권한 경계는 GitHub이 강제하는 워크플로의 `permissions`와 `main`의 ruleset, 그리고 워크플로가 PR의 base 커밋에서 꺼내 쓰는 지침과 스크립트다.
   - 예: 따옴표나 heredoc 안에 넣은 명령, `bash -c`나 스크립트 파일로 감싼 명령, 하위 명령 앞에 옵션이나 환경 변수를 둔 명령, 옵션 순서를 바꾼 명령, 규칙의 glob을 벗어나게 옮긴 파일
   - 해당하지 않는 것: diff 전의 훅이 걸러 내던 명령을 diff 뒤의 훅이 응답 없이 통과시키는 것.
   - 해당하지 않는 것: CI 스크립트가 PR 내용, 모델 출력, 다른 계정의 코멘트, API 응답, fork PR의 파일 이름을 다루는 코드. 이 입력은 작성 세션 밖에서 온다.

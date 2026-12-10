@@ -60,5 +60,7 @@ story-service의 `realTest`와 전체 사이클 스모크가 이 컨테이너를
 - [ ] `claude setup-token`으로 OAuth 토큰을 만들고 `gh secret set CLAUDE_CODE_OAUTH_TOKEN`으로 저장소 secret에 넣는다.
 - [ ] 이 워크플로가 병합된 뒤의 첫 PR에서 `review` job과 `post` job이 성공하고, `github-actions[bot]`이 요약 코멘트 1개와 P0·P1 인라인 코멘트를 남기는지 확인한다. 워크플로를 들이는 PR에서는 base 브랜치에 검토 지침과 스크립트가 없어 실패한다.
 - [ ] 같은 PR에 한 번 더 push해 요약이 새로 생기지 않고 갱신되는지, 회차가 2가 되는지, `review` job 로그에 hook 실행이 없는지 확인한다.
+- [ ] `pr-risk.yml`이 병합된 뒤의 첫 PR에서 `risk:` 레이블 하나와 `github-actions[bot]`의 등급 코멘트 하나가 붙는지 확인한다. `risk:low`, `risk:medium`, `risk:high`, `risk:review-guard` 레이블은 저장소에 있다.
+- [ ] 쓰지 않는 `review:needs-decision` 레이블을 지운다: `gh label delete review:needs-decision`.
 
 저장소 설정과 토큰 발급에는 사람의 계정 권한이 필요하다. 이 설정들이 맡는 역할은 ADR 037에 있다.
