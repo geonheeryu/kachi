@@ -1,4 +1,5 @@
 # push와 PR마다 ubuntu 러너에서 `./gradlew test`와 `./gradlew :e2e-test:e2eTest`를 따로 실행한다. Testcontainers는 러너에 설치된 Docker를 사용한다. realTest는 실행하지 않는다.
+# harness job은 하네스 스크립트의 단위 테스트(scripts/harness/tests)를 실행한다.
 name: ci
 on:
   push:
@@ -9,6 +10,12 @@ permissions:
 env:
   TZ: Asia/Seoul
 jobs:
+  harness:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - run: cd scripts/harness/tests && PYTHONPATH=.. python3 -m unittest -q
   test:
     runs-on: ubuntu-latest
     timeout-minutes: 40

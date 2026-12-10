@@ -1,4 +1,5 @@
 # 같은 저장소 브랜치의 PR마다(draft 포함) Claude가 diff를 범용 기술 관점으로 검토한다. 봇은 파일만 읽고 JSON을 내고, 코멘트는 뒤 job의 스크립트가 쓴다.
+# 봇이 결과를 내지 못한 실행도 뒤 job이 돌아 요약의 판정 줄을 미완료로 고친다.
 # 검토 규칙은 .agents/pr-review-common.md와 .agents/pr-review-exclusions.md, 이렇게 짠 이유는 docs/decisions/037-코드-리뷰-2단-구성.md에 있다.
 name: pr-review
 on:
@@ -11,6 +12,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     # 새 push가 오면 앞선 검토를 취소한다. post job은 취소하지 않는다. 인라인만 달리고 요약이 빠지면 다음 실행이 같은 번호로 다시 단다.
+    # 취소된 검토의 post job은 실행의 커밋이 PR의 head가 아니라서 요약을 쓰지 않는다.
     concurrency:
       group: pr-review-${{ github.event.pull_request.number }}
       cancel-in-progress: true
@@ -20,6 +22,7 @@ jobs:
       issues: read
     outputs:
       skip: ${{ steps.collect.outputs.skip }}
+      seen: ${{ steps.collect.outputs.seen }}
       result: ${{ steps.claude.outputs.structured_output }}
     steps:
       # 병합 커밋이 아니라 PR head를 받는다. 봇이 적는 줄 번호와 인라인 코멘트의 commit_id가 같은 커밋을 가리켜야 한다.
@@ -69,9 +72,11 @@ jobs:
             --append-system-prompt-file ${{ runner.temp }}/pr-review-system.md
             --json-schema '{"type":"object","properties":{"findings":{"type":"array","items":{"type":"object","properties":{"grade":{"type":"string","enum":["P0","P1","P2"]},"path":{"type":"string"},"line":{"type":"integer"},"text":{"type":"string"}},"required":["grade","path","line","text"]}},"previous":{"type":"array","items":{"type":"object","properties":{"id":{"type":"string"},"status":{"type":"string","enum":["해결됨","소명됨","남음"]},"note":{"type":"string"}},"required":["id","status"]}},"questions":{"type":"array","items":{"type":"string"}},"reviewed":{"type":"string"},"not_reviewed":{"type":"string"}},"required":["findings","previous","questions","reviewed","not_reviewed"]}'
   # 봇의 결과를 검증해 코멘트를 쓰는 job. PR 내용을 모델에 넣지 않는다.
+  # review job이 실패하거나 취소되어 결과가 없어도 돈다. 그때는 스크립트가 요약을 미완료로 고치고 exit 1로 끝난다.
+  # fork PR(review job이 건너뛰어짐)과 이미 검토한 커밋의 실행(skip)에서는 돌지 않는다.
   post:
     needs: review
-    if: needs.review.outputs.skip != 'true' && needs.review.outputs.result != ''
+    if: always() && needs.review.result != 'skipped' && needs.review.outputs.skip != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     concurrency:
@@ -94,4 +99,5 @@ jobs:
           PR: ${{ github.event.pull_request.number }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           PR_REVIEW_RESULT: ${{ needs.review.outputs.result }}
+          PR_REVIEW_SEEN: ${{ needs.review.outputs.seen }}
         run: python3 scripts/harness/pr_review.py post --repo "$REPO" --pr "$PR" --head "$HEAD_SHA"
