@@ -299,7 +299,7 @@ class PostTests(unittest.TestCase):
         self.assertEqual(gh.summary().count("봇 결과가 없다("), 1)
 
     def test_incomplete_on_reviewed_head_keeps_verdict(self):
-        """요약이 이 커밋의 판정을 담고 있으면 덮어쓰지 않는다. 덮어쓰면 다음 실행은 건너뛰어져 판정을 되살릴 실행이 없다."""
+        """요약이 이 커밋의 판정을 보여 주고 있으면 결과 없는 실행이 그 판정을 지우지 않는다."""
         gh = FakeGh()
         run_post(gh, passing(), seen=run_collect(gh)["seen"])
         before, writes = gh.summary(), gh.writes
@@ -364,6 +364,26 @@ class SkipTests(unittest.TestCase):
         run_post(gh, passing(), seen=run_collect(gh)["seen"])
         run_post(gh, "", head=push(gh))
         self.assertEqual(run_collect(gh, head=NEXT_HEAD)["skip"], "false")
+
+    def test_head_back_on_reviewed_commit_after_incomplete_is_reviewed_again(self):
+        """판정 줄이 미완료면 상태의 커밋이 head와 같아도 건너뛰지 않는다. 건너뛰면 요약이 미완료로 남는다."""
+        gh = FakeGh()
+        run_post(gh, passing(), seen=run_collect(gh)["seen"])
+        run_post(gh, "", head=push(gh))
+        push(gh, HEAD)
+        again = run_collect(gh)
+        self.assertEqual(again["skip"], "false")
+        self.assertEqual(run_post(gh, json.dumps(result()), seen=again["seen"]), 0)
+        self.assertIn("범위: 전체 · 회차 2", gh.summary())
+        self.assertEqual(run_collect(gh)["skip"], "true")
+
+    def test_incomplete_again_on_reviewed_commit_updates_reason(self):
+        gh = FakeGh()
+        run_post(gh, passing())
+        run_post(gh, "", head=push(gh))
+        push(gh, HEAD)
+        self.assertEqual(run_post(gh, ""), 1)
+        self.assertEqual(gh.summary().split("\n")[2], REASON)
 
 
 if __name__ == "__main__":

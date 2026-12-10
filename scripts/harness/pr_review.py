@@ -118,6 +118,14 @@ def find_previous_summary(comments: list[dict]) -> dict | None:
     return None
 
 
+def shows_verdict(summary: dict | None, head: str) -> bool:
+    """요약이 이 커밋의 판정을 보여 주는가. 판정 줄이 미완료면 상태의 커밋이 같아도 아니다."""
+    body = summary["body"] if summary else ""
+    state = parse_state(body)
+    incomplete = any(line.startswith(INCOMPLETE_VERDICT) for line in body.split("\n")[1:2])
+    return bool(state) and state.get("sha") == head and not incomplete
+
+
 def next_round(state: dict | None) -> int:
     return int(state["round"]) + 1 if state else 1
 
@@ -278,11 +286,11 @@ def latest_author_comment(comments: list[dict], author: str) -> int:
     return max((int(c.get("id") or 0) for c in comments if (c.get("user") or {}).get("login") == author), default=0)
 
 
-def decide_post(info: dict, head: str, raw: str, state: dict | None) -> tuple[str, dict | None]:
+def decide_post(info: dict, head: str, raw: str, judged: bool) -> tuple[str, dict | None]:
     """post가 할 일을 정한다. 낡은 실행이면 "stale", 봇 결과가 JSON 객체면 "review"다.
 
-    결과가 없을 때 요약이 이 커밋의 판정을 담고 있으면 "keep", 아니면 "incomplete"다.
-    이 커밋의 판정을 미완료로 덮어쓰면 다음 실행은 건너뛰어져 판정을 되살릴 실행이 없다.
+    결과가 없을 때 요약이 이 커밋의 판정을 보여 주고 있으면(judged) "keep", 아니면 "incomplete"다.
+    결과 없는 실행이 유효한 판정을 지우지 않는다.
     """
     if is_stale(info, head):
         return "stale", None
@@ -292,7 +300,7 @@ def decide_post(info: dict, head: str, raw: str, state: dict | None) -> tuple[st
         result = None
     if isinstance(result, dict):
         return "review", result
-    return ("keep" if state and state.get("sha") == head else "incomplete"), None
+    return ("keep" if judged else "incomplete"), None
 
 
 def write_summary(repo: str, pr: int, summary: dict | None, body: str) -> None:
@@ -316,7 +324,7 @@ def collect(repo: str, pr: int, head: str, out: Path) -> int:
     # 요약의 수정 시각이 아니라 상태에 적힌 ID와 비교한다. 미완료 요약을 쓴 실행이 그 앞의 소명을 본 것으로 만들지 않는다.
     seen = latest_author_comment(comments, author)
     set_output("seen", str(seen))
-    if state and state.get("sha") == head and seen <= state["seen"]:
+    if shows_verdict(summary, head) and seen <= state["seen"]:
         set_output("skip", "true")
         print("이전 회차가 이 커밋을 이미 검토했고 그 뒤 작성자 코멘트가 없다. 건너뛴다.")
         return 0
@@ -351,12 +359,12 @@ def post(repo: str, pr: int, head: str) -> int:
     info = json.loads(gh(f"repos/{repo}/pulls/{pr}"))
     summary = find_previous_summary(issue_comments(repo, pr))
     state = parse_state(summary["body"]) if summary else None
-    action, result = decide_post(info, head, os.environ.get("PR_REVIEW_RESULT", ""), state)
+    action, result = decide_post(info, head, os.environ.get("PR_REVIEW_RESULT", ""), shows_verdict(summary, head))
     if action == "stale":
         print("이 실행의 커밋이 PR의 현재 head가 아니다. 요약을 쓰지 않는다.")
         return 0
     if action == "keep":
-        print("봇 결과가 없다. 요약이 이 커밋의 판정을 담고 있어 고치지 않는다.", file=sys.stderr)
+        print("봇 결과가 없다. 요약이 이 커밋의 판정을 보여 주고 있어 고치지 않는다.", file=sys.stderr)
         return 1
     if action == "incomplete":
         # diff를 요청하지 않는다. diff 요청이 거절되는 큰 PR이 이 경로의 대상이다.
