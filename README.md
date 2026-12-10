@@ -242,3 +242,4 @@ SPRING_PROFILES_ACTIVE=dev ./scripts/app.sh user-service start   # dev, .env.dev
 | [035. notification-routing의 story 요약 소비와 storyId 멱등](./docs/decisions/035-notification-routing-story-요약-소비와-storyId-멱등.md) | schemaVersion 2만 소비, `{storyId}:{version}` 멱등, 구독 수신자 페이지 조회와 진행 커서의 조건부 저장, 수신자별 본문, story 격리 알림, 발행 스위치, 키워드 요약 경로 폐지 |
 | [036. 실행 lock 포트 분리와 lock 범위](./docs/decisions/036-실행-lock-포트-분리와-lock-범위.md) | 중복 실행 방지를 `ExecutionLockPort`로 분리, 실행 단위마다 `INSTANCE`·`CLUSTER` 범위 선언, outbox relay가 `INSTANCE`인 이유 |
 | [037. 코드 리뷰 2단 구성](./docs/decisions/037-코드-리뷰-2단-구성.md) | PR 전 지침 리뷰어와 결함 리뷰어, PR 뒤 CI 검토 봇, 등급과 소명, PR 본문 형식, 2회차 왕복 상한, 승인 없는 기능 브랜치 push와 사람만 하는 병합, 워크플로 보안 기준 |
+| [041. PR 위험 등급과 레이블](./docs/decisions/041-pr-위험-등급과-레이블.md) | 경로와 파일 상태로 계산하는 PR 등급 넷, `risk:` 레이블과 등급 코멘트, 기본 브랜치의 규칙으로 도는 `pull_request_target` 워크플로 |

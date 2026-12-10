@@ -1,0 +1,74 @@
+{
+  "default": "medium",
+  "rules": [
+    {
+      "id": "review-guard",
+      "tier": "review-guard",
+      "reason": "리뷰 기준, 차단 장치, CI를 바꾼다",
+      "paths": [".github/**", ".agents/**", ".claude/**", "scripts/harness/**", "scripts/doc-paths.json", "prompts/**", "AGENTS.md", "CLAUDE.md", "harness.json"]
+    },
+    {
+      "id": "service-contract",
+      "tier": "high",
+      "reason": "서비스 사이의 계약을 바꾼다",
+      "paths": ["*-contract/src/main/**"]
+    },
+    {
+      "id": "publish-dispatch",
+      "tier": "high",
+      "reason": "발행, 발송, 멱등 가드의 코드를 바꾼다",
+      "paths": ["**/src/main/**/outbox/**", "**/src/main/**/*Outbox*", "**/src/main/**/dispatch/**", "**/src/main/**/*Dispatch*", "**/src/main/**/sender/**", "**/src/main/**/*Sender*", "**/src/main/**/idempotency/**", "**/src/main/**/*Idempot*", "**/src/main/**/*Dedup*"]
+    },
+    {
+      "id": "auth-code",
+      "tier": "high",
+      "reason": "인증과 토큰의 코드를 바꾼다",
+      "paths": ["**/src/main/**/security/**", "**/src/main/**/auth/**", "**/src/main/**/oauth/**", "**/src/main/**/token/**", "**/src/main/**/*Security*", "**/src/main/**/*Jwt*", "**/src/main/**/*OAuth*", "**/src/main/**/*Token*", "**/src/main/**/*token*"]
+    },
+    {
+      "id": "build",
+      "tier": "high",
+      "reason": "빌드 설정과 git 설정을 바꾼다",
+      "paths": ["**/build.gradle.kts", "settings.gradle.kts", "gradle/**", "gradlew", "gradlew.bat", "**/gradle.properties", ".gitignore", ".gitattributes"]
+    },
+    {
+      "id": "test-removed",
+      "tier": "high",
+      "reason": "테스트 파일을 지우거나 옮긴다",
+      "paths": ["**/src/test/**", "**/src/realTest/**", "e2e-test/**"],
+      "statuses": ["removed", "renamed"]
+    },
+    {
+      "id": "arch-test",
+      "tier": "high",
+      "reason": "아키텍처 테스트를 바꾼다",
+      "paths": ["**/src/test/**/architecture/**"]
+    },
+    {
+      "id": "llm",
+      "tier": "medium",
+      "reason": "LLM 호출 코드나 설정을 바꾼다",
+      "paths": ["ai-service/src/main/**/llm/**", "ai-service/src/main/resources/application*.yaml"],
+      "notice": "CI는 realTest를 돌리지 않는다. `./gradlew :ai-service:realTest`를 돌렸는지 PR 본문에서 확인한다"
+    },
+    {
+      "id": "embedding",
+      "tier": "medium",
+      "reason": "임베딩 코드를 바꾼다",
+      "paths": ["story-service/src/main/**/embedding/**"],
+      "notice": "CI는 realTest를 돌리지 않는다. `./gradlew :story-service:realTest`를 돌렸는지 PR 본문에서 확인한다"
+    },
+    {
+      "id": "rule-source-doc",
+      "tier": "medium",
+      "reason": "리뷰어가 규칙 원문으로 읽는 문서를 바꾼다",
+      "paths": ["docs/README.md", "docs/개발가이드.md", "docs/패키지구조.md", "docs/아키텍처.md", "docs/테스트전략.md", "docs/알림-멱등-가드.md", "docs/decisions/013-*.md", "docs/decisions/022-*.md", "docs/decisions/024-*.md", "docs/decisions/035-*.md", "docs/decisions/037-*.md", "docs/decisions/041-*.md", "docs/user-intervention.md"]
+    },
+    {
+      "id": "docs",
+      "tier": "low",
+      "reason": "문서만 바꾼다",
+      "paths": ["docs/**", "**/README.md", "README.md"]
+    }
+  ]
+}
