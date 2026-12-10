@@ -1,10 +1,11 @@
 # PR이 건드린 경로와 파일 상태로 위험 등급을 계산해 risk: 레이블 하나와 등급 코멘트 하나를 쓴다.
-# 이 워크플로는 PR의 코드를 checkout하지도 실행하지도 않는다. 기본 브랜치의 스크립트와 규칙을 받아 PR의 파일 목록만 API로 읽는다. secret을 쓰지 않는다.
+# 이 워크플로는 PR의 파일을 checkout하지 않는다. main의 스크립트와 규칙을 받아 PR의 파일 목록만 API로 읽는다. secret을 쓰지 않는다.
+# 워크플로 파일은 PR의 병합 커밋의 것이 돈다. 이 파일을 고친 PR은 자기 등급 계산을 바꿀 수 있다.
 # risk: 레이블을 누가 바꾸면 labeled·unlabeled 이벤트가 다시 계산해 되돌린다. 워크플로 토큰이 만든 이벤트는 워크플로를 띄우지 않는다.
 # 이렇게 짠 이유는 docs/decisions/041-pr-위험-등급과-레이블.md에 있다.
 name: pr-risk
 on:
-  pull_request_target:
+  pull_request:
     # edited는 PR의 base 브랜치가 바뀐 경우를 받는다. base가 바뀌면 파일 목록이 달라진다.
     types: [opened, synchronize, reopened, edited, labeled, unlabeled]
 permissions: {}
@@ -21,9 +22,11 @@ jobs:
       contents: read
       pull-requests: write
     steps:
-      # 받을 커밋을 지정하지 않는다. pull_request_target에서 checkout의 기본값은 기본 브랜치의 마지막 커밋이다.
+      # 병합 커밋이 아니라 main을 받는다. PR이 스크립트나 규칙을 고쳐도 그 PR의 등급 기준은 바뀌지 않는다.
+      # PR의 base 커밋은 받지 않는다. main보다 뒤처진 base에는 이 스크립트가 없을 수 있다.
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
+          ref: main
           fetch-depth: 1
           persist-credentials: false
           sparse-checkout: |
