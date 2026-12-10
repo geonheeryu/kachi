@@ -265,7 +265,8 @@ def gh(*args: str, stdin: str | None = None, check: bool = True) -> str:
 
 def issue_comments(repo: str, pr: int) -> list[dict]:
     out = gh(f"repos/{repo}/issues/{pr}/comments", "--paginate", "--jq", ".[] | @json")
-    return [json.loads(line) for line in out.splitlines() if line.strip()]
+    # splitlines는 본문의 U+2028 같은 글자에서도 줄을 나눠 JSON을 깨뜨린다. 줄바꿈으로만 나눈다.
+    return [json.loads(line) for line in out.split("\n") if line.strip()]
 
 
 def pr_diff(repo: str, pr: int) -> str:

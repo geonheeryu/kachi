@@ -5,7 +5,8 @@
 name: pr-risk
 on:
   pull_request_target:
-    types: [opened, synchronize, reopened, labeled, unlabeled]
+    # edited는 PR의 base 브랜치가 바뀐 경우를 받는다. base가 바뀌면 파일 목록이 달라진다.
+    types: [opened, synchronize, reopened, edited, labeled, unlabeled]
 permissions: {}
 jobs:
   risk:

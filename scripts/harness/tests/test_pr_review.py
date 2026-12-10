@@ -386,5 +386,13 @@ class SkipTests(unittest.TestCase):
         self.assertEqual(gh.summary().split("\n")[2], REASON)
 
 
+class IssueCommentsTests(unittest.TestCase):
+    def test_line_separator_in_a_body_does_not_split_the_listing(self):
+        comments = [{"id": 1, "body": "a\u2028b\u2029c\u0085d"}, {"id": 2, "body": "e"}]
+        out = "\n".join(json.dumps(comment, ensure_ascii=False) for comment in comments) + "\n"
+        with mock.patch.object(pr_review, "gh", return_value=out):
+            self.assertEqual(pr_review.issue_comments("o/r", 1), comments)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -85,6 +85,13 @@ class ClassifyTests(unittest.TestCase):
         moved = changed("docs/x.py", status="renamed", previous="scripts/harness/x.py")
         self.assertEqual(tier_of(moved), "review-guard")
 
+    def test_renamed_file_keeps_the_default_of_an_unmatched_path(self):
+        into_main = changed("story-service/src/main/resources/static/x.svg", status="renamed", previous="docs/images/x.svg")
+        out_of_main = changed("docs/Foo.kt", status="renamed", previous="story-service/src/main/kotlin/story/Foo.kt")
+        self.assertEqual(tier_of(into_main), "medium")
+        self.assertEqual(tier_of(out_of_main), "medium")
+        self.assertEqual(tier_of(changed("docs/b.md", status="renamed", previous="docs/a.md")), "low")
+
     def test_glob_boundaries(self):
         self.assertIn("service-contract", rules_of(changed("ai-contract/src/main/kotlin/A.kt")))
         self.assertNotIn("service-contract", rules_of(changed("x/ai-contract/src/main/A.kt")))
@@ -161,12 +168,27 @@ class FetchTests(unittest.TestCase):
     def test_returns_the_listing_when_the_count_matches(self):
         self.assertEqual([item["filename"] for item in self.fetch(2, ["a", "b"])], ["a", "b"])
 
+    def test_line_separator_in_a_file_name_does_not_split_the_listing(self):
+        name = "scripts/harness/a\u2028b\u0085c.py"
+        listing = json.dumps({"filename": name, "status": "added"}, ensure_ascii=False)
+        with mock.patch.object(pr_review, "gh", side_effect=["1", listing + "\n"]):
+            files = pr_risk.fetch_files("o/r", 1)
+        self.assertEqual([item["filename"] for item in files], [name])
+        self.assertEqual(pr_risk.classify(files, CONFIG)["tier"], "review-guard")
+
     def test_truncated_listing_is_undecided(self):
         self.assertIsNone(self.fetch(3001, ["a", "b"]))
 
     def test_api_failure_is_undecided(self):
         with mock.patch.object(pr_review, "gh", side_effect=RuntimeError("boom")):
             self.assertIsNone(pr_risk.fetch_files("o/r", 1))
+
+
+class MainTests(unittest.TestCase):
+    def test_unreadable_comment_listing_ends_with_exit_1(self):
+        with mock.patch.object(pr_risk, "fetch_files", return_value=[]), \
+                mock.patch.object(pr_risk, "apply", side_effect=ValueError("bad json")):
+            self.assertEqual(pr_risk.main(["--repo", "o/r", "--pr", "1", "--apply"]), 1)
 
 
 class LabelTests(unittest.TestCase):

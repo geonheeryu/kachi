@@ -63,4 +63,4 @@ story-service의 `realTest`와 전체 사이클 스모크가 이 컨테이너를
 - [ ] `pr-risk.yml`이 병합된 뒤의 첫 PR에서 `risk:` 레이블 하나와 `github-actions[bot]`의 등급 코멘트 하나가 붙는지 확인한다. `risk:low`, `risk:medium`, `risk:high`, `risk:review-guard` 레이블은 저장소에 있다.
 - [ ] 쓰지 않는 `review:needs-decision` 레이블을 지운다: `gh label delete review:needs-decision`.
 
-저장소 설정과 토큰 발급에는 사람의 계정 권한이 필요하다. 이 설정들이 맡는 역할은 ADR 037에 있다.
+저장소 설정과 토큰 발급에는 사람의 계정 권한이 필요하다. 이 설정들이 맡는 역할은 ADR 037과 ADR 041에 있다.

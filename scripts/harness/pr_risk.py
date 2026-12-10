@@ -38,15 +38,18 @@ def load_rules(path: Path) -> dict:
     return {"default": data["default"], "rules": rules}
 
 
-def matched_rules(item: dict, rules: list[dict]) -> list[dict]:
-    """파일 하나에 맞은 규칙. 이름을 바꾼 파일은 옛 경로와 새 경로를 모두 댄다."""
-    # 글롭의 `*`는 줄바꿈에 맞지 않는다. 줄바꿈이 든 이름이 규칙을 비켜 가지 않게 빈칸으로 바꿔 댄다.
+def matched_by_path(item: dict, rules: list[dict]) -> list[list[dict]]:
+    """경로마다 맞은 규칙. 이름을 바꾼 파일은 옛 경로와 새 경로 둘이다."""
+    # glob을 옮긴 정규식의 `.`은 줄바꿈에 맞지 않는다. 이름에 줄바꿈이 든 파일도 자기 디렉터리의 규칙에 맞도록 빈칸으로 바꿔 댄다.
     names = [" ".join(name.splitlines()) for name in (item.get("filename"), item.get("previous_filename")) if name]
-    return [
-        rule for rule in rules
-        if (not rule.get("statuses") or item.get("status") in rule["statuses"])
-        and any(pattern.match(name) for pattern in rule["patterns"] for name in names)
-    ]
+    usable = [rule for rule in rules if not rule.get("statuses") or item.get("status") in rule["statuses"]]
+    return [[rule for rule in usable if any(pattern.match(name) for pattern in rule["patterns"])] for name in names]
+
+
+def matched_rules(item: dict, rules: list[dict]) -> list[dict]:
+    """파일 하나에 맞은 규칙. 어느 한 경로에라도 맞으면 든다."""
+    per_path = matched_by_path(item, rules)
+    return [rule for rule in rules if any(rule in found for found in per_path)]
 
 
 def strictest(tiers: list[str], default: str) -> str:
@@ -62,7 +65,9 @@ def classify(files: list[dict] | None, config: dict | None) -> dict:
     file_tiers = []
     for item in files:
         matched = matched_rules(item, config["rules"])
-        tier = strictest([rule["tier"] for rule in matched], config["default"])
+        # 경로마다 등급을 내고 엄한 쪽을 쓴다. 규칙에 맞지 않는 경로의 기본 등급이 다른 경로의 낮은 등급에 묻히지 않는다.
+        per_path = matched_by_path(item, config["rules"])
+        tier = strictest([strictest([rule["tier"] for rule in found], config["default"]) for found in per_path], config["default"])
         file_tiers.append(tier)
         for rule in matched:
             if rule.get("notice") and rule["notice"] not in notices:
@@ -128,7 +133,7 @@ def fetch_files(repo: str, pr: int) -> list[dict] | None:
     try:
         expected = int(pr_review.gh(f"repos/{repo}/pulls/{pr}", "--jq", ".changed_files"))
         out = pr_review.gh(f"repos/{repo}/pulls/{pr}/files", "--paginate", "--jq", ".[] | {filename, previous_filename, status} | @json")
-        files = [json.loads(line) for line in out.splitlines() if line.strip()]
+        files = [json.loads(line) for line in out.split("\n") if line.strip()]
     except (RuntimeError, ValueError):
         return None
     return files if len(files) == expected else None
@@ -136,7 +141,7 @@ def fetch_files(repo: str, pr: int) -> list[dict] | None:
 
 def apply(repo: str, pr: int, result: dict) -> None:
     gh = pr_review.gh
-    current = {line for line in gh(f"repos/{repo}/issues/{pr}/labels", "--paginate", "--jq", ".[].name").splitlines() if line}
+    current = {line for line in gh(f"repos/{repo}/issues/{pr}/labels", "--paginate", "--jq", ".[].name").split("\n") if line}
     add, remove = label_changes(current, result["tier"])
     if add:
         gh(f"repos/{repo}/issues/{pr}/labels", "-X", "POST", "--input", "-", stdin=json.dumps({"labels": add}))
@@ -167,7 +172,7 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     try:
         apply(args.repo, args.pr, result)
-    except RuntimeError as exc:
+    except (RuntimeError, ValueError) as exc:
         print(f"등급 {result['tier']}을 쓰지 못했다: {exc}", file=sys.stderr)
         return 1
     print(f"등급 {result['tier']}")
