@@ -1,6 +1,13 @@
 from __future__ import annotations
 
+import contextlib
+import io
+import json
+import os
+import tempfile
 import unittest
+from pathlib import Path
+from unittest import mock
 
 import pr_review
 
@@ -131,7 +138,7 @@ class RenderTests(unittest.TestCase):
         review = pr_review.build_review(result([finding(text="a --> b")]), None, "abc1234def", {"src/A.kt"})
         body = pr_review.render_summary(review)
         self.assertTrue(body.startswith(pr_review.MARKER))
-        self.assertIn("판정: 수정 필요 · 회차 1 · 검토 커밋 abc1234 · P0 0 · P1 1 · P2 0 · 질문 0 · 소명됨 0", body)
+        self.assertIn("판정: 수정 필요 · 범위: 전체 · 회차 1 · 검토 커밋 abc1234 · P0 0 · P1 1 · P2 0 · 질문 0 · 소명됨 0", body)
         state = pr_review.parse_state(body)
         self.assertEqual(state["sha"], "abc1234def")
         self.assertEqual(state["findings"][0]["text"], "a --&gt; b")
@@ -149,6 +156,191 @@ class RenderTests(unittest.TestCase):
         body = pr_review.render_summary(review)
         self.assertNotIn("sk-ant-oat01", body)
         self.assertNotIn("ghs_abcdefghij", body)
+
+
+AUTHOR = "writer"
+HEAD = "abc1234def"
+INCOMPLETE = "판정: 판정 없음 · 범위: 미완료"
+REASON = "봇 결과가 없다(파일 3개, 15줄). 실행 커밋 abc1234."
+
+
+def comment(comment_id, login, body):
+    return {"id": comment_id, "user": {"login": login}, "body": body, "created_at": "2026-12-10T00:00:00Z"}
+
+
+class FakeGh:
+    """pr_review.gh 자리에 끼운다. PR 정보, 일반 코멘트, diff를 돌려주고 쓴 요약을 코멘트 목록에 반영한다."""
+
+    def __init__(self, head=HEAD, comments=()):
+        self.info = {
+            "head": {"sha": head}, "user": {"login": AUTHOR}, "title": "제목", "body": "본문",
+            "changed_files": 3, "additions": 10, "deletions": 5,
+        }
+        self.comments = list(comments)
+        self.diff_requests = 0
+        self.writes = 0
+
+    def __call__(self, *args, stdin=None, check=True):
+        path = args[0]
+        if "-X" in args:
+            body = json.loads(stdin)["body"]
+            if "/issues/comments/" in path:
+                target = int(path.rsplit("/", 1)[1])
+                next(c for c in self.comments if c["id"] == target)["body"] = body
+                self.writes += 1
+            elif "/issues/" in path:
+                self.comments.append(comment(900 + len(self.comments), pr_review.BOT_LOGIN, body))
+                self.writes += 1
+            return "{}"
+        if "Accept: application/vnd.github.diff" in args:
+            self.diff_requests += 1
+            return PATCH
+        if path.endswith("/comments"):
+            return "\n".join(json.dumps(c) for c in self.comments)
+        return json.dumps(self.info)
+
+    def summary(self):
+        return pr_review.find_previous_summary(self.comments)["body"]
+
+
+def run_post(gh, raw, seen="", head=HEAD):
+    env = {"PR_REVIEW_RESULT": raw, "PR_REVIEW_SEEN": seen}
+    quiet = io.StringIO()
+    with mock.patch.object(pr_review, "gh", gh), mock.patch.dict(os.environ, env):
+        with contextlib.redirect_stdout(quiet), contextlib.redirect_stderr(quiet):
+            return pr_review.post("o/r", 1, head)
+
+
+def run_collect(gh, head=HEAD):
+    """collect를 돌리고 GITHUB_OUTPUT에 쓴 값을 돌려준다."""
+    with tempfile.TemporaryDirectory() as tmp:
+        output = Path(tmp) / "output.txt"
+        output.touch()
+        with mock.patch.object(pr_review, "gh", gh), mock.patch.dict(os.environ, {"GITHUB_OUTPUT": str(output)}):
+            with contextlib.redirect_stdout(io.StringIO()):
+                pr_review.collect("o/r", 1, head, Path(tmp) / "input")
+        return dict(line.split("=", 1) for line in output.read_text(encoding="utf-8").splitlines())
+
+
+def passing():
+    return json.dumps(result([finding("P1")]))
+
+
+class StateTests(unittest.TestCase):
+    def test_state_without_seen_is_no_state(self):
+        body = pr_review.MARKER + '\n<!-- pr-review-state {"round": 1, "sha": "abc", "findings": []} -->\n'
+        self.assertIsNone(pr_review.parse_state(body))
+
+    def test_state_keeps_seen(self):
+        review = pr_review.build_review(result(), None, HEAD, {"src/A.kt"}, 41)
+        self.assertEqual(state_after(review)["seen"], 41)
+
+
+class PostTests(unittest.TestCase):
+    def test_stale_run_writes_nothing(self):
+        gh = FakeGh(head="newhead")
+        self.assertEqual(run_post(gh, passing()), 0)
+        self.assertEqual(gh.writes, 0)
+
+    def test_result_is_posted_with_seen(self):
+        gh = FakeGh()
+        self.assertEqual(run_post(gh, passing(), seen="41"), 0)
+        self.assertIn("범위: 전체", gh.summary())
+        self.assertEqual(pr_review.parse_state(gh.summary())["seen"], 41)
+
+    def test_missing_or_malformed_seen_is_zero(self):
+        for raw in ("", "x", "4.5"):
+            with self.subTest(seen=raw):
+                gh = FakeGh()
+                run_post(gh, passing(), seen=raw)
+                self.assertEqual(pr_review.parse_state(gh.summary())["seen"], 0)
+
+    def test_missing_or_malformed_result_writes_incomplete_summary(self):
+        for raw in ("", "결과 아님", "[1]"):
+            with self.subTest(result=raw):
+                gh = FakeGh()
+                self.assertEqual(run_post(gh, raw), 1)
+                self.assertEqual(
+                    gh.summary().splitlines(),
+                    [pr_review.MARKER, INCOMPLETE + " · 회차 0 · 검토 커밋 없음", REASON],
+                )
+                self.assertNotIn(pr_review.STATE_OPEN, gh.summary())
+
+    def test_incomplete_path_does_not_request_diff(self):
+        gh = FakeGh()
+        run_post(gh, "")
+        self.assertEqual(gh.diff_requests, 0)
+
+    def test_incomplete_keeps_previous_state_and_other_lines(self):
+        gh = FakeGh()
+        run_post(gh, passing(), seen="7")
+        before = gh.summary()
+        self.assertEqual(run_post(gh, ""), 1)
+        after = gh.summary()
+        self.assertEqual(pr_review.parse_state(after), pr_review.parse_state(before))
+        self.assertEqual(after.split("\n")[1], INCOMPLETE + " · 회차 1 · 검토 커밋 abc1234")
+        self.assertEqual(after.split("\n")[2], REASON)
+        self.assertEqual(after.split("\n")[3:], before.split("\n")[2:])
+
+    def test_repeated_incomplete_keeps_one_reason_line(self):
+        gh = FakeGh()
+        run_post(gh, passing())
+        run_post(gh, "")
+        once = gh.summary()
+        run_post(gh, "")
+        self.assertEqual(gh.summary(), once)
+        self.assertEqual(gh.summary().count("봇 결과가 없다("), 1)
+
+    def test_incomplete_over_summary_without_state(self):
+        old = pr_review.MARKER + "\n판정: 통과 · 회차 1 · 검토 커밋 abc1234\n\n본문\n"
+        gh = FakeGh(comments=[comment(5, pr_review.BOT_LOGIN, old)])
+        self.assertEqual(run_post(gh, ""), 1)
+        lines = gh.summary().split("\n")
+        self.assertEqual(lines[:3], [pr_review.MARKER, INCOMPLETE + " · 회차 0 · 검토 커밋 없음", REASON])
+        self.assertEqual(lines[3:], old.split("\n")[2:])
+
+    def test_review_after_incomplete_continues_rounds(self):
+        gh = FakeGh()
+        run_post(gh, passing())
+        run_post(gh, "")
+        self.assertEqual(run_post(gh, json.dumps(result())), 0)
+        self.assertIn("범위: 전체 · 회차 2", gh.summary())
+        self.assertNotIn("봇 결과가 없다(", gh.summary())
+
+
+class SkipTests(unittest.TestCase):
+    def test_collect_reports_latest_author_comment(self):
+        gh = FakeGh(comments=[comment(12, AUTHOR, "소명"), comment(30, "someone", "다른 사람"), comment(21, AUTHOR, "소명 2")])
+        self.assertEqual(run_collect(gh), {"seen": "21", "skip": "false"})
+
+    def test_same_head_without_new_comment_is_skipped(self):
+        gh = FakeGh(comments=[comment(12, AUTHOR, "소명")])
+        run_post(gh, passing(), seen=run_collect(gh)["seen"])
+        self.assertEqual(run_collect(gh)["skip"], "true")
+
+    def test_new_author_comment_is_not_skipped(self):
+        gh = FakeGh(comments=[comment(12, AUTHOR, "소명")])
+        run_post(gh, passing(), seen=run_collect(gh)["seen"])
+        gh.comments.append(comment(13, "someone", "다른 사람"))
+        self.assertEqual(run_collect(gh)["skip"], "true")
+        gh.comments.append(comment(14, AUTHOR, "소명 2"))
+        self.assertEqual(run_collect(gh)["skip"], "false")
+
+    def test_comment_before_incomplete_rerun_is_not_lost(self):
+        """판정, 소명 코멘트, 미완료로 끝난 재실행, 다시 재실행. 미완료 갱신이 소명을 본 것으로 만들면 안 된다."""
+        gh = FakeGh()
+        run_post(gh, passing(), seen=run_collect(gh)["seen"])
+        gh.comments.append(comment(50, AUTHOR, "R1-1: 소명"))
+        rerun = run_collect(gh)
+        self.assertEqual(rerun["skip"], "false")
+        self.assertEqual(run_post(gh, "", seen=rerun["seen"]), 1)
+        self.assertEqual(run_collect(gh)["skip"], "false")
+
+    def test_new_head_is_not_skipped(self):
+        gh = FakeGh()
+        run_post(gh, passing(), seen=run_collect(gh)["seen"])
+        gh.info["head"]["sha"] = "fff0000aaa"
+        self.assertEqual(run_collect(gh, head="fff0000aaa")["skip"], "false")
 
 
 if __name__ == "__main__":
