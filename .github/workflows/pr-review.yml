@@ -12,7 +12,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     # 새 push가 오면 앞선 검토를 취소한다. post job은 취소하지 않는다. 인라인만 달리고 요약이 빠지면 다음 실행이 같은 번호로 다시 단다.
-    # 취소된 검토의 post job은 실행의 커밋이 PR의 head가 아니라서 요약을 쓰지 않는다.
+    # 새 push로 취소된 검토의 post job은 실행의 커밋이 PR의 head가 아니라서 요약을 쓰지 않는다.
     concurrency:
       group: pr-review-${{ github.event.pull_request.number }}
       cancel-in-progress: true
@@ -72,7 +72,8 @@ jobs:
             --append-system-prompt-file ${{ runner.temp }}/pr-review-system.md
             --json-schema '{"type":"object","properties":{"findings":{"type":"array","items":{"type":"object","properties":{"grade":{"type":"string","enum":["P0","P1","P2"]},"path":{"type":"string"},"line":{"type":"integer"},"text":{"type":"string"}},"required":["grade","path","line","text"]}},"previous":{"type":"array","items":{"type":"object","properties":{"id":{"type":"string"},"status":{"type":"string","enum":["해결됨","소명됨","남음"]},"note":{"type":"string"}},"required":["id","status"]}},"questions":{"type":"array","items":{"type":"string"}},"reviewed":{"type":"string"},"not_reviewed":{"type":"string"}},"required":["findings","previous","questions","reviewed","not_reviewed"]}'
   # 봇의 결과를 검증해 코멘트를 쓰는 job. PR 내용을 모델에 넣지 않는다.
-  # review job이 실패하거나 취소되어 결과가 없어도 돈다. 그때는 스크립트가 요약을 미완료로 고치고 exit 1로 끝난다.
+  # review job이 실패하거나 취소되어 결과가 없어도 돈다. 그때는 스크립트가 요약의 판정 줄을 미완료로 고치고 exit 1로 끝난다.
+  # 요약이 이미 그 커밋의 판정을 담고 있으면 고치지 않는다.
   # fork PR(review job이 건너뛰어짐)과 이미 검토한 커밋의 실행(skip)에서는 돌지 않는다.
   post:
     needs: review

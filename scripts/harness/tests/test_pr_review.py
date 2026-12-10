@@ -160,8 +160,10 @@ class RenderTests(unittest.TestCase):
 
 AUTHOR = "writer"
 HEAD = "abc1234def"
+NEXT_HEAD = "fff0000aaa"
 INCOMPLETE = "판정: 판정 없음 · 범위: 미완료"
 REASON = "봇 결과가 없다(파일 3개, 15줄). 실행 커밋 abc1234."
+NEXT_REASON = "봇 결과가 없다(파일 3개, 15줄). 실행 커밋 fff0000."
 
 
 def comment(comment_id, login, body):
@@ -226,6 +228,11 @@ def passing():
     return json.dumps(result([finding("P1")]))
 
 
+def push(gh, head=NEXT_HEAD):
+    gh.info["head"]["sha"] = head
+    return head
+
+
 class StateTests(unittest.TestCase):
     def test_state_without_seen_is_no_state(self):
         body = pr_review.MARKER + '\n<!-- pr-review-state {"round": 1, "sha": "abc", "findings": []} -->\n'
@@ -275,21 +282,31 @@ class PostTests(unittest.TestCase):
         gh = FakeGh()
         run_post(gh, passing(), seen="7")
         before = gh.summary()
-        self.assertEqual(run_post(gh, ""), 1)
+        self.assertEqual(run_post(gh, "", head=push(gh)), 1)
         after = gh.summary()
         self.assertEqual(pr_review.parse_state(after), pr_review.parse_state(before))
         self.assertEqual(after.split("\n")[1], INCOMPLETE + " · 회차 1 · 검토 커밋 abc1234")
-        self.assertEqual(after.split("\n")[2], REASON)
+        self.assertEqual(after.split("\n")[2], NEXT_REASON)
         self.assertEqual(after.split("\n")[3:], before.split("\n")[2:])
 
     def test_repeated_incomplete_keeps_one_reason_line(self):
         gh = FakeGh()
         run_post(gh, passing())
-        run_post(gh, "")
+        run_post(gh, "", head=push(gh))
         once = gh.summary()
-        run_post(gh, "")
+        run_post(gh, "", head=NEXT_HEAD)
         self.assertEqual(gh.summary(), once)
         self.assertEqual(gh.summary().count("봇 결과가 없다("), 1)
+
+    def test_incomplete_on_reviewed_head_keeps_verdict(self):
+        """요약이 이 커밋의 판정을 담고 있으면 덮어쓰지 않는다. 덮어쓰면 다음 실행은 건너뛰어져 판정을 되살릴 실행이 없다."""
+        gh = FakeGh()
+        run_post(gh, passing(), seen=run_collect(gh)["seen"])
+        before, writes = gh.summary(), gh.writes
+        self.assertEqual(run_post(gh, ""), 1)
+        self.assertEqual(gh.summary(), before)
+        self.assertEqual(gh.writes, writes)
+        self.assertEqual(run_collect(gh)["skip"], "true")
 
     def test_incomplete_over_summary_without_state(self):
         old = pr_review.MARKER + "\n판정: 통과 · 회차 1 · 검토 커밋 abc1234\n\n본문\n"
@@ -302,8 +319,9 @@ class PostTests(unittest.TestCase):
     def test_review_after_incomplete_continues_rounds(self):
         gh = FakeGh()
         run_post(gh, passing())
-        run_post(gh, "")
-        self.assertEqual(run_post(gh, json.dumps(result())), 0)
+        run_post(gh, "", head=push(gh))
+        self.assertIn("범위: 미완료", gh.summary())
+        self.assertEqual(run_post(gh, json.dumps(result()), head=NEXT_HEAD), 0)
         self.assertIn("범위: 전체 · 회차 2", gh.summary())
         self.assertNotIn("봇 결과가 없다(", gh.summary())
 
@@ -327,7 +345,7 @@ class SkipTests(unittest.TestCase):
         self.assertEqual(run_collect(gh)["skip"], "false")
 
     def test_comment_before_incomplete_rerun_is_not_lost(self):
-        """판정, 소명 코멘트, 미완료로 끝난 재실행, 다시 재실행. 미완료 갱신이 소명을 본 것으로 만들면 안 된다."""
+        """판정, 소명 코멘트, 결과 없이 끝난 재실행, 다시 재실행. 결과 없는 실행이 소명을 본 것으로 만들면 안 된다."""
         gh = FakeGh()
         run_post(gh, passing(), seen=run_collect(gh)["seen"])
         gh.comments.append(comment(50, AUTHOR, "R1-1: 소명"))
@@ -339,8 +357,13 @@ class SkipTests(unittest.TestCase):
     def test_new_head_is_not_skipped(self):
         gh = FakeGh()
         run_post(gh, passing(), seen=run_collect(gh)["seen"])
-        gh.info["head"]["sha"] = "fff0000aaa"
-        self.assertEqual(run_collect(gh, head="fff0000aaa")["skip"], "false")
+        self.assertEqual(run_collect(gh, head=push(gh))["skip"], "false")
+
+    def test_incomplete_summary_is_not_skipped(self):
+        gh = FakeGh()
+        run_post(gh, passing(), seen=run_collect(gh)["seen"])
+        run_post(gh, "", head=push(gh))
+        self.assertEqual(run_collect(gh, head=NEXT_HEAD)["skip"], "false")
 
 
 if __name__ == "__main__":
