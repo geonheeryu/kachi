@@ -80,7 +80,11 @@ def is_runner_session() -> bool:
 
 
 def current_branch(cwd: Path) -> str:
-    result = subprocess.run(["git", "rev-parse", "--abbrev-ref", "HEAD"], cwd=str(cwd), capture_output=True, text=True)
+    # 읽지 못하면 빈 문자열이다. 예외로 끝나면 exit 1이 되어 뒤의 확인 요청까지 건너뛴다.
+    try:
+        result = subprocess.run(["git", "rev-parse", "--abbrev-ref", "HEAD"], cwd=str(cwd), capture_output=True, text=True)
+    except (OSError, ValueError):
+        return ""
     return result.stdout.strip()
 
 

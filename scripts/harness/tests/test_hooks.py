@@ -178,6 +178,14 @@ class PreToolUseBashTest(unittest.TestCase):
         self.assert_confirm("git stash push -m '임시'", "stash", env)
         self.assert_blocked("gh pr merge 1 --subject '정리'", "gh pr merge", env)
 
+    def test_confirm_tier_survives_unreadable_branch(self):
+        """push가 든 명령은 현재 브랜치를 읽는다. 없는 cwd에서 예외로 끝나면 exit 1이고 뒤의 확인 요청까지 건너뛴다."""
+        command = f"cd {self.repo.root} && git reset --hard HEAD~1 && git push -u origin feat/x"
+        payload = {**bash(command, self.repo), "cwd": str(self.repo.root / "gone")}
+        result = run_hook("pre_tool_use.py", self.repo, payload)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(json.loads(result.stdout)["hookSpecificOutput"]["permissionDecision"], "ask")
+
     def test_block_tier_wins_over_confirm_tier(self):
         self.assert_blocked("git stash && gh pr merge 1", "병합")
 
