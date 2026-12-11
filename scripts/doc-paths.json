@@ -1,6 +1,8 @@
 {
   "allowed": [
     "README.md",
+    "REVIEW.md",
+    "**/REVIEW.md",
     "AGENTS.md",
     "CLAUDE.md",
     "*/README.md",
