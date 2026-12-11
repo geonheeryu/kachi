@@ -1,13 +1,12 @@
 # notification-core 리뷰 규칙
 
-PR이 알림 접수(`RequestNotificationService`), dispatch(`DispatchNotificationService`), stale 회수(`RecoverStaleProcessingDispatchService`)를 바꾸지 않으면 이 파일은 적용하지 않는다. 괄호 안의 번호는 `docs/알림-멱등-가드.md`의 가드 층 번호다.
+이 파일은 PR이 알림 접수(`RequestNotificationService`), dispatch(`DispatchNotificationService`), stale 회수(`RecoverStaleProcessingDispatchService`) 가운데 하나라도 바꿨을 때 적용한다. 괄호 안의 번호는 `docs/알림-멱등-가드.md`의 가드 층 번호다.
 
-## P0로 지적하는 것
+## P0으로 지적하는 것
 
 - sent 가드(`notification:sent:{requestId}`)를 잡는 위치를 sender `send` 호출 뒤로 옮기는 것(④)
-- sent 가드를 정해진 두 경우 밖에서 푸는 것. 풀어도 되는 때는 `RETRY_WAIT`를 확정한 뒤와 `send` 도중 예상하지 못한 예외로 빠져나갈 때다. `SENT`에서 푸는 것도 여기에 든다(④)
-- dispatch 마커(`notification:dispatch:{notificationId}`)를 정해진 세 경우 밖에서 푸는 것. 풀어도 되는 때는 `RETRY_WAIT`를 확정한 뒤, 예상하지 못한 예외로 빠져나갈 때, claim에 실패했는데 알림이 `REQUESTED`·`PUBLISHED`·`RETRY_WAIT` 상태일 때다(②)
-- 접수 중복 판정 둘(Redis 키 `notification:request:{requestId}`, Mongo unique index) 가운데 하나를 지우는 것(①)
+- sent 가드를 아래 두 경우가 아닌데 푸는 것(④). 두 경우는 dispatch가 sender의 재시도 가능 실패로 `RETRY_WAIT`를 저장한 뒤와 `send` 도중 예상하지 못한 예외로 빠져나갈 때다. `SENT`를 저장한 뒤 푸는 것과 stale 회수에서 푸는 것도 여기에 든다
+- dispatch dedupe 키(`notification:dispatch:{notificationId}`)를 아래 세 경우가 아닌데 푸는 것(②). 세 경우는 `RETRY_WAIT`를 저장한 뒤, 예상하지 못한 예외로 빠져나갈 때, claim에 실패했는데 알림이 `REQUESTED`·`PUBLISHED`·`RETRY_WAIT` 상태여서 다시 소비해야 할 때다
 
 ## P1로 지적하는 것
 

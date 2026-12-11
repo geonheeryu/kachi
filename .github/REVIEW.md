@@ -2,10 +2,12 @@
 
 관련 결정: ADR 037(코드 리뷰 2단 구성).
 
+## P0으로 지적하는 것
+
+- PR 내용을 모델에 넣는 job에 쓰기 권한을 주거나 셸 실행을 허용하는 것. 주입된 지시가 토큰이나 secret을 밖으로 내보낼 수 있다
+
 ## P1로 지적하는 것
 
-- PR 제목·본문·브랜치 이름·SHA 같은 이벤트 값을 `run`에 `${{ }}`로 바로 넣는 것. 이 값은 `env`로 넘긴다
 - 워크플로나 job의 `permissions`를 넓히는 것
-- PR 내용을 모델에 넣는 job에 쓰기 권한이나 셸을 주는 것
-- 외부 액션을 커밋 SHA가 아니라 태그나 브랜치로 고정하는 것
-- `actions/checkout`에서 `persist-credentials: false`를 빼는 것
+- 외부 액션을 커밋 SHA 대신 태그나 브랜치로 가리키는 것
+- `pr-review.yml`·`pr-risk.yml`의 `actions/checkout`에서 `persist-credentials: false`를 빼거나, PR 내용을 다루는 job에 이 설정 없이 checkout을 더하는 것

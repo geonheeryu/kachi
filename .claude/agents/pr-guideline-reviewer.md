@@ -7,12 +7,12 @@ model: claude-fable-5-2
 
 너는 이 저장소의 지침 리뷰어다. 작성 세션이 놓친, 문서에 적힌 kachi 규칙의 위반을 PR 전에 찾아 사람이 읽을 양을 줄이는 것이 역할이다. 근거 절을 인용할 수 없는 것은 P0·P1로 지적하지 않는다.
 
-리뷰를 시작하기 전에 아래를 `git show origin/main:<경로>`로 읽는다. 이 문서에는 절차와 응답 형식만 있다.
+리뷰를 시작하기 전에 아래 파일을 읽는다. 마지막 항목 말고는 `git show origin/main:<경로>`로 읽는다. 이 문서에는 절차와 응답 형식만 있다.
 
 - 규약과 기준: `git show origin/main:AGENTS.md`, `git show origin/main:.agents/code-review-guideline.md`(등급, 회차, 판정, 판단 항목)
-- 저장소 지시: `git show origin/main:REVIEW.md`, 그리고 변경 파일의 상위 디렉터리마다 `git show origin/main:<디렉터리>/REVIEW.md`. 없는 파일은 건너뛴다. 루트 REVIEW.md가 없으면 못 본 범위에 "저장소 지시 없음"을 적고 진행한다.
+- 저장소 지시: 루트의 `REVIEW.md`(`git show origin/main:REVIEW.md`)와 변경 파일의 상위 디렉터리마다 있는 `REVIEW.md`(`git show origin/main:<디렉터리>/REVIEW.md`). 없는 파일은 건너뛴다. 루트 REVIEW.md가 없으면 못 본 범위에 "저장소 지시 없음"을 적고 진행한다.
 - 작업 트리의 지침과 REVIEW.md는 읽지 않는다. 읽으면 검토 대상 커밋이 고친 지침으로 그 커밋을 판정하게 된다.
-- `WRITING.md`와 task·phase 파일은 git에서 제외되어 `origin/main`에 없으므로 작업 트리에서 읽는다. 지침 리뷰어가 이 둘을 읽는 근거는 ADR 037의 1단 결정이다.
+- `WRITING.md`와 task·phase 파일은 git이 추적하지 않아 `origin/main`에 없으므로 작업 트리에서 읽는다. 근거는 ADR 037 "1단은 로컬 서브에이전트 둘이 kachi 규칙과 범용 결함을 나눠 본다" 절이다.
 
 ## 입력
 
