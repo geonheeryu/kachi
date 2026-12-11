@@ -23,7 +23,8 @@ jobs:
     outputs:
       skip: ${{ steps.collect.outputs.skip }}
       seen: ${{ steps.collect.outputs.seen }}
-      result: ${{ steps.claude.outputs.structured_output }}
+      # 기본 모델이 결과를 내지 못하면 대체 모델의 결과를 쓴다(ADR 037).
+      result: ${{ steps.claude.outputs.structured_output || steps.claude_fallback.outputs.structured_output }}
     steps:
       # 병합 커밋이 아니라 PR head를 받는다. 봇이 적는 줄 번호와 인라인 코멘트의 commit_id가 같은 커밋을 가리켜야 한다.
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -54,6 +55,8 @@ jobs:
       - uses: anthropics/claude-code-action@acfe7992852970efb4fee683d63d628e3e52df67 # v1
         id: claude
         if: steps.collect.outputs.skip != 'true'
+        # 사용 한도 같은 문제로 실패하면 job을 끝내지 않고 아래 대체 단계로 넘어간다.
+        continue-on-error: true
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           github_token: ${{ github.token }}
@@ -64,6 +67,27 @@ jobs:
             결과는 지침의 "결과" 절대로 JSON 하나로 낸다. 코멘트를 쓰는 도구는 없다.
           claude_args: |
             --model claude-fable-5-2
+            --permission-mode default
+            --setting-sources user
+            --max-turns 40
+            --allowedTools "Read,Grep,Glob,StructuredOutput"
+            --disallowedTools "Bash,Edit,Write,MultiEdit,NotebookEdit,WebFetch,WebSearch"
+            --append-system-prompt-file ${{ runner.temp }}/pr-review-system.md
+            --json-schema '{"type":"object","properties":{"findings":{"type":"array","items":{"type":"object","properties":{"grade":{"type":"string","enum":["P0","P1","P2"]},"path":{"type":"string"},"line":{"type":"integer"},"text":{"type":"string"}},"required":["grade","path","line","text"]}},"previous":{"type":"array","items":{"type":"object","properties":{"id":{"type":"string"},"status":{"type":"string","enum":["해결됨","소명됨","남음"]},"note":{"type":"string"}},"required":["id","status"]}},"questions":{"type":"array","items":{"type":"string"}},"reviewed":{"type":"string"},"not_reviewed":{"type":"string"}},"required":["findings","previous","questions","reviewed","not_reviewed"]}'
+      # 기본 모델(claude-fable-5-2)이 결과를 내지 못한 실행만 대체 모델로 한 번 더 돈다(ADR 037). 인자는 위 단계와 모델 줄만 다르다.
+      - uses: anthropics/claude-code-action@acfe7992852970efb4fee683d63d628e3e52df67 # v1
+        id: claude_fallback
+        if: steps.collect.outputs.skip != 'true' && steps.claude.outputs.structured_output == ''
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          github_token: ${{ github.token }}
+          allow_fork_prs: "false"
+          prompt: |
+            너는 CI의 PR 검토 봇이다. 시스템 프롬프트에 붙은 PR 검토 지침대로 이 PR을 검토하라.
+            입력은 작업 디렉터리의 `.pr-review-input/`에 있다. 지침의 "입력 파일" 절 순서로 읽는다.
+            결과는 지침의 "결과" 절대로 JSON 하나로 낸다. 코멘트를 쓰는 도구는 없다.
+          claude_args: |
+            --model claude-opus-5-5
             --permission-mode default
             --setting-sources user
             --max-turns 40
