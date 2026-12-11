@@ -26,6 +26,8 @@
 - 사람이 해야 하는 일이 생기면 `docs/user-intervention.md`에 적고 다음 작업으로 넘어간다.
 - 작업 문서는 세 가지다. 진행 중인 내용은 `prompt.md`, 끝난 내용은 `HISTORY.md`, 단계별 스펙은 `tasks/<id>-<name>/`(규격은 `prompts/task-create.md`)에 적는다. 셋 다 커밋하지 않는다.
 - 기존 `DESIGN-*.md`는 그대로 두고 새 단계부터 `tasks/`를 쓴다.
+- 실험은 `experiments/<이름>/`에 README(전제, 방법, 판정)와 다시 돌리는 데 필요한 소스와 입력만 커밋한다.
+- 실험의 API 응답, 로그 같은 원본 출력은 저장소 밖 `$HOME/.local/state/experiments/<이름>/`에 둔다.
 - `main` 병합은 사용자만 한다. `main`에 직접 push하지 않는다.
 - 기능 브랜치의 커밋, push, draft PR 생성, ready 전환과 draft로 되돌림, PR 코멘트, PR 본문 갱신, `pr-review` 워크플로 재실행은 `pr-review` 스킬의 흐름 안에서 승인 없이 한다. 그 밖의 커밋과 push는 사용자가 허락한 뒤에 한다.
 - 러너 세션은 커밋하지 않고 러너가 대신 커밋한다.
