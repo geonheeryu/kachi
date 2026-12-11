@@ -79,6 +79,7 @@ class SummarizeStoryService(
 
         // 3. 직전 버전 요약과 새 기사로 LLM을 부른다. 실패의 책임 판정은 여기서 가른다.
         val previous = storySummaryPersistencePort.findLatest(story.storyId)
+        val latestDevelopment = storySummaryPersistencePort.findLatestDevelopment(story.storyId)
         val llmResult = try {
             callLlm(story, previous, target)
         } catch (error: CancellationException) {
@@ -89,7 +90,7 @@ class SummarizeStoryService(
         }
 
         // 4. 버전·마킹·상태 CAS·outbox를 한 트랜잭션으로 저장한다. 경합에서 지면 이번 결과를 버린다.
-        val summary = buildSummary(story, previous, target, llmResult)
+        val summary = buildSummary(story, previous, latestDevelopment, target, llmResult)
         val outboxes = outboxesFor(summary)
         val saved = storySummaryPersistencePort.saveVersion(
             summary = summary,
@@ -112,10 +113,11 @@ class SummarizeStoryService(
 
         resetStoryFailures(quarantine, summary.createdAt)
         log.info(
-            "Story summary created: storyId={}, version={}, developmentKind={}, newArticles={}, published={}",
+            "Story summary created: storyId={}, version={}, developmentKind={}, judgedKind={}, newArticles={}, published={}",
             story.storyId.value,
             summary.version,
             summary.developmentKind,
+            llmResult.developmentKind,
             target.size,
             outboxes.isNotEmpty()
         )
@@ -152,6 +154,7 @@ class SummarizeStoryService(
     private fun buildSummary(
         story: AiStory,
         previous: StorySummary?,
+        latestDevelopment: StorySummary?,
         target: List<AiStoryArticle>,
         llmResult: LlmStorySummaryResult
     ): StorySummary {
@@ -164,8 +167,9 @@ class SummarizeStoryService(
             title = llmResult.title,
             content = llmResult.content,
             sentiment = llmResult.sentiment,
-            // 첫 버전의 전개 종류 고정(비교 대상 없음, LLM 판정 무시)
-            developmentKind = if (previous == null) StoryDevelopmentKind.DEVELOPMENT else llmResult.developmentKind,
+            // 가장 최근 DEVELOPMENT 버전이 답한 전개 종류(그런 버전 없으면 DEVELOPMENT 고정)
+            developmentKind = latestDevelopment?.developmentKindOfNext(llmResult.developmentKind, llmResult.content)
+                ?: StoryDevelopmentKind.DEVELOPMENT,
             provider = llmResult.metadata.provider,
             model = llmResult.metadata.model,
             requestedModel = llmResult.metadata.requestedModel,

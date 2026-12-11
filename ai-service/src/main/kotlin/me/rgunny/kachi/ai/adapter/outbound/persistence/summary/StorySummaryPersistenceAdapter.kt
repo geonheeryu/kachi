@@ -9,6 +9,7 @@ import me.rgunny.kachi.ai.application.port.outbound.summary.StorySummaryPersiste
 import me.rgunny.kachi.ai.domain.outbox.AiOutbox
 import me.rgunny.kachi.ai.domain.story.AiStory
 import me.rgunny.kachi.ai.domain.story.StoryId
+import me.rgunny.kachi.ai.domain.summary.StoryDevelopmentKind
 import me.rgunny.kachi.ai.domain.summary.StorySummary
 import org.springframework.dao.DuplicateKeyException
 import org.springframework.data.domain.Sort
@@ -45,6 +46,19 @@ class StorySummaryPersistenceAdapter(
             .collectList()
             .awaitSingle()
             .map { it.toDomain() }
+    }
+
+    override suspend fun findLatestDevelopment(storyId: StoryId): StorySummary? {
+        val query = Query(
+            Criteria.where("storyId").`is`(storyId.value)
+                .and("developmentKind").`is`(StoryDevelopmentKind.DEVELOPMENT.name)
+        )
+            .with(Sort.by(Sort.Direction.DESC, "version"))
+            .limit(1)
+
+        return mongoTemplate.findOne(query, StorySummaryMongoDocument::class.java)
+            .awaitSingleOrNull()
+            ?.toDomain()
     }
 
     override suspend fun saveVersion(
