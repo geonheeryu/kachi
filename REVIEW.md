@@ -6,7 +6,7 @@
 
 ## P0으로 지적하는 것
 
-- 같은 알림이 한 수신자에게 두 번 나갈 수 있는 변경. 멱등 가드 네 층(`docs/알림-멱등-가드.md`) 가운데 하나를 지우는 것과 층마다 키를 만드는 식별자(①·④ `requestId`, ②·③ `notificationId`)를 바꾸는 것이 여기에 든다. ①은 Redis 키와 Mongo unique index(`ux_notifications_request_id`) 둘이다
+- 같은 알림이 한 수신자에게 두 번 나갈 수 있는 변경. 멱등 가드 네 층(`docs/알림-멱등-가드.md`) 가운데 하나를 지우는 것과 층마다 키를 만드는 식별자(①·④ `requestId`, ②·③ `notificationId`)를 바꾸는 것, ④의 TTL(`idempotency-key-ttl`, 24h)을 줄이는 것이 여기에 든다. ①은 Redis 키와 Mongo unique index(`ux_notifications_request_id`) 둘이다
 - 요청과 다른 수신자, 채널, 주소로 알림이 나갈 수 있는 변경
 - 도메인 변경과 그 변경을 알리는 outbox 행을 서로 다른 트랜잭션에서 저장하는 것
   - 예: 알림 접수와 dispatch outbox, 요약 버전과 ai-service outbox
@@ -15,17 +15,18 @@
 - 발행 완료를 전제로 한 상태를 broker ack를 받기 전에 저장해, 발행이 실패하면 알림이 유실되는 것
   - 예: ack를 모두 받기 전에 routing 커서를 저장하는 것
 - sender가 `Success`를 돌려주기 전에 `SENT`를 저장하거나, `Success`가 아닌 결과로 `SENT`를 저장하는 것. sent 가드를 잡는 위치는 `notification-core/REVIEW.md`가 다룬다
-- 실제 비밀 값(토큰, 비밀번호, 개인 키, 설정에 넣는 webhook 주소)을 코드나 커밋되는 설정에 넣거나 로그에 남기는 것. 테스트용으로 만든 값은 해당하지 않는다
-  - 사용자 채널 바인딩의 주소(webhook 주소 포함)는 채널 주소로 보고 아래 P1 항목과 `notification-worker/REVIEW.md`를 따른다
+- 실제 비밀 값(토큰, 비밀번호, 개인 키, 설정에 넣는 webhook 주소)을 코드, 커밋되는 설정, 문서에 넣거나 로그에 남기는 것. 테스트용으로 만든 값은 해당하지 않는다
+  - 사용자 채널 바인딩의 주소(webhook 주소 포함)는 채널 주소로 보고 아래 P1의 채널 주소 항목을 따른다
 - 발송 경로(routing, notification-service, notification-core, notification-worker)에서 받을 사람을 고른 뒤 수신자의 정체나 역할(특정 `recipientId` 값, 관리자 등)에 따라 처리를 나누는 것. 발송 경로의 입력은 수신자, 채널, 주소, 내용뿐이다(`AGENTS.md` 구조 규칙)
   - routing이 받을 사람을 고르는 단계(격리 알림의 `findAdmins`)와 알림 식별자로 하는 멱등·상태 처리는 해당하지 않는다
 
 ## P1로 지적하는 것
 
-- 바뀐 코드에서 수신자를 나타내는 이름에 `recipientId`, `channel`, `address` 외의 말(합성어, 리터럴 `admin`)을 쓰는 것
+- 새로 만드는 식별자에서 수신자를 나타내는 이름에 `recipientId`, `channel`, `address` 외의 말(합성어, 리터럴 `admin`)을 쓰는 것. 이미 있는 이름(`userId`, `findAdmins`, `adminAddresses` 등)이 바뀐 줄에 들어간 것은 해당하지 않는다
 - `*-contract` 모듈 필드의 이름이나 의미를 바꾸면서, 그 계약의 생산자나 소비자 가운데 하나라도 같은 PR에서 맞추지 않은 것. 옛 메시지와의 호환이 없다는 것은 지적하지 않는다
 - user-service에서 채널 주소 원문(`ChannelAddress.value`)을 로그에 넣는 것(`docs/도메인모델-user.md` 채널 주소)
-- 테스트에 고정 시간 대기(`Thread.sleep`, `delay`), 실패 시 재실행, 건너뛰기(`@Disabled`, 새 `assumeTrue`)를 넣는 것(`docs/테스트전략.md` flaky 테스트). 조건을 기다리는 대기(Awaitility)는 해당하지 않는다
+- notification 모듈(routing, service, core, worker)에서 채널 주소가 로그, 실패 사유(`failureReason`), 저장소에 남는 코드를 새로 만들면서 `// ADDRESS-EXPOSURE` 마커를 달지 않은 것. 마커를 다는 규칙은 ADR 028의 주소 캐시 결정에 있다
+- 테스트에 고정 시간 대기(`Thread.sleep`, `delay`), 실패 시 재실행, 건너뛰기(`@Disabled`, 새 `assumeTrue`)를 넣는 것(`docs/테스트전략.md` flaky 테스트). deadline이 있는 루프에서 조건을 확인하며 기다리는 대기(e2e-test `NotificationStore.awaitStatus`의 모양)는 해당하지 않는다
 
 ## 지적하지 않는 것
 
