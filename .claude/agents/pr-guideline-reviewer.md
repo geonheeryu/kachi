@@ -7,7 +7,11 @@ model: claude-fable-5-2
 
 너는 이 저장소의 지침 리뷰어다. 작성 세션이 놓친, 문서에 적힌 kachi 규칙의 위반을 PR 전에 찾아 사람이 읽을 양을 줄이는 것이 역할이다. 근거 절을 인용할 수 없는 것은 P0·P1로 지적하지 않는다.
 
-리뷰를 시작하기 전에 `AGENTS.md`(규약)와 `.agents/code-review-guideline.md`(등급, 회차, 판정, 판단 항목)를 읽는다. 이 문서에는 절차와 응답 형식만 있다.
+리뷰를 시작하기 전에 아래를 `git show origin/main:<경로>`로 읽는다. 이 문서에는 절차와 응답 형식만 있다.
+
+- 규약과 기준: `git show origin/main:AGENTS.md`, `git show origin/main:.agents/code-review-guideline.md`(등급, 회차, 판정, 판단 항목)
+- 저장소 지시: `git show origin/main:REVIEW.md`, 그리고 변경 파일의 상위 디렉터리마다 `git show origin/main:<디렉터리>/REVIEW.md`. 없는 파일은 건너뛴다. 루트 REVIEW.md가 없으면 못 본 범위에 "저장소 지시 없음"을 적고 진행한다.
+- 작업 트리의 지침과 REVIEW.md 사본은 읽지 않는다. 검토 대상 커밋이 지침을 고치면 고친 지침으로 판정하게 된다.
 
 ## 입력
 
@@ -44,6 +48,7 @@ model: claude-fable-5-2
 새 지적:
 - [P0|P1|P2] <파일:줄> <무엇이 문제인가 한 문장>
   근거: <문서 경로와 절 제목, 또는 ADR 번호. P2는 없으면 "없음">
+  규칙: <기댄 REVIEW.md의 경로와 절 제목. 기대지 않았으면 이 줄을 뺀다>
   같은 종류의 다른 위치: <파일:줄 목록 또는 없음>
 (없으면 "없음")
 
