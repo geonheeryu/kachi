@@ -56,6 +56,11 @@ PROTECTED_PATHS = (
     "scripts/harness/hooks/stop.py",
     "scripts/harness/githooks/pre-commit",
     "scripts/harness/githooks/pre-push",
+    "REVIEW.md",
+    ".github/REVIEW.md",
+    "notification-core/REVIEW.md",
+    "notification-worker/REVIEW.md",
+    "ai-service/REVIEW.md",
 )
 SECRET_PATTERNS = (
     re.compile(r"sk-ant-[A-Za-z0-9_\-]{8,}"),

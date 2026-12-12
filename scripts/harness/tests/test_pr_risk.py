@@ -53,6 +53,11 @@ class RuleFileTests(unittest.TestCase):
             with self.subTest(path=path):
                 self.assertEqual(tier_of(changed(path)), "review-guard")
 
+    def test_review_md_is_review_guard(self):
+        for path in ("REVIEW.md", "notification-core/REVIEW.md", "notification-worker/REVIEW.md", "ai-service/REVIEW.md", "story-service/REVIEW.md"):
+            with self.subTest(path=path):
+                self.assertEqual(tier_of(changed(path)), "review-guard")
+
 
 class ClassifyTests(unittest.TestCase):
     def test_unmatched_file_is_default(self):
