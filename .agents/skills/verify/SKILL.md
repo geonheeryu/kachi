@@ -5,7 +5,7 @@ description: 커밋 범위의 바뀐 경로로 검증 요건(service, harness, n
 
 $ARGUMENTS
 
-인자는 검증할 커밋 범위다. 없으면 `origin/main..HEAD`다. 끝나면 `verify: <요건> <pass|fail>` 줄로 호출자에게 돌려준다. 요건이 둘 이상이면 요건마다 한 줄이다.
+인자는 검증할 커밋 범위이고 `<시작>..<끝>` 꼴로 받는다. 없으면 `origin/main..HEAD`다. 끝나면 `verify: <요건> <pass|fail>` 줄로 호출자에게 돌려준다. 요건이 둘 이상이면 요건마다 한 줄이다.
 
 ## 1. 바뀐 경로
 
@@ -14,7 +14,7 @@ git fetch origin
 git log --first-parent -m --name-only --format= origin/main..HEAD | sort -u
 ```
 
-- 인자로 범위를 받았으면 `origin/main..HEAD` 자리에 그 범위를 넣는다.
+- 인자로 범위를 받았으면 `origin/main..HEAD` 자리에 그 범위를 넣는다. `<시작>...<끝>` 꼴이면 `git log`가 `<시작>`에만 있는 커밋의 경로까지 세므로 `..`로 바꿔 넣는다.
 - `--first-parent -m`은 병합 커밋을 첫 부모와 비교한 경로로 센다.
 
 ## 2. 요건
@@ -58,7 +58,7 @@ python3 scripts/harness/preflight.py
   ```sh
   rg -l 'project\(":<모듈>"\)' --glob '*/build.gradle.kts'
   ```
-- `infra/`, 빌드 파일만 바뀌었으면 띄울 서비스는 없고 4.4의 e2e만 돈다. `infra/`가 바뀌었으면 바뀐 compose 파일의 대상을 4.3처럼 띄워 컨테이너가 healthy인지 본다.
+- 서비스·계약·core 모듈 밖의 경로(`infra/`, 빌드 파일, `e2e-test/`, `experiments/`, `.env.example`)만 바뀌었으면 띄울 서비스는 없고 4.4의 e2e만 돈다. `infra/`의 compose 파일이 바뀌었으면 그 파일의 컨테이너를 4.3처럼 띄워 healthy인지 본다.
 
 ### 4.3 인프라와 서비스 기동
 
@@ -80,7 +80,15 @@ python3 scripts/harness/preflight.py
 curl -s localhost:<포트>/actuator/health         # {"status":"UP"}가 나올 때까지 다시 부른다
 ```
 
-- 띄우기 전에 `./scripts/infra.sh <대상> status`와 `./scripts/app.sh <서비스> status`로 이미 떠 있던 것을 적어 둔다. 4.5에서 그것은 내리지 않는다.
+- 띄우기 전에 `docker ps --format '{{.Names}}'`로 이미 떠 있던 컨테이너(`kachi-mongo` 꼴)를, `./scripts/app.sh <서비스> status`로 이미 떠 있던 서비스를 적어 둔다. 4.5에서 그것은 내리지 않는다.
+- notification-service, notification-worker, notification-routing은 띄우기 전에 auto-index-creation이 만들지 않는 Mongo index를 적용한다.
+  ```sh
+  docker exec -i -e MONGO_DATABASE=kachi_notification kachi-mongo mongosh --quiet --eval "$(cat infra/mongo/notification-indexes.js)"
+  docker exec -i kachi-mongo mongosh --quiet --eval "$(cat infra/mongo/notification-routing-indexes.js)"
+  ```
+  - 스크립트를 stdin(`< 파일`)으로 넣지 않는다. mongosh가 줄 단위로 읽어 여러 줄 문장이 SyntaxError가 되는데도 종료 코드는 0이다.
+  - `kachi-mongo` 컨테이너에는 `MONGO_INITDB_DATABASE=kachi_collector`가 있어서, `MONGO_DATABASE`를 주지 않으면 notification index가 `kachi_collector`에 생긴다.
+  - 적용 뒤 `kachi_notification.notifications`에 `ux_notifications_request_id`가, `kachi_notification_routing.routing_jobs`에 `ux_routing_jobs_event_key`가 있는지 `getIndexes()`로 본다.
 - `.env.local`과 `.env`는 `app.sh`와 `infra.sh`가 읽는다. 값이 없어 기동이 실패하면 `verify: service fail`이다.
 
 ### 4.4 바뀐 흐름 일으키기
@@ -112,8 +120,10 @@ curl -s localhost:<포트>/actuator/health         # {"status":"UP"}가 나올 �
 
 ```sh
 ./scripts/app.sh <서비스> stop
-./scripts/infra.sh <대상> stop
+./scripts/infra.sh <mysql|redis|mongo|kafka|qdrant|tei> stop
 ```
+
+- 컨테이너는 하나씩 고르는 대상으로 내린다. 묶음 대상(`user`, `notification`, `story` 등)으로 내리면 이미 떠 있던 컨테이너까지 내린다.
 
 ## 5. 실패 처리
 
