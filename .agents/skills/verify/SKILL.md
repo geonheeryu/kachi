@@ -59,6 +59,14 @@ python3 scripts/harness/preflight.py
   rg -l 'project\(":<모듈>"\)' --glob '*/build.gradle.kts'
   ```
 - 서비스·계약·core 모듈 밖의 경로(`infra/`, 빌드 파일, `e2e-test/`, `experiments/`, `.env.example`)만 바뀌었으면 띄울 서비스는 없고 4.4의 e2e만 돈다. `infra/`의 compose 파일이 바뀌었으면 그 파일의 컨테이너를 4.3처럼 띄워 healthy인지 본다.
+- `infra/mongo/*.js`가 바뀌었으면 `./scripts/infra.sh mongo start` 뒤 그 스크립트를 적용하고, 스크립트가 만드는 index가 대상 DB에 있는지 `getIndexes()`로 본다.
+  ```sh
+  docker exec -i -e MONGO_DATABASE=kachi_notification kachi-mongo mongosh --quiet --eval "$(cat infra/mongo/notification-indexes.js)"
+  docker exec -i kachi-mongo mongosh --quiet --eval "$(cat infra/mongo/notification-routing-indexes.js)"
+  ```
+  - 스크립트를 stdin(`< 파일`)으로 넣지 않는다. mongosh가 줄 단위로 읽어 여러 줄 문장이 SyntaxError가 되는데도 종료 코드는 0이다.
+  - `kachi-mongo` 컨테이너에는 `MONGO_INITDB_DATABASE=kachi_collector`가 있어서, `MONGO_DATABASE`를 주지 않으면 notification index가 `kachi_collector`에 생긴다.
+  - notification-service와 notification-routing은 local 프로파일의 `auto-index-creation: true`로 같은 index를 기동 때 만든다. 이 둘을 띄우는 검증에서는 스크립트를 따로 적용하지 않는다.
 
 ### 4.3 인프라와 서비스 기동
 
@@ -80,16 +88,7 @@ python3 scripts/harness/preflight.py
 curl -s localhost:<포트>/actuator/health         # {"status":"UP"}가 나올 때까지 다시 부른다
 ```
 
-- 띄우기 전에 `docker ps --format '{{.Names}}'`로 이미 떠 있던 컨테이너(`kachi-mongo` 꼴)를, `./scripts/app.sh <서비스> status`로 이미 떠 있던 서비스를 적어 둔다. 4.5에서 그것은 내리지 않는다.
-- notification-service, notification-worker, notification-routing은 띄우기 전에 auto-index-creation이 만들지 않는 Mongo index를 적용한다.
-  ```sh
-  docker exec -i -e MONGO_DATABASE=kachi_notification kachi-mongo mongosh --quiet --eval "$(cat infra/mongo/notification-indexes.js)"
-  docker exec -i kachi-mongo mongosh --quiet --eval "$(cat infra/mongo/notification-routing-indexes.js)"
-  ```
-  - 스크립트를 stdin(`< 파일`)으로 넣지 않는다. mongosh가 줄 단위로 읽어 여러 줄 문장이 SyntaxError가 되는데도 종료 코드는 0이다.
-  - `kachi-mongo` 컨테이너에는 `MONGO_INITDB_DATABASE=kachi_collector`가 있어서, `MONGO_DATABASE`를 주지 않으면 notification index가 `kachi_collector`에 생긴다.
-  - 적용 뒤 `kachi_notification.notifications`에 `ux_notifications_request_id`가, `kachi_notification_routing.routing_jobs`에 `ux_routing_jobs_event_key`가 있는지 `getIndexes()`로 본다.
-- `.env.local`과 `.env`는 `app.sh`와 `infra.sh`가 읽는다. 값이 없어 기동이 실패하면 `verify: service fail`이다.
+- 띄우기 전에 `docker ps --format '{{.Names}}'`로 이미 떠 있던 컨테이너(`kachi-mongo` 꼴)를, `./scripts/app.sh <서비스> status`로 이미 떠 있던 서비스를 적어 둔다. 4.5에서 그것은 내리지 않는다.- `.env.local`과 `.env`는 `app.sh`와 `infra.sh`가 읽는다. 값이 없어 기동이 실패하면 `verify: service fail`이다.
 
 ### 4.4 바뀐 흐름 일으키기
 
