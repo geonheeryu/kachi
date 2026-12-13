@@ -132,6 +132,13 @@ class BuildReviewTests(unittest.TestCase):
         for path in touched:
             self.assertIn(path, review["questions"][0])
 
+    def test_review_md_only_change_becomes_question(self):
+        for path in ("REVIEW.md", "notification-core/REVIEW.md", ".github/REVIEW.md"):
+            with self.subTest(path=path):
+                review = pr_review.build_review(result(), None, "abc", {path})
+                self.assertIn("사람이 직접 읽어야 한다", review["questions"][0])
+                self.assertIn(path, review["questions"][0])
+
 
 class RenderTests(unittest.TestCase):
     def test_verdict_line_and_state_round_trip(self):

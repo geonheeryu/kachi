@@ -5,7 +5,7 @@
       "id": "review-guard",
       "tier": "review-guard",
       "reason": "리뷰 기준, 차단 장치, CI를 바꾼다",
-      "paths": [".github/**", ".agents/**", ".claude/**", "scripts/harness/**", "scripts/doc-paths.json", "prompts/**", "AGENTS.md", "CLAUDE.md", "harness.json"]
+      "paths": [".github/**", ".agents/**", ".claude/**", "scripts/harness/**", "scripts/doc-paths.json", "prompts/**", "AGENTS.md", "CLAUDE.md", "harness.json", "REVIEW.md", "**/REVIEW.md"]
     },
     {
       "id": "service-contract",
