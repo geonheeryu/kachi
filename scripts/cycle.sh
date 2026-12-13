@@ -159,12 +159,16 @@ wait_for_observability() {
   echo "observability is ready."
 }
 
-# local 밖의 프로파일은 auto-index-creation이 꺼져 있어 index를 스크립트로 만든다(ADR 027). 여러 번 실행해도 같은 결과다.
+# auto-index-creation은 각 서비스의 application-local.yaml만 켜므로, 다른 프로파일에서도 같은 index가 있게 스크립트로 만든다. 여러 번 실행해도 같은 결과다.
 # stdin으로 넣으면 mongosh가 REPL로 읽어 여러 줄 문장이 SyntaxError가 되고도 0으로 끝나므로 --eval로 넣는다.
 create_mongo_indexes() {
-  local script
+  local script body
   for script in notification-indexes.js notification-routing-indexes.js; do
-    docker exec "$MONGO_CONTAINER" mongosh --quiet --eval "$(<"$ROOT/infra/mongo/$script")" >/dev/null \
+    if ! body="$(<"$ROOT/infra/mongo/$script")" || [[ -z "$body" ]]; then
+      echo "mongo index failed: cannot read infra/mongo/$script" >&2
+      return 1
+    fi
+    docker exec "$MONGO_CONTAINER" mongosh --quiet --eval "$body" >/dev/null \
       && echo "mongo index applied: $script" \
       || { echo "mongo index failed: $script" >&2; return 1; }
   done
