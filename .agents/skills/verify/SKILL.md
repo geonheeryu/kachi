@@ -1,0 +1,129 @@
+---
+name: verify
+description: 커밋 범위의 바뀐 경로로 검증 요건(service, harness, none)을 정하고, service면 인프라와 바뀐 서비스를 로컬에서 띄워 바뀐 흐름을 실제 요청으로 한 번 일으킨 뒤 e2e를 돈다. 커밋을 리뷰에 올리기 전, `verify.fast`가 통과한 뒤에 쓴다.
+---
+
+$ARGUMENTS
+
+인자는 검증할 커밋 범위다. 없으면 `origin/main..HEAD`다. 끝나면 `verify: <요건> <pass|fail>` 줄로 호출자에게 돌려준다. 요건이 둘 이상이면 요건마다 한 줄이다.
+
+## 1. 바뀐 경로
+
+```sh
+git fetch origin
+git log --first-parent -m --name-only --format= origin/main..HEAD | sort -u
+```
+
+- 인자로 범위를 받았으면 `origin/main..HEAD` 자리에 그 범위를 넣는다.
+- `--first-parent -m`은 병합 커밋을 첫 부모와 비교한 경로로 센다.
+
+## 2. 요건
+
+경로 하나를 아래 순서로 처음 맞는 칸에 넣는다. 세션이 요건을 고르거나 낮추지 않는다.
+
+| 순서 | 경로 | 요건 |
+| --- | --- | --- |
+| 1 | `.agents/`, `.claude/`, `.github/`, `scripts/`, `prompts/` 아래, `harness.json` | `harness` |
+| 2 | 1에 들지 않은 `*.md`(`docs/**`, 루트와 모듈의 `REVIEW.md`, `AGENTS.md` 포함) | `none` |
+| 3 | 나머지(서비스·계약·core 모듈, `infra/`, `build.gradle.kts`, `settings.gradle.kts`, `gradle/`, `gradle.properties`) | `service` |
+
+- 경로마다 나온 요건을 모아 해당하는 것을 모두 한다.
+- `none`은 다른 요건이 없을 때만 남는다. `none`이면 아무것도 돌리지 않고 `verify: none pass`를 돌려준다.
+
+## 3. harness
+
+`harness.json`의 `verify.harness`를 돈다.
+
+```sh
+(cd scripts/harness/tests && PYTHONPATH=.. python3 -m unittest -q)
+```
+
+## 4. service
+
+### 4.1 전제
+
+```sh
+python3 scripts/harness/preflight.py
+```
+
+- Docker가 응답하지 않거나 이 검사가 실패하면 `verify: service fail`로 끝낸다. `none`으로 바꾸거나 건너뛰지 않는다.
+- Gradle 데몬이 Docker 설정 전에 떠 있었으면 `./gradlew --stop` 뒤 다시 한다(`docs/user-intervention.md` 2번).
+
+### 4.2 띄울 서비스
+
+바뀐 경로가 속한 모듈로 정한다.
+
+- 서비스 모듈(`user-service`, `collector-service`, `story-service`, `ai-service`, `notification-service`, `notification-worker`, `notification-routing`)이 바뀌었으면 그 서비스다.
+- 계약·core 모듈(`*-contract`, `notification-core`)이 바뀌었으면 그 모듈을 의존하는 서비스다.
+  ```sh
+  rg -l 'project\(":<모듈>"\)' --glob '*/build.gradle.kts'
+  ```
+- `infra/`, 빌드 파일만 바뀌었으면 띄울 서비스는 없고 4.4의 e2e만 돈다. `infra/`가 바뀌었으면 바뀐 compose 파일의 대상을 4.3처럼 띄워 컨테이너가 healthy인지 본다.
+
+### 4.3 인프라와 서비스 기동
+
+서비스마다 필요한 인프라 대상, 포트, 먼저 떠야 하는 것은 다음과 같다.
+
+| 서비스 | `infra.sh` 대상 | 포트 | 먼저 떠야 하는 것 |
+| --- | --- | --- | --- |
+| user-service | `user` | 8080 | 없음 |
+| collector-service | `collector`, `kafka` | 8082 | user-service |
+| story-service | `story` | 8087 | `./scripts/infra.sh tei start`로 받은 TEI 가중치(`docs/user-intervention.md` 3번) |
+| ai-service | `ai` | 8083 | user-service, Ollama(`docs/전체-사이클-스모크.md` 전제 절) |
+| notification-service | `notification` | 8084 | 없음 |
+| notification-worker | `notification` | 8085 | user-service |
+| notification-routing | `notification` | 8086 | user-service |
+
+```sh
+./scripts/infra.sh <대상> start                 # docker compose up -d --wait
+./scripts/app.sh <서비스> start                  # ./gradlew --no-daemon :<서비스>:bootRun, 로그는 logs/<서비스>.log
+curl -s localhost:<포트>/actuator/health         # {"status":"UP"}가 나올 때까지 다시 부른다
+```
+
+- 띄우기 전에 `./scripts/infra.sh <대상> status`와 `./scripts/app.sh <서비스> status`로 이미 떠 있던 것을 적어 둔다. 4.5에서 그것은 내리지 않는다.
+- `.env.local`과 `.env`는 `app.sh`와 `infra.sh`가 읽는다. 값이 없어 기동이 실패하면 `verify: service fail`이다.
+
+### 4.4 바뀐 흐름 일으키기
+
+바뀐 코드가 받는 입력을 실제로 한 번 넣고 결과를 본다. 무엇을 넣었고 무엇을 봤는지 한 줄씩 적는다.
+
+- HTTP로 들어오는 흐름은 그 API를 `curl`로 부르고 응답 본문을 본다.
+  - 예: `curl -s -X POST localhost:8082/api/v1/internal/collections/news -H 'Content-Type: application/json' -d '{"keywords":["nvidia"]}'`
+- Kafka로 들어오는 흐름은 앞 서비스의 API로 그 레코드를 만들게 하거나, 계약 모듈(`*-contract`)의 타입대로 레코드를 직접 넣는다.
+  ```sh
+  docker exec -i kachi-kafka /opt/kafka/bin/kafka-console-producer.sh --bootstrap-server localhost:9092 --topic <토픽>
+  ```
+- 스케줄로 도는 흐름은 그 작업을 한 번 돌리는 internal API를 부른다.
+  - 예: `curl -s -X POST localhost:8083/api/v1/internal/ai/story-summaries/run`
+- 결과는 응답, 저장된 문서, 로그 줄로 본다.
+  - 저장된 문서: `docker exec -i kachi-mongo mongosh --quiet <DB> --eval '<쿼리>'`
+  - 로그: `rg '<찾을 문구>' logs/<서비스>.log`
+- 서비스마다 부를 API, 확인할 컬렉션과 로그 문구는 `docs/전체-사이클-스모크.md`의 확인 절차에 있다.
+
+그다음 e2e를 돈다.
+
+```sh
+./gradlew :e2e-test:e2eTest
+```
+
+### 4.5 정리
+
+4.3에서 이 스킬이 띄운 것만 내린다.
+
+```sh
+./scripts/app.sh <서비스> stop
+./scripts/infra.sh <대상> stop
+```
+
+## 5. 실패 처리
+
+- 같은 검사가 연속 3회 실패하면 더 고치지 않고 멈춘다. 실패한 명령과 출력을 사용자에게 올린다.
+- flaky 테스트에 sleep, 재시도, skip을 넣지 않는다. 규칙은 `docs/테스트전략.md`의 flaky 테스트 절이다.
+
+## 6. 결과 기록
+
+PR 본문의 `## 테스트` 절에 적는다.
+
+- 돌린 명령과 결과
+- 일으킨 요청과 확인한 결과
+- 돌리지 못한 것과 그 이유
