@@ -10,7 +10,7 @@ stdin으로 Claude Code 훅 JSON(tool_name, tool_input, cwd)을 받는다.
   - harness.json frozen_paths 안의 파일 편집   러너 세션이면 phase의 unfreeze는 허용
 감독 세션에서는 권한 모드와 무관하게 사용자 확인, 러너 세션에서는 차단:
   - DESTRUCTIVE_GIT의 명령                    미커밋 작업을 지우는 명령
-  - CONFIRM의 명령                            core.hooksPath
+  - CONFIRM의 명령                            core.hooksPath, kachi.reviewGate를 쓰거나 지우는 git config
   명령 글 전체를 정규식으로 보므로 글자만 든 명령도 걸린다. 그 값은 확인 한 번이다.
 러너 세션(HARNESS_HEADLESS=1)에서만 차단:
   - git commit, git push                     세션은 커밋하지 않고 러너가 커밋한다
@@ -63,8 +63,21 @@ HUMAN_ONLY = [
     (re.compile(r"\brepos/[^/\s]+/[^/\s]+/merges\b"), "merges API: 병합은 사용자만 합니다"),
     (re.compile(r"\bgit/refs/heads/main\b"), "git/refs/heads/main API: main에는 직접 쓰지 않습니다"),
 ]
+# kachi.reviewGate는 값을 쓰거나 지우는 git config만 잡는다. 읽기(--get, get, 값 없는 조회)와 검색은 잡지 않는다.
+GIT_CONFIG = GIT + r"config\s+"
+CONFIG_OPTIONS = r"(?:(?:-f|--file|--type)\s+\S+\s+|-\S+\s+)*"
+GATE_KEY = r"['\"]?kachi\.reviewGate['\"]?"
+GATE_REASON = "kachi.reviewGate: push 전 1단 리뷰 확인을 끄거나 바꿉니다"
 CONFIRM = [
     (re.compile(r"\bcore\.hooksPath\b"), "core.hooksPath: pre-commit과 pre-push 검사를 건너뜁니다"),
+    (
+        re.compile(
+            GIT_CONFIG + r"(?!" + CONFIG_OPTIONS + r"(?:--get\S*|get)\s)" + CONFIG_OPTIONS + r"(?:set\s+" + CONFIG_OPTIONS + r")?"
+            + GATE_KEY + r"[ \t]+(?!\d*[<>])[^\s;&|)]", re.I,
+        ),
+        GATE_REASON,
+    ),
+    (re.compile(GIT_CONFIG + r"(?=[^;&|\n]*\bunset\b)" + CONFIG_OPTIONS + r"(?:unset\s+" + CONFIG_OPTIONS + r")?" + GATE_KEY, re.I), GATE_REASON),
 ]
 
 
