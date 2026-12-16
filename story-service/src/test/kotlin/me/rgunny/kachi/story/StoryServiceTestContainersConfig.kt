@@ -35,7 +35,8 @@ class StoryServiceTestContainersConfig {
     @ServiceConnection
     fun kafkaContainer(): KafkaContainer {
         // 로컬 compose와 같은 이미지를 쓴다.
-        return KafkaContainer("apache/kafka:3.9.1")
+        // 시작 스크립트의 복사가 끝나기 전에 컨테이너가 실행하면 exit 126으로 종료된다(testcontainers-java#11682). 새 컨테이너로 다시 띄운다.
+        return KafkaContainer("apache/kafka:3.9.1").withStartupAttempts(3)
     }
 
     @Bean
