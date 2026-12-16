@@ -57,7 +57,7 @@ USAGE_VARIABLES = (
     ("turns", "PR_REVIEW_TURNS", re.compile(r"[0-9]{1,4}")),
     ("max_turns", "PR_REVIEW_MAX_TURNS", re.compile(r"[0-9]{1,4}")),
     ("subtype", "PR_REVIEW_SUBTYPE", re.compile(r"[a-z][a-z_]{0,39}")),
-    ("cost", "PR_REVIEW_COST", re.compile(r"[0-9]{1,6}(\.[0-9]{1,10})?")),
+    ("cost", "PR_REVIEW_COST", re.compile(r"[0-9]{1,6}(\.[0-9]{1,20})?")),
 )
 PROTECTED_PATHS = (
     ".github/workflows/pr-review.yml",
@@ -84,6 +84,7 @@ PROTECTED_PATHS = (
     "notification-worker/REVIEW.md",
     "ai-service/REVIEW.md",
 )
+HUNK = re.compile(r"@@ -(\d+)(?:,(\d+))? \+\d+(?:,\d+)? @@")
 SECRET_PATTERNS = (
     re.compile(r"sk-ant-[A-Za-z0-9_\-]{8,}"),
     re.compile(r"gh[pousr]_[A-Za-z0-9]{20,}"),
@@ -120,6 +121,32 @@ def filter_patch(patch: str, paths: set[str]) -> str:
         if m and (m.group(1) in paths or m.group(2) in paths):
             kept.append(section)
     return "".join(kept)
+
+
+def moved_location(patch: str, path: str, line: int) -> tuple[str, int] | None:
+    """patch 앞의 위치가 patch 뒤에 놓이는 곳. 지워지거나 고쳐진 줄이면 None이다."""
+    for section in re.split(r"(?m)^(?=diff --git )", patch):
+        m = re.match(r"diff --git a/(.+?) b/(.+)\n", section)
+        if not m or clean(m.group(1), 300) != path:
+            continue
+        new_path = clean(m.group(2), 300)
+        old, shift, in_hunk = 0, 0, False
+        for row in section.split("\n"):
+            hunk = HUNK.match(row)
+            if hunk:
+                # 옛 줄이 0개인 hunk의 시작 번호는 끼워 넣은 자리의 앞 줄이다.
+                old, in_hunk = int(hunk.group(1)) + (hunk.group(2) == "0"), True
+                if line < old:
+                    break
+            elif in_hunk and row.startswith("+"):
+                shift += 1
+            elif in_hunk and row[:1] in (" ", "-"):
+                if old == line:
+                    return None if row[0] == "-" else (new_path, line + shift)
+                old += 1
+                shift -= row[0] == "-"
+        return new_path, line + shift
+    return path, line
 
 
 def parse_state(body: str) -> dict | None:
@@ -191,25 +218,30 @@ def read_results(env: Mapping[str, str]) -> dict[str, dict] | None:
     return results
 
 
-def select_pre_existing(items: object, state: dict | None, since_paths: set[str]) -> tuple[list[dict], int]:
-    """요약에 적을 원래 있던 결함과 적지 못한 건수.
+def select_pre_existing(items: object, state: dict | None, since: str) -> tuple[list[dict], list[dict], int]:
+    """앞 회차에 적은 위치, 이번에 새로 적을 원래 있던 결함, 적지 못한 건수.
 
-    앞 회차에 적은 위치(경로와 줄)는 뺀다. 2회차부터는 이전 회차 뒤에 바뀐 파일(since_paths)의 것만 남긴다.
+    since는 이전 회차 뒤에 바뀐 부분의 diff다. 앞 회차의 위치는 since가 옮긴 줄로 바꾸고, 지워지거나 고쳐진 줄은 뺀다.
+    앞 회차의 위치와 같은 것은 다시 적지 않고, 2회차부터는 since가 닿는 파일의 것만 적는다. 상한은 앞 회차 것을 합쳐 센다.
     """
-    listed = {(f["path"], f["line"]) for f in (state or {}).get("pre_existing", [])}
+    moved = [moved_location(since, f["path"], f["line"]) for f in (state or {}).get("pre_existing", [])]
+    listed = [{"path": place[0], "line": place[1]} for place in moved if place]
+    known = {(f["path"], f["line"]) for f in listed}
+    since_paths = patch_paths(since)
     kept = []
     for item in items if isinstance(items, list) else []:
         if not isinstance(item, dict):
             continue
         raw_path, line = str(item.get("path", "")), item.get("line")
         path = clean(raw_path, 300)
-        if not path or type(line) is not int or line <= 0 or (path, line) in listed:
+        if not path or type(line) is not int or line <= 0 or (path, line) in known:
             continue
         if state and raw_path not in since_paths:
             continue
-        listed.add((path, line))
+        known.add((path, line))
         kept.append({"path": path, "line": line, "text": clean(item.get("text", ""))})
-    return kept[:PRE_EXISTING_LIMIT], max(len(kept) - PRE_EXISTING_LIMIT, 0)
+    room = max(PRE_EXISTING_LIMIT - len(listed), 0)
+    return listed, kept[:room], len(kept[room:])
 
 
 def build_review(
@@ -218,12 +250,12 @@ def build_review(
     head: str,
     pr_paths: set[str],
     seen: int = 0,
-    since_paths: set[str] = frozenset(),
+    since: str = "",
     usage: dict | None = None,
 ) -> dict:
     """봇 결과와 이전 상태로 이번 회차의 지적 목록, 판정, 게시 대상을 정한다.
 
-    seen은 봇이 읽은 작성자 코멘트의 최대 ID, since_paths는 이전 회차 뒤에 바뀐 파일, usage는 실행의 측정 값이다.
+    seen은 봇이 읽은 작성자 코멘트의 최대 ID, since는 이전 회차 뒤에 바뀐 부분의 diff, usage는 실행의 측정 값이다.
     """
     round_no = next_round(state)
     previous = [dict(f) for f in (state or {}).get("findings", [])]
@@ -273,7 +305,7 @@ def build_review(
     p0 = sum(1 for f in still_open if f["grade"] == "P0")
     p1 = sum(1 for f in still_open if f["grade"] == "P1")
     verdict = "차단" if p0 else "수정 필요" if p1 else "통과"
-    pre_existing, pre_existing_dropped = select_pre_existing(result.get("pre_existing"), state, since_paths)
+    listed, pre_existing, pre_existing_dropped = select_pre_existing(result.get("pre_existing"), state, since)
     return {
         "round": round_no,
         "head": head,
@@ -287,7 +319,7 @@ def build_review(
         "new": new,
         "pre_existing": pre_existing,
         "pre_existing_dropped": pre_existing_dropped,
-        "pre_existing_listed": [dict(f) for f in (state or {}).get("pre_existing", [])],
+        "pre_existing_listed": listed,
         "usage": usage or read_usage({}),
         "questions": questions,
         "reviewed": clean(result.get("reviewed", "")),
@@ -323,9 +355,13 @@ def render_summary(review: dict) -> str:
     lines += ["", "**소명됨**"]
     lines += [f"{finding_line(f)} / 소명: {f['note']}" for f in explained] or ["없음"]
     lines += ["", "**원래 있던 결함**"]
-    lines += [f"- `{f['path']}:{f['line']}` {f['text']}" for f in review["pre_existing"]] or ["없음"]
+    lines += [f"- `{f['path']}:{f['line']}` {f['text']}" for f in review["pre_existing"]]
+    if review["pre_existing_listed"]:
+        lines.append("앞 회차에 적은 위치: " + ", ".join(f"`{f['path']}:{f['line']}`" for f in review["pre_existing_listed"]))
+    if not review["pre_existing"] and not review["pre_existing_listed"]:
+        lines.append("없음")
     if review["pre_existing_dropped"]:
-        lines.append(f"{PRE_EXISTING_LIMIT}건을 넘어 {review['pre_existing_dropped']}건은 적지 않았다.")
+        lines.append(f"PR당 {PRE_EXISTING_LIMIT}건을 넘어 {review['pre_existing_dropped']}건은 적지 않았다.")
     lines += ["", "**질문**"]
     lines += [f"- {q}" for q in review["questions"]] or ["없음"]
     lines += ["", f"본 범위: {review['reviewed'] or '적지 않음'}", f"못 본 범위: {review['not_reviewed'] or '적지 않음'}"]
@@ -497,8 +533,7 @@ def post(repo: str, pr: int, head: str) -> int:
     raw_seen = os.environ.get("PR_REVIEW_SEEN", "")
     seen = int(raw_seen) if re.fullmatch(r"[0-9]+", raw_seen) else 0
     full = pr_diff(repo, pr)
-    since_paths = patch_paths(since_patch(repo, state, head, full))
-    review = build_review(result, state, head, patch_paths(full), seen, since_paths, usage)
+    review = build_review(result, state, head, patch_paths(full), seen, since_patch(repo, state, head, full), usage)
 
     for finding in review["new"]:
         if not finding["inline"]:
