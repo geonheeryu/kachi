@@ -84,7 +84,7 @@ class ClassifyTests(unittest.TestCase):
         self.assertEqual(tier_of(changed("docs/운영.md"), changed("gradlew")), "high")
         self.assertEqual(tier_of(changed("gradlew"), changed("harness.json")), "review-guard")
 
-    def test_files_run_by_the_build_are_high(self):
+    def test_build_executables_and_gitignore_are_high(self):
         for path in ("gradle/wrapper/gradle-wrapper.properties", "gradlew", "gradlew.bat", ".gitignore"):
             with self.subTest(path=path):
                 self.assertEqual(tier_of(changed(path)), "high")
