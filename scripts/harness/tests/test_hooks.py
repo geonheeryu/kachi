@@ -144,7 +144,24 @@ class PreToolUseBashTest(unittest.TestCase):
         ("git checkout -- src/app.py", "checkout"),
         ("git restore .", "restore"),
         ("git config core.hooksPath /tmp/x", "core.hooksPath"),
+        ("git config --local kachi.reviewGate off", "kachi.reviewGate"),
+        ("git config kachi.reviewgate observe", "kachi.reviewGate"),
+        ("git -C . config set --local kachi.reviewGate off", "kachi.reviewGate"),
+        ("git config --file .git/config 'kachi.reviewGate' off", "kachi.reviewGate"),
+        ("git config --unset kachi.reviewGate", "kachi.reviewGate"),
+        ("git config --local --unset-all kachi.reviewGate", "kachi.reviewGate"),
+        ("git config unset kachi.reviewGate", "kachi.reviewGate"),
     )
+
+    def test_reading_the_gate_mode_is_not_confirmed(self):
+        for command in (
+            "rg kachi.reviewGate", "git config --get kachi.reviewGate", "git config --local --get kachi.reviewGate 2>/dev/null",
+            "git config kachi.reviewGate", "git config kachi.reviewGate || echo enforce", "git config get kachi.reviewGate",
+            "git config kachi.reviewGate 2>/dev/null", "git config --local kachi.reviewGate; echo off", "git log -S kachi.reviewGate -- docs",
+        ):
+            for env in (None, RUNNER_ENV):
+                with self.subTest(command=command, runner=env is not None):
+                    self.assert_allowed(command, env)
 
     def test_destructive_git_and_hooks_path_ask_in_supervised_session(self):
         sh(["git", "checkout", "-q", "-b", "feat/x"], self.repo.root)

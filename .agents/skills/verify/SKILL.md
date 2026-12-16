@@ -19,16 +19,17 @@ git log --first-parent -m --name-only --format= origin/main..HEAD | sort -u
 
 ## 2. 요건
 
-경로 하나를 아래 순서로 처음 맞는 칸에 넣는다. 세션이 요건을 고르거나 낮추지 않는다.
+요건은 아래 명령이 한 줄에 하나씩 출력한 값이다. 세션이 요건을 고르거나 낮추지 않는다.
 
-| 순서 | 경로 | 요건 |
-| --- | --- | --- |
-| 1 | `.agents/`, `.claude/`, `.github/`, `scripts/`, `prompts/` 아래, `harness.json` | `harness` |
-| 2 | 1에 들지 않은 `*.md`(`docs/**`, 루트와 모듈의 `REVIEW.md`, `AGENTS.md` 포함) | `none` |
-| 3 | 나머지(서비스·계약·core 모듈, `infra/`, `build.gradle.kts`, `settings.gradle.kts`, `gradle/`, `gradle.properties`) | `service` |
+```sh
+"$(git rev-parse --git-path hooks)/review_gate.py" requirements origin/main..HEAD
+```
 
-- 경로마다 나온 요건을 모아 해당하는 것을 모두 한다.
-- `none`은 다른 요건이 없을 때만 남는다. `none`이면 아무것도 돌리지 않고 `verify: none pass`를 돌려준다.
+- 인자로 범위를 받았으면 1절과 같이 그 범위를 넣는다.
+- 훅 디렉터리에 설치된 사본을 부른다. pre-push의 gate가 같은 사본으로 커밋마다 요건을 계산한다.
+- `review_gate.py`가 없으면 `pr-review` 스킬의 "훅 설치 확인" 절을 먼저 한다.
+- 요건이 둘 이상이면 모두 한다.
+- `none`이면 아무것도 돌리지 않고 `verify: none pass`를 돌려준다.
 
 ## 3. harness
 
@@ -61,11 +62,10 @@ python3 scripts/harness/preflight.py
 - 서비스·계약·core 모듈 밖의 경로(`infra/`, 빌드 파일, `e2e-test/`, `experiments/`, `.env.example`)만 바뀌었으면 띄울 서비스는 없고 4.4의 e2e만 돈다. `infra/`의 compose 파일이 바뀌었으면 그 파일의 컨테이너를 4.3처럼 띄워 healthy인지 본다.
 - `infra/mongo/*.js`가 바뀌었으면 `./scripts/infra.sh mongo start` 뒤 그 스크립트를 적용하고, 스크립트가 만드는 index가 대상 DB에 있는지 `getIndexes()`로 본다.
   ```sh
-  docker exec -i -e MONGO_DATABASE=kachi_notification kachi-mongo mongosh --quiet --eval "$(cat infra/mongo/notification-indexes.js)"
+  docker exec -i kachi-mongo mongosh --quiet --eval "$(cat infra/mongo/notification-indexes.js)"
   docker exec -i kachi-mongo mongosh --quiet --eval "$(cat infra/mongo/notification-routing-indexes.js)"
   ```
   - 스크립트를 stdin(`< 파일`)으로 넣지 않는다. mongosh가 줄 단위로 읽어 여러 줄 문장이 SyntaxError가 되는데도 종료 코드는 0이다.
-  - `kachi-mongo` 컨테이너에는 `MONGO_INITDB_DATABASE=kachi_collector`가 있어서, `MONGO_DATABASE`를 주지 않으면 notification index가 `kachi_collector`에 생긴다.
   - notification-service와 notification-routing은 local 프로파일의 `auto-index-creation: true`로 같은 index를 기동 때 만든다. 이 둘을 띄우는 검증에서는 스크립트를 따로 적용하지 않는다.
 
 ### 4.3 인프라와 서비스 기동
@@ -88,7 +88,8 @@ python3 scripts/harness/preflight.py
 curl -s localhost:<포트>/actuator/health         # {"status":"UP"}가 나올 때까지 다시 부른다
 ```
 
-- 띄우기 전에 `docker ps --format '{{.Names}}'`로 이미 떠 있던 컨테이너(`kachi-mongo` 꼴)를, `./scripts/app.sh <서비스> status`로 이미 떠 있던 서비스를 적어 둔다. 4.5에서 그것은 내리지 않는다.- `.env.local`과 `.env`는 `app.sh`와 `infra.sh`가 읽는다. 값이 없어 기동이 실패하면 `verify: service fail`이다.
+- 띄우기 전에 `docker ps --format '{{.Names}}'`로 이미 떠 있던 컨테이너(`kachi-mongo` 꼴)를, `./scripts/app.sh <서비스> status`로 이미 떠 있던 서비스를 적어 둔다. 4.5에서 그것은 내리지 않는다.
+- `.env.local`과 `.env`는 `app.sh`와 `infra.sh`가 읽는다. 값이 없어 기동이 실패하면 `verify: service fail`이다.
 
 ### 4.4 바뀐 흐름 일으키기
 
