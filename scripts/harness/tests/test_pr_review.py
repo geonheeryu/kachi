@@ -4,6 +4,9 @@ import contextlib
 import io
 import json
 import os
+import shutil
+import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -169,6 +172,7 @@ AUTHOR = "writer"
 HEAD = "abc1234def"
 NEXT_HEAD = "fff0000aaa"
 INCOMPLETE = "판정: 판정 없음 · 범위: 미완료"
+NO_USAGE = " · 모델 ? · 턴 ?/? · 종료 ? · 비용 $?"
 REASON = "봇 결과가 없다(파일 3개, 15줄). 실행 커밋 abc1234."
 NEXT_REASON = "봇 결과가 없다(파일 3개, 15줄). 실행 커밋 fff0000."
 
@@ -188,9 +192,11 @@ class FakeGh:
         self.comments = list(comments)
         self.diff_requests = 0
         self.writes = 0
+        self.paths = []
 
     def __call__(self, *args, stdin=None, check=True):
         path = args[0]
+        self.paths.append(path)
         if "-X" in args:
             body = json.loads(stdin)["body"]
             if "/issues/comments/" in path:
@@ -212,8 +218,8 @@ class FakeGh:
         return pr_review.find_previous_summary(self.comments)["body"]
 
 
-def run_post(gh, raw, seen="", head=HEAD):
-    env = {"PR_REVIEW_RESULT": raw, "PR_REVIEW_SEEN": seen}
+def run_post(gh, raw, seen="", head=HEAD, **extra):
+    env = {"PR_REVIEW_RESULT": raw, "PR_REVIEW_SEEN": seen, **extra}
     quiet = io.StringIO()
     with mock.patch.object(pr_review, "gh", gh), mock.patch.dict(os.environ, env):
         with contextlib.redirect_stdout(quiet), contextlib.redirect_stderr(quiet):
@@ -243,6 +249,10 @@ def push(gh, head=NEXT_HEAD):
 class StateTests(unittest.TestCase):
     def test_state_without_seen_is_no_state(self):
         body = pr_review.MARKER + '\n<!-- pr-review-state {"round": 1, "sha": "abc", "findings": []} -->\n'
+        self.assertIsNone(pr_review.parse_state(body))
+
+    def test_state_without_pre_existing_is_no_state(self):
+        body = pr_review.MARKER + '\n<!-- pr-review-state {"round": 1, "sha": "abc", "seen": 3, "findings": []} -->\n'
         self.assertIsNone(pr_review.parse_state(body))
 
     def test_state_keeps_seen(self):
@@ -276,7 +286,7 @@ class PostTests(unittest.TestCase):
                 self.assertEqual(run_post(gh, raw), 1)
                 self.assertEqual(
                     gh.summary().splitlines(),
-                    [pr_review.MARKER, INCOMPLETE + " · 회차 0 · 검토 커밋 없음", REASON],
+                    [pr_review.MARKER, INCOMPLETE + " · 회차 0 · 검토 커밋 없음" + NO_USAGE, REASON],
                 )
                 self.assertNotIn(pr_review.STATE_OPEN, gh.summary())
 
@@ -292,7 +302,7 @@ class PostTests(unittest.TestCase):
         self.assertEqual(run_post(gh, "", head=push(gh)), 1)
         after = gh.summary()
         self.assertEqual(pr_review.parse_state(after), pr_review.parse_state(before))
-        self.assertEqual(after.split("\n")[1], INCOMPLETE + " · 회차 1 · 검토 커밋 abc1234")
+        self.assertEqual(after.split("\n")[1], INCOMPLETE + " · 회차 1 · 검토 커밋 abc1234" + NO_USAGE)
         self.assertEqual(after.split("\n")[2], NEXT_REASON)
         self.assertEqual(after.split("\n")[3:], before.split("\n")[2:])
 
@@ -320,7 +330,7 @@ class PostTests(unittest.TestCase):
         gh = FakeGh(comments=[comment(5, pr_review.BOT_LOGIN, old)])
         self.assertEqual(run_post(gh, ""), 1)
         lines = gh.summary().split("\n")
-        self.assertEqual(lines[:3], [pr_review.MARKER, INCOMPLETE + " · 회차 0 · 검토 커밋 없음", REASON])
+        self.assertEqual(lines[:3], [pr_review.MARKER, INCOMPLETE + " · 회차 0 · 검토 커밋 없음" + NO_USAGE, REASON])
         self.assertEqual(lines[3:], old.split("\n")[2:])
 
     def test_review_after_incomplete_continues_rounds(self):
@@ -331,6 +341,211 @@ class PostTests(unittest.TestCase):
         self.assertEqual(run_post(gh, json.dumps(result()), head=NEXT_HEAD), 0)
         self.assertIn("범위: 전체 · 회차 2", gh.summary())
         self.assertNotIn("봇 결과가 없다(", gh.summary())
+
+
+class RuleAndKindTests(unittest.TestCase):
+    def test_rule_and_kind_are_kept_in_state_and_summary(self):
+        item = {**finding(), "rule": "ai-service/REVIEW.md: 프롬프트 버전", "kind": "계약"}
+        review = pr_review.build_review(result([item]), None, "abc", {"src/A.kt"})
+        self.assertIn("결함 · 규칙 ai-service/REVIEW.md: 프롬프트 버전 · 종류 계약", pr_review.render_summary(review))
+        kept = state_after(review)["findings"][0]
+        self.assertEqual((kept["rule"], kept["kind"]), ("ai-service/REVIEW.md: 프롬프트 버전", "계약"))
+
+    def test_carried_finding_keeps_rule_and_kind(self):
+        item = {**finding(), "rule": "REVIEW.md: 비밀 값", "kind": "보안"}
+        first = pr_review.build_review(result([item]), None, "aaa", {"src/A.kt"})
+        second = pr_review.build_review(result(), state_after(first), "bbb", {"src/A.kt"})
+        self.assertIn("· 규칙 REVIEW.md: 비밀 값 · 종류 보안 / 남음", pr_review.render_summary(second))
+
+    def test_missing_rule_and_kind_are_empty_and_not_shown(self):
+        for item in (finding(), {**finding(), "rule": None, "kind": None}):
+            with self.subTest(item=item):
+                review = pr_review.build_review(result([item]), None, "abc", {"src/A.kt"})
+                kept = state_after(review)["findings"][0]
+                self.assertEqual((kept["rule"], kept["kind"]), ("", ""))
+                body = pr_review.render_summary(review)
+                self.assertNotIn("· 규칙", body)
+                self.assertNotIn("· 종류", body)
+
+    def test_long_rule_and_kind_are_cut(self):
+        item = {**finding(), "rule": "가" * 201, "kind": "나" * 41}
+        kept = pr_review.build_review(result([item]), None, "abc", {"src/A.kt"})["new"][0]
+        self.assertEqual((len(kept["rule"]), len(kept["kind"])), (200, 40))
+
+
+def old_defect(path="src/A.kt", line=7, text="원래 결함"):
+    return {"path": path, "line": line, "text": text}
+
+
+def with_pre_existing(*items, findings=()):
+    return {**result(findings), "pre_existing": list(items)}
+
+
+def section(body, title):
+    """요약에서 제목 다음 줄부터 빈 줄 앞까지."""
+    lines = body.split("\n")
+    start = lines.index(f"**{title}**") + 1
+    return lines[start:lines.index("", start)]
+
+
+class PreExistingTests(unittest.TestCase):
+    def test_lists_five_and_counts_the_rest_without_changing_the_verdict(self):
+        raw = with_pre_existing(*[old_defect(line=i + 1) for i in range(6)])
+        review = pr_review.build_review(raw, None, "abc", {"src/A.kt"})
+        listed = section(pr_review.render_summary(review), "원래 있던 결함")
+        self.assertEqual(listed[:5], [f"- `src/A.kt:{i + 1}` 원래 결함" for i in range(5)])
+        self.assertEqual(listed[5:], ["5건을 넘어 1건은 적지 않았다."])
+        self.assertEqual((review["verdict"], review["p0"], review["p1"], review["new"]), ("통과", 0, 0, []))
+
+    def test_section_is_empty_without_the_field(self):
+        body = pr_review.render_summary(pr_review.build_review(result(), None, "abc", {"src/A.kt"}))
+        self.assertEqual(section(body, "원래 있던 결함"), ["없음"])
+
+    def test_malformed_items_are_dropped(self):
+        broken = ["글", {"path": "", "line": 1}, {"path": "src/A.kt"}, old_defect(line="3"), old_defect(line=0), old_defect(line=True)]
+        self.assertEqual(pr_review.select_pre_existing(broken, None, set()), ([], 0))
+        self.assertEqual(pr_review.select_pre_existing("글", None, set()), ([], 0))
+
+    def test_state_keeps_only_path_and_line(self):
+        state = state_after(pr_review.build_review(with_pre_existing(old_defect()), None, "abc", {"src/A.kt"}))
+        self.assertEqual(state["pre_existing"], [{"path": "src/A.kt", "line": 7}])
+
+    def test_round_two_skips_listed_locations_and_files_outside_the_since_diff(self):
+        first = pr_review.build_review(with_pre_existing(old_defect()), None, "aaa", {"src/A.kt"})
+        raw = with_pre_existing(old_defect(), old_defect(line=8), old_defect(path="other/B.kt"))
+        second = pr_review.build_review(raw, state_after(first), "bbb", {"src/A.kt"}, since_paths={"src/A.kt"})
+        self.assertEqual(section(pr_review.render_summary(second), "원래 있던 결함"), ["- `src/A.kt:8` 원래 결함"])
+        self.assertEqual(
+            state_after(second)["pre_existing"], [{"path": "src/A.kt", "line": 7}, {"path": "src/A.kt", "line": 8}]
+        )
+
+    def test_unlisted_location_can_be_listed_in_a_later_round(self):
+        first = pr_review.build_review(with_pre_existing(*[old_defect(line=i + 1) for i in range(6)]), None, "aaa", set())
+        raw = with_pre_existing(old_defect(line=6))
+        second = pr_review.build_review(raw, state_after(first), "bbb", set(), since_paths={"src/A.kt"})
+        self.assertEqual([f["line"] for f in second["pre_existing"]], [6])
+
+    def test_post_reads_the_since_diff_from_the_compare_api(self):
+        gh = FakeGh()
+        run_post(gh, passing())
+        raw = json.dumps(with_pre_existing(old_defect(), old_defect(path="outside/C.kt")))
+        run_post(gh, raw, head=push(gh))
+        self.assertIn(f"repos/o/r/compare/{HEAD}...{NEXT_HEAD}", gh.paths)
+        self.assertEqual(section(gh.summary(), "원래 있던 결함"), ["- `src/A.kt:7` 원래 결함"])
+
+
+USAGE = {
+    "PR_REVIEW_MODEL": "claude-fable-5-2",
+    "PR_REVIEW_TURNS": "12",
+    "PR_REVIEW_MAX_TURNS": "40",
+    "PR_REVIEW_SUBTYPE": "success",
+    "PR_REVIEW_COST": "1.25",
+}
+
+
+class UsageTests(unittest.TestCase):
+    def verdict_line(self, gh):
+        return gh.summary().split("\n")[1]
+
+    def test_missing_values_are_question_marks(self):
+        gh = FakeGh()
+        run_post(gh, passing())
+        self.assertTrue(self.verdict_line(gh).endswith(" · 소명됨 0" + NO_USAGE))
+
+    def test_values_are_shown_and_kept_in_state(self):
+        gh = FakeGh()
+        run_post(gh, passing(), **USAGE)
+        self.assertTrue(
+            self.verdict_line(gh).endswith(" · 모델 claude-fable-5-2 · 턴 12/40 · 종료 success · 비용 $1.25")
+        )
+        self.assertEqual(
+            pr_review.parse_state(gh.summary())["usage"],
+            {"model": "claude-fable-5-2", "turns": "12", "max_turns": "40", "subtype": "success", "cost": "1.25"},
+        )
+
+    def test_malformed_values_are_question_marks(self):
+        broken = {"PR_REVIEW_MODEL": "a b", "PR_REVIEW_TURNS": "-1", "PR_REVIEW_MAX_TURNS": "x",
+                  "PR_REVIEW_SUBTYPE": "a\nb", "PR_REVIEW_COST": "1."}
+        self.assertEqual(set(pr_review.read_usage(broken).values()), {"?"})
+
+    def test_turn_limit_run_shows_usage_on_the_incomplete_line(self):
+        gh = FakeGh()
+        self.assertEqual(run_post(gh, "", **{**USAGE, "PR_REVIEW_SUBTYPE": "error_max_turns", "PR_REVIEW_TURNS": "40"}), 1)
+        self.assertEqual(
+            self.verdict_line(gh),
+            INCOMPLETE + " · 회차 0 · 검토 커밋 없음 · 모델 claude-fable-5-2 · 턴 40/40 · 종료 error_max_turns · 비용 $1.25",
+        )
+
+
+class ExpectedResultsTests(unittest.TestCase):
+    def action(self, **env):
+        info = {"head": {"sha": HEAD}}
+        return pr_review.decide_post(info, HEAD, pr_review.read_results(env), False)[0]
+
+    def test_bug_alone_by_default(self):
+        for expected in ({}, {"PR_REVIEW_EXPECTED": ""}, {"PR_REVIEW_EXPECTED": "bug"}):
+            with self.subTest(expected=expected):
+                self.assertEqual(self.action(PR_REVIEW_RESULT=passing(), **expected), "review")
+                self.assertEqual(self.action(**expected), "incomplete")
+
+    def test_missing_or_malformed_expected_result_is_incomplete(self):
+        for raw in ({}, {"PR_REVIEW_RESULT_CONFIRM": ""}, {"PR_REVIEW_RESULT_CONFIRM": "[]"}):
+            with self.subTest(confirm=raw):
+                env = {"PR_REVIEW_EXPECTED": "bug,confirm", "PR_REVIEW_RESULT": passing(), **raw}
+                self.assertEqual(self.action(**env), "incomplete")
+
+    def test_all_expected_results_present(self):
+        env = {"PR_REVIEW_EXPECTED": "bug, security,confirm", "PR_REVIEW_RESULT": passing(),
+               "PR_REVIEW_RESULT_SECURITY": json.dumps(result([finding("P0")])), "PR_REVIEW_RESULT_CONFIRM": "{}"}
+        gh = FakeGh()
+        self.assertEqual(run_post(gh, env.pop("PR_REVIEW_RESULT"), **env), 0)
+        self.assertIn("P0 0 · P1 1", gh.summary())
+
+    def test_unknown_name_and_missing_bug_are_incomplete(self):
+        self.assertEqual(self.action(PR_REVIEW_EXPECTED="bug,style", PR_REVIEW_RESULT=passing()), "incomplete")
+        self.assertEqual(self.action(PR_REVIEW_EXPECTED="security", PR_REVIEW_RESULT_SECURITY="{}"), "incomplete")
+
+
+class Stage1CommentTests(unittest.TestCase):
+    BODY = pr_review.STAGE1_MARKER + "\r\n- round=1 end=abc verdict=통과\n"
+
+    def test_marker_comment_is_not_an_author_comment(self):
+        comments = [comment(12, AUTHOR, "소명"), comment(40, AUTHOR, self.BODY), comment(41, AUTHOR, "본문\n" + self.BODY)]
+        self.assertEqual([c["id"] for c in pr_review.author_comments(comments, AUTHOR)], [12, 41])
+        self.assertEqual(pr_review.latest_author_comment(comments[:2], AUTHOR), 12)
+
+    def test_marker_comment_alone_does_not_trigger_another_review(self):
+        gh = FakeGh(comments=[comment(12, AUTHOR, "소명")])
+        run_post(gh, passing(), seen=run_collect(gh)["seen"])
+        gh.comments.append(comment(50, AUTHOR, self.BODY))
+        self.assertEqual(run_collect(gh), {"seen": "12", "skip": "true"})
+
+    def test_marker_comment_is_not_in_the_input(self):
+        gh = FakeGh(comments=[comment(12, AUTHOR, "R1-1: 소명"), comment(50, AUTHOR, self.BODY)])
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp) / "input"
+            with mock.patch.object(pr_review, "gh", gh), mock.patch.dict(os.environ, {"GITHUB_OUTPUT": ""}):
+                pr_review.collect("o/r", 1, HEAD, out)
+            text = (out / "author-comments.md").read_text(encoding="utf-8")
+        self.assertIn("R1-1: 소명", text)
+        self.assertNotIn("round=1", text)
+
+
+class StandaloneTests(unittest.TestCase):
+    def test_script_alone_can_collect(self):
+        """워크플로는 이 파일 하나만 꺼내 돌린다. 옆 모듈을 import하면 여기서 실패한다."""
+        code = (
+            "import json, pathlib, pr_review\n"
+            f"info = {{'head': {{'sha': '{HEAD}'}}, 'user': {{'login': 'w'}}}}\n"
+            "pr_review.gh = lambda *a, **k: '' if a[0].endswith('/comments') or '-H' in a else json.dumps(info)\n"
+            f"assert pr_review.collect('o/r', 1, '{HEAD}', pathlib.Path('input')) == 0\n"
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            shutil.copy(pr_review.__file__, Path(tmp) / "pr_review.py")
+            env = {"PATH": os.environ["PATH"], "PYTHONPATH": tmp}
+            done = subprocess.run([sys.executable, "-c", code], cwd=tmp, env=env, capture_output=True, text=True)
+            self.assertEqual(done.returncode, 0, done.stderr)
+            self.assertTrue((Path(tmp) / "input" / "diff.patch").exists())
 
 
 class SkipTests(unittest.TestCase):
