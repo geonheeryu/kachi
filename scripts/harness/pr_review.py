@@ -89,6 +89,15 @@ SECRET_PATTERNS = (
     re.compile(r"gh[pousr]_[A-Za-z0-9]{20,}"),
     re.compile(r"github_pat_[A-Za-z0-9_]{20,}"),
 )
+# git은 비ASCII 바이트, 제어 문자, 따옴표, 역슬래시가 든 경로를 따옴표로 감싸고 \355 같은 8진수나 \t 같은 표기로 적는다.
+ESCAPED_BYTES = {"a": 7, "b": 8, "t": 9, "n": 10, "v": 11, "f": 12, "r": 13, '"': 34, "\\": 92}
+QUOTED_BODY = r'(?:[^"\\\n]|\\[abtnvfr"\\]|\\[0-3][0-7]{2})*'
+QUOTED_TOKEN = re.compile(rf'"({QUOTED_BODY})"')
+DIFF_HEADER = re.compile(
+    rf'^diff --git (?:"a/({QUOTED_BODY})"|a/([^"\\\n]+?)) (?:"b/({QUOTED_BODY})"|b/([^"\\\n]+))$', re.M
+)
+# 따옴표를 벗기면 머리줄이 깨지거나 줄이 갈리는 글자와, UTF-8이 아닌 바이트(surrogateescape)
+KEEP_QUOTED = re.compile(r'[\x00-\x1f\x7f-\x9f"\\\u2028\u2029\udc80-\udcff]')
 
 
 def redact(text: str) -> str:
@@ -103,11 +112,45 @@ def clean(text: object, limit: int = TEXT_LIMIT) -> str:
     return redact(one_line)[:limit].replace("<", "&lt;").replace(">", "&gt;")
 
 
+def unquote_path(body: str) -> str:
+    """따옴표 안에 적힌 경로를 실제 경로로 바꾼다. UTF-8이 아닌 바이트는 surrogateescape로 남긴다."""
+    raw = bytearray()
+    for literal, code in re.findall(r"([^\\]+)|\\([0-3][0-7]{2}|.)", body):
+        if literal:
+            raw += literal.encode("utf-8")
+        else:
+            raw.append(int(code, 8) if len(code) == 3 else ESCAPED_BYTES[code])
+    return raw.decode("utf-8", "surrogateescape")
+
+
+def header_paths(header: re.Match) -> tuple[str, str]:
+    """DIFF_HEADER가 읽은 줄의 옛 경로와 새 경로"""
+    old_quoted, old, new_quoted, new = header.groups()
+    return (
+        old if old_quoted is None else unquote_path(old_quoted),
+        new if new_quoted is None else unquote_path(new_quoted),
+    )
+
+
+def unquote_headers(patch: str) -> str:
+    """봇이 경로를 그대로 읽고 적도록, 파일마다 첫 @@ 줄 앞의 따옴표 경로를 실제 경로로 바꾼다. KEEP_QUOTED가 든 경로는 그대로 둔다."""
+
+    def plain(token: re.Match) -> str:
+        path = unquote_path(token.group(1))
+        return token.group(0) if KEEP_QUOTED.search(path) else path
+
+    sections = []
+    for section in re.split(r"(?m)^(?=diff --git )", patch):
+        header, at, hunks = section.partition("\n@@")
+        sections.append(QUOTED_TOKEN.sub(plain, header) + at + hunks)
+    return "".join(sections)
+
+
 def patch_paths(patch: str) -> set[str]:
     """diff가 건드린 경로. 이름을 바꾼 파일은 옛 경로와 새 경로가 모두 든다."""
     paths: set[str] = set()
-    for m in re.finditer(r"^diff --git a/(.+?) b/(.+)$", patch, re.M):
-        paths.update(m.groups())
+    for header in DIFF_HEADER.finditer(patch):
+        paths.update(header_paths(header))
     return paths
 
 
@@ -116,8 +159,8 @@ def filter_patch(patch: str, paths: set[str]) -> str:
     sections = re.split(r"(?m)^(?=diff --git )", patch)
     kept = []
     for section in sections:
-        m = re.match(r"diff --git a/(.+?) b/(.+)\n", section)
-        if m and (m.group(1) in paths or m.group(2) in paths):
+        header = DIFF_HEADER.match(section)
+        if header and not paths.isdisjoint(header_paths(header)):
             kept.append(section)
     return "".join(kept)
 
@@ -477,10 +520,10 @@ def collect(repo: str, pr: int, head: str, out: Path) -> int:
     carried = [f for f in (state or {}).get("findings", []) if f.get("status") != RESOLVED]
     (out / "previous.json").write_text(json.dumps(carried, ensure_ascii=False, indent=2), encoding="utf-8")
     full = pr_diff(repo, pr)
-    (out / "diff.patch").write_text(full, encoding="utf-8")
+    (out / "diff.patch").write_text(unquote_headers(full), encoding="utf-8")
     since = since_patch(repo, state, head, full)
     if since:
-        (out / "diff-since-last.patch").write_text(since, encoding="utf-8")
+        (out / "diff-since-last.patch").write_text(unquote_headers(since), encoding="utf-8")
     return 0
 
 
