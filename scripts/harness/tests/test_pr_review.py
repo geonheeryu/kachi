@@ -381,6 +381,10 @@ def with_pre_existing(*items, findings=()):
     return {**result(findings), "pre_existing": list(items)}
 
 
+def since_diff(hunks, path="src/A.kt"):
+    return f"diff --git a/{path} b/{path}\n--- a/{path}\n+++ b/{path}\n{hunks}"
+
+
 def section(body, title):
     """요약에서 제목 다음 줄부터 빈 줄 앞까지."""
     lines = body.split("\n")
@@ -394,7 +398,7 @@ class PreExistingTests(unittest.TestCase):
         review = pr_review.build_review(raw, None, "abc", {"src/A.kt"})
         listed = section(pr_review.render_summary(review), "원래 있던 결함")
         self.assertEqual(listed[:5], [f"- `src/A.kt:{i + 1}` 원래 결함" for i in range(5)])
-        self.assertEqual(listed[5:], ["5건을 넘어 1건은 적지 않았다."])
+        self.assertEqual(listed[5:], ["PR당 5건을 넘어 1건은 적지 않았다."])
         self.assertEqual((review["verdict"], review["p0"], review["p1"], review["new"]), ("통과", 0, 0, []))
 
     def test_section_is_empty_without_the_field(self):
@@ -403,27 +407,68 @@ class PreExistingTests(unittest.TestCase):
 
     def test_malformed_items_are_dropped(self):
         broken = ["글", {"path": "", "line": 1}, {"path": "src/A.kt"}, old_defect(line="3"), old_defect(line=0), old_defect(line=True)]
-        self.assertEqual(pr_review.select_pre_existing(broken, None, set()), ([], 0))
-        self.assertEqual(pr_review.select_pre_existing("글", None, set()), ([], 0))
+        self.assertEqual(pr_review.select_pre_existing(broken, None, ""), ([], [], 0))
+        self.assertEqual(pr_review.select_pre_existing("글", None, ""), ([], [], 0))
 
     def test_state_keeps_only_path_and_line(self):
         state = state_after(pr_review.build_review(with_pre_existing(old_defect()), None, "abc", {"src/A.kt"}))
         self.assertEqual(state["pre_existing"], [{"path": "src/A.kt", "line": 7}])
 
+    def round_two(self, first_items, second_items, since):
+        first = pr_review.build_review(with_pre_existing(*first_items), None, "aaa", {"src/A.kt"})
+        return pr_review.build_review(with_pre_existing(*second_items), state_after(first), "bbb", {"src/A.kt"}, since=since)
+
     def test_round_two_skips_listed_locations_and_files_outside_the_since_diff(self):
-        first = pr_review.build_review(with_pre_existing(old_defect()), None, "aaa", {"src/A.kt"})
-        raw = with_pre_existing(old_defect(), old_defect(line=8), old_defect(path="other/B.kt"))
-        second = pr_review.build_review(raw, state_after(first), "bbb", {"src/A.kt"}, since_paths={"src/A.kt"})
-        self.assertEqual(section(pr_review.render_summary(second), "원래 있던 결함"), ["- `src/A.kt:8` 원래 결함"])
+        items = [old_defect(), old_defect(line=8), old_defect(path="other/B.kt")]
+        second = self.round_two([old_defect()], items, since_diff("@@ -1 +1 @@\n-a\n+b\n"))
+        self.assertEqual(
+            section(pr_review.render_summary(second), "원래 있던 결함"),
+            ["- `src/A.kt:8` 원래 결함", "앞 회차에 적은 위치: `src/A.kt:7`"],
+        )
         self.assertEqual(
             state_after(second)["pre_existing"], [{"path": "src/A.kt", "line": 7}, {"path": "src/A.kt", "line": 8}]
         )
 
-    def test_unlisted_location_can_be_listed_in_a_later_round(self):
-        first = pr_review.build_review(with_pre_existing(*[old_defect(line=i + 1) for i in range(6)]), None, "aaa", set())
-        raw = with_pre_existing(old_defect(line=6))
-        second = pr_review.build_review(raw, state_after(first), "bbb", set(), since_paths={"src/A.kt"})
-        self.assertEqual([f["line"] for f in second["pre_existing"]], [6])
+    def test_listed_location_stays_in_the_summary_without_a_code_change(self):
+        second = self.round_two([old_defect()], [], "")
+        self.assertEqual(
+            section(pr_review.render_summary(second), "원래 있던 결함"), ["앞 회차에 적은 위치: `src/A.kt:7`"]
+        )
+
+    def test_listed_location_follows_the_lines_the_since_diff_moved(self):
+        """위에 두 줄을 더하면 7줄의 결함은 9줄이 된다. 새 7줄의 결함은 다른 결함이다."""
+        since = since_diff("@@ -1,2 +1,4 @@\n a\n+x\n+y\n b\n")
+        second = self.round_two([old_defect()], [old_defect(line=9), old_defect(text="다른 결함")], since)
+        self.assertEqual(
+            section(pr_review.render_summary(second), "원래 있던 결함"),
+            ["- `src/A.kt:7` 다른 결함", "앞 회차에 적은 위치: `src/A.kt:9`"],
+        )
+
+    def test_limit_counts_the_earlier_rounds(self):
+        since = since_diff("@@ -90 +90 @@\n-a\n+b\n")
+        second = self.round_two([old_defect(line=i + 1) for i in range(4)], [old_defect(line=8), old_defect(line=9)], since)
+        self.assertEqual([f["line"] for f in second["pre_existing"]], [8])
+        self.assertEqual(second["pre_existing_dropped"], 1)
+
+    def test_moved_location(self):
+        cases = {
+            "위에 줄을 더함": ("@@ -2,0 +3,2 @@\n+x\n+y\n", 7, 9),
+            "끼워 넣은 자리의 앞 줄": ("@@ -2,0 +3,2 @@\n+x\n+y\n", 2, 2),
+            "위의 줄을 지움": ("@@ -1,2 +0,0 @@\n-x\n-y\n", 7, 5),
+            "아래를 고침": ("@@ -20 +20 @@\n-x\n+y\n", 7, 7),
+            "hunk 안의 그대로인 줄": ("@@ -6,3 +6,4 @@\n a\n+x\n b\n c\n", 7, 8),
+            "두 hunk 사이": ("@@ -1 +1,2 @@\n a\n+x\n@@ -20 +21,2 @@\n b\n+y\n", 7, 8),
+            "고친 줄": ("@@ -7 +7 @@\n-x\n+y\n", 7, None),
+        }
+        for name, (hunks, line, expected) in cases.items():
+            with self.subTest(case=name):
+                place = pr_review.moved_location(since_diff(hunks), "src/A.kt", line)
+                self.assertEqual(place, ("src/A.kt", expected) if expected else None)
+
+    def test_moved_location_follows_a_rename_and_keeps_untouched_files(self):
+        renamed = "diff --git a/src/A.kt b/src/C.kt\nsimilarity index 100%\nrename from src/A.kt\nrename to src/C.kt\n"
+        self.assertEqual(pr_review.moved_location(renamed, "src/A.kt", 7), ("src/C.kt", 7))
+        self.assertEqual(pr_review.moved_location(renamed, "other/B.kt", 7), ("other/B.kt", 7))
 
     def test_post_reads_the_since_diff_from_the_compare_api(self):
         gh = FakeGh()
@@ -463,6 +508,9 @@ class UsageTests(unittest.TestCase):
             {"model": "claude-fable-5-2", "turns": "12", "max_turns": "40", "subtype": "success", "cost": "1.25"},
         )
 
+    def test_long_decimal_cost_is_kept(self):
+        self.assertEqual(pr_review.read_usage({"PR_REVIEW_COST": "0.30270549999999996"})["cost"], "0.30270549999999996")
+
     def test_malformed_values_are_question_marks(self):
         broken = {"PR_REVIEW_MODEL": "a b", "PR_REVIEW_TURNS": "-1", "PR_REVIEW_MAX_TURNS": "x",
                   "PR_REVIEW_SUBTYPE": "a\nb", "PR_REVIEW_COST": "1."}
@@ -496,7 +544,12 @@ class ExpectedResultsTests(unittest.TestCase):
 
     def test_all_expected_results_present(self):
         env = {"PR_REVIEW_EXPECTED": "bug, security,confirm", "PR_REVIEW_RESULT": passing(),
-               "PR_REVIEW_RESULT_SECURITY": json.dumps(result([finding("P0")])), "PR_REVIEW_RESULT_CONFIRM": "{}"}
+               "PR_REVIEW_RESULT_SECURITY": "{}", "PR_REVIEW_RESULT_CONFIRM": "{}"}
+        self.assertEqual(self.action(**env), "review")
+
+    def test_findings_come_only_from_the_bug_result(self):
+        env = {"PR_REVIEW_EXPECTED": "bug,security", "PR_REVIEW_RESULT": passing(),
+               "PR_REVIEW_RESULT_SECURITY": json.dumps(result([finding("P0")]))}
         gh = FakeGh()
         self.assertEqual(run_post(gh, env.pop("PR_REVIEW_RESULT"), **env), 0)
         self.assertIn("P0 0 · P1 1", gh.summary())
