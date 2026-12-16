@@ -1,5 +1,6 @@
 package me.rgunny.kachi.notification.routing
 
+import me.rgunny.kachi.notification.routing.support.TestKafkaContainer
 import org.springframework.boot.test.context.TestConfiguration
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection
 import org.springframework.context.annotation.Bean
@@ -22,7 +23,6 @@ class RoutingTestContainersConfig {
     @Bean
     @ServiceConnection
     fun kafkaContainer(): KafkaContainer {
-        // 시작 스크립트의 복사가 끝나기 전에 컨테이너가 실행하면 exit 126으로 종료된다(testcontainers-java#11682). 새 컨테이너로 다시 띄운다.
-        return KafkaContainer("apache/kafka:3.9.1").withStartupAttempts(3)
+        return TestKafkaContainer("apache/kafka:3.9.1")
     }
 }

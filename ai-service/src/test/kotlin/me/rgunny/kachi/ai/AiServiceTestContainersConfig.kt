@@ -1,5 +1,6 @@
 package me.rgunny.kachi.ai
 
+import me.rgunny.kachi.ai.support.TestKafkaContainer
 import org.springframework.boot.test.context.TestConfiguration
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection
 import org.springframework.context.annotation.Bean
@@ -25,7 +26,6 @@ class AiServiceTestContainersConfig {
     @ServiceConnection
     fun kafkaContainer(): KafkaContainer {
         // 로컬 compose와 같은 이미지를 쓴다. 발행 계약은 broker 버전이 아니라 레코드 내용으로 검증하지만, 기동 옵션 차이를 없앤다.
-        // 시작 스크립트의 복사가 끝나기 전에 컨테이너가 실행하면 exit 126으로 종료된다(testcontainers-java#11682). 새 컨테이너로 다시 띄운다.
-        return KafkaContainer("apache/kafka:3.9.1").withStartupAttempts(3)
+        return TestKafkaContainer("apache/kafka:3.9.1")
     }
 }

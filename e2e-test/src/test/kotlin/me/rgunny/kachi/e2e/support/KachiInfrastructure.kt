@@ -38,13 +38,11 @@ class KachiInfrastructure : AutoCloseable {
         .withNetworkAliases(REDIS_ALIAS)
         .waitingFor(Wait.forListeningPort())
 
-    val kafka: KafkaContainer = KafkaContainer("apache/kafka:3.9.1")
+    val kafka: KafkaContainer = TestKafkaContainer("apache/kafka:3.9.1")
         .withNetwork(network)
         .withNetworkAliases(KAFKA_ALIAS)
         // 컨테이너 안의 서비스가 alias로 붙는 listener. 테스트 JVM은 bootstrapServers(host 매핑)로 붙는다.
         .withListener("$KAFKA_ALIAS:$KAFKA_INTERNAL_PORT")
-        // 시작 스크립트의 복사가 끝나기 전에 컨테이너가 실행하면 exit 126으로 종료된다(testcontainers-java#11682). 새 컨테이너로 다시 띄운다.
-        .withStartupAttempts(3)
 
     // story-service 통합 테스트와 로컬 compose의 이미지
     val qdrant: GenericContainer<*> = GenericContainer("qdrant/qdrant:v1.19.1")
