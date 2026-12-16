@@ -11,11 +11,12 @@ $ARGUMENTS
 
 ```sh
 git fetch origin
-git log --first-parent -m --name-only --format= origin/main..HEAD | sort -u
+git log --diff-merges=first-parent --name-only --format= origin/main..HEAD --not origin/main | sort -u
 ```
 
 - 인자로 범위를 받았으면 `origin/main..HEAD` 자리에 그 범위를 넣는다. `<시작>...<끝>` 꼴이면 `git log`가 `<시작>`에만 있는 커밋의 경로까지 세므로 `..`로 바꿔 넣는다.
-- `--first-parent -m`은 병합 커밋을 첫 부모와 비교한 경로로 센다.
+- `--diff-merges=first-parent`는 병합 커밋을 첫 부모와 비교한 경로로 센다.
+- `--not origin/main`은 `main`에서 들어온 커밋을 뺀다. 2회차부터는 범위의 시작이 `origin/main`이 아니다.
 
 ## 2. 요건
 
@@ -25,7 +26,7 @@ git log --first-parent -m --name-only --format= origin/main..HEAD | sort -u
 "$(git rev-parse --git-path hooks)/review_gate.py" requirements origin/main..HEAD
 ```
 
-- 인자로 범위를 받았으면 1절과 같이 그 범위를 넣는다.
+- 인자로 범위를 받았으면 `origin/main..HEAD` 자리에 그 범위를 넣는다. `<시작>...<끝>` 꼴은 `..`로 바꿔 넣는다.
 - 훅 디렉터리에 설치된 사본을 부른다. pre-push의 gate가 같은 사본으로 커밋마다 요건을 계산한다.
 - `review_gate.py`가 없으면 `pr-review` 스킬의 "훅 설치 확인" 절을 먼저 한다.
 - 요건이 둘 이상이면 모두 한다.

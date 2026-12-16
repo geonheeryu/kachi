@@ -175,8 +175,29 @@ class RequirementsTests(GateTest):
         self.assertEqual(self.requirements("HEAD~1..HEAD"), ["service"])
 
     def test_root_commit_is_compared_with_the_empty_tree(self):
-        root = git("rev-list", "--max-parents=0", "HEAD", cwd=self.repo.root).strip()
-        self.assertEqual(self.requirements(root), ["service", "harness"])
+        git("checkout", "-q", "--orphan", "fresh", cwd=self.repo.root)
+        self.repo.commit("root")
+        self.assertEqual(self.requirements("HEAD"), ["service", "harness"])
+
+    def test_merged_local_branch_counts_every_commit_the_gate_checks(self):
+        git("switch", "-q", "-c", "side", cwd=self.repo.root)
+        self.repo.change("story-service/A.kt")
+        git("rm", "-q", "story-service/A.kt", cwd=self.repo.root)
+        self.repo.change("scripts/x.py")
+        git("switch", "-q", "feat/x", cwd=self.repo.root)
+        git("merge", "-q", "--no-ff", "-m", "merge side", "side", cwd=self.repo.root)
+        self.assertEqual(self.requirements("origin/main..HEAD"), ["service", "harness"])
+
+    def test_commits_brought_by_merging_main_are_not_counted(self):
+        start = self.repo.change("docs/a.md")
+        git("switch", "-q", "main", cwd=self.repo.root)
+        self.repo.change("story-service/A.kt")
+        git("rm", "-q", "story-service/A.kt", cwd=self.repo.root)
+        self.repo.change("scripts/x.py")
+        self.repo.publish("main")
+        git("switch", "-q", "feat/x", cwd=self.repo.root)
+        git("merge", "-q", "--no-ff", "-m", "merge main", "main", cwd=self.repo.root)
+        self.assertEqual(self.requirements(f"{start}..HEAD"), ["harness"])
 
     def test_unknown_range_fails(self):
         result = sh([sys.executable, str(GATE), "requirements", "nope..HEAD"], self.repo.root)

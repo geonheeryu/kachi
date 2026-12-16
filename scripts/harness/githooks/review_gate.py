@@ -65,6 +65,11 @@ def requirements(shas: list[str]) -> list[str]:
     return [name for name in (SERVICE, HARNESS) if name in found] or [NONE]
 
 
+def commits_in(commit_range: str) -> list[str]:
+    """범위의 커밋 가운데 origin/main에 없는 것. gate가 커밋마다 검사하므로 병합으로 들어온 로컬 브랜치의 커밋도 센다."""
+    return git("rev-list", commit_range, "--not", "origin/main").split()
+
+
 def pushed_commits(lines: list[str]) -> list[str]:
     """push가 원격에 새로 올리는 커밋. 브랜치 삭제와 태그는 보지 않는다."""
     commits: dict[str, None] = {}
@@ -113,7 +118,7 @@ def gate(lines: list[str]) -> int:
 def main(argv: list[str]) -> int:
     try:
         if len(argv) == 2 and argv[0] == "requirements":
-            print("\n".join(requirements(git("rev-list", "--first-parent", argv[1]).split())))
+            print("\n".join(requirements(commits_in(argv[1]))))
             return 0
         if argv:
             print("Usage: review_gate.py [requirements <커밋 범위>]", file=sys.stderr)
