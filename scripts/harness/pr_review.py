@@ -84,7 +84,6 @@ PROTECTED_PATHS = (
     "notification-worker/REVIEW.md",
     "ai-service/REVIEW.md",
 )
-HUNK = re.compile(r"@@ -(\d+)(?:,(\d+))? \+\d+(?:,\d+)? @@")
 SECRET_PATTERNS = (
     re.compile(r"sk-ant-[A-Za-z0-9_\-]{8,}"),
     re.compile(r"gh[pousr]_[A-Za-z0-9]{20,}"),
@@ -121,32 +120,6 @@ def filter_patch(patch: str, paths: set[str]) -> str:
         if m and (m.group(1) in paths or m.group(2) in paths):
             kept.append(section)
     return "".join(kept)
-
-
-def moved_location(patch: str, path: str, line: int) -> tuple[str, int] | None:
-    """patch 앞의 위치가 patch 뒤에 놓이는 곳. 지워지거나 고쳐진 줄이면 None이다."""
-    for section in re.split(r"(?m)^(?=diff --git )", patch):
-        m = re.match(r"diff --git a/(.+?) b/(.+)\n", section)
-        if not m or clean(m.group(1), 300) != path:
-            continue
-        new_path = clean(m.group(2), 300)
-        old, shift, in_hunk = 0, 0, False
-        for row in section.split("\n"):
-            hunk = HUNK.match(row)
-            if hunk:
-                # 옛 줄이 0개인 hunk의 시작 번호는 끼워 넣은 자리의 앞 줄이다.
-                old, in_hunk = int(hunk.group(1)) + (hunk.group(2) == "0"), True
-                if line < old:
-                    break
-            elif in_hunk and row.startswith("+"):
-                shift += 1
-            elif in_hunk and row[:1] in (" ", "-"):
-                if old == line:
-                    return None if row[0] == "-" else (new_path, line + shift)
-                old += 1
-                shift -= row[0] == "-"
-        return new_path, line + shift
-    return path, line
 
 
 def parse_state(body: str) -> dict | None:
@@ -216,12 +189,6 @@ def read_results(env: Mapping[str, str]) -> dict[str, dict] | None:
             return None
         results[name] = value
     return results
-
-
-def move_pre_existing(state: dict, since: str) -> dict:
-    """앞 회차에 적은 원래 있던 결함의 위치를 since가 옮긴 줄로 바꾼 상태. 지워지거나 고쳐진 줄은 뺀다."""
-    moved = [moved_location(since, f["path"], f["line"]) for f in state["pre_existing"]]
-    return {**state, "pre_existing": [{"path": place[0], "line": place[1]} for place in moved if place]}
 
 
 def select_pre_existing(items: object, state: dict | None, since_paths: set[str]) -> tuple[list[dict], int]:
@@ -361,7 +328,7 @@ def render_summary(review: dict) -> str:
     lines += ["", "**원래 있던 결함**"]
     lines += [f"- `{f['path']}:{f['line']}` {f['text']}" for f in review["pre_existing"]]
     if review["pre_existing_listed"]:
-        lines.append("앞 회차에 적은 위치: " + ", ".join(f"`{f['path']}:{f['line']}`" for f in review["pre_existing_listed"]))
+        lines.append("앞 회차에 적은 위치(줄 번호는 적은 회차의 커밋 기준): " + ", ".join(f"`{f['path']}:{f['line']}`" for f in review["pre_existing_listed"]))
     if not review["pre_existing"] and not review["pre_existing_listed"]:
         lines.append("없음")
     if review["pre_existing_dropped"]:
@@ -477,11 +444,6 @@ def since_patch(repo: str, state: dict | None, head: str, full: str) -> str:
     return filter_patch(since, patch_paths(full))
 
 
-def is_ancestor(repo: str, sha: str, head: str) -> bool:
-    """sha 위에 커밋을 쌓은 것이 head인가. rebase나 amend 뒤면 아니고, 비교하지 못해도 아니다."""
-    return gh(f"repos/{repo}/compare/{sha}...{head}", "--jq", ".status", check=False).strip() in ("ahead", "identical")
-
-
 def collect(repo: str, pr: int, head: str, out: Path) -> int:
     info = json.loads(gh(f"repos/{repo}/pulls/{pr}"))
     if is_stale(info, head):
@@ -542,11 +504,8 @@ def post(repo: str, pr: int, head: str) -> int:
     raw_seen = os.environ.get("PR_REVIEW_SEEN", "")
     seen = int(raw_seen) if re.fullmatch(r"[0-9]+", raw_seen) else 0
     full = pr_diff(repo, pr)
-    since = since_patch(repo, state, head, full)
-    # compare API의 diff는 merge base와 head의 비교다. 이전 검토 커밋이 조상이 아니면 줄을 옮길 근거가 되지 않는다.
-    if state and state["pre_existing"] and is_ancestor(repo, state["sha"], head):
-        state = move_pre_existing(state, since)
-    review = build_review(result, state, head, patch_paths(full), seen, patch_paths(since), usage)
+    since_paths = patch_paths(since_patch(repo, state, head, full))
+    review = build_review(result, state, head, patch_paths(full), seen, since_paths, usage)
 
     for finding in review["new"]:
         if not finding["inline"]:

@@ -190,8 +190,6 @@ class FakeGh:
             "changed_files": 3, "additions": 10, "deletions": 5,
         }
         self.comments = list(comments)
-        self.status = "ahead"
-        self.since = PATCH
         self.diff_requests = 0
         self.writes = 0
         self.paths = []
@@ -211,9 +209,7 @@ class FakeGh:
             return "{}"
         if "Accept: application/vnd.github.diff" in args:
             self.diff_requests += 1
-            return self.since if "/compare/" in path else PATCH
-        if "/compare/" in path:
-            return self.status + "\n"
+            return PATCH
         if path.endswith("/comments"):
             return "\n".join(json.dumps(c) for c in self.comments)
         return json.dumps(self.info)
@@ -385,10 +381,6 @@ def with_pre_existing(*items, findings=()):
     return {**result(findings), "pre_existing": list(items)}
 
 
-def since_diff(hunks, path="src/A.kt"):
-    return f"diff --git a/{path} b/{path}\n--- a/{path}\n+++ b/{path}\n{hunks}"
-
-
 def section(body, title):
     """요약에서 제목 다음 줄부터 빈 줄 앞까지."""
     lines = body.split("\n")
@@ -418,73 +410,32 @@ class PreExistingTests(unittest.TestCase):
         state = state_after(pr_review.build_review(with_pre_existing(old_defect()), None, "abc", {"src/A.kt"}))
         self.assertEqual(state["pre_existing"], [{"path": "src/A.kt", "line": 7}])
 
-    def round_two(self, first_items, second_items, since):
+    def round_two(self, first_items, second_items, since_paths=frozenset()):
         first = pr_review.build_review(with_pre_existing(*first_items), None, "aaa", {"src/A.kt"})
-        state = pr_review.move_pre_existing(state_after(first), since)
-        since_paths = pr_review.patch_paths(since)
-        return pr_review.build_review(with_pre_existing(*second_items), state, "bbb", {"src/A.kt"}, since_paths=since_paths)
+        raw = with_pre_existing(*second_items)
+        return pr_review.build_review(raw, state_after(first), "bbb", {"src/A.kt"}, since_paths=since_paths)
 
     def test_round_two_skips_listed_locations_and_files_outside_the_since_diff(self):
         items = [old_defect(), old_defect(line=8), old_defect(path="other/B.kt")]
-        second = self.round_two([old_defect()], items, since_diff("@@ -1 +1 @@\n-a\n+b\n"))
+        second = self.round_two([old_defect()], items, {"src/A.kt"})
         self.assertEqual(
             section(pr_review.render_summary(second), "원래 있던 결함"),
-            ["- `src/A.kt:8` 원래 결함", "앞 회차에 적은 위치: `src/A.kt:7`"],
+            ["- `src/A.kt:8` 원래 결함", "앞 회차에 적은 위치(줄 번호는 적은 회차의 커밋 기준): `src/A.kt:7`"],
         )
         self.assertEqual(
             state_after(second)["pre_existing"], [{"path": "src/A.kt", "line": 7}, {"path": "src/A.kt", "line": 8}]
         )
 
     def test_listed_location_stays_in_the_summary_without_a_code_change(self):
-        second = self.round_two([old_defect()], [], "")
+        second = self.round_two([old_defect()], [])
         self.assertEqual(
-            section(pr_review.render_summary(second), "원래 있던 결함"), ["앞 회차에 적은 위치: `src/A.kt:7`"]
-        )
-
-    def test_listed_location_follows_the_lines_the_since_diff_moved(self):
-        """위에 두 줄을 더하면 7줄의 결함은 9줄이 된다. 새 7줄의 결함은 다른 결함이다."""
-        since = since_diff("@@ -1,2 +1,4 @@\n a\n+x\n+y\n b\n")
-        second = self.round_two([old_defect()], [old_defect(line=9), old_defect(text="다른 결함")], since)
-        self.assertEqual(
-            section(pr_review.render_summary(second), "원래 있던 결함"),
-            ["- `src/A.kt:7` 다른 결함", "앞 회차에 적은 위치: `src/A.kt:9`"],
+            section(pr_review.render_summary(second), "원래 있던 결함"), ["앞 회차에 적은 위치(줄 번호는 적은 회차의 커밋 기준): `src/A.kt:7`"]
         )
 
     def test_limit_counts_the_earlier_rounds(self):
-        since = since_diff("@@ -90 +90 @@\n-a\n+b\n")
-        second = self.round_two([old_defect(line=i + 1) for i in range(4)], [old_defect(line=8), old_defect(line=9)], since)
+        second = self.round_two([old_defect(line=i + 1) for i in range(4)], [old_defect(line=8), old_defect(line=9)], {"src/A.kt"})
         self.assertEqual([f["line"] for f in second["pre_existing"]], [8])
         self.assertEqual(second["pre_existing_dropped"], 1)
-
-    def test_post_moves_listed_locations_only_when_commits_were_added_on_top(self):
-        """rebase 뒤의 compare diff에는 PR 자신의 변경이 다시 들어온다. 그 줄 수만큼 옮기면 틀린 줄이 된다."""
-        for status, line in (("ahead", 9), ("diverged", 7), ("", 7)):
-            with self.subTest(status=status):
-                gh = FakeGh()
-                run_post(gh, json.dumps(with_pre_existing(old_defect())))
-                gh.status, gh.since = status, since_diff("@@ -0,0 +1,2 @@\n+x\n+y\n")
-                run_post(gh, json.dumps(result()), head=push(gh))
-                self.assertEqual(section(gh.summary(), "원래 있던 결함"), [f"앞 회차에 적은 위치: `src/A.kt:{line}`"])
-
-    def test_moved_location(self):
-        cases = {
-            "위에 줄을 더함": ("@@ -2,0 +3,2 @@\n+x\n+y\n", 7, 9),
-            "끼워 넣은 자리의 앞 줄": ("@@ -2,0 +3,2 @@\n+x\n+y\n", 2, 2),
-            "위의 줄을 지움": ("@@ -1,2 +0,0 @@\n-x\n-y\n", 7, 5),
-            "아래를 고침": ("@@ -20 +20 @@\n-x\n+y\n", 7, 7),
-            "hunk 안의 그대로인 줄": ("@@ -6,3 +6,4 @@\n a\n+x\n b\n c\n", 7, 8),
-            "두 hunk 사이": ("@@ -1 +1,2 @@\n a\n+x\n@@ -20 +21,2 @@\n b\n+y\n", 7, 8),
-            "고친 줄": ("@@ -7 +7 @@\n-x\n+y\n", 7, None),
-        }
-        for name, (hunks, line, expected) in cases.items():
-            with self.subTest(case=name):
-                place = pr_review.moved_location(since_diff(hunks), "src/A.kt", line)
-                self.assertEqual(place, ("src/A.kt", expected) if expected else None)
-
-    def test_moved_location_follows_a_rename_and_keeps_untouched_files(self):
-        renamed = "diff --git a/src/A.kt b/src/C.kt\nsimilarity index 100%\nrename from src/A.kt\nrename to src/C.kt\n"
-        self.assertEqual(pr_review.moved_location(renamed, "src/A.kt", 7), ("src/C.kt", 7))
-        self.assertEqual(pr_review.moved_location(renamed, "other/B.kt", 7), ("other/B.kt", 7))
 
     def test_post_reads_the_since_diff_from_the_compare_api(self):
         gh = FakeGh()
