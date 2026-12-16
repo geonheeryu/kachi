@@ -190,6 +190,8 @@ class FakeGh:
             "changed_files": 3, "additions": 10, "deletions": 5,
         }
         self.comments = list(comments)
+        self.status = "ahead"
+        self.since = PATCH
         self.diff_requests = 0
         self.writes = 0
         self.paths = []
@@ -209,7 +211,9 @@ class FakeGh:
             return "{}"
         if "Accept: application/vnd.github.diff" in args:
             self.diff_requests += 1
-            return PATCH
+            return self.since if "/compare/" in path else PATCH
+        if "/compare/" in path:
+            return self.status + "\n"
         if path.endswith("/comments"):
             return "\n".join(json.dumps(c) for c in self.comments)
         return json.dumps(self.info)
@@ -407,8 +411,8 @@ class PreExistingTests(unittest.TestCase):
 
     def test_malformed_items_are_dropped(self):
         broken = ["글", {"path": "", "line": 1}, {"path": "src/A.kt"}, old_defect(line="3"), old_defect(line=0), old_defect(line=True)]
-        self.assertEqual(pr_review.select_pre_existing(broken, None, ""), ([], [], 0))
-        self.assertEqual(pr_review.select_pre_existing("글", None, ""), ([], [], 0))
+        self.assertEqual(pr_review.select_pre_existing(broken, None, set()), ([], 0))
+        self.assertEqual(pr_review.select_pre_existing("글", None, set()), ([], 0))
 
     def test_state_keeps_only_path_and_line(self):
         state = state_after(pr_review.build_review(with_pre_existing(old_defect()), None, "abc", {"src/A.kt"}))
@@ -416,7 +420,9 @@ class PreExistingTests(unittest.TestCase):
 
     def round_two(self, first_items, second_items, since):
         first = pr_review.build_review(with_pre_existing(*first_items), None, "aaa", {"src/A.kt"})
-        return pr_review.build_review(with_pre_existing(*second_items), state_after(first), "bbb", {"src/A.kt"}, since=since)
+        state = pr_review.move_pre_existing(state_after(first), since)
+        since_paths = pr_review.patch_paths(since)
+        return pr_review.build_review(with_pre_existing(*second_items), state, "bbb", {"src/A.kt"}, since_paths=since_paths)
 
     def test_round_two_skips_listed_locations_and_files_outside_the_since_diff(self):
         items = [old_defect(), old_defect(line=8), old_defect(path="other/B.kt")]
@@ -449,6 +455,16 @@ class PreExistingTests(unittest.TestCase):
         second = self.round_two([old_defect(line=i + 1) for i in range(4)], [old_defect(line=8), old_defect(line=9)], since)
         self.assertEqual([f["line"] for f in second["pre_existing"]], [8])
         self.assertEqual(second["pre_existing_dropped"], 1)
+
+    def test_post_moves_listed_locations_only_when_commits_were_added_on_top(self):
+        """rebase 뒤의 compare diff에는 PR 자신의 변경이 다시 들어온다. 그 줄 수만큼 옮기면 틀린 줄이 된다."""
+        for status, line in (("ahead", 9), ("diverged", 7), ("", 7)):
+            with self.subTest(status=status):
+                gh = FakeGh()
+                run_post(gh, json.dumps(with_pre_existing(old_defect())))
+                gh.status, gh.since = status, since_diff("@@ -0,0 +1,2 @@\n+x\n+y\n")
+                run_post(gh, json.dumps(result()), head=push(gh))
+                self.assertEqual(section(gh.summary(), "원래 있던 결함"), [f"앞 회차에 적은 위치: `src/A.kt:{line}`"])
 
     def test_moved_location(self):
         cases = {

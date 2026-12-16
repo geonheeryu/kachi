@@ -218,16 +218,20 @@ def read_results(env: Mapping[str, str]) -> dict[str, dict] | None:
     return results
 
 
-def select_pre_existing(items: object, state: dict | None, since: str) -> tuple[list[dict], list[dict], int]:
-    """앞 회차에 적은 위치, 이번에 새로 적을 원래 있던 결함, 적지 못한 건수.
+def move_pre_existing(state: dict, since: str) -> dict:
+    """앞 회차에 적은 원래 있던 결함의 위치를 since가 옮긴 줄로 바꾼 상태. 지워지거나 고쳐진 줄은 뺀다."""
+    moved = [moved_location(since, f["path"], f["line"]) for f in state["pre_existing"]]
+    return {**state, "pre_existing": [{"path": place[0], "line": place[1]} for place in moved if place]}
 
-    since는 이전 회차 뒤에 바뀐 부분의 diff다. 앞 회차의 위치는 since가 옮긴 줄로 바꾸고, 지워지거나 고쳐진 줄은 뺀다.
-    앞 회차의 위치와 같은 것은 다시 적지 않고, 2회차부터는 since가 닿는 파일의 것만 적는다. 상한은 앞 회차 것을 합쳐 센다.
+
+def select_pre_existing(items: object, state: dict | None, since_paths: set[str]) -> tuple[list[dict], int]:
+    """요약에 새로 적을 원래 있던 결함과 적지 못한 건수.
+
+    앞 회차에 적은 위치(경로와 줄)는 다시 적지 않는다. 2회차부터는 이전 회차 뒤에 바뀐 파일(since_paths)의 것만 적는다.
+    상한은 앞 회차 것을 합쳐 센다.
     """
-    moved = [moved_location(since, f["path"], f["line"]) for f in (state or {}).get("pre_existing", [])]
-    listed = [{"path": place[0], "line": place[1]} for place in moved if place]
+    listed = (state or {}).get("pre_existing", [])
     known = {(f["path"], f["line"]) for f in listed}
-    since_paths = patch_paths(since)
     kept = []
     for item in items if isinstance(items, list) else []:
         if not isinstance(item, dict):
@@ -241,7 +245,7 @@ def select_pre_existing(items: object, state: dict | None, since: str) -> tuple[
         known.add((path, line))
         kept.append({"path": path, "line": line, "text": clean(item.get("text", ""))})
     room = max(PRE_EXISTING_LIMIT - len(listed), 0)
-    return listed, kept[:room], len(kept[room:])
+    return kept[:room], len(kept[room:])
 
 
 def build_review(
@@ -250,12 +254,12 @@ def build_review(
     head: str,
     pr_paths: set[str],
     seen: int = 0,
-    since: str = "",
+    since_paths: set[str] = frozenset(),
     usage: dict | None = None,
 ) -> dict:
     """봇 결과와 이전 상태로 이번 회차의 지적 목록, 판정, 게시 대상을 정한다.
 
-    seen은 봇이 읽은 작성자 코멘트의 최대 ID, since는 이전 회차 뒤에 바뀐 부분의 diff, usage는 실행의 측정 값이다.
+    seen은 봇이 읽은 작성자 코멘트의 최대 ID, since_paths는 이전 회차 뒤에 바뀐 파일, usage는 실행의 측정 값이다.
     """
     round_no = next_round(state)
     previous = [dict(f) for f in (state or {}).get("findings", [])]
@@ -305,7 +309,7 @@ def build_review(
     p0 = sum(1 for f in still_open if f["grade"] == "P0")
     p1 = sum(1 for f in still_open if f["grade"] == "P1")
     verdict = "차단" if p0 else "수정 필요" if p1 else "통과"
-    listed, pre_existing, pre_existing_dropped = select_pre_existing(result.get("pre_existing"), state, since)
+    pre_existing, pre_existing_dropped = select_pre_existing(result.get("pre_existing"), state, since_paths)
     return {
         "round": round_no,
         "head": head,
@@ -319,7 +323,7 @@ def build_review(
         "new": new,
         "pre_existing": pre_existing,
         "pre_existing_dropped": pre_existing_dropped,
-        "pre_existing_listed": listed,
+        "pre_existing_listed": [dict(f) for f in (state or {}).get("pre_existing", [])],
         "usage": usage or read_usage({}),
         "questions": questions,
         "reviewed": clean(result.get("reviewed", "")),
@@ -473,6 +477,11 @@ def since_patch(repo: str, state: dict | None, head: str, full: str) -> str:
     return filter_patch(since, patch_paths(full))
 
 
+def is_ancestor(repo: str, sha: str, head: str) -> bool:
+    """sha 위에 커밋을 쌓은 것이 head인가. rebase나 amend 뒤면 아니고, 비교하지 못해도 아니다."""
+    return gh(f"repos/{repo}/compare/{sha}...{head}", "--jq", ".status", check=False).strip() in ("ahead", "identical")
+
+
 def collect(repo: str, pr: int, head: str, out: Path) -> int:
     info = json.loads(gh(f"repos/{repo}/pulls/{pr}"))
     if is_stale(info, head):
@@ -533,7 +542,11 @@ def post(repo: str, pr: int, head: str) -> int:
     raw_seen = os.environ.get("PR_REVIEW_SEEN", "")
     seen = int(raw_seen) if re.fullmatch(r"[0-9]+", raw_seen) else 0
     full = pr_diff(repo, pr)
-    review = build_review(result, state, head, patch_paths(full), seen, since_patch(repo, state, head, full), usage)
+    since = since_patch(repo, state, head, full)
+    # compare API의 diff는 merge base와 head의 비교다. 이전 검토 커밋이 조상이 아니면 줄을 옮길 근거가 되지 않는다.
+    if state and state["pre_existing"] and is_ancestor(repo, state["sha"], head):
+        state = move_pre_existing(state, since)
+    review = build_review(result, state, head, patch_paths(full), seen, patch_paths(since), usage)
 
     for finding in review["new"]:
         if not finding["inline"]:
