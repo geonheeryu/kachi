@@ -18,16 +18,14 @@ push할 커밋은 예외 없이 두 리뷰어를 거친다. 순서는 커밋, `v
 로컬 회차는 PR(브랜치) 하나에 누적으로 센다. push하거나 봇 지적을 고친 뒤에도 1로 돌아가지 않는다.
 
 - 회차와 직전 검토 끝 커밋은 PR의 1단 결과 코멘트("1단 결과 코멘트" 절)의 마지막 `- round=` 줄에서 읽는다.
-- 열린 PR이 없으면 `<기준 ref>..HEAD` 커밋의 git note(`git notes --ref=kachi-review show <sha>`)에서 `round=`가 가장 큰 `stage1:` 줄을 읽는다.
+- 열린 PR이 없으면 `origin/main..HEAD` 커밋의 git note(`git notes --ref=kachi-review show <sha>`)에서 `round=`가 가장 큰 `stage1:` 줄을 읽는다.
 - 코멘트와 note가 다르면 코멘트를 따른다. 둘 다 없으면 1회차다.
-
-기준 ref는 이 브랜치의 PR이 병합될 곳이다. 보통은 `origin/main`이고, 병합되지 않은 다른 브랜치 위에 쌓은 브랜치면 그 앞 브랜치(PR의 base)다. 앞 브랜치가 `main`에 병합되면 이 브랜치의 커밋만 `origin/main` 위로 rebase하고(`git rebase --onto origin/main <앞 브랜치의 끝 커밋>`), 그때부터 `origin/main`이 기준 ref다.
 
 이번 회차의 범위는 아래로 정한다. `verify` 스킬, 리뷰어, git notes가 모두 이 범위를 쓴다.
 
-- 1회차는 `<기준 ref>..HEAD`다.
+- 1회차는 `origin/main..HEAD`다.
 - 2회차부터는 `<직전 검토 끝 커밋>..HEAD`다.
-- 직전 검토 끝 커밋이 HEAD의 조상이 아니거나(`git merge-base --is-ancestor`가 실패, rebase) 로컬 저장소에 없으면 다시 `<기준 ref>..HEAD`다.
+- 직전 검토 끝 커밋이 HEAD의 조상이 아니거나(`git merge-base --is-ancestor`가 실패, rebase) 로컬 저장소에 없으면 다시 `origin/main..HEAD`다.
 
 1. 현재 브랜치가 `main`이면 새 브랜치를 만든다. `git fetch origin` 뒤 "훅 설치 확인" 절을 한다.
 2. 이 작업이 바꾼 파일만 하나씩 지정해 스테이징하고 로컬 커밋한다. push하지 않는다. 작업 트리에 다른 작업의 변경이 섞여 있으면 그 파일은 스테이징하지 않는다.
@@ -36,7 +34,7 @@ push할 커밋은 예외 없이 두 리뷰어를 거친다. 순서는 커밋, `v
    - 같은 검사가 연속 3회 실패하면 멈추고 실패한 명령과 출력을 사용자에게 올린다.
 4. `pr-guideline-reviewer`와 `pr-defect-reviewer`를 한 메시지에서 서브에이전트로 함께 부른다. 회차마다 둘 다 부르고, 앞 회차에 통과한 리뷰어도 부른다. 둘 다 검토 범위와 회차를 전달하고, 지침 리뷰어에는 관련 task·phase 파일도 전달한다.
    - 검토 끝 커밋(`git rev-parse HEAD`)을 전달하고 기억해 둔다. 작업 트리 변경은 포함하지 않는다.
-   - 범위가 기준 ref에서 시작하면 `<기준 ref>...<검토 끝 커밋>` 전체를 넘긴다.
+   - 범위가 `origin/main`에서 시작하면 `origin/main...<검토 끝 커밋>` 전체를 넘긴다.
    - 범위가 직전 검토 끝 커밋에서 시작하면 그 커밋, 그 뒤의 변경(`git diff <직전 검토 끝 커밋>..<검토 끝 커밋>`), 남은 지적, 소명만 넘긴다. 이미 낸 지적을 다시 내지 않게 한다.
    - 병합 커밋이 든 회차는 `git show --remerge-diff <병합 커밋>`과 직전 검토 끝 커밋 뒤의 자기 커밋 diff를 넘긴다.
    - 리뷰어가 사용 한도 같은 오류로 끝나면 같은 회차를 `model: opus`로 다시 부른다.
@@ -80,9 +78,9 @@ python3 "$T/scripts/harness/install_hooks.py" --root "$(git rev-parse --show-top
 
 회차가 끝나면 그 회차가 검토한 커밋마다 note를 쓴다. 커밋 목록은 아래 명령으로 얻는다.
 
-- 범위가 기준 ref에서 시작한 회차: `git rev-list <검토 끝 커밋> --not origin/main <기준 ref>`
-- 범위가 직전 검토 끝 커밋에서 시작한 회차: `git rev-list <검토 끝 커밋> --not origin/main <기준 ref> <직전 검토 끝 커밋>`
-- 코드를 고치지 않고 소명만 한 회차는 목록이 비어 있다. 검토 끝 커밋의 note를 이번 회차의 판정과 `round=`로 고쳐 쓴다.
+- 범위가 `origin/main`에서 시작한 회차: `git rev-list origin/main..<검토 끝 커밋>`
+- 범위가 직전 검토 끝 커밋에서 시작한 회차: `git rev-list <검토 끝 커밋> --not origin/main <직전 검토 끝 커밋>`
+- 코드를 고치지 않고 소명만 한 회차는 목록이 비어 있다. 검토 끝 커밋의 note에서 `stage1:` 줄만 이번 회차의 것으로 바꾸고 `verify:` 줄은 그대로 둔다.
 
 ```sh
 git notes --ref=kachi-review add -f -F <본문 파일> <sha>
