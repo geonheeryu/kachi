@@ -48,11 +48,6 @@ story 하나는 키워드 여럿을 가진다.
 - 격리 기록은 격리마다 새로 만들어지므로(ADR 034) quarantineId만으로 한 번의 격리를 가리킨다. 해제 뒤 다시 격리되면 다른 eventKey다.
 - 접수 쪽 requestId 멱등(ADR 013)이 같은 요청의 두 번째 접수를 거른다.
 
-위 표의 격리와 기사 제외 행은 미구현이다.
-
-- 코드의 격리 키는 ADR 027의 꼴이다. eventKey는 `{quarantineId}:{quarantinedAt epoch millis}`, requestId는 `qrt:{eventKey}:u:{recipientId}:c:{CHANNEL}`이다.
-- `ai.story.articles-excluded`의 발행과 소비, job 종류 `EXCLUSION`, 기사 제외 알림은 코드에 없다.
-
 ### 수신자는 페이지로 읽고, 페이지마다 진행 커서를 저장한다
 
 routing은 user-service `POST /api/v1/internal/subscriptions/recipients/search`(ADR 026)를 페이지 단위로 부른다.
