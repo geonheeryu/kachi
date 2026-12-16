@@ -25,6 +25,10 @@ def tier_of(*files):
     return pr_risk.classify(list(files), CONFIG)["tier"]
 
 
+def notices_of(*files):
+    return pr_risk.classify(list(files), CONFIG)["notices"]
+
+
 def rules_of(item):
     return {rule["id"] for rule in pr_risk.matched_rules(item, CONFIG["rules"])}
 
@@ -58,6 +62,11 @@ class RuleFileTests(unittest.TestCase):
             with self.subTest(path=path):
                 self.assertEqual(tier_of(changed(path)), "review-guard")
 
+    def test_architecture_test_is_review_guard(self):
+        path = "ai-service/src/test/kotlin/me/rgunny/kachi/ai/architecture/ArchitectureTest.kt"
+        self.assertIn("arch-test", rules_of(changed(path)))
+        self.assertEqual(tier_of(changed(path)), "review-guard")
+
 
 class ClassifyTests(unittest.TestCase):
     def test_unmatched_file_is_default(self):
@@ -72,19 +81,60 @@ class ClassifyTests(unittest.TestCase):
         self.assertEqual(tier_of(changed("docs/운영.md"), changed("ai-service/README.md"), changed("README.md")), "low")
 
     def test_pr_tier_is_the_strictest_file(self):
-        self.assertEqual(tier_of(changed("docs/운영.md"), changed("build.gradle.kts")), "high")
-        self.assertEqual(tier_of(changed("build.gradle.kts"), changed("harness.json")), "review-guard")
+        self.assertEqual(tier_of(changed("docs/운영.md"), changed("gradlew")), "high")
+        self.assertEqual(tier_of(changed("gradlew"), changed("harness.json")), "review-guard")
 
-    def test_root_and_module_build_files_are_high(self):
-        self.assertEqual(tier_of(changed("build.gradle.kts")), "high")
-        self.assertEqual(tier_of(changed("ai-service/build.gradle.kts")), "high")
+    def test_build_executables_and_gitignore_are_high(self):
+        for path in ("gradle/wrapper/gradle-wrapper.properties", "gradlew", "gradlew.bat", ".gitignore"):
+            with self.subTest(path=path):
+                self.assertEqual(tier_of(changed(path)), "high")
+
+    def test_dependency_files_are_medium_with_notice(self):
+        for path in ("build.gradle.kts", "ai-service/build.gradle.kts", "settings.gradle.kts", "gradle/libs.versions.toml", "gradle.properties"):
+            with self.subTest(path=path):
+                self.assertEqual(tier_of(changed(path)), "medium")
+                self.assertEqual(notices_of(changed(path)), ["새 의존성의 출처를 확인한다"])
+
+    def test_notification_main_code_is_high_and_its_tests_are_medium(self):
+        main = "notification-core/src/main/kotlin/me/rgunny/kachi/notification/application/service/DispatchNotificationService.kt"
+        test = "notification-core/src/test/kotlin/me/rgunny/kachi/notification/application/service/DispatchNotificationServiceTest.kt"
+        self.assertIn("notification", rules_of(changed(main)))
+        self.assertEqual(tier_of(changed(main)), "high")
+        self.assertEqual(tier_of(changed(test)), "medium")
+
+    def test_auth_core_is_high(self):
+        for name in ("config/SecurityConfig.kt", "adapter/outbound/auth/JwtTokenProvider.kt", "adapter/inbound/web/security/JwtAuthenticationFilter.kt"):
+            path = "user-service/src/main/kotlin/me/rgunny/kachi/user/" + name
+            with self.subTest(path=path):
+                self.assertIn("auth-core", rules_of(changed(path)))
+                self.assertEqual(tier_of(changed(path)), "high")
+
+    def test_llm_token_usage_is_not_auth_code(self):
+        item = changed("ai-service/src/main/kotlin/me/rgunny/kachi/ai/domain/llm/TokenUsage.kt")
+        self.assertEqual(rules_of(item), {"llm"})
+        self.assertEqual(tier_of(item), "medium")
+        self.assertTrue(any(":ai-service:realTest" in notice for notice in notices_of(item)))
+
+    def test_rule_source_docs_are_medium_and_other_docs_are_low(self):
+        for path in ("docs/용어사전.md", "docs/도메인모델-notification.md", "docs/decisions/042-리뷰봇-실무-구성.md"):
+            with self.subTest(path=path):
+                self.assertEqual(tier_of(changed(path)), "medium")
+        self.assertEqual(tier_of(changed("docs/전체-사이클-스모크.md")), "low")
+
+    def test_removed_test_file_is_medium_with_notice(self):
+        path = "story-service/src/test/kotlin/story/StoryServiceTest.kt"
+        removed = changed(path, status="removed")
+        self.assertIn("test-removed", rules_of(removed))
+        self.assertEqual(tier_of(removed), "medium")
+        self.assertEqual(notices_of(removed), ["삭제한 테스트와 사유가 PR 본문에 있는지 확인한다"])
 
     def test_status_rule_matches_only_that_status(self):
         path = "story-service/src/test/kotlin/story/StoryServiceTest.kt"
-        self.assertNotIn("test-removed", rules_of(changed(path)))
-        self.assertIn("test-removed", rules_of(changed(path, status="removed")))
-        self.assertEqual(tier_of(changed(path)), "medium")
-        self.assertEqual(tier_of(changed(path, status="removed")), "high")
+        renamed = changed(path, status="renamed", previous="story-service/src/test/kotlin/StoryServiceTest.kt")
+        for item in (changed(path), renamed):
+            with self.subTest(status=item["status"]):
+                self.assertNotIn("test-removed", rules_of(item))
+                self.assertEqual(notices_of(item), [])
 
     def test_renamed_file_matches_rules_of_old_path(self):
         moved = changed("docs/x.py", status="renamed", previous="scripts/harness/x.py")
@@ -101,17 +151,10 @@ class ClassifyTests(unittest.TestCase):
         self.assertIn("service-contract", rules_of(changed("ai-contract/src/main/kotlin/A.kt")))
         self.assertNotIn("service-contract", rules_of(changed("x/ai-contract/src/main/A.kt")))
 
-    def test_name_globs_cover_files_outside_the_named_directories(self):
-        cases = {
-            "user-service/src/main/kotlin/me/rgunny/kachi/user/config/SecurityConfig.kt": "auth-code",
-            "user-service/src/main/resources/scripts/rotate-refresh-token.lua": "auth-code",
-            "notification-core/src/main/kotlin/n/application/service/NotificationSenderRouter.kt": "publish-dispatch",
-            "notification-worker/src/main/kotlin/n/adapter/outbound/idempotency/RedisAdapter.kt": "publish-dispatch",
-        }
-        for path, rule in cases.items():
-            with self.subTest(path=path):
-                self.assertIn(rule, rules_of(changed(path)))
-                self.assertEqual(tier_of(changed(path)), "high")
+    def test_service_contract_is_medium_with_notice(self):
+        item = changed("ai-contract/src/main/kotlin/A.kt")
+        self.assertEqual(tier_of(item), "medium")
+        self.assertEqual(notices_of(item), ["생산자와 소비자가 같은 PR에서 함께 바뀌었는지 확인한다"])
 
     def test_missing_files_or_rules_is_high_and_undecided(self):
         for files, config in ((None, CONFIG), ([changed("README.md")], None)):
@@ -127,7 +170,7 @@ class ClassifyTests(unittest.TestCase):
 
 class RenderTests(unittest.TestCase):
     def test_first_two_lines(self):
-        files = [changed("build.gradle.kts"), changed("docs/운영.md"), changed("harness.json")]
+        files = [changed("gradlew"), changed("docs/운영.md"), changed("harness.json")]
         lines = pr_risk.render(pr_risk.classify(files, CONFIG)).splitlines()
         self.assertEqual(lines[0], pr_risk.MARKER)
         self.assertEqual(lines[1], "등급: review-guard · 사람이 읽을 파일 2 / 전체 3")
@@ -144,10 +187,10 @@ class RenderTests(unittest.TestCase):
 
     def test_group_head_carries_the_file_count_past_the_cap(self):
         files = [changed(f"scripts/harness/f{i}.py") for i in range(pr_risk.FILE_LIMIT)]
-        files += [changed(f"ai-contract/src/main/kotlin/E{i}.kt") for i in range(5)]
+        files += [changed(f"notification-core/src/main/kotlin/E{i}.kt") for i in range(5)]
         body = pr_risk.render(pr_risk.classify(files, CONFIG))
         self.assertIn(f"**review-guard** (review-guard, {pr_risk.FILE_LIMIT}건)", body)
-        self.assertIn("**service-contract** (high, 5건)", body)
+        self.assertIn("**notification** (high, 5건)", body)
         self.assertIn("그 밖 5건", body)
 
     def test_backtick_in_file_name_stays_inside_the_code_span(self):

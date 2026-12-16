@@ -8,41 +8,50 @@
       "paths": [".github/**", ".agents/**", ".claude/**", "scripts/harness/**", "scripts/doc-paths.json", "prompts/**", "AGENTS.md", "CLAUDE.md", "harness.json", "REVIEW.md", "**/REVIEW.md"]
     },
     {
-      "id": "service-contract",
-      "tier": "high",
-      "reason": "서비스 사이의 계약을 바꾼다",
-      "paths": ["*-contract/src/main/**"]
+      "id": "arch-test",
+      "tier": "review-guard",
+      "reason": "변경을 판정하는 아키텍처 테스트를 바꾼다",
+      "paths": ["**/src/test/**/architecture/**"]
     },
     {
-      "id": "publish-dispatch",
+      "id": "notification",
       "tier": "high",
-      "reason": "발행, 발송, 멱등 가드의 코드를 바꾼다",
-      "paths": ["**/src/main/**/outbox/**", "**/src/main/**/*Outbox*", "**/src/main/**/dispatch/**", "**/src/main/**/*Dispatch*", "**/src/main/**/sender/**", "**/src/main/**/*Sender*", "**/src/main/**/idempotency/**", "**/src/main/**/*Idempot*", "**/src/main/**/*Dedup*"]
+      "reason": "알림의 라우팅, 발송, 멱등 가드 코드를 바꾼다",
+      "paths": ["notification-*/src/main/**"]
     },
     {
-      "id": "auth-code",
+      "id": "auth-core",
       "tier": "high",
-      "reason": "인증과 토큰의 코드를 바꾼다",
-      "paths": ["**/src/main/**/security/**", "**/src/main/**/auth/**", "**/src/main/**/oauth/**", "**/src/main/**/token/**", "**/src/main/**/*Security*", "**/src/main/**/*Jwt*", "**/src/main/**/*OAuth*", "**/src/main/**/*Token*", "**/src/main/**/*token*"]
+      "reason": "인증 설정과 토큰 검증 코드를 바꾼다",
+      "paths": ["**/src/main/**/*SecurityConfig*", "**/src/main/**/JwtTokenProvider*", "**/src/main/**/JwtAuthenticationFilter*"]
     },
     {
-      "id": "build",
+      "id": "build-exec",
       "tier": "high",
-      "reason": "빌드 설정과 git 설정을 바꾼다",
-      "paths": ["**/build.gradle.kts", "settings.gradle.kts", "gradle/**", "gradlew", "gradlew.bat", "**/gradle.properties", ".gitignore", ".gitattributes"]
+      "reason": "빌드가 실행하는 파일이나 git 제외 목록을 바꾼다",
+      "paths": ["gradle/wrapper/**", "gradlew", "gradlew.bat", ".gitignore"]
     },
     {
       "id": "test-removed",
-      "tier": "high",
-      "reason": "테스트 파일을 지우거나 옮긴다",
+      "tier": "medium",
+      "reason": "테스트 파일을 지운다",
       "paths": ["**/src/test/**", "**/src/realTest/**", "e2e-test/**"],
-      "statuses": ["removed", "renamed"]
+      "statuses": ["removed"],
+      "notice": "삭제한 테스트와 사유가 PR 본문에 있는지 확인한다"
     },
     {
-      "id": "arch-test",
-      "tier": "high",
-      "reason": "아키텍처 테스트를 바꾼다",
-      "paths": ["**/src/test/**/architecture/**"]
+      "id": "build-deps",
+      "tier": "medium",
+      "reason": "의존성이나 빌드 설정을 바꾼다",
+      "paths": ["**/build.gradle.kts", "settings.gradle.kts", "gradle/*.toml", "**/gradle.properties"],
+      "notice": "새 의존성의 출처를 확인한다"
+    },
+    {
+      "id": "service-contract",
+      "tier": "medium",
+      "reason": "서비스 사이의 계약을 바꾼다",
+      "paths": ["*-contract/src/main/**"],
+      "notice": "생산자와 소비자가 같은 PR에서 함께 바뀌었는지 확인한다"
     },
     {
       "id": "llm",
@@ -62,7 +71,7 @@
       "id": "rule-source-doc",
       "tier": "medium",
       "reason": "리뷰어가 규칙 원문으로 읽는 문서를 바꾼다",
-      "paths": ["docs/README.md", "docs/개발가이드.md", "docs/패키지구조.md", "docs/아키텍처.md", "docs/테스트전략.md", "docs/알림-멱등-가드.md", "docs/decisions/013-*.md", "docs/decisions/022-*.md", "docs/decisions/024-*.md", "docs/decisions/035-*.md", "docs/decisions/037-*.md", "docs/decisions/041-*.md", "docs/user-intervention.md"]
+      "paths": ["docs/README.md", "docs/개발가이드.md", "docs/패키지구조.md", "docs/아키텍처.md", "docs/테스트전략.md", "docs/알림-멱등-가드.md", "docs/도메인모델*.md", "docs/용어사전.md", "docs/decisions/**", "docs/user-intervention.md"]
     },
     {
       "id": "docs",
