@@ -67,6 +67,8 @@ class PatchTests(unittest.TestCase):
             r'diff --git "a/q\"t\tn\nb\\345" "b/q\"t\tn\nb\\345"' + "\n": {'q"t\tn\nb\\345'},
             r'diff --git "a/\355\225\234 b/x.md" "b/\355\225\234 b/x.md"' + "\n": {"한 b/x.md"},
             r'diff --git "a/latin\351.txt" "b/latin\351.txt"' + "\n": {"latin\udce9.txt"},
+            r'diff --git "a/\a\b\v\f\r" "b/\a\b\v\f\r"' + "\n": {"\a\b\v\f\r"},
+            r'diff --git a/x b/y.md "b/\355\225\234.md"' + "\n": {"x b/y.md", "한.md"},
         }
         for patch, expected in cases.items():
             with self.subTest(patch=patch):
@@ -88,7 +90,11 @@ class UnquoteHeadersTests(unittest.TestCase):
         )
 
     def test_paths_that_would_break_the_header_stay_quoted(self):
-        for name in (r"t\tb", r"n\nb", r"q\"b", r"s\\b", r"latin\351", r"u\342\200\250b", r"c\302\205b"):
+        names = (
+            r"t\tb", r"n\nb", r"q\"b", r"s\\b", r"d\177b", r"latin\351",
+            r"c\302\205b", r"u\342\200\250b", r"p\342\200\251b",
+        )
+        for name in names:
             with self.subTest(name=name):
                 patch = f'diff --git "a/{name}" "b/{name}"\n'
                 self.assertEqual(pr_review.unquote_headers(patch), patch)

@@ -91,7 +91,8 @@ SECRET_PATTERNS = (
 )
 # git은 비ASCII 바이트, 제어 문자, 따옴표, 역슬래시가 든 경로를 따옴표로 감싸고 \355 같은 8진수나 \t 같은 표기로 적는다.
 ESCAPED_BYTES = {"a": 7, "b": 8, "t": 9, "n": 10, "v": 11, "f": 12, "r": 13, '"': 34, "\\": 92}
-QUOTED_BODY = r'(?:[^"\\\n]|\\[abtnvfr"\\]|\\[0-3][0-7]{2})*'
+ESCAPE_CODE = r'[abtnvfr"\\]|[0-3][0-7]{2}'
+QUOTED_BODY = rf'(?:[^"\\\n]|\\(?:{ESCAPE_CODE}))*'
 QUOTED_TOKEN = re.compile(rf'"({QUOTED_BODY})"')
 DIFF_HEADER = re.compile(
     rf'^diff --git (?:"a/({QUOTED_BODY})"|a/([^"\\\n]+?)) (?:"b/({QUOTED_BODY})"|b/([^"\\\n]+))$', re.M
@@ -115,7 +116,7 @@ def clean(text: object, limit: int = TEXT_LIMIT) -> str:
 def unquote_path(body: str) -> str:
     """따옴표 안에 적힌 경로를 실제 경로로 바꾼다. UTF-8이 아닌 바이트는 surrogateescape로 남긴다."""
     raw = bytearray()
-    for literal, code in re.findall(r"([^\\]+)|\\([0-3][0-7]{2}|.)", body):
+    for literal, code in re.findall(rf"([^\\]+)|\\({ESCAPE_CODE})", body):
         if literal:
             raw += literal.encode("utf-8")
         else:
