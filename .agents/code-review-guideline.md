@@ -74,7 +74,8 @@ ArchUnit(`src/test/.../architecture/ArchitectureTest.kt`)이 검사하는 계층
 문서:
 
 - 도메인 규칙(불변식, 상태 전이)을 바꾼 diff는 해당 `docs/도메인모델-*.md`를 함께 고친다. 새 도메인 개념은 `docs/용어사전.md`에도 올린다. 원문: `docs/README.md` 문서와 책임, 도메인모델 문서 규칙.
-- 동작을 바꾼 diff는 그 동작을 설명하는 기존 ADR 본문을 최종 상태로 고친다. ADR에 "개정" 절과 상태 줄을 두지 않는다. 원문: `docs/README.md` ADR 규칙, `.agents/tech-critic-beliefs.md` 기획 문서와 ADR 위치.
+- 결정을 바꾼 diff는 새 ADR을 쓰고 대체된 ADR에 대체 표시를 단다. `main`에 병합된 ADR의 결정을 본문에서 고친 diff는 지적한다. 원문: `docs/README.md` ADR 규칙.
+- 결정은 그대로이고 동작만 바꾼 diff는 그 동작을 적은 문서를 고친다. 원문: `docs/README.md` 문서와 책임, ADR 규칙.
 - 문서 diff는 문체, 기호, 용어 규칙을 따른다. 원문: `WRITING.md`.
 
 작업 범위:
