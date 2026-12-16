@@ -1,5 +1,6 @@
 package me.rgunny.kachi.collector
 
+import me.rgunny.kachi.collector.support.TestKafkaContainer
 import org.springframework.boot.test.context.TestConfiguration
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection
 import org.springframework.context.annotation.Bean
@@ -25,6 +26,6 @@ class CollectorServiceTestContainersConfig {
     @ServiceConnection
     fun kafkaContainer(): KafkaContainer {
         // 로컬 compose와 같은 이미지를 쓴다.
-        return KafkaContainer("apache/kafka:3.9.1")
+        return TestKafkaContainer("apache/kafka:3.9.1")
     }
 }

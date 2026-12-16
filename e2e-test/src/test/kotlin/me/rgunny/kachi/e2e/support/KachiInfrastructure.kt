@@ -38,7 +38,7 @@ class KachiInfrastructure : AutoCloseable {
         .withNetworkAliases(REDIS_ALIAS)
         .waitingFor(Wait.forListeningPort())
 
-    val kafka: KafkaContainer = KafkaContainer("apache/kafka:3.9.1")
+    val kafka: KafkaContainer = TestKafkaContainer("apache/kafka:3.9.1")
         .withNetwork(network)
         .withNetworkAliases(KAFKA_ALIAS)
         // 컨테이너 안의 서비스가 alias로 붙는 listener. 테스트 JVM은 bootstrapServers(host 매핑)로 붙는다.
