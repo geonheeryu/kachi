@@ -41,6 +41,8 @@ story 하나는 키워드 여럿을 가진다.
 | 격리 | `qrt:{quarantineId}` | `{eventKey}:u:{recipientId}:c:{CHANNEL}` |
 | 기사 제외 | `exc:{storyId}:{cutSeq}` | `{eventKey}:u:{recipientId}:c:{CHANNEL}` |
 
+격리와 기사 제외 행은 미구현이다. 코드의 격리 eventKey는 `{quarantineId}:{quarantinedAt epoch millis}`, requestId는 `qrt:{eventKey}:u:{recipientId}:c:{CHANNEL}`이고 기사 제외 알림은 없다.
+
 - requestId에 키워드가 없으므로 한 사용자가 story의 키워드를 몇 개 구독했든 story 한 버전에 채널당 한 통이다.
 - 같은 story의 다음 버전은 다른 requestId다. 버전은 새 정보가 있을 때(`DEVELOPMENT`)만 발행되므로(ADR 034) 다음 버전의 알림은 새 소식이다.
 - 한 story의 버전 사이에는 ADR 034의 `min-interval`이 있으므로 한 수신자가 한 story로 받는 알림은 채널당 그 간격에 한 통이다.
