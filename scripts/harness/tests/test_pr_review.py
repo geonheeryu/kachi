@@ -55,7 +55,7 @@ RENAMED = 'diff --git a/x.md "b/' + KO + '.md"\nsimilarity index 100%\nrename fr
 class NameTests(unittest.TestCase):
     """git이 적은 이름 하나를 실제 글자로 바꾼다."""
 
-    def test_written_forms(self):
+    def test_name_written_by_git_becomes_the_real_name(self):
         cases = {
             "docs/plain name.md": "docs/plain name.md",
             r'"docs/\354\275\224\353\223\234.md"': "docs/코드.md",
@@ -107,6 +107,9 @@ class HeaderPathTests(unittest.TestCase):
             "diff --git x.md x.md\n",
             "diff --git a/x.md b/y.md\n",
             "diff --git a/x.md b/y.md\nrename from x.md\n",
+            "diff --git a/x.md b/x.md\nrename from x.md\n",
+            "diff --git b/x.md b/x.md\n",
+            "diff --git a/x.md\tb/x.md\n",
             r'diff --git "a/x\q.md" "b/x\q.md"' + "\n",
             "diff --git a/x.md\n",
         )
@@ -144,6 +147,14 @@ class PatchTests(unittest.TestCase):
     def test_text_before_the_first_file_is_an_error(self):
         with self.assertRaises(pr_review.PatchError):
             pr_review.Patch.parse('{"message": "Not Found"}\n')
+
+    def test_error_message_keeps_the_text_of_the_diff_on_one_line(self):
+        """줄 앞의 ::는 Actions 러너가 명령으로 읽는다."""
+        for text in ("머리\n::error::x\n", 'diff --git "a/\r::error::x\\q" "b/\r::error::x\\q"\n', "diff --git a/x\r::error::x\n"):
+            with self.subTest(text=text):
+                with self.assertRaises(pr_review.PatchError) as raised:
+                    pr_review.Patch.parse(text)
+                self.assertEqual(len(str(raised.exception).splitlines()), 1)
 
 
 class UnquotedTests(unittest.TestCase):
@@ -357,13 +368,14 @@ def comment(comment_id, login, body):
 class FakeGh:
     """pr_review.gh 자리에 끼운다. PR 정보, 일반 코멘트, diff를 돌려주고 쓴 요약을 코멘트 목록에 반영한다."""
 
-    def __init__(self, head=HEAD, comments=(), diff=PATCH):
+    def __init__(self, head=HEAD, comments=(), diff=PATCH, compared=None):
         self.info = {
             "head": {"sha": head}, "user": {"login": AUTHOR}, "title": "제목", "body": "본문",
             "changed_files": 3, "additions": 10, "deletions": 5,
         }
         self.comments = list(comments)
         self.diff = diff
+        self.compared = diff if compared is None else compared
         self.diff_requests = 0
         self.inline_paths = []
         self.writes = 0
@@ -387,7 +399,7 @@ class FakeGh:
             return "{}"
         if "Accept: application/vnd.github.diff" in args:
             self.diff_requests += 1
-            return self.diff
+            return self.compared if "/compare/" in path else self.diff
         if path.endswith("/comments"):
             return "\n".join(json.dumps(c) for c in self.comments)
         return json.dumps(self.info)
@@ -757,7 +769,7 @@ class QuotedPathFlowTests(unittest.TestCase):
         self.assertNotIn("(인라인 없음)", gh.summary())
 
     def test_inline_comment_goes_to_the_path_in_the_diff_not_the_path_shown_in_the_summary(self):
-        for name in ("docs/전각\u3000공백.md", "docs/두  칸.md", "docs/a&lt;b.md"):
+        for name in ("docs/전각\u3000공백.md", "docs/두  칸.md", "docs/a<b.md"):
             with self.subTest(name=name):
                 written = "".join(f"\\{byte:03o}" if byte > 127 else chr(byte) for byte in name.encode())
                 gh = FakeGh(diff=f'diff --git "a/{written}" "b/{written}"\n' if written != name else f"diff --git a/{name} b/{name}\n")
@@ -769,6 +781,12 @@ class QuotedPathFlowTests(unittest.TestCase):
         run_post(gh, json.dumps(result()))
         run_post(gh, json.dumps(with_pre_existing(old_defect(path=QUOTED_NAME))), head=push(gh))
         self.assertEqual(section(gh.summary(), "원래 있던 결함"), [f"- `{QUOTED_NAME}:7` 원래 결함"])
+
+    def test_round_two_drops_an_old_defect_in_a_file_unchanged_since_the_last_round(self):
+        gh = FakeGh(diff=PATCH + QUOTED_PATCH, compared=PATCH)
+        run_post(gh, json.dumps(result()))
+        run_post(gh, json.dumps(with_pre_existing(old_defect(path=QUOTED_NAME))), head=push(gh))
+        self.assertNotIn("원래 결함", gh.summary())
 
 
 class GhTests(unittest.TestCase):

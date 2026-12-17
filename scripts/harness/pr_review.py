@@ -525,7 +525,7 @@ def write_summary(repo: str, pr: int, summary: dict | None, body: str) -> None:
 
 
 def since_patch(repo: str, state: dict | None, head: str, pr_paths: Set[str]) -> Patch:
-    """이전 회차가 검토한 커밋 뒤에 바뀐 부분 가운데 PR이 바꾼 파일의 절. 이전 회차가 없거나 비교하지 못하면 비어 있다.
+    """이전 회차가 검토한 커밋 뒤에 바뀐 부분 가운데 PR이 바꾼 파일의 절. 이전 회차가 없거나, 비교를 받지 못하거나 읽지 못하면 비어 있다.
 
     비교에는 rebase로 끼어든 다른 PR의 변경도 들어 있다. pr_paths로 걸러 뺀다.
     """
