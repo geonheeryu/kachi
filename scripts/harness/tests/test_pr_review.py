@@ -892,6 +892,13 @@ class QuotedPathFlowTests(unittest.TestCase):
                 carried = json.loads(self.collect_input(gh, head=push(gh))["previous.json"])
                 self.assertEqual([item["path"] for item in carried], [name])
 
+    def test_inline_comment_goes_to_the_path_in_the_diff_even_if_the_summary_redacts_it(self):
+        name = "cfg/ghs_abcdefghijklmnopqrstuvwx.txt"
+        gh = FakeGh(diff=f"diff --git a/{name} b/{name}\n")
+        run_post(gh, json.dumps(result([finding(path=name, line=1)])))
+        self.assertEqual(gh.inline_paths, [name])
+        self.assertIn("`cfg/[가림].txt:1`", gh.summary())
+
     def test_round_two_knows_an_old_defect_it_listed_in_an_unusual_path(self):
         name = "docs/두  칸.md"
         gh = FakeGh(diff=f"diff --git a/{name} b/{name}\n")
