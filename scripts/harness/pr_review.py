@@ -228,8 +228,8 @@ class Patch:
 def written_path(raw: object, diff_paths: Set[str]) -> str:
     """지적에 적어 둘 경로. 요약, 회차 사이의 비교, 봇이 다음 회차에 여는 파일이 이 값이다.
 
-    diff의 경로면 바꾸지 않는다. diff에 없는 경로와 코멘트에 그대로 적을 수 없는 경로(토큰 꼴, UTF-8이 아닌 글자, 너무 긴 것)는
-    봇이 낸 다른 글처럼 다듬는다.
+    diff의 경로면 바꾸지 않는다. diff에 없는 경로와 코멘트에 그대로 적을 수 없는 경로(토큰 꼴, UTF-8이 아닌 글자, PATH_LIMIT보다 긴 것)는
+    clean이 공백을 한 칸으로 줄이고, 토큰 꼴을 가리고, PATH_LIMIT에서 자르고, <와 >를 바꿔 적는다.
     """
     path = str(raw)
     writable = len(path) <= PATH_LIMIT and redact(path) == path and not NOT_UTF8.search(path)

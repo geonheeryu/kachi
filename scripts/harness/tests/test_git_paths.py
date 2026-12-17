@@ -87,6 +87,14 @@ class ChangedPathsTests(unittest.TestCase):
                 repo.write("README.md", "수정\n")
                 self.assertEqual(sorted(scope_check.changed_paths(repo.root)), ["README.md", "docs/a -> b.txt", "docs/새 이름.md"])
 
+    def test_copied_file_is_listed_like_any_new_file(self):
+        for _ in each_git_config(self):
+            with Repo() as repo:
+                repo.write("docs/사본.md", "guide\n")
+                repo.write("docs/guide.md", "guide\n한 줄 더\n")  # 원본도 바뀌어야 git이 복사로 본다
+                git("add", "-A", cwd=repo.root)
+                self.assertEqual(sorted(scope_check.changed_paths(repo.root)), ["docs/guide.md", "docs/사본.md"])
+
     def test_rename_seen_only_in_the_working_tree_is_listed_by_its_new_path(self):
         with Repo() as repo:
             (repo.root / "src/domain/rule.txt").rename(repo.root / "docs/옮긴 규칙.txt")
