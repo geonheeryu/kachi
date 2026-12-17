@@ -26,7 +26,8 @@ import re
 import shutil
 import subprocess
 import sys
-from collections.abc import Mapping
+from collections.abc import Mapping, Set
+from dataclasses import dataclass
 from pathlib import Path
 
 MARKER = "<!-- pr-review-bot -->"
@@ -42,6 +43,7 @@ INCOMPLETE_REASON = "봇 결과가 없다("
 INLINE_LIMIT = 10
 NEW_LIMIT = 30
 TEXT_LIMIT = 1200
+PATH_LIMIT = 300
 RULE_LIMIT = 200
 KIND_LIMIT = 40
 PRE_EXISTING_LIMIT = 5
@@ -98,28 +100,145 @@ def redact(text: str) -> str:
 
 
 def clean(text: object, limit: int = TEXT_LIMIT) -> str:
-    one_line = " ".join(str(text).split())
+    # 짝 없는 서로게이트는 UTF-8로 적지 못해 코멘트로 보낼 수 없다. ?로 바꾼다.
+    one_line = " ".join(str(text).encode("utf-8", "replace").decode("utf-8").split())
     # 봇이 낸 글이 요약의 숨은 상태 주석이나 HTML로 읽히지 않게 한다
     return redact(one_line)[:limit].replace("<", "&lt;").replace(">", "&gt;")
 
 
-def patch_paths(patch: str) -> set[str]:
-    """diff가 건드린 경로. 이름을 바꾼 파일은 옛 경로와 새 경로가 모두 든다."""
-    paths: set[str] = set()
-    for m in re.finditer(r"^diff --git a/(.+?) b/(.+)$", patch, re.M):
-        paths.update(m.groups())
-    return paths
+class PatchError(ValueError):
+    """diff가 git이 쓰는 patch 형식이 아니다."""
 
 
-def filter_patch(patch: str, paths: set[str]) -> str:
-    """paths에 있는 파일의 절만 남긴다. rebase로 끼어든 다른 PR의 변경을 뺀다."""
-    sections = re.split(r"(?m)^(?=diff --git )", patch)
-    kept = []
-    for section in sections:
-        m = re.match(r"diff --git a/(.+?) b/(.+)\n", section)
-        if m and (m.group(1) in paths or m.group(2) in paths):
-            kept.append(section)
-    return "".join(kept)
+# git이 따옴표 안에서 역슬래시 뒤에 적는 글자와 그 바이트. 그 밖의 바이트는 \355처럼 8진수 세 자리로 적는다(git-config(1) core.quotePath).
+C_ESCAPES = {"a": 7, "b": 8, "t": 9, "n": 10, "v": 11, "f": 12, "r": 13, '"': 34, "\\": 92}
+ESCAPE = rf"\\(?:([0-3][0-7]{{2}})|([{re.escape(''.join(C_ESCAPES))}]))"
+QUOTED_NAME = re.compile(rf'"(?:[^"\\\n]|{ESCAPE})*"')
+MOVED_NAME = re.compile(r"^(?:rename|copy) (from|to) (.+)$", re.M)
+FILE_START = re.compile(r"^(?=diff --git )", re.M)
+NOT_UTF8 = re.compile(r"[\ud800-\udfff]")
+# 한 줄에 그대로 적지 못하는 글자: 제어 문자, 따옴표, 역슬래시, 줄 구분 문자와 UTF-8이 아닌 바이트(surrogateescape)
+LINE_BREAKERS = r'\x00-\x1f\x7f-\x9f"\\\u2028\u2029\udc80-\udcff'
+NEEDS_QUOTES = re.compile(f"[{LINE_BREAKERS}]")
+# 요약에 적을 때는 HTML과 마크다운 코드 표기로 읽히는 글자도 표기로 바꾼다. 경로가 숨은 주석을 열거나 코드 표기를 끊지 못한다.
+NEEDS_QUOTES_IN_SUMMARY = re.compile(f"[{LINE_BREAKERS}<>`]")
+
+
+def escaped_byte(escape: re.Match[bytes]) -> bytes:
+    octal, letter = escape.groups()
+    return bytes([int(octal, 8) if octal else C_ESCAPES[letter.decode()]])
+
+
+def unquote_name(name: str) -> str:
+    """git이 적은 이름(따옴표로 감쌌거나 그대로)을 실제 글자로 바꾼다. UTF-8이 아닌 바이트는 surrogateescape로 남긴다."""
+    if not name.startswith('"'):
+        return name
+    if not QUOTED_NAME.fullmatch(name):
+        raise PatchError(f"따옴표로 감싼 이름을 읽지 못했다: {name[:200]!r}")
+    # 8진수 표기는 글자가 아니라 UTF-8 바이트 하나를 가리킨다. 바이트로 바꿔 놓고 한 번에 글자로 읽는다.
+    raw = re.sub(ESCAPE.encode(), escaped_byte, name[1:-1].encode("utf-8", "surrogateescape"))
+    return raw.decode("utf-8", "surrogateescape")
+
+
+def quote_name(path: str, unsafe: re.Pattern[str] = NEEDS_QUOTES) -> str:
+    """경로를 한 줄에 적는 표기로 바꾼다. unquote_name이 되돌린다.
+
+    unsafe의 글자가 없으면 그대로다. 있으면 git처럼 따옴표로 감싸고 그 글자만 \\t 같은 표기나 8진수 바이트로 적는다.
+    """
+    if not unsafe.search(path):
+        return path
+    letters = {chr(byte): letter for letter, byte in C_ESCAPES.items()}
+
+    def written(char: re.Match[str]) -> str:
+        if char[0] in letters:
+            return "\\" + letters[char[0]]
+        return "".join(f"\\{byte:03o}" for byte in char[0].encode("utf-8", "surrogateescape"))
+
+    return '"' + unsafe.sub(written, path) + '"'
+
+
+def header_paths(header: str) -> tuple[str, str]:
+    """파일 머리에 적힌 옛 경로와 새 경로.
+
+    이름을 바꾸거나 복사한 파일은 rename·copy 줄에서 읽는다. 그 밖의 파일은 diff --git 줄의 두 이름이 같으므로(git-diff(1))
+    줄의 가운데에서 가른다. 따옴표 없는 경로에 " b/"가 들 수 있어 빈칸으로는 가르지 못한다.
+    """
+    moved = dict(MOVED_NAME.findall(header))
+    if moved.keys() == {"from", "to"}:
+        return unquote_name(moved["from"]), unquote_name(moved["to"])
+    names = header.split("\n", 1)[0].removeprefix("diff --git ")
+    middle = len(names) // 2
+    old, new = unquote_name(names[:middle]), unquote_name(names[middle + 1:])
+    if moved or names[middle:middle + 1] != " " or not old.startswith("a/") or new != "b/" + old[2:]:
+        raise PatchError(f"diff --git 줄에서 경로를 읽지 못했다: {names[:200]!r}")
+    return old[2:], new[2:]
+
+
+@dataclass(frozen=True)
+class FilePatch:
+    """diff에서 파일 하나의 절. header는 diff --git 줄부터 첫 @@ 줄 앞까지, hunks는 그 뒤다."""
+
+    old_path: str
+    new_path: str
+    header: str
+    hunks: str
+
+    @classmethod
+    def parse(cls, section: str) -> FilePatch:
+        head, found, rest = section.partition("\n@@")
+        header, hunks = (head + "\n", "@@" + rest) if found else (head, "")
+        return cls(*header_paths(header), header, hunks)
+
+    def touches(self, paths: Set[str]) -> bool:
+        return self.old_path in paths or self.new_path in paths
+
+    def unquoted(self) -> str:
+        """머리의 경로를 quote_name의 표기로 바꾼 글. 한글은 글자로 적히고 줄을 깨는 글자가 든 경로만 따옴표로 남는다. hunks는 그대로 둔다."""
+        return QUOTED_NAME.sub(lambda name: quote_name(unquote_name(name[0])), self.header) + self.hunks
+
+
+@dataclass(frozen=True)
+class Patch:
+    """git diff 한 벌을 파일별로 읽은 것."""
+
+    files: tuple[FilePatch, ...] = ()
+
+    @classmethod
+    def parse(cls, text: str) -> Patch:
+        """읽지 못한 절이 있으면 PatchError다. 그 파일을 조용히 빼면 봇이 못 본 파일이 본 것으로 남는다."""
+        preamble, *sections = FILE_START.split(text)
+        if preamble.strip():
+            raise PatchError(f"diff --git 줄 앞에 다른 글이 있다: {preamble[:200]!r}")
+        return cls(tuple(FilePatch.parse(section) for section in sections))
+
+    @property
+    def paths(self) -> set[str]:
+        """diff가 건드린 경로. 이름을 바꾼 파일은 옛 경로와 새 경로가 모두 든다."""
+        return {path for file in self.files for path in (file.old_path, file.new_path)}
+
+    def touching(self, paths: Set[str]) -> Patch:
+        """paths에 있는 파일의 절만 남긴다."""
+        return Patch(tuple(file for file in self.files if file.touches(paths)))
+
+    def unquoted(self) -> str:
+        """봇이 읽을 글. 봇은 여기 적힌 경로로 파일을 열고 지적의 path를 적는다."""
+        return "".join(file.unquoted() for file in self.files)
+
+
+def written_path(raw: object, diff_paths: Set[str]) -> str:
+    """지적에 적어 둘 경로. 요약, 회차 사이의 비교, 봇이 다음 회차에 여는 파일이 이 값이다.
+
+    diff의 경로면 바꾸지 않는다. diff에 없는 경로와 코멘트에 그대로 적을 수 없는 경로(토큰 꼴, UTF-8이 아닌 글자, PATH_LIMIT보다 긴 것)는
+    clean이 UTF-8이 아닌 글자를 ?로 바꾸고, 공백을 한 칸으로 줄이고, 토큰 꼴을 가리고, PATH_LIMIT에서 자르고, <와 >를 바꿔 적는다.
+    """
+    path = str(raw)
+    writable = len(path) <= PATH_LIMIT and redact(path) == path and not NOT_UTF8.search(path)
+    return path if writable and path in diff_paths else clean(path, PATH_LIMIT)
+
+
+def location(path: str, line: int = 0) -> str:
+    """요약에 적는 지적의 위치. 경로는 quote_name의 표기로 적어 어떤 경로도 한 줄의 코드 표기 하나에 들어간다."""
+    return "`" + quote_name(path, NEEDS_QUOTES_IN_SUMMARY) + (f":{line}" if line else "") + "`"
 
 
 def parse_state(body: str) -> dict | None:
@@ -191,7 +310,7 @@ def read_results(env: Mapping[str, str]) -> dict[str, dict] | None:
     return results
 
 
-def select_pre_existing(items: object, state: dict | None, since_paths: set[str]) -> tuple[list[dict], int]:
+def select_pre_existing(items: object, state: dict | None, since_paths: Set[str], pr_paths: Set[str]) -> tuple[list[dict], int]:
     """요약에 새로 적을 원래 있던 결함과 적지 못한 건수.
 
     앞 회차에 적은 위치(경로와 줄)는 다시 적지 않는다. 2회차부터는 이전 회차 뒤에 바뀐 파일(since_paths)의 것만 적는다.
@@ -204,7 +323,7 @@ def select_pre_existing(items: object, state: dict | None, since_paths: set[str]
         if not isinstance(item, dict):
             continue
         raw_path, line = str(item.get("path", "")), item.get("line")
-        path = clean(raw_path, 300)
+        path = written_path(raw_path, pr_paths)
         if not path or type(line) is not int or line <= 0 or (path, line) in known:
             continue
         if state and raw_path not in since_paths:
@@ -255,7 +374,9 @@ def build_review(
         new.append({
             "id": f"R{round_no}-{len(new) + 1}",
             "grade": item["grade"],
-            "path": clean(path, 300),
+            "path": written_path(path, pr_paths),
+            # 인라인 코멘트의 위치로 보낼 경로. path는 다듬은 글일 수 있어 실제 경로와 다를 수 있다.
+            "diff_path": path,
             "line": line,
             "text": clean(item.get("text", "")),
             "rule": clean(item.get("rule") or "", RULE_LIMIT),
@@ -276,7 +397,7 @@ def build_review(
     p0 = sum(1 for f in still_open if f["grade"] == "P0")
     p1 = sum(1 for f in still_open if f["grade"] == "P1")
     verdict = "차단" if p0 else "수정 필요" if p1 else "통과"
-    pre_existing, pre_existing_dropped = select_pre_existing(result.get("pre_existing"), state, since_paths)
+    pre_existing, pre_existing_dropped = select_pre_existing(result.get("pre_existing"), state, since_paths, pr_paths)
     return {
         "round": round_no,
         "head": head,
@@ -299,7 +420,7 @@ def build_review(
 
 
 def finding_line(finding: dict) -> str:
-    where = f"`{finding['path']}:{finding['line']}`" if finding["line"] else f"`{finding['path']}`"
+    where = location(finding["path"], finding["line"])
     tail = f" · 규칙 {finding['rule']}" if finding["rule"] else ""
     tail += f" · 종류 {finding['kind']}" if finding["kind"] else ""
     return f"- [{finding['grade']}] {finding['id']} {where} {finding['text']}{tail}"
@@ -326,9 +447,9 @@ def render_summary(review: dict) -> str:
     lines += ["", "**소명됨**"]
     lines += [f"{finding_line(f)} / 소명: {f['note']}" for f in explained] or ["없음"]
     lines += ["", "**원래 있던 결함**"]
-    lines += [f"- `{f['path']}:{f['line']}` {f['text']}" for f in review["pre_existing"]]
+    lines += [f"- {location(f['path'], f['line'])} {f['text']}" for f in review["pre_existing"]]
     if review["pre_existing_listed"]:
-        lines.append("앞 회차에 적은 위치(줄 번호는 적은 회차의 커밋 기준): " + ", ".join(f"`{f['path']}:{f['line']}`" for f in review["pre_existing_listed"]))
+        lines.append("앞 회차에 적은 위치(줄 번호는 적은 회차의 커밋 기준): " + ", ".join(location(f["path"], f["line"]) for f in review["pre_existing_listed"]))
     if not review["pre_existing"] and not review["pre_existing_listed"]:
         lines.append("없음")
     if review["pre_existing_dropped"]:
@@ -373,10 +494,11 @@ def render_incomplete(previous: str | None, info: dict, head: str, usage: dict) 
 
 
 def gh(*args: str, stdin: str | None = None, check: bool = True) -> str:
-    done = subprocess.run(["gh", "api", *args], input=stdin, capture_output=True, text=True)
+    # text=True는 본문의 \r을 \n으로 바꿔 diff의 줄을 가르고, UTF-8이 아닌 본문에서 멈춘다. 바이트로 받아 직접 읽는다.
+    done = subprocess.run(["gh", "api", *args], input=None if stdin is None else stdin.encode("utf-8"), capture_output=True)
     if check and done.returncode != 0:
-        raise RuntimeError(f"gh api {args[0]} 실패: {done.stderr.strip()}")
-    return done.stdout if done.returncode == 0 else ""
+        raise RuntimeError(f"gh api {args[0]} 실패: {done.stderr.decode('utf-8', 'replace').strip()}")
+    return done.stdout.decode("utf-8", "replace") if done.returncode == 0 else ""
 
 
 def issue_comments(repo: str, pr: int) -> list[dict]:
@@ -436,12 +558,20 @@ def write_summary(repo: str, pr: int, summary: dict | None, body: str) -> None:
         gh(f"repos/{repo}/issues/{pr}/comments", "-X", "POST", "--input", "-", stdin=payload)
 
 
-def since_patch(repo: str, state: dict | None, head: str, full: str) -> str:
-    """이전 회차가 검토한 커밋 뒤에 바뀐 부분 가운데 PR이 바꾼 파일의 절. 이전 회차가 없거나 비교하지 못하면 비어 있다."""
+def since_patch(repo: str, state: dict | None, head: str, pr_paths: Set[str]) -> Patch:
+    """이전 회차가 검토한 커밋 뒤에 바뀐 부분 가운데 PR이 바꾼 파일의 절. 이전 회차가 없거나, 비교를 받지 못하거나 읽지 못하면 비어 있다.
+
+    비교에는 rebase로 끼어든 다른 PR의 변경도 들어 있다. pr_paths로 걸러 뺀다.
+    """
     if not state or not state.get("sha"):
-        return ""
+        return Patch()
     since = gh(f"repos/{repo}/compare/{state['sha']}...{head}", "-H", "Accept: application/vnd.github.diff", check=False)
-    return filter_patch(since, patch_paths(full))
+    try:
+        return Patch.parse(since).touching(pr_paths)
+    except PatchError as error:
+        # 비교에는 이 PR과 무관한 파일도 들어 있다. 검토를 멈추지 않고 비교하지 못한 것으로 다루면 봇은 diff.patch 전체를 본다.
+        print(f"이전 회차 뒤의 diff를 읽지 못했다: {error}", file=sys.stderr)
+        return Patch()
 
 
 def collect(repo: str, pr: int, head: str, out: Path) -> int:
@@ -476,11 +606,11 @@ def collect(repo: str, pr: int, head: str, out: Path) -> int:
     )
     carried = [f for f in (state or {}).get("findings", []) if f.get("status") != RESOLVED]
     (out / "previous.json").write_text(json.dumps(carried, ensure_ascii=False, indent=2), encoding="utf-8")
-    full = pr_diff(repo, pr)
-    (out / "diff.patch").write_text(full, encoding="utf-8")
-    since = since_patch(repo, state, head, full)
-    if since:
-        (out / "diff-since-last.patch").write_text(since, encoding="utf-8")
+    full = Patch.parse(pr_diff(repo, pr))
+    (out / "diff.patch").write_text(full.unquoted(), encoding="utf-8")
+    since = since_patch(repo, state, head, full.paths)
+    if since.files:
+        (out / "diff-since-last.patch").write_text(since.unquoted(), encoding="utf-8")
     return 0
 
 
@@ -503,16 +633,16 @@ def post(repo: str, pr: int, head: str) -> int:
         return 1
     raw_seen = os.environ.get("PR_REVIEW_SEEN", "")
     seen = int(raw_seen) if re.fullmatch(r"[0-9]+", raw_seen) else 0
-    full = pr_diff(repo, pr)
-    since_paths = patch_paths(since_patch(repo, state, head, full))
-    review = build_review(result, state, head, patch_paths(full), seen, since_paths, usage)
+    full = Patch.parse(pr_diff(repo, pr))
+    since = since_patch(repo, state, head, full.paths)
+    review = build_review(result, state, head, full.paths, seen, since.paths, usage)
 
     for finding in review["new"]:
         if not finding["inline"]:
             continue
         body = f"[{finding['grade']}] {finding['id']} {finding['text']}"
         payload = json.dumps(
-            {"body": body, "commit_id": head, "path": finding["path"], "line": finding["line"], "side": "RIGHT"}
+            {"body": body, "commit_id": head, "path": finding["diff_path"], "line": finding["line"], "side": "RIGHT"}
         )
         if not gh(f"repos/{repo}/pulls/{pr}/comments", "-X", "POST", "--input", "-", stdin=payload, check=False):
             finding["inline"] = False

@@ -81,9 +81,18 @@ def git(*args: str, cwd: Path, check: bool = True) -> subprocess.CompletedProces
     return result
 
 
-def git_lines(*args: str, cwd: Path) -> list[str]:
-    out = git(*args, cwd=cwd).stdout
-    return [line.rstrip("\n") for line in out.splitlines() if line.strip()]
+def git_paths(*args: str, cwd: Path) -> list[str]:
+    """경로 목록을 내는 git 명령(ls-files, diff --name-only)을 돌려 경로를 읽는다. git이 낸 경로는 이 함수로만 읽는다.
+
+    줄로 나눠 읽으면 틀린다. git은 한글, 탭, 따옴표가 든 경로를 "\\355\\225\\234" 꼴로 바꿔 적고(core.quotePath) 경로에는 줄바꿈도 들 수 있다.
+    -z로 받으면 경로를 바꾸지 않고 NUL로 나눠 준다. 이름을 바꾼 파일은 짝짓지 않고 옛 경로와 새 경로를 따로 받는다.
+    UTF-8이 아닌 바이트는 \\xe9 꼴의 글자로 적는다. 그래야 경로를 출력하거나 파일에 쓰는 곳이 예외로 끝나지 않는다.
+    """
+    command = ["git", "-c", "diff.renames=false", args[0], "-z", *args[1:]]
+    done = subprocess.run(command, cwd=str(cwd), capture_output=True)
+    if done.returncode != 0:
+        raise HarnessError(f"git {' '.join(args)} 실패({done.returncode}): {done.stderr.decode('utf-8', 'replace').strip()}")
+    return [path.decode("utf-8", "backslashreplace") for path in done.stdout.split(b"\0") if path]
 
 
 def run_shell(command: str, cwd: Path, env: dict | None = None) -> subprocess.CompletedProcess:

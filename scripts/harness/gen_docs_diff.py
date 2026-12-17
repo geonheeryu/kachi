@@ -11,19 +11,20 @@ from __future__ import annotations
 import argparse
 from pathlib import Path
 
-from _utils import DOCS_DIFF_FILE, HarnessError, fail, find_project_root, git, git_lines, load_config
+from _utils import DOCS_DIFF_FILE, HarnessError, fail, find_project_root, git, git_paths, load_config
 
 
 def write_docs_diff(task_dir: Path, baseline: str, root: Path, diff_paths: list[str]) -> int:
     task_name = task_dir.name.split("-", 1)[1] if "-" in task_dir.name else task_dir.name
     target = task_dir / DOCS_DIFF_FILE
-    files = git_lines("diff", baseline, "--name-only", "--", *diff_paths, cwd=root)
+    files = git_paths("diff", baseline, "--name-only", "--", *diff_paths, cwd=root)
     if not files:
         target.write_text(f"# docs-diff: {task_name}\n\n문서 변경 없음.\n")
         return 0
     lines = [f"# docs-diff: {task_name}\n", f"Baseline: `{baseline[:7]}`\n"]
     for path in files:
-        diff = git("diff", baseline, "--", path, cwd=root).stdout
+        # 머리줄의 한글 경로를 글자로 적고, 이름의 *, [, :를 git의 경로 패턴으로 읽지 않게 한다
+        diff = git("--literal-pathspecs", "-c", "core.quotePath=false", "diff", baseline, "--", path, cwd=root).stdout
         lines.append(f"## `{path}`\n")
         lines.append(f"```diff\n{diff}```\n")
     target.write_text("\n".join(lines))

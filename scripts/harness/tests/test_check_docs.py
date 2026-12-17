@@ -3,7 +3,7 @@ from __future__ import annotations
 import json
 import unittest
 
-from helpers import Repo, git
+from helpers import UNUSUAL_DOC, Repo, git
 
 import check_docs
 
@@ -117,6 +117,54 @@ class CliTests(unittest.TestCase):
         result = self.repo.run_script("check_docs.py", "--staged")
         self.assertEqual(result.returncode, 1)
         self.assertIn("docs/guide.md:3 표 셀", result.stderr)
+
+    def test_staged_new_doc_with_unusual_name_outside_allowlist_fails(self):
+        for name in ("notes/한글.md", "notes/빈 칸.md", "notes/탭\t이름.md", "notes/줄\n바꿈.md", 'notes/따"옴표.md'):
+            with self.subTest(name=name), Repo() as repo:
+                repo.write(name, "x\n")
+                git("add", "-A", cwd=repo.root)
+                result = repo.run_script("check_docs.py", "--staged")
+                self.assertEqual(result.returncode, 1, result.stderr)
+                self.assertIn("HEAD 허용 목록", result.stderr)
+
+    def test_renaming_a_doc_out_of_the_allowlist_fails(self):
+        (self.repo.root / "notes").mkdir()
+        git("mv", "docs/guide.md", "notes/옮김.md", cwd=self.repo.root)
+        result = self.repo.run_script("check_docs.py", "--staged")
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertIn("notes/옮김.md", result.stderr)
+
+    def test_new_doc_copied_from_an_allowed_doc_fails_whatever_the_rename_setting(self):
+        git("config", "diff.renames", "copies", cwd=self.repo.root)
+        body = (self.repo.root / "docs/guide.md").read_text()
+        self.repo.write("notes/copy.md", body)
+        self.repo.write("docs/guide.md", body + "한 줄 더\n")  # 원본도 바뀌어야 git이 복사로 본다
+        git("add", "-A", cwd=self.repo.root)
+        self.assertIn("C100", git("diff", "--cached", "--name-status", cwd=self.repo.root))
+        result = self.repo.run_script("check_docs.py", "--staged")
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertIn("notes/copy.md", result.stderr)
+
+    def test_staged_removal_of_a_doc_outside_the_allowlist_passes(self):
+        self.repo.write("notes/stray.md", "x\n")
+        self.repo.commit("stray")
+        git("rm", "-q", "notes/stray.md", cwd=self.repo.root)
+        result = self.repo.run_script("check_docs.py", "--staged")
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_tracked_doc_with_unusual_name_outside_allowlist_fails(self):
+        self.repo.write("notes/한글.md", "x\n")
+        self.repo.commit("stray")
+        result = self.repo.run_script("check_docs.py")
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("notes/한글.md", result.stderr)
+
+    def test_staged_prose_violation_in_unusual_name_fails(self):
+        self.repo.write(UNUSUAL_DOC, "| a | b |\n| --- | --- |\n| x | 하나. 둘. 셋. |\n")
+        git("add", "-A", cwd=self.repo.root)
+        result = self.repo.run_script("check_docs.py", "--staged")
+        self.assertEqual(result.returncode, 1)
+        self.assertIn(f"{UNUSUAL_DOC}:3 표 셀", result.stderr)
 
     def test_missing_config_exit_2(self):
         (self.repo.root / "scripts/doc-paths.json").unlink()

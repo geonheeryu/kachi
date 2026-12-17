@@ -28,7 +28,7 @@ import sys
 from pathlib import Path
 from typing import Callable
 
-from _utils import HarnessError, fail, find_project_root, git, git_lines, load_config
+from _utils import HarnessError, fail, find_project_root, git, git_paths, load_config
 
 
 def glob_to_regex(pattern: str) -> re.Pattern:
@@ -139,13 +139,9 @@ def read_head(root: Path, rel: str) -> Allowlist | None:
 
 
 def staged_new_docs(root: Path) -> list[str]:
-    paths = []
-    for line in git_lines("diff", "--cached", "--name-status", "--diff-filter=AR", cwd=root):
-        parts = line.split("\t")
-        rel = parts[2] if parts[0].startswith("R") and len(parts) > 2 else parts[1]
-        if rel.endswith(".md"):
-            paths.append(rel)
-    return paths
+    """이번 커밋에 새로 생기는 .md. 이름을 바꾼 파일은 새 경로가 든다."""
+    added = git_paths("diff", "--cached", "--name-only", "--diff-filter=A", cwd=root)
+    return [rel for rel in added if rel.endswith(".md")]
 
 
 def line_limit_errors(allow: Allowlist, read: Callable[[str], str | None]) -> list[str]:
@@ -164,8 +160,8 @@ def line_limit_errors(allow: Allowlist, read: Callable[[str], str | None]) -> li
 def check_default(root: Path, config_rel: str) -> list[str]:
     allow = read_working(root, config_rel)
     errors = []
-    deleted = set(git_lines("diff", "--name-only", "--diff-filter=D", "HEAD", "--", "*.md", cwd=root))
-    tracked = [rel for rel in git_lines("ls-files", "--", "*.md", cwd=root) if rel not in deleted]  # 작업 트리에서 지운 파일은 다음 커밋에서 빠진다
+    deleted = set(git_paths("diff", "--name-only", "--diff-filter=D", "HEAD", "--", "*.md", cwd=root))
+    tracked = [rel for rel in git_paths("ls-files", "--", "*.md", cwd=root) if rel not in deleted]  # 작업 트리에서 지운 파일은 다음 커밋에서 빠진다
     for rel in tracked:
         if not allow.allows(rel):
             errors.append(f"허용 목록에 없는 문서 {rel}: 기존 문서에 합치거나, 사용자 승인 뒤 {config_rel}만 먼저 커밋하세요")
@@ -183,7 +179,7 @@ def check_staged(root: Path, config_rel: str) -> list[str]:
     for rel in staged_new_docs(root):
         if not allow.allows(rel):
             errors.append(f"HEAD 허용 목록에 없는 새 문서 {rel}: 기존 문서에 합치거나, 사용자 승인 뒤 {config_rel}만 먼저 커밋하세요")
-    staged = set(git_lines("diff", "--cached", "--name-only", cwd=root))
+    staged = set(git_paths("diff", "--cached", "--name-only", cwd=root))
 
     def read_index(rel: str) -> str | None:
         if rel not in staged:
