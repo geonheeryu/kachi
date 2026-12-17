@@ -15,6 +15,11 @@ sys.path.insert(0, str(SCRIPTS_DIR))
 
 FAKE_CLAUDE = Path(__file__).resolve().parent / "fake_claude.py"
 
+# 테스트의 git은 개발자 PC의 설정을 읽지 않는다. core.quotePath, diff.renames 같은 설정에 따라 결과가 달라지면 CI에서만 실패한다.
+os.environ.update(GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_SYSTEM=os.devnull)
+# 스크립트가 git의 경로를 줄로 나눠 읽거나 따옴표 표기를 그대로 쓰면 이 이름에서 틀린다. 모든 임시 저장소에 둔다.
+UNUSUAL_DOC = "docs/한글 문서.md"
+
 BASE_CONFIG = {
     "project": "fixture",
     "mode": "runner",
@@ -55,6 +60,7 @@ class Repo:
         self.write("harness.json", json.dumps(config or BASE_CONFIG, indent=2))
         self.write("README.md", "# fixture\n")
         self.write("docs/guide.md", "guide\n")
+        self.write(UNUSUAL_DOC, "문서\n")
         self.write("src/domain/rule.txt", "rule\n")
         self.write("scripts/doc-paths.json", json.dumps({"allowed": ["README.md", "AGENTS.md", "docs/**/*.md", "tasks/*/*.md"], "lineLimits": {"AGENTS.md": 3}}))
         self.write(".gitignore", "tasks/**/state.json\ntasks/**/*-output.json\n")

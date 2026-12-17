@@ -9,7 +9,7 @@ import fnmatch
 import os
 from pathlib import Path
 
-from _utils import INDEX_FILE, git, git_lines, read_json
+from _utils import INDEX_FILE, git_paths, read_json
 from task_state import Phase, load_phases
 
 
@@ -22,13 +22,15 @@ def path_under(path: str, patterns: list[str]) -> bool:
 
 
 def changed_paths(root: Path) -> list[str]:
-    """git status 기준 변경·미추적 경로. 이름 변경은 새 경로만 본다."""
+    """git status 기준 변경·미추적 경로. 이름 변경은 새 경로만 보고, 새 디렉터리는 한 경로로 묶인다."""
     paths = []
-    for line in git("status", "--porcelain", cwd=root).stdout.splitlines():
-        path = line[3:]
-        if " -> " in path:
-            path = path.split(" -> ", 1)[1]
-        paths.append(path.strip('"'))
+    # 두 인자는 git의 기본값이다. 적지 않으면 개인 git 설정(status.renames, status.showUntrackedFiles)에 따라 판정이 달라진다.
+    records = iter(git_paths("status", "--porcelain=v1", "--renames", "--untracked-files=normal", cwd=root))
+    for record in records:
+        state, path = record[:2], record[3:]
+        paths.append(path)
+        if "R" in state:
+            next(records)  # 이름 변경은 새 경로 다음에 옛 경로가 온다
     return paths
 
 
@@ -40,9 +42,9 @@ def frozen_touched(root: Path, frozen: list[str], baseline: str) -> list[str]:
     """baseline 대비 diff와 미추적 파일 중 동결 경로에 걸린 것."""
     if not frozen:
         return []
-    diff = git("diff", "--name-only", baseline, "--", *frozen, cwd=root).stdout.split()
-    untracked = git_lines("ls-files", "--others", "--exclude-standard", "--", *frozen, cwd=root)
-    return diff + untracked
+    changed = git_paths("diff", "--name-only", baseline, "--", *frozen, cwd=root)
+    untracked = git_paths("ls-files", "--others", "--exclude-standard", "--", *frozen, cwd=root)
+    return changed + untracked
 
 
 def relative_to_root(root: Path, raw: str, cwd: Path | None = None) -> str | None:
