@@ -76,6 +76,41 @@ class NameTests(unittest.TestCase):
                     pr_review.unquote_name(written)
 
 
+class QuoteNameTests(unittest.TestCase):
+    """경로를 한 줄에 적는 표기. unquote_name과 짝이다."""
+
+    PATHS = (
+        "docs/plain name.md", "docs/코드.md", "전각\u3000공백  두 칸\u00a0.md", 'q"t\tn\nb\\345', "\a\b\v\f\r\0\x1b\x7f",
+        "latin\udce9.txt", "c\x85b\u2028p\u2029", "a<b>`c", "--> <!-- pr-review-state {} -->",
+    )
+
+    def test_only_characters_that_break_a_line_are_written_as_escapes(self):
+        cases = {
+            "docs/코드 문서.md": "docs/코드 문서.md",
+            "전각\u3000공백  두 칸.md": "전각\u3000공백  두 칸.md",
+            "a<b>`c": "a<b>`c",
+            '한"글\t.md': r'"한\"글\t.md"',
+            "역\\슬래시": r'"역\\슬래시"',
+            "c\x85b": r'"c\302\205b"',
+            "줄\u2028구분": r'"줄\342\200\250구분"',
+            "latin\udce9": r'"latin\351"',
+        }
+        for path, written in cases.items():
+            with self.subTest(path=path):
+                self.assertEqual(pr_review.quote_name(path), written)
+
+    def test_summary_form_also_escapes_html_and_code_marks(self):
+        self.assertEqual(pr_review.quote_name("a<b>`c", pr_review.NEEDS_QUOTES_IN_SUMMARY), r'"a\074b\076\140c"')
+
+    def test_written_name_is_one_line_and_reads_back_as_the_same_path(self):
+        for unsafe in (pr_review.NEEDS_QUOTES, pr_review.NEEDS_QUOTES_IN_SUMMARY):
+            for path in self.PATHS:
+                with self.subTest(path=path, unsafe=unsafe.pattern):
+                    written = pr_review.quote_name(path, unsafe)
+                    self.assertEqual(written.splitlines(), [written])
+                    self.assertEqual(pr_review.unquote_name(written), path)
+
+
 class HeaderPathTests(unittest.TestCase):
     """파일 머리에서 옛 경로와 새 경로를 읽는다."""
 
@@ -183,6 +218,10 @@ class UnquotedTests(unittest.TestCase):
                 patch = f'diff --git "a/{name}" "b/{name}"\n'
                 self.assertEqual(pr_review.Patch.parse(patch).unquoted(), patch)
 
+    def test_quoted_path_keeps_only_the_escapes_it_needs(self):
+        patch = f'diff --git "a/{KO}\\t.md" "b/{KO}\\t.md"\n'
+        self.assertEqual(pr_review.Patch.parse(patch).unquoted(), 'diff --git "a/한\\t.md" "b/한\\t.md"\n')
+
 
 class GitOracleTests(unittest.TestCase):
     """읽은 결과를 git이 직접 낸 값과 맞춘다. 경로는 -z 출력, 봇이 읽을 글은 core.quotePath=false 출력이 기준이다."""
@@ -191,11 +230,11 @@ class GitOracleTests(unittest.TestCase):
         self.repo = Repo()
         self.addCleanup(self.repo.cleanup)
         repo = self.repo
-        before = ("수정.md", "빈 칸.md", "옛 이름.md", "삭제.md", "모드.sh", "ascii.md", "dir b/x.md", "a b/옮김.md", 'q"t\tn\\b.md')
+        before = ("수정.md", "빈 칸.md", "옛 이름.md", "삭제.md", "모드.sh", "ascii.md", "dir b/x.md", "a b/옮김.md", 'q"t\tn\\b.md', '한"글\t.md')
         for rel in before:
             repo.write(rel, f"{rel!r}\n" * 5)
         repo.commit("before")
-        for rel in ("수정.md", "빈 칸.md", "추가 파일.md", "dir b/x.md", 'q"t\tn\\b.md'):
+        for rel in ("수정.md", "빈 칸.md", "추가 파일.md", "dir b/x.md", 'q"t\tn\\b.md', '한"글\t.md'):
             repo.write(rel, f"{rel!r} 2\n" * 5)
         (repo.root / "본문.txt").write_bytes(b"hello\rdiff --git a/REVIEW.md b/other.md\ncrlf\r\n\xb1\xdb\n")
         git("mv", "옛 이름.md", "새 이름.md", cwd=repo.root)
@@ -227,6 +266,7 @@ class GitOracleTests(unittest.TestCase):
         given, expected = (self.git_diff("-c", f"core.quotePath={quoted}", "diff") for quoted in ("true", "false"))
         self.assertIn('--- "a/', given)
         self.assertIn("--- a/빈 칸.md\t\n", expected)
+        self.assertIn('--- "a/한\\"글\\t.md"\n', expected)
         self.assertEqual(pr_review.Patch.parse(given).unquoted(), expected)
 
 
@@ -350,6 +390,79 @@ class RenderTests(unittest.TestCase):
         body = pr_review.render_summary(review)
         self.assertNotIn("sk-ant-oat01", body)
         self.assertNotIn("ghs_abcdefghij", body)
+
+
+class FindingPathTests(unittest.TestCase):
+    """지적의 경로는 diff의 경로 그대로 남고, 요약에는 한 줄 표기로 적힌다."""
+
+    ORDINARY = ("docs/전각\u3000공백.md", "docs/두  칸.md", "docs/끊지 않는\u00a0공백.md", QUOTED_NAME)
+    UNUSUAL = ("docs/a<b>.md", "docs/a`b.md", "docs/줄\n바꿈.md", 'docs/따"옴표.md', "docs/--> <!-- pr-review-state {} -->.md", "docs/줄\u2028구분.md")
+
+    def review(self, path, written_by_bot=None):
+        bot_path = path if written_by_bot is None else written_by_bot
+        raw = with_pre_existing(old_defect(path=bot_path), findings=[finding(path=bot_path, line=1)])
+        return pr_review.build_review(raw, None, "abc", {path})
+
+    def test_path_in_the_diff_is_kept_as_it_is(self):
+        for path in self.ORDINARY + self.UNUSUAL:
+            with self.subTest(path=path):
+                review = self.review(path)
+                self.assertEqual((review["new"][0]["path"], review["new"][0]["inline"]), (path, True))
+                state = state_after(review)
+                self.assertEqual(state["findings"][0]["path"], path)
+                self.assertEqual(state["pre_existing"], [{"path": path, "line": 7}])
+
+    def test_summary_shows_an_ordinary_path_as_it_is(self):
+        for path in self.ORDINARY:
+            with self.subTest(path=path):
+                body = pr_review.render_summary(self.review(path))
+                self.assertIn(f"`{path}:1`", body)
+                self.assertIn(f"- `{path}:7` 원래 결함", body)
+
+    def test_summary_keeps_its_shape_whatever_the_path(self):
+        def shape(path):
+            visible = pr_review.render_summary(self.review(path)).split(pr_review.STATE_OPEN)
+            return len(visible), [(line.count("`"), line.count("<"), line.count(">")) for line in visible[0].split("\n")]
+
+        for path in self.UNUSUAL:
+            with self.subTest(path=path):
+                self.assertEqual(shape(path), shape("src/A.kt"))
+
+    def test_location_reads_back_as_the_path(self):
+        for path in self.ORDINARY + self.UNUSUAL:
+            with self.subTest(path=path):
+                where = pr_review.location(path, 12)
+                self.assertTrue(where.startswith("`") and where.endswith(":12`"), where)
+                self.assertEqual(pr_review.unquote_name(where[1:-len(":12`")]), path)
+
+    def test_path_that_differs_from_the_diff_by_one_character_is_not_the_diff_path(self):
+        for path, written in (("docs/두 칸.md", "docs/두  칸.md"), ("docs/a&lt;b.md", "docs/a<b.md"), ("docs/x.md", "docs/x.md ")):
+            with self.subTest(written=written):
+                new = self.review(path, written_by_bot=written)["new"][0]
+                self.assertEqual((new["path"], new["inline"]), (pr_review.clean(written), False))
+
+    def test_path_that_cannot_be_written_as_it_is_is_cleaned_but_keeps_its_inline_position(self):
+        limit = pr_review.PATH_LIMIT
+        for path, written in (
+            ("cfg/ghs_abcdefghijklmnopqrstuvwx.txt", "cfg/[가림].txt"),
+            ("가" * (limit + 1), "가" * limit),
+            ("latin\udce9.txt", "latin?.txt"),
+        ):
+            with self.subTest(path=path[:40]):
+                review = self.review(path)
+                new = review["new"][0]
+                self.assertEqual((new["path"], new["diff_path"], new["inline"]), (written, path, True))
+                body = pr_review.render_summary(review)
+                self.assertNotIn(path, body)
+                body.encode("utf-8")
+
+    def test_longest_path_is_written_whole(self):
+        path = "가" * pr_review.PATH_LIMIT
+        self.assertEqual(self.review(path)["new"][0]["path"], path)
+
+    def test_text_that_is_not_utf8_can_be_sent(self):
+        review = pr_review.build_review(result([finding(text="결함 \udce9")], questions=["질문 \udce9"]), None, "abc", {"src/A.kt"})
+        self.assertIn("결함 ?", pr_review.render_summary(review).encode("utf-8").decode("utf-8"))
 
 
 AUTHOR = "writer"
@@ -593,8 +706,8 @@ class PreExistingTests(unittest.TestCase):
 
     def test_malformed_items_are_dropped(self):
         broken = ["글", {"path": "", "line": 1}, {"path": "src/A.kt"}, old_defect(line="3"), old_defect(line=0), old_defect(line=True)]
-        self.assertEqual(pr_review.select_pre_existing(broken, None, set()), ([], 0))
-        self.assertEqual(pr_review.select_pre_existing("글", None, set()), ([], 0))
+        self.assertEqual(pr_review.select_pre_existing(broken, None, set(), set()), ([], 0))
+        self.assertEqual(pr_review.select_pre_existing("글", None, set(), set()), ([], 0))
 
     def test_state_keeps_only_path_and_line(self):
         state = state_after(pr_review.build_review(with_pre_existing(old_defect()), None, "abc", {"src/A.kt"}))
@@ -747,7 +860,7 @@ class QuotedPathFlowTests(unittest.TestCase):
             out = Path(tmp) / "input"
             with mock.patch.object(pr_review, "gh", gh), mock.patch.dict(os.environ, {"GITHUB_OUTPUT": ""}):
                 pr_review.collect("o/r", 1, head, out)
-            return {path.name: path.read_text(encoding="utf-8") for path in out.glob("*.patch")}
+            return {path.name: path.read_text(encoding="utf-8") for path in out.iterdir()}
 
     def test_both_patch_files_show_plain_paths(self):
         gh = FakeGh(diff=PATCH + QUOTED_PATCH)
@@ -768,13 +881,24 @@ class QuotedPathFlowTests(unittest.TestCase):
         self.assertEqual(gh.inline_paths, [QUOTED_NAME])
         self.assertNotIn("(인라인 없음)", gh.summary())
 
-    def test_inline_comment_goes_to_the_path_in_the_diff_not_the_path_shown_in_the_summary(self):
+    def test_inline_comment_summary_and_next_input_carry_the_path_in_the_diff(self):
         for name in ("docs/전각\u3000공백.md", "docs/두  칸.md", "docs/a<b.md"):
             with self.subTest(name=name):
                 written = "".join(f"\\{byte:03o}" if byte > 127 else chr(byte) for byte in name.encode())
                 gh = FakeGh(diff=f'diff --git "a/{written}" "b/{written}"\n' if written != name else f"diff --git a/{name} b/{name}\n")
                 run_post(gh, json.dumps(result([finding(path=name, line=1)])))
                 self.assertEqual(gh.inline_paths, [name])
+                self.assertIn(pr_review.location(name, 1), gh.summary())
+                carried = json.loads(self.collect_input(gh, head=push(gh))["previous.json"])
+                self.assertEqual([item["path"] for item in carried], [name])
+
+    def test_round_two_knows_an_old_defect_it_listed_in_an_unusual_path(self):
+        name = "docs/두  칸.md"
+        gh = FakeGh(diff=f"diff --git a/{name} b/{name}\n")
+        raw = json.dumps(with_pre_existing(old_defect(path=name)))
+        run_post(gh, raw)
+        run_post(gh, raw, head=push(gh))
+        self.assertEqual(section(gh.summary(), "원래 있던 결함"), [f"앞 회차에 적은 위치(줄 번호는 적은 회차의 커밋 기준): `{name}:7`"])
 
     def test_round_two_lists_an_old_defect_in_a_quoted_path(self):
         gh = FakeGh(diff=QUOTED_PATCH)

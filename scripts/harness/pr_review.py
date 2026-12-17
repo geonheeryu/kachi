@@ -43,6 +43,7 @@ INCOMPLETE_REASON = "봇 결과가 없다("
 INLINE_LIMIT = 10
 NEW_LIMIT = 30
 TEXT_LIMIT = 1200
+PATH_LIMIT = 300
 RULE_LIMIT = 200
 KIND_LIMIT = 40
 PRE_EXISTING_LIMIT = 5
@@ -99,7 +100,8 @@ def redact(text: str) -> str:
 
 
 def clean(text: object, limit: int = TEXT_LIMIT) -> str:
-    one_line = " ".join(str(text).split())
+    # 짝 없는 서로게이트는 UTF-8로 적지 못해 코멘트로 보낼 수 없다. ?로 바꾼다.
+    one_line = " ".join(str(text).encode("utf-8", "replace").decode("utf-8").split())
     # 봇이 낸 글이 요약의 숨은 상태 주석이나 HTML로 읽히지 않게 한다
     return redact(one_line)[:limit].replace("<", "&lt;").replace(">", "&gt;")
 
@@ -114,8 +116,12 @@ ESCAPE = rf"\\(?:([0-3][0-7]{{2}})|([{re.escape(''.join(C_ESCAPES))}]))"
 QUOTED_NAME = re.compile(rf'"(?:[^"\\\n]|{ESCAPE})*"')
 MOVED_NAME = re.compile(r"^(?:rename|copy) (from|to) (.+)$", re.M)
 FILE_START = re.compile(r"^(?=diff --git )", re.M)
-# 따옴표를 벗기면 줄이 깨지는 글자(제어 문자, 따옴표, 역슬래시, 줄 구분 문자)와 UTF-8이 아닌 바이트(surrogateescape)
-NEEDS_QUOTES = re.compile(r'[\x00-\x1f\x7f-\x9f"\\\u2028\u2029\udc80-\udcff]')
+NOT_UTF8 = re.compile(r"[\ud800-\udfff]")
+# 한 줄에 그대로 적지 못하는 글자: 제어 문자, 따옴표, 역슬래시, 줄 구분 문자와 UTF-8이 아닌 바이트(surrogateescape)
+LINE_BREAKERS = r'\x00-\x1f\x7f-\x9f"\\\u2028\u2029\udc80-\udcff'
+NEEDS_QUOTES = re.compile(f"[{LINE_BREAKERS}]")
+# 요약에 적을 때는 HTML과 마크다운 코드 표기로 읽히는 글자도 표기로 바꾼다. 경로가 숨은 주석을 열거나 코드 표기를 끊지 못한다.
+NEEDS_QUOTES_IN_SUMMARY = re.compile(f"[{LINE_BREAKERS}<>`]")
 
 
 def escaped_byte(escape: re.Match[bytes]) -> bytes:
@@ -132,6 +138,23 @@ def unquote_name(name: str) -> str:
     # 8진수 표기는 글자가 아니라 UTF-8 바이트 하나를 가리킨다. 바이트로 바꿔 놓고 한 번에 글자로 읽는다.
     raw = re.sub(ESCAPE.encode(), escaped_byte, name[1:-1].encode("utf-8", "surrogateescape"))
     return raw.decode("utf-8", "surrogateescape")
+
+
+def quote_name(path: str, unsafe: re.Pattern[str] = NEEDS_QUOTES) -> str:
+    """경로를 한 줄에 적는 표기로 바꾼다. unquote_name이 되돌린다.
+
+    unsafe의 글자가 없으면 그대로다. 있으면 git처럼 따옴표로 감싸고 그 글자만 \\t 같은 표기나 8진수 바이트로 적는다.
+    """
+    if not unsafe.search(path):
+        return path
+    letters = {chr(byte): letter for letter, byte in C_ESCAPES.items()}
+
+    def written(char: re.Match[str]) -> str:
+        if char[0] in letters:
+            return "\\" + letters[char[0]]
+        return "".join(f"\\{byte:03o}" for byte in char[0].encode("utf-8", "surrogateescape"))
+
+    return '"' + unsafe.sub(written, path) + '"'
 
 
 def header_paths(header: str) -> tuple[str, str]:
@@ -170,13 +193,8 @@ class FilePatch:
         return self.old_path in paths or self.new_path in paths
 
     def unquoted(self) -> str:
-        """머리의 따옴표 경로를 실제 경로로 바꾼 글. NEEDS_QUOTES가 든 경로와 hunks는 그대로 둔다."""
-
-        def plain(name: re.Match[str]) -> str:
-            path = unquote_name(name[0])
-            return name[0] if NEEDS_QUOTES.search(path) else path
-
-        return QUOTED_NAME.sub(plain, self.header) + self.hunks
+        """머리의 경로를 quote_name의 표기로 바꾼 글. 한글은 글자로 적히고 줄을 깨는 글자가 든 경로만 따옴표로 남는다. hunks는 그대로 둔다."""
+        return QUOTED_NAME.sub(lambda name: quote_name(unquote_name(name[0])), self.header) + self.hunks
 
 
 @dataclass(frozen=True)
@@ -205,6 +223,22 @@ class Patch:
     def unquoted(self) -> str:
         """봇이 읽을 글. 봇은 여기 적힌 경로로 파일을 열고 지적의 path를 적는다."""
         return "".join(file.unquoted() for file in self.files)
+
+
+def written_path(raw: object, diff_paths: Set[str]) -> str:
+    """지적에 적어 둘 경로. 요약, 회차 사이의 비교, 봇이 다음 회차에 여는 파일이 이 값이다.
+
+    diff의 경로면 바꾸지 않는다. diff에 없는 경로와 코멘트에 그대로 적을 수 없는 경로(토큰 꼴, UTF-8이 아닌 글자, 너무 긴 것)는
+    봇이 낸 다른 글처럼 다듬는다.
+    """
+    path = str(raw)
+    writable = len(path) <= PATH_LIMIT and redact(path) == path and not NOT_UTF8.search(path)
+    return path if writable and path in diff_paths else clean(path, PATH_LIMIT)
+
+
+def location(path: str, line: int = 0) -> str:
+    """요약에 적는 지적의 위치. 경로는 quote_name의 표기로 적어 어떤 경로도 한 줄의 코드 표기 하나에 들어간다."""
+    return "`" + quote_name(path, NEEDS_QUOTES_IN_SUMMARY) + (f":{line}" if line else "") + "`"
 
 
 def parse_state(body: str) -> dict | None:
@@ -276,7 +310,7 @@ def read_results(env: Mapping[str, str]) -> dict[str, dict] | None:
     return results
 
 
-def select_pre_existing(items: object, state: dict | None, since_paths: set[str]) -> tuple[list[dict], int]:
+def select_pre_existing(items: object, state: dict | None, since_paths: Set[str], pr_paths: Set[str]) -> tuple[list[dict], int]:
     """요약에 새로 적을 원래 있던 결함과 적지 못한 건수.
 
     앞 회차에 적은 위치(경로와 줄)는 다시 적지 않는다. 2회차부터는 이전 회차 뒤에 바뀐 파일(since_paths)의 것만 적는다.
@@ -289,7 +323,7 @@ def select_pre_existing(items: object, state: dict | None, since_paths: set[str]
         if not isinstance(item, dict):
             continue
         raw_path, line = str(item.get("path", "")), item.get("line")
-        path = clean(raw_path, 300)
+        path = written_path(raw_path, pr_paths)
         if not path or type(line) is not int or line <= 0 or (path, line) in known:
             continue
         if state and raw_path not in since_paths:
@@ -340,8 +374,8 @@ def build_review(
         new.append({
             "id": f"R{round_no}-{len(new) + 1}",
             "grade": item["grade"],
-            "path": clean(path, 300),
-            # 인라인 코멘트의 위치로 보낼 경로. path는 요약에 적으려고 다듬은 글이라 실제 경로와 다를 수 있다.
+            "path": written_path(path, pr_paths),
+            # 인라인 코멘트의 위치로 보낼 경로. path는 다듬은 글일 수 있어 실제 경로와 다를 수 있다.
             "diff_path": path,
             "line": line,
             "text": clean(item.get("text", "")),
@@ -363,7 +397,7 @@ def build_review(
     p0 = sum(1 for f in still_open if f["grade"] == "P0")
     p1 = sum(1 for f in still_open if f["grade"] == "P1")
     verdict = "차단" if p0 else "수정 필요" if p1 else "통과"
-    pre_existing, pre_existing_dropped = select_pre_existing(result.get("pre_existing"), state, since_paths)
+    pre_existing, pre_existing_dropped = select_pre_existing(result.get("pre_existing"), state, since_paths, pr_paths)
     return {
         "round": round_no,
         "head": head,
@@ -386,7 +420,7 @@ def build_review(
 
 
 def finding_line(finding: dict) -> str:
-    where = f"`{finding['path']}:{finding['line']}`" if finding["line"] else f"`{finding['path']}`"
+    where = location(finding["path"], finding["line"])
     tail = f" · 규칙 {finding['rule']}" if finding["rule"] else ""
     tail += f" · 종류 {finding['kind']}" if finding["kind"] else ""
     return f"- [{finding['grade']}] {finding['id']} {where} {finding['text']}{tail}"
@@ -413,9 +447,9 @@ def render_summary(review: dict) -> str:
     lines += ["", "**소명됨**"]
     lines += [f"{finding_line(f)} / 소명: {f['note']}" for f in explained] or ["없음"]
     lines += ["", "**원래 있던 결함**"]
-    lines += [f"- `{f['path']}:{f['line']}` {f['text']}" for f in review["pre_existing"]]
+    lines += [f"- {location(f['path'], f['line'])} {f['text']}" for f in review["pre_existing"]]
     if review["pre_existing_listed"]:
-        lines.append("앞 회차에 적은 위치(줄 번호는 적은 회차의 커밋 기준): " + ", ".join(f"`{f['path']}:{f['line']}`" for f in review["pre_existing_listed"]))
+        lines.append("앞 회차에 적은 위치(줄 번호는 적은 회차의 커밋 기준): " + ", ".join(location(f["path"], f["line"]) for f in review["pre_existing_listed"]))
     if not review["pre_existing"] and not review["pre_existing_listed"]:
         lines.append("없음")
     if review["pre_existing_dropped"]:
