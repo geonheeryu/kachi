@@ -4,6 +4,7 @@ import contextlib
 import io
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -13,7 +14,7 @@ from pathlib import Path
 from unittest import mock
 
 import pr_review
-from helpers import Repo, git, sh
+from helpers import Repo, git
 
 PATCH = (
     "diff --git a/src/A.kt b/src/A.kt\n--- a/src/A.kt\n+++ b/src/A.kt\n@@ -1 +1 @@\n-a\n+b\n"
@@ -46,50 +47,122 @@ def state_after(review):
     return pr_review.parse_state(pr_review.render_summary(review))
 
 
-class PatchTests(unittest.TestCase):
-    def test_paths(self):
-        self.assertEqual(pr_review.patch_paths(PATCH), {"src/A.kt", "other/B.kt"})
+KO = r"\355\225\234"  # 한
 
-    def test_renamed_file_keeps_old_path(self):
-        renamed = "diff --git a/.agents/pr-review-common.md b/.agents/x.md\nsimilarity index 100%\n"
-        self.assertIn(".agents/pr-review-common.md", pr_review.patch_paths(renamed))
+RENAMED = 'diff --git a/x.md "b/' + KO + '.md"\nsimilarity index 100%\nrename from x.md\nrename to "' + KO + '.md"\n'
 
-    def test_filter_keeps_only_pr_files(self):
-        kept = pr_review.filter_patch(PATCH, {"src/A.kt"})
-        self.assertIn("src/A.kt", kept)
-        self.assertNotIn("other/B.kt", kept)
 
-    def test_quoted_paths_are_decoded(self):
+class NameTests(unittest.TestCase):
+    """git이 적은 이름 하나를 실제 글자로 바꾼다."""
+
+    def test_written_forms(self):
         cases = {
-            QUOTED_PATCH: {QUOTED_NAME},
-            'diff --git a/docs/old.md "b/docs/\\354\\275\\224\\353\\223\\234.md"\n': {"docs/old.md", QUOTED_NAME},
-            'diff --git "a/docs/\\354\\275\\224\\353\\223\\234.md" b/docs/new.md\n': {QUOTED_NAME, "docs/new.md"},
-            r'diff --git "a/q\"t\tn\nb\\345" "b/q\"t\tn\nb\\345"' + "\n": {'q"t\tn\nb\\345'},
-            r'diff --git "a/\355\225\234 b/x.md" "b/\355\225\234 b/x.md"' + "\n": {"한 b/x.md"},
-            r'diff --git "a/latin\351.txt" "b/latin\351.txt"' + "\n": {"latin\udce9.txt"},
-            r'diff --git "a/\a\b\v\f\r" "b/\a\b\v\f\r"' + "\n": {"\a\b\v\f\r"},
-            r'diff --git a/x b/y.md "b/\355\225\234.md"' + "\n": {"x b/y.md", "한.md"},
+            "docs/plain name.md": "docs/plain name.md",
+            r'"docs/\354\275\224\353\223\234.md"': "docs/코드.md",
+            r'"q\"t\tn\nb\\345"': 'q"t\tn\nb\\345',
+            r'"\a\b\v\f\r"': "\a\b\v\f\r",
+            r'"latin\351.txt"': "latin\udce9.txt",
+            '"한\\t글.md"': "한\t글.md",
+            '""': "",
         }
-        for patch, expected in cases.items():
-            with self.subTest(patch=patch):
-                self.assertEqual(pr_review.patch_paths(patch), expected)
+        for written, real in cases.items():
+            with self.subTest(written=written):
+                self.assertEqual(pr_review.unquote_name(written), real)
 
-    def test_filter_reads_quoted_paths(self):
-        self.assertEqual(pr_review.filter_patch(PATCH + QUOTED_PATCH, {QUOTED_NAME}), QUOTED_PATCH)
-        self.assertEqual(pr_review.filter_patch(PATCH + QUOTED_PATCH, {"src/A.kt", "other/B.kt"}), PATCH)
+    def test_form_git_does_not_write_is_an_error(self):
+        for written in (r'"x\q"', r'"\400"', r'"\x41"', r'"a"b"', '"열린 따옴표', '"끝의 역슬래시\\"'):
+            with self.subTest(written=written):
+                with self.assertRaises(pr_review.PatchError):
+                    pr_review.unquote_name(written)
 
 
-class UnquoteHeadersTests(unittest.TestCase):
+class HeaderPathTests(unittest.TestCase):
+    """파일 머리에서 옛 경로와 새 경로를 읽는다."""
+
+    def test_same_name_on_both_sides(self):
+        cases = {
+            "diff --git a/src/A.kt b/src/A.kt\nindex 1..2 100644\n": "src/A.kt",
+            f'diff --git "a/{KO}.md" "b/{KO}.md"\n': "한.md",
+            "diff --git a/docs/sub b/x.md b/docs/sub b/x.md\n": "docs/sub b/x.md",
+            f'diff --git "a/{KO} b/x.md" "b/{KO} b/x.md"\n': "한 b/x.md",
+            "diff --git a/mode.sh b/mode.sh\nold mode 100644\nnew mode 100755\n": "mode.sh",
+        }
+        for header, path in cases.items():
+            with self.subTest(header=header):
+                self.assertEqual(pr_review.header_paths(header), (path, path))
+
+    def test_renamed_and_copied_files_are_read_from_their_own_lines(self):
+        cases = {
+            RENAMED: ("x.md", "한.md"),
+            f'diff --git "a/{KO}.md" b/y.md\nrename from "{KO}.md"\nrename to y.md\n': ("한.md", "y.md"),
+            "diff --git a/a b/x.md b/c.md\nrename from a b/x.md\nrename to c.md\n": ("a b/x.md", "c.md"),
+            "diff --git a/x b/y.md b/x\ncopy from x\ncopy to y.md b/x\n": ("x", "y.md b/x"),
+        }
+        for header, paths in cases.items():
+            with self.subTest(header=header):
+                self.assertEqual(pr_review.header_paths(header), paths)
+
+    def test_header_that_cannot_be_read_is_an_error(self):
+        headers = (
+            "diff --git x.md x.md\n",
+            "diff --git a/x.md b/y.md\n",
+            "diff --git a/x.md b/y.md\nrename from x.md\n",
+            r'diff --git "a/x\q.md" "b/x\q.md"' + "\n",
+            "diff --git a/x.md\n",
+        )
+        for header in headers:
+            with self.subTest(header=header):
+                with self.assertRaises(pr_review.PatchError):
+                    pr_review.header_paths(header)
+
+
+class PatchTests(unittest.TestCase):
+    """diff를 파일별 절로 나누고 경로로 거른다."""
+
+    def test_paths(self):
+        self.assertEqual(pr_review.Patch.parse(PATCH + QUOTED_PATCH).paths, {"src/A.kt", "other/B.kt", QUOTED_NAME})
+
+    def test_renamed_file_keeps_both_paths(self):
+        self.assertEqual(pr_review.Patch.parse(RENAMED).paths, {"x.md", "한.md"})
+
+    def test_touching_keeps_only_the_named_files(self):
+        patch = pr_review.Patch.parse(PATCH + QUOTED_PATCH + RENAMED)
+        cases = {
+            frozenset({QUOTED_NAME}): [QUOTED_NAME],
+            frozenset({"src/A.kt", "other/B.kt"}): ["src/A.kt", "other/B.kt"],
+            frozenset({"x.md"}): ["한.md"],
+            frozenset(): [],
+        }
+        for paths, kept in cases.items():
+            with self.subTest(paths=paths):
+                self.assertEqual([file.new_path for file in patch.touching(paths).files], kept)
+
+    def test_section_that_cannot_be_read_stops_the_whole_patch(self):
+        with self.assertRaises(pr_review.PatchError):
+            pr_review.Patch.parse(PATCH + "diff --git x.md x.md\n")
+
+    def test_text_before_the_first_file_is_an_error(self):
+        with self.assertRaises(pr_review.PatchError):
+            pr_review.Patch.parse('{"message": "Not Found"}\n')
+
+
+class UnquotedTests(unittest.TestCase):
+    """봇이 읽을 글에는 실제 경로를 적는다."""
+
+    def test_patch_without_quoted_names_is_written_as_given(self):
+        for text in ("", PATCH, "diff --git a/bin b/bin\nBinary files a/bin and b/bin differ\n", "diff --git a/sub b/x b/sub b/x\n"):
+            with self.subTest(text=text):
+                self.assertEqual(pr_review.Patch.parse(text).unquoted(), text)
+
     def test_hunk_lines_that_look_like_headers_are_kept(self):
-        hunk = '@@ -1,2 +1,2 @@\n--- "a/\\355\\225\\234"\n+++ "b/\\355\\225\\234"\n'
-        renamed = 'diff --git a/x.md "b/\\355\\225\\234.md"\nrename from x.md\nrename to "\\355\\225\\234.md"\n'
+        hunk = f'@@ -1,2 +1,2 @@\n--- "a/{KO}"\n+++ "b/{KO}"\n'
         changed = "diff --git a/y.md b/y.md\n--- a/y.md\n+++ b/y.md\n" + hunk
         self.assertEqual(
-            pr_review.unquote_headers(renamed + changed),
-            "diff --git a/x.md b/한.md\nrename from x.md\nrename to 한.md\n" + changed,
+            pr_review.Patch.parse(RENAMED + changed).unquoted(),
+            "diff --git a/x.md b/한.md\nsimilarity index 100%\nrename from x.md\nrename to 한.md\n" + changed,
         )
 
-    def test_paths_that_would_break_the_header_stay_quoted(self):
+    def test_paths_that_would_break_a_line_stay_quoted(self):
         names = (
             r"t\tb", r"n\nb", r"q\"b", r"s\\b", r"d\177b", r"latin\351",
             r"c\302\205b", r"u\342\200\250b", r"p\342\200\251b",
@@ -97,32 +170,53 @@ class UnquoteHeadersTests(unittest.TestCase):
         for name in names:
             with self.subTest(name=name):
                 patch = f'diff --git "a/{name}" "b/{name}"\n'
-                self.assertEqual(pr_review.unquote_headers(patch), patch)
+                self.assertEqual(pr_review.Patch.parse(patch).unquoted(), patch)
 
-    def test_matches_git_without_path_quoting(self):
-        with Repo() as repo:
-            for rel in ("수정.md", "빈 칸.md", "옛 이름.md", "삭제.md", "모드.sh", "ascii.md"):
-                repo.write(rel, f"{rel}\n" * 5)
-            repo.commit("before")
-            for rel in ("수정.md", "빈 칸.md", "추가 파일.md"):
-                repo.write(rel, f"{rel} 2\n" * 5)
-            git("mv", "옛 이름.md", "새 이름.md", cwd=repo.root)
-            git("mv", "ascii.md", "한글.md", cwd=repo.root)
-            git("rm", "-q", "삭제.md", cwd=repo.root)
-            (repo.root / "모드.sh").chmod(0o755)
-            (repo.root / "그림.bin").write_bytes(bytes(range(256)))
-            repo.commit("after")
 
-            def diff(quoted: str) -> str:
-                env = {"GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_SYSTEM": os.devnull}
-                done = sh(["git", "-c", f"core.quotePath={quoted}", "diff", "-M", "HEAD~1", "HEAD"], repo.root, env)
-                self.assertEqual(done.returncode, 0, done.stderr)
-                return done.stdout
+class GitOracleTests(unittest.TestCase):
+    """읽은 결과를 git이 직접 낸 값과 맞춘다. 경로는 -z 출력, 봇이 읽을 글은 core.quotePath=false 출력이 기준이다."""
 
-            given, expected = diff("true"), diff("false")
+    def setUp(self):
+        self.repo = Repo()
+        self.addCleanup(self.repo.cleanup)
+        repo = self.repo
+        before = ("수정.md", "빈 칸.md", "옛 이름.md", "삭제.md", "모드.sh", "ascii.md", "dir b/x.md", "a b/옮김.md", 'q"t\tn\\b.md')
+        for rel in before:
+            repo.write(rel, f"{rel!r}\n" * 5)
+        repo.commit("before")
+        for rel in ("수정.md", "빈 칸.md", "추가 파일.md", "dir b/x.md", 'q"t\tn\\b.md'):
+            repo.write(rel, f"{rel!r} 2\n" * 5)
+        (repo.root / "본문.txt").write_bytes(b"hello\rdiff --git a/REVIEW.md b/other.md\ncrlf\r\n\xb1\xdb\n")
+        git("mv", "옛 이름.md", "새 이름.md", cwd=repo.root)
+        git("mv", "ascii.md", "한글.md", cwd=repo.root)
+        git("mv", "a b/옮김.md", "c.md", cwd=repo.root)
+        git("rm", "-q", "삭제.md", cwd=repo.root)
+        (repo.root / "모드.sh").chmod(0o755)
+        (repo.root / "그림.bin").write_bytes(bytes(range(256)))
+        repo.commit("after")
+
+    def git_diff(self, *args: str) -> str:
+        env = {"GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_SYSTEM": os.devnull}
+        command = ["git", *args, "-M", "HEAD~1", "HEAD"]
+        done = subprocess.run(command, cwd=self.repo.root, env={**os.environ, **env}, capture_output=True)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        return done.stdout.decode("utf-8", "replace")
+
+    def test_paths_match_the_names_git_lists(self):
+        fields = self.git_diff("diff", "--name-status", "-z").split("\0")
+        listed = {field for field in fields if field and not re.fullmatch(r"[A-Z]\d*", field)}
+        for quoted in ("true", "false"):
+            with self.subTest(quotePath=quoted):
+                patch = pr_review.Patch.parse(self.git_diff("-c", f"core.quotePath={quoted}", "diff"))
+                self.assertEqual(patch.paths, listed)
+        self.assertIn("a b/옮김.md", listed)
+        self.assertIn('q"t\tn\\b.md', listed)
+
+    def test_unquoted_text_matches_git_without_path_quoting(self):
+        given, expected = (self.git_diff("-c", f"core.quotePath={quoted}", "diff") for quoted in ("true", "false"))
         self.assertIn('--- "a/', given)
         self.assertIn("--- a/빈 칸.md\t\n", expected)
-        self.assertEqual(pr_review.unquote_headers(given), expected)
+        self.assertEqual(pr_review.Patch.parse(given).unquoted(), expected)
 
 
 class SummaryLookupTests(unittest.TestCase):
@@ -216,7 +310,8 @@ class BuildReviewTests(unittest.TestCase):
                 self.assertIn(path, review["questions"][0])
 
     def test_protected_file_renamed_to_a_quoted_path_becomes_question(self):
-        paths = pr_review.patch_paths('diff --git a/REVIEW.md "b/docs/\\354\\275\\224\\353\\223\\234.md"\n')
+        renamed = 'diff --git a/REVIEW.md "b/' + KO + '.md"\nrename from REVIEW.md\nrename to "' + KO + '.md"\n'
+        paths = pr_review.Patch.parse(renamed).paths
         review = pr_review.build_review(result(), None, "abc", paths)
         self.assertIn("REVIEW.md", review["questions"][0])
 
@@ -661,11 +756,60 @@ class QuotedPathFlowTests(unittest.TestCase):
         self.assertEqual(gh.inline_paths, [QUOTED_NAME])
         self.assertNotIn("(인라인 없음)", gh.summary())
 
+    def test_inline_comment_goes_to_the_path_in_the_diff_not_the_path_shown_in_the_summary(self):
+        for name in ("docs/전각\u3000공백.md", "docs/두  칸.md", "docs/a&lt;b.md"):
+            with self.subTest(name=name):
+                written = "".join(f"\\{byte:03o}" if byte > 127 else chr(byte) for byte in name.encode())
+                gh = FakeGh(diff=f'diff --git "a/{written}" "b/{written}"\n' if written != name else f"diff --git a/{name} b/{name}\n")
+                run_post(gh, json.dumps(result([finding(path=name, line=1)])))
+                self.assertEqual(gh.inline_paths, [name])
+
     def test_round_two_lists_an_old_defect_in_a_quoted_path(self):
         gh = FakeGh(diff=QUOTED_PATCH)
         run_post(gh, json.dumps(result()))
         run_post(gh, json.dumps(with_pre_existing(old_defect(path=QUOTED_NAME))), head=push(gh))
         self.assertEqual(section(gh.summary(), "원래 있던 결함"), [f"- `{QUOTED_NAME}:7` 원래 결함"])
+
+
+class GhTests(unittest.TestCase):
+    """PATH에 둔 가짜 gh 실행 파일로 gh()가 프로세스와 주고받는 글을 확인한다."""
+
+    def run_gh(self, script: str, **options) -> str:
+        with tempfile.TemporaryDirectory() as tmp:
+            fake = Path(tmp) / "gh"
+            fake.write_text(f"#!{sys.executable}\nimport sys\n{script}\n", encoding="utf-8")
+            fake.chmod(0o755)
+            with mock.patch.dict(os.environ, {"PATH": f"{tmp}{os.pathsep}{os.environ['PATH']}"}):
+                return pr_review.gh("repos/o/r", **options)
+
+    def test_output_keeps_line_endings_and_survives_bytes_that_are_not_utf8(self):
+        self.assertEqual(self.run_gh(r"sys.stdout.buffer.write(b'a\rb\r\nc\xb1\n')"), "a\rb\r\nc\ufffd\n")
+
+    def test_stdin_is_sent_as_utf8(self):
+        self.assertEqual(self.run_gh("sys.stdout.buffer.write(sys.stdin.buffer.read())", stdin="한\r\n"), "한\r\n")
+
+    def test_failure_raises_or_returns_nothing(self):
+        script = r"sys.stdout.write('{}'); sys.stderr.buffer.write(b'Not Found \xb1'); sys.exit(1)"
+        with self.assertRaisesRegex(RuntimeError, "Not Found"):
+            self.run_gh(script)
+        self.assertEqual(self.run_gh(script, check=False), "")
+
+
+class SincePatchTests(unittest.TestCase):
+    """이전 회차가 검토한 커밋 뒤의 변경을 읽는다."""
+
+    def since(self, compared: str) -> pr_review.Patch:
+        with mock.patch.object(pr_review, "gh", return_value=compared), contextlib.redirect_stderr(io.StringIO()) as log:
+            patch = pr_review.since_patch("o/r", {"sha": "old"}, HEAD, {QUOTED_NAME})
+        self.log = log.getvalue()
+        return patch
+
+    def test_only_files_of_the_pr_are_kept(self):
+        self.assertEqual(self.since(PATCH + QUOTED_PATCH).paths, {QUOTED_NAME})
+
+    def test_comparison_that_cannot_be_read_counts_as_no_comparison(self):
+        self.assertEqual(self.since(QUOTED_PATCH + "diff --git ::error::x y\n"), pr_review.Patch())
+        self.assertIn("'::error::x y'", self.log)
 
 
 class StandaloneTests(unittest.TestCase):

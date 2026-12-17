@@ -26,7 +26,8 @@ import re
 import shutil
 import subprocess
 import sys
-from collections.abc import Mapping
+from collections.abc import Mapping, Set
+from dataclasses import dataclass
 from pathlib import Path
 
 MARKER = "<!-- pr-review-bot -->"
@@ -89,16 +90,6 @@ SECRET_PATTERNS = (
     re.compile(r"gh[pousr]_[A-Za-z0-9]{20,}"),
     re.compile(r"github_pat_[A-Za-z0-9_]{20,}"),
 )
-# git은 비ASCII 바이트, 제어 문자, 따옴표, 역슬래시가 든 경로를 따옴표로 감싸고 \355 같은 8진수나 \t 같은 표기로 적는다.
-ESCAPED_BYTES = {"a": 7, "b": 8, "t": 9, "n": 10, "v": 11, "f": 12, "r": 13, '"': 34, "\\": 92}
-ESCAPE_CODE = r'[abtnvfr"\\]|[0-3][0-7]{2}'
-QUOTED_BODY = rf'(?:[^"\\\n]|\\(?:{ESCAPE_CODE}))*'
-QUOTED_TOKEN = re.compile(rf'"({QUOTED_BODY})"')
-DIFF_HEADER = re.compile(
-    rf'^diff --git (?:"a/({QUOTED_BODY})"|a/([^"\\\n]+?)) (?:"b/({QUOTED_BODY})"|b/([^"\\\n]+))$', re.M
-)
-# 따옴표를 벗기면 머리줄이 깨지거나 줄이 갈리는 글자와, UTF-8이 아닌 바이트(surrogateescape)
-KEEP_QUOTED = re.compile(r'[\x00-\x1f\x7f-\x9f"\\\u2028\u2029\udc80-\udcff]')
 
 
 def redact(text: str) -> str:
@@ -113,57 +104,107 @@ def clean(text: object, limit: int = TEXT_LIMIT) -> str:
     return redact(one_line)[:limit].replace("<", "&lt;").replace(">", "&gt;")
 
 
-def unquote_path(body: str) -> str:
-    """따옴표 안에 적힌 경로를 실제 경로로 바꾼다. UTF-8이 아닌 바이트는 surrogateescape로 남긴다."""
-    raw = bytearray()
-    for literal, code in re.findall(rf"([^\\]+)|\\({ESCAPE_CODE})", body):
-        if literal:
-            raw += literal.encode("utf-8")
-        else:
-            raw.append(int(code, 8) if len(code) == 3 else ESCAPED_BYTES[code])
+class PatchError(ValueError):
+    """diff가 git이 쓰는 patch 형식이 아니다."""
+
+
+# git이 따옴표 안에서 역슬래시 뒤에 적는 글자와 그 바이트. 그 밖의 바이트는 \355처럼 8진수 세 자리로 적는다(git-config(1) core.quotePath).
+C_ESCAPES = {"a": 7, "b": 8, "t": 9, "n": 10, "v": 11, "f": 12, "r": 13, '"': 34, "\\": 92}
+ESCAPE = rf"\\(?:([0-3][0-7]{{2}})|([{re.escape(''.join(C_ESCAPES))}]))"
+QUOTED_NAME = re.compile(rf'"(?:[^"\\\n]|{ESCAPE})*"')
+MOVED_NAME = re.compile(r"^(?:rename|copy) (from|to) (.+)$", re.M)
+FILE_START = re.compile(r"^(?=diff --git )", re.M)
+# 따옴표를 벗기면 줄이 깨지는 글자(제어 문자, 따옴표, 역슬래시, 줄 구분 문자)와 UTF-8이 아닌 바이트(surrogateescape)
+NEEDS_QUOTES = re.compile(r'[\x00-\x1f\x7f-\x9f"\\\u2028\u2029\udc80-\udcff]')
+
+
+def escaped_byte(escape: re.Match[bytes]) -> bytes:
+    octal, letter = escape.groups()
+    return bytes([int(octal, 8) if octal else C_ESCAPES[letter.decode()]])
+
+
+def unquote_name(name: str) -> str:
+    """git이 적은 이름(따옴표로 감쌌거나 그대로)을 실제 글자로 바꾼다. UTF-8이 아닌 바이트는 surrogateescape로 남긴다."""
+    if not name.startswith('"'):
+        return name
+    if not QUOTED_NAME.fullmatch(name):
+        raise PatchError(f"따옴표로 감싼 이름을 읽지 못했다: {name[:200]!r}")
+    # 8진수 표기는 글자가 아니라 UTF-8 바이트 하나를 가리킨다. 바이트로 바꿔 놓고 한 번에 글자로 읽는다.
+    raw = re.sub(ESCAPE.encode(), escaped_byte, name[1:-1].encode("utf-8", "surrogateescape"))
     return raw.decode("utf-8", "surrogateescape")
 
 
-def header_paths(header: re.Match) -> tuple[str, str]:
-    """DIFF_HEADER가 읽은 줄의 옛 경로와 새 경로"""
-    old_quoted, old, new_quoted, new = header.groups()
-    return (
-        old if old_quoted is None else unquote_path(old_quoted),
-        new if new_quoted is None else unquote_path(new_quoted),
-    )
+def header_paths(header: str) -> tuple[str, str]:
+    """파일 머리에 적힌 옛 경로와 새 경로.
+
+    이름을 바꾸거나 복사한 파일은 rename·copy 줄에서 읽는다. 그 밖의 파일은 diff --git 줄의 두 이름이 같으므로(git-diff(1))
+    줄의 가운데에서 가른다. 따옴표 없는 경로에 " b/"가 들 수 있어 빈칸으로는 가르지 못한다.
+    """
+    moved = dict(MOVED_NAME.findall(header))
+    if moved.keys() == {"from", "to"}:
+        return unquote_name(moved["from"]), unquote_name(moved["to"])
+    names = header.split("\n", 1)[0].removeprefix("diff --git ")
+    middle = len(names) // 2
+    old, new = unquote_name(names[:middle]), unquote_name(names[middle + 1:])
+    if moved or names[middle:middle + 1] != " " or not old.startswith("a/") or new != "b/" + old[2:]:
+        raise PatchError(f"diff --git 줄에서 경로를 읽지 못했다: {names[:200]!r}")
+    return old[2:], new[2:]
 
 
-def unquote_headers(patch: str) -> str:
-    """봇이 경로를 그대로 읽고 적도록, 파일마다 첫 @@ 줄 앞의 따옴표 경로를 실제 경로로 바꾼다. KEEP_QUOTED가 든 경로는 그대로 둔다."""
+@dataclass(frozen=True)
+class FilePatch:
+    """diff에서 파일 하나의 절. header는 diff --git 줄부터 첫 @@ 줄 앞까지, hunks는 그 뒤다."""
 
-    def plain(token: re.Match) -> str:
-        path = unquote_path(token.group(1))
-        return token.group(0) if KEEP_QUOTED.search(path) else path
+    old_path: str
+    new_path: str
+    header: str
+    hunks: str
 
-    sections = []
-    for section in re.split(r"(?m)^(?=diff --git )", patch):
-        header, at, hunks = section.partition("\n@@")
-        sections.append(QUOTED_TOKEN.sub(plain, header) + at + hunks)
-    return "".join(sections)
+    @classmethod
+    def parse(cls, section: str) -> FilePatch:
+        head, found, rest = section.partition("\n@@")
+        header, hunks = (head + "\n", "@@" + rest) if found else (head, "")
+        return cls(*header_paths(header), header, hunks)
+
+    def touches(self, paths: Set[str]) -> bool:
+        return self.old_path in paths or self.new_path in paths
+
+    def unquoted(self) -> str:
+        """머리의 따옴표 경로를 실제 경로로 바꾼 글. NEEDS_QUOTES가 든 경로와 hunks는 그대로 둔다."""
+
+        def plain(name: re.Match[str]) -> str:
+            path = unquote_name(name[0])
+            return name[0] if NEEDS_QUOTES.search(path) else path
+
+        return QUOTED_NAME.sub(plain, self.header) + self.hunks
 
 
-def patch_paths(patch: str) -> set[str]:
-    """diff가 건드린 경로. 이름을 바꾼 파일은 옛 경로와 새 경로가 모두 든다."""
-    paths: set[str] = set()
-    for header in DIFF_HEADER.finditer(patch):
-        paths.update(header_paths(header))
-    return paths
+@dataclass(frozen=True)
+class Patch:
+    """git diff 한 벌을 파일별로 읽은 것."""
 
+    files: tuple[FilePatch, ...] = ()
 
-def filter_patch(patch: str, paths: set[str]) -> str:
-    """paths에 있는 파일의 절만 남긴다. rebase로 끼어든 다른 PR의 변경을 뺀다."""
-    sections = re.split(r"(?m)^(?=diff --git )", patch)
-    kept = []
-    for section in sections:
-        header = DIFF_HEADER.match(section)
-        if header and not paths.isdisjoint(header_paths(header)):
-            kept.append(section)
-    return "".join(kept)
+    @classmethod
+    def parse(cls, text: str) -> Patch:
+        """읽지 못한 절이 있으면 PatchError다. 그 파일을 조용히 빼면 봇이 못 본 파일이 본 것으로 남는다."""
+        preamble, *sections = FILE_START.split(text)
+        if preamble.strip():
+            raise PatchError(f"diff --git 줄 앞에 다른 글이 있다: {preamble[:200]!r}")
+        return cls(tuple(FilePatch.parse(section) for section in sections))
+
+    @property
+    def paths(self) -> set[str]:
+        """diff가 건드린 경로. 이름을 바꾼 파일은 옛 경로와 새 경로가 모두 든다."""
+        return {path for file in self.files for path in (file.old_path, file.new_path)}
+
+    def touching(self, paths: Set[str]) -> Patch:
+        """paths에 있는 파일의 절만 남긴다."""
+        return Patch(tuple(file for file in self.files if file.touches(paths)))
+
+    def unquoted(self) -> str:
+        """봇이 읽을 글. 봇은 여기 적힌 경로로 파일을 열고 지적의 path를 적는다."""
+        return "".join(file.unquoted() for file in self.files)
 
 
 def parse_state(body: str) -> dict | None:
@@ -300,6 +341,8 @@ def build_review(
             "id": f"R{round_no}-{len(new) + 1}",
             "grade": item["grade"],
             "path": clean(path, 300),
+            # 인라인 코멘트의 위치로 보낼 경로. path는 요약에 적으려고 다듬은 글이라 실제 경로와 다를 수 있다.
+            "diff_path": path,
             "line": line,
             "text": clean(item.get("text", "")),
             "rule": clean(item.get("rule") or "", RULE_LIMIT),
@@ -417,10 +460,11 @@ def render_incomplete(previous: str | None, info: dict, head: str, usage: dict) 
 
 
 def gh(*args: str, stdin: str | None = None, check: bool = True) -> str:
-    done = subprocess.run(["gh", "api", *args], input=stdin, capture_output=True, text=True)
+    # text=True는 본문의 \r을 \n으로 바꿔 diff의 줄을 가르고, UTF-8이 아닌 본문에서 멈춘다. 바이트로 받아 직접 읽는다.
+    done = subprocess.run(["gh", "api", *args], input=None if stdin is None else stdin.encode("utf-8"), capture_output=True)
     if check and done.returncode != 0:
-        raise RuntimeError(f"gh api {args[0]} 실패: {done.stderr.strip()}")
-    return done.stdout if done.returncode == 0 else ""
+        raise RuntimeError(f"gh api {args[0]} 실패: {done.stderr.decode('utf-8', 'replace').strip()}")
+    return done.stdout.decode("utf-8", "replace") if done.returncode == 0 else ""
 
 
 def issue_comments(repo: str, pr: int) -> list[dict]:
@@ -480,12 +524,20 @@ def write_summary(repo: str, pr: int, summary: dict | None, body: str) -> None:
         gh(f"repos/{repo}/issues/{pr}/comments", "-X", "POST", "--input", "-", stdin=payload)
 
 
-def since_patch(repo: str, state: dict | None, head: str, full: str) -> str:
-    """이전 회차가 검토한 커밋 뒤에 바뀐 부분 가운데 PR이 바꾼 파일의 절. 이전 회차가 없거나 비교하지 못하면 비어 있다."""
+def since_patch(repo: str, state: dict | None, head: str, pr_paths: Set[str]) -> Patch:
+    """이전 회차가 검토한 커밋 뒤에 바뀐 부분 가운데 PR이 바꾼 파일의 절. 이전 회차가 없거나 비교하지 못하면 비어 있다.
+
+    비교에는 rebase로 끼어든 다른 PR의 변경도 들어 있다. pr_paths로 걸러 뺀다.
+    """
     if not state or not state.get("sha"):
-        return ""
+        return Patch()
     since = gh(f"repos/{repo}/compare/{state['sha']}...{head}", "-H", "Accept: application/vnd.github.diff", check=False)
-    return filter_patch(since, patch_paths(full))
+    try:
+        return Patch.parse(since).touching(pr_paths)
+    except PatchError as error:
+        # 비교에는 이 PR과 무관한 파일도 들어 있다. 검토를 멈추지 않고 비교하지 못한 것으로 다루면 봇은 diff.patch 전체를 본다.
+        print(f"이전 회차 뒤의 diff를 읽지 못했다: {error}", file=sys.stderr)
+        return Patch()
 
 
 def collect(repo: str, pr: int, head: str, out: Path) -> int:
@@ -520,11 +572,11 @@ def collect(repo: str, pr: int, head: str, out: Path) -> int:
     )
     carried = [f for f in (state or {}).get("findings", []) if f.get("status") != RESOLVED]
     (out / "previous.json").write_text(json.dumps(carried, ensure_ascii=False, indent=2), encoding="utf-8")
-    full = pr_diff(repo, pr)
-    (out / "diff.patch").write_text(unquote_headers(full), encoding="utf-8")
-    since = since_patch(repo, state, head, full)
-    if since:
-        (out / "diff-since-last.patch").write_text(unquote_headers(since), encoding="utf-8")
+    full = Patch.parse(pr_diff(repo, pr))
+    (out / "diff.patch").write_text(full.unquoted(), encoding="utf-8")
+    since = since_patch(repo, state, head, full.paths)
+    if since.files:
+        (out / "diff-since-last.patch").write_text(since.unquoted(), encoding="utf-8")
     return 0
 
 
@@ -547,16 +599,16 @@ def post(repo: str, pr: int, head: str) -> int:
         return 1
     raw_seen = os.environ.get("PR_REVIEW_SEEN", "")
     seen = int(raw_seen) if re.fullmatch(r"[0-9]+", raw_seen) else 0
-    full = pr_diff(repo, pr)
-    since_paths = patch_paths(since_patch(repo, state, head, full))
-    review = build_review(result, state, head, patch_paths(full), seen, since_paths, usage)
+    full = Patch.parse(pr_diff(repo, pr))
+    since = since_patch(repo, state, head, full.paths)
+    review = build_review(result, state, head, full.paths, seen, since.paths, usage)
 
     for finding in review["new"]:
         if not finding["inline"]:
             continue
         body = f"[{finding['grade']}] {finding['id']} {finding['text']}"
         payload = json.dumps(
-            {"body": body, "commit_id": head, "path": finding["path"], "line": finding["line"], "side": "RIGHT"}
+            {"body": body, "commit_id": head, "path": finding["diff_path"], "line": finding["line"], "side": "RIGHT"}
         )
         if not gh(f"repos/{repo}/pulls/{pr}/comments", "-X", "POST", "--input", "-", stdin=payload, check=False):
             finding["inline"] = False
