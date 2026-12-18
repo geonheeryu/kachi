@@ -1,6 +1,6 @@
 # 이슈 작성 규격
 
-변경 하나의 스펙은 GitHub Issue다. 이유는 ADR 043과 ADR 044에 있다. 이슈는 사용자가 쓰지 않는다. 사용자의 지시("검토해서 올려")를 받은 에이전트가 쓴다. 신호 이슈를 쓰는 스크립트는 미구현이다(이슈 #56). 규칙 값은 `.agents/issue-rules.json`에 있고, `.github/workflows/issue-check.yml`이 이슈 이벤트마다 `main`의 `scripts/harness/issue_check.py`로 형식을 다시 검사한다.
+변경 하나의 스펙은 GitHub Issue다. 이유는 ADR 043과 ADR 044에 있다. 이슈는 사용자가 쓰지 않는다. 사용자의 지시("검토해서 올려")를 받은 에이전트가 쓴다. 신호 이슈를 쓰는 스크립트는 미구현이다(이슈 #56). 이슈를 읽어 착수하는 흐름도 미구현이고(이슈 #55), 그때까지 착수는 `AGENTS.md`의 작업 방식을 따른다. 규칙 값은 `.agents/issue-rules.json`에 있고, `.github/workflows/issue-check.yml`이 이슈 이벤트마다 `main`의 `scripts/harness/issue_check.py`로 형식을 다시 검사한다.
 
 ## 1. 종류
 
