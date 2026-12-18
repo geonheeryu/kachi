@@ -12,6 +12,7 @@
 | 4 | LLM 실호출 검증 계정 | 과금 계정을 쓸 때 |
 | 5 | 전체 사이클 스모크의 수신 확인 | 사이클 구성이 바뀔 때 |
 | 6 | PR 검토 봇의 secret, `main` 보호, 병합 설정 | 저장소마다 한 번 |
+| 7 | ADR 보관 저장소의 이관 병합 | 이관마다 |
 
 ## 1. `.env`·`.env.<profile>`의 실제 값
 
@@ -66,3 +67,9 @@ story-service의 `realTest`와 전체 사이클 스모크가 이 컨테이너를
 - phase 파일이 `unfreeze`를 선언하면 사용자가 그 phase를 시작할 때 해당 경로를 `harness.json`의 `frozen_paths`에서 잠시 빼고(커밋하지 않음), PR이 ready가 되면 되돌린다.
 
 저장소 설정과 토큰 발급에는 사람의 계정 권한이 필요하다. 이 설정들이 맡는 역할은 ADR 037, ADR 041, ADR 042에 있다.
+
+## 7. ADR 보관 저장소의 이관 병합
+
+- [ ] ADR을 이관할 때 `geonheeryu/kachi-adr-archive`의 파일 추가 PR을 먼저 병합하고, 그 뒤에 kachi에서 파일을 지우는 PR을 병합한다. 순서가 바뀌면 ADR 목록의 보관 링크가 병합 사이에 깨진다.
+
+이관의 조건과 절차는 `docs/README.md`의 ADR 규칙에 있다.
