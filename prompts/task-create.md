@@ -12,7 +12,7 @@ phase마다 새 세션에서 실행되므로 앞 phase의 대화는 남지 않�
 - 이름은 kebab-case 한두 단어로 목적을 나타낸다.
 - 디렉터리는 `tasks/{id}-{name}`.
 
-## 1. `tasks/index.json` (task 목록, 추적)
+## 1. `tasks/index.json` (task 목록)
 
 ```json
 {
@@ -24,11 +24,11 @@ phase마다 새 세션에서 실행되므로 앞 phase의 대화는 남지 않�
 
 진행 상태는 여기에 적지 않고 task별 `state.json`에만 기록한다.
 
-## 2. `tasks/{id}-{name}/index.json` (스펙, 추적)
+## 2. `tasks/{id}-{name}/index.json` (스펙)
 
 ```json
 {
-  "project": "help-babyfood",
+  "project": "kachi",
   "task": "slack-and-deploy",
   "prompt": "<이 task를 시작할 때 사용자가 친 원문>",
   "phases": [
@@ -93,6 +93,8 @@ git diff --quiet "$HARNESS_BASELINE" -- <바뀌면 안 되는 경로>
 ### phase 파일 작성 원칙
 
 1. phase 0은 문서 수정이다. 기획 문서, ADR, README를 먼저 쓰거나 고치고(병합된 ADR은 `docs/README.md` ADR 규칙대로 대체하고) 코드는 수정하지 않는다. 문서가 먼저 바뀌어야 이후 phase가 읽을 기준이 생긴다.
+   - ADR의 `> 미구현` 절을 구현하는 phase는 그 표시 줄을 지우는 것을 AC에 넣는다.
+     - 예: `! rg -q '^> 미구현. 이슈 #N' docs/decisions/<파일>`
 2. 필요한 정보는 모두 phase 파일 안에 적는다. 다른 파일 경로는 읽을 대상을 가리키는 용도이고, 지시 자체는 phase 파일에 있어야 한다.
 3. 한 phase에서는 한 계층만 수정한다. 도메인, 영속화, 어댑터를 한 phase에서 함께 고치면 실패했을 때 원인 위치를 구분할 수 없다. `scope`가 그 경계다.
 4. AC는 실행 가능한 명령으로만 쓴다. "정상 동작한다"는 AC가 아니다. 명령은 `harness.json`의 `verify`에서 가져오고, grep은 금지 범위와 리터럴 확인에만 쓴다.
