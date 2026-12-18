@@ -30,6 +30,8 @@ sourceNewsIds = [A, B, C, D]
 
 ## 결정
 
+> ADR 035로 대체
+
 ~~뉴스 요약 결과에는 `newsHash`를 저장한다.~~ ADR 035에서 폐지. 키워드 요약 경로와 `news_summaries`가 없고, story 요약 버전의 중복은 `(storyId, version)`이 막는다(ADR 034).
 
 ~~`newsHash`는 다음 값을 기준으로 계산한다.~~
