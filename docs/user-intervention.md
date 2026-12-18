@@ -12,7 +12,7 @@
 | 4 | LLM 실호출 검증 계정 | 과금 계정을 쓸 때 |
 | 5 | 전체 사이클 스모크의 수신 확인 | 사이클 구성이 바뀔 때 |
 | 6 | PR 검토 봇의 secret, `main` 보호, 병합 설정 | 저장소마다 한 번 |
-| 7 | ADR 보관 저장소의 이관 병합 | 이관마다 |
+| 7 | 이슈 입력 통제와 ADR 보관 저장소 | 6개월마다, 이관마다 |
 
 ## 1. `.env`·`.env.<profile>`의 실제 값
 
@@ -68,8 +68,9 @@ story-service의 `realTest`와 전체 사이클 스모크가 이 컨테이너를
 
 저장소 설정과 토큰 발급에는 사람의 계정 권한이 필요하다. 이 설정들이 맡는 역할은 ADR 037, ADR 041, ADR 042에 있다.
 
-## 7. ADR 보관 저장소의 이관 병합
+## 7. 이슈 입력 통제와 ADR 보관 저장소
 
+- [ ] 외부인의 이슈·댓글·PR을 막는 interaction limit을 만료 전에 다시 건다. 최대 기간이 6개월이고 지금 만료는 2027-06-18이다: `gh api -X PUT repos/{owner}/{repo}/interaction-limits -f limit=collaborators_only -f expiry=six_months`
 - [ ] ADR을 이관할 때 `geonheeryu/kachi-adr-archive`의 파일 추가 PR을 먼저 병합하고, 그 뒤에 kachi에서 파일을 지우는 PR을 병합한다. 순서가 바뀌면 ADR 목록의 보관 링크가 병합 사이에 깨진다.
 
-이관의 조건과 절차는 `docs/README.md`의 ADR 규칙에 있다.
+이관의 조건과 절차는 `docs/README.md`의 ADR 규칙에 있고, 입력 통제의 이유는 ADR 044에 있다.
