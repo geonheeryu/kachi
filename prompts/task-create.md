@@ -93,11 +93,11 @@ git diff --quiet "$HARNESS_BASELINE" -- <바뀌면 안 되는 경로>
 ### phase 파일 작성 원칙
 
 1. phase 0은 문서 수정이다. 기획 문서, ADR, README를 먼저 쓰거나 고치고(병합된 ADR은 `docs/README.md` ADR 규칙대로 대체하고) 코드는 수정하지 않는다. 문서가 먼저 바뀌어야 이후 phase가 읽을 기준이 생긴다.
-   - ADR의 `> 미구현` 절을 구현하는 phase는 그 표시 줄을 지우는 것을 AC에 넣는다.
-     - 예: `! rg -q '^> 미구현. 이슈 #N' docs/decisions/<파일>`
 2. 필요한 정보는 모두 phase 파일 안에 적는다. 다른 파일 경로는 읽을 대상을 가리키는 용도이고, 지시 자체는 phase 파일에 있어야 한다.
 3. 한 phase에서는 한 계층만 수정한다. 도메인, 영속화, 어댑터를 한 phase에서 함께 고치면 실패했을 때 원인 위치를 구분할 수 없다. `scope`가 그 경계다.
 4. AC는 실행 가능한 명령으로만 쓴다. "정상 동작한다"는 AC가 아니다. 명령은 `harness.json`의 `verify`에서 가져오고, grep은 금지 범위와 리터럴 확인에만 쓴다.
+   - ADR의 `> 미구현` 절을 구현하는 phase는 그 표시 줄을 지우는 것을 AC에 넣는다.
+     - 예: `! rg -q '^> 미구현. 이슈 #N' docs/decisions/<파일>`
 5. 변경 금지 검사는 `$HARNESS_BASELINE`을 기준으로 한다. 세션이 커밋하지 않으므로 HEAD를 써도 되지만, 러너가 설정하는 baseline을 쓰면 여러 phase가 지나도 기준이 같다.
 6. 동결 경로는 기본적으로 수정할 수 없다. `harness.json`의 `frozen_paths`는 phase가 `unfreeze`로 허용하지 않는 한 러너가 baseline과 비교해 검사한다. 허용하는 phase는 이유를 본문에 적고 critic의 승인을 따로 받는다.
 7. 테스트는 저장소의 관례를 따른다. 테스트 이름, 통합 테스트 위치, Testcontainers 조건은 AGENTS.md와 테스트 전략 문서에 있다. 마지막에 핵심 로직을 일부러 망가뜨려 테스트가 실패하는지 확인하는 phase(`break-it`)를 두면, 통과한 테스트가 실제로 검증하고 있는지까지 확인할 수 있다. 망가뜨리기 전의 기준점은 `git stash`가 아니라 커밋(러너 모드에서는 앞 phase의 커밋)으로 둔다.
