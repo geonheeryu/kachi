@@ -1,5 +1,7 @@
 # 034. ai-service story 요약
 
+> 현행: ai-service/README.md
+
 ## 배경
 
 ADR 031은 요약 단위를 키워드에서 story로 바꿨고, ADR 033은 story-service가 기사를 story로 조립해 `story.article.attached`·`story.merged`·`story.split`을 발행하게 했다.

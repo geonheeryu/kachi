@@ -10,6 +10,8 @@ core가 Kafka를 직접 알면 application layer가 runtime 기술에 묶인다.
 
 ## 결정
 
+> 현행: docs/README-notification.md
+
 `notification-core`는 sender 결과와 예외를 표준 실패 모델로 변환한다.
 
 ```text

@@ -85,6 +85,8 @@ GET /api/v1/internal/keywords/active
 
 ### story-service
 
+> 현행: ai-service/README.md
+
 요약할 story와 기사는 story-service의 이벤트(`story.article.attached`, `story.merged`, `story.split`)가 실어 온 값으로 받는다(ADR 034).
 ai-service는 collector-service와 story-service의 API를 호출하지 않는다.
 
@@ -119,6 +121,8 @@ LLM 응답은 adapter에서 raw response DTO로 받고, application service에�
 
 ## 저장 정책
 
+> 현행: docs/도메인모델-ai.md
+
 MongoDB collection은 다음을 사용한다.
 
 - `keyword_expansions`
@@ -134,6 +138,8 @@ keyword + promptVersion + model
 ```
 
 ## 실패 처리
+
+> 현행: docs/도메인모델-ai.md
 
 AI 작업은 provider 실패 하나로 애플리케이션 전체를 중단하지 않는다.
 키워드별 실패는 `AiRun`의 실패 결과로 기록한다.

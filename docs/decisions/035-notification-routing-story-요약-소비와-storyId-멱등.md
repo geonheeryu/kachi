@@ -33,6 +33,8 @@ story 하나는 키워드 여럿을 가진다.
 
 ### 멱등 키는 storyId와 version이다
 
+> 현행: docs/도메인모델-notification.md
+
 `RoutingJob.eventKey`와 requestId는 이벤트와 수신자만으로 정해지는 순수 함수다.
 
 | 대상 | eventKey | requestId |
@@ -49,6 +51,8 @@ story 하나는 키워드 여럿을 가진다.
 - 접수 쪽 requestId 멱등(ADR 013)이 같은 요청의 두 번째 접수를 거른다.
 
 ### 수신자는 페이지로 읽고, 페이지마다 진행 커서를 저장한다
+
+> 현행: docs/README-notification.md
 
 routing은 user-service `POST /api/v1/internal/subscriptions/recipients/search`(ADR 026)를 페이지 단위로 부른다.
 요청에는 story의 keywords 전체를 싣고, 응답의 수신자 항목마다 그 수신자가 구독한 키워드가 온다.
@@ -119,6 +123,8 @@ application은 `ai.contract` 타입을 import하지 않는다. inbound 어댑터
 
 ### story 격리와 기사 제외 알림
 
+> 현행: docs/도메인모델-notification.md
+
 - routing이 `ai.story.quarantined`(`AiStoryQuarantinedEvent`)를 소비해 ADMIN 사용자 x ACTIVE 바인딩 채널로 보낸다.
 - 수신자는 `GET /internal/users?role=ADMIN`이 돌려준 관리자와 그 ACTIVE 바인딩 채널이다. 수신자마다 `notification.requested`를 발행하고 job 종류는 `QUARANTINE`이다.
 - routing이 `ai.story.articles-excluded`(`AiStoryArticlesExcludedEvent`)를 소비해 ADMIN 사용자 x ACTIVE 바인딩 채널로 보낸다. job 종류는 `EXCLUSION`이다.
@@ -146,6 +152,8 @@ story 요약 저장과 outbox 행 기록은 항상 한 트랜잭션이다.
 - 꺼 둔 동안 쌓인 행은 relay를 켜면 발행된다. 유실은 없다.
 
 ### 재시도에는 상한이 없다
+
+> 현행: docs/README-notification.md
 
 - 재시도할 수 있는 실패는 같은 offset을 상한 없는 exponential backoff로 다시 처리한다. user-service와 broker의 장애, `RoutingJob` 조건부 저장의 어긋남이 해당한다.
   - backoff는 1s에서 시작해 2배씩 30s까지다. 최대 간격은 `max.poll.interval.ms`보다 짧아야 하고 어기면 기동에 실패한다.
