@@ -149,10 +149,6 @@ class ChangeIssueTests(unittest.TestCase):
         body = CHANGE_BODY.replace("- `scripts/harness/tests/test_check_docs.py`", "- #56")
         self.assertIn("수정 범위: `#56`에서 경로를 찾지 못했다", run(body, ["kind:change"])[1][0])
 
-    def test_glob_with_too_many_wildcards_fails_without_matching(self):
-        body = CHANGE_BODY.replace("- `scripts/harness/tests/test_check_docs.py`", "- `" + "**?" * 20 + "!`")
-        self.assertIn("와일드카드가 4개를 넘는다", run(body, ["kind:change"])[1][0])
-
     def test_header_inside_code_block_is_not_a_section(self):
         body = CHANGE_BODY.replace("python3 scripts/harness/check_docs.py", "python3 scripts/harness/check_docs.py\n### 배경")
         self.assertEqual(run(body, ["kind:change"])[1], [])

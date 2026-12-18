@@ -29,7 +29,6 @@ DEFAULT_RULES = ROOT / ".agents" / "issue-rules.json"
 HEADER = re.compile(r"^###\s+(.+?)\s*$")
 FENCE = re.compile(r"^```")
 ANGLE_PLACEHOLDER = re.compile(r"^<[^<>]+>$")
-GLOB_WILDCARDS_MAX = 4
 COMMENT_ERRORS_MAX = 50
 ADR_REF = re.compile(r"^ADR (\d{3})\b")
 SIGNAL_TITLE = re.compile(r"^\[signal:([a-z0-9-]+)\] \S")
@@ -126,9 +125,6 @@ def path_errors(name: str, text: str, tracked: list[str], ledger: set[str]) -> l
             errors.append(f"{name}: `{stripped}`에서 경로를 찾지 못했다. 한 줄에 경로나 `ADR NNN` 하나를 쓴다")
             continue
         if token in tracked_set or any(rel.startswith(token.rstrip("/") + "/") for rel in tracked):
-            continue
-        if sum(token.count(ch) for ch in "*?") > GLOB_WILDCARDS_MAX:
-            errors.append(f"{name}: `{token[:80]}`의 와일드카드가 {GLOB_WILDCARDS_MAX}개를 넘는다")
             continue
         pattern = glob_to_regex(token)
         if any(ch in token for ch in "*?") and any(pattern.match(rel) for rel in tracked):
