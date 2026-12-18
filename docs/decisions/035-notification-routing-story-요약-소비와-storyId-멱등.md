@@ -33,7 +33,7 @@ story 하나는 키워드 여럿을 가진다.
 
 ### 멱등 키는 storyId와 version이다
 
-> 현행: docs/도메인모델-notification.md
+> 미구현. 이슈 #62. 지금 동작은 docs/README-notification.md
 
 `RoutingJob.eventKey`와 requestId는 이벤트와 수신자만으로 정해지는 순수 함수다.
 
@@ -52,7 +52,7 @@ story 하나는 키워드 여럿을 가진다.
 
 ### 수신자는 페이지로 읽고, 페이지마다 진행 커서를 저장한다
 
-> 현행: docs/README-notification.md
+> 미구현. 이슈 #62. 지금 동작은 docs/README-notification.md
 
 routing은 user-service `POST /api/v1/internal/subscriptions/recipients/search`(ADR 026)를 페이지 단위로 부른다.
 요청에는 story의 keywords 전체를 싣고, 응답의 수신자 항목마다 그 수신자가 구독한 키워드가 온다.
@@ -90,6 +90,8 @@ ai.summary.created (key = storyId)
 
 ### 본문은 수신자별로 application 계층이 만든다
 
+> 미구현. 이슈 #62. 지금 동작은 docs/README-notification.md
+
 요약 본문은 수신자마다 다르다.
 
 ```
@@ -123,7 +125,7 @@ application은 `ai.contract` 타입을 import하지 않는다. inbound 어댑터
 
 ### story 격리와 기사 제외 알림
 
-> 현행: docs/도메인모델-notification.md
+> 미구현. 이슈 #62. 지금 동작은 docs/도메인모델-notification.md
 
 - routing이 `ai.story.quarantined`(`AiStoryQuarantinedEvent`)를 소비해 ADMIN 사용자 x ACTIVE 바인딩 채널로 보낸다.
 - 수신자는 `GET /internal/users?role=ADMIN`이 돌려준 관리자와 그 ACTIVE 바인딩 채널이다. 수신자마다 `notification.requested`를 발행하고 job 종류는 `QUARANTINE`이다.
@@ -133,6 +135,8 @@ application은 `ai.contract` 타입을 import하지 않는다. inbound 어댑터
 - `ai.story.split-requested`는 story-service가 소비한다(ADR 033).
 
 ### ai-service의 발행 스위치
+
+> 미구현. 이슈 #62. 지금 동작은 ai-service/README.md
 
 story 요약 저장과 outbox 행 기록은 항상 한 트랜잭션이다.
 발행할 이벤트가 있는 버전(`DEVELOPMENT`)과 분리 요청을 내는 step, 격리 전이, 알리지 않은 제외 기사를 싣는 전이는 언제나 outbox 행을 남긴다. 저장 쪽에 발행을 끄는 설정은 없다.
@@ -153,7 +157,7 @@ story 요약 저장과 outbox 행 기록은 항상 한 트랜잭션이다.
 
 ### 재시도에는 상한이 없다
 
-> 현행: docs/README-notification.md
+> 미구현. 이슈 #62. 지금 동작은 docs/README-notification.md
 
 - 재시도할 수 있는 실패는 같은 offset을 상한 없는 exponential backoff로 다시 처리한다. user-service와 broker의 장애, `RoutingJob` 조건부 저장의 어긋남이 해당한다.
   - backoff는 1s에서 시작해 2배씩 30s까지다. 최대 간격은 `max.poll.interval.ms`보다 짧아야 하고 어기면 기동에 실패한다.
@@ -180,6 +184,8 @@ story 요약 저장과 outbox 행 기록은 항상 한 트랜잭션이다.
 
 ## 트레이드오프
 
+> 미구현. 이슈 #62. 지금 동작은 docs/README-notification.md
+
 - 장점:
   - 수신자는 story 한 버전에 채널당 한 통을 받는다. 키워드를 몇 개 구독했든 같다.
   - 재전달은 저장된 커서부터 잇는다. 다시 발행하는 범위가 페이지 하나다.
@@ -193,6 +199,8 @@ story 요약 저장과 outbox 행 기록은 항상 한 트랜잭션이다.
   - 본문을 수신자마다 렌더링하므로 같은 story의 요청 payload가 수신자 수만큼 따로 만들어진다.
 
 ## 운영 제약
+
+> 미구현. 이슈 #62. 지금 동작은 docs/README-notification.md
 
 - DLT 메시지의 재처리는 원 topic 재발행이다. job이 STARTED면 저장된 커서부터, COMPLETED면 SKIPPED다.
 - schemaVersion 1 레코드와 `ai.keyword.quarantined`의 레코드는 이행하지 않는다. 옛 데이터는 `./scripts/cycle.sh reset`으로 지우고 기동 시 다시 만든다.

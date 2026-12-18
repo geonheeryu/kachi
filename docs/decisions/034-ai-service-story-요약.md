@@ -1,6 +1,6 @@
 # 034. ai-service story 요약
 
-> 현행: ai-service/README.md
+> 미구현. 이슈 #62. 지금 동작은 ai-service/README.md
 
 ## 배경
 

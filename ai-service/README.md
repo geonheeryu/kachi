@@ -70,9 +70,6 @@ AiStorySummaryScheduler
   -> SummarizeDueStoriesUseCase: max-wait를 넘긴 story 요약
 ```
 
-키워드와 기사 수는 이벤트가 실어 온 스냅샷의 합집합과 최댓값으로만 자란다.
-요약 결과의 `developmentKind`가 `NEW_STORY`여도 버전을 저장하고, 요약 생성 이벤트 대신 분리 요청을 발행한다.
-
 요약 시점을 정하는 값은 `kachi.ai.story-summary` 아래에 있다.
 
 | 키 | 뜻 | 기본값 |
