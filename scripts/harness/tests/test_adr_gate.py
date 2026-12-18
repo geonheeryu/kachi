@@ -48,6 +48,26 @@ class GateTests(unittest.TestCase):
         self.repo.commit("adr")
         self.assertEqual(self.check(), ["조건 4: README.md:1", "조건 4: docs/guide.md:1"])
 
+    def test_condition_1_counts_indented_marks_but_not_code_blocks(self):
+        self.repo.write(ADR, "# 011\n\n- 결정\n  > 미구현. 이슈 #9. 지금 동작은 docs/guide.md\n\n```\n> 미구현. 이슈 #1. 지금 동작은 x\n```\n")
+        self.repo.write("README.md", ARCHIVED_ROW)
+        self.repo.commit("adr")
+        self.assertEqual(self.check(), [f"조건 1: {ADR}:4 `> 미구현` 표시가 남아 있다"])
+
+    def test_condition_4_counts_relative_links_between_adrs(self):
+        self.repo.write(ADR, "# 011\n")
+        self.repo.write("README.md", ARCHIVED_ROW)
+        self.repo.write("docs/decisions/012-새-결정.md", "# 012\n\n[011](./011-옛-결정.md), [011](011-옛-결정.md)\n")
+        self.repo.commit("adr")
+        self.assertEqual(self.check(), ["조건 4: docs/decisions/012-새-결정.md:3"])
+
+    def test_harness_test_fixtures_are_not_counted(self):
+        self.repo.write(ADR, "# 011\n")
+        self.repo.write("README.md", ARCHIVED_ROW)
+        self.repo.write("scripts/harness/tests/test_x.py", 'ADR = "docs/decisions/011-옛-결정.md"\n')
+        self.repo.commit("adr")
+        self.assertEqual(self.check(), [])
+
     def test_untracked_reference_is_not_counted(self):
         self.repo.write(ADR, "# 011\n")
         self.repo.write("README.md", ARCHIVED_ROW)

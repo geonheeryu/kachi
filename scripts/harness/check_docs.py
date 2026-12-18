@@ -124,6 +124,7 @@ LEDGER_SUPERSEDED = re.compile(r"\((?:일부 )?ADR (\d{3})(?:으로|로) 대체\
 SUPERSEDE_MARK = re.compile(r"^> ADR (\d{3})(?:으로|로) 대체\s*$", re.MULTILINE)
 UNIMPLEMENTED_MARK = re.compile(r"^> 미구현\. 이슈 #\d+\. 지금 동작은 `?([^`\s]+)`?\s*$")
 CURRENT_MARK = re.compile(r"^> 현행: `?([^`\s]+)`?\s*$")
+MARK_START = re.compile(r"^\s*> (?:미구현|현행)")
 
 
 def adr_mark_errors(adr_paths: list[str], read: Callable[[str], str | None], exists: Callable[[str], bool]) -> list[str]:
@@ -137,7 +138,7 @@ def adr_mark_errors(adr_paths: list[str], read: Callable[[str], str | None], exi
         for no, line in enumerate(text.splitlines(), 1):
             if line.strip().startswith("```"):
                 in_code = not in_code
-            if in_code or not line.startswith(("> 미구현", "> 현행")):
+            if in_code or not MARK_START.match(line):
                 continue
             matched = UNIMPLEMENTED_MARK.match(line) or CURRENT_MARK.match(line)
             if not matched:
@@ -181,6 +182,8 @@ def adr_ledger_errors(adr_paths: list[str], read: Callable[[str], str | None]) -
             errors.append(f"README.md에 ADR {number}의 행이 없습니다: ADR 목록에 {rel}의 행을 더하세요")
     for number, (link, summary) in sorted(rows.items()):
         successors = LEDGER_SUPERSEDED.findall(summary)
+        if not successors and "대체)" in summary:
+            errors.append(f"README.md ADR {number}의 요약 끝 대체 표기가 정한 꼴이 아닙니다: `(ADR NNN으로 대체)` 또는 `(일부 ADR NNN으로 대체)`로 쓰세요")
         for successor in successors:
             if successor not in rows:
                 errors.append(f"README.md ADR {number}의 요약이 가리키는 ADR {successor}의 행이 없습니다: 번호를 고치세요")
@@ -242,6 +245,13 @@ def line_limit_errors(allow: Allowlist, read: Callable[[str], str | None]) -> li
     return errors
 
 
+def tracked_exists(root: Path) -> Callable[[str], bool]:
+    """색인에 있는 파일이나 디렉터리인지 본다. 표시 줄이 커밋하지 않는 경로(`tasks/`)나 아직 더하지 않은 파일을 가리키면 거짓이다."""
+    files = set(git_paths("ls-files", cwd=root))
+    dirs = {parent.as_posix() for rel in files for parent in Path(rel).parents}
+    return lambda rel: rel.rstrip("/") in files or rel.rstrip("/") in dirs
+
+
 def check_default(root: Path, config_rel: str) -> list[str]:
     allow = read_working(root, config_rel)
     errors = []
@@ -261,7 +271,7 @@ def check_default(root: Path, config_rel: str) -> list[str]:
         + line_limit_errors(allow, read_working_tree)
         + prose_errors(allow, tracked, read_working_tree)
         + adr_ledger_errors(adr_paths, read_working_tree)
-        + adr_mark_errors(adr_paths, read_working_tree, lambda rel: (root / rel).exists())
+        + adr_mark_errors(adr_paths, read_working_tree, tracked_exists(root))
     )
 
 
@@ -288,7 +298,7 @@ def check_staged(root: Path, config_rel: str) -> list[str]:
     ledger = []
     if any(rel == "README.md" or rel.startswith(ADR_DIR) for rel in staged):
         adr_paths = git_paths("ls-files", "--", ADR_DIR, cwd=root)
-        ledger = adr_ledger_errors(adr_paths, read_index_any) + adr_mark_errors(adr_paths, read_index_any, lambda rel: (root / rel).exists())
+        ledger = adr_ledger_errors(adr_paths, read_index_any) + adr_mark_errors(adr_paths, read_index_any, tracked_exists(root))
     return errors + line_limit_errors(allow, read_index) + prose_errors(allow, staged_docs, read_index) + ledger
 
 

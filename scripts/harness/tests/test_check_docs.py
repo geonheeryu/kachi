@@ -100,6 +100,15 @@ class AdrLedgerTests(unittest.TestCase):
         self.assertEqual(len(errors), 1)
         self.assertIn("docs/decisions/001-a.md에 `> ADR 002으로 대체` 줄이 없습니다", errors[0])
 
+    def test_supersession_written_in_another_form_fails(self):
+        texts = {
+            "README.md": "| [001. a](./docs/decisions/001-a.md) | 결정(ADR 002, 003으로 대체) |\n"
+            "| [002. b](./docs/decisions/002-b.md) | 결정 |\n",
+        }
+        errors = self.check(texts)
+        self.assertEqual(len(errors), 1)
+        self.assertIn("ADR 001의 요약 끝 대체 표기가 정한 꼴이 아닙니다", errors[0])
+
     def test_successor_without_row_and_duplicate_row_fail(self):
         texts = {
             "README.md": "| [001. a](./docs/decisions/001-a.md) | 결정(ADR 009로 대체) |\n"
@@ -133,6 +142,11 @@ class AdrMarkTests(unittest.TestCase):
 
     def test_mark_inside_code_block_is_ignored(self):
         self.assertEqual(self.check("# 001\n\n```\n> 현행: docs/gone.md\n```\n", set()), [])
+
+    def test_indented_mark_is_checked(self):
+        errors = self.check("# 001\n\n- 결정\n  > 현행: docs/gone.md\n", set())
+        self.assertEqual(len(errors), 1)
+        self.assertIn("docs/decisions/001-a.md:4", errors[0])
 
 
 class CliTests(unittest.TestCase):
@@ -248,6 +262,15 @@ class CliTests(unittest.TestCase):
         result = self.repo.run_script("check_docs.py", "--staged")
         self.assertEqual(result.returncode, 1)
         self.assertIn(f"{UNUSUAL_DOC}:3 표 셀", result.stderr)
+
+    def test_mark_pointing_to_an_untracked_path_fails(self):
+        self.repo.write("README.md", "| [001. a](./docs/decisions/001-a.md) | 결정 |\n")
+        self.repo.write("docs/decisions/001-a.md", "# 001\n\n> 현행: docs/새문서.md\n")
+        self.repo.commit("adr")
+        self.repo.write("docs/새문서.md", "x\n")
+        result = self.repo.run_script("check_docs.py")
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("표시가 가리키는 docs/새문서.md이 없습니다", result.stderr)
 
     def test_missing_config_exit_2(self):
         (self.repo.root / "scripts/doc-paths.json").unlink()
