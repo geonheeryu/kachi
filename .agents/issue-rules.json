@@ -1,0 +1,45 @@
+{
+  "titleMax": 80,
+  "openQuestionsMax": 3,
+  "placeholders": ["없음", "해당 없음", "TBD", "TODO", "_No response_"],
+  "acceptancePrefixes": [
+    "./gradlew ",
+    "python3 scripts/harness/",
+    "cd scripts/harness/tests && ",
+    "git diff --quiet ",
+    "grep ",
+    "! grep ",
+    "rg ",
+    "! rg ",
+    "test -",
+    "! test -"
+  ],
+  "literalOnlyPrefixes": ["grep ", "! grep ", "rg ", "! rg ", "test -", "! test -"],
+  "pathSections": ["근거", "수정 범위"],
+  "kinds": {
+    "kind:change": {
+      "required": ["끝 상태", "근거", "수정 범위", "수용 기준", "출처"],
+      "optional": ["바뀌면 안 되는 것", "참고 위치", "실행 조건", "열린 질문"],
+      "acceptance": "수용 기준"
+    },
+    "kind:defect": {
+      "required": ["현재 동작", "기대 동작", "재현", "근거", "수정 범위", "수용 기준", "출처"],
+      "optional": ["바뀌면 안 되는 것", "원인 PR", "열린 질문"],
+      "acceptance": "수용 기준"
+    },
+    "kind:parent": {
+      "required": ["끝 상태", "근거", "수용 기준 요약", "출처"],
+      "optional": ["열린 질문"]
+    },
+    "kind:signal": {
+      "required": ["신호", "증거", "발생"],
+      "optional": [],
+      "signalKeys": ["class", "signature", "run_url", "commit", "job", "step"]
+    }
+  },
+  "signalClasses": {
+    "main-ci-failure": { "start": "manual" }
+  },
+  "trustedAuthorAssociations": ["OWNER", "MEMBER", "COLLABORATOR"],
+  "trustedBots": ["github-actions[bot]"]
+}
