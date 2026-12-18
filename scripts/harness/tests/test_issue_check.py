@@ -9,7 +9,6 @@ import issue_check
 RULES = issue_check.load_rules(issue_check.DEFAULT_RULES)
 TRACKED = [
     "docs/README.md",
-    "docs/decisions/043-문서-층과-adr-수명.md",
     "scripts/harness/check_docs.py",
     "scripts/harness/tests/test_check_docs.py",
 ]
@@ -131,6 +130,29 @@ class ChangeIssueTests(unittest.TestCase):
         _, errors = run(body, ["kind:change"])
         self.assertEqual(errors, ["열린 질문: 답을 받기 전에는 착수할 수 없다. 답을 반영한 뒤 칸을 지운다"])
 
+    def test_open_questions_without_dash_also_block_start(self):
+        for line in ("* 검사를 pre-commit에도 걸까", "1. 검사를 pre-commit에도 걸까", "검사를 pre-commit에도 걸까"):
+            with self.subTest(line=line):
+                _, errors = run(CHANGE_BODY + f"\n### 열린 질문\n{line}\n", ["kind:change"])
+                self.assertIn("열린 질문: 질문마다 `- `로 시작하는 줄 하나로 쓴다", errors)
+                self.assertIn("열린 질문: 답을 받기 전에는 착수할 수 없다. 답을 반영한 뒤 칸을 지운다", errors)
+
+    def test_section_with_one_angle_line_among_content_passes(self):
+        body = CHANGE_BODY.replace("사용자 지시", "사용자 지시\n<https://github.com/o/r/pull/12>")
+        self.assertEqual(run(body, ["kind:change"])[1], [])
+
+    def test_dash_only_section_is_empty(self):
+        body = CHANGE_BODY.replace("사용자 지시", "-")
+        self.assertEqual(run(body, ["kind:change"])[1], ["필수 칸 `출처`이 없거나 비었다"])
+
+    def test_path_line_without_a_path_fails(self):
+        body = CHANGE_BODY.replace("- `scripts/harness/tests/test_check_docs.py`", "- #56")
+        self.assertIn("수정 범위: `#56`에서 경로를 찾지 못했다", run(body, ["kind:change"])[1][0])
+
+    def test_glob_with_too_many_wildcards_fails_without_matching(self):
+        body = CHANGE_BODY.replace("- `scripts/harness/tests/test_check_docs.py`", "- `" + "**?" * 20 + "!`")
+        self.assertIn("와일드카드가 4개를 넘는다", run(body, ["kind:change"])[1][0])
+
     def test_header_inside_code_block_is_not_a_section(self):
         body = CHANGE_BODY.replace("python3 scripts/harness/check_docs.py", "python3 scripts/harness/check_docs.py\n### 배경")
         self.assertEqual(run(body, ["kind:change"])[1], [])
@@ -180,6 +202,18 @@ python3 scripts/harness/check_docs.py
         body = self.DEFECT.replace("재현 수단 없음: 검사 코드가 없다", "직접 돌려 보면 된다")
         self.assertIn("재현:", run(body, ["kind:defect"])[1][0])
 
+    def test_defect_reproduction_rejects_empty_block_and_empty_reason(self):
+        for text in ("```bash\n```", "재현 수단 없음:"):
+            with self.subTest(text=text):
+                body = self.DEFECT.replace("재현 수단 없음: 검사 코드가 없다", text)
+                self.assertIn("재현:", run(body, ["kind:defect"])[1][0])
+
+    def test_signal_evidence_folded_in_details_passes(self):
+        title = "[signal:main-ci-failure] test: NotificationDispatchServiceTest"
+        bot = {"association": "NONE", "login": "github-actions[bot]"}
+        body = self.SIGNAL.replace("로그 발췌", "<details>\n로그 발췌\n</details>")
+        self.assertEqual(run(body, ["kind:signal"], title=title, author=bot)[1], [])
+
     def test_signal_passes_and_checks_title_and_keys(self):
         title = "[signal:main-ci-failure] test: NotificationDispatchServiceTest"
         bot = {"association": "NONE", "login": "github-actions[bot]"}
@@ -206,6 +240,42 @@ class OutputTests(unittest.TestCase):
         self.assertTrue(text.startswith(issue_check.MARKER))
         self.assertIn("위반", text)
         self.assertIn("- 필수 칸 `출처`이 없거나 비었다", text)
+
+
+class ApplyTests(unittest.TestCase):
+    def setUp(self):
+        self.calls: list[tuple[str, ...]] = []
+        self.saved = (issue_check.pr_review.gh, issue_check.pr_review.issue_comments)
+        issue_check.pr_review.issue_comments = lambda repo, number: []
+
+    def tearDown(self):
+        issue_check.pr_review.gh, issue_check.pr_review.issue_comments = self.saved
+
+    def fake_gh(self, fail_on: str):
+        def gh(path, *args, stdin=None, check=True):
+            self.calls.append((path, *args))
+            if fail_on in path:
+                raise RuntimeError("API 오류")
+            return ""
+        return gh
+
+    def test_failed_comment_leaves_no_format_ok(self):
+        issue_check.pr_review.gh = self.fake_gh(fail_on="/comments")
+        with self.assertRaises(RuntimeError):
+            issue_check.apply("o/r", 7, {"format:ok", "kind:change"}, "kind:change", ["필수 칸 `출처`이 없거나 비었다"])
+        self.assertEqual(self.calls[0], ("repos/o/r/issues/7/labels/format%3Aok", "-X", "DELETE"))
+        self.assertFalse(any(call[0].endswith("/labels") for call in self.calls))
+
+    def test_new_label_is_added_after_the_comment(self):
+        issue_check.pr_review.gh = self.fake_gh(fail_on="never")
+        issue_check.apply("o/r", 7, {"format:invalid"}, "kind:change", [])
+        self.assertEqual([call[0] for call in self.calls], ["repos/o/r/issues/7/labels/format%3Ainvalid", "repos/o/r/issues/7/comments", "repos/o/r/issues/7/labels"])
+
+    def test_comment_lists_at_most_fifty_errors(self):
+        text = issue_check.render("kind:change", [f"오류 {n}" for n in range(60)])
+        self.assertIn("- 오류 49", text)
+        self.assertNotIn("- 오류 50", text)
+        self.assertIn("- 그 밖에 10건", text)
 
 
 if __name__ == "__main__":

@@ -70,7 +70,7 @@ story-service의 `realTest`와 전체 사이클 스모크가 이 컨테이너를
 
 ## 7. 이슈 입력 통제와 ADR 보관 저장소
 
-- [ ] 외부인의 이슈·댓글·PR을 막는 interaction limit을 만료 전에 다시 건다. 최대 기간이 6개월이고 지금 만료는 2027-06-18이다: `gh api -X PUT repos/{owner}/{repo}/interaction-limits -f limit=collaborators_only -f expiry=six_months`
+- [ ] 외부인의 이슈·댓글·PR을 막는 interaction limit을 만료 전에 다시 건다. 최대 기간이 6개월이고, 만료 시각은 `gh api repos/{owner}/{repo}/interaction-limits`의 `expires_at`이다: `gh api -X PUT repos/{owner}/{repo}/interaction-limits -f limit=collaborators_only -f expiry=six_months`
 - [ ] ADR을 이관할 때 `geonheeryu/kachi-adr-archive`의 파일 추가 PR을 먼저 병합하고, 그 뒤에 kachi에서 파일을 지우는 PR을 병합한다. 순서가 바뀌면 ADR 목록의 보관 링크가 병합 사이에 깨진다.
 
 이관의 조건과 절차는 `docs/README.md`의 ADR 규칙에 있고, 입력 통제의 이유는 ADR 044에 있다.

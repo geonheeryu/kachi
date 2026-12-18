@@ -29,13 +29,15 @@ DEFAULT_RULES = ROOT / ".agents" / "issue-rules.json"
 HEADER = re.compile(r"^###\s+(.+?)\s*$")
 FENCE = re.compile(r"^```")
 ANGLE_PLACEHOLDER = re.compile(r"^<[^<>]+>$")
+GLOB_WILDCARDS_MAX = 4
+COMMENT_ERRORS_MAX = 50
 ADR_REF = re.compile(r"^ADR (\d{3})\b")
 SIGNAL_TITLE = re.compile(r"^\[signal:([a-z0-9-]+)\] \S")
 
 
 def load_rules(path: Path) -> dict:
     rules = json.loads(Path(path).read_text(encoding="utf-8"))
-    for key in ("titleMax", "openQuestionsMax", "placeholders", "acceptancePrefixes", "literalOnlyPrefixes", "pathSections", "kinds", "signalClasses"):
+    for key in ("titleMax", "openQuestionsMax", "placeholders", "acceptancePrefixes", "literalOnlyPrefixes", "pathSections", "kinds", "signalClasses", "trustedAuthorAssociations", "trustedBots"):
         if key not in rules:
             raise ValueError(f"규칙 파일에 {key}가 없다")
     return rules
@@ -86,12 +88,14 @@ def code_blocks(text: str) -> list[list[str]]:
 
 
 def is_placeholder(text: str, rules: dict) -> bool:
-    lines = [line.strip().lstrip("-").strip() for line in text.splitlines() if line.strip()]
+    """칸이 비었거나, 자리표시자 낱말 하나만 들었거나, `<...>` 꼴의 줄만 들었는지 본다. `-`만 든 줄은 빈 줄로 센다."""
+    lines = [line.strip().lstrip("-").strip() for line in text.splitlines()]
+    lines = [line for line in lines if line]
     if not lines:
         return True
     if len(lines) == 1 and lines[0] in rules["placeholders"]:
         return True
-    return any(ANGLE_PLACEHOLDER.match(line) for line in lines)
+    return all(ANGLE_PLACEHOLDER.match(line) for line in lines)
 
 
 def path_token(line: str) -> str:
@@ -119,8 +123,12 @@ def path_errors(name: str, text: str, tracked: list[str], ledger: set[str]) -> l
             continue
         token = path_token(line)
         if not token:
+            errors.append(f"{name}: `{stripped}`에서 경로를 찾지 못했다. 한 줄에 경로나 `ADR NNN` 하나를 쓴다")
             continue
         if token in tracked_set or any(rel.startswith(token.rstrip("/") + "/") for rel in tracked):
+            continue
+        if sum(token.count(ch) for ch in "*?") > GLOB_WILDCARDS_MAX:
+            errors.append(f"{name}: `{token[:80]}`의 와일드카드가 {GLOB_WILDCARDS_MAX}개를 넘는다")
             continue
         pattern = glob_to_regex(token)
         if any(ch in token for ch in "*?") and any(pattern.match(rel) for rel in tracked):
@@ -196,14 +204,19 @@ def check(title: str, body: str, labels: list[str], rules: dict, tracked: list[s
             errors.extend(path_errors(name, found[name], tracked, ledger))
     if kind.get("acceptance"):
         errors.extend(acceptance_errors(kind["acceptance"], found[kind["acceptance"]], rules))
-    if kind_name == "kind:defect" and not code_blocks(found["재현"]) and not found["재현"].startswith("재현 수단 없음:"):
+    reproduced = any(any(line.strip() for line in block) for block in code_blocks(found.get("재현", "")))
+    no_means = re.match(r"^재현 수단 없음:\s*\S", found.get("재현", ""))
+    if kind_name == "kind:defect" and not reproduced and not no_means:
         errors.append("재현: 실패하는 명령의 코드 블록이나 `재현 수단 없음: <까닭>` 한 줄이 있어야 한다")
     if kind_name == "kind:signal":
         errors.extend(signal_errors(title, found, kind, rules))
-    questions = [line for line in found.get("열린 질문", "").splitlines() if line.strip().startswith("-")]
+    written = [line.strip() for line in found.get("열린 질문", "").splitlines() if line.strip()]
+    questions = [line for line in written if line.startswith("- ")]
+    if len(questions) != len(written):
+        errors.append("열린 질문: 질문마다 `- `로 시작하는 줄 하나로 쓴다")
     if len(questions) > rules["openQuestionsMax"]:
         errors.append(f"열린 질문: {len(questions)}개로 상한 {rules['openQuestionsMax']}개를 넘는다")
-    if questions:
+    if written:
         errors.append("열린 질문: 답을 받기 전에는 착수할 수 없다. 답을 반영한 뒤 칸을 지운다")
     return kind_name, errors
 
@@ -213,7 +226,9 @@ def render(kind: str | None, errors: list[str]) -> str:
     if kind:
         head += f" · 종류 `{kind}`"
     lines = [head, ""]
-    lines.extend(f"- {error}" for error in errors)
+    lines.extend(f"- {error}" for error in errors[:COMMENT_ERRORS_MAX])
+    if len(errors) > COMMENT_ERRORS_MAX:
+        lines.append(f"- 그 밖에 {len(errors) - COMMENT_ERRORS_MAX}건")
     lines.append("")
     lines.append("형식은 `prompts/issue-create.md`, 규칙 값은 `.agents/issue-rules.json`에 있다. 이 코멘트는 이슈 이벤트마다 `main`의 검사기로 다시 계산한다.")
     return "\n".join(lines) + "\n"
@@ -238,19 +253,24 @@ def fetch_issue(repo: str, number: int) -> dict:
     return json.loads(pr_review.gh(f"repos/{repo}/issues/{number}"))
 
 
+def remove_label(repo: str, number: int, name: str) -> None:
+    pr_review.gh(f"repos/{repo}/issues/{number}/labels/{quote(name, safe='')}", "-X", "DELETE")
+
+
 def apply(repo: str, number: int, current: set[str], kind: str | None, errors: list[str]) -> None:
+    """옛 레이블을 지우고, 코멘트를 쓰고, 새 레이블을 단다. 중간에 실패하면 `format:ok`가 없는 쪽으로 남는다."""
     gh = pr_review.gh
     add, remove = label_changes(current, not errors)
-    if add:
-        gh(f"repos/{repo}/issues/{number}/labels", "-X", "POST", "--input", "-", stdin=json.dumps({"labels": add}))
     for name in remove:
-        gh(f"repos/{repo}/issues/{number}/labels/{quote(name, safe='')}", "-X", "DELETE")
+        remove_label(repo, number, name)
     own = find_own_comment(pr_review.issue_comments(repo, number))
     payload = json.dumps({"body": render(kind, errors)})
     if own:
         gh(f"repos/{repo}/issues/comments/{own['id']}", "-X", "PATCH", "--input", "-", stdin=payload)
     else:
         gh(f"repos/{repo}/issues/{number}/comments", "-X", "POST", "--input", "-", stdin=payload)
+    if add:
+        gh(f"repos/{repo}/issues/{number}/labels", "-X", "POST", "--input", "-", stdin=json.dumps({"labels": add}))
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -271,14 +291,23 @@ def main(argv: list[str] | None = None) -> int:
     tracked = git_paths("ls-files", cwd=ROOT)
     ledger = ledger_numbers(ROOT / "README.md")
     if args.repo and args.issue:
-        issue = fetch_issue(args.repo, args.issue)
+        try:
+            issue = fetch_issue(args.repo, args.issue)
+        except (RuntimeError, ValueError, OSError) as exc:
+            print(f"이슈를 읽지 못했다: {exc}", file=sys.stderr)
+            if args.apply:
+                try:
+                    remove_label(args.repo, args.issue, FORMAT_LABELS[0])
+                except (RuntimeError, ValueError, OSError):
+                    pass
+            return 1
         labels = [label["name"] for label in issue.get("labels", [])]
         author = {"association": issue.get("author_association"), "login": (issue.get("user") or {}).get("login")}
         kind, errors = check(issue.get("title") or "", issue.get("body") or "", labels, rules, tracked, ledger, author)
         if args.apply:
             try:
                 apply(args.repo, args.issue, set(labels), kind, errors)
-            except (RuntimeError, ValueError) as exc:
+            except (RuntimeError, ValueError, OSError) as exc:
                 print(f"검사 결과를 쓰지 못했다: {exc}", file=sys.stderr)
                 return 1
             print(render(kind, errors), end="")
