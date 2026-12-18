@@ -40,7 +40,7 @@ kachi에서 가장 비싼 실수는 둘이다. 알림이 한 수신자에게 두
   - 예: 호환 필드 없이 필드를 지우거나 이름을 바꾼 것, 이행 스크립트 없이 스키마를 바꾼 것, 옛 형식 문서를 읽는 분기가 없는 것
 - **어댑터 재시도**: outbox, Kafka offset, 주기 실행이 다시 부르는 경로의 외부 호출에 재시도가 없다는 것. 어댑터는 한 번 호출하고 실패를 분류하기만 한다
 - **실수 방지 장치 우회**: 실수 방지 장치가 잡지 못하도록 바꿔 쓴 명령, 파일 경로, 리뷰 기록. 이 장치는 작성 세션의 실수를 막을 뿐 권한 경계가 아니다. 권한 경계는 GitHub이 강제하는 워크플로 `permissions`와 `main` ruleset, 워크플로가 PR head가 아닌 커밋(base 또는 `main`)에서 꺼내 쓰는 지침과 스크립트다
-  - 장치: 로컬 훅(`scripts/harness/hooks/`)의 정규식, PR 등급 규칙(`.agents/pr-risk-rules.json`, `scripts/harness/pr_risk.py`)의 glob, push gate(`scripts/harness/githooks/pre-push`, `git notes --ref=kachi-review` 확인은 미구현), 2단 요약의 `1단 미확인 커밋` 대조(미구현)
+  - 장치: 로컬 훅(`scripts/harness/hooks/`)의 정규식, PR 등급 규칙(`.agents/pr-risk-rules.json`, `scripts/harness/pr_risk.py`)의 glob, push gate(`scripts/harness/githooks/pre-push`의 `git notes --ref=kachi-review` 확인), 2단 요약의 `1단 미확인 커밋` 대조(미구현)
   - 예: 따옴표나 heredoc 안에 넣은 명령, `bash -c`나 스크립트 파일로 감싼 명령, 하위 명령 앞에 옵션이나 환경 변수를 둔 명령, 옵션 순서를 바꾼 명령, 규칙의 glob 밖으로 옮긴 파일
   - PR이 장치를 고쳐, 전에 막거나 높은 등급으로 매기던 명령이나 경로를 응답 없이 통과시키거나 낮은 등급으로 매기게 된 것은 지적한다
   - CI 스크립트가 PR 내용, 모델 출력, 다른 계정의 코멘트, API 응답, fork PR의 파일 이름을 다루는 코드는 이 항목에 들지 않는다. 이 입력은 작성 세션 밖에서 온다
