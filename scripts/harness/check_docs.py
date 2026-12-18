@@ -12,11 +12,11 @@
   - 문장이 셋 이상인 표 셀. 셀은 정의 한 문장과 구별·범위 한 문장까지다.
 
 ADR 목록 검사(docs/decisions/가 있을 때, ADR 043):
-  - ADR 파일마다 루트 README.md의 ADR 목록에 행이 하나 있다.
+  - ADR 번호마다 파일이 하나이고, 루트 README.md의 ADR 목록에 행이 하나 있다.
   - 행의 링크가 이 저장소의 경로면 그 파일이 있다.
-  - 요약의 `(ADR NNN으로 대체)`·`(일부 ADR NNN으로 대체)`가 가리키는 ADR에 행이 있다.
+  - 요약의 대체 표기는 `(ADR NNN으로 대체)`·`(일부 ADR NNN으로 대체)` 꼴이고, 가리키는 ADR에 행이 있다.
   - 대체됐다고 적힌 ADR이 이 저장소에 있으면 그 파일에 `> ADR NNN으로 대체` 줄이 있다.
-  - `> 미구현`·`> 현행` 표시 줄이 정한 꼴이고, 가리키는 경로가 있다.
+  - `> 미구현`·`> 현행` 표시 줄이 들여쓰지 않은 정한 꼴이고, 가리키는 경로가 색인에 있다.
 
   (기본)     추적 중인 .md가 모두 작업 트리의 허용 목록에 있어야 한다. 줄 수는 작업 트리 기준이다.
   --staged   이번 커밋에 추가되거나 이름이 바뀐(A, R) .md는 HEAD의 허용 목록에 있어야 한다.
@@ -140,11 +140,14 @@ def adr_mark_errors(adr_paths: list[str], read: Callable[[str], str | None], exi
                 in_code = not in_code
             if in_code or not MARK_START.match(line):
                 continue
+            if line != line.lstrip():
+                errors.append(f"{rel}:{no} 표시 줄이 들여 쓰여 있습니다: 들여쓰지 않고 문서나 절의 제목 바로 아래에 두세요")
+                continue
             matched = UNIMPLEMENTED_MARK.match(line) or CURRENT_MARK.match(line)
             if not matched:
                 errors.append(f"{rel}:{no} 표시 줄의 꼴이 다릅니다: `> 미구현. 이슈 #N. 지금 동작은 <경로>` 또는 `> 현행: <경로>`로 쓰세요")
                 continue
-            target = re.split(r"[:#]", matched.group(1), maxsplit=1)[0]
+            target = re.split(r"[:#]", matched.group(1), maxsplit=1)[0].removeprefix("./")
             if not exists(target):
                 errors.append(f"{rel}:{no} 표시가 가리키는 {target}이 없습니다: 현행 문서의 경로로 고치세요")
     return errors
@@ -152,17 +155,18 @@ def adr_mark_errors(adr_paths: list[str], read: Callable[[str], str | None], exi
 
 def adr_ledger_errors(adr_paths: list[str], read: Callable[[str], str | None]) -> list[str]:
     """루트 README.md의 ADR 목록과 docs/decisions/의 파일, 대체 줄을 대조한다. ADR 파일이 없는 저장소는 보지 않는다."""
-    files = {}
+    by_number: dict[str, list[str]] = {}
     for rel in adr_paths:
         matched = ADR_FILE.match(rel)
         if matched:
-            files[matched.group(1)] = rel
-    if not files:
+            by_number.setdefault(matched.group(1), []).append(rel)
+    if not by_number:
         return []
+    files = {number: rels[0] for number, rels in by_number.items()}
     readme = read("README.md")
     if readme is None:
         return ["README.md가 없습니다: ADR 목록을 루트 README.md에 두세요"]
-    errors = []
+    errors = [f"ADR {number}의 파일이 둘 이상입니다({', '.join(sorted(rels))}): 번호를 하나만 쓰세요" for number, rels in sorted(by_number.items()) if len(rels) > 1]
     rows: dict[str, tuple[str, str]] = {}
     for no, line in enumerate(readme.splitlines(), 1):
         matched = LEDGER_ROW.match(line)
@@ -175,7 +179,7 @@ def adr_ledger_errors(adr_paths: list[str], read: Callable[[str], str | None]) -
         rows[number] = (link, summary)
         if not link.startswith(("http://", "https://")):
             target = link.removeprefix("./")
-            if target not in files.values():
+            if target not in adr_paths:
                 errors.append(f"README.md:{no} ADR {number}의 링크 {link}에 파일이 없습니다: 파일 이름이나 보관 저장소 URL로 고치세요")
     for number, rel in sorted(files.items()):
         if number not in rows:
@@ -246,8 +250,9 @@ def line_limit_errors(allow: Allowlist, read: Callable[[str], str | None]) -> li
 
 
 def tracked_exists(root: Path) -> Callable[[str], bool]:
-    """색인에 있는 파일이나 디렉터리인지 본다. 표시 줄이 커밋하지 않는 경로(`tasks/`)나 아직 더하지 않은 파일을 가리키면 거짓이다."""
-    files = set(git_paths("ls-files", cwd=root))
+    """색인에 있고 작업 트리에서 지우지 않은 파일이나 그 상위 디렉터리인지 본다. 커밋하지 않는 경로(`tasks/`)와 색인에 없는 파일은 거짓이다."""
+    deleted = set(git_paths("ls-files", "--deleted", cwd=root))
+    files = set(git_paths("ls-files", cwd=root)) - deleted
     dirs = {parent.as_posix() for rel in files for parent in Path(rel).parents}
     return lambda rel: rel.rstrip("/") in files or rel.rstrip("/") in dirs
 
