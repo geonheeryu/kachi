@@ -238,7 +238,7 @@ SPRING_PROFILES_ACTIVE=dev ./scripts/app.sh user-service start   # dev, .env.dev
 | [031. 요약 단위를 키워드에서 story로](./docs/decisions/031-요약-단위를-키워드에서-story로.md) | TDT 틀에서 같은 사건의 기사를 story로 묶는 방향, 세 층의 중복 제거, 모델 네 종류(임베딩·판정기·생성형·벡터 저장소)의 역할, 서비스 경계와 데이터 소유, 벡터 색인은 파생 캐시 |
 | [032. collector 기사 이벤트 발행과 collector-contract](./docs/decisions/032-collector-기사-이벤트-발행과-collector-contract.md) | 발췌문·URL 정규화 기사 모델, collector outbox와 relay, `collector.news.collected` 계약과 compact+delete topic, 발행·relay 스위치 분리 |
 | [033. story-service 조립](./docs/decisions/033-story-service-조립.md) | story·기사 사본 도메인, 골드셋으로 정한 2단계 판정 임계값, Mongo 먼저 색인 다음의 이중 쓰기, 닫기·병합·정리와 색인 자가 수리, Qdrant gRPC 채택 측정, delete 정책 topic 둘 |
-| [034. ai-service story 요약](./docs/decisions/034-ai-service-story-요약.md) | story·기사 사본으로 요약, 미요약 수 즉시 트리거와 대기 상한 tick, `(storyId, version)` 멱등과 story CAS, `developmentKind`별 발행, story 격리, `ai.summary.created` schemaVersion 2 |
+| [034. ai-service story 요약](./docs/decisions/034-ai-service-story-요약.md) | story·기사 사본으로 요약, 미요약 수 즉시 트리거와 대기 상한 tick, `(storyId, version)` 멱등과 story CAS, `developmentKind`별 발행, story 격리, `ai.summary.created` schemaVersion 2(일부 ADR 045로 대체) |
 | [035. notification-routing의 story 요약 소비와 storyId 멱등](./docs/decisions/035-notification-routing-story-요약-소비와-storyId-멱등.md) | schemaVersion 2만 소비, `{storyId}:{version}` 멱등, 구독 수신자 페이지 조회와 진행 커서의 조건부 저장, 수신자별 본문, story 격리 알림, 발행 스위치, 키워드 요약 경로 폐지 |
 | [036. 실행 lock 포트 분리와 lock 범위](./docs/decisions/036-실행-lock-포트-분리와-lock-범위.md) | 중복 실행 방지를 `ExecutionLockPort`로 분리, 실행 단위마다 `INSTANCE`·`CLUSTER` 범위 선언, outbox relay가 `INSTANCE`인 이유 |
 | [037. 코드 리뷰 2단 구성](./docs/decisions/037-코드-리뷰-2단-구성.md) | PR 전 지침 리뷰어와 결함 리뷰어, PR 뒤 CI 검토 봇, 등급과 소명, PR 본문 형식, 2회차 왕복 상한, 승인 없는 기능 브랜치 push와 사람만 하는 병합, 워크플로 보안 기준(일부 ADR 042로 대체) |
@@ -246,4 +246,5 @@ SPRING_PROFILES_ACTIVE=dev ./scripts/app.sh user-service start   # dev, .env.dev
 | [042. 리뷰봇 실무 구성](./docs/decisions/042-리뷰봇-실무-구성.md) | 리뷰봇 구성 요소를 실무 사례로 다시 고른 결정: 1단 리뷰어 모델, 2단 지침 출처, 확인 단계, push gate, 결함 기록과 측정 |
 | [043. 문서 층과 ADR 수명](./docs/decisions/043-문서-층과-adr-수명.md) | 현행 문서·변경 스펙(Issue)·결정 이유의 세 층, 미구현·현행 표시, 끝난 ADR의 보관 저장소 이관과 수정 범위, ADR 목록을 번호 원장으로 |
 | [044. 변경 스펙 이슈](./docs/decisions/044-변경-스펙-이슈.md) | 이슈 종류 넷과 형식의 네 자리, `issues` 이벤트 형식 검사, 스크립트가 쓰는 신호 이슈, 발행과 착수의 승인, 공개 저장소의 입력 통제 |
+| [045. 마지막 발행 본문과 같은 요약 버전의 전개 종류](./docs/decisions/045-마지막-발행-본문과-같은-요약-버전의-전개-종류.md) | LLM이 `DEVELOPMENT`로 판정해도 본문이 가장 최근 `DEVELOPMENT` 버전과 글자까지 같고 새 키워드가 없으면 `NO_CHANGE`, 비교 기준 조회 index, 버전 수 지표의 `judged` tag, 같은 본문을 받지 않은 구독자에게만 보내는 요약 이벤트 |
 | [046. 보관 저장소 PR의 자동 병합](./docs/decisions/046-보관-PR-자동-병합.md) | 이관 사본인 보관 PR을 kachi `main`의 검사기로 대조해 보관 저장소 워크플로가 스쿼시 병합, 대상은 소유자의 같은 저장소 PR 중 루트 ADR 추가만, `pull_request_target`과 head SHA 고정 |

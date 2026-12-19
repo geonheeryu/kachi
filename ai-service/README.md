@@ -107,6 +107,7 @@ key는 storyId다.
 | `STORY_QUARANTINED` | `ai.story.quarantined` | `AiStoryQuarantinedEvent` |
 
 세 이벤트는 요약 버전·격리 전이와 같은 트랜잭션에서 항상 outbox 행을 남긴다. `NO_CHANGE` 버전은 행을 남기지 않는다.
+요약 생성 로그(`Story summary created`)에서 `developmentKind=NO_CHANGE`, `judgedKind=DEVELOPMENT`인 줄이 본문이 같아 `NO_CHANGE`가 된 버전이다.
 
 발행 스위치는 둘이다.
 
@@ -316,7 +317,7 @@ POST /api/v1/internal/ai/outboxes/{outboxId}/recover
 - `keyword_expansions`: 원본 키워드별 확장 키워드 결과
 - `ai_runs`: 키워드 확장 실행 기록
 - `stories`, `story_articles`: story-service 이벤트로 만든 story와 기사 사본
-- `story_summaries`: story 요약 버전. `(storyId, version)`이 unique다
+- `story_summaries`: story 요약 버전. `(storyId, version)`이 unique다. 가장 최근 `DEVELOPMENT` 버전은 `(storyId, developmentKind, version)` index로 읽는다
 - `ai_story_quarantines`: story별 연속 실패 누적과 격리 상태
 - `ai_outbox`: 발행 대기 이벤트
 

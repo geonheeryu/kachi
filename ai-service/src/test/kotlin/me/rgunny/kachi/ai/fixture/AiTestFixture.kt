@@ -538,6 +538,7 @@ object AiTestFixture {
         keywords: List<String> = listOf("NVIDIA"),
         newNewsIds: List<UUID> = listOf(NEWS_ID),
         sourceNewsCount: Int = newNewsIds.size,
+        content: String = "story 요약 본문",
         developmentKind: StoryDevelopmentKind = StoryDevelopmentKind.DEVELOPMENT,
         createdAt: Instant = NOW
     ): StorySummary {
@@ -548,7 +549,7 @@ object AiTestFixture {
             newNewsIds = newNewsIds,
             sourceNewsCount = sourceNewsCount,
             title = "story 요약 v$version",
-            content = "story 요약 본문",
+            content = content,
             sentiment = NewsSummarySentiment.NEUTRAL,
             developmentKind = developmentKind,
             provider = PROVIDER,

@@ -3,7 +3,9 @@ package me.rgunny.kachi.ai.adapter.outbound.persistence.summary
 import java.util.UUID
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlinx.coroutines.reactor.awaitSingle
 import kotlinx.coroutines.runBlocking
 import me.rgunny.kachi.ai.adapter.outbound.persistence.PersistenceAdapterIntegrationTest
 import me.rgunny.kachi.ai.adapter.outbound.persistence.story.AiStoryArticleMongoDocument
@@ -11,16 +13,20 @@ import me.rgunny.kachi.ai.adapter.outbound.persistence.story.AiStoryArticlePersi
 import me.rgunny.kachi.ai.adapter.outbound.persistence.story.AiStoryMongoDocument
 import me.rgunny.kachi.ai.adapter.outbound.persistence.story.AiStoryPersistenceAdapter
 import me.rgunny.kachi.ai.domain.story.AiStory
+import me.rgunny.kachi.ai.domain.summary.StoryDevelopmentKind
+import me.rgunny.kachi.ai.domain.summary.StorySummary
 import me.rgunny.kachi.ai.fixture.AiTestFixture
 import me.rgunny.kachi.ai.support.AiOutboxCollection
+import org.bson.Document
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
-import org.springframework.data.domain.Sort
 import org.springframework.data.mongodb.core.ReactiveMongoTemplate
-import org.springframework.data.mongodb.core.index.Index
+import org.springframework.data.mongodb.core.index.MongoPersistentEntityIndexResolver
+import org.springframework.data.mongodb.core.mapping.MongoMappingContext
 import org.springframework.data.mongodb.core.query.Query
+import reactor.core.publisher.Mono
 
 @DisplayName("StorySummaryPersistenceAdapter 통합 테스트")
 class StorySummaryPersistenceAdapterIntegrationTest : PersistenceAdapterIntegrationTest() {
@@ -37,6 +43,9 @@ class StorySummaryPersistenceAdapterIntegrationTest : PersistenceAdapterIntegrat
     @Autowired
     private lateinit var mongoTemplate: ReactiveMongoTemplate
 
+    @Autowired
+    private lateinit var mappingContext: MongoMappingContext
+
     private val outboxes: AiOutboxCollection by lazy { AiOutboxCollection(mongoTemplate) }
 
     @BeforeEach
@@ -45,13 +54,10 @@ class StorySummaryPersistenceAdapterIntegrationTest : PersistenceAdapterIntegrat
         mongoTemplate.remove(Query(), AiStoryMongoDocument::class.java).block()
         mongoTemplate.remove(Query(), AiStoryArticleMongoDocument::class.java).block()
         outboxes.clear()
-        // unique index 직접 생성(reactive 자동 index 생성은 비동기)
-        mongoTemplate.indexOps(StorySummaryMongoDocument::class.java)
-            .createIndex(
-                Index().on("storyId", Sort.Direction.ASC).on("version", Sort.Direction.DESC)
-                    .named("ux_story_summaries_story_version").unique()
-            )
-            .block()
+        // 문서에 선언한 index 직접 생성(reactive 자동 index 생성은 비동기)
+        MongoPersistentEntityIndexResolver(mappingContext)
+            .resolveIndexFor(StorySummaryMongoDocument::class.java)
+            .forEach { index -> mongoTemplate.indexOps(StorySummaryMongoDocument::class.java).createIndex(index).block() }
     }
 
     private fun seedStoryWithArticle(): AiStory = runBlocking {
@@ -59,6 +65,12 @@ class StorySummaryPersistenceAdapterIntegrationTest : PersistenceAdapterIntegrat
         articleAdapter.openStory(story, AiTestFixture.storyArticle())
 
         story
+    }
+
+    private fun seedVersion(summary: StorySummary): StorySummary = runBlocking {
+        mongoTemplate.insert(StorySummaryMongoDocument.fromDomain(summary)).awaitSingle()
+
+        summary
     }
 
     @Test
@@ -189,5 +201,85 @@ class StorySummaryPersistenceAdapterIntegrationTest : PersistenceAdapterIntegrat
 
         assertEquals(listOf(2L, 1L), adapter.findByStory(AiTestFixture.STORY_ID, 10).map { it.version })
         assertEquals(2L, adapter.findLatest(AiTestFixture.STORY_ID)?.version)
+    }
+
+    @Test
+    @DisplayName("버전이 없으면 가장 최근 DEVELOPMENT 버전은 null이다")
+    fun findLatestDevelopmentWithoutVersion() = runBlocking {
+        assertNull(adapter.findLatestDevelopment(AiTestFixture.STORY_ID))
+    }
+
+    @Test
+    @DisplayName("최신 버전이 DEVELOPMENT면 그 버전을 읽는다")
+    fun findLatestDevelopmentWhenLatestIsDevelopment() = runBlocking {
+        seedVersion(AiTestFixture.storySummary(version = 1))
+        val latest = seedVersion(AiTestFixture.storySummary(version = 2))
+
+        val found = adapter.findLatestDevelopment(AiTestFixture.STORY_ID)!!
+
+        assertEquals(latest.id, found.id)
+        assertEquals(2L, found.version)
+        assertEquals(StoryDevelopmentKind.DEVELOPMENT, found.developmentKind)
+    }
+
+    @Test
+    @DisplayName("뒤 버전이 NO_CHANGE·NEW_STORY면 그 앞의 DEVELOPMENT 버전을 읽는다")
+    fun findLatestDevelopmentSkippingOtherKinds() = runBlocking {
+        val development = seedVersion(AiTestFixture.storySummary(version = 1))
+        seedVersion(AiTestFixture.storySummary(version = 2, developmentKind = StoryDevelopmentKind.NO_CHANGE))
+        seedVersion(AiTestFixture.storySummary(version = 3, developmentKind = StoryDevelopmentKind.NEW_STORY))
+
+        val found = adapter.findLatestDevelopment(AiTestFixture.STORY_ID)!!
+
+        assertEquals(development.id, found.id)
+        assertEquals(1L, found.version)
+    }
+
+    @Test
+    @DisplayName("다른 story의 더 높은 DEVELOPMENT 버전은 읽지 않는다")
+    fun findLatestDevelopmentWithinStory() = runBlocking {
+        val own = seedVersion(AiTestFixture.storySummary(version = 1))
+        seedVersion(AiTestFixture.storySummary(storyId = AiTestFixture.OTHER_STORY_ID, version = 5))
+
+        val found = adapter.findLatestDevelopment(AiTestFixture.STORY_ID)!!
+
+        assertEquals(own.id, found.id)
+        assertEquals(AiTestFixture.STORY_ID, found.storyId)
+    }
+
+    @Test
+    @DisplayName("가장 최근 DEVELOPMENT 버전 조회는 (storyId, developmentKind, version) index를 쓴다")
+    fun findLatestDevelopmentUsesKindIndex() = runBlocking {
+        seedVersion(AiTestFixture.storySummary(version = 1))
+        (2L..30L).forEach { version ->
+            seedVersion(AiTestFixture.storySummary(version = version, developmentKind = StoryDevelopmentKind.NO_CHANGE))
+        }
+
+        val winningPlan = explainLatestDevelopment().get("queryPlanner", Document::class.java)
+            .get("winningPlan", Document::class.java)
+
+        assertEquals(listOf("ix_story_summaries_story_development_kind_version"), indexNames(winningPlan))
+    }
+
+    private suspend fun explainLatestDevelopment(): Document {
+        val query = latestDevelopmentQuery(AiTestFixture.STORY_ID)
+        val collection = mongoTemplate.getCollection(
+            mongoTemplate.getCollectionName(StorySummaryMongoDocument::class.java)
+        ).awaitSingle()
+
+        return Mono.from(
+            collection.find(query.queryObject)
+                .sort(query.sortObject)
+                .limit(query.limit)
+                .explain(Document::class.java)
+        ).awaitSingle()
+    }
+
+    private fun indexNames(plan: Any?): List<String> {
+        return when (plan) {
+            is Document -> listOfNotNull(plan["indexName"] as? String) + plan.values.flatMap { indexNames(it) }
+            is List<*> -> plan.flatMap { indexNames(it) }
+            else -> emptyList()
+        }
     }
 }
