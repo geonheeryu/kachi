@@ -4,10 +4,9 @@ import java.nio.file.Files
 import java.nio.file.Path
 
 /**
- * 테스트에서만 사용하는 secret lookup helper.
+ * 실발송 테스트가 vendor secret을 찾는 helper(순서: 환경변수, `.env.local`, `.env`).
  *
- * CI에서는 secret manager가 주입한 환경변수를 우선 사용하고,
- * 로컬 IDE 실행에서는 gitignore된 .env.local/.env를 프로젝트 상위 경로에서 찾아 읽는다.
+ * env 파일은 작업 디렉터리에서 상위로 올라가며 찾으므로 저장소 안 워크트리에서는 원본 checkout의 파일을 읽는다.
  */
 object TestSecretEnvironment {
 

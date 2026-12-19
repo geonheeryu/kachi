@@ -9,7 +9,6 @@ import me.rgunny.kachi.notification.worker.config.NotificationSenderProperties
 import me.rgunny.kachi.notification.worker.config.TelegramNotificationSenderConfig
 import me.rgunny.kachi.notification.worker.support.TestSecretEnvironment
 import org.junit.jupiter.api.DisplayName
-import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.junit.jupiter.api.Test
 import java.time.Duration
 import java.time.ZoneId
@@ -23,12 +22,8 @@ class TelegramNotificationSenderRealIntegrationTest {
     @Test
     @DisplayName("실제 Telegram Bot API sendMessage로 테스트 메시지를 전송한다")
     fun sendRealBotMessage() {
-        val botToken = TestSecretEnvironment.value(BOT_TOKEN_ENV)
-        val chatId = TestSecretEnvironment.value(CHAT_ID_ENV)
-        assumeTrue(botToken != null, "KACHI_NOTIFICATION_TELEGRAM_BOT_TOKEN is not configured")
-        assumeTrue(chatId != null, "KACHI_NOTIFICATION_TELEGRAM_CHAT_ID is not configured")
-        val configuredBotToken = requireNotNull(botToken)
-        val configuredChatId = requireNotNull(chatId)
+        val configuredBotToken = requireNotNull(TestSecretEnvironment.value(BOT_TOKEN_ENV)) { "$BOT_TOKEN_ENV is not configured" }
+        val configuredChatId = requireNotNull(TestSecretEnvironment.value(CHAT_ID_ENV)) { "$CHAT_ID_ENV is not configured" }
 
         runBlocking {
             val config = TelegramNotificationSenderConfig()

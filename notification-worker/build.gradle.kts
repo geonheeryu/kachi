@@ -59,3 +59,31 @@ dependencies {
 tasks.withType<Test> {
     useJUnitPlatform()
 }
+
+// 실제 vendor로 메시지를 보내는 테스트는 src/realTest에 둔다. test·check에 끼지 않는다.
+// 실행: ./gradlew :notification-worker:realTest
+testing {
+    suites {
+        val realTest by registering(JvmTestSuite::class) {
+            dependencies {
+                implementation(project())
+                implementation(sourceSets.test.get().output)
+            }
+            targets.all {
+                testTask.configure {
+                    description = "Slack·Discord·Telegram으로 테스트 메시지를 실제로 보내 발송 계약을 확인한다."
+                    outputs.upToDateWhen { false }
+                    testLogging {
+                        events("passed", "failed", "skipped")
+                    }
+                }
+            }
+        }
+    }
+}
+
+// 스위트는 main의 implementation 의존성을 물려받지 않는다. test와 같은 classpath로 맞춘다.
+configurations {
+    named("realTestImplementation") { extendsFrom(configurations.testImplementation.get()) }
+    named("realTestRuntimeOnly") { extendsFrom(configurations.testRuntimeOnly.get()) }
+}
