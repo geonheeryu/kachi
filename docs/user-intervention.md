@@ -94,7 +94,7 @@ story-service의 `realTest`와 전체 사이클 스모크가 이 컨테이너를
 - [ ] App 설정의 **Install App**에서 이 계정에 설치하고 저장소는 kachi 하나만 고른다.
 - [ ] 하루 실행 상한을 변수에 넣는다: `gh variable set LOOP_DAILY_RUNS --body <값>`.
 - [ ] Slack incoming webhook을 만든다: Slack 앱 관리 화면에서 **Create New App** > 앱 이름과 workspace 선택 > **Incoming Webhooks** > **Activate Incoming Webhooks** 켬 > **Add New Webhook to Workspace** > 받을 채널 선택 > **Authorize**. 생긴 URL을 `loop` Environment의 secret에 넣는다: `gh secret set LOOP_SLACK_WEBHOOK_URL --env loop`. 앱 설정의 `KACHI_ADMIN_SLACK_WEBHOOK_URL`과 다른 채널을 쓴다.
-- [ ] 루프가 쓰는 레이블을 만든다: `gh label create ready`, `gh label create outcome:defect`, `gh label create loop:report`.
+- [ ] 루프가 쓰는 레이블을 만든다: `gh label create ready`, `gh label create loop:running`, `gh label create outcome:defect`, `gh label create loop:report`.
 
 종류 하나를 `active`로 바꾸는 자동 병합 단계에서:
 
