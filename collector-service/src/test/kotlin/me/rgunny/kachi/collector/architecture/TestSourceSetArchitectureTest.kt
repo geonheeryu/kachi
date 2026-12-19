@@ -7,7 +7,9 @@ import com.tngtech.archunit.lang.ArchRule
 import com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses
 
 /**
- * collector-service의 `src/test` 클래스가 환경 변수를 읽지 않는지 검증하는 ArchUnit 테스트.
+ * test 소스셋 클래스의 환경 변수 읽기를 막는 ArchUnit 테스트.
+ *
+ * `OnlyIncludeTests`는 `build/classes/<언어>/test` 경로의 클래스만 읽으므로 `src/realTest` 출력은 검사하지 않는다.
  */
 @AnalyzeClasses(
     packages = ["me.rgunny.kachi.collector"],

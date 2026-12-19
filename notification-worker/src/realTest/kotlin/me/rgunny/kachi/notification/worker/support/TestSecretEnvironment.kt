@@ -4,7 +4,7 @@ import java.nio.file.Files
 import java.nio.file.Path
 
 /**
- * 실발송 테스트가 vendor secret을 찾는 helper(순서: 환경변수, `.env.local`, `.env`).
+ * 실발송 테스트가 vendor secret을 찾는 helper.
  *
  * env 파일은 작업 디렉터리에서 상위로 올라가며 찾으므로 저장소 안 워크트리에서는 원본 checkout의 파일을 읽는다.
  */
