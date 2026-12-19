@@ -246,3 +246,4 @@ SPRING_PROFILES_ACTIVE=dev ./scripts/app.sh user-service start   # dev, .env.dev
 | [042. 리뷰봇 실무 구성](./docs/decisions/042-리뷰봇-실무-구성.md) | 리뷰봇 구성 요소를 실무 사례로 다시 고른 결정: 1단 리뷰어 모델, 2단 지침 출처, 확인 단계, push gate, 결함 기록과 측정 |
 | [043. 문서 층과 ADR 수명](./docs/decisions/043-문서-층과-adr-수명.md) | 현행 문서·변경 스펙(Issue)·결정 이유의 세 층, 미구현·현행 표시, 끝난 ADR의 보관 저장소 이관과 수정 범위, ADR 목록을 번호 원장으로 |
 | [044. 변경 스펙 이슈](./docs/decisions/044-변경-스펙-이슈.md) | 이슈 종류 넷과 형식의 네 자리, `issues` 이벤트 형식 검사, 스크립트가 쓰는 신호 이슈, 발행과 착수의 승인, 공개 저장소의 입력 통제 |
+| [046. 보관 저장소 PR의 자동 병합](./docs/decisions/046-보관-PR-자동-병합.md) | 이관 사본인 보관 PR을 kachi `main`의 검사기로 대조해 보관 저장소 워크플로가 스쿼시 병합, 대상은 소유자의 같은 저장소 PR 중 루트 ADR 추가만, `pull_request_target`과 head SHA 고정 |
