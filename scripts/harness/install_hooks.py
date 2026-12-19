@@ -15,7 +15,8 @@ from pathlib import Path
 
 from _utils import HarnessError, fail, find_project_root, git
 
-HOOK_NAMES = ("pre-commit", "pre-push")
+# review_gate.py는 훅이 아니라 pre-push가 부르는 파일이다. 훅 옆에 함께 둔다.
+HOOK_NAMES = ("pre-commit", "pre-push", "review_gate.py")
 MARKER = "# harness-hook"
 
 

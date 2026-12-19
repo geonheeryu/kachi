@@ -1,5 +1,6 @@
 package me.rgunny.kachi.notification.routing
 
+import me.rgunny.kachi.notification.routing.support.TestKafkaContainer
 import org.springframework.boot.test.context.TestConfiguration
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection
 import org.springframework.context.annotation.Bean
@@ -22,6 +23,6 @@ class RoutingTestContainersConfig {
     @Bean
     @ServiceConnection
     fun kafkaContainer(): KafkaContainer {
-        return KafkaContainer("apache/kafka:3.9.1")
+        return TestKafkaContainer("apache/kafka:3.9.1")
     }
 }

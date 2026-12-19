@@ -4,6 +4,7 @@ import me.rgunny.kachi.story.adapter.outbound.tei.TeiHttpClient
 import me.rgunny.kachi.story.config.CandidateIndexProperties
 import me.rgunny.kachi.story.config.InferenceProperties
 import me.rgunny.kachi.story.support.TeiInfoJson
+import me.rgunny.kachi.story.support.TestKafkaContainer
 import me.rgunny.kachi.story.support.TestStubResponse
 import me.rgunny.kachi.story.support.TestStubServer
 import org.springframework.beans.factory.annotation.Qualifier
@@ -35,7 +36,7 @@ class StoryServiceTestContainersConfig {
     @ServiceConnection
     fun kafkaContainer(): KafkaContainer {
         // 로컬 compose와 같은 이미지를 쓴다.
-        return KafkaContainer("apache/kafka:3.9.1")
+        return TestKafkaContainer("apache/kafka:3.9.1")
     }
 
     @Bean

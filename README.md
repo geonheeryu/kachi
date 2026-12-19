@@ -215,7 +215,7 @@ SPRING_PROFILES_ACTIVE=dev ./scripts/app.sh user-service start   # dev, .env.dev
 | [008. collector-service 뉴스 수집 실행 모델](./docs/decisions/008-collector-service-뉴스-수집-실행-모델.md) | scheduler/internal API 진입점과 단일 인스턴스 lock 결정 |
 | [009. 외부 뉴스 provider 연동 기준](./docs/decisions/009-외부-뉴스-provider-연동-기준.md) | Google RSS, Naver, Finnhub provider 설정과 credential 기본 정책 |
 | [010. ai-service 초기 설계](./docs/decisions/010-ai-service-초기-설계.md) | AI 처리 단위, 실행 모델, 저장 정책, LLM provider 연동 기준 |
-| [011. ai-service newsHash 요약 중복 방지](./docs/decisions/011-ai-service-newsHash-요약-중복-방지.md) | 요약 입력 묶음 식별 hash와 중복 저장 방지 결정(ADR 035에서 폐지) |
+| [011. ai-service newsHash 요약 중복 방지](https://github.com/geonheeryu/kachi-adr-archive/blob/main/011-ai-service-newsHash-요약-중복-방지.md) | 요약 입력 묶음 식별 hash와 중복 저장 방지 결정(일부 ADR 035로 대체) |
 | [012. notification-service 초기 모듈 설계](./docs/decisions/012-notification-service-초기-모듈-설계.md) | notification contract/core/service/worker 모듈 경계와 런타임 분리 기준 |
 | [013. notification 요청 접수와 dispatch 발행 흐름](./docs/decisions/013-notification-request-service-outbox-dispatch-flow.md) | notification.requested 접수, outbox 저장, notification.dispatch 발행 흐름 |
 | [014. notification dispatch 실패 분류와 Kafka retry 연결](./docs/decisions/014-notification-dispatch-retry-classification.md) | vendor 실패 분류, Kafka retry/DLT 연결, dispatch finalize CAS 기준 |
@@ -224,7 +224,7 @@ SPRING_PROFILES_ACTIVE=dev ./scripts/app.sh user-service start   # dev, .env.dev
 | [017. MongoDB replica set 전환과 트랜잭션 전제](./docs/decisions/017-mongodb-replica-set-전환과-트랜잭션-전제.md) | MongoDB multi-document transaction을 위한 로컬 replica set 전환과 transaction boundary 원칙 |
 | [018. 재시도 폭주 방지와 복구 트래픽 제어](./docs/decisions/018-재시도-폭주-방지와-복구-트래픽-제어.md) | retry storm, retry budget, 서킷 브레이커, slow start, bulkhead 공통 설계 원칙 |
 | [019. notification 운영 모니터링 및 관측성 설계](./docs/decisions/019-notification-운영-모니터링-및-observability-설계.md) | notification metric contract, Prometheus/Grafana, 후속 trace/log 설계 |
-| [020. ai-service scheduler 실행 모델과 요약 window](./docs/decisions/020-ai-service-scheduler-실행-모델과-요약-window.md) | scheduler/internal API 실행 모델, 중복 실행 방지, 반복 실패 대상 격리와 해제(요약 window·watermark는 ADR 035에서 폐지) |
+| [020. ai-service scheduler 실행 모델과 요약 window](./docs/decisions/020-ai-service-scheduler-실행-모델과-요약-window.md) | scheduler/internal API 실행 모델, 중복 실행 방지, 반복 실패 대상 격리와 해제, 요약 window를 두지 않음 |
 | [021. ai-service LLM 실패 분류와 서킷 브레이커, failover, 요약 대상 격리](./docs/decisions/021-ai-service-llm-실패-분류와-provider-circuit-breaker.md) | 실패의 책임·지속 두 축을 소비처가 쓰는 규칙: 서킷 기록, hold, cooldown, 전 후보 합의 격리, tick 조기 중단, 순차 failover |
 | [022. ai-service outbox와 이벤트 발행 보장](./docs/decisions/022-ai-service-outbox와-이벤트-발행-보장.md) | 요약/격리 이벤트 outbox, claim/finalize CAS, publish 실패 분류와 재시도 |
 | [023. ai-service 도메인 이벤트 발행과 ai-contract](./docs/decisions/023-ai-service-도메인-이벤트-발행과-ai-contract.md) | `ai.*` topic과 계약 모듈, Kafka 발행 실패 분류, producer timeout, relay와 발행 어댑터 스위치 분리 |
@@ -241,4 +241,8 @@ SPRING_PROFILES_ACTIVE=dev ./scripts/app.sh user-service start   # dev, .env.dev
 | [034. ai-service story 요약](./docs/decisions/034-ai-service-story-요약.md) | story·기사 사본으로 요약, 미요약 수 즉시 트리거와 대기 상한 tick, `(storyId, version)` 멱등과 story CAS, `developmentKind`별 발행, story 격리, `ai.summary.created` schemaVersion 2 |
 | [035. notification-routing의 story 요약 소비와 storyId 멱등](./docs/decisions/035-notification-routing-story-요약-소비와-storyId-멱등.md) | schemaVersion 2만 소비, `{storyId}:{version}` 멱등, 구독 수신자 페이지 조회와 진행 커서의 조건부 저장, 수신자별 본문, story 격리 알림, 발행 스위치, 키워드 요약 경로 폐지 |
 | [036. 실행 lock 포트 분리와 lock 범위](./docs/decisions/036-실행-lock-포트-분리와-lock-범위.md) | 중복 실행 방지를 `ExecutionLockPort`로 분리, 실행 단위마다 `INSTANCE`·`CLUSTER` 범위 선언, outbox relay가 `INSTANCE`인 이유 |
-| [037. 코드 리뷰 2단 구성](./docs/decisions/037-코드-리뷰-2단-구성.md) | PR 전 지침 리뷰어와 결함 리뷰어, PR 뒤 CI 검토 봇, 등급과 소명, PR 본문 형식, 2회차 왕복 상한, 승인 없는 기능 브랜치 push와 사람만 하는 병합, 워크플로 보안 기준 |
+| [037. 코드 리뷰 2단 구성](./docs/decisions/037-코드-리뷰-2단-구성.md) | PR 전 지침 리뷰어와 결함 리뷰어, PR 뒤 CI 검토 봇, 등급과 소명, PR 본문 형식, 2회차 왕복 상한, 승인 없는 기능 브랜치 push와 사람만 하는 병합, 워크플로 보안 기준(일부 ADR 042로 대체) |
+| [041. PR 위험 등급과 레이블](./docs/decisions/041-pr-위험-등급과-레이블.md) | 경로와 파일 상태로 계산하는 PR 등급 넷, `risk:` 레이블과 등급 코멘트, `main`의 스크립트와 규칙으로 계산하는 `pull_request` 워크플로(일부 ADR 042로 대체) |
+| [042. 리뷰봇 실무 구성](./docs/decisions/042-리뷰봇-실무-구성.md) | 리뷰봇 구성 요소를 실무 사례로 다시 고른 결정: 1단 리뷰어 모델, 2단 지침 출처, 확인 단계, push gate, 결함 기록과 측정 |
+| [043. 문서 층과 ADR 수명](./docs/decisions/043-문서-층과-adr-수명.md) | 현행 문서·변경 스펙(Issue)·결정 이유의 세 층, 미구현·현행 표시, 끝난 ADR의 보관 저장소 이관과 수정 범위, ADR 목록을 번호 원장으로 |
+| [044. 변경 스펙 이슈](./docs/decisions/044-변경-스펙-이슈.md) | 이슈 종류 넷과 형식의 네 자리, `issues` 이벤트 형식 검사, 스크립트가 쓰는 신호 이슈, 발행과 착수의 승인, 공개 저장소의 입력 통제 |

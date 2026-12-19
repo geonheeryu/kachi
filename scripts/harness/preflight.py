@@ -25,7 +25,8 @@ import subprocess
 import sys
 from pathlib import Path
 
-from _utils import HarnessError, fail, find_project_root, git, load_config
+from _utils import HarnessError, fail, find_project_root, load_config
+from scope_check import changed_paths
 
 VERSION_RE = re.compile(r"(\d+(?:\.\d+)*)")
 
@@ -81,10 +82,9 @@ def check_docker() -> tuple[bool, str]:
 
 
 def check_clean_tree(root: Path) -> tuple[bool, str]:
-    dirty = git("status", "--porcelain", cwd=root).stdout.strip()
+    dirty = changed_paths(root)
     if dirty:
-        first = [line[3:] for line in dirty.splitlines()[:3]]
-        return False, "커밋되지 않은 변경: " + ", ".join(first)
+        return False, "커밋되지 않은 변경: " + ", ".join(dirty[:3])
     return True, "변경 없음"
 
 

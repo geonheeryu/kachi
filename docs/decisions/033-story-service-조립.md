@@ -89,6 +89,8 @@ search 지연은 차이가 없고 upsert에서 직렬화 크기(protobuf 4KB 대
 
 ### 이벤트 발행
 
+> 미구현. 이슈 #62. 지금 동작은 docs/도메인모델-story.md
+
 - outbox 구조와 상태 전이(PENDING -> PUBLISHING -> PUBLISHED|DEAD, claim CAS, stale 회수, backoff 재시도)는 ADR 015·022를 collector(ADR 032)와 같은 형태로 갖는다. payload는 기록 시점에 계약 JSON으로 고정된다.
 - topic은 `story.article.attached`(기사가 붙은 뒤의 story 상태와 기사 내용)와 `story.merged`(생존·흡수 storyId), `story.split`, `story.split-rejected`이고 key는 storyId다. 같은 story의 이벤트가 같은 파티션이라 순서가 지켜지고, 기사 내용을 실어 ai-service가 collector도 story-service도 조회하지 않는다(ADR 031).
 - 분리(운영자 분리, 자동 분리)는 `story.split`(`StorySplitEvent`)을 발행한다. key는 원 storyId이고 outbox insert는 분리 트랜잭션에 있다.

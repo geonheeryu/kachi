@@ -12,6 +12,7 @@
 | 4 | LLM 실호출 검증 계정 | 과금 계정을 쓸 때 |
 | 5 | 전체 사이클 스모크의 수신 확인 | 사이클 구성이 바뀔 때 |
 | 6 | PR 검토 봇의 secret, `main` 보호, 병합 설정 | 저장소마다 한 번 |
+| 7 | 이슈 입력 통제와 ADR 보관 저장소 | 6개월마다, 이관마다 |
 
 ## 1. `.env`·`.env.<profile>`의 실제 값
 
@@ -60,5 +61,16 @@ story-service의 `realTest`와 전체 사이클 스모크가 이 컨테이너를
 - [ ] `claude setup-token`으로 OAuth 토큰을 만들고 `gh secret set CLAUDE_CODE_OAUTH_TOKEN`으로 저장소 secret에 넣는다.
 - [ ] 이 워크플로가 병합된 뒤의 첫 PR에서 `review` job과 `post` job이 성공하고, `github-actions[bot]`이 요약 코멘트 1개와 P0·P1 인라인 코멘트를 남기는지 확인한다. 워크플로를 들이는 PR에서는 base 브랜치에 검토 지침과 스크립트가 없어 실패한다.
 - [ ] 같은 PR에 한 번 더 push해 요약이 새로 생기지 않고 갱신되는지, 회차가 2가 되는지, `review` job 로그에 hook 실행이 없는지 확인한다.
+- [ ] 쓰지 않는 `review:needs-decision` 레이블을 지운다: `gh label delete review:needs-decision`.
+- [ ] 같은 규칙의 필수 status check에 `harness`(`.github/workflows/ci.yml`의 job)를 더한다.
+- pre-push gate가 1단 리뷰를 거친 커밋을 잘못 막으면 사용자가 그 clone에서 gate를 끄거나 observe로 바꾼다: `git config --local kachi.reviewGate off` 또는 `git config --local kachi.reviewGate observe`. 되돌리는 명령은 `git config --local --unset kachi.reviewGate`다.
+- phase 파일이 `unfreeze`를 선언하면 사용자가 그 phase를 시작할 때 해당 경로를 `harness.json`의 `frozen_paths`에서 잠시 빼고(커밋하지 않음), PR이 ready가 되면 되돌린다.
 
-저장소 설정과 토큰 발급에는 사람의 계정 권한이 필요하다. 이 설정들이 맡는 역할은 ADR 037에 있다.
+저장소 설정과 토큰 발급에는 사람의 계정 권한이 필요하다. 이 설정들이 맡는 역할은 ADR 037, ADR 041, ADR 042에 있다.
+
+## 7. 이슈 입력 통제와 ADR 보관 저장소
+
+- [ ] 외부인의 이슈·댓글·PR을 막는 interaction limit을 만료 전에 다시 건다. 최대 기간이 6개월이고, 만료 시각은 `gh api repos/{owner}/{repo}/interaction-limits`의 `expires_at`이다: `gh api -X PUT repos/{owner}/{repo}/interaction-limits -f limit=collaborators_only -f expiry=six_months`
+- [ ] ADR을 이관할 때 `geonheeryu/kachi-adr-archive`의 파일 추가 PR을 먼저 병합하고, 그 뒤에 kachi에서 파일을 지우는 PR을 병합한다. 순서가 바뀌면 ADR 목록의 보관 링크가 병합 사이에 깨진다.
+
+이관의 조건과 절차는 `docs/README.md`의 ADR 규칙에 있고, 입력 통제의 이유는 ADR 044에 있다.
