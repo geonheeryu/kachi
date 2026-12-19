@@ -258,10 +258,22 @@ class ParentIssueTests(unittest.TestCase):
                 self.assertIn("`- <계층>: <단계 제목>` 꼴이 아니다", run(body, ["kind:parent"])[1][0])
 
     def test_placeholder_stage_line_fails(self):
-        for line in ("- <계층>: <단계 제목>", "- 하네스: <단계 제목>", "- 하네스: 검사기 #<N>"):
+        cases = {
+            "- <계층>: <단계 제목>": "계층, 단계 제목",
+            "- 하네스: <단계 제목>": "단계 제목",
+            "- <계층>: 검사기 정리": "계층",
+            "- 하네스: 검사기 #<N>": "하위 이슈 번호",
+        }
+        for line, parts in cases.items():
             with self.subTest(line=line):
                 body = self.PARENT.replace(self.LAST_STAGE, self.LAST_STAGE + "\n" + line)
-                self.assertIn("자리표시자가 남아 있다", run(body, ["kind:parent"])[1][0])
+                self.assertEqual(run(body, ["kind:parent"])[1], [f"단계: `{line}`의 {parts} 자리에 `<...>` 자리표시자가 남아 있다"])
+
+    def test_angle_brackets_inside_stage_title_pass(self):
+        for line in ("- 도메인: Result<T> 반환으로 바꿈", "- 코어: `Map<K, V>` 직렬화 정리 #120"):
+            with self.subTest(line=line):
+                body = self.PARENT.replace(self.LAST_STAGE, self.LAST_STAGE + "\n" + line)
+                self.assertEqual(run(body, ["kind:parent"])[1], [])
 
     def test_single_stage_fails(self):
         body = self.PARENT.replace(self.LAST_STAGE + "\n", "")

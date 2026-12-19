@@ -31,9 +31,8 @@ FENCE = re.compile(r"^```")
 ANGLE_PLACEHOLDER = re.compile(r"^<[^<>]+>$")
 COMMENT_ERRORS_MAX = 50
 ADR_REF = re.compile(r"^ADR (\d{3})\b")
-STAGE_LINE = re.compile(r"^- [^:\s][^:]*: \S")
+STAGE_LINE = re.compile(r"^- (?P<layer>[^:\s][^:]*): (?P<title>\S.*?)(?:\s+#(?P<number>\S+))?$")
 CHECKBOX = re.compile(r"^\s*[-*]\s+\[[ xX]\]")
-ANGLE_TOKEN = re.compile(r"<[^<>]+>")
 SIGNAL_TITLE = re.compile(r"^\[signal:([a-z0-9-]+)\] \S")
 
 
@@ -150,16 +149,17 @@ def acceptance_errors(name: str, text: str, rules: dict) -> list[str]:
 
 
 def stage_errors(name: str, text: str, minimum: int) -> list[str]:
-    """부모의 단계 목록. 줄마다 `- <계층>: <단계 제목>`이고 하위 이슈를 만든 줄은 끝에 ` #N`이 붙는다. 진행 상태(체크박스)는 적지 않는다."""
+    """부모의 단계 목록. 줄마다 `- <계층>: <단계 제목>`이고 하위 이슈를 만든 줄은 끝에 ` #N`이 붙는다. 진행 상태(체크박스)는 적지 않는다.
+    계층, 단계 제목, 번호 가운데 하나가 통째로 `<...>`이면 자리표시자로 본다. 제목 안의 `Result<T>` 같은 꺾쇠는 보지 않는다."""
     lines = [line.rstrip() for line in text.splitlines() if line.strip()]
     errors = []
     for line in lines:
         if CHECKBOX.match(line):
             errors.append(f"{name}: `{line.strip()}`에 체크박스가 있다. 끝났는지는 하위 이슈의 닫힘으로 보고, 줄에는 하위 이슈 번호만 적는다")
-        elif ANGLE_TOKEN.search(line):
-            errors.append(f"{name}: `{line.strip()}`에 `<...>` 자리표시자가 남아 있다. 계층과 단계 제목을 채운다")
-        elif not STAGE_LINE.match(line):
+        elif not (matched := STAGE_LINE.match(line)):
             errors.append(f"{name}: `{line.strip()}`이 `- <계층>: <단계 제목>` 꼴이 아니다. 하위 이슈를 만든 단계는 줄 끝에 ` #N`을 붙인다")
+        elif left := [part for part, key in (("계층", "layer"), ("단계 제목", "title"), ("하위 이슈 번호", "number")) if ANGLE_PLACEHOLDER.match(matched.group(key) or "")]:
+            errors.append(f"{name}: `{line.strip()}`의 {', '.join(left)} 자리에 `<...>` 자리표시자가 남아 있다")
     if len(lines) < minimum:
         errors.append(f"{name}: {len(lines)}줄로 하한 {minimum}줄보다 적다. 단계가 하나면 kind:change나 kind:defect로 쓴다")
     return errors
