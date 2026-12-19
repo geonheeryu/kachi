@@ -86,7 +86,7 @@ story-service의 `realTest`와 전체 사이클 스모크가 이 컨테이너를
 
 - [ ] GitHub App을 등록한다: 프로필 사진 > **Settings** > **Developer settings** > **GitHub Apps** > **New GitHub App**.
   - **Homepage URL**은 `https://github.com/geonheeryu/kachi`, Webhook의 **Active**는 해제한다.
-  - Repository permissions는 Contents, Pull requests, Issues, Commit statuses를 Read & write로 둔다. Workflows와 Administration은 No access다. 필수 check의 출처로 고를 app은 `statuses:write` 권한으로 설치되어 있어야 한다.
+  - Repository permissions는 Actions, Contents, Pull requests, Issues, Commit statuses를 Read & write로 둔다. Actions는 실행기가 작성 실행을 App 이름으로 띄우고 제한 시간이 지난 실행을 취소하는 데 쓴다. Workflows와 Administration은 No access다. 필수 check의 출처로 고를 app은 `statuses:write` 권한으로 설치되어 있어야 한다.
   - **Where can this GitHub App be installed?**는 **Only on this account**다.
 - [ ] Settings > Environments > **New environment**로 `loop`를 만들고, **Deployment branches and tags**를 **Selected branches and tags**로 바꿔 `main` 하나만 더한다.
 - [ ] App 설정 화면에서 private key를 만들고, 내려받은 파일 전체(BEGIN·END 줄 포함)를 `loop` Environment의 secret에 넣는다: `gh secret set LOOP_APP_PRIVATE_KEY --env loop < <내려받은 .pem 경로>`. 넣은 뒤 `.pem` 파일은 지운다.
