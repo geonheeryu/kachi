@@ -262,7 +262,7 @@ class StorySummaryPersistenceAdapterIntegrationTest : PersistenceAdapterIntegrat
     }
 
     private suspend fun explainLatestDevelopment(): Document {
-        val query = StorySummaryPersistenceAdapter.latestDevelopmentQuery(AiTestFixture.STORY_ID)
+        val query = latestDevelopmentQuery(AiTestFixture.STORY_ID)
         val collection = mongoTemplate.getCollection(
             mongoTemplate.getCollectionName(StorySummaryMongoDocument::class.java)
         ).awaitSingle()
@@ -275,9 +275,6 @@ class StorySummaryPersistenceAdapterIntegrationTest : PersistenceAdapterIntegrat
         ).awaitSingle()
     }
 
-    /**
-     * plan 트리의 모든 단계에서 `indexName`을 모은다.
-     */
     private fun indexNames(plan: Any?): List<String> {
         return when (plan) {
             is Document -> listOfNotNull(plan["indexName"] as? String) + plan.values.flatMap { indexNames(it) }

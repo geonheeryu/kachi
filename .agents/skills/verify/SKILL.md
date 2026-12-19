@@ -65,9 +65,10 @@ python3 scripts/harness/preflight.py
   ```sh
   docker exec -i kachi-mongo mongosh --quiet --eval "$(cat infra/mongo/notification-indexes.js)"
   docker exec -i kachi-mongo mongosh --quiet --eval "$(cat infra/mongo/notification-routing-indexes.js)"
+  docker exec -i kachi-mongo mongosh --quiet --eval "$(cat infra/mongo/ai-indexes.js)"
   ```
   - 스크립트를 stdin(`< 파일`)으로 넣지 않는다. mongosh가 줄 단위로 읽어 여러 줄 문장이 SyntaxError가 되는데도 종료 코드는 0이다.
-  - notification-service와 notification-routing은 local 프로파일의 `auto-index-creation: true`로 같은 index를 기동 때 만든다. 이 둘을 띄우는 검증에서는 스크립트를 따로 적용하지 않는다.
+  - notification-service, notification-routing, ai-service는 local 프로파일의 `auto-index-creation: true`로 같은 index를 기동 때 만든다. 이 셋을 띄우는 검증에서는 스크립트를 따로 적용하지 않는다.
 
 ### 4.3 인프라와 서비스 기동
 

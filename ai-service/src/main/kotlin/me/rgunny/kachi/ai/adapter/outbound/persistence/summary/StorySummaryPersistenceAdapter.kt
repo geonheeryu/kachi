@@ -103,16 +103,13 @@ class StorySummaryPersistenceAdapter(
             false
         }
     }
+}
 
-    companion object {
-
-        internal fun latestDevelopmentQuery(storyId: StoryId): Query {
-            return Query(
-                Criteria.where("storyId").`is`(storyId.value)
-                    .and("developmentKind").`is`(StoryDevelopmentKind.DEVELOPMENT.name)
-            )
-                .with(Sort.by(Sort.Direction.DESC, "version"))
-                .limit(1)
-        }
-    }
+internal fun latestDevelopmentQuery(storyId: StoryId): Query {
+    return Query(
+        Criteria.where("storyId").`is`(storyId.value)
+            .and("developmentKind").`is`(StoryDevelopmentKind.DEVELOPMENT.name)
+    )
+        .with(Sort.by(Sort.Direction.DESC, "version"))
+        .limit(1)
 }
