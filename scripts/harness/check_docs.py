@@ -11,6 +11,13 @@
   - 불렛·문단 안의 인라인 `예:`. 예시는 `  - 예:` 하위 불렛으로 내린다.
   - 문장이 셋 이상인 표 셀. 셀은 정의 한 문장과 구별·범위 한 문장까지다.
 
+ADR 목록 검사(docs/decisions/가 있을 때, ADR 043):
+  - ADR 번호마다 파일이 하나이고, 루트 README.md의 ADR 목록에 행이 하나 있다.
+  - 행의 링크가 이 저장소의 경로면 그 파일이 있다.
+  - 요약의 대체 표기는 `(ADR NNN으로 대체)`·`(일부 ADR NNN으로 대체)` 꼴이고, 가리키는 ADR에 행이 있다.
+  - 대체됐다고 적힌 ADR이 이 저장소에 있으면 그 파일에 `> ADR NNN으로 대체` 줄이 있다.
+  - `> 미구현`·`> 현행` 표시 줄이 들여쓰지 않은 정한 꼴이고, 가리키는 경로가 색인에 있다.
+
   (기본)     추적 중인 .md가 모두 작업 트리의 허용 목록에 있어야 한다. 줄 수는 작업 트리 기준이다.
   --staged   이번 커밋에 추가되거나 이름이 바뀐(A, R) .md는 HEAD의 허용 목록에 있어야 한다.
              허용 목록 확장과 새 파일을 같은 커밋에 넣으면 실패한다. 줄 수는 스테이징된 내용 기준이다.
@@ -110,6 +117,91 @@ def prose_errors(allow: Allowlist, rels: list[str], read: Callable[[str], str | 
     return errors
 
 
+ADR_DIR = "docs/decisions/"
+ADR_FILE = re.compile(r"^docs/decisions/(\d{3})-[^/]+\.md$")
+LEDGER_ROW = re.compile(r"^\|\s*\[(\d{3})\.[^\]]*\]\(([^)]+)\)\s*\|(.*)\|\s*$")
+LEDGER_SUPERSEDED = re.compile(r"\((?:일부 )?ADR (\d{3})(?:으로|로) 대체\)")
+SUPERSEDE_MARK = re.compile(r"^> ADR (\d{3})(?:으로|로) 대체\s*$", re.MULTILINE)
+UNIMPLEMENTED_MARK = re.compile(r"^> 미구현\. 이슈 #\d+\. 지금 동작은 `?([^`\s]+)`?\s*$")
+CURRENT_MARK = re.compile(r"^> 현행: `?([^`\s]+)`?\s*$")
+MARK_START = re.compile(r"^\s*> (?:미구현|현행)")
+
+
+def adr_mark_errors(adr_paths: list[str], read: Callable[[str], str | None], exists: Callable[[str], bool]) -> list[str]:
+    """ADR의 `> 미구현`·`> 현행` 줄이 정한 꼴인지, 가리키는 경로가 있는지 본다. `파일:줄`과 `#절`은 떼고 본다."""
+    errors = []
+    for rel in adr_paths:
+        if not ADR_FILE.match(rel):
+            continue
+        text = read(rel) or ""
+        in_code = False
+        for no, line in enumerate(text.splitlines(), 1):
+            if line.strip().startswith("```"):
+                in_code = not in_code
+            if in_code or not MARK_START.match(line):
+                continue
+            if line != line.lstrip():
+                errors.append(f"{rel}:{no} 표시 줄이 들여 쓰여 있습니다: 들여쓰지 않고 문서나 절의 제목 바로 아래에 두세요")
+                continue
+            matched = UNIMPLEMENTED_MARK.match(line) or CURRENT_MARK.match(line)
+            if not matched:
+                errors.append(f"{rel}:{no} 표시 줄의 꼴이 다릅니다: `> 미구현. 이슈 #N. 지금 동작은 <경로>` 또는 `> 현행: <경로>`로 쓰세요")
+                continue
+            target = re.split(r"[:#]", matched.group(1), maxsplit=1)[0].removeprefix("./")
+            if not exists(target):
+                errors.append(f"{rel}:{no} 표시가 가리키는 {target}이 없습니다: 현행 문서의 경로로 고치세요")
+    return errors
+
+
+def adr_ledger_errors(adr_paths: list[str], read: Callable[[str], str | None]) -> list[str]:
+    """루트 README.md의 ADR 목록과 docs/decisions/의 파일, 대체 줄을 대조한다. ADR 파일이 없는 저장소는 보지 않는다."""
+    by_number: dict[str, list[str]] = {}
+    for rel in adr_paths:
+        matched = ADR_FILE.match(rel)
+        if matched:
+            by_number.setdefault(matched.group(1), []).append(rel)
+    if not by_number:
+        return []
+    files = {number: rels[0] for number, rels in by_number.items()}
+    readme = read("README.md")
+    if readme is None:
+        return ["README.md가 없습니다: ADR 목록을 루트 README.md에 두세요"]
+    errors = [f"ADR {number}의 파일이 둘 이상입니다({', '.join(sorted(rels))}): 번호를 하나만 쓰세요" for number, rels in sorted(by_number.items()) if len(rels) > 1]
+    rows: dict[str, tuple[str, str]] = {}
+    for no, line in enumerate(readme.splitlines(), 1):
+        matched = LEDGER_ROW.match(line)
+        if not matched:
+            continue
+        number, link, summary = matched.groups()
+        if number in rows:
+            errors.append(f"README.md:{no} ADR {number}의 행이 둘입니다: 하나만 남기세요")
+            continue
+        rows[number] = (link, summary)
+        if not link.startswith(("http://", "https://")):
+            target = link.removeprefix("./")
+            if target not in adr_paths:
+                errors.append(f"README.md:{no} ADR {number}의 링크 {link}에 파일이 없습니다: 파일 이름이나 보관 저장소 URL로 고치세요")
+    for number, rel in sorted(files.items()):
+        if number not in rows:
+            errors.append(f"README.md에 ADR {number}의 행이 없습니다: ADR 목록에 {rel}의 행을 더하세요")
+    for number, (link, summary) in sorted(rows.items()):
+        successors = LEDGER_SUPERSEDED.findall(summary)
+        if not successors and "대체)" in summary:
+            errors.append(f"README.md ADR {number}의 요약 끝 대체 표기가 정한 꼴이 아닙니다: `(ADR NNN으로 대체)` 또는 `(일부 ADR NNN으로 대체)`로 쓰세요")
+        for successor in successors:
+            if successor not in rows:
+                errors.append(f"README.md ADR {number}의 요약이 가리키는 ADR {successor}의 행이 없습니다: 번호를 고치세요")
+        rel = files.get(number)
+        if not successors or rel is None:
+            continue
+        text = read(rel) or ""
+        marked = set(SUPERSEDE_MARK.findall(text))
+        for successor in successors:
+            if successor not in marked:
+                errors.append(f"{rel}에 `> ADR {successor}으로 대체` 줄이 없습니다: 대체된 범위의 제목 아래에 더하세요")
+    return errors
+
+
 def line_count(text: str) -> int:
     if text == "":
         return 0
@@ -157,6 +249,14 @@ def line_limit_errors(allow: Allowlist, read: Callable[[str], str | None]) -> li
     return errors
 
 
+def tracked_exists(root: Path) -> Callable[[str], bool]:
+    """색인에 있고 작업 트리에서 지우지 않은 파일이나 그 상위 디렉터리인지 본다. 커밋하지 않는 경로(`tasks/`)와 색인에 없는 파일은 거짓이다."""
+    deleted = set(git_paths("ls-files", "--deleted", cwd=root))
+    files = set(git_paths("ls-files", cwd=root)) - deleted
+    dirs = {parent.as_posix() for rel in files for parent in Path(rel).parents}
+    return lambda rel: rel.rstrip("/") in files or rel.rstrip("/") in dirs
+
+
 def check_default(root: Path, config_rel: str) -> list[str]:
     allow = read_working(root, config_rel)
     errors = []
@@ -170,7 +270,14 @@ def check_default(root: Path, config_rel: str) -> list[str]:
         path = root / rel
         return path.read_text() if path.exists() else None
 
-    return errors + line_limit_errors(allow, read_working_tree) + prose_errors(allow, tracked, read_working_tree)
+    adr_paths = [rel for rel in git_paths("ls-files", "--others", "--cached", "--exclude-standard", "--", ADR_DIR, cwd=root) if (root / rel).exists()]
+    return (
+        errors
+        + line_limit_errors(allow, read_working_tree)
+        + prose_errors(allow, tracked, read_working_tree)
+        + adr_ledger_errors(adr_paths, read_working_tree)
+        + adr_mark_errors(adr_paths, read_working_tree, tracked_exists(root))
+    )
 
 
 def check_staged(root: Path, config_rel: str) -> list[str]:
@@ -188,7 +295,16 @@ def check_staged(root: Path, config_rel: str) -> list[str]:
         return shown.stdout if shown.returncode == 0 else None
 
     staged_docs = sorted(rel for rel in staged if rel.endswith(".md"))
-    return errors + line_limit_errors(allow, read_index) + prose_errors(allow, staged_docs, read_index)
+
+    def read_index_any(rel: str) -> str | None:
+        shown = git("show", f":{rel}", cwd=root, check=False)
+        return shown.stdout if shown.returncode == 0 else None
+
+    ledger = []
+    if any(rel == "README.md" or rel.startswith(ADR_DIR) for rel in staged):
+        adr_paths = git_paths("ls-files", "--", ADR_DIR, cwd=root)
+        ledger = adr_ledger_errors(adr_paths, read_index_any) + adr_mark_errors(adr_paths, read_index_any, tracked_exists(root))
+    return errors + line_limit_errors(allow, read_index) + prose_errors(allow, staged_docs, read_index) + ledger
 
 
 def main() -> None:
