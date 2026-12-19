@@ -22,6 +22,8 @@ include("notification-worker")
 
 ## 전체 구조
 
+> 현행: docs/README-notification.md
+
 ```text
                        notification-contract
                                 ▲
@@ -394,6 +396,8 @@ DLT 저장은 원본 Kafka record 위치 기준 upsert로 처리해 DLT consumer
 ## 처리 흐름
 
 ### Kafka 요청 인입
+
+> 현행: docs/README-notification.md
 
 `kachi` 내부 서비스의 기본 알림 요청 흐름이다.
 

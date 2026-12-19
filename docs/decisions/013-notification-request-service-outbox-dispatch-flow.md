@@ -32,6 +32,8 @@ worker adapter는 같은 contract event를 역직렬화해 core `DispatchNotific
 
 ## 흐름
 
+> 현행: docs/README-notification.md
+
 ```text
 user-service / collector-service / ai-service
   -> Kafka topic: notification.requested
@@ -63,6 +65,8 @@ HTTP request
 
 ## Topic 역할
 
+> 현행: docs/README-notification.md
+
 | Topic | Producer | Consumer | 역할 |
 | --- | --- | --- | --- |
 | `notification.requested` | user/collector/ai 등 외부 bounded context | notification-service | 알림 요청 접수 이벤트 |
@@ -74,6 +78,8 @@ HTTP request
 요청 접수는 `Notification + Outbox` 저장으로 보장하고, 발송 실패는 worker의 retry topic / DLT 정책으로 처리한다.
 
 ## 멱등 기준
+
+> 현행: docs/알림-멱등-가드.md
 
 요청 접수와 발송 실행은 서로 다른 retry 주체를 가진다.
 따라서 멱등키도 분리한다.

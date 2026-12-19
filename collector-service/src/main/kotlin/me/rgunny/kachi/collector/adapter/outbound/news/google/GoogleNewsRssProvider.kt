@@ -2,6 +2,7 @@ package me.rgunny.kachi.collector.adapter.outbound.news.google
 
 import kotlinx.coroutines.reactor.awaitSingle
 import me.rgunny.kachi.collector.adapter.outbound.news.HtmlText
+import me.rgunny.kachi.collector.adapter.outbound.news.NewsProviderFailureClassifier
 import me.rgunny.kachi.collector.application.port.outbound.news.model.CollectedArticle
 import me.rgunny.kachi.collector.application.port.outbound.news.NewsProviderPort
 import me.rgunny.kachi.collector.domain.CollectedKeyword
@@ -22,6 +23,10 @@ class GoogleNewsRssProvider(
     override val source: NewsSource = NewsSource.GOOGLE
 
     override suspend fun collect(keyword: CollectedKeyword): List<CollectedArticle> {
+        return NewsProviderFailureClassifier.classifying(source) { fetchArticles(keyword) }
+    }
+
+    private suspend fun fetchArticles(keyword: CollectedKeyword): List<CollectedArticle> {
         // 1. Google 전용 WebClient로 RSS endpoint를 호출하고, 응답 body를 String XML로 받는다.
         val xml = webClient.get()
             .uri { uriBuilder ->

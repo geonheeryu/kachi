@@ -135,6 +135,9 @@ routing은 계약 모듈에만 의존하는 독립 프로세스다. fan-out이 �
 - 본문 머리에는 그 수신자가 구독한 키워드의 `displayName`이 들어간다.
 - routing은 원천이 Kafka 레코드라 outbox를 두지 않는다.
 
+story 키워드는 1~100개만 받는다. user-service의 구독 수신자 조회가 한 요청에 키워드 100개까지 받기 때문이다.
+키워드가 없거나 100개를 넘는 요약 이벤트는 재시도 없이 `notification.routing.dlt`로 간다.
+
 상세문서: [ADR 025](decisions/025-키워드-구독과-알림-라우팅.md) · [ADR 027](decisions/027-알림-라우팅.md) · [ADR 035](decisions/035-notification-routing-story-요약-소비와-storyId-멱등.md)
 
 ### 발송 직전 주소 조회와 스킵

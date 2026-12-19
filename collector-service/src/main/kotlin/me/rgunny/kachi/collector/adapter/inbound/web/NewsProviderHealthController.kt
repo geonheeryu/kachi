@@ -22,6 +22,9 @@ class NewsProviderHealthController(
     private val newsProviderPorts: List<NewsProviderPort>
 ) {
 
+    /**
+     * provider 호출 실패는 [me.rgunny.kachi.collector.application.exception.NewsProviderException]을 그대로 던진다.
+     */
     @GetMapping(ApiPaths.INTERNAL_NEWS_PROVIDER_HEALTH, version = ApiVersions.V1)
     suspend fun checkNewsProvider(
         @PathVariable source: String,

@@ -4,6 +4,8 @@ import me.rgunny.kachi.notification.routing.application.port.inbound.routing.mod
 import me.rgunny.kachi.notification.routing.application.port.inbound.routing.model.RouteSummaryCommand
 import me.rgunny.kachi.notification.routing.application.port.outbound.recipient.model.SubscribedKeyword
 import org.slf4j.LoggerFactory
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 
 /**
  * 라우팅 입력을 사람이 읽을 알림 본문으로 옮기는 renderer.
@@ -15,12 +17,14 @@ object NotificationMessageRenderer {
 
     const val MAX_LENGTH = 2000
     private const val ELLIPSIS = "…"
+    private val SUMMARY_TIME_FORMAT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm").withZone(ZoneId.of("Asia/Seoul"))
     private val log = LoggerFactory.getLogger(NotificationMessageRenderer::class.java)
 
     /**
      * 수신자 한 명의 요약 본문을 만든다.
      *
      * 머리에는 그 수신자가 구독한 키워드의 displayName을 canonicalKey 순으로 ", "로 이어 붙인다.
+     * 꼬리의 시각은 한국 표준시의 `yyyy-MM-dd HH:mm`이다.
      */
     fun renderSummary(command: RouteSummaryCommand, subscribedKeywords: List<SubscribedKeyword>): String {
         val message = buildString {
@@ -28,9 +32,9 @@ object NotificationMessageRenderer {
             append(subscribedKeywords.sortedBy { it.canonicalKey }.joinToString(", ") { it.displayName })
             append("] ").append(command.title)
             append("\n\n").append(command.content)
-            append("\n\n감성 ").append(command.sentiment.name)
+            append("\n\n감성 ").append(command.sentiment.label)
             append(" · 기사 ").append(command.sourceNewsCount).append("건")
-            append(" · ").append(command.createdAt)
+            append(" · ").append(SUMMARY_TIME_FORMAT.format(command.createdAt))
         }
         return truncate(message, "summaryId=${command.summaryId}")
     }

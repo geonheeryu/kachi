@@ -1,5 +1,6 @@
 package me.rgunny.kachi.collector.application.service
 
+import me.rgunny.kachi.collector.application.exception.NewsProviderException
 import me.rgunny.kachi.collector.application.port.inbound.collection.model.CollectNewsCommand
 import me.rgunny.kachi.collector.application.port.inbound.collection.CollectNewsUseCase
 import me.rgunny.kachi.collector.application.port.inbound.collection.model.CollectionRunResult
@@ -18,10 +19,12 @@ import me.rgunny.kachi.collector.domain.CollectionTargetType
 import me.rgunny.kachi.collector.domain.News
 import me.rgunny.kachi.collector.domain.NewsExcerpt
 import me.rgunny.kachi.collector.domain.NewsLanguage
+import me.rgunny.kachi.collector.domain.NewsSource
 import me.rgunny.kachi.collector.domain.NewsTitle
 import me.rgunny.kachi.collector.domain.NewsUrl
 import me.rgunny.kachi.collector.domain.ProviderFailureReason
 import me.rgunny.kachi.collector.domain.ProviderCollectionResult
+import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
 import java.time.Clock
 import java.time.Instant
@@ -60,9 +63,11 @@ class CollectNewsService(
             runCatching {
                 collectWithProvider(provider, keywords, Instant.now(clock))
             }.getOrElse { error ->
+                val failureReason = (error as? NewsProviderException)?.failureReason ?: ProviderFailureReason.UNKNOWN
+                logProviderFailure(provider.source, failureReason, error)
                 ProviderCollectionResult.failure(
                     source = provider.source,
-                    failureReason = ProviderFailureReason.UNKNOWN,
+                    failureReason = failureReason,
                     failureMessage = error.toFailureMessage()
                 )
             }
@@ -171,7 +176,21 @@ class CollectNewsService(
             ?: UNKNOWN_FAILURE_MESSAGE
     }
 
+    private fun logProviderFailure(source: NewsSource, failureReason: ProviderFailureReason, error: Throwable) {
+        if (failureReason == ProviderFailureReason.UNKNOWN) {
+            log.warn("News provider collection failed: source={}, reason={}", source, failureReason, error)
+            return
+        }
+        log.warn(
+            "News provider collection failed: source={}, reason={}, message={}",
+            source,
+            failureReason,
+            error.toFailureMessage()
+        )
+    }
+
     private companion object {
         const val UNKNOWN_FAILURE_MESSAGE = "unknown provider failure"
+        val log = LoggerFactory.getLogger(CollectNewsService::class.java)
     }
 }

@@ -7,6 +7,8 @@ import me.rgunny.kachi.notification.routing.application.port.outbound.recipient.
 import me.rgunny.kachi.notification.routing.support.RoutingTestFixture.NOW
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.CsvSource
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
@@ -22,9 +24,18 @@ class NotificationMessageRendererTest {
         val message = NotificationMessageRenderer.renderSummary(summaryCommand(), listOf(nvidia, tsmc))
 
         assertEquals(
-            "[NVIDIA, TSMC] NVIDIA and TSMC expand partnership\n\nNVIDIA and TSMC announced a new plant.\n\n감성 POSITIVE · 기사 3건 · 2026-06-13T00:00:00Z",
+            "[NVIDIA, TSMC] NVIDIA and TSMC expand partnership\n\nNVIDIA and TSMC announced a new plant.\n\n감성 긍정 · 기사 3건 · 2026-06-13 09:00",
             message,
         )
+    }
+
+    @ParameterizedTest
+    @CsvSource("POSITIVE, 긍정", "NEUTRAL, 중립", "NEGATIVE, 부정", "UNKNOWN, 미분류")
+    @DisplayName("감성은 한국어 표기로 적는다")
+    fun renderSentimentLabel(sentiment: SummarySentiment, label: String) {
+        val message = NotificationMessageRenderer.renderSummary(summaryCommand(sentiment = sentiment), listOf(nvidia))
+
+        assertTrue(message.contains("감성 $label · "))
     }
 
     @Test
@@ -98,10 +109,13 @@ class NotificationMessageRendererTest {
         )
 
         assertEquals(NotificationMessageRenderer.MAX_LENGTH, message.length)
-        assertTrue(message.endsWith("2026-06-13T00:00:00Z"))
+        assertTrue(message.endsWith("2026-06-13 09:00"))
     }
 
-    private fun summaryCommand(content: String = "NVIDIA and TSMC announced a new plant."): RouteSummaryCommand {
+    private fun summaryCommand(
+        content: String = "NVIDIA and TSMC announced a new plant.",
+        sentiment: SummarySentiment = SummarySentiment.POSITIVE,
+    ): RouteSummaryCommand {
         return RouteSummaryCommand(
             summaryId = "summary-1",
             storyId = "story-1",
@@ -109,7 +123,7 @@ class NotificationMessageRendererTest {
             keywords = listOf("nvidia", "tsmc"),
             title = "NVIDIA and TSMC expand partnership",
             content = content,
-            sentiment = SummarySentiment.POSITIVE,
+            sentiment = sentiment,
             sourceNewsCount = 3,
             createdAt = NOW,
         )

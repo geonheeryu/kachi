@@ -89,6 +89,19 @@ GET /api/v1/internal/providers/news/{source}/health?keyword=NVIDIA
 }
 ```
 
+지원하지 않는 source는 `400 BAD_REQUEST`, 꺼진 provider는 `404 NOT_FOUND`를 반환한다. provider 호출이 실패하면 `502 BAD_GATEWAY`와 `NEWS_PROVIDER_CALL_FAILED`를 반환한다. `error.message`에는 실패 코드(`NEWS_PROVIDER_TIMEOUT`, `NEWS_PROVIDER_CLIENT_ERROR` 등)와 호출 시점의 상세(status, 원인 예외의 메시지)가 실린다.
+
+```json
+{
+  "success": false,
+  "data": null,
+  "error": {
+    "code": "NEWS_PROVIDER_CALL_FAILED",
+    "message": "NEWS_PROVIDER_CLIENT_ERROR news provider rejected the request: 401 Unauthorized from GET https://openapi.naver.com/v1/search/news.json"
+  }
+}
+```
+
 수동 뉴스 수집:
 
 ```http
@@ -329,7 +342,6 @@ curl -X POST "http://localhost:8082/api/v1/internal/collections/news" \
 ## 다음 작업
 
 - `CollectionRun` 조회 API 추가
-- provider 실패 사유 세분화
 - Google RSS 리다이렉트 URL을 원문 URL로 해석
 - Google RSS 제목/언론사명 정규화
 - 분산 실행이 필요해지는 시점에 distributed lock 도입

@@ -3,6 +3,11 @@ spring:
     name: ai-service
   lifecycle:
     timeout-per-shutdown-phase: 30s
+  task:
+    scheduling:
+      pool:
+        # @Scheduled 작업 수(story 요약, 키워드 확장, outbox relay)
+        size: 3
   mongodb:
     representation:
       uuid: standard

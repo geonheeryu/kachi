@@ -1,0 +1,280 @@
+"""push 전 gate가 1단 리뷰와 실행 검증의 note가 모자란 커밋을 막는지 검사한다."""
+
+from __future__ import annotations
+
+import importlib.util
+import os
+import subprocess
+import sys
+import unittest
+
+import install_hooks
+from helpers import SCRIPTS_DIR, Repo, git, head, sh
+
+GATE = SCRIPTS_DIR / "githooks" / "review_gate.py"
+ZERO = "0" * 40
+STAGE1 = "stage1: 통과 round=1 end=abc"
+
+
+def load_gate():
+    spec = importlib.util.spec_from_file_location("review_gate", GATE)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+review_gate = load_gate()
+
+
+class GateRepo(Repo):
+    """origin이 있고 main을 올려 둔 저장소"""
+
+    def __init__(self):
+        super().__init__()
+        git("init", "-q", "--bare", str(self.dir / "origin.git"), cwd=self.dir)
+        git("remote", "add", "origin", str(self.dir / "origin.git"), cwd=self.root)
+        self.publish("main")
+        git("switch", "-q", "-c", "feat/x", cwd=self.root)
+
+    def publish(self, branch: str) -> None:
+        git("push", "-q", "origin", branch, cwd=self.root)
+
+    def change(self, rel: str, text: str = "x\n") -> str:
+        self.write(rel, text)
+        return self.commit(f"change {rel}")
+
+    def note(self, sha: str, *lines: str) -> None:
+        git("notes", "--ref=kachi-review", "add", "-f", "-m", "\n".join(lines), sha, cwd=self.root)
+
+    def gate(self, *refs: tuple[str, str, str]) -> subprocess.CompletedProcess:
+        """refs는 (로컬 sha, 원격 ref, 원격 sha)다. 없으면 새 브랜치 feat/x를 올린다."""
+        refs = refs or ((head(self), "refs/heads/feat/x", ZERO),)
+        lines = "".join(f"refs/heads/local {local} {ref} {remote}\n" for local, ref, remote in refs)
+        return subprocess.run(
+            [sys.executable, str(GATE)], cwd=str(self.root), input=lines, capture_output=True, encoding="utf-8"
+        )
+
+    def log_lines(self) -> list[str]:
+        path = self.root / ".git" / "kachi-review" / "gate.log"
+        return path.read_text().splitlines() if path.exists() else []
+
+
+class GateTest(unittest.TestCase):
+    def setUp(self):
+        self.repo = GateRepo()
+        self.addCleanup(self.repo.cleanup)
+
+    def assert_blocked(self, result, *fragments):
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertTrue(result.stderr.startswith("review-gate:"), result.stderr)
+        for fragment in fragments:
+            self.assertIn(fragment, result.stderr)
+
+    def assert_passed(self, result):
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+
+class PushRangeTests(GateTest):
+    def test_new_branch_checks_only_commits_missing_from_origin(self):
+        first, second = self.repo.change("docs/a.md"), self.repo.change("docs/b.md")
+        self.repo.note(first, STAGE1)
+        result = self.repo.gate()
+        self.assert_blocked(result, second, "stage1:")
+        self.assertNotIn(first, result.stderr)
+        self.repo.note(second, STAGE1)
+        self.assert_passed(self.repo.gate())
+
+    def test_branch_deletion_and_tag_are_not_checked(self):
+        sha = self.repo.change("docs/a.md")
+        self.assert_passed(self.repo.gate((ZERO, "refs/heads/feat/x", sha), (sha, "refs/tags/v1", ZERO)))
+
+    def test_rewritten_branch_checks_the_new_commit(self):
+        old = self.repo.change("docs/a.md")
+        self.repo.note(old, STAGE1)
+        self.repo.publish("feat/x")
+        self.repo.write("docs/a.md", "y\n")
+        git("add", "-A", cwd=self.repo.root)
+        git("commit", "-q", "--amend", "-m", "amended", cwd=self.repo.root)
+        self.assert_blocked(self.repo.gate((head(self.repo), "refs/heads/feat/x", old)), head(self.repo))
+
+    def test_merge_of_main_checks_only_the_merge_commit(self):
+        mine = self.repo.change("docs/a.md")
+        self.repo.note(mine, STAGE1)
+        git("switch", "-q", "main", cwd=self.repo.root)
+        theirs = self.repo.change("story-service/A.kt")
+        self.repo.publish("main")
+        git("switch", "-q", "feat/x", cwd=self.repo.root)
+        git("merge", "-q", "--no-ff", "-m", "merge main", "main", cwd=self.repo.root)
+        merge = head(self.repo)
+        result = self.repo.gate()
+        self.assert_blocked(result, merge, "verify: service pass")
+        self.assertNotIn(theirs, result.stderr)
+        self.repo.note(merge, STAGE1, "verify: service pass")
+        self.assert_passed(self.repo.gate())
+
+
+class NoteTests(GateTest):
+    def test_docs_commit_needs_no_verify_line(self):
+        self.repo.note(self.repo.change("docs/a.md"), STAGE1)
+        self.assert_passed(self.repo.gate())
+
+    def test_service_commit_needs_its_verify_line(self):
+        sha = self.repo.change("story-service/A.kt")
+        for lines in ((STAGE1,), (STAGE1, "verify: service fail"), (STAGE1, "verify: harness pass")):
+            with self.subTest(lines=lines):
+                self.repo.note(sha, *lines)
+                result = self.repo.gate()
+                self.assert_blocked(result, sha, "verify: service pass")
+                self.assertNotIn("stage1:", result.stderr)
+        self.repo.note(sha, STAGE1, "verify: service pass")
+        self.assert_passed(self.repo.gate())
+
+    def test_harness_commit_needs_its_verify_line(self):
+        sha = self.repo.change("scripts/harness/x.py")
+        self.repo.note(sha, STAGE1)
+        self.assert_blocked(self.repo.gate(), "verify: harness pass")
+        self.repo.note(sha, STAGE1, "verify: harness pass")
+        self.assert_passed(self.repo.gate())
+
+    def test_verdict_does_not_block(self):
+        self.repo.note(self.repo.change("docs/a.md"), "stage1: 차단 round=2 end=abc")
+        self.assert_passed(self.repo.gate())
+
+
+class ClassifyTests(unittest.TestCase):
+    def test_paths(self):
+        cases = {
+            "notification-core/REVIEW.md": "none", "REVIEW.md": "none", "AGENTS.md": "none",
+            "infra/docker-compose.yml": "service", "build.gradle.kts": "service", "harness.json": "harness",
+            ".agents/skills/verify/SKILL.md": "harness", "scripts/harness/README.md": "harness",
+        }
+        for path, expected in cases.items():
+            with self.subTest(path=path):
+                self.assertEqual(review_gate.classify(path), expected)
+
+
+class RequirementsTests(GateTest):
+    def requirements(self, commits: str) -> list[str]:
+        result = sh([sys.executable, str(GATE), "requirements", commits], self.repo.root)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        return result.stdout.splitlines()
+
+    def test_range_is_the_union_of_its_commits(self):
+        self.assertEqual(self.requirements("origin/main..HEAD"), ["none"])
+        self.repo.change("docs/한글.md")
+        self.assertEqual(self.requirements("origin/main..HEAD"), ["none"])
+        self.repo.change("scripts/harness/x.py")
+        self.assertEqual(self.requirements("origin/main..HEAD"), ["harness"])
+        self.repo.change("story-service/A.kt")
+        self.assertEqual(self.requirements("origin/main..HEAD"), ["service", "harness"])
+
+    def test_file_moved_out_of_a_service_still_needs_service(self):
+        self.repo.change("story-service/A.kt", "line\n" * 20)
+        git("mv", "story-service/A.kt", "docs/A.md", cwd=self.repo.root)
+        self.repo.commit("move")
+        self.assertEqual(self.requirements("HEAD~1..HEAD"), ["service"])
+
+    def test_root_commit_is_compared_with_the_empty_tree(self):
+        git("checkout", "-q", "--orphan", "fresh", cwd=self.repo.root)
+        self.repo.commit("root")
+        self.assertEqual(self.requirements("HEAD"), ["service", "harness"])
+
+    def test_merged_local_branch_counts_every_commit_the_gate_checks(self):
+        git("switch", "-q", "-c", "side", cwd=self.repo.root)
+        self.repo.change("story-service/A.kt")
+        git("rm", "-q", "story-service/A.kt", cwd=self.repo.root)
+        self.repo.change("scripts/x.py")
+        git("switch", "-q", "feat/x", cwd=self.repo.root)
+        git("merge", "-q", "--no-ff", "-m", "merge side", "side", cwd=self.repo.root)
+        self.assertEqual(self.requirements("origin/main..HEAD"), ["service", "harness"])
+
+    def test_commits_brought_by_merging_main_are_not_counted(self):
+        start = self.repo.change("docs/a.md")
+        git("switch", "-q", "main", cwd=self.repo.root)
+        self.repo.change("story-service/A.kt")
+        git("rm", "-q", "story-service/A.kt", cwd=self.repo.root)
+        self.repo.change("scripts/x.py")
+        self.repo.publish("main")
+        git("switch", "-q", "feat/x", cwd=self.repo.root)
+        git("merge", "-q", "--no-ff", "-m", "merge main", "main", cwd=self.repo.root)
+        self.assertEqual(self.requirements(f"{start}..HEAD"), ["harness"])
+
+    def test_unknown_range_fails(self):
+        result = sh([sys.executable, str(GATE), "requirements", "nope..HEAD"], self.repo.root)
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("review-gate:", result.stderr)
+
+
+class ModeTests(GateTest):
+    def setUp(self):
+        super().setUp()
+        self.repo.change("docs/a.md")
+
+    def set_mode(self, value: str) -> None:
+        git("config", "--local", "kachi.reviewGate", value, cwd=self.repo.root)
+
+    def test_enforce_is_the_default_and_logs_the_blocked_push(self):
+        self.assert_blocked(self.repo.gate())
+        self.assertRegex(self.repo.log_lines()[0], r"^\S+ enforce 1$")
+
+    def test_unknown_value_is_enforce(self):
+        self.set_mode("maybe")
+        self.assert_blocked(self.repo.gate())
+
+    def test_observe_passes_and_logs(self):
+        self.set_mode("observe")
+        result = self.repo.gate()
+        self.assert_passed(result)
+        self.assertIn("review-gate:", result.stderr)
+        self.assertRegex(self.repo.log_lines()[0], r"^\S+ observe 1$")
+
+    def test_off_checks_nothing(self):
+        self.set_mode("off")
+        result = self.repo.gate()
+        self.assert_passed(result)
+        self.assertEqual((result.stderr, self.repo.log_lines()), ("", []))
+
+
+class InstalledHookTests(unittest.TestCase):
+    """설치된 pre-push를 실제 push로 부른다."""
+
+    def setUp(self):
+        self.repo = GateRepo()
+        self.addCleanup(self.repo.cleanup)
+        for name in ("check_docs.py", "verify.py"):
+            self.repo.write(f"scripts/harness/{name}", "")
+        self.repo.commit("stubs")
+        git("switch", "-q", "main", cwd=self.repo.root)
+        git("merge", "-q", "feat/x", cwd=self.repo.root)
+        self.repo.publish("main")
+        git("switch", "-q", "feat/x", cwd=self.repo.root)
+        result = self.repo.run_script("install_hooks.py")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.gate = install_hooks.hooks_dir(self.repo.root) / "review_gate.py"
+
+    def push(self, *options: str) -> subprocess.CompletedProcess:
+        return sh(["git", *options, "push", "origin", "feat/x"], self.repo.root)
+
+    def test_gate_is_copied_as_executable_and_removed(self):
+        self.assertTrue(os.access(self.gate, os.X_OK))
+        self.assertEqual(self.gate.read_bytes(), GATE.read_bytes())
+        self.assertEqual(self.repo.run_script("install_hooks.py", "--uninstall").returncode, 0)
+        self.assertFalse(self.gate.exists())
+
+    def test_push_runs_the_installed_copy(self):
+        """이 저장소의 작업 트리에는 gate 파일이 없다. 작업 트리의 사본을 부르면 여기서 실패한다."""
+        sha = self.repo.change("docs/a.md")
+        result = self.push()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn(f"review-gate:   {sha}", result.stderr)
+        self.repo.note(sha, STAGE1)
+        result = self.push()
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_command_line_config_does_not_turn_the_gate_off(self):
+        self.repo.change("docs/a.md")
+        self.assertNotEqual(self.push("-c", "kachi.reviewGate=off").returncode, 0)
+
+
+if __name__ == "__main__":
+    unittest.main()

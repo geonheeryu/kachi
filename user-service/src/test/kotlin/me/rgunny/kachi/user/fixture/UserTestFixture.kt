@@ -16,6 +16,7 @@ import me.rgunny.kachi.user.domain.UserId
 import me.rgunny.kachi.user.domain.UserRole
 import me.rgunny.kachi.user.domain.UserStatus
 import java.time.Clock
+import java.time.Duration
 import java.time.Instant
 import java.time.ZoneOffset
 
@@ -29,6 +30,11 @@ import java.time.ZoneOffset
 object UserTestFixture {
     val NOW: Instant = Instant.parse("2026-05-20T00:00:00Z")
     val CLOCK: Clock = Clock.fixed(NOW, ZoneOffset.UTC)
+
+    /** [NOW]에서 [offset]만큼 지난 시각에 고정된 Clock. */
+    fun clockAfter(offset: Duration): Clock {
+        return Clock.fixed(NOW.plus(offset), ZoneOffset.UTC)
+    }
 
     /** 이메일·닉네임·provider가 시나리오와 무관한 사용자. [status]만 바꿔 활성·비활성 분기를 만든다. */
     fun user(id: UserId = UserId.newId(), status: UserStatus = UserStatus.ACTIVE): User {

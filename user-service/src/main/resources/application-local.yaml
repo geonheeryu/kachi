@@ -9,10 +9,14 @@ kachi:
     telegram:
       bot-username: ${KACHI_USER_TELEGRAM_BOT_USERNAME:kachi_local_bot}
     seed:
+      subscriber-addresses:
+        slack: ${KACHI_SUBSCRIBER_SLACK_WEBHOOK_URL:}
+        discord: ${KACHI_SUBSCRIBER_DISCORD_WEBHOOK_URL:}
+        telegram: ${KACHI_SUBSCRIBER_TELEGRAM_CHAT_ID:}
       admin-addresses:
-        slack: ${KACHI_USER_SEED_ADMIN_SLACK_WEBHOOK_URL:}
-        discord: ${KACHI_USER_SEED_ADMIN_DISCORD_WEBHOOK_URL:}
-        telegram: ${KACHI_USER_SEED_ADMIN_TELEGRAM_CHAT_ID:}
+        slack: ${KACHI_ADMIN_SLACK_WEBHOOK_URL:}
+        discord: ${KACHI_ADMIN_DISCORD_WEBHOOK_URL:}
+        telegram: ${KACHI_ADMIN_TELEGRAM_CHAT_ID:}
 
 spring:
   data:
@@ -23,11 +27,6 @@ spring:
     url: jdbc:mysql://localhost:3306/kachi?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=Asia/Seoul
     username: rgunny
     password: ${MYSQL_PASSWORD:rgunny}
-  jpa:
-    properties:
-      hibernate:
-        format_sql: true
-    show-sql: true
   security:
     oauth2:
       client:

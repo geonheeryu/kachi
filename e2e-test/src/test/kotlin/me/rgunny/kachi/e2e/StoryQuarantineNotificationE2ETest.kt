@@ -17,7 +17,7 @@ import kotlin.test.assertTrue
  * LLM stub이 이 story의 요약 요청을 400으로 거절한다. ai-service는 이것을 story 탓 실패로 세고,
  * 즉시 트리거가 임계치만큼 연속 실패하면 `ai.story.quarantined`를 발행한다.
  * routing은 user-service의 관리자 목록(`/internal/users?role=ADMIN`)으로 fan-out한다.
- * 관리자는 local seed가 만든 계정이고 채널 바인딩 셋을 갖는다.
+ * 관리자는 local seed가 만든 계정이고, cluster가 준 seed 주소 셋으로 채널 바인딩 셋을 갖는다.
  */
 class StoryQuarantineNotificationE2ETest : KachiCycleE2ETestBase() {
 
@@ -54,6 +54,8 @@ class StoryQuarantineNotificationE2ETest : KachiCycleE2ETestBase() {
             val sent = notifications.awaitSentChannels(adminId, requestIdPrefix = "qrt:$eventKey:u:$adminId:c:", expectedCount = channels.size)
             assertEquals(channels.toSet(), sent, "admin $adminId")
         }
+        // 관리자가 아닌 수신자의 격리 알림 0건(전체 격리 알림 수와 관리자별 채널 수 합의 일치)
+        assertEquals(admins.values.sumOf { it.size }.toLong(), notifications.countByRequestIdPrefix("qrt:$eventKey:"))
         assertEquals(0, notifications.countByRequestIdPrefix("sum:$storyId:"))
     }
 }

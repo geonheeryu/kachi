@@ -1,6 +1,5 @@
 
 const databaseName = process.env.MONGO_DATABASE
-  || process.env.MONGO_INITDB_DATABASE
   || "kachi_notification";
 
 const database = db.getSiblingDB(databaseName);

@@ -7,6 +7,7 @@ import me.rgunny.kachi.collector.domain.CollectedKeyword
 import me.rgunny.kachi.collector.domain.NewsSource
 import org.springframework.web.reactive.function.client.WebClient
 import me.rgunny.kachi.collector.adapter.outbound.news.HtmlText
+import me.rgunny.kachi.collector.adapter.outbound.news.NewsProviderFailureClassifier
 import java.time.Instant
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
@@ -19,6 +20,10 @@ class NaverNewsSearchProvider(
     override val source: NewsSource = NewsSource.NAVER
 
     override suspend fun collect(keyword: CollectedKeyword): List<CollectedArticle> {
+        return NewsProviderFailureClassifier.classifying(source) { fetchArticles(keyword) }
+    }
+
+    private suspend fun fetchArticles(keyword: CollectedKeyword): List<CollectedArticle> {
         // 1. Naver Search API 뉴스 검색 endpoint를 JSON으로 호출한다.
         val response = webClient.get()
             .uri { uriBuilder ->

@@ -13,6 +13,8 @@ import org.springframework.validation.BeanPropertyBindingResult
 import org.springframework.validation.FieldError
 import org.springframework.web.bind.MethodArgumentNotValidException
 import org.springframework.core.MethodParameter
+import org.springframework.web.reactive.resource.NoResourceFoundException
+import java.net.URI
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 
@@ -41,6 +43,21 @@ class GlobalExceptionHandlerTest {
         assertEquals("requestId", error.errors[0].field)
         assertEquals("requestId는 필수입니다", error.errors[0].message)
         assertNotNull(error.timestamp)
+    }
+
+    @Test
+    @DisplayName("없는 경로의 요청을 404로 변환한다")
+    fun handleNoResourceFound() {
+        val response = handler.handleNoResourceFound(
+            NoResourceFoundException(URI.create("/actuator/metrics/process.uptime"), "actuator/metrics/process.uptime")
+        )
+
+        assertEquals(ErrorCode.NOT_FOUND.status, response.statusCode)
+        val body = assertNotNull(response.body)
+        val error = assertNotNull(body.error)
+        assertEquals(false, body.success)
+        assertEquals(ErrorCode.NOT_FOUND.name, error.code)
+        assertEquals(ErrorCode.NOT_FOUND.message, error.message)
     }
 
     @Test

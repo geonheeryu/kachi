@@ -1,6 +1,7 @@
 package me.rgunny.kachi.collector.adapter.outbound.news.finnhub
 
 import kotlinx.coroutines.reactor.awaitSingle
+import me.rgunny.kachi.collector.adapter.outbound.news.NewsProviderFailureClassifier
 import me.rgunny.kachi.collector.application.port.outbound.news.model.CollectedArticle
 import me.rgunny.kachi.collector.application.port.outbound.news.NewsProviderPort
 import me.rgunny.kachi.collector.domain.CollectedKeyword
@@ -19,6 +20,10 @@ class FinnhubNewsProvider(
     override val source: NewsSource = NewsSource.FINNHUB
 
     override suspend fun collect(keyword: CollectedKeyword): List<CollectedArticle> {
+        return NewsProviderFailureClassifier.classifying(source) { fetchArticles(keyword) }
+    }
+
+    private suspend fun fetchArticles(keyword: CollectedKeyword): List<CollectedArticle> {
         val to = LocalDate.now(clock)
         val from = to.minusDays(settings.lookbackDays)
         val symbol = keyword.value.trim().uppercase()
