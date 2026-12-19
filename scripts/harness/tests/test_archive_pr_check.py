@@ -80,7 +80,7 @@ class FakeKachi:
 
 
 def run(pr: dict | None = None, files: list[dict] | None = None, text: str = ARCHIVED, kachi: FakeKachi | None = None, archived: list[str] | None = None, sender: str | None = "o"):
-    archive = check.Archive(pr or archive_pr(), [{"filename": NAME, "status": "added"}] if files is None else files, lambda path: text, archived or ["README.md"])
+    archive = check.Archive(pr or archive_pr(), [{"filename": NAME, "status": "added"}] if files is None else files, lambda path: text, archived or ["README.md"], lambda: archived or ["README.md"])
     return check.evaluate(archive, kachi or FakeKachi(), sender)
 
 
@@ -199,7 +199,7 @@ class FileTests(unittest.TestCase):
         kachi.contents[(MERGE_BASE, PATH)] = SOURCE.replace("결정이다.", "> 미구현. 이슈 #9. 지금 동작은 docs/README.md")
         self.assertEqual(self.errors(kachi=kachi), [f"{NAME}: 안내 줄의 커밋의 `{PATH}`가 kachi PR #65이 지우는 판(`88fb192`)과 다르다. 지우는 판에서 다시 이관한다"])
 
-    def test_missing_merge_base_fails(self):
+    def test_unknown_deleted_version_fails(self):
         kachi = FakeKachi()
         kachi.pulls[65] = kachi_pull(base={"ref": "gone"})
         self.assertEqual(self.errors(kachi=kachi), [f"{NAME}: kachi PR #65이 지우는 `{PATH}`의 판을 찾지 못했다"])
@@ -221,7 +221,7 @@ class FileTests(unittest.TestCase):
         self.assertEqual(errors, [f"{NAME}: 보관 저장소에 같은 번호의 파일 `011-다른-결정.md`이 있다"])
 
     def test_unreadable_head_file_fails(self):
-        archive = check.Archive(archive_pr(), [{"filename": NAME, "status": "added"}], lambda path: None, [])
+        archive = check.Archive(archive_pr(), [{"filename": NAME, "status": "added"}], lambda path: None, [], lambda: [])
         self.assertEqual(check.evaluate(archive, FakeKachi(), "o"), (check.FAIL, [f"{NAME}: head에서 파일을 읽지 못했다"]))
 
     def test_crlf_note_line_fails(self):
@@ -237,7 +237,7 @@ class ApplyTests(unittest.TestCase):
             {"id": 3, "user": {"login": "stranger"}, "body": check.MARKER},
             {"id": 4, "user": {"login": "github-actions[bot]"}, "body": check.MARKER + "\n옛 결과"},
         ]
-        check.fetch_archive = lambda repo, number: check.Archive(archive_pr(), [{"filename": NAME, "status": "added"}], lambda path: ARCHIVED, [])
+        check.fetch_archive = lambda repo, number: check.Archive(archive_pr(), [{"filename": NAME, "status": "added"}], lambda path: ARCHIVED, [], lambda: [])
         check.GitHubKachi = lambda repo: FakeKachi()
         self.dir = tempfile.TemporaryDirectory()
         self.output = Path(self.dir.name) / "output"
@@ -275,6 +275,13 @@ class ApplyTests(unittest.TestCase):
         self.assertIn("스쿼시 병합한다", json.loads(self.calls[0][-1])["body"])
         self.assertEqual(self.outputs(), {"outcome": "pass", "head": HEAD})
 
+    def test_same_number_merged_during_check_is_not_handed_off(self):
+        check.pr_review.gh = self.fake_gh()
+        check.fetch_archive = lambda repo, number: check.Archive(archive_pr(), [{"filename": NAME, "status": "added"}], lambda path: ARCHIVED, [], lambda: ["011-다른-결정.md"])
+        self.assertEqual(self.main("--sender", "o", "--apply"), 1)
+        self.assertEqual(self.outputs()["outcome"], "fail")
+        self.assertIn("같은 번호의 파일 `011-다른-결정.md`", json.loads(self.calls[0][-1])["body"])
+
     def test_skip_writes_comment_and_succeeds(self):
         check.pr_review.gh = self.fake_gh()
         self.assertEqual(self.main("--sender", "stranger", "--apply"), 0)
@@ -283,7 +290,7 @@ class ApplyTests(unittest.TestCase):
 
     def test_violation_writes_comment_and_fails(self):
         check.pr_review.gh = self.fake_gh()
-        check.fetch_archive = lambda repo, number: check.Archive(archive_pr(), [{"filename": NAME, "status": "added"}], lambda path: SOURCE, [])
+        check.fetch_archive = lambda repo, number: check.Archive(archive_pr(), [{"filename": NAME, "status": "added"}], lambda path: SOURCE, [], lambda: [])
         self.assertEqual(self.main("--sender", "o", "--apply"), 1)
         self.assertEqual(self.outputs()["outcome"], "fail")
 
@@ -294,7 +301,7 @@ class ApplyTests(unittest.TestCase):
 
     def test_malformed_head_is_not_handed_off(self):
         check.pr_review.gh = self.fake_gh()
-        check.fetch_archive = lambda repo, number: check.Archive(archive_pr(head={"sha": "main\nhead=x", "repo": {"full_name": "o/archive"}}), [{"filename": NAME, "status": "added"}], lambda path: ARCHIVED, [])
+        check.fetch_archive = lambda repo, number: check.Archive(archive_pr(head={"sha": "main\nhead=x", "repo": {"full_name": "o/archive"}}), [{"filename": NAME, "status": "added"}], lambda path: ARCHIVED, [], lambda: [])
         self.assertEqual(self.main("--sender", "o", "--apply"), 2)
         self.assertEqual(self.outputs(), {"outcome": "error"})
 

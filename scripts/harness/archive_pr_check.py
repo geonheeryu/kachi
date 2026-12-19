@@ -15,7 +15,8 @@
   - 그 커밋의 파일은 안내 줄의 PR이 지우는 판과 같다. 병합된 PR은 병합 커밋의 첫 부모, 열린 PR은 base 브랜치와 head의 merge-base에 있는 판이다.
   - kachi main에 그 파일이 남아 있으면 그 커밋의 파일과 같다.
   - 이관 조건 1, 2: 그 파일에 `> 미구현` 표시가 없고, kachi에 `adr:NNN` 레이블의 열린 이슈가 없다.
-  - 보관 저장소의 기본 브랜치에 같은 번호의 파일이 없다.
+  - 보관 저장소의 기본 브랜치에 같은 번호의 파일이 없다. --apply면 결과를 내기 직전에 기본 브랜치의 파일 목록을 다시 읽어 한 번 더 본다.
+    같은 번호를 다른 파일 이름으로 더하는 보관 PR 둘이 함께 대조를 마치고 둘 다 병합되는 일을 줄인다.
 
 PR과 파일은 API로 읽어 데이터로만 다룬다. 파일은 대조를 시작할 때 읽은 head SHA에서 읽는다.
 --apply면 결과를 워크플로 계정의 코멘트 하나에 쓰고, 다시 돌 때마다 그 코멘트를 고친다. GITHUB_OUTPUT이 있으면 outcome(pass, fail,
@@ -159,6 +160,7 @@ class Archive:
     files: list[dict]
     read: Callable[[str], str | None]
     archived: list[str]
+    relist: Callable[[], list[str]]
 
 
 def eligibility(pr: dict, files: list[dict], sender: str | None) -> list[str]:
@@ -237,10 +239,15 @@ def deleted_errors(name: str, number: int, pull: dict, path: str, original: str,
     return []
 
 
+def same_number_errors(name: str, archived: list[str]) -> list[str]:
+    number = name[:3]
+    return [f"{name}: 보관 저장소에 같은 번호의 파일 `{other}`이 있다" for other in archived if ARCHIVE_NAME.match(other) and other[:3] == number]
+
+
 def file_errors(name: str, text: str, kachi: Kachi, archived: list[str]) -> list[str]:
     number = ARCHIVE_NAME.match(name).group(1)
     path = DECISIONS + name
-    errors = [f"{name}: 보관 저장소에 같은 번호의 파일 `{other}`이 있다" for other in archived if ARCHIVE_NAME.match(other) and other[:3] == number]
+    errors = same_number_errors(name, archived)
     note, source = split_note(text)
     if note is None:
         return errors + [f"{name}: 제목 줄, 빈 줄, 보관 안내 줄, 빈 줄 순서로 시작하지 않는다. 안내 줄은 `{NOTE_FORMAT}` 꼴이다"]
@@ -325,7 +332,9 @@ def fetch_archive(repo: str, number: int) -> Archive:
     compared = json.loads(api(f"repos/{repo}/compare/{quote(pr['base']['ref'], safe='')}...{head}"))
     files = [{"filename": f["filename"], "status": f["status"]} for f in compared.get("files") or []]
     default = pr["base"]["repo"]["default_branch"]
-    archived = [item["name"] for item in json.loads(api(f"repos/{repo}/contents?ref={quote(default, safe='')}")) if item.get("type") == "file"]
+
+    def relist() -> list[str]:
+        return [item["name"] for item in json.loads(api(f"repos/{repo}/contents?ref={quote(default, safe='')}")) if item.get("type") == "file"]
 
     def read(path: str) -> str | None:
         try:
@@ -333,7 +342,7 @@ def fetch_archive(repo: str, number: int) -> Archive:
         except NotFound:
             return None
 
-    return Archive(pr, files, read, archived)
+    return Archive(pr, files, read, relist(), relist)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -349,6 +358,11 @@ def main(argv: list[str] | None = None) -> int:
         archive = fetch_archive(args.repo, args.pr)
         head = archive.pr["head"]["sha"]
         outcome, lines = evaluate(archive, GitHubKachi(args.kachi), args.sender)
+        if args.apply and outcome == PASS:
+            # 대조하는 동안 다른 보관 PR이 같은 번호 파일을 병합했을 수 있다. 병합 step으로 넘기기 직전에 다시 본다.
+            archived = archive.relist()
+            lines = [line for f in archive.files for line in same_number_errors(f["filename"], archived)]
+            outcome = FAIL if lines else PASS
     except (RuntimeError, NotFound, ValueError, KeyError, TypeError, AttributeError, OSError) as exc:
         print(f"확인하지 못했다: {exc}", file=sys.stderr)
         if args.apply:
