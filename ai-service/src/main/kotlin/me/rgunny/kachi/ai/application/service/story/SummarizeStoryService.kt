@@ -167,7 +167,8 @@ class SummarizeStoryService(
             title = llmResult.title,
             content = llmResult.content,
             sentiment = llmResult.sentiment,
-            developmentKind = latestDevelopment?.developmentKindOfNext(llmResult.developmentKind, llmResult.content)
+            developmentKind = latestDevelopment
+                ?.developmentKindOfNext(llmResult.developmentKind, llmResult.content, story.keywords)
                 ?: StoryDevelopmentKind.DEVELOPMENT,
             provider = llmResult.metadata.provider,
             model = llmResult.metadata.model,

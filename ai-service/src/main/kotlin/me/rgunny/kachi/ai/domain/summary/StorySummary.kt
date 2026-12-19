@@ -37,11 +37,17 @@ class StorySummary private constructor(
 ) {
 
     /** 다음 버전의 전개 종류를 이 버전과 비교해 정하는 함수. */
-    fun developmentKindOfNext(judged: StoryDevelopmentKind, content: String): StoryDevelopmentKind {
+    fun developmentKindOfNext(
+        judged: StoryDevelopmentKind,
+        content: String,
+        keywords: List<AiKeyword>
+    ): StoryDevelopmentKind {
         check(developmentKind == StoryDevelopmentKind.DEVELOPMENT) {
             "DEVELOPMENT 버전만 다음 버전의 전개 종류를 답할 수 있습니다: $developmentKind"
         }
-        if (judged == StoryDevelopmentKind.DEVELOPMENT && content.trim() == this.content) {
+        val sameContent = content.trim() == this.content
+        val noNewKeyword = this.keywords.containsAll(keywords)
+        if (judged == StoryDevelopmentKind.DEVELOPMENT && sameContent && noNewKeyword) {
             return StoryDevelopmentKind.NO_CHANGE
         }
         return judged

@@ -205,6 +205,42 @@ class SummarizeStoryServiceTest {
         }
 
         @Test
+        @DisplayName("본문이 같아도 가장 최근 DEVELOPMENT 버전에 없던 키워드가 story에 있으면 요약 생성 이벤트 하나를 남긴다")
+        fun sameContentWithNewKeywordPublishesSummaryCreated() {
+            seedStory(pending = 3)
+            val previous = AiTestFixture.storySummary(version = 1, keywords = listOf("NVIDIA"))
+            store.summaries += previous
+            markLatestVersion(keywords = listOf("NVIDIA", "TSMC"))
+            llm.storyDevelopmentKind = StoryDevelopmentKind.DEVELOPMENT
+            llm.storyContent = previous.content
+
+            val result = summarize() as CreatedStorySummaryResult
+
+            assertEquals(StoryDevelopmentKind.DEVELOPMENT, result.developmentKind)
+            assertTrue(result.published)
+            assertEquals(StoryDevelopmentKind.DEVELOPMENT, store.summaries.last().developmentKind)
+            assertEquals(AiOutboxEventType.SUMMARY_CREATED, store.outboxes.single().eventType)
+        }
+
+        @Test
+        @DisplayName("본문이 같고 story 키워드가 줄기만 했으면 NO_CHANGE로 저장하고 이벤트를 남기지 않는다")
+        fun sameContentWithFewerKeywordsDowngradesToNoChange() {
+            seedStory(pending = 3)
+            val previous = AiTestFixture.storySummary(version = 1, keywords = listOf("NVIDIA", "TSMC"))
+            store.summaries += previous
+            markLatestVersion(keywords = listOf("NVIDIA"))
+            llm.storyDevelopmentKind = StoryDevelopmentKind.DEVELOPMENT
+            llm.storyContent = previous.content
+
+            val result = summarize() as CreatedStorySummaryResult
+
+            assertEquals(StoryDevelopmentKind.NO_CHANGE, result.developmentKind)
+            assertFalse(result.published)
+            assertEquals(StoryDevelopmentKind.NO_CHANGE, store.summaries.last().developmentKind)
+            assertTrue(store.outboxes.isEmpty())
+        }
+
+        @Test
         @DisplayName("NEW_STORY 판정은 본문이 가장 최근 DEVELOPMENT 버전과 같아도 분리 요청 이벤트만 남긴다")
         fun sameContentNewStoryPublishesSplitRequest() {
             seedStory(pending = 3)
@@ -348,11 +384,11 @@ class SummarizeStoryServiceTest {
             assertEquals(AiOutboxEventType.STORY_SPLIT_REQUESTED, store.outboxes.single().eventType)
         }
 
-        private fun markLatestVersion(latestVersion: Long = 1) {
+        private fun markLatestVersion(latestVersion: Long = 1, keywords: List<String> = listOf("NVIDIA")) {
             val story = store.stories.getValue(AiTestFixture.STORY_ID)
             store.stories[AiTestFixture.STORY_ID] = AiStory.restore(
                 storyId = story.storyId,
-                keywords = story.keywords,
+                keywords = keywords.map(AiKeyword::of),
                 articleCount = story.articleCount,
                 latestVersion = latestVersion,
                 latestVersionAt = AiTestFixture.NOW,

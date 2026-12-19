@@ -2,6 +2,7 @@ package me.rgunny.kachi.ai.domain.summary
 
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import me.rgunny.kachi.ai.domain.keyword.AiKeyword
 import me.rgunny.kachi.ai.fixture.AiTestFixture
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
@@ -60,18 +61,97 @@ class StorySummaryTest {
         val summary = AiTestFixture.storySummary(version = 2, developmentKind = kind)
 
         assertFailsWith<IllegalStateException> {
-            summary.developmentKindOfNext(StoryDevelopmentKind.DEVELOPMENT, summary.content)
+            summary.developmentKindOfNext(StoryDevelopmentKind.DEVELOPMENT, summary.content, summary.keywords)
         }
     }
 
     @Test
-    @DisplayName("DEVELOPMENT 판정의 본문이 가장 최근 DEVELOPMENT 버전과 같으면 NO_CHANGE다")
+    @DisplayName("DEVELOPMENT 판정의 본문과 키워드가 가장 최근 DEVELOPMENT 버전과 같으면 NO_CHANGE다")
     fun sameContentDevelopmentBecomesNoChange() {
         val latestDevelopment = AiTestFixture.storySummary(version = 2)
 
         assertEquals(
             StoryDevelopmentKind.NO_CHANGE,
-            latestDevelopment.developmentKindOfNext(StoryDevelopmentKind.DEVELOPMENT, latestDevelopment.content)
+            latestDevelopment.developmentKindOfNext(
+                StoryDevelopmentKind.DEVELOPMENT,
+                latestDevelopment.content,
+                latestDevelopment.keywords
+            )
+        )
+    }
+
+    @Test
+    @DisplayName("본문이 같아도 가장 최근 DEVELOPMENT 버전에 없던 키워드가 있으면 DEVELOPMENT 판정은 그대로다")
+    fun sameContentWithNewKeywordKeepsDevelopment() {
+        val latestDevelopment = AiTestFixture.storySummary(version = 2, keywords = listOf("nvidia"))
+
+        assertEquals(
+            StoryDevelopmentKind.DEVELOPMENT,
+            latestDevelopment.developmentKindOfNext(
+                StoryDevelopmentKind.DEVELOPMENT,
+                latestDevelopment.content,
+                listOf(AiKeyword.of("nvidia"), AiKeyword.of("tsmc"))
+            )
+        )
+    }
+
+    @Test
+    @DisplayName("본문이 같고 키워드가 줄기만 했으면 DEVELOPMENT 판정은 NO_CHANGE다")
+    fun sameContentWithFewerKeywordsBecomesNoChange() {
+        val latestDevelopment = AiTestFixture.storySummary(version = 2, keywords = listOf("nvidia", "tsmc"))
+
+        assertEquals(
+            StoryDevelopmentKind.NO_CHANGE,
+            latestDevelopment.developmentKindOfNext(
+                StoryDevelopmentKind.DEVELOPMENT,
+                latestDevelopment.content,
+                listOf(AiKeyword.of("nvidia"))
+            )
+        )
+    }
+
+    @Test
+    @DisplayName("키워드 순서만 다르면 새 키워드가 아니다")
+    fun reorderedKeywordsAreNotNew() {
+        val latestDevelopment = AiTestFixture.storySummary(version = 2, keywords = listOf("nvidia", "tsmc"))
+
+        assertEquals(
+            StoryDevelopmentKind.NO_CHANGE,
+            latestDevelopment.developmentKindOfNext(
+                StoryDevelopmentKind.DEVELOPMENT,
+                latestDevelopment.content,
+                listOf(AiKeyword.of("tsmc"), AiKeyword.of("nvidia"))
+            )
+        )
+    }
+
+    @Test
+    @DisplayName("앞뒤 공백만 다른 키워드는 새 키워드가 아니다")
+    fun keywordWithSurroundingWhitespaceIsNotNew() {
+        val latestDevelopment = AiTestFixture.storySummary(version = 2, keywords = listOf("nvidia"))
+
+        assertEquals(
+            StoryDevelopmentKind.NO_CHANGE,
+            latestDevelopment.developmentKindOfNext(
+                StoryDevelopmentKind.DEVELOPMENT,
+                latestDevelopment.content,
+                listOf(AiKeyword.of("  nvidia\n"))
+            )
+        )
+    }
+
+    @Test
+    @DisplayName("대소문자만 다른 키워드는 새 키워드다")
+    fun keywordWithDifferentCaseIsNew() {
+        val latestDevelopment = AiTestFixture.storySummary(version = 2, keywords = listOf("nvidia"))
+
+        assertEquals(
+            StoryDevelopmentKind.DEVELOPMENT,
+            latestDevelopment.developmentKindOfNext(
+                StoryDevelopmentKind.DEVELOPMENT,
+                latestDevelopment.content,
+                listOf(AiKeyword.of("NVIDIA"))
+            )
         )
     }
 
@@ -82,7 +162,11 @@ class StorySummaryTest {
 
         assertEquals(
             StoryDevelopmentKind.NO_CHANGE,
-            latestDevelopment.developmentKindOfNext(StoryDevelopmentKind.DEVELOPMENT, "  ${latestDevelopment.content}\n")
+            latestDevelopment.developmentKindOfNext(
+                StoryDevelopmentKind.DEVELOPMENT,
+                "  ${latestDevelopment.content}\n",
+                latestDevelopment.keywords
+            )
         )
     }
 
@@ -95,7 +179,8 @@ class StorySummaryTest {
             StoryDevelopmentKind.DEVELOPMENT,
             latestDevelopment.developmentKindOfNext(
                 StoryDevelopmentKind.DEVELOPMENT,
-                latestDevelopment.content.replaceFirst(" ", "  ")
+                latestDevelopment.content.replaceFirst(" ", "  "),
+                latestDevelopment.keywords
             )
         )
     }
@@ -107,7 +192,11 @@ class StorySummaryTest {
 
         assertEquals(
             StoryDevelopmentKind.DEVELOPMENT,
-            latestDevelopment.developmentKindOfNext(StoryDevelopmentKind.DEVELOPMENT, "${latestDevelopment.content}.")
+            latestDevelopment.developmentKindOfNext(
+                StoryDevelopmentKind.DEVELOPMENT,
+                "${latestDevelopment.content}.",
+                latestDevelopment.keywords
+            )
         )
     }
 
@@ -121,7 +210,11 @@ class StorySummaryTest {
 
         assertEquals(
             StoryDevelopmentKind.DEVELOPMENT,
-            latestDevelopment.developmentKindOfNext(StoryDevelopmentKind.DEVELOPMENT, content)
+            latestDevelopment.developmentKindOfNext(
+                StoryDevelopmentKind.DEVELOPMENT,
+                content,
+                latestDevelopment.keywords
+            )
         )
     }
 
@@ -132,7 +225,11 @@ class StorySummaryTest {
 
         assertEquals(
             StoryDevelopmentKind.DEVELOPMENT,
-            latestDevelopment.developmentKindOfNext(StoryDevelopmentKind.DEVELOPMENT, "${latestDevelopment.content} 후속")
+            latestDevelopment.developmentKindOfNext(
+                StoryDevelopmentKind.DEVELOPMENT,
+                "${latestDevelopment.content} 후속",
+                latestDevelopment.keywords
+            )
         )
     }
 
@@ -143,7 +240,11 @@ class StorySummaryTest {
 
         assertEquals(
             StoryDevelopmentKind.NEW_STORY,
-            latestDevelopment.developmentKindOfNext(StoryDevelopmentKind.NEW_STORY, latestDevelopment.content)
+            latestDevelopment.developmentKindOfNext(
+                StoryDevelopmentKind.NEW_STORY,
+                latestDevelopment.content,
+                latestDevelopment.keywords
+            )
         )
     }
 
@@ -154,7 +255,11 @@ class StorySummaryTest {
 
         assertEquals(
             StoryDevelopmentKind.NO_CHANGE,
-            latestDevelopment.developmentKindOfNext(StoryDevelopmentKind.NO_CHANGE, "${latestDevelopment.content} 후속")
+            latestDevelopment.developmentKindOfNext(
+                StoryDevelopmentKind.NO_CHANGE,
+                "${latestDevelopment.content} 후속",
+                latestDevelopment.keywords
+            )
         )
     }
 }
