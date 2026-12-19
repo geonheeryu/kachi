@@ -246,4 +246,4 @@ SPRING_PROFILES_ACTIVE=dev ./scripts/app.sh user-service start   # dev, .env.dev
 | [042. 리뷰봇 실무 구성](./docs/decisions/042-리뷰봇-실무-구성.md) | 리뷰봇 구성 요소를 실무 사례로 다시 고른 결정: 1단 리뷰어 모델, 2단 지침 출처, 확인 단계, push gate, 결함 기록과 측정 |
 | [043. 문서 층과 ADR 수명](./docs/decisions/043-문서-층과-adr-수명.md) | 현행 문서·변경 스펙(Issue)·결정 이유의 세 층, 미구현·현행 표시, 끝난 ADR의 보관 저장소 이관과 수정 범위, ADR 목록을 번호 원장으로 |
 | [044. 변경 스펙 이슈](./docs/decisions/044-변경-스펙-이슈.md) | 이슈 종류 넷과 형식의 네 자리, `issues` 이벤트 형식 검사, 스크립트가 쓰는 신호 이슈, 발행과 착수의 승인, 공개 저장소의 입력 통제 |
-| [045. 마지막 발행 본문과 같은 요약 버전의 전개 종류](./docs/decisions/045-마지막-발행-본문과-같은-요약-버전의-전개-종류.md) | LLM이 `DEVELOPMENT`로 판정해도 본문이 가장 최근 `DEVELOPMENT` 버전과 글자까지 같으면 `NO_CHANGE`, 비교 기준과 글자 일치를 고른 이유 |
+| [045. 마지막 발행 본문과 같은 요약 버전의 전개 종류](./docs/decisions/045-마지막-발행-본문과-같은-요약-버전의-전개-종류.md) | LLM이 `DEVELOPMENT`로 판정해도 본문이 가장 최근 `DEVELOPMENT` 버전과 글자까지 같고 새 키워드가 없으면 `NO_CHANGE`, 비교 기준 조회 index, 버전 수 지표의 `judged` tag, 같은 본문을 받지 않은 구독자에게만 보내는 요약 이벤트 |
