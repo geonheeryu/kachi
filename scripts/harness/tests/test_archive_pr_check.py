@@ -38,7 +38,7 @@ def archive_pr(**changes) -> dict:
 
 
 def kachi_pull(**changes) -> dict:
-    pull = {"state": "open", "merged_at": None, "user": {"login": "o"}, "author_association": "OWNER", "base": {"sha": "b" * 40}, "head": {"sha": "c" * 40, "repo": {"full_name": "o/kachi"}}}
+    pull = {"state": "open", "merged_at": None, "user": {"login": "o"}, "author_association": "OWNER", "base": {"ref": "main"}, "head": {"sha": "c" * 40, "repo": {"full_name": "o/kachi"}}}
     pull.update(changes)
     return pull
 
@@ -69,8 +69,8 @@ class FakeKachi:
     def on_main(self, sha):
         return sha in self.main_commits
 
-    def merge_base(self, base, head):
-        return MERGE_BASE if (base, head) == ("b" * 40, "c" * 40) else None
+    def deleted_ref(self, pull):
+        return MERGE_BASE if pull.get("base", {}).get("ref") == "main" else None
 
     def file_at(self, ref, path):
         return self.contents.get((ref, path))
@@ -201,7 +201,7 @@ class FileTests(unittest.TestCase):
 
     def test_missing_merge_base_fails(self):
         kachi = FakeKachi()
-        kachi.pulls[65] = kachi_pull(base={"sha": "d" * 40})
+        kachi.pulls[65] = kachi_pull(base={"ref": "gone"})
         self.assertEqual(self.errors(kachi=kachi), [f"{NAME}: kachi PR #65이 지우는 `{PATH}`의 판을 찾지 못했다"])
 
     def test_open_adr_issue_fails(self):

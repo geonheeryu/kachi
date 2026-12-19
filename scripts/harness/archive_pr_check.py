@@ -12,7 +12,7 @@
   - 안내 줄의 PR은 kachi 저장소의 브랜치에서 소유자가 연 PR이고, 병합하지 않고 닫히지 않았고, `docs/decisions/<파일 이름>`을 지운다.
   - 안내 줄의 커밋은 kachi main에 있거나 그 PR의 커밋이다. 그 커밋의 `docs/decisions/<파일 이름>`은 보관 파일에서
     안내 줄과 그 뒤 빈 줄을 뺀 것과 같다.
-  - 그 커밋의 파일은 안내 줄의 PR이 지우는 판(PR의 base와 head의 merge-base에 있는 파일)과 같다.
+  - 그 커밋의 파일은 안내 줄의 PR이 지우는 판과 같다. 병합된 PR은 병합 커밋의 첫 부모, 열린 PR은 base 브랜치와 head의 merge-base에 있는 판이다.
   - kachi main에 그 파일이 남아 있으면 그 커밋의 파일과 같다.
   - 이관 조건 1, 2: 그 파일에 `> 미구현` 표시가 없고, kachi에 `adr:NNN` 레이블의 열린 이슈가 없다.
   - 보관 저장소의 기본 브랜치에 같은 번호의 파일이 없다.
@@ -85,7 +85,7 @@ class Kachi(Protocol):
     def pull_commits(self, number: int) -> list[str]: ...
     def resolve(self, ref: str) -> str | None: ...
     def on_main(self, sha: str) -> bool: ...
-    def merge_base(self, base: str, head: str) -> str | None: ...
+    def deleted_ref(self, pull: dict) -> str | None: ...
     def file_at(self, ref: str, path: str) -> str | None: ...
     def open_issues(self, number: str) -> list[dict]: ...
 
@@ -127,9 +127,17 @@ class GitHubKachi:
             return False
         return status in ("ahead", "identical")
 
-    def merge_base(self, base: str, head: str) -> str | None:
+    def deleted_ref(self, pull: dict) -> str | None:
+        """PR이 지우는 판이 있는 커밋. 병합된 PR은 병합 커밋의 첫 부모(병합 직전의 base)이고, 열린 PR은 base 브랜치 끝과 head의 merge-base다.
+
+        PR의 base.sha는 base 브랜치가 움직인 뒤에도 옛 값일 수 있어 쓰지 않는다.
+        """
         try:
-            return (json.loads(api(f"repos/{self.repo}/compare/{base}...{head}")).get("merge_base_commit") or {}).get("sha")
+            if pull.get("merged_at"):
+                parents = json.loads(api(f"repos/{self.repo}/commits/{pull['merge_commit_sha']}")).get("parents") or []
+                return parents[0]["sha"] if parents else None
+            compared = json.loads(api(f"repos/{self.repo}/compare/{quote(pull['base']['ref'], safe='')}...{pull['head']['sha']}"))
+            return (compared.get("merge_base_commit") or {}).get("sha")
         except NotFound:
             return None
 
@@ -216,12 +224,11 @@ def pull_errors(name: str, number: int, kachi: Kachi) -> tuple[list[str], dict |
 
 
 def deleted_errors(name: str, number: int, pull: dict, path: str, original: str, kachi: Kachi) -> list[str]:
-    """보관 사본이 이관 PR이 지우는 판인지 본다. 그 판은 PR의 base와 head의 merge-base에 있는 파일이다.
+    """보관 사본이 이관 PR이 지우는 판인지 본다. 그 판이 있는 커밋은 GitHubKachi.deleted_ref가 정한다.
 
     안내 줄의 커밋이 main 이력이나 PR의 아무 커밋이어도 출처는 맞는다. 이 대조가 없으면 이관 전의 옛 판(`> 미구현` 표시가 붙기 전의 판 등)이 통과한다.
     """
-    base, head = (pull.get("base") or {}).get("sha"), (pull.get("head") or {}).get("sha")
-    found = kachi.merge_base(base, head) if base and head else None
+    found = kachi.deleted_ref(pull)
     deleted = kachi.file_at(found, path) if found else None
     if deleted is None:
         return [f"{name}: kachi PR #{number}이 지우는 `{path}`의 판을 찾지 못했다"]
