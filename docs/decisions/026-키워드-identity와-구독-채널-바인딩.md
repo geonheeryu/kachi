@@ -84,6 +84,8 @@ collector·ai의 클라이언트는 `name`만 읽는다(추가 필드는 무시�
 
 ### internal API
 
+> 현행: user-service/README.md
+
 | API | 응답 | 소비자 |
 | --- | --- | --- |
 | `GET /internal/keywords/active` | `[{keywordId, canonicalKey, displayName, name}]` — enabled 구독이 하나 이상인 키워드 | collector, ai |

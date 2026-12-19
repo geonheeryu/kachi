@@ -15,6 +15,8 @@
 
 ## 결정
 
+> 현행: collector-service/README.md
+
 외부 뉴스 provider는 모두 `NewsProviderPort` 구현체로 연결한다.
 
 ```text

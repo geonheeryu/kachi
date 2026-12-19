@@ -86,6 +86,8 @@ story 요약 tick과 키워드 확장은 서로 다른 lock 대상이라 서로�
 
 ### 요약 window와 watermark는 없다
 
+> 미구현. 이슈 #62. 지금 동작은 ai-service/README.md
+
 ~~요약 window, watermark, window를 정하는 주체, 실행 이력의 구간 기록~~ ADR 035에서 폐지.
 요약은 워커가 요약 예정 시각이 지난 story를 집어 실행한다(ADR 034). 기간으로 기사를 다시 조회하는 일이 없어 구간과 진행 지점을 둘 이유가 없다.
 
@@ -170,6 +172,8 @@ story 요약 tick처럼 짧은 주기로 실행하면 매번 같은 결과를 �
 기본 `enabled: false`인 이유는 알림 파이프라인이 story 요약 결과만 사용하고, 확장 키워드를 소비하는 주체가 아직 없기 때문이다. 소비자가 생기면 켠다.
 
 ## 결과
+
+> 미구현. 이슈 #62. 지금 동작은 ai-service/README.md
 
 - `ai-service`가 수동 API 없이 요약 예정 시각이 지난 story를 요약한다.
 - scheduler와 internal API가 executor의 같은 실행 lock(`ExecutionLockPort`, ADR 036)을 공유한다. 중복 실행 방지 규칙이 진입점마다 갈리지 않는다.
