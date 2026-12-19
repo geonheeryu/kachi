@@ -174,7 +174,7 @@ _Enum_
 
 - `NEW_STORY`: 새 기사 전부가 이 story와 다른 사건이다. 분리 요청을 낸다
 - `DEVELOPMENT`: 직전 요약에 없던 정보가 더해졌다. 요약 생성 이벤트를 낸다
-- `NO_CHANGE`: 직전 요약 대비 새 정보가 없다. 이벤트를 내지 않는다. LLM의 판정이 `DEVELOPMENT`여도 본문이 가장 최근 `DEVELOPMENT` 버전의 본문과 같은 버전은 이 값이다
+- `NO_CHANGE`: 직전 요약 대비 새 정보가 없다. 이벤트를 내지 않는다
 - 세 경우 모두 버전을 저장하고 기사를 실린 것으로 표시한다.
 
 ### 감성(NewsSummarySentiment)
