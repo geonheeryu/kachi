@@ -141,7 +141,7 @@ story 하나의 요약 버전 하나다. 직전 버전 요약과 새 기사를 L
 - `sourceNewsCount`: 이 버전까지 반영된 기사 수 누적
 - `title` / `content`: 요약 제목·본문 (trim 저장)
 - `sentiment`: `NewsSummarySentiment` 감성
-- `developmentKind`: `StoryDevelopmentKind` 전개 종류 (LLM이 직전 버전과 비교한 판정에 같은 본문 규칙을 적용한 값)
+- `developmentKind`: `StoryDevelopmentKind` 전개 종류. LLM이 직전 버전과 비교해 판정하고, 아래 규칙에 걸리면 `NO_CHANGE`가 된다
 - `provider`: `LlmProvider` 응답한 제공자
 - `requestedModel`: 요청에 실은 모델 wire id / `model`: 응답이 보고한 모델 (보고가 없으면 요청 모델)
 - `promptVersion`: `PromptVersion`
@@ -152,7 +152,7 @@ story 하나의 요약 버전 하나다. 직전 버전 요약과 새 기사를 L
 
 - `static create(...)`: 요약 버전을 생성한다. 키워드와 기사 id 중복을 제거하고 제목·본문을 trim한다
 - `static restore(...)`: 저장소 snapshot을 복원한다
-- `developmentKindOfNext(judged, content, keywords)`: 자신을 가장 최근 `DEVELOPMENT` 버전으로 하는 다음 버전의 전개 종류를 답한다. `DEVELOPMENT` 버전이 아니면 `IllegalStateException`이다
+- `developmentKindOfNext(judged, content, keywords)`: 이 버전이 가장 최근 `DEVELOPMENT` 버전일 때, LLM의 판정과 다음 버전의 본문·키워드를 받아 다음 버전의 전개 종류를 답한다. 이 버전이 `DEVELOPMENT`가 아니면 `IllegalStateException`이다
 
 #### 규칙(Rules)
 
@@ -175,7 +175,7 @@ _Enum_
 
 - `NEW_STORY`: 새 기사 전부가 이 story와 다른 사건이다. 분리 요청을 낸다
 - `DEVELOPMENT`: 직전 요약에 없던 정보가 더해졌다. 요약 생성 이벤트를 낸다
-- `NO_CHANGE`: 직전 요약 대비 새 정보가 없다. 이벤트를 내지 않는다. LLM의 판정이 `DEVELOPMENT`여도 story 요약(StorySummary) 규칙의 같은 본문 버전은 이 값이다
+- `NO_CHANGE`: 직전 요약 대비 새 정보가 없다. 이벤트를 내지 않는다. LLM이 `DEVELOPMENT`로 판정했어도 본문이 가장 최근 `DEVELOPMENT` 버전과 같고 새 키워드가 없으면 이 값이 된다
 - 세 경우 모두 버전을 저장하고 기사를 실린 것으로 표시한다.
 
 ### 감성(NewsSummarySentiment)
