@@ -152,7 +152,7 @@ story 하나의 요약 버전 하나다. 직전 버전 요약과 새 기사를 L
 
 - `static create(...)`: 요약 버전을 생성한다. 키워드와 기사 id 중복을 제거하고 제목·본문을 trim한다
 - `static restore(...)`: 저장소 snapshot을 복원한다
-- `developmentKindOfNext(judged, content, keywords)`: 가장 최근 `DEVELOPMENT` 버전이 새로 만드는 버전에 대한 LLM의 판정과 그 버전의 본문·키워드를 받아 새 버전의 전개 종류를 답한다. `DEVELOPMENT`가 아닌 버전에서 부르면 `IllegalStateException`이다
+- `developmentKindOfNext(judged, content, keywords)`: 이 버전(가장 최근 `DEVELOPMENT` 버전)이 새 버전에 대한 LLM의 판정과 새 버전의 본문·키워드를 받아 새 버전의 전개 종류를 답한다. `DEVELOPMENT`가 아닌 버전에서 부르면 `IllegalStateException`이다
 
 #### 규칙(Rules)
 
