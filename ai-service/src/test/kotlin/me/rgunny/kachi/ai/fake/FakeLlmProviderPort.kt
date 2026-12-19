@@ -19,7 +19,6 @@ import me.rgunny.kachi.ai.fixture.AiTestFixture
  * [failedKeywords]의 키워드는 확장 호출에서 [IllegalStateException]으로 실패한다.
  * [failureByKeyword]에 예외가 있는 키워드는 그 예외를 그대로 던진다.
  * [storyFailure]가 있으면 story 요약 호출에서 던진다.
- * [storyContent]는 story 요약 응답의 본문이다.
  */
 class FakeLlmProviderPort : LlmProviderPort {
     var expandCallCount: Int = 0

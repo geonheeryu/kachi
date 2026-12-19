@@ -184,7 +184,7 @@ class SummarizeStoryServiceTest {
         }
 
         @Test
-        @DisplayName("DEVELOPMENT 판정이어도 본문이 직전 버전과 같으면 NO_CHANGE로 저장하고 이벤트를 남기지 않는다")
+        @DisplayName("DEVELOPMENT 판정이어도 본문이 가장 최근 DEVELOPMENT 버전과 같으면 NO_CHANGE로 저장하고 이벤트를 남기지 않는다")
         fun sameContentDevelopmentDowngradesToNoChange() {
             seedStory(pending = 3)
             val previous = AiTestFixture.storySummary(version = 1)
@@ -205,7 +205,7 @@ class SummarizeStoryServiceTest {
         }
 
         @Test
-        @DisplayName("NEW_STORY 판정은 본문이 직전 버전과 같아도 분리 요청 이벤트만 남긴다")
+        @DisplayName("NEW_STORY 판정은 본문이 가장 최근 DEVELOPMENT 버전과 같아도 분리 요청 이벤트만 남긴다")
         fun sameContentNewStoryPublishesSplitRequest() {
             seedStory(pending = 3)
             val previous = AiTestFixture.storySummary(version = 1)

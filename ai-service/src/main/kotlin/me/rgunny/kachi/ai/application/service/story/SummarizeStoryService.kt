@@ -167,7 +167,6 @@ class SummarizeStoryService(
             title = llmResult.title,
             content = llmResult.content,
             sentiment = llmResult.sentiment,
-            // 가장 최근 DEVELOPMENT 버전이 답한 전개 종류(그런 버전 없으면 DEVELOPMENT 고정)
             developmentKind = latestDevelopment?.developmentKindOfNext(llmResult.developmentKind, llmResult.content)
                 ?: StoryDevelopmentKind.DEVELOPMENT,
             provider = llmResult.metadata.provider,
