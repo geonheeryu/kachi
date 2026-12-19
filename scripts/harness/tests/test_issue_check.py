@@ -263,6 +263,8 @@ class ParentIssueTests(unittest.TestCase):
             "- 하네스: <단계 제목>": "단계 제목",
             "- <계층>: 검사기 정리": "계층",
             "- 하네스: 검사기 #<N>": "하위 이슈 번호",
+            "- 하네스: 검사기 #<하위 이슈 번호>": "하위 이슈 번호",
+            "- 하네스: 검사기 #<N>.": "하위 이슈 번호",
         }
         for line, parts in cases.items():
             with self.subTest(line=line):
