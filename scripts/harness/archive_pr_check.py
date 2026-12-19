@@ -8,7 +8,6 @@
 
 대상 PR의 파일마다 아래를 본다. 하나라도 어기면 위반이다.
   - 제목 줄, 빈 줄, 보관 안내 줄, 빈 줄 순서로 시작한다. 안내 줄은 NOTE_FORMAT 꼴이다.
-    예: `> 보관 기록. 2026-12-19 kachi 61f7347에서 이관(PR #65). 지금 유효한지는 kachi의 ADR 목록에서 확인한다.`
   - 안내 줄의 PR은 kachi 저장소의 브랜치에서 소유자가 연 PR이고, 병합하지 않고 닫히지 않았고, `docs/decisions/<파일 이름>`을 지운다.
   - 안내 줄의 커밋은 kachi main에 있거나 그 PR의 커밋이다. 그 커밋의 `docs/decisions/<파일 이름>`은 보관 파일에서
     안내 줄과 그 뒤 빈 줄을 뺀 것과 같다.
@@ -359,7 +358,6 @@ def main(argv: list[str] | None = None) -> int:
         head = archive.pr["head"]["sha"]
         outcome, lines = evaluate(archive, GitHubKachi(args.kachi), args.sender)
         if args.apply and outcome == PASS:
-            # 대조하는 동안 다른 보관 PR이 같은 번호 파일을 병합했을 수 있다. 병합 step으로 넘기기 직전에 다시 본다.
             archived = archive.relist()
             lines = [line for f in archive.files for line in same_number_errors(f["filename"], archived)]
             outcome = FAIL if lines else PASS
