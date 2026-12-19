@@ -77,4 +77,4 @@ story-service의 `realTest`와 전체 사이클 스모크가 이 컨테이너를
   - `gh api -X PUT repos/geonheeryu/kachi-adr-archive/actions/permissions/selected-actions -F github_owned_allowed=true -F verified_allowed=false`
 - [ ] 워크플로가 들어간 뒤 열린 보관 PR의 본문을 한 번 고쳐 `archive-merge`를 돌리고, `github-actions[bot]`이 대조 코멘트를 쓰고 PR을 스쿼시 병합하는지 본다: `gh pr view <번호> -R geonheeryu/kachi-adr-archive --json mergedBy,state`.
 
-이관의 조건과 절차는 `docs/README.md`의 ADR 규칙에 있고, 입력 통제의 이유는 ADR 044에 있다.
+이관의 조건과 절차는 `docs/README.md`의 ADR 규칙에 있고, 입력 통제의 이유는 ADR 044, 보관 PR 자동 병합의 이유는 ADR 046에 있다.

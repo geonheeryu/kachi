@@ -16,6 +16,7 @@ NAME = "011-옛-결정.md"
 PATH = f"docs/decisions/{NAME}"
 SHA = "61f73478ff6a35d3cccfbe291b0770d4ec41f6e0"
 HEAD = "21be4be7adacd1f6415016fc1c3b3d42ec43068f"
+MERGE_BASE = "88fb19212138833e6632ee5f2c8caee915a90a5d"
 SOURCE = "# 011. 옛 결정\n\n## 결정\n\n결정이다.\n"
 NOTE = "> 보관 기록. 2026-12-19 kachi 61f7347에서 이관(PR #65). 지금 유효한지는 kachi의 ADR 목록에서 확인한다."
 ARCHIVED = f"# 011. 옛 결정\n\n{NOTE}\n\n## 결정\n\n결정이다.\n"
@@ -37,7 +38,7 @@ def archive_pr(**changes) -> dict:
 
 
 def kachi_pull(**changes) -> dict:
-    pull = {"state": "open", "merged_at": None, "user": {"login": "o"}, "author_association": "OWNER", "head": {"repo": {"full_name": "o/kachi"}}}
+    pull = {"state": "open", "merged_at": None, "user": {"login": "o"}, "author_association": "OWNER", "base": {"sha": "b" * 40}, "head": {"sha": "c" * 40, "repo": {"full_name": "o/kachi"}}}
     pull.update(changes)
     return pull
 
@@ -50,7 +51,7 @@ class FakeKachi:
         self.files = {65: [{"filename": PATH, "status": "removed"}]}
         self.commits = {65: [SHA]}
         self.main_commits: set[str] = set()
-        self.contents = {(SHA, PATH): SOURCE, ("main", PATH): SOURCE}
+        self.contents = {(SHA, PATH): SOURCE, ("main", PATH): SOURCE, (MERGE_BASE, PATH): SOURCE}
         self.issues: list[dict] = []
 
     def pull(self, number):
@@ -67,6 +68,9 @@ class FakeKachi:
 
     def on_main(self, sha):
         return sha in self.main_commits
+
+    def merge_base(self, base, head):
+        return MERGE_BASE if (base, head) == ("b" * 40, "c" * 40) else None
 
     def file_at(self, ref, path):
         return self.contents.get((ref, path))
@@ -184,9 +188,21 @@ class FileTests(unittest.TestCase):
     def test_unimplemented_mark_fails(self):
         marked = SOURCE.replace("결정이다.", "> 미구현. 이슈 #9. 지금 동작은 docs/README.md")
         kachi = FakeKachi()
-        kachi.contents = {(SHA, PATH): marked, ("main", PATH): marked}
+        kachi.contents = {(SHA, PATH): marked, ("main", PATH): marked, (MERGE_BASE, PATH): marked}
         errors = self.errors(text=ARCHIVED.replace("결정이다.", "> 미구현. 이슈 #9. 지금 동작은 docs/README.md"), kachi=kachi)
         self.assertEqual(errors, [f"{NAME}: 이관 조건 1. kachi `61f7347`의 `{PATH}`:5에 `> 미구현` 표시가 있다"])
+
+    def test_old_version_that_the_kachi_pr_does_not_delete_fails(self):
+        kachi = FakeKachi()
+        kachi.pulls[65] = kachi_pull(state="closed", merged_at="2026-12-19T00:00:00Z")
+        del kachi.contents[("main", PATH)]
+        kachi.contents[(MERGE_BASE, PATH)] = SOURCE.replace("결정이다.", "> 미구현. 이슈 #9. 지금 동작은 docs/README.md")
+        self.assertEqual(self.errors(kachi=kachi), [f"{NAME}: 안내 줄의 커밋의 `{PATH}`가 kachi PR #65이 지우는 판(`88fb192`)과 다르다. 지우는 판에서 다시 이관한다"])
+
+    def test_missing_merge_base_fails(self):
+        kachi = FakeKachi()
+        kachi.pulls[65] = kachi_pull(base={"sha": "d" * 40})
+        self.assertEqual(self.errors(kachi=kachi), [f"{NAME}: kachi PR #65이 지우는 `{PATH}`의 판을 찾지 못했다"])
 
     def test_open_adr_issue_fails(self):
         kachi = FakeKachi()
@@ -280,6 +296,18 @@ class ApplyTests(unittest.TestCase):
         check.pr_review.gh = self.fake_gh()
         check.fetch_archive = lambda repo, number: check.Archive(archive_pr(head={"sha": "main\nhead=x", "repo": {"full_name": "o/archive"}}), [{"filename": NAME, "status": "added"}], lambda path: ARCHIVED, [])
         self.assertEqual(self.main("--sender", "o", "--apply"), 2)
+        self.assertEqual(self.outputs(), {"outcome": "error"})
+
+    def test_unexpected_api_shape_rewrites_comment_and_exits_2(self):
+        check.pr_review.gh = self.fake_gh()
+
+        class Broken(FakeKachi):
+            def pull(self, number):
+                raise AttributeError("'list' object has no attribute 'get'")
+
+        check.GitHubKachi = lambda repo: Broken()
+        self.assertEqual(self.main("--sender", "o", "--apply"), 2)
+        self.assertIn("확인하지 못했다", json.loads(self.calls[-1][-1])["body"])
         self.assertEqual(self.outputs(), {"outcome": "error"})
 
     def test_without_apply_writes_nothing(self):

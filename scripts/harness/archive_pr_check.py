@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""보관 저장소의 PR이 kachi ADR의 이관 사본인지 대조한다. 병합은 이 스크립트가 아니라 보관 저장소의 워크플로가 한다.
+"""보관 저장소의 PR이 kachi ADR의 이관 사본인지 대조한다. 이 스크립트는 병합하지 않는다.
 
 자동 병합 대상은 아래를 모두 채운 PR이다. 하나라도 빠지면 대조하지 않고 사람이 병합한다.
   - 보관 저장소의 브랜치에서 저장소 소유자가 연 PR이고, 이벤트를 일으킨 계정(--sender)도 소유자다.
@@ -12,13 +12,15 @@
   - 안내 줄의 PR은 kachi 저장소의 브랜치에서 소유자가 연 PR이고, 병합하지 않고 닫히지 않았고, `docs/decisions/<파일 이름>`을 지운다.
   - 안내 줄의 커밋은 kachi main에 있거나 그 PR의 커밋이다. 그 커밋의 `docs/decisions/<파일 이름>`은 보관 파일에서
     안내 줄과 그 뒤 빈 줄을 뺀 것과 같다.
+  - 그 커밋의 파일은 안내 줄의 PR이 지우는 판(PR의 base와 head의 merge-base에 있는 파일)과 같다.
   - kachi main에 그 파일이 남아 있으면 그 커밋의 파일과 같다.
   - 이관 조건 1, 2: 그 파일에 `> 미구현` 표시가 없고, kachi에 `adr:NNN` 레이블의 열린 이슈가 없다.
   - 보관 저장소의 기본 브랜치에 같은 번호의 파일이 없다.
 
 PR과 파일은 API로 읽어 데이터로만 다룬다. 파일은 대조를 시작할 때 읽은 head SHA에서 읽는다.
---apply면 결과를 코멘트 하나에 쓰고 이벤트마다 그 코멘트를 고친다. GITHUB_OUTPUT이 있으면 outcome(pass, fail, skip, error)과
-대조한 head를 쓰고, 워크플로는 outcome이 pass일 때만 그 head를 병합 요청의 sha로 넘긴다. 대조 뒤 push된 커밋은 GitHub이 거절한다.
+--apply면 결과를 워크플로 계정의 코멘트 하나에 쓰고, 다시 돌 때마다 그 코멘트를 고친다. GITHUB_OUTPUT이 있으면 outcome(pass, fail,
+skip, error)과 대조한 head SHA를 쓴다. 병합하는 쪽은 outcome이 pass일 때만 그 SHA를 병합 요청의 sha로 넘겨, 대조 뒤 push된 커밋이
+병합되지 않게 한다.
 
 Usage: python3 scripts/harness/archive_pr_check.py --pr N [--repo O/R] [--kachi O/R] [--sender LOGIN] [--apply]
 exit 0 대조 통과, 1 위반이나 코멘트 실패, 2 PR이나 kachi를 조회하지 못함, 3 자동 병합 대상 아님(--apply면 0)
@@ -83,6 +85,7 @@ class Kachi(Protocol):
     def pull_commits(self, number: int) -> list[str]: ...
     def resolve(self, ref: str) -> str | None: ...
     def on_main(self, sha: str) -> bool: ...
+    def merge_base(self, base: str, head: str) -> str | None: ...
     def file_at(self, ref: str, path: str) -> str | None: ...
     def open_issues(self, number: str) -> list[dict]: ...
 
@@ -123,6 +126,12 @@ class GitHubKachi:
         except NotFound:
             return False
         return status in ("ahead", "identical")
+
+    def merge_base(self, base: str, head: str) -> str | None:
+        try:
+            return (json.loads(api(f"repos/{self.repo}/compare/{base}...{head}")).get("merge_base_commit") or {}).get("sha")
+        except NotFound:
+            return None
 
     def file_at(self, ref: str, path: str) -> str | None:
         try:
@@ -206,6 +215,21 @@ def pull_errors(name: str, number: int, kachi: Kachi) -> tuple[list[str], dict |
     return errors, pull
 
 
+def deleted_errors(name: str, number: int, pull: dict, path: str, original: str, kachi: Kachi) -> list[str]:
+    """보관 사본이 이관 PR이 지우는 판인지 본다. 그 판은 PR의 base와 head의 merge-base에 있는 파일이다.
+
+    안내 줄의 커밋이 main 이력이나 PR의 아무 커밋이어도 출처는 맞는다. 이 대조가 없으면 이관 전의 옛 판(`> 미구현` 표시가 붙기 전의 판 등)이 통과한다.
+    """
+    base, head = (pull.get("base") or {}).get("sha"), (pull.get("head") or {}).get("sha")
+    found = kachi.merge_base(base, head) if base and head else None
+    deleted = kachi.file_at(found, path) if found else None
+    if deleted is None:
+        return [f"{name}: kachi PR #{number}이 지우는 `{path}`의 판을 찾지 못했다"]
+    if deleted != original:
+        return [f"{name}: 안내 줄의 커밋의 `{path}`가 kachi PR #{number}이 지우는 판(`{found[:7]}`)과 다르다. 지우는 판에서 다시 이관한다"]
+    return []
+
+
 def file_errors(name: str, text: str, kachi: Kachi, archived: list[str]) -> list[str]:
     number = ARCHIVE_NAME.match(name).group(1)
     path = DECISIONS + name
@@ -230,6 +254,8 @@ def file_errors(name: str, text: str, kachi: Kachi, archived: list[str]) -> list
         return errors + [f"{name}: kachi `{commit}`에 `{path}`가 없다"]
     if original != source:
         errors.append(f"{name}: 안내 줄과 빈 줄을 빼면 kachi `{commit}`의 `{path}`와 같아야 한다. 안내 줄을 뺀 본문의 {first_difference(original, source)}번째 줄부터 다르다")
+    if pull is not None:
+        errors += deleted_errors(name, pull_number, pull, path, original, kachi)
     errors += [f"{name}: 이관 조건 1. kachi `{commit}`의 `{path}`:{no}에 `> 미구현` 표시가 있다" for no in adr_gate.unimplemented_lines(original)]
     on_main = kachi.file_at(KACHI_MAIN, path)
     if on_main is not None and on_main != original:
@@ -316,27 +342,27 @@ def main(argv: list[str] | None = None) -> int:
         archive = fetch_archive(args.repo, args.pr)
         head = archive.pr["head"]["sha"]
         outcome, lines = evaluate(archive, GitHubKachi(args.kachi), args.sender)
-    except (RuntimeError, NotFound, ValueError, KeyError, OSError) as exc:
+    except (RuntimeError, NotFound, ValueError, KeyError, TypeError, AttributeError, OSError) as exc:
         print(f"확인하지 못했다: {exc}", file=sys.stderr)
         if args.apply:
             # 앞 이벤트의 코멘트가 지금 head의 결과로 읽히지 않게 고쳐 둔다. 이것도 실패하면 job 실패로만 남는다.
             pr_review.set_output("outcome", ERROR)
             try:
                 write_comment(args.repo, args.pr, render(ERROR, [str(exc)], head))
-            except (RuntimeError, OSError):
+            except (RuntimeError, ValueError, OSError):
                 pass
         return 2
     if not args.apply:
         print(render(outcome, lines, head), end="")
         return {PASS: 0, FAIL: 1, SKIP: 3}[outcome]
-    if not HEAD_SHA.match(head):
+    if not isinstance(head, str) or not HEAD_SHA.match(head):
         print(f"head SHA의 꼴이 다르다: {head}", file=sys.stderr)
         pr_review.set_output("outcome", ERROR)
         return 2
     text = render(outcome, lines, head)
     try:
         write_comment(args.repo, args.pr, text)
-    except (RuntimeError, OSError) as exc:
+    except (RuntimeError, ValueError, OSError) as exc:
         # 까닭을 남기지 못한 채 병합되지 않게 병합 step으로 넘기지 않는다.
         print(f"코멘트를 쓰지 못했다: {exc}", file=sys.stderr)
         pr_review.set_output("outcome", ERROR)
