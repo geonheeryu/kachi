@@ -19,12 +19,6 @@ interface StorySummaryPersistencePort {
      */
     suspend fun findByStory(storyId: StoryId, limit: Int): List<StorySummary>
 
-    /**
-     * story의 가장 최근 `DEVELOPMENT` 버전을 읽는다.
-     *
-     * 종류가 `DEVELOPMENT`인 버전 중 version이 가장 높은 것을 돌려준다.
-     * 그런 버전이 없으면 null이다.
-     */
     suspend fun findLatestDevelopment(storyId: StoryId): StorySummary?
 
     /**
