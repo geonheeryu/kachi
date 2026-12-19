@@ -17,14 +17,16 @@ import me.rgunny.kachi.ai.domain.summary.StoryDevelopmentKind
 import me.rgunny.kachi.ai.domain.summary.StorySummary
 import me.rgunny.kachi.ai.fixture.AiTestFixture
 import me.rgunny.kachi.ai.support.AiOutboxCollection
+import org.bson.Document
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
-import org.springframework.data.domain.Sort
 import org.springframework.data.mongodb.core.ReactiveMongoTemplate
-import org.springframework.data.mongodb.core.index.Index
+import org.springframework.data.mongodb.core.index.MongoPersistentEntityIndexResolver
+import org.springframework.data.mongodb.core.mapping.MongoMappingContext
 import org.springframework.data.mongodb.core.query.Query
+import reactor.core.publisher.Mono
 
 @DisplayName("StorySummaryPersistenceAdapter 통합 테스트")
 class StorySummaryPersistenceAdapterIntegrationTest : PersistenceAdapterIntegrationTest() {
@@ -41,6 +43,9 @@ class StorySummaryPersistenceAdapterIntegrationTest : PersistenceAdapterIntegrat
     @Autowired
     private lateinit var mongoTemplate: ReactiveMongoTemplate
 
+    @Autowired
+    private lateinit var mappingContext: MongoMappingContext
+
     private val outboxes: AiOutboxCollection by lazy { AiOutboxCollection(mongoTemplate) }
 
     @BeforeEach
@@ -49,13 +54,10 @@ class StorySummaryPersistenceAdapterIntegrationTest : PersistenceAdapterIntegrat
         mongoTemplate.remove(Query(), AiStoryMongoDocument::class.java).block()
         mongoTemplate.remove(Query(), AiStoryArticleMongoDocument::class.java).block()
         outboxes.clear()
-        // unique index 직접 생성(reactive 자동 index 생성은 비동기)
-        mongoTemplate.indexOps(StorySummaryMongoDocument::class.java)
-            .createIndex(
-                Index().on("storyId", Sort.Direction.ASC).on("version", Sort.Direction.DESC)
-                    .named("ux_story_summaries_story_version").unique()
-            )
-            .block()
+        // 문서에 선언한 index 직접 생성(reactive 자동 index 생성은 비동기)
+        MongoPersistentEntityIndexResolver(mappingContext)
+            .resolveIndexFor(StorySummaryMongoDocument::class.java)
+            .forEach { index -> mongoTemplate.indexOps(StorySummaryMongoDocument::class.java).createIndex(index).block() }
     }
 
     private fun seedStoryWithArticle(): AiStory = runBlocking {
@@ -243,5 +245,44 @@ class StorySummaryPersistenceAdapterIntegrationTest : PersistenceAdapterIntegrat
 
         assertEquals(own.id, found.id)
         assertEquals(AiTestFixture.STORY_ID, found.storyId)
+    }
+
+    @Test
+    @DisplayName("가장 최근 DEVELOPMENT 버전 조회는 (storyId, developmentKind, version) index를 쓴다")
+    fun findLatestDevelopmentUsesKindIndex() = runBlocking {
+        seedVersion(AiTestFixture.storySummary(version = 1))
+        (2L..30L).forEach { version ->
+            seedVersion(AiTestFixture.storySummary(version = version, developmentKind = StoryDevelopmentKind.NO_CHANGE))
+        }
+
+        val winningPlan = explainLatestDevelopment().get("queryPlanner", Document::class.java)
+            .get("winningPlan", Document::class.java)
+
+        assertEquals(listOf("ix_story_summaries_story_development_kind_version"), indexNames(winningPlan))
+    }
+
+    private suspend fun explainLatestDevelopment(): Document {
+        val query = StorySummaryPersistenceAdapter.latestDevelopmentQuery(AiTestFixture.STORY_ID)
+        val collection = mongoTemplate.getCollection(
+            mongoTemplate.getCollectionName(StorySummaryMongoDocument::class.java)
+        ).awaitSingle()
+
+        return Mono.from(
+            collection.find(query.queryObject)
+                .sort(query.sortObject)
+                .limit(query.limit)
+                .explain(Document::class.java)
+        ).awaitSingle()
+    }
+
+    /**
+     * plan 트리의 모든 단계에서 `indexName`을 모은다.
+     */
+    private fun indexNames(plan: Any?): List<String> {
+        return when (plan) {
+            is Document -> listOfNotNull(plan["indexName"] as? String) + plan.values.flatMap { indexNames(it) }
+            is List<*> -> plan.flatMap { indexNames(it) }
+            else -> emptyList()
+        }
     }
 }

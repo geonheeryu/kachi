@@ -49,14 +49,7 @@ class StorySummaryPersistenceAdapter(
     }
 
     override suspend fun findLatestDevelopment(storyId: StoryId): StorySummary? {
-        val query = Query(
-            Criteria.where("storyId").`is`(storyId.value)
-                .and("developmentKind").`is`(StoryDevelopmentKind.DEVELOPMENT.name)
-        )
-            .with(Sort.by(Sort.Direction.DESC, "version"))
-            .limit(1)
-
-        return mongoTemplate.findOne(query, StorySummaryMongoDocument::class.java)
+        return mongoTemplate.findOne(latestDevelopmentQuery(storyId), StorySummaryMongoDocument::class.java)
             .awaitSingleOrNull()
             ?.toDomain()
     }
@@ -108,6 +101,18 @@ class StorySummaryPersistenceAdapter(
         } catch (error: DuplicateKeyException) {
             // (storyId, version) unique 또는 outbox eventKey unique 충돌(같은 버전을 먼저 저장한 실행 있음)
             false
+        }
+    }
+
+    companion object {
+
+        internal fun latestDevelopmentQuery(storyId: StoryId): Query {
+            return Query(
+                Criteria.where("storyId").`is`(storyId.value)
+                    .and("developmentKind").`is`(StoryDevelopmentKind.DEVELOPMENT.name)
+            )
+                .with(Sort.by(Sort.Direction.DESC, "version"))
+                .limit(1)
         }
     }
 }
