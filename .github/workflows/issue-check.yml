@@ -1,0 +1,32 @@
+# 이슈 본문이 prompts/issue-create.md의 형식을 지키는지 검사해 format:ok 또는 format:invalid 레이블 하나와 검사 코멘트 하나를 쓴다.
+# main의 검사기와 규칙(.agents/issue-rules.json)을 받아 이슈를 API로 읽는다. 이슈 본문은 파이썬이 데이터로만 읽고 셸이나 프롬프트에 넣지 않는다. secret과 모델을 쓰지 않는다.
+# 레이블과 코멘트는 이벤트마다 처음부터 다시 계산한다. 워크플로 토큰으로 바꾼 레이블은 워크플로를 띄우지 않아 자기 변경으로 다시 돌지 않는다.
+# 이렇게 짠 이유는 ADR 044에 있다.
+name: issue-check
+on:
+  issues:
+    types: [opened, edited, reopened, labeled, unlabeled]
+permissions: {}
+jobs:
+  check:
+    if: github.event.issue.pull_request == null
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    concurrency:
+      group: issue-check-${{ github.event.issue.number }}
+      cancel-in-progress: true
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: main
+          fetch-depth: 1
+          persist-credentials: false
+      - name: 형식 레이블과 코멘트 쓰기
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          ISSUE: ${{ github.event.issue.number }}
+        run: python3 scripts/harness/issue_check.py --repo "$REPO" --issue "$ISSUE" --apply
