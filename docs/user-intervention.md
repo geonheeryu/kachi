@@ -72,11 +72,13 @@ story-service의 `realTest`와 전체 사이클 스모크가 이 컨테이너를
 ## 7. 이슈 입력 통제와 ADR 보관 저장소
 
 - [ ] 외부인의 이슈·댓글·PR을 막는 interaction limit을 만료 전에 다시 건다. 최대 기간이 6개월이고, 만료 시각은 `gh api repos/{owner}/{repo}/interaction-limits`의 `expires_at`이다: `gh api -X PUT repos/{owner}/{repo}/interaction-limits -f limit=collaborators_only -f expiry=six_months`
-- [ ] ADR을 이관할 때 `geonheeryu/kachi-adr-archive`의 파일 추가 PR을 먼저 병합하고, 그 뒤에 kachi에서 파일을 지우는 PR을 병합한다. 순서가 바뀌면 ADR 목록의 보관 링크가 병합 사이에 깨진다.
-- [ ] 보관 저장소에 `archive-merge` 워크플로를 들이는 PR을 이 저장소에 `scripts/harness/archive_pr_check.py`가 병합된 뒤에 병합하고, 보관 저장소의 Actions를 켠다. ruleset과 병합 방식 설정은 그대로 둔다.
+- [ ] ADR을 이관할 때 kachi에서 파일을 지우는 PR은 `geonheeryu/kachi-adr-archive`의 파일 추가 PR이 병합된 뒤에 병합한다. 순서가 바뀌면 ADR 목록의 보관 링크가 병합 사이에 깨진다.
+- 보관 PR이 `archive-merge`로 병합되지 않고 열려 있으면 `github-actions[bot]`의 대조 코멘트에서 까닭을 보고, 대조가 틀려 막은 것이면 직접 병합한다.
+- [ ] 보관 저장소의 Actions를 켠다. ruleset과 병합 방식 설정은 그대로 둔다.
   - `gh api -X PUT repos/geonheeryu/kachi-adr-archive/actions/permissions -F enabled=true -f allowed_actions=selected -F sha_pinning_required=true`
   - `gh api -X PUT repos/geonheeryu/kachi-adr-archive/actions/permissions/selected-actions -F github_owned_allowed=true -F verified_allowed=false`
-- [ ] 워크플로가 들어간 뒤 열린 보관 PR의 본문을 한 번 고쳐 `archive-merge`를 돌리고, `github-actions[bot]`이 대조 코멘트를 쓰고 PR을 스쿼시 병합하는지 본다: `gh pr view <번호> -R geonheeryu/kachi-adr-archive --json mergedBy,state`.
+- [ ] 보관 저장소에 `archive-merge.yml`의 `pull_request_target`만 허용하는 Actions 정책을 만든다. 공개 저장소는 GitHub 기본 정책이 `pull_request_target`을 막아, 정책이 없으면 `archive-merge` 실행이 `startup_failure`로 끝난다. 만든 정책은 `gh api repos/geonheeryu/kachi-adr-archive/actions/policies`로 확인한다.
+  - `gh api -X POST repos/geonheeryu/kachi-adr-archive/actions/policies -H 'X-GitHub-Api-Version: 2026-03-10' --input - <<< '{"name":"archive-merge pull_request_target","enforcement":"active","conditions":{"workflow_path":{"include":[".github/workflows/archive-merge.yml"],"exclude":[]}},"rules":[{"type":"restrict_action_events","parameters":{"allowed_events":["pull_request_target"]}}]}'`
 
 이관의 조건과 절차는 `docs/README.md`의 ADR 규칙에 있고, 입력 통제의 이유는 ADR 044, 보관 PR 자동 병합의 이유는 ADR 046에 있다.
 

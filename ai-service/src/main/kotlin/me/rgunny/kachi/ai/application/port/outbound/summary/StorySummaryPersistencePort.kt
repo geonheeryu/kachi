@@ -19,6 +19,9 @@ interface StorySummaryPersistencePort {
      */
     suspend fun findByStory(storyId: StoryId, limit: Int): List<StorySummary>
 
+    /** story의 가장 최근 `DEVELOPMENT` 버전(없으면 null)을 읽는 함수. */
+    suspend fun findLatestDevelopment(storyId: StoryId): StorySummary?
+
     /**
      * 요약 버전, 반영 기사 마킹, story 상태 CAS, 발행 대기 이벤트를 한 트랜잭션으로 쓴다.
      *

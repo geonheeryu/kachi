@@ -27,6 +27,7 @@ class FakeLlmProviderPort : LlmProviderPort {
     var failureByKeyword: Map<AiKeyword, Throwable> = emptyMap()
     var storyFailure: Throwable? = null
     var storyDevelopmentKind: StoryDevelopmentKind = StoryDevelopmentKind.DEVELOPMENT
+    var storyContent: String = "story 요약 후속 본문"
     var lastStoryPreviousSummary: PreviousStorySummary? = null
     var lastStoryArticles: List<StorySummaryArticle> = emptyList()
 
@@ -68,7 +69,7 @@ class FakeLlmProviderPort : LlmProviderPort {
 
         return LlmStorySummaryResult(
             title = "${keywords.first().value} story 요약",
-            content = "story 요약 본문",
+            content = storyContent,
             sentiment = NewsSummarySentiment.NEUTRAL,
             developmentKind = storyDevelopmentKind,
             metadata = AiTestFixture.storySummaryMetadata()

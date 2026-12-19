@@ -10,6 +10,7 @@ import me.rgunny.kachi.ai.domain.outbox.AiOutbox
 import me.rgunny.kachi.ai.domain.story.AiStory
 import me.rgunny.kachi.ai.domain.story.AiStoryArticle
 import me.rgunny.kachi.ai.domain.story.StoryId
+import me.rgunny.kachi.ai.domain.summary.StoryDevelopmentKind
 import me.rgunny.kachi.ai.domain.summary.StorySummary
 
 /**
@@ -126,6 +127,12 @@ class InMemoryStoryStore :
             .filter { it.storyId == storyId }
             .sortedByDescending { it.version }
             .take(limit)
+    }
+
+    override suspend fun findLatestDevelopment(storyId: StoryId): StorySummary? {
+        return summaries
+            .filter { it.storyId == storyId && it.developmentKind == StoryDevelopmentKind.DEVELOPMENT }
+            .maxByOrNull { it.version }
     }
 
     override suspend fun saveVersion(

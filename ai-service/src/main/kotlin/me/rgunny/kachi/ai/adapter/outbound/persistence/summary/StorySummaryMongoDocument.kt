@@ -20,6 +20,7 @@ import org.springframework.data.mongodb.core.mapping.Document
  * story 요약 버전의 MongoDB Document.
  *
  * (storyId, version) unique index가 버전 하나당 문서 하나 계약을 보장한다.
+ * (storyId, developmentKind, version) index가 종류별 최신 버전 조회를 받친다.
  */
 @Document(collection = "story_summaries")
 @CompoundIndexes(
@@ -27,6 +28,11 @@ import org.springframework.data.mongodb.core.mapping.Document
         name = "ux_story_summaries_story_version",
         def = "{'storyId': 1, 'version': -1}",
         unique = true
+    ),
+    // equality(storyId, developmentKind) 뒤 sort(version) 순서(ESR)
+    CompoundIndex(
+        name = "ix_story_summaries_story_development_kind_version",
+        def = "{'storyId': 1, 'developmentKind': 1, 'version': -1}"
     )
 )
 data class StorySummaryMongoDocument(
