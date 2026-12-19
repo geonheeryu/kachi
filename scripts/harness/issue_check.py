@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """이슈 본문이 prompts/issue-create.md의 형식을 지키는지 검사한다. 형식만 보고 내용의 사실 여부는 보지 않는다.
 
-규칙 값은 .agents/issue-rules.json에 있다. 본문은 `### 칸 이름` 머리말로 칸을 나눈다.
+규칙 값은 .agents/issue-rules.json에 있다. 본문은 `### 항목 이름` 제목으로 항목을 나눈다.
 --repo/--issue는 API로 이슈를 읽고, --apply면 format:ok 또는 format:invalid 레이블 하나와 검사 코멘트 하나를 쓴다.
 --title/--body-file/--kind는 이슈를 만들기 전에 같은 검사를 로컬에서 돌린다. 이때는 작성자를 보지 않는다.
 
@@ -36,14 +36,14 @@ SIGNAL_TITLE = re.compile(r"^\[signal:([a-z0-9-]+)\] \S")
 
 def load_rules(path: Path) -> dict:
     rules = json.loads(Path(path).read_text(encoding="utf-8"))
-    for key in ("titleMax", "openQuestionsMax", "placeholders", "acceptancePrefixes", "literalOnlyPrefixes", "pathSections", "kinds", "signalClasses", "trustedAuthorAssociations", "trustedBots"):
+    for key in ("titleMax", "needsConfirmationMax", "placeholders", "acceptancePrefixes", "literalOnlyPrefixes", "pathSections", "kinds", "signalClasses", "trustedAuthorAssociations", "trustedBots"):
         if key not in rules:
             raise ValueError(f"규칙 파일에 {key}가 없다")
     return rules
 
 
 def sections(body: str) -> dict[str, str]:
-    """`### 이름` 머리말로 나눈 칸. 코드 블록 안의 머리말은 칸으로 보지 않는다. 같은 이름이 두 번 나오면 뒤의 것을 버리지 않고 이어 붙인다."""
+    """`### 이름` 제목으로 나눈 항목. 코드 블록 안의 제목은 항목으로 보지 않는다. 같은 이름이 두 번 나오면 뒤의 것을 버리지 않고 이어 붙인다."""
     found: dict[str, list[str]] = {}
     current = None
     in_code = False
@@ -87,7 +87,7 @@ def code_blocks(text: str) -> list[list[str]]:
 
 
 def is_placeholder(text: str, rules: dict) -> bool:
-    """칸이 비었거나, 자리표시자 낱말 하나만 들었거나, `<...>` 꼴의 줄만 들었는지 본다. `-`만 든 줄은 빈 줄로 센다."""
+    """항목이 비었거나, 자리표시자 낱말 하나만 들었거나, `<...>` 꼴의 줄만 들었는지 본다. `-`만 든 줄은 빈 줄로 센다."""
     lines = [line.strip().lstrip("-").strip() for line in text.splitlines()]
     lines = [line for line in lines if line]
     if not lines:
@@ -98,7 +98,7 @@ def is_placeholder(text: str, rules: dict) -> bool:
 
 
 def path_token(line: str) -> str:
-    """칸의 줄에서 경로 하나를 꺼낸다. 백틱 안의 값을 먼저 쓰고, `파일:줄`과 `#절`은 뗀다."""
+    """항목의 줄에서 경로 하나를 꺼낸다. 백틱 안의 값을 먼저 쓰고, `파일:줄`과 `#절`은 뗀다."""
     text = line.strip().lstrip("-").strip()
     ticked = re.search(r"`([^`]+)`", text)
     token = ticked.group(1) if ticked else (text.split() or [""])[0]
@@ -186,13 +186,13 @@ def check(title: str, body: str, labels: list[str], rules: dict, tracked: list[s
     allowed = set(kind["required"]) | set(kind["optional"])
     for name in found:
         if name not in allowed:
-            errors.append(f"칸 `{name}`은 {kind_name}의 칸이 아니다")
+            errors.append(f"항목 `{name}`은 {kind_name}의 항목이 아니다")
     for name in kind["required"]:
         if name not in found or is_placeholder(found[name], rules):
-            errors.append(f"필수 칸 `{name}`이 없거나 비었다")
+            errors.append(f"필수 항목 `{name}`이 없거나 비었다")
     for name in kind["optional"]:
         if name in found and is_placeholder(found[name], rules):
-            errors.append(f"선택 칸 `{name}`이 비었다. 쓸 내용이 없으면 머리말째 뺀다")
+            errors.append(f"선택 항목 `{name}`이 비었다. 쓸 내용이 없으면 항목을 뺀다")
     if errors:
         return kind_name, errors
     for name in rules["pathSections"]:
@@ -206,14 +206,14 @@ def check(title: str, body: str, labels: list[str], rules: dict, tracked: list[s
         errors.append("재현: 실패하는 명령의 코드 블록이나 `재현 수단 없음: <까닭>` 한 줄이 있어야 한다")
     if kind_name == "kind:signal":
         errors.extend(signal_errors(title, found, kind, rules))
-    written = [line.strip() for line in found.get("열린 질문", "").splitlines() if line.strip()]
-    questions = [line for line in written if line.startswith("- ")]
-    if len(questions) != len(written):
-        errors.append("열린 질문: 질문마다 `- `로 시작하는 줄 하나로 쓴다")
-    if len(questions) > rules["openQuestionsMax"]:
-        errors.append(f"열린 질문: {len(questions)}개로 상한 {rules['openQuestionsMax']}개를 넘는다")
+    written = [line.strip() for line in found.get("확인 필요", "").splitlines() if line.strip()]
+    entries = [line for line in written if line.startswith("- ")]
+    if len(entries) != len(written):
+        errors.append("확인 필요: 줄마다 `- `로 시작한다")
+    if len(entries) > rules["needsConfirmationMax"]:
+        errors.append(f"확인 필요: {len(entries)}개로 상한 {rules['needsConfirmationMax']}개를 넘는다")
     if written:
-        errors.append("열린 질문: 답을 받기 전에는 착수할 수 없다. 답을 반영한 뒤 칸을 지운다")
+        errors.append("확인 필요: 사용자의 답을 받기 전에는 착수할 수 없다. 답을 반영한 뒤 항목을 지운다")
     return kind_name, errors
 
 
