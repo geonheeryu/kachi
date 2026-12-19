@@ -257,6 +257,12 @@ class ParentIssueTests(unittest.TestCase):
                 body = self.PARENT.replace(self.LAST_STAGE, self.LAST_STAGE + "\n" + line)
                 self.assertIn("`- <계층>: <단계 제목>` 꼴이 아니다", run(body, ["kind:parent"])[1][0])
 
+    def test_placeholder_stage_line_fails(self):
+        for line in ("- <계층>: <단계 제목>", "- 하네스: <단계 제목>", "- 하네스: 검사기 #<N>"):
+            with self.subTest(line=line):
+                body = self.PARENT.replace(self.LAST_STAGE, self.LAST_STAGE + "\n" + line)
+                self.assertIn("자리표시자가 남아 있다", run(body, ["kind:parent"])[1][0])
+
     def test_single_stage_fails(self):
         body = self.PARENT.replace(self.LAST_STAGE + "\n", "")
         self.assertEqual(run(body, ["kind:parent"])[1], ["단계: 1줄로 하한 2줄보다 적다. 단계가 하나면 kind:change나 kind:defect로 쓴다"])

@@ -33,6 +33,7 @@ COMMENT_ERRORS_MAX = 50
 ADR_REF = re.compile(r"^ADR (\d{3})\b")
 STAGE_LINE = re.compile(r"^- [^:\s][^:]*: \S")
 CHECKBOX = re.compile(r"^\s*[-*]\s+\[[ xX]\]")
+ANGLE_TOKEN = re.compile(r"<[^<>]+>")
 SIGNAL_TITLE = re.compile(r"^\[signal:([a-z0-9-]+)\] \S")
 
 
@@ -155,6 +156,8 @@ def stage_errors(name: str, text: str, minimum: int) -> list[str]:
     for line in lines:
         if CHECKBOX.match(line):
             errors.append(f"{name}: `{line.strip()}`에 체크박스가 있다. 끝났는지는 하위 이슈의 닫힘으로 보고, 줄에는 하위 이슈 번호만 적는다")
+        elif ANGLE_TOKEN.search(line):
+            errors.append(f"{name}: `{line.strip()}`에 `<...>` 자리표시자가 남아 있다. 계층과 단계 제목을 채운다")
         elif not STAGE_LINE.match(line):
             errors.append(f"{name}: `{line.strip()}`이 `- <계층>: <단계 제목>` 꼴이 아니다. 하위 이슈를 만든 단계는 줄 끝에 ` #N`을 붙인다")
     if len(lines) < minimum:
