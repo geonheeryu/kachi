@@ -9,7 +9,6 @@ import me.rgunny.kachi.notification.worker.config.DiscordNotificationSenderConfi
 import me.rgunny.kachi.notification.worker.config.NotificationSenderProperties
 import me.rgunny.kachi.notification.worker.support.TestSecretEnvironment
 import org.junit.jupiter.api.DisplayName
-import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.junit.jupiter.api.Test
 import java.time.Duration
 import java.time.ZoneId
@@ -23,9 +22,7 @@ class DiscordNotificationSenderRealIntegrationTest {
     @Test
     @DisplayName("실제 Discord incoming webhook으로 테스트 메시지를 전송한다")
     fun sendRealWebhook() {
-        val webhookUrl = TestSecretEnvironment.value(WEBHOOK_URL_ENV)
-        assumeTrue(webhookUrl != null, "KACHI_NOTIFICATION_DISCORD_WEBHOOK_URL is not configured")
-        val configuredWebhookUrl = requireNotNull(webhookUrl)
+        val configuredWebhookUrl = requireNotNull(TestSecretEnvironment.value(WEBHOOK_URL_ENV)) { "$WEBHOOK_URL_ENV is not configured" }
 
         runBlocking {
             val config = DiscordNotificationSenderConfig()
