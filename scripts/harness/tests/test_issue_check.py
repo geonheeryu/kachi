@@ -15,7 +15,7 @@ TRACKED = [
 OWNER = {"association": "OWNER", "login": "someone"}
 LEDGER = {"011", "043"}
 
-CHANGE_BODY = """### 끝 상태
+CHANGE_BODY = """### 목표
 ADR 목록 검사가 대체 줄이 없는 ADR을 잡는다.
 
 ### 근거
@@ -26,7 +26,7 @@ ADR 목록 검사가 대체 줄이 없는 ADR을 잡는다.
 - `scripts/harness/check_docs.py`
 - `scripts/harness/tests/test_check_docs.py`
 
-### 수용 기준
+### 완료 조건
 ```bash
 cd scripts/harness/tests && PYTHONPATH=.. python3 -m unittest -q test_check_docs
 python3 scripts/harness/check_docs.py
@@ -70,20 +70,20 @@ class ChangeIssueTests(unittest.TestCase):
     def test_placeholder_required_section_fails(self):
         body = CHANGE_BODY.replace("사용자 지시", "TBD")
         _, errors = run(body, ["kind:change"])
-        self.assertEqual(errors, ["필수 칸 `출처`이 없거나 비었다"])
+        self.assertEqual(errors, ["필수 항목 `출처`이 없거나 비었다"])
 
     def test_angle_placeholder_fails(self):
-        body = CHANGE_BODY.replace("ADR 목록 검사가 대체 줄이 없는 ADR을 잡는다.", "<끝 상태>")
+        body = CHANGE_BODY.replace("ADR 목록 검사가 대체 줄이 없는 ADR을 잡는다.", "<목표>")
         _, errors = run(body, ["kind:change"])
-        self.assertIn("필수 칸 `끝 상태`이 없거나 비었다", errors)
+        self.assertIn("필수 항목 `목표`이 없거나 비었다", errors)
 
     def test_unknown_section_fails(self):
         _, errors = run(CHANGE_BODY + "\n### 배경\n긴 설명\n", ["kind:change"])
-        self.assertIn("칸 `배경`은 kind:change의 칸이 아니다", errors)
+        self.assertIn("항목 `배경`은 kind:change의 항목이 아니다", errors)
 
     def test_empty_optional_section_fails(self):
         _, errors = run(CHANGE_BODY + "\n### 참고 위치\n없음\n", ["kind:change"])
-        self.assertIn("선택 칸 `참고 위치`이 비었다", errors[0])
+        self.assertIn("선택 항목 `참고 위치`이 비었다", errors[0])
 
     def test_missing_path_fails_and_new_path_passes(self):
         missing = CHANGE_BODY.replace("- `scripts/harness/check_docs.py`", "- `scripts/harness/nothing.py`")
@@ -125,17 +125,17 @@ class ChangeIssueTests(unittest.TestCase):
         )
         self.assertIn("리터럴 확인", run(body, ["kind:change"])[1][0])
 
-    def test_open_questions_block_start(self):
-        body = CHANGE_BODY + "\n### 열린 질문\n- 검사를 pre-commit에도 걸까\n"
+    def test_needs_confirmation_blocks_start(self):
+        body = CHANGE_BODY + "\n### 확인 필요\n- 검사를 pre-commit에도 걸까\n"
         _, errors = run(body, ["kind:change"])
-        self.assertEqual(errors, ["열린 질문: 답을 받기 전에는 착수할 수 없다. 답을 반영한 뒤 칸을 지운다"])
+        self.assertEqual(errors, ["확인 필요: 사용자의 답을 받기 전에는 착수할 수 없다. 답을 반영한 뒤 항목을 지운다"])
 
-    def test_open_questions_without_dash_also_block_start(self):
+    def test_needs_confirmation_without_dash_also_blocks_start(self):
         for line in ("* 검사를 pre-commit에도 걸까", "1. 검사를 pre-commit에도 걸까", "검사를 pre-commit에도 걸까"):
             with self.subTest(line=line):
-                _, errors = run(CHANGE_BODY + f"\n### 열린 질문\n{line}\n", ["kind:change"])
-                self.assertIn("열린 질문: 질문마다 `- `로 시작하는 줄 하나로 쓴다", errors)
-                self.assertIn("열린 질문: 답을 받기 전에는 착수할 수 없다. 답을 반영한 뒤 칸을 지운다", errors)
+                _, errors = run(CHANGE_BODY + f"\n### 확인 필요\n{line}\n", ["kind:change"])
+                self.assertIn("확인 필요: 줄마다 `- `로 시작한다", errors)
+                self.assertIn("확인 필요: 사용자의 답을 받기 전에는 착수할 수 없다. 답을 반영한 뒤 항목을 지운다", errors)
 
     def test_section_with_one_angle_line_among_content_passes(self):
         body = CHANGE_BODY.replace("사용자 지시", "사용자 지시\n<https://github.com/o/r/pull/12>")
@@ -143,7 +143,7 @@ class ChangeIssueTests(unittest.TestCase):
 
     def test_dash_only_section_is_empty(self):
         body = CHANGE_BODY.replace("사용자 지시", "-")
-        self.assertEqual(run(body, ["kind:change"])[1], ["필수 칸 `출처`이 없거나 비었다"])
+        self.assertEqual(run(body, ["kind:change"])[1], ["필수 항목 `출처`이 없거나 비었다"])
 
     def test_path_line_without_a_path_fails(self):
         body = CHANGE_BODY.replace("- `scripts/harness/tests/test_check_docs.py`", "- #56")
@@ -170,7 +170,7 @@ class DefectAndSignalTests(unittest.TestCase):
 ### 수정 범위
 - `scripts/harness/check_docs.py`
 
-### 수용 기준
+### 완료 조건
 ```bash
 python3 scripts/harness/check_docs.py
 ```
@@ -232,10 +232,10 @@ class OutputTests(unittest.TestCase):
         self.assertEqual(issue_check.find_own_comment(comments)["id"], 1)
 
     def test_render_lists_errors(self):
-        text = issue_check.render("kind:change", ["필수 칸 `출처`이 없거나 비었다"])
+        text = issue_check.render("kind:change", ["필수 항목 `출처`이 없거나 비었다"])
         self.assertTrue(text.startswith(issue_check.MARKER))
         self.assertIn("위반", text)
-        self.assertIn("- 필수 칸 `출처`이 없거나 비었다", text)
+        self.assertIn("- 필수 항목 `출처`이 없거나 비었다", text)
 
 
 class ApplyTests(unittest.TestCase):
@@ -258,7 +258,7 @@ class ApplyTests(unittest.TestCase):
     def test_failed_comment_leaves_no_format_ok(self):
         issue_check.pr_review.gh = self.fake_gh(fail_on="/comments")
         with self.assertRaises(RuntimeError):
-            issue_check.apply("o/r", 7, {"format:ok", "kind:change"}, "kind:change", ["필수 칸 `출처`이 없거나 비었다"])
+            issue_check.apply("o/r", 7, {"format:ok", "kind:change"}, "kind:change", ["필수 항목 `출처`이 없거나 비었다"])
         self.assertEqual(self.calls[0], ("repos/o/r/issues/7/labels/format%3Aok", "-X", "DELETE"))
         self.assertFalse(any(call[0].endswith("/labels") for call in self.calls))
 
