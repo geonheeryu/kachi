@@ -219,6 +219,69 @@ python3 scripts/harness/check_docs.py
         self.assertIn("신호: 키가", run(missing_key, ["kind:signal"], title=title, author=bot)[1][0])
 
 
+class ParentIssueTests(unittest.TestCase):
+    PARENT = """### 목표
+루프가 `ready` 이슈를 PR까지 만든다.
+
+### 근거
+- ADR 043
+
+### 단계
+- 하네스: 본문이 바뀐 이슈에서 ready 레이블 떼기 #87
+- 워크플로: ready 이슈를 실행하는 loop-run 워크플로
+
+### 완료 조건 요약
+단계의 PR이 모두 병합된다.
+
+### 출처
+사용자 지시
+"""
+    LAST_STAGE = "- 워크플로: ready 이슈를 실행하는 loop-run 워크플로"
+
+    def test_stages_with_and_without_number_pass(self):
+        self.assertEqual(run(self.PARENT, ["kind:parent"]), ("kind:parent", []))
+
+    def test_parent_without_stages_fails(self):
+        body = self.PARENT.replace("### 단계\n- 하네스: 본문이 바뀐 이슈에서 ready 레이블 떼기 #87\n" + self.LAST_STAGE + "\n\n", "")
+        self.assertEqual(run(body, ["kind:parent"])[1], ["필수 항목 `단계`이 없거나 비었다"])
+
+    def test_checkbox_stage_fails(self):
+        for mark in ("[ ]", "[x]"):
+            with self.subTest(mark=mark):
+                body = self.PARENT.replace(self.LAST_STAGE, self.LAST_STAGE.replace("- ", f"- {mark} ", 1))
+                self.assertIn("체크박스가 있다", run(body, ["kind:parent"])[1][0])
+
+    def test_stage_line_without_layer_fails(self):
+        for line in ("- ready 이슈를 실행하는 loop-run 워크플로", "  - 워크플로: 하위 설명", "워크플로: ready 이슈 실행", "- 워크플로:"):
+            with self.subTest(line=line):
+                body = self.PARENT.replace(self.LAST_STAGE, self.LAST_STAGE + "\n" + line)
+                self.assertIn("`- <계층>: <단계 제목>` 꼴이 아니다", run(body, ["kind:parent"])[1][0])
+
+    def test_placeholder_stage_line_fails(self):
+        cases = {
+            "- <계층>: <단계 제목>": "계층, 단계 제목",
+            "- 하네스: <단계 제목>": "단계 제목",
+            "- <계층>: 검사기 정리": "계층",
+            "- 하네스: 검사기 #<N>": "번호",
+            "- 하네스: 검사기 #<하위 이슈 번호>": "번호",
+            "- 하네스: 검사기 #<N>.": "번호",
+        }
+        for line, parts in cases.items():
+            with self.subTest(line=line):
+                body = self.PARENT.replace(self.LAST_STAGE, self.LAST_STAGE + "\n" + line)
+                self.assertEqual(run(body, ["kind:parent"])[1], [f"단계: `{line}`의 {parts} 자리에 `<...>` 자리표시자가 남아 있다"])
+
+    def test_angle_brackets_inside_stage_title_pass(self):
+        for line in ("- 도메인: Result<T> 반환으로 바꿈", "- 코어: `Map<K, V>` 직렬화 정리 #120"):
+            with self.subTest(line=line):
+                body = self.PARENT.replace(self.LAST_STAGE, self.LAST_STAGE + "\n" + line)
+                self.assertEqual(run(body, ["kind:parent"])[1], [])
+
+    def test_single_stage_fails(self):
+        body = self.PARENT.replace(self.LAST_STAGE + "\n", "")
+        self.assertEqual(run(body, ["kind:parent"])[1], ["단계: 1줄로 하한 2줄보다 적다. 단계가 하나면 kind:change나 kind:defect로 쓴다"])
+
+
 class OutputTests(unittest.TestCase):
     def test_label_changes_keep_one_format_label(self):
         self.assertEqual(issue_check.label_changes({"format:invalid", "kind:change"}, True), (["format:ok"], ["format:invalid"]))
