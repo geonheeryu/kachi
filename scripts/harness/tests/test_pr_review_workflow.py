@@ -167,7 +167,6 @@ class WorkflowSchemaTests(unittest.TestCase):
 
     def test_filled_result_shows_rule_kind_and_pre_existing_in_summary(self):
         result = sample(json_schema("claude"))
-        result["previous"] = []
         review = pr_review.build_review(result, None, "a" * 40, {"src/A.kt"})
         summary = pr_review.render_summary(review)
         finding = next(line for line in summary.split("\n") if line.startswith("- [P0] R1-1 "))
@@ -220,6 +219,9 @@ class ClearExecutionFileTests(StepRunner):
 class UsageStepTests(StepRunner):
     """실행 기록과 모델 단계의 결과로 측정 값을 GITHUB_OUTPUT에 쓴다."""
 
+    PRIMARY = mapping(WORKFLOW, "env", depth=0)["REVIEW_MODEL"]
+    FALLBACK = mapping(WORKFLOW, "env", depth=0)["REVIEW_FALLBACK_MODEL"]
+
     def outcome_variables(self) -> tuple[str, str]:
         env = mapping(step("usage"), "env")
         names = {expression: name for name, expression in env.items()}
@@ -247,13 +249,13 @@ class UsageStepTests(StepRunner):
         ]
         self.assertEqual(
             self.usage("success", "skipped", messages),
-            {"model": "claude-fable-5-2", "turns": "12", "subtype": "success", "cost": "0.5123"},
+            {"model": self.PRIMARY, "turns": "12", "subtype": "success", "cost": "0.5123"},
         )
 
     def test_fallback_model_without_record(self):
         self.assertEqual(
             self.usage("success", "failure"),
-            {"model": "claude-opus-5-5", "turns": "", "subtype": "", "cost": ""},
+            {"model": self.FALLBACK, "turns": "", "subtype": "", "cost": ""},
         )
 
     def test_skipped_primary_leaves_every_value_empty(self):
@@ -263,14 +265,32 @@ class UsageStepTests(StepRunner):
         messages = [{"type": "result", "subtype": "success\nturns=99", "num_turns": "1=2", "total_cost_usd": "1 2"}]
         self.assertEqual(
             self.usage("success", "skipped", messages),
-            {"model": "claude-fable-5-2", "turns": "", "subtype": "", "cost": ""},
+            {"model": self.PRIMARY, "turns": "", "subtype": "", "cost": ""},
         )
+
+    def test_cost_is_fixed_to_four_decimals(self):
+        cases = {
+            1.1494840000000002: "1.1495",
+            "1.2e-03": "0.0012",
+            "4e-05": "0.0000",
+            "3": "3.0000",
+            '"0.5"': "",
+            "true": "",
+            "null": "",
+            "NaN": "",
+        }
+        for raw, written in cases.items():
+            with self.subTest(raw=raw):
+                text = raw if isinstance(raw, str) else repr(raw)
+                (self.runner_temp / EXECUTION_FILE).write_text(f'[{{"type": "result", "total_cost_usd": {text}}}]')
+                self.output.write_text("")
+                self.assertEqual(self.usage("success", "skipped")["cost"], written)
 
     def test_unreadable_record_leaves_values_empty(self):
         (self.runner_temp / EXECUTION_FILE).write_text("{")
         self.assertEqual(
             self.usage("success", "skipped"),
-            {"model": "claude-fable-5-2", "turns": "", "subtype": "", "cost": ""},
+            {"model": self.PRIMARY, "turns": "", "subtype": "", "cost": ""},
         )
 
 
