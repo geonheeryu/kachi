@@ -46,8 +46,3 @@
 | notification-worker | `KACHI_NOTIFICATION_SENDER_*_ENABLED` | `false` | 실 sender를 모두 끄면 mock sender가 모든 채널을 맡는다. |
 
 story-service의 판정 임계값과 judge 종류, ai-service의 `min-new-articles`는 기본값 그대로다.
-
-## 관련 문서
-
-- [ADR 029(전체 사이클 검증과 e2e-test 모듈)](../docs/decisions/029-전체-사이클-검증과-e2e-test-모듈.md)
-- [ADR 035(notification-routing의 story 요약 소비와 storyId 멱등)](../docs/decisions/035-notification-routing-story-요약-소비와-storyId-멱등.md)

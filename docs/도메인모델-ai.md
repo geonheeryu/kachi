@@ -4,11 +4,6 @@ ai-service의 도메인 모델이다. story-service의 이벤트를 받아 story
 반복 실패하는 story는 격리해 다른 story의 요약을 막지 않는다.
 공통 관례는 [도메인모델.md](도메인모델.md)를 따른다.
 
-관련 결정: 
-  - ADR 010(초기 설계), 020(scheduler 실행 모델과 격리),
-  - 021(LLM 실패 분류·서킷·failover·격리), 030(LLM 호출 단위·실패 분류·실호출 검증),
-  - 022(outbox와 이벤트 발행 보장), 031(요약 단위를 story로), 034(story 요약), 035(routing의 story 요약 소비).
-
 ## 격리
 
 ### story 격리(StoryQuarantine)

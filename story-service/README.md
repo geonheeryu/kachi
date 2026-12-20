@@ -195,12 +195,3 @@ TEI·Qdrant 주소는 `.env`의 `KACHI_STORY_TEI_EMBEDDING_BASE_URL`·`KACHI_STO
 
 - ai-service가 `story.split`·`story.split-rejected`를 반영하면 분리 요청 소비자를 켠다.
 - Schema Registry 도입은 정하지 않았다.
-
-## 관련 문서
-
-- [015. notification outbox publish runtime](../docs/decisions/015-notification-outbox-publish-runtime.md)
-- [017. MongoDB replica set 전환과 트랜잭션 전제](../docs/decisions/017-mongodb-replica-set-전환과-트랜잭션-전제.md)
-- [022. ai-service outbox와 이벤트 발행 보장](../docs/decisions/022-ai-service-outbox와-이벤트-발행-보장.md)
-- [031. 요약 단위를 키워드에서 story로](../docs/decisions/031-요약-단위를-키워드에서-story로.md)
-- [033. story-service 조립](../docs/decisions/033-story-service-조립.md)
-- [036. 실행 lock 포트 분리와 lock 범위](../docs/decisions/036-실행-lock-포트-분리와-lock-범위.md)
