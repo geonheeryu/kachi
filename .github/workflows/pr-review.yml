@@ -5,6 +5,11 @@ name: pr-review
 on:
   pull_request:
     types: [opened, synchronize, ready_for_review, reopened]
+# 두 모델 단계와 판정 줄의 측정 값이 함께 쓰는 값
+env:
+  REVIEW_MODEL: claude-fable-5-2
+  REVIEW_FALLBACK_MODEL: claude-opus-5-5
+  REVIEW_MAX_TURNS: "40"
 jobs:
   # 신뢰할 수 없는 입력(PR 내용)을 읽는 job. 쓰기 권한과 셸이 없다.
   review:
@@ -25,6 +30,10 @@ jobs:
       seen: ${{ steps.collect.outputs.seen }}
       # 기본 모델이 결과를 내지 못하면 대체 모델의 결과를 쓴다(ADR 037).
       result: ${{ steps.claude.outputs.structured_output || steps.claude_fallback.outputs.structured_output }}
+      model: ${{ steps.usage.outputs.model }}
+      turns: ${{ steps.usage.outputs.turns }}
+      subtype: ${{ steps.usage.outputs.subtype }}
+      cost: ${{ steps.usage.outputs.cost }}
     steps:
       # 병합 커밋이 아니라 PR head를 받는다. 봇이 적는 줄 번호와 인라인 코멘트의 commit_id가 같은 커밋을 가리켜야 한다.
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -50,7 +59,7 @@ jobs:
           PR: ${{ github.event.pull_request.number }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: python3 "$RUNNER_TEMP/pr_review.py" collect --repo "$REPO" --pr "$PR" --head "$HEAD_SHA" --out .pr-review-input
-      # SHA를 올릴 때 다시 확인할 것: github_token을 주면 OIDC 교환을 건너뛰는지(src/github/token.ts), --setting-sources 처리, --json-schema와 structured_output 출력.
+      # SHA를 올릴 때 다시 확인할 것: github_token을 주면 OIDC 교환을 건너뛰는지(src/github/token.ts), --setting-sources 처리, --json-schema와 structured_output 출력, execution_file output과 그 경로($RUNNER_TEMP/claude-execution-output.json), result 메시지의 num_turns·subtype·total_cost_usd.
       # 쓰지 않는 입력: track_progress, show_full_output, allowed_bots, allowed_non_write_users, 개인 access token.
       - uses: anthropics/claude-code-action@acfe7992852970efb4fee683d63d628e3e52df67 # v1
         id: claude
@@ -66,15 +75,23 @@ jobs:
             입력은 작업 디렉터리의 `.pr-review-input/`에 있다. 지침의 "입력 파일" 절 순서로 읽는다.
             결과는 지침의 "결과" 절대로 JSON 하나로 낸다. 코멘트를 쓰는 도구는 없다.
           claude_args: |
-            --model claude-fable-5-2
+            --model ${{ env.REVIEW_MODEL }}
             --permission-mode default
             --setting-sources user
-            --max-turns 40
+            --max-turns ${{ env.REVIEW_MAX_TURNS }}
             --allowedTools "Read,Grep,Glob,StructuredOutput"
             --disallowedTools "Bash,Edit,Write,MultiEdit,NotebookEdit,WebFetch,WebSearch"
             --append-system-prompt-file ${{ runner.temp }}/pr-review-system.md
-            --json-schema '{"type":"object","properties":{"findings":{"type":"array","items":{"type":"object","properties":{"grade":{"type":"string","enum":["P0","P1","P2"]},"path":{"type":"string"},"line":{"type":"integer"},"text":{"type":"string"}},"required":["grade","path","line","text"]}},"previous":{"type":"array","items":{"type":"object","properties":{"id":{"type":"string"},"status":{"type":"string","enum":["해결됨","소명됨","남음"]},"note":{"type":"string"}},"required":["id","status"]}},"questions":{"type":"array","items":{"type":"string"}},"reviewed":{"type":"string"},"not_reviewed":{"type":"string"}},"required":["findings","previous","questions","reviewed","not_reviewed"]}'
-      # 기본 모델(claude-fable-5-2)이 결과를 내지 못한 실행만 대체 모델로 한 번 더 돈다(ADR 037). 인자는 위 단계와 모델 줄만 다르다.
+            --json-schema '{"type":"object","properties":{"findings":{"type":"array","items":{"type":"object","properties":{"grade":{"type":"string","enum":["P0","P1","P2"]},"path":{"type":"string"},"line":{"type":"integer"},"text":{"type":"string"},"rule":{"type":"string"},"kind":{"type":"string"}},"required":["grade","path","line","text","rule","kind"]}},"pre_existing":{"type":"array","items":{"type":"object","properties":{"path":{"type":"string"},"line":{"type":"integer"},"text":{"type":"string"}},"required":["path","line","text"]}},"previous":{"type":"array","items":{"type":"object","properties":{"id":{"type":"string"},"status":{"type":"string","enum":["해결됨","소명됨","남음"]},"note":{"type":"string"}},"required":["id","status"]}},"questions":{"type":"array","items":{"type":"string"}},"reviewed":{"type":"string"},"not_reviewed":{"type":"string"}},"required":["findings","pre_existing","previous","questions","reviewed","not_reviewed"]}'
+      # 기본 모델의 실행 기록을 지운다. 대체 모델이 기록을 남기지 못해도 측정 값이 기본 모델의 것으로 적히지 않는다.
+      # 아래 대체 단계의 if에는 상태 함수가 없어, 이 단계가 실패하면 대체 단계도 돌지 않는다.
+      - name: 기본 모델의 실행 기록 지우기
+        id: clear_execution_file
+        if: steps.collect.outputs.skip != 'true' && steps.claude.outputs.structured_output == ''
+        run: |
+          rm -f "$RUNNER_TEMP/claude-execution-output.json"
+      # 기본 모델(REVIEW_MODEL)이 결과를 내지 못한 실행만 대체 모델(REVIEW_FALLBACK_MODEL)로 한 번 더 돈다(ADR 037).
+      # 인자는 위 단계와 모델 줄만 다르고, 턴 상한은 같은 REVIEW_MAX_TURNS다.
       - uses: anthropics/claude-code-action@acfe7992852970efb4fee683d63d628e3e52df67 # v1
         id: claude_fallback
         if: steps.collect.outputs.skip != 'true' && steps.claude.outputs.structured_output == ''
@@ -87,14 +104,46 @@ jobs:
             입력은 작업 디렉터리의 `.pr-review-input/`에 있다. 지침의 "입력 파일" 절 순서로 읽는다.
             결과는 지침의 "결과" 절대로 JSON 하나로 낸다. 코멘트를 쓰는 도구는 없다.
           claude_args: |
-            --model claude-opus-5-5
+            --model ${{ env.REVIEW_FALLBACK_MODEL }}
             --permission-mode default
             --setting-sources user
-            --max-turns 40
+            --max-turns ${{ env.REVIEW_MAX_TURNS }}
             --allowedTools "Read,Grep,Glob,StructuredOutput"
             --disallowedTools "Bash,Edit,Write,MultiEdit,NotebookEdit,WebFetch,WebSearch"
             --append-system-prompt-file ${{ runner.temp }}/pr-review-system.md
-            --json-schema '{"type":"object","properties":{"findings":{"type":"array","items":{"type":"object","properties":{"grade":{"type":"string","enum":["P0","P1","P2"]},"path":{"type":"string"},"line":{"type":"integer"},"text":{"type":"string"}},"required":["grade","path","line","text"]}},"previous":{"type":"array","items":{"type":"object","properties":{"id":{"type":"string"},"status":{"type":"string","enum":["해결됨","소명됨","남음"]},"note":{"type":"string"}},"required":["id","status"]}},"questions":{"type":"array","items":{"type":"string"}},"reviewed":{"type":"string"},"not_reviewed":{"type":"string"}},"required":["findings","previous","questions","reviewed","not_reviewed"]}'
+            --json-schema '{"type":"object","properties":{"findings":{"type":"array","items":{"type":"object","properties":{"grade":{"type":"string","enum":["P0","P1","P2"]},"path":{"type":"string"},"line":{"type":"integer"},"text":{"type":"string"},"rule":{"type":"string"},"kind":{"type":"string"}},"required":["grade","path","line","text","rule","kind"]}},"pre_existing":{"type":"array","items":{"type":"object","properties":{"path":{"type":"string"},"line":{"type":"integer"},"text":{"type":"string"}},"required":["path","line","text"]}},"previous":{"type":"array","items":{"type":"object","properties":{"id":{"type":"string"},"status":{"type":"string","enum":["해결됨","소명됨","남음"]},"note":{"type":"string"}},"required":["id","status"]}},"questions":{"type":"array","items":{"type":"string"}},"reviewed":{"type":"string"},"not_reviewed":{"type":"string"}},"required":["findings","pre_existing","previous","questions","reviewed","not_reviewed"]}'
+      # 판정 줄 끝의 측정 값. 실행 기록의 마지막 result 메시지에서 꺼내고, 모델은 결과를 낸 단계로 정한다.
+      # 한 줄이고 [A-Za-z0-9._-]로만 된 값만 쓰고 그 밖은 빈 값이다. 형식 판정은 post의 pr_review.py가 한다.
+      - name: 측정 값 꺼내기
+        id: usage
+        if: always() && steps.collect.outputs.skip != 'true'
+        shell: python3 {0}
+        env:
+          CLAUDE_OUTCOME: ${{ steps.claude.outcome }}
+          FALLBACK_OUTCOME: ${{ steps.claude_fallback.outcome }}
+        run: |
+          import json
+          import os
+          import re
+
+          if os.environ["CLAUDE_OUTCOME"] == "skipped":
+              model = ""
+          elif os.environ["FALLBACK_OUTCOME"] == "skipped":
+              model = os.environ["REVIEW_MODEL"]
+          else:
+              model = os.environ["REVIEW_FALLBACK_MODEL"]
+          try:
+              with open(os.path.join(os.environ["RUNNER_TEMP"], "claude-execution-output.json"), encoding="utf-8") as record:
+                  messages = json.load(record)
+          except (OSError, ValueError):
+              messages = []
+          results = [m for m in messages if isinstance(m, dict) and m.get("type") == "result"] if isinstance(messages, list) else []
+          last = results[-1] if results else {}
+          values = {"model": model, "turns": last.get("num_turns"), "subtype": last.get("subtype"), "cost": last.get("total_cost_usd")}
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
+              for name, raw in values.items():
+                  text = "" if raw is None else str(raw)
+                  output.write(f"{name}={text if re.fullmatch(r'[A-Za-z0-9._-]+', text) else ''}\n")
   # 봇의 결과를 검증해 코멘트를 쓰는 job. PR 내용을 모델에 넣지 않는다.
   # review job이 실패하거나 취소되어 결과가 없어도 돈다. 그때는 스크립트가 요약의 판정 줄을 미완료로 고치고 exit 1로 끝난다.
   # 요약이 이미 그 커밋의 판정을 보여 주고 있으면 고치지 않는다.
@@ -125,4 +174,10 @@ jobs:
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           PR_REVIEW_RESULT: ${{ needs.review.outputs.result }}
           PR_REVIEW_SEEN: ${{ needs.review.outputs.seen }}
+          PR_REVIEW_MODEL: ${{ needs.review.outputs.model }}
+          PR_REVIEW_TURNS: ${{ needs.review.outputs.turns }}
+          PR_REVIEW_SUBTYPE: ${{ needs.review.outputs.subtype }}
+          PR_REVIEW_COST: ${{ needs.review.outputs.cost }}
+          PR_REVIEW_MAX_TURNS: ${{ env.REVIEW_MAX_TURNS }}
+          PR_REVIEW_EXPECTED: bug
         run: python3 scripts/harness/pr_review.py post --repo "$REPO" --pr "$PR" --head "$HEAD_SHA"
