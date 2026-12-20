@@ -114,8 +114,8 @@ jobs:
             --json-schema '{"type":"object","properties":{"findings":{"type":"array","items":{"type":"object","properties":{"grade":{"type":"string","enum":["P0","P1","P2"]},"path":{"type":"string"},"line":{"type":"integer"},"text":{"type":"string"},"rule":{"type":"string"},"kind":{"type":"string"}},"required":["grade","path","line","text","rule","kind"]}},"pre_existing":{"type":"array","items":{"type":"object","properties":{"path":{"type":"string"},"line":{"type":"integer"},"text":{"type":"string"}},"required":["path","line","text"]}},"previous":{"type":"array","items":{"type":"object","properties":{"id":{"type":"string"},"status":{"type":"string","enum":["해결됨","소명됨","남음"]},"note":{"type":"string"}},"required":["id","status"]}},"questions":{"type":"array","items":{"type":"string"}},"reviewed":{"type":"string"},"not_reviewed":{"type":"string"}},"required":["findings","pre_existing","previous","questions","reviewed","not_reviewed"]}'
       # 판정 줄 끝의 측정 값. 실행 기록의 마지막 result 메시지에서 꺼낸다.
       # 모델은 결과가 아니라 단계의 outcome으로 정한다. 결과를 내지 못한 대체 단계도 돈 단계로 보고 대체 모델을 적는다.
-      # 비용은 소수 넷째 자리로 적는다. str()의 지수 표기(5e-05)와 긴 float는 post의 비용 형식에 맞지 않아 ?가 된다.
-      # 한 줄이고 [A-Za-z0-9._-]로만 된 값만 GITHUB_OUTPUT에 쓴다. 형식 판정은 post의 pr_review.py가 한다.
+      # 비용은 소수 넷째 자리로 적는다. str()의 지수 표기(5e-05)는 post의 비용 형식에 맞지 않아 ?가 되고, float 오차의 긴 자릿수(1.1494840000000002)는 판정 줄에 그대로 나간다.
+      # 값이 GITHUB_OUTPUT에 다른 키를 끼워 넣지 못하게 한 줄이고 [A-Za-z0-9._-]로만 된 값만 쓴다. 형식 판정은 post의 pr_review.py가 한다.
       - name: 측정 값 꺼내기
         id: usage
         if: always() && steps.collect.outputs.skip != 'true'
@@ -144,7 +144,7 @@ jobs:
           last = results[-1] if results else {}
           cost = last.get("total_cost_usd")
           try:
-              # float로 바꿀 수 없는 큰 정수는 OverflowError다. 빈 값으로 둔다.
+              # float로 바꿀 수 없는 큰 정수에서 math.isfinite가 OverflowError를 낸다
               numeric = isinstance(cost, (int, float)) and not isinstance(cost, bool) and math.isfinite(cost)
               cost = f"{cost:.4f}" if numeric else None
           except OverflowError:
