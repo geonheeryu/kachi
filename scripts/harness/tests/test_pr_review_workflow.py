@@ -269,8 +269,9 @@ class UsageStepTests(StepRunner):
         )
 
     def test_cost_is_fixed_to_four_decimals(self):
+        # 키는 실행 기록에 적히는 JSON 글이다
         cases = {
-            1.1494840000000002: "1.1495",
+            "1.1494840000000002": "1.1495",
             "1.2e-03": "0.0012",
             "4e-05": "0.0000",
             "3": "3.0000",
@@ -278,11 +279,11 @@ class UsageStepTests(StepRunner):
             "true": "",
             "null": "",
             "NaN": "",
+            "1" + "0" * 400: "",
         }
         for raw, written in cases.items():
             with self.subTest(raw=raw):
-                text = raw if isinstance(raw, str) else repr(raw)
-                (self.runner_temp / EXECUTION_FILE).write_text(f'[{{"type": "result", "total_cost_usd": {text}}}]')
+                (self.runner_temp / EXECUTION_FILE).write_text(f'[{{"type": "result", "total_cost_usd": {raw}}}]')
                 self.output.write_text("")
                 self.assertEqual(self.usage("success", "skipped")["cost"], written)
 

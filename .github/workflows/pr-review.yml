@@ -113,9 +113,9 @@ jobs:
             --append-system-prompt-file ${{ runner.temp }}/pr-review-system.md
             --json-schema '{"type":"object","properties":{"findings":{"type":"array","items":{"type":"object","properties":{"grade":{"type":"string","enum":["P0","P1","P2"]},"path":{"type":"string"},"line":{"type":"integer"},"text":{"type":"string"},"rule":{"type":"string"},"kind":{"type":"string"}},"required":["grade","path","line","text","rule","kind"]}},"pre_existing":{"type":"array","items":{"type":"object","properties":{"path":{"type":"string"},"line":{"type":"integer"},"text":{"type":"string"}},"required":["path","line","text"]}},"previous":{"type":"array","items":{"type":"object","properties":{"id":{"type":"string"},"status":{"type":"string","enum":["해결됨","소명됨","남음"]},"note":{"type":"string"}},"required":["id","status"]}},"questions":{"type":"array","items":{"type":"string"}},"reviewed":{"type":"string"},"not_reviewed":{"type":"string"}},"required":["findings","pre_existing","previous","questions","reviewed","not_reviewed"]}'
       # 판정 줄 끝의 측정 값. 실행 기록의 마지막 result 메시지에서 꺼낸다.
-      # 모델은 두 모델 단계의 outcome으로 정한다. 기본 단계가 건너뛰어졌으면 빈 값, 대체 단계가 건너뛰어졌으면 REVIEW_MODEL, 그 밖은 REVIEW_FALLBACK_MODEL이다.
-      # 비용은 소수 넷째 자리 고정 표기로 적고 숫자가 아니면 빈 값이다.
-      # 한 줄이고 [A-Za-z0-9._-]로만 된 값만 쓰고 그 밖은 빈 값이다. 형식 판정은 post의 pr_review.py가 한다.
+      # 모델은 결과가 아니라 단계의 outcome으로 정한다. 결과를 내지 못한 대체 단계도 돈 단계로 보고 대체 모델을 적는다.
+      # 비용은 소수 넷째 자리로 적는다. str()의 지수 표기(5e-05)와 긴 float는 post의 비용 형식에 맞지 않아 ?가 된다.
+      # 한 줄이고 [A-Za-z0-9._-]로만 된 값만 GITHUB_OUTPUT에 쓴다. 형식 판정은 post의 pr_review.py가 한다.
       - name: 측정 값 꺼내기
         id: usage
         if: always() && steps.collect.outputs.skip != 'true'
@@ -143,8 +143,13 @@ jobs:
           results = [m for m in messages if isinstance(m, dict) and m.get("type") == "result"] if isinstance(messages, list) else []
           last = results[-1] if results else {}
           cost = last.get("total_cost_usd")
-          numeric = isinstance(cost, (int, float)) and not isinstance(cost, bool) and math.isfinite(cost)
-          values = {"model": model, "turns": last.get("num_turns"), "subtype": last.get("subtype"), "cost": f"{cost:.4f}" if numeric else None}
+          try:
+              # float로 바꿀 수 없는 큰 정수는 OverflowError다. 빈 값으로 둔다.
+              numeric = isinstance(cost, (int, float)) and not isinstance(cost, bool) and math.isfinite(cost)
+              cost = f"{cost:.4f}" if numeric else None
+          except OverflowError:
+              cost = None
+          values = {"model": model, "turns": last.get("num_turns"), "subtype": last.get("subtype"), "cost": cost}
           with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
               for name, raw in values.items():
                   text = "" if raw is None else str(raw)
