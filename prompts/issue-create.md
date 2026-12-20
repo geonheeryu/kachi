@@ -63,7 +63,8 @@
 | 출처 | 예 | 사용자 지시 |
 | 확인 필요 | 아니요 | 작성자가 정할 수 없어 사용자의 답이 필요한 것, `- `로 시작하는 줄 3개까지. 이 항목이 남아 있으면 검사가 위반을 내고, 세션은 단계의 스펙을 달지 않는다 |
 
-- 단계 하나는 `prompts/task-create.md`의 phase 하나이고 PR 하나다. 단계 번호는 줄 순서다.
+- 단계 하나는 `prompts/task-create.md`의 phase 하나이고 PR 하나다.
+- 단계 번호는 줄 순서다.
 - 첫 단계는 문서 수정이다. 단계가 구현할 결정이 이미 `main`의 ADR이나 현행 문서에 있으면 문서 단계를 두지 않는다.
   - 예: ADR에 그 부모를 가리키는 `> 미구현. 이슈 #<부모 번호>` 표시가 있다.
 - 계층은 그 단계가 고치는 계층 하나의 이름이다. 이름의 목록은 정해 두지 않는다.
@@ -95,7 +96,7 @@
 
 ## 4. 작성 순서
 
-1. `prompts/task-create.md`의 phase 파일 작성 원칙(한 phase 한 계층, 금지 사항은 구체적으로)으로 본문을 쓴다. 원칙 1과 5 대신 2절 `kind:parent`의 첫 단계 규칙과 3절의 기준 커밋을 따른다.
+1. `prompts/task-create.md`의 phase 파일 작성 원칙(한 phase 한 계층, 금지 사항은 구체적으로)으로 본문을 쓴다. 원칙 1, 5, 6 대신 2절 `kind:parent`의 첫 단계 규칙, 3절의 기준 커밋, `docs/user-intervention.md` 6번의 동결 해제 절차를 따른다.
 2. 다른 문서에 있는 내용은 옮겨 적지 않고 경로로 가리킨다. 본문은 짧게 쓴다. Copilot PR 3,180건에서 "The shorter the description, the more likely the issue results in a merged pull request."였다([Sayagh 외](https://arxiv.org/abs/2512.21426)).
 3. 올리기 전에 같은 검사를 로컬에서 돌린다: `python3 scripts/harness/issue_check.py --title "<제목>" --body-file <파일> --kind kind:change`
 4. `tech-critic-lead`의 판정을 받는다. 부모는 목표와 단계 나눔을, 단계의 스펙(5절)은 자기 수정 범위와 완료 조건을 판정받는다. 판정은 참고 의견이고 결정은 사용자가 한다(`AGENTS.md`).
