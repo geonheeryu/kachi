@@ -231,14 +231,14 @@ class ParentIssueTests(unittest.TestCase):
 - 워크플로: ready 이슈를 실행하는 loop-run 워크플로
 
 ### 완료 조건 요약
-단계의 하위 이슈가 모두 닫힌다.
+단계의 PR이 모두 병합된다.
 
 ### 출처
 사용자 지시
 """
     LAST_STAGE = "- 워크플로: ready 이슈를 실행하는 loop-run 워크플로"
 
-    def test_stages_with_and_without_issue_number_pass(self):
+    def test_stages_with_and_without_number_pass(self):
         self.assertEqual(run(self.PARENT, ["kind:parent"]), ("kind:parent", []))
 
     def test_parent_without_stages_fails(self):
@@ -262,9 +262,9 @@ class ParentIssueTests(unittest.TestCase):
             "- <계층>: <단계 제목>": "계층, 단계 제목",
             "- 하네스: <단계 제목>": "단계 제목",
             "- <계층>: 검사기 정리": "계층",
-            "- 하네스: 검사기 #<N>": "하위 이슈 번호",
-            "- 하네스: 검사기 #<하위 이슈 번호>": "하위 이슈 번호",
-            "- 하네스: 검사기 #<N>.": "하위 이슈 번호",
+            "- 하네스: 검사기 #<N>": "번호",
+            "- 하네스: 검사기 #<하위 이슈 번호>": "번호",
+            "- 하네스: 검사기 #<N>.": "번호",
         }
         for line, parts in cases.items():
             with self.subTest(line=line):

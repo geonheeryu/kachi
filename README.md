@@ -249,4 +249,4 @@ SPRING_PROFILES_ACTIVE=dev ./scripts/app.sh user-service start   # dev, .env.dev
 | [045. 마지막 발행 본문과 같은 요약 버전의 전개 종류](./docs/decisions/045-마지막-발행-본문과-같은-요약-버전의-전개-종류.md) | LLM이 `DEVELOPMENT`로 판정해도 본문이 가장 최근 `DEVELOPMENT` 버전과 글자까지 같고 새 키워드가 없으면 `NO_CHANGE`, 비교 기준 조회 index, 버전 수 지표의 `judged` tag, 같은 본문을 받지 않은 구독자에게만 보내는 요약 이벤트 |
 | [046. 보관 저장소 PR의 자동 병합](./docs/decisions/046-보관-PR-자동-병합.md) | 이관 사본인 보관 PR을 kachi `main`의 검사기로 대조해 보관 저장소 워크플로가 스쿼시 병합, 대상은 소유자의 같은 저장소 PR 중 루트 ADR 추가만, `pull_request_target`과 head SHA 고정 |
 | [047. 루프 실행기와 병합 정책](./docs/decisions/047-루프-실행기와-병합-정책.md) | `ready` 이슈로 시작하는 GitHub Actions 실행기와 GitHub App 신원, 작성 job과 쓰기 job 분리, `main`의 정책이 내는 `merge-policy` status와 GitHub auto-merge, 종류별 observe와 넓히는 조건, 자동 병합 Slack 알림과 주간 요약 |
-| [048. 부모 이슈의 단계 목록과 이슈 없는 PR](./docs/decisions/048-부모-이슈의-단계-목록과-이슈-없는-PR.md) | 부모 이슈 본문의 `단계` 항목과 하위 이슈 번호, 단계를 지정할 때 그때의 `main`으로 만드는 하위 이슈, 부모와 하위 이슈가 각각 받는 판정, 위험 등급 `low` PR의 이슈 면제 |
+| [048. 부모 이슈의 단계 목록과 이슈 없는 PR](./docs/decisions/048-부모-이슈의-단계-목록과-이슈-없는-PR.md) | 부모 이슈 본문의 `단계` 항목과 줄 끝의 PR·하위 이슈 번호, 세션 단계의 스펙을 담는 부모 이슈 코멘트, 루프에 맡기는 단계에만 만드는 하위 이슈, 마지막 단계 PR이 닫는 부모, 위험 등급 `low` PR의 이슈 면제 |
