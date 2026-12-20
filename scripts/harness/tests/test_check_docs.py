@@ -63,37 +63,48 @@ class AdrLedgerTests(unittest.TestCase):
 
     def test_every_file_has_row_and_marked_supersession_passes(self):
         texts = {
-            "README.md": "| [001. a](./docs/decisions/001-a.md) | 결정(일부 ADR 002로 대체) |\n"
-            "| [002. b](./docs/decisions/002-b.md) | 결정 |\n",
+            "docs/decisions/README.md": "| [001. a](./001-a.md) | 결정(일부 ADR 002로 대체) |\n"
+            "| [002. b](002-b.md) | 결정 |\n",
             "docs/decisions/001-a.md": "# 001\n\n## 절\n\n> ADR 002로 대체\n",
         }
         self.assertEqual(self.check(texts), [])
 
+    def test_ledger_outside_decisions_is_not_read(self):
+        texts = {"README.md": "| [001. a](./docs/decisions/001-a.md) | 결정 |\n| [002. b](./docs/decisions/002-b.md) | 결정 |\n"}
+        self.assertEqual(self.check(texts), ["docs/decisions/README.md가 없습니다: ADR 목록을 docs/decisions/README.md에 두세요"])
+
+    def test_link_is_resolved_from_ledger_directory(self):
+        texts = {
+            "docs/decisions/README.md": "| [001. a](./docs/decisions/001-a.md) | 결정 |\n"
+            "| [002. b](../decisions/002-b.md) | 결정 |\n",
+        }
+        self.assertEqual(self.check(texts), ["docs/decisions/README.md:1 ADR 001의 링크 ./docs/decisions/001-a.md에 파일이 없습니다: 파일 이름이나 보관 저장소 URL로 고치세요"])
+
     def test_missing_row_fails(self):
-        texts = {"README.md": "| [001. a](./docs/decisions/001-a.md) | 결정 |\n"}
+        texts = {"docs/decisions/README.md": "| [001. a](./001-a.md) | 결정 |\n"}
         errors = self.check(texts)
         self.assertEqual(len(errors), 1)
         self.assertIn("ADR 002의 행이 없습니다", errors[0])
 
     def test_link_to_missing_file_fails(self):
         texts = {
-            "README.md": "| [001. a](./docs/decisions/001-old.md) | 결정 |\n"
-            "| [002. b](./docs/decisions/002-b.md) | 결정 |\n",
+            "docs/decisions/README.md": "| [001. a](./001-old.md) | 결정 |\n"
+            "| [002. b](./002-b.md) | 결정 |\n",
         }
         self.assertIn("파일이 없습니다", self.check(texts)[0])
 
     def test_archived_row_with_url_passes_without_local_file(self):
         texts = {
-            "README.md": "| [001. a](./docs/decisions/001-a.md) | 결정 |\n"
-            "| [002. b](./docs/decisions/002-b.md) | 결정 |\n"
+            "docs/decisions/README.md": "| [001. a](./001-a.md) | 결정 |\n"
+            "| [002. b](./002-b.md) | 결정 |\n"
             "| [000. z](https://github.com/o/archive/blob/main/decisions/000-z.md) | 결정(ADR 001로 대체) |\n",
         }
         self.assertEqual(self.check(texts), [])
 
     def test_superseded_without_mark_fails(self):
         texts = {
-            "README.md": "| [001. a](./docs/decisions/001-a.md) | 결정(ADR 002로 대체) |\n"
-            "| [002. b](./docs/decisions/002-b.md) | 결정 |\n",
+            "docs/decisions/README.md": "| [001. a](./001-a.md) | 결정(ADR 002로 대체) |\n"
+            "| [002. b](./002-b.md) | 결정 |\n",
             "docs/decisions/001-a.md": "# 001\n\n~~옛 결정~~ ADR 002에서 폐지.\n",
         }
         errors = self.check(texts)
@@ -102,8 +113,8 @@ class AdrLedgerTests(unittest.TestCase):
 
     def test_supersession_written_in_another_form_fails(self):
         texts = {
-            "README.md": "| [001. a](./docs/decisions/001-a.md) | 결정(ADR 002, 003으로 대체) |\n"
-            "| [002. b](./docs/decisions/002-b.md) | 결정 |\n",
+            "docs/decisions/README.md": "| [001. a](./001-a.md) | 결정(ADR 002, 003으로 대체) |\n"
+            "| [002. b](./002-b.md) | 결정 |\n",
         }
         errors = self.check(texts)
         self.assertEqual(len(errors), 1)
@@ -112,16 +123,16 @@ class AdrLedgerTests(unittest.TestCase):
     def test_two_files_with_one_number_fail(self):
         files = ["docs/decisions/001-a.md", "docs/decisions/001-b.md", "docs/decisions/002-b.md"]
         texts = {
-            "README.md": "| [001. a](./docs/decisions/001-a.md) | 결정 |\n"
-            "| [002. b](./docs/decisions/002-b.md) | 결정 |\n",
+            "docs/decisions/README.md": "| [001. a](./001-a.md) | 결정 |\n"
+            "| [002. b](./002-b.md) | 결정 |\n",
         }
         self.assertEqual(self.check(texts, files=files), ["ADR 001의 파일이 둘 이상입니다(docs/decisions/001-a.md, docs/decisions/001-b.md): 번호를 하나만 쓰세요"])
 
     def test_successor_without_row_and_duplicate_row_fail(self):
         texts = {
-            "README.md": "| [001. a](./docs/decisions/001-a.md) | 결정(ADR 009로 대체) |\n"
-            "| [002. b](./docs/decisions/002-b.md) | 결정 |\n"
-            "| [002. b](./docs/decisions/002-b.md) | 결정 |\n",
+            "docs/decisions/README.md": "| [001. a](./001-a.md) | 결정(ADR 009로 대체) |\n"
+            "| [002. b](./002-b.md) | 결정 |\n"
+            "| [002. b](./002-b.md) | 결정 |\n",
             "docs/decisions/001-a.md": "# 001\n\n> ADR 009로 대체\n",
         }
         errors = self.check(texts)
@@ -273,8 +284,18 @@ class CliTests(unittest.TestCase):
         self.assertEqual(result.returncode, 1)
         self.assertIn(f"{UNUSUAL_DOC}:3 표 셀", result.stderr)
 
+    def test_staged_ledger_change_is_checked(self):
+        self.repo.write("docs/decisions/README.md", "| [001. a](001-a.md) | 결정 |\n")
+        self.repo.write("docs/decisions/001-a.md", "# 001\n")
+        self.repo.commit("adr")
+        self.repo.write("docs/decisions/README.md", "| [001. a](001-old.md) | 결정 |\n")
+        git("add", "docs/decisions/README.md", cwd=self.repo.root)
+        result = self.repo.run_script("check_docs.py", "--staged")
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("docs/decisions/README.md:1 ADR 001의 링크 001-old.md에 파일이 없습니다", result.stderr)
+
     def test_mark_pointing_to_an_untracked_path_fails(self):
-        self.repo.write("README.md", "| [001. a](./docs/decisions/001-a.md) | 결정 |\n")
+        self.repo.write("docs/decisions/README.md", "| [001. a](001-a.md) | 결정 |\n")
         self.repo.write("docs/decisions/001-a.md", "# 001\n\n> 현행: docs/새문서.md\n")
         self.repo.commit("adr")
         self.repo.write("docs/새문서.md", "x\n")
@@ -283,7 +304,7 @@ class CliTests(unittest.TestCase):
         self.assertIn("표시가 가리키는 docs/새문서.md이 없습니다", result.stderr)
 
     def test_mark_pointing_to_a_file_deleted_in_the_working_tree_fails(self):
-        self.repo.write("README.md", "| [001. a](./docs/decisions/001-a.md) | 결정 |\n")
+        self.repo.write("docs/decisions/README.md", "| [001. a](001-a.md) | 결정 |\n")
         self.repo.write("docs/decisions/001-a.md", "# 001\n\n> 현행: docs/guide.md\n")
         self.repo.commit("adr")
         (self.repo.root / "docs/guide.md").unlink()

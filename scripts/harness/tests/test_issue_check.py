@@ -98,19 +98,28 @@ class ChangeIssueTests(unittest.TestCase):
 
     def test_unknown_adr_fails(self):
         _, errors = run(CHANGE_BODY.replace("- ADR 043", "- ADR 099"), ["kind:change"])
-        self.assertIn("근거: ADR 099의 행이 README.md의 ADR 목록에 없다", errors)
+        self.assertIn("근거: ADR 099의 행이 docs/decisions/README.md의 ADR 목록에 없다", errors)
 
     def test_archived_adr_in_ledger_passes_without_local_file(self):
         self.assertEqual(run(CHANGE_BODY.replace("- ADR 043", "- ADR 011"), ["kind:change"])[1], [])
 
-    def test_ledger_numbers_read_rows(self):
+    def test_ledger_numbers_read_rows_of_decisions_readme(self):
         import tempfile
         from pathlib import Path
 
         with tempfile.TemporaryDirectory() as tmp:
-            readme = Path(tmp) / "README.md"
-            readme.write_text("| [011. a](https://github.com/o/r/blob/main/decisions/011-a.md) | x |\n| 문서 | y |\n", encoding="utf-8")
-            self.assertEqual(issue_check.ledger_numbers(readme), {"011"})
+            ledger = Path(tmp) / "docs" / "decisions" / "README.md"
+            ledger.parent.mkdir(parents=True)
+            ledger.write_text("| [011. a](https://github.com/o/r/blob/main/decisions/011-a.md) | x |\n| 문서 | y |\n", encoding="utf-8")
+            self.assertEqual(issue_check.ledger_numbers(Path(tmp)), {"011"})
+
+    def test_ledger_numbers_ignore_rows_in_root_readme(self):
+        import tempfile
+        from pathlib import Path
+
+        with tempfile.TemporaryDirectory() as tmp:
+            (Path(tmp) / "README.md").write_text("| [011. a](./docs/decisions/011-a.md) | x |\n", encoding="utf-8")
+            self.assertEqual(issue_check.ledger_numbers(Path(tmp)), set())
 
     def test_acceptance_needs_one_block_with_allowed_commands(self):
         two_blocks = CHANGE_BODY.replace("### 출처", "```bash\n./gradlew test\n```\n\n### 출처")
