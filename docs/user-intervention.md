@@ -65,7 +65,7 @@ story-service의 `realTest`와 전체 사이클 스모크가 이 컨테이너를
 - [ ] 쓰지 않는 `review:needs-decision` 레이블을 지운다: `gh label delete review:needs-decision`.
 - [ ] 같은 규칙의 필수 status check에 `harness`(`.github/workflows/ci.yml`의 job)를 더한다.
 - pre-push gate가 1단 리뷰를 거친 커밋을 잘못 막으면 사용자가 그 clone에서 gate를 끄거나 observe로 바꾼다: `git config --local kachi.reviewGate off` 또는 `git config --local kachi.reviewGate observe`. 되돌리는 명령은 `git config --local --unset kachi.reviewGate`다.
-- phase 파일이 `unfreeze`를 선언하면 사용자가 그 phase를 시작할 때 해당 경로를 `harness.json`의 `frozen_paths`에서 잠시 빼고(커밋하지 않음), PR이 ready가 되면 되돌린다.
+- phase 파일이 `unfreeze`를 선언하거나 이슈나 스펙 코멘트의 `수정 범위`에 `frozen_paths`의 경로가 들면, 사용자가 그 작업을 시작할 때 그 경로를 `harness.json`의 `frozen_paths`에서 잠시 빼고(커밋하지 않음) PR이 ready가 되면 되돌린다. 고칠 `harness.json`은 그 경로를 고치는 작업 트리의 것이다.
 
 저장소 설정과 토큰 발급에는 사람의 계정 권한이 필요하다. 이 설정들이 맡는 역할은 ADR 037, ADR 041, ADR 042에 있다.
 
