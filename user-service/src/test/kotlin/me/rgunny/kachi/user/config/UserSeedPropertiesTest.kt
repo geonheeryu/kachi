@@ -7,9 +7,11 @@ import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.EnumSource
 import org.springframework.boot.context.properties.bind.Bindable
 import org.springframework.boot.context.properties.bind.Binder
+import org.springframework.boot.context.properties.bind.PropertySourcesPlaceholdersResolver
+import org.springframework.boot.context.properties.source.ConfigurationPropertySources
 import org.springframework.boot.env.YamlPropertySourceLoader
 import org.springframework.core.env.MapPropertySource
-import org.springframework.core.env.StandardEnvironment
+import org.springframework.core.env.MutablePropertySources
 import org.springframework.core.io.ClassPathResource
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
@@ -100,16 +102,14 @@ class UserSeedPropertiesTest {
         assertNull(properties.adminAddresses.of(channel))
     }
 
-    /** 시스템 환경변수 대신 [variables]만 보이는 환경에서 `application-local.yaml`의 `kachi.user.seed`를 바인딩한다. */
+    /** 시스템 환경변수 대신 [variables]만 보이는 소스에서 `application-local.yaml`의 `kachi.user.seed`를 바인딩하는 함수. */
     private fun bindLocalSeed(variables: Map<String, Any>): UserSeedProperties {
-        val environment = StandardEnvironment()
-        environment.propertySources.remove(StandardEnvironment.SYSTEM_ENVIRONMENT_PROPERTY_SOURCE_NAME)
-        environment.propertySources.remove(StandardEnvironment.SYSTEM_PROPERTIES_PROPERTY_SOURCE_NAME)
-        environment.propertySources.addFirst(MapPropertySource("variables", variables))
+        val sources = MutablePropertySources()
+        sources.addFirst(MapPropertySource("variables", variables))
         YamlPropertySourceLoader().load("application-local", ClassPathResource("application-local.yaml"))
-            .forEach { environment.propertySources.addLast(it) }
+            .forEach { sources.addLast(it) }
 
-        return Binder.get(environment)
+        return Binder(ConfigurationPropertySources.from(sources), PropertySourcesPlaceholdersResolver(sources))
             .bind("kachi.user.seed", Bindable.of(UserSeedProperties::class.java))
             .orElseGet { UserSeedProperties() }
     }
