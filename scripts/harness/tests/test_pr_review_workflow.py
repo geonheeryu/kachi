@@ -23,7 +23,7 @@ WORKFLOW = (ROOT / ".github" / "workflows" / "pr-review.yml").read_text(encoding
 COMMON = (ROOT / ".agents" / "pr-review-common.md").read_text(encoding="utf-8")
 EXECUTION_FILE = "claude-execution-output.json"
 USAGE_KEYS = ("model", "turns", "subtype", "cost")
-# shell: bash인 step을 GitHub이 실행하는 명령
+# bash step을 실행하는 명령. GitHub이 shell: bash로 적은 step을 실행하는 명령과 같다
 BASH = ["bash", "--noprofile", "--norc", "-eo", "pipefail"]
 
 
