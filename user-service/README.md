@@ -399,9 +399,4 @@ curl "http://localhost:8080/actuator/health"
 
 ## 관련 문서
 
-- [OAuth2 로그인 흐름](../docs/decisions/006-oauth2-로그인-흐름.md)
-- [JWT Access/Refresh Token 정책](../docs/decisions/004-jwt-access-refresh-token-정책.md)
-- [user-service에 Keyword 포함](../docs/decisions/001-user-service에-keyword-포함.md)
 - [user-service 운영 기본 설정](../docs/decisions/007-user-service-운영성-기본설정.md)
-- [키워드 구독과 알림 라우팅](../docs/decisions/025-키워드-구독과-알림-라우팅.md)
-- [키워드 identity와 구독, 채널 바인딩](../docs/decisions/026-키워드-identity와-구독-채널-바인딩.md)

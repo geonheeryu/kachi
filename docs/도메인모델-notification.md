@@ -5,10 +5,6 @@ notification-service(접수·outbox 발행)와 notification-worker(dispatch·ven
 notification-routing(fan-out)은 자기 도메인과 유스케이스를 갖는 별도 모듈이다.
 공통 관례는 [도메인모델.md](도메인모델.md)를 따른다.
 
-관련 결정: ADR 012(모듈 설계), 013(outbox dispatch flow), 014(재시도 분류),
-015(outbox 발행 runtime), 016(vendor sender 구조), 017(Mongo 트랜잭션 전제),
-018(재시도 폭주 방지), 024(aggregate 불변화와 finalize CAS), 027(알림 라우팅), 028(발송 직전 주소 조회와 스킵), 035(story 요약 소비와 storyId 멱등).
-
 이 컨텍스트의 상태 전이 aggregate는 불변이다. 전이 메서드는 전이 결과를 새 인스턴스로 반환하고 전이 전 인스턴스는 그대로 남는다.
 전이 가드는 최종 방어선이며, 외부 side effect(Kafka 발행, vendor 호출) 뒤의 결과 확정은 전이 전 인스턴스가 들고 있던 claim을
 기대값으로 하는 저장소 CAS로만 한다.
