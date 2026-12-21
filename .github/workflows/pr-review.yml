@@ -33,6 +33,7 @@ jobs:
       # 그래서 40자 SHA가 아니면 output을 쓰지 않고 이 job을 실패시킨다. 그 실행은 review와 post가 돌지 않는다.
       - name: main 커밋 정하기
         id: main_sha
+        shell: bash
         run: |
           sha="$(git rev-parse HEAD)"
           if [[ ! "$sha" =~ ^[0-9a-f]{40}$ ]]; then
@@ -73,9 +74,11 @@ jobs:
           persist-credentials: false
       # 지침, REVIEW.md, 스크립트는 PR head가 아니라 첫 job이 정한 main 커밋의 것을 쓴다. PR이 고쳐도 그 PR의 검토 기준은 바뀌지 않는다. post job도 같은 커밋을 쓴다.
       # .agents/와 scripts/harness/는 경로를 유지한 채 통째로 꺼낸다. 스크립트가 같은 디렉터리의 모듈을 import할 수 있다.
+      # shell: bash는 pipefail을 켠다. git archive가 실패하면 tar의 종료 코드에 묻히지 않고 이 단계가 실패한다.
       # 그 커밋에 루트 REVIEW.md가 없으면 git show가 실패해 이 단계가 실패한다. 저장소 지시 없이 검토하지 않는다.
       - name: main 커밋의 검토 지침과 스크립트 꺼내기
         id: extract
+        shell: bash
         env:
           REVIEW_SHA: ${{ needs.prepare.outputs.sha }}
         run: |

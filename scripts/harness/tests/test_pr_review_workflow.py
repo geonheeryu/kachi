@@ -23,6 +23,8 @@ WORKFLOW = (ROOT / ".github" / "workflows" / "pr-review.yml").read_text(encoding
 COMMON = (ROOT / ".agents" / "pr-review-common.md").read_text(encoding="utf-8")
 EXECUTION_FILE = "claude-execution-output.json"
 USAGE_KEYS = ("model", "turns", "subtype", "cost")
+# shell: bash인 step을 GitHub이 실행하는 명령
+BASH = ["bash", "--noprofile", "--norc", "-eo", "pipefail"]
 
 
 def indent(line: str) -> int:
@@ -202,17 +204,15 @@ class StepRunner(unittest.TestCase):
 class ClearExecutionFileTests(StepRunner):
     """대체 모델 앞에서 기본 모델의 실행 기록을 지운다."""
 
-    BASH = ["bash", "--noprofile", "--norc", "-eo", "pipefail"]
-
     def test_removes_the_record(self):
         record = self.runner_temp / EXECUTION_FILE
         record.write_text("[]")
-        done = self.run_step("clear_execution_file", self.BASH)
+        done = self.run_step("clear_execution_file", BASH)
         self.assertEqual(done.returncode, 0, done.stderr)
         self.assertFalse(record.exists())
 
     def test_succeeds_without_the_record(self):
-        done = self.run_step("clear_execution_file", self.BASH)
+        done = self.run_step("clear_execution_file", BASH)
         self.assertEqual(done.returncode, 0, done.stderr)
 
 
@@ -361,8 +361,6 @@ def commit_files(repo: Path, files: dict[str, str | None], message: str) -> str:
 class MainShaStepTests(StepRunner):
     """첫 job이 main 커밋의 40자 SHA만 output으로 낸다."""
 
-    BASH = ["bash", "--noprofile", "--norc", "-eo", "pipefail"]
-
     def repository(self, *init: str) -> Path:
         repo = self.temp / "main"
         repo.mkdir()
@@ -371,7 +369,7 @@ class MainShaStepTests(StepRunner):
         return repo
 
     def main_sha(self, repo: Path) -> subprocess.CompletedProcess:
-        return self.run_step("main_sha", self.BASH, git_env(self.temp), cwd=repo)
+        return self.run_step("main_sha", BASH, git_env(self.temp), cwd=repo)
 
     def test_writes_the_head_sha(self):
         repo = self.repository()
@@ -390,7 +388,6 @@ class MainShaStepTests(StepRunner):
 class ExtractStepTests(StepRunner):
     """review job이 첫 job이 정한 커밋에서 지침, REVIEW.md, 스크립트를 꺼낸다. PR head와 main 끝의 판은 쓰지 않는다."""
 
-    BASH = ["bash", "--noprofile", "--norc", "-eo", "pipefail"]
     PICKED = {
         ".agents/pr-review-common.md": "공통 지침 main\n",
         ".agents/pr-review-exclusions.md": "제외 목록 main\n",
@@ -429,7 +426,7 @@ class ExtractStepTests(StepRunner):
         self.source = source
 
     def extract(self, sha: str) -> subprocess.CompletedProcess:
-        return self.run_step("extract", self.BASH, {**git_env(self.temp), "REVIEW_SHA": sha}, cwd=self.work)
+        return self.run_step("extract", BASH, {**git_env(self.temp), "REVIEW_SHA": sha}, cwd=self.work)
 
     def test_extracts_directories_and_system_prompt_from_the_picked_commit(self):
         done = self.extract(self.picked)
@@ -466,6 +463,12 @@ class MainCommitWiringTests(unittest.TestCase):
         for number in checkouts:
             with self.subTest(line=number + 1):
                 self.assertEqual(mapping(WORKFLOW[number:], "with").get("persist-credentials"), "false")
+
+    def test_git_steps_run_with_pipefail(self):
+        # shell을 적지 않은 step은 GitHub이 bash -e로 실행해 pipefail이 없다. 테스트의 BASH와 같은 셸이 되게 한다.
+        for step_id in ("main_sha", "extract"):
+            with self.subTest(step=step_id):
+                self.assertEqual(value(step(step_id), "shell"), "bash")
 
     def test_review_and_post_use_the_prepared_commit(self):
         self.assertIn("prepare", value(job("review"), "needs"))
