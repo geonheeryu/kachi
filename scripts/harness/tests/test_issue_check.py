@@ -70,20 +70,20 @@ class ChangeIssueTests(unittest.TestCase):
     def test_placeholder_required_section_fails(self):
         body = CHANGE_BODY.replace("사용자 지시", "TBD")
         _, errors = run(body, ["kind:change"])
-        self.assertEqual(errors, ["필수 항목 `출처`이 없거나 비었다"])
+        self.assertEqual(errors, ["출처: 필수 항목이 없거나 비었다"])
 
     def test_angle_placeholder_fails(self):
         body = CHANGE_BODY.replace("ADR 목록 검사가 대체 줄이 없는 ADR을 잡는다.", "<목표>")
         _, errors = run(body, ["kind:change"])
-        self.assertIn("필수 항목 `목표`이 없거나 비었다", errors)
+        self.assertIn("목표: 필수 항목이 없거나 비었다", errors)
 
     def test_unknown_section_fails(self):
         _, errors = run(CHANGE_BODY + "\n### 배경\n긴 설명\n", ["kind:change"])
-        self.assertIn("항목 `배경`은 kind:change의 항목이 아니다", errors)
+        self.assertIn("배경: kind:change의 항목이 아니다", errors)
 
     def test_empty_optional_section_fails(self):
         _, errors = run(CHANGE_BODY + "\n### 참고 위치\n없음\n", ["kind:change"])
-        self.assertIn("선택 항목 `참고 위치`이 비었다", errors[0])
+        self.assertIn("참고 위치: 선택 항목이 비었다", errors[0])
 
     def test_missing_path_fails_and_new_path_passes(self):
         missing = CHANGE_BODY.replace("- `scripts/harness/check_docs.py`", "- `scripts/harness/nothing.py`")
@@ -152,7 +152,7 @@ class ChangeIssueTests(unittest.TestCase):
 
     def test_dash_only_section_is_empty(self):
         body = CHANGE_BODY.replace("사용자 지시", "-")
-        self.assertEqual(run(body, ["kind:change"])[1], ["필수 항목 `출처`이 없거나 비었다"])
+        self.assertEqual(run(body, ["kind:change"])[1], ["출처: 필수 항목이 없거나 비었다"])
 
     def test_path_line_without_a_path_fails(self):
         body = CHANGE_BODY.replace("- `scripts/harness/tests/test_check_docs.py`", "- #56")
@@ -252,7 +252,7 @@ class ParentIssueTests(unittest.TestCase):
 
     def test_parent_without_stages_fails(self):
         body = self.PARENT.replace("### 단계\n- 하네스: 본문이 바뀐 이슈에서 ready 레이블 떼기 #87\n" + self.LAST_STAGE + "\n\n", "")
-        self.assertEqual(run(body, ["kind:parent"])[1], ["필수 항목 `단계`이 없거나 비었다"])
+        self.assertEqual(run(body, ["kind:parent"])[1], ["단계: 필수 항목이 없거나 비었다"])
 
     def test_checkbox_stage_fails(self):
         for mark in ("[ ]", "[x]"):
@@ -304,10 +304,10 @@ class OutputTests(unittest.TestCase):
         self.assertEqual(issue_check.find_own_comment(comments)["id"], 1)
 
     def test_render_lists_errors(self):
-        text = issue_check.render("kind:change", ["필수 항목 `출처`이 없거나 비었다"])
+        text = issue_check.render("kind:change", ["출처: 필수 항목이 없거나 비었다"])
         self.assertTrue(text.startswith(issue_check.MARKER))
         self.assertIn("위반", text)
-        self.assertIn("- 필수 항목 `출처`이 없거나 비었다", text)
+        self.assertIn("- 출처: 필수 항목이 없거나 비었다", text)
 
 
 class ApplyTests(unittest.TestCase):
@@ -330,7 +330,7 @@ class ApplyTests(unittest.TestCase):
     def test_failed_comment_leaves_no_format_ok(self):
         issue_check.pr_review.gh = self.fake_gh(fail_on="/comments")
         with self.assertRaises(RuntimeError):
-            issue_check.apply("o/r", 7, {"format:ok", "kind:change"}, "kind:change", ["필수 항목 `출처`이 없거나 비었다"])
+            issue_check.apply("o/r", 7, {"format:ok", "kind:change"}, "kind:change", ["출처: 필수 항목이 없거나 비었다"])
         self.assertEqual(self.calls[0], ("repos/o/r/issues/7/labels/format%3Aok", "-X", "DELETE"))
         self.assertFalse(any(call[0].endswith("/labels") for call in self.calls))
 
