@@ -4,8 +4,9 @@
   조건 1  그 ADR에 `> 미구현` 표시가 없다.
   조건 2  `adr:NNN` 레이블의 열린 이슈가 없다.
   조건 4  이 저장소의 추적 파일 가운데 그 ADR을 파일 경로(`decisions/NNN-`, 상대 링크 `](NNN-`·`](./NNN-`)로 가리키는 곳이
-          없다. ADR 자신, URL 안의 경로(보관 저장소 링크), 하네스 테스트의 픽스처(scripts/harness/tests/)는 빼고, README.md의
-          ADR 목록은 센다. 이관 PR은 목록 링크를 보관 URL로 바꾼 뒤, 파일을 지우기 전에 이 스크립트를 돌린다.
+          없다. ADR 자신, URL 안의 경로(보관 저장소 링크), 하네스 테스트의 픽스처(scripts/harness/tests/)는 빼고,
+          ADR 목록(docs/decisions/README.md)의 상대 링크는 센다. 이관 PR은 목록 링크를 보관 URL로 바꾼 뒤, 파일을 지우기
+          전에 이 스크립트를 돌린다.
 
 조건 3(결정마다 현행 문서의 자리)은 이관 PR 본문의 표를 사람이 본다.
 
@@ -47,7 +48,7 @@ def unimplemented_lines(text: str) -> list[int]:
 
 
 def reference(number: str) -> re.Pattern[str]:
-    """다른 곳에서는 `decisions/NNN-`, ADR끼리는 상대 링크 `](NNN-`나 `](./NNN-`로 가리킨다."""
+    """다른 곳에서는 `decisions/NNN-`, ADR끼리와 ADR 목록에서는 상대 링크 `](NNN-`나 `](./NNN-`로 가리킨다."""
     return re.compile(rf"decisions/{number}-|\]\((\./)?{number}-")  # git grep -E(POSIX ERE)도 같은 식을 쓴다
 
 

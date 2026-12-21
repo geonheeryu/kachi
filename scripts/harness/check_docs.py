@@ -12,8 +12,8 @@
   - 문장이 셋 이상인 표 셀. 셀은 정의 한 문장과 구별·범위 한 문장까지다.
 
 ADR 목록 검사(docs/decisions/가 있을 때, ADR 043):
-  - ADR 번호마다 파일이 하나이고, 루트 README.md의 ADR 목록에 행이 하나 있다.
-  - 행의 링크가 이 저장소의 경로면 그 파일이 있다.
+  - ADR 번호마다 파일이 하나이고, ADR 목록(docs/decisions/README.md)에 행이 하나 있다.
+  - 행의 링크가 이 저장소의 경로면 목록 파일 기준의 상대 경로로 그 파일이 있다.
   - 요약의 대체 표기는 `(ADR NNN으로 대체)`·`(일부 ADR NNN으로 대체)` 꼴이고, 가리키는 ADR에 행이 있다.
   - 대체됐다고 적힌 ADR이 이 저장소에 있으면 그 파일에 `> ADR NNN으로 대체` 줄이 있다.
   - `> 미구현`·`> 현행` 표시 줄이 들여쓰지 않은 정한 꼴이고, 가리키는 경로가 색인에 있다.
@@ -30,6 +30,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import posixpath
 import re
 import sys
 from pathlib import Path
@@ -118,6 +119,7 @@ def prose_errors(allow: Allowlist, rels: list[str], read: Callable[[str], str | 
 
 
 ADR_DIR = "docs/decisions/"
+ADR_LEDGER = ADR_DIR + "README.md"
 ADR_FILE = re.compile(r"^docs/decisions/(\d{3})-[^/]+\.md$")
 LEDGER_ROW = re.compile(r"^\|\s*\[(\d{3})\.[^\]]*\]\(([^)]+)\)\s*\|(.*)\|\s*$")
 LEDGER_SUPERSEDED = re.compile(r"\((?:일부 )?ADR (\d{3})(?:으로|로) 대체\)")
@@ -154,7 +156,7 @@ def adr_mark_errors(adr_paths: list[str], read: Callable[[str], str | None], exi
 
 
 def adr_ledger_errors(adr_paths: list[str], read: Callable[[str], str | None]) -> list[str]:
-    """루트 README.md의 ADR 목록과 docs/decisions/의 파일, 대체 줄을 대조한다. ADR 파일이 없는 저장소는 보지 않는다."""
+    """ADR 목록(docs/decisions/README.md)과 docs/decisions/의 파일, 대체 줄을 대조한다. ADR 파일이 없는 저장소는 보지 않는다."""
     by_number: dict[str, list[str]] = {}
     for rel in adr_paths:
         matched = ADR_FILE.match(rel)
@@ -163,34 +165,34 @@ def adr_ledger_errors(adr_paths: list[str], read: Callable[[str], str | None]) -
     if not by_number:
         return []
     files = {number: rels[0] for number, rels in by_number.items()}
-    readme = read("README.md")
-    if readme is None:
-        return ["README.md가 없습니다: ADR 목록을 루트 README.md에 두세요"]
+    ledger = read(ADR_LEDGER)
+    if ledger is None:
+        return [f"{ADR_LEDGER}가 없습니다: ADR 목록을 {ADR_LEDGER}에 두세요"]
     errors = [f"ADR {number}의 파일이 둘 이상입니다({', '.join(sorted(rels))}): 번호를 하나만 쓰세요" for number, rels in sorted(by_number.items()) if len(rels) > 1]
     rows: dict[str, tuple[str, str]] = {}
-    for no, line in enumerate(readme.splitlines(), 1):
+    for no, line in enumerate(ledger.splitlines(), 1):
         matched = LEDGER_ROW.match(line)
         if not matched:
             continue
         number, link, summary = matched.groups()
         if number in rows:
-            errors.append(f"README.md:{no} ADR {number}의 행이 둘입니다: 하나만 남기세요")
+            errors.append(f"{ADR_LEDGER}:{no} ADR {number}의 행이 둘입니다: 하나만 남기세요")
             continue
         rows[number] = (link, summary)
         if not link.startswith(("http://", "https://")):
-            target = link.removeprefix("./")
+            target = posixpath.normpath(posixpath.join(ADR_DIR, link))
             if target not in adr_paths:
-                errors.append(f"README.md:{no} ADR {number}의 링크 {link}에 파일이 없습니다: 파일 이름이나 보관 저장소 URL로 고치세요")
+                errors.append(f"{ADR_LEDGER}:{no} ADR {number}의 링크 {link}에 파일이 없습니다: 파일 이름이나 보관 저장소 URL로 고치세요")
     for number, rel in sorted(files.items()):
         if number not in rows:
-            errors.append(f"README.md에 ADR {number}의 행이 없습니다: ADR 목록에 {rel}의 행을 더하세요")
+            errors.append(f"{ADR_LEDGER}에 ADR {number}의 행이 없습니다: ADR 목록에 {rel}의 행을 더하세요")
     for number, (link, summary) in sorted(rows.items()):
         successors = LEDGER_SUPERSEDED.findall(summary)
         if not successors and "대체)" in summary:
-            errors.append(f"README.md ADR {number}의 요약 끝 대체 표기가 정한 꼴이 아닙니다: `(ADR NNN으로 대체)` 또는 `(일부 ADR NNN으로 대체)`로 쓰세요")
+            errors.append(f"{ADR_LEDGER} ADR {number}의 요약 끝 대체 표기가 정한 꼴이 아닙니다: `(ADR NNN으로 대체)` 또는 `(일부 ADR NNN으로 대체)`로 쓰세요")
         for successor in successors:
             if successor not in rows:
-                errors.append(f"README.md ADR {number}의 요약이 가리키는 ADR {successor}의 행이 없습니다: 번호를 고치세요")
+                errors.append(f"{ADR_LEDGER} ADR {number}의 요약이 가리키는 ADR {successor}의 행이 없습니다: 번호를 고치세요")
         rel = files.get(number)
         if not successors or rel is None:
             continue
@@ -301,7 +303,7 @@ def check_staged(root: Path, config_rel: str) -> list[str]:
         return shown.stdout if shown.returncode == 0 else None
 
     ledger = []
-    if any(rel == "README.md" or rel.startswith(ADR_DIR) for rel in staged):
+    if any(rel.startswith(ADR_DIR) for rel in staged):
         adr_paths = git_paths("ls-files", "--", ADR_DIR, cwd=root)
         ledger = adr_ledger_errors(adr_paths, read_index_any) + adr_mark_errors(adr_paths, read_index_any, tracked_exists(root))
     return errors + line_limit_errors(allow, read_index) + prose_errors(allow, staged_docs, read_index) + ledger

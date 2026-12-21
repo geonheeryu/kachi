@@ -23,6 +23,7 @@ docs/의 각 문서는 축이 하나다. 같은 내용을 두 문서에 적지 �
 | [리뷰봇-실무-사례.md](리뷰봇-실무-사례.md) | 왜(Why) | ADR 037·041·042가 근거로 가리키는 리뷰봇과 변경 위험 판정의 기업 사례, 손잡이 표, 측정 정의 | 리뷰봇 구성 변경, 새 사례 확인 |
 | [user-intervention.md](user-intervention.md) | 사람 | CLI로 끝나지 않는 일의 목록. 절차는 원본 문서를 가리킨다 | 사람 몫이 새로 드러날 때 |
 | [decisions/](decisions/) | 왜(Why) | ADR — 설계 결정의 배경, 대안, 반려안 | 되돌리기 어려운 결정마다 |
+| [decisions/README.md](decisions/README.md) | 왜(Why) | ADR 번호의 원장. 진행 중 ADR과 보관한 ADR의 번호, 제목 링크, 요약, 대체 표기 | ADR 추가, 대체, 이관 |
 
 ## 도메인모델 문서 규칙
 
@@ -53,9 +54,9 @@ docs/의 각 문서는 축이 하나다. 같은 내용을 두 문서에 적지 �
 - 표시 줄은 전체에 해당하면 문서 제목 아래에, 일부에 해당하면 그 절의 제목 아래에 둔다. 표시 줄을 더할 때 본문은 그대로 둔다.
 - "개정" 절과 상태 줄을 두지 않는다. 표시 줄은 상태 줄이 아니다.
 - 병합된 ADR의 본문에서 고치는 것은 오타, 깨진 링크, 결정할 때부터 사실과 달랐던 서술이다.
-- 현행 문서는 ADR이 아닌 추적 문서와 지금 동작을 정하는 파일이다. `docs/`에서 `decisions/` 밖의 문서, 모듈 README, `AGENTS.md`, `REVIEW.md`, `.agents/`, `prompts/`, 하네스 스크립트와 워크플로가 든다.
+- 현행 문서는 ADR이 아닌 추적 문서와 지금 동작을 정하는 파일이다. `docs/`에서 `decisions/` 밖의 문서, ADR 목록, 모듈 README, `AGENTS.md`, `REVIEW.md`, `.agents/`, `prompts/`, 하네스 스크립트와 워크플로가 든다.
 - ADR과 현행 문서가 다르면 현행 문서가 지금 동작이다.
-- 번호의 원장은 루트 `README.md`의 ADR 목록이다. 대체된 ADR의 요약 끝에는 `(ADR NNN으로 대체)` 또는 `(일부 ADR NNN으로 대체)`를 적는다.
+- 번호의 원장은 ADR 목록(`docs/decisions/README.md`)이다. 대체된 ADR의 요약 끝에는 `(ADR NNN으로 대체)` 또는 `(일부 ADR NNN으로 대체)`를 적는다.
 - `scripts/harness/check_docs.py`가 목록과 파일, 대체 줄, 표시 줄을 대조한다.
 - ADR, 다른 문서, 코드 주석은 ADR을 번호로 가리킨다. ADR 파일 경로 링크는 ADR 목록에만 새로 단다. 이미 있는 경로 링크(`docs/README-notification.md`의 `상세문서:` 줄과 ADR 색인 표, 모듈 README, 워크플로 주석, 소스 주석)는 그 ADR을 보관하는 이관 PR이 번호로 바꾼다.
 - 끝난 ADR은 `geonheeryu/kachi-adr-archive`로 옮긴다. 아래 넷을 모두 채운 ADR이 끝난 것이다.

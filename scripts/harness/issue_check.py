@@ -62,14 +62,16 @@ def sections(body: str) -> dict[str, str]:
     return {name: "\n".join(lines).strip() for name, lines in found.items()}
 
 
+LEDGER = "docs/decisions/README.md"
 LEDGER_ROW = re.compile(r"^\|\s*\[(\d{3})\.")
 
 
-def ledger_numbers(readme: Path) -> set[str]:
-    """루트 README.md의 ADR 목록에 행이 있는 번호."""
-    if not readme.exists():
+def ledger_numbers(root: Path) -> set[str]:
+    """ADR 목록(docs/decisions/README.md)에 행이 있는 번호. 목록 파일이 없으면 빈 집합이라 모든 `ADR NNN`이 위반이다."""
+    ledger = root / LEDGER
+    if not ledger.exists():
         return set()
-    return {m.group(1) for line in readme.read_text(encoding="utf-8").splitlines() if (m := LEDGER_ROW.match(line))}
+    return {m.group(1) for line in ledger.read_text(encoding="utf-8").splitlines() if (m := LEDGER_ROW.match(line))}
 
 
 def code_blocks(text: str) -> list[list[str]]:
@@ -108,7 +110,7 @@ def path_token(line: str) -> str:
 
 
 def path_errors(name: str, text: str, tracked: list[str], ledger: set[str]) -> list[str]:
-    """경로마다 추적 파일이 있는지 본다. `ADR NNN`은 루트 README.md의 ADR 목록(ledger)에 행이 있는지 본다. 보관한 ADR도 목록에 남는다."""
+    """경로마다 추적 파일이 있는지 본다. `ADR NNN`은 ADR 목록(ledger, docs/decisions/README.md)에 행이 있는지 본다. 보관한 ADR도 목록에 남는다."""
     from check_docs import glob_to_regex
 
     errors = []
@@ -120,7 +122,7 @@ def path_errors(name: str, text: str, tracked: list[str], ledger: set[str]) -> l
         adr = ADR_REF.match(stripped)
         if adr:
             if adr.group(1) not in ledger:
-                errors.append(f"{name}: ADR {adr.group(1)}의 행이 README.md의 ADR 목록에 없다")
+                errors.append(f"{name}: ADR {adr.group(1)}의 행이 {LEDGER}의 ADR 목록에 없다")
             continue
         token = path_token(line)
         if not token:
@@ -306,7 +308,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"규칙 파일을 읽지 못했다: {exc}", file=sys.stderr)
         return 2
     tracked = git_paths("ls-files", cwd=ROOT)
-    ledger = ledger_numbers(ROOT / "README.md")
+    ledger = ledger_numbers(ROOT)
     if args.repo and args.issue:
         try:
             issue = fetch_issue(args.repo, args.issue)
