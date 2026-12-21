@@ -136,7 +136,7 @@ story 하나의 요약 버전 하나다. 직전 버전 요약과 새 기사를 L
 - `sourceNewsCount`: 이 버전까지 반영된 기사 수 누적
 - `title` / `content`: 요약 제목·본문 (trim 저장)
 - `sentiment`: `NewsSummarySentiment` 감성
-- `developmentKind`: `StoryDevelopmentKind` 전개 종류. LLM이 직전 버전과 비교해 판정하고, 아래 규칙에 걸리면 `NO_CHANGE`가 된다
+- `developmentKind`: `StoryDevelopmentKind` 전개 종류
 - `provider`: `LlmProvider` 응답한 제공자
 - `requestedModel`: 요청에 실은 모델 wire id / `model`: 응답이 보고한 모델 (보고가 없으면 요청 모델)
 - `promptVersion`: `PromptVersion`
@@ -171,7 +171,7 @@ _Enum_
 - `NEW_STORY`: 새 기사 전부가 이 story와 다른 사건이다. 분리 요청을 낸다
 - `DEVELOPMENT`: 직전 요약에 없던 정보가 더해졌다. 요약 생성 이벤트를 낸다
 - `NO_CHANGE`: 직전 요약 대비 새 정보가 없다. 이벤트를 내지 않는다
-- 세 값의 뜻은 LLM의 판정 기준이다. 판정과 다르게 저장하는 경우는 story 요약의 규칙에 있다.
+- 값의 뜻은 LLM의 판정 기준이고 이벤트는 저장값을 따른다. 판정과 다르게 저장하는 경우는 story 요약 규칙에 있다.
 - 세 경우 모두 버전을 저장하고 기사를 실린 것으로 표시한다.
 
 ### 감성(NewsSummarySentiment)
