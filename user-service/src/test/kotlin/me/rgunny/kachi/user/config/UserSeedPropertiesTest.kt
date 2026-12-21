@@ -102,7 +102,7 @@ class UserSeedPropertiesTest {
         assertNull(properties.adminAddresses.of(channel))
     }
 
-    /** 시스템 환경변수 대신 [variables]만 보이는 소스에서 `application-local.yaml`의 `kachi.user.seed`를 바인딩하는 함수. */
+    /** [variables]를 유일한 환경변수 출처로 두고 `application-local.yaml`의 `kachi.user.seed`를 바인딩하는 함수. */
     private fun bindLocalSeed(variables: Map<String, Any>): UserSeedProperties {
         val sources = MutablePropertySources()
         sources.addFirst(MapPropertySource("variables", variables))

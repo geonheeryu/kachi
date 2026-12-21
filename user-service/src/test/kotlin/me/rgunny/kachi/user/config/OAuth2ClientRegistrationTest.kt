@@ -84,7 +84,7 @@ class OAuth2ClientRegistrationTest {
     }
 
     /**
-     * 시스템 환경변수 대신 [variables]만 보이는 소스에서 `spring.security.oauth2.client`를 바인딩하는 함수.
+     * [variables]를 유일한 환경변수 출처로 두고 `spring.security.oauth2.client`를 바인딩하는 함수.
      *
      * `application-local.yaml`을 `application.yaml`보다 앞에 두는 것은 Spring Boot의 profile 파일 우선순위를 따른 것이다.
      */
