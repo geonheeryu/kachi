@@ -85,11 +85,10 @@ JUDGE_PROMPT = """코드 리뷰 봇이 낸 지적 가운데 정답과 같은 결
 """
 
 # --config-ref 커밋의 pr_review.py를 부르는 코드. 별도 프로세스로 돌려 실행기의 같은 이름 모듈과 섞이지 않는다
-NEEDED = ("Patch", "RESULT_VARIABLES", "STAGES", "build_review", "read_results", "stage", "write_input")
+NEEDED = ("Patch", "RESULT_VARIABLES", "build_review", "read_results", "stage", "write_input")
 INSPECT = f"""
 import json, pr_review
-missing = [name for name in {NEEDED!r} if not hasattr(pr_review, name)]
-print(json.dumps({{"missing": missing, "stages": [] if missing else list(pr_review.STAGES)}}))
+print(json.dumps([name for name in {NEEDED!r} if not hasattr(pr_review, name)]))
 """
 READ_PATCH = """
 import json, sys
@@ -365,11 +364,13 @@ class Config:
         # 채점 세트에는 정답이 있어 봇이 도는 동안 디스크에 풀지 않는다
         unpack(repo, sha, root, ".agents", "scripts/harness", WORKFLOW, ":(exclude)scripts/harness/review_eval")
         config = cls(repo, sha, root, (root / WORKFLOW).read_text(encoding="utf-8").split("\n"), model)
-        found = config.call(INSPECT)
-        if found["missing"]:
-            raise EvalError(f"{sha}의 pr_review.py에 없다: {', '.join(found['missing'])}")
-        if found["stages"] != ["bug"]:
-            raise EvalError(f"{sha}의 STAGES가 bug 하나가 아니다: {', '.join(found['stages'])}")
+        missing = config.call(INSPECT)
+        if missing:
+            raise EvalError(f"{sha}의 pr_review.py에 없다: {', '.join(missing)}")
+        # STAGES에는 워크플로가 부르지 않는 단계도 있다
+        expected = workflow_steps.mapping(workflow_steps.job(config.workflow, "post"), "env").get("PR_REVIEW_EXPECTED", "")
+        if expected != "bug":
+            raise EvalError(f"{sha}의 워크플로가 기대하는 결과(PR_REVIEW_EXPECTED)가 bug 하나가 아니다: {expected or '없음'}")
         return config
 
     @property
