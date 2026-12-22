@@ -217,6 +217,13 @@ class CaseFileTests(EvalTestCase):
         done = self.run_eval()
         self.assertEqual((done.returncode, done.stdout), (0, "채점 사례 없음\n"))
 
+    def test_case_with_a_link_out_of_the_repository(self):
+        os.symlink("/etc/hosts", history.root / "outside")
+        linked = history.repo.commit("저장소 밖을 가리키는 링크")
+        git("reset", "-q", "--hard", history.config, cwd=history.root)
+        self.case(review_commit=linked)
+        self.assert_fails_without_calls(self.score(), "outside")
+
 
 class BotCallTests(EvalTestCase):
     """봇이 워크플로와 같은 인자와 입력을 받고, 그 밖의 것은 받지 않는다."""
@@ -238,6 +245,16 @@ class BotCallTests(EvalTestCase):
             with self.subTest(option=name):
                 self.assertEqual(option(call["args"], name), option(expected, name))
         self.assertIn("너는 CI의 PR 검토 봇이다.", call["prompt"])
+        self.assertEqual(call["system"], "공통 지침\n\n\n루트 규칙\n")
+
+    def test_temporary_directory_with_a_space_and_a_quote(self):
+        self.case()
+        directory = self.temp / "빈칸과 '따옴표"
+        directory.mkdir()
+        done = self.score(reviews=[result()], env={"TMPDIR": str(directory)})
+        self.assertEqual(done.returncode, 0, done.stderr)
+        [call] = self.recorded("review")
+        self.assertIn(str(directory), option(call["args"], "--append-system-prompt-file"))
         self.assertEqual(call["system"], "공통 지침\n\n\n루트 규칙\n")
 
     def test_model_option_replaces_only_the_model(self):
@@ -291,8 +308,12 @@ class ConfigCommitTests(EvalTestCase):
 
     def test_unknown_expression_in_the_workflow(self):
         self.case()
-        changed = history.config_with(WORKFLOW_PATH, WORKFLOW.replace("--max-turns ${{ env.REVIEW_MAX_TURNS }}", "--max-turns ${{ vars.TURNS }}"))
-        self.assert_fails_without_calls(self.score("--config-ref", changed), "vars.TURNS")
+        for expression in ("vars.TURNS", "inputs.turns || env.REVIEW_MAX_TURNS", "inputs.turns || '40'"):
+            with self.subTest(expression=expression):
+                changed = history.config_with(
+                    WORKFLOW_PATH, WORKFLOW.replace("--max-turns ${{ env.REVIEW_MAX_TURNS }}", "--max-turns ${{ " + expression + " }}")
+                )
+                self.assert_fails_without_calls(self.score("--config-ref", changed), expression)
 
     def test_workflow_without_the_model_step(self):
         self.case()
@@ -310,6 +331,11 @@ class ConfigCommitTests(EvalTestCase):
         self.case()
         changed = history.config_with("scripts/harness/pr_review.py", SCRIPT.replace("write_input", "write_files"))
         self.assert_fails_without_calls(self.score("--config-ref", changed), "write_input")
+
+    def test_script_that_prints_something_else(self):
+        self.case()
+        changed = history.config_with("scripts/harness/pr_review.py", SCRIPT.replace("import argparse\n", "import argparse\nprint('다른 글')\n", 1))
+        self.assert_fails_without_calls(self.score("--config-ref", changed), "JSON이 아닌 글")
 
     def test_each_commit_scores_with_its_own_schema_and_rules(self):
         self.case()
