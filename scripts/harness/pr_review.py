@@ -629,9 +629,9 @@ CUTS = (
     Cut(True, NO_CAUSE),
     Cut(True, TITLE_ONLY),
     Cut(True, TITLE_ONLY, 100),
-    Cut(True, TITLE_ONLY, 100, 300),
-    Cut(True, TITLE_ONLY, 100, 100),
-    Cut(True, TITLE_ONLY, 100, 30),
+    Cut(True, TITLE_ONLY, 30),
+    Cut(True, TITLE_ONLY, 30, 300),
+    Cut(True, TITLE_ONLY, 30, 100),
     Cut(True, TITLE_ONLY, 30, 30),
     Cut(True, TITLE_ONLY, 30, 30, True),
 )
