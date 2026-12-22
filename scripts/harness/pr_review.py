@@ -66,6 +66,7 @@ NOTE_LIMIT = 400
 PATH_LIMIT = 300
 RULE_LIMIT = 200
 KIND_LIMIT = 40
+PROTECTED_LIMIT = 5000  # 직접 읽을 파일의 목록
 SECURITY = "보안"  # 지침 "결과" 절의 kind 값
 PRE_EXISTING_LIMIT = 5
 RESULT_VARIABLES = {
@@ -173,6 +174,8 @@ PROTECTED_PATHS = (
     ".claude/settings.json",
     "scripts/harness/pr_review.py",
     "scripts/harness/pr_risk.py",
+    "scripts/harness/check_docs.py",
+    "scripts/harness/_utils.py",
     "scripts/harness/hooks/pre_tool_use.py",
     "scripts/harness/hooks/stop.py",
     "scripts/harness/githooks/**",
@@ -731,6 +734,21 @@ def unverified_lines(review: dict, cut: Cut) -> list[str]:
     return lines
 
 
+def protected_lines(paths: list[str]) -> list[str]:
+    """경로는 PR이 정해 길이와 개수에 끝이 없다. 목록이 PROTECTED_LIMIT을 넘기는 경로는 건너뛰고 건수만 적는다."""
+    if not paths:
+        return []
+    listed, size = [], 0
+    for path in paths:
+        line = f"- {location(path)}"
+        if size + len(line) <= PROTECTED_LIMIT:
+            listed.append(line)
+            size += len(line)
+    dropped = len(paths) - len(listed)
+    rest = [f"- 절의 상한을 넘어 {dropped}개는 적지 않았다. PR의 파일 목록에서 확인한다."] if dropped else []
+    return ["이 PR이 리뷰 기준이나 차단 장치를 바꾼다. 봇의 판정과 무관하게 병합 전에 직접 읽는다.", *listed, *rest]
+
+
 def omitted_lines(omitted: list[str] | None) -> list[str]:
     if omitted is None:
         return ["하위 `REVIEW.md` 가운데 봇에게 넘기지 못한 것의 목록을 읽지 못했다."]
@@ -792,9 +810,6 @@ def summary_text(review: dict, cut: Cut) -> str:
     left = open_lines(previous, new, cut)
     if review["dropped"]:
         left.append(f"- 새 지적이 {NEW_LIMIT}건을 넘어 {review['dropped']}건은 적지 않았다.")
-    protected = [f"- {location(path)}" for path in review["protected"]]
-    if protected:
-        protected.insert(0, "이 PR이 리뷰 기준이나 차단 장치를 바꾼다. 봇의 판정과 무관하게 병합 전에 직접 읽는다.")
     state = {
         "round": review["round"],
         "sha": review["head"],
@@ -812,7 +827,7 @@ def summary_text(review: dict, cut: Cut) -> str:
         *section("남은 지적", left),
         *section("질문", question_lines(review["questions"], cut)),
         *section("소명을 받아들인 지적", [line for f in explained for line in finding_lines(f, cut)]),
-        *section("직접 읽을 파일", protected),
+        *section("직접 읽을 파일", protected_lines(review["protected"])),
         *section("적용하지 못한 저장소 지시", omitted_lines(review["omitted"])),
         *section("봇이 확인하지 못한 것", unverified_lines(review, cut)),
         *section("원래 있던 결함", pre_existing_lines(review, cut)),

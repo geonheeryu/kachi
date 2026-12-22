@@ -536,7 +536,7 @@ class StageDirectoryReviewTests(StageRunner):
         self.assertEqual(self.appended(ref, root), self.attached(("a/REVIEW.md", fits), ("c/REVIEW.md", last)))
         self.assertEqual(self.omitted(), ["b/REVIEW.md", "d/REVIEW.md"])
 
-    def test_unusual_directory_names(self):
+    def test_directory_names_with_hangul_space_or_newline_are_attached(self):
         names = {"한글 모듈": "한글 모듈/REVIEW.md", "빈 칸": "빈 칸/REVIEW.md", "줄\n바꿈": '"줄\\n바꿈/REVIEW.md"'}
         ref = self.commit({}, {directory: f"{title}의 규칙\n" for directory, title in names.items()})
         for directory, title in names.items():

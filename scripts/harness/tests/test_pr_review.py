@@ -387,6 +387,19 @@ class ProtectedPathTests(unittest.TestCase):
         run_post(gh, json.dumps(result()))
         self.assertEqual(section(gh.summary(), "직접 읽을 파일")[1:], ["- `story-service/REVIEW.md`"])
 
+    def test_paths_that_do_not_fit_are_counted(self):
+        """경로는 PR이 정하므로 길이와 개수에 끝이 없다."""
+        long = ["/".join(["\x01" * 255] * 16) + f"/{i}/REVIEW.md" for i in range(5)]
+        many = [f"{i:03}{'m' * 200}/REVIEW.md" for i in range(300)]
+        for paths in (long, many):
+            with self.subTest(count=len(paths)):
+                review = pr_review.build_review(result(), None, "abc", {*paths, "harness.json"})
+                body = pr_review.render_summary(review)
+                self.assertLessEqual(len(body), pr_review.COMMENT_LIMIT)
+                _, *files, rest = section(body, "직접 읽을 파일")
+                self.assertIn("- `harness.json`" if paths is long else f"- `{many[0]}`", files)
+                self.assertEqual(rest, f"- 절의 상한을 넘어 {len(paths) + 1 - len(files)}개는 적지 않았다. PR의 파일 목록에서 확인한다.")
+
 
 class MarkdownTests(unittest.TestCase):
     """봇의 글을 코멘트에 적는 표기."""
@@ -1280,7 +1293,8 @@ class FindingFieldTests(unittest.TestCase):
         path = "service/src/main/kotlin/" + "p" * 100 + "/A.kt"
         for letter in ("가", "<"):
             with self.subTest(letter=letter):
-                gh = FakeGh(diff=PATCH.replace("src/A.kt", path))
+                guarded = "".join(PATCH.replace("src/A.kt", f"{i:03}{'m' * 200}/REVIEW.md") for i in range(100))
+                gh = FakeGh(diff=PATCH.replace("src/A.kt", path) + guarded)
                 numbers = []
                 for round_no in range(1, 5):
                     texts = dict.fromkeys(("title", "when", "why", "rule", "kind"), letter * 2000)
