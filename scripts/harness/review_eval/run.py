@@ -17,7 +17,7 @@
   kind           defect(결함이 든 PR), control(결함이 없는 정상 PR)
   source_pr      결함을 들인 PR 번호
   base_commit    그 PR의 diff가 시작하는 커밋. 40자 SHA이고 main에서 닿아야 한다
-  review_commit  리뷰 시점의 커밋. 조건은 base_commit과 같다
+  review_commit  리뷰 시점의 커밋. 40자 SHA이고 main에서 닿아야 한다
   answer         정답 한 문장. control은 빈 문자열이다
   locations      정답의 path, start, end 목록. 줄 번호는 review_commit 기준이다. control은 빈 목록이다
   rule           그 결함을 잡아야 할 REVIEW.md 항목. 없으면 빈 문자열이다
@@ -57,7 +57,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
 
-import pr_review  # noqa: E402  --check만 쓴다. 채점은 --config-ref 커밋의 것을 Config로 부른다
+import pr_review  # noqa: E402  사례 확인과 토큰 가리기에만 쓴다. 채점은 --config-ref 커밋의 것을 Config로 부른다
 import workflow_steps  # noqa: E402
 
 WORKFLOW = ".github/workflows/pr-review.yml"
@@ -288,6 +288,12 @@ def fill(text: str, values: Mapping[str, str]) -> str:
     return EXPRESSION.sub(written, text)
 
 
+def split_arguments(text: str, values: Mapping[str, str]) -> list[str]:
+    """claude_args를 셸 규칙으로 나눈 인자. 나눈 뒤에 값을 넣어, 값에 든 빈칸이나 따옴표가 인자를 가르지 않는다."""
+    joined = EXPRESSION.sub(lambda expression: "${{" + expression[1] + "}}", text)
+    return [fill(argument, values) for argument in shlex.split(joined)]
+
+
 @dataclass(frozen=True)
 class Answer:
     """claude 호출 하나의 결과. 결과를 내지 못했으면 value가 None이고 problem에 까닭이 있다."""
@@ -373,7 +379,10 @@ class Config:
             [sys.executable, "-P", "-c", code], f"{self.sha}의 pr_review.py 호출",
             json.dumps(request).encode(), env=tool_env(PYTHONPATH=str(self.scripts)),
         )
-        return json.loads(out) if out else None
+        try:
+            return json.loads(out) if out else None
+        except ValueError as error:
+            raise EvalError(f"{self.sha}의 pr_review.py가 JSON이 아닌 글을 냈다: {error}") from error
 
     def stage(self, collected: Path, system: Path, temp: Path) -> dict[str, str]:
         """시스템 프롬프트를 system에 쓰고, 워크플로의 stage step이 내는 output을 돌려준다."""
@@ -399,7 +408,7 @@ class Config:
     def arguments(self, values: Mapping[str, str]) -> list[str]:
         """모델 단계의 claude_args. --model을 받았으면 모델만 바꾼다."""
         step = workflow_steps.step(self.workflow, "claude")
-        arguments = shlex.split(fill(workflow_steps.block(step, "claude_args"), values))
+        arguments = split_arguments(workflow_steps.block(step, "claude_args"), values)
         at = option_index(arguments, "--model")
         arguments[at] = self.model or arguments[at]
         return arguments
@@ -605,7 +614,7 @@ def main(argv: list[str] | None = None) -> int:
         if not args.judge_model:
             parser.error("채점에는 --judge-model이 필요하다")
         return score(args, cases)
-    except (EvalError, workflow_steps.WorkflowError, pr_review.PatchError, OSError) as error:
+    except (EvalError, workflow_steps.WorkflowError, pr_review.PatchError, tarfile.TarError, OSError) as error:
         say(str(error), sys.stderr)
         return 1
 
