@@ -48,10 +48,10 @@
   <text x="250" y="74" font-weight="700">실행 검증</text>
   <rect x="180" y="84" width="140" height="42" rx="8" fill="#ffffff" stroke="#8a97ab" stroke-width="1"/>
   <text x="250" y="102" font-weight="700" fill="#101c30">테스트 코드</text>
-  <text x="250" y="118" font-size="11" fill="#44546b">단위 · 통합 · ArchUnit</text>
+  <text x="250" y="118" font-size="11" fill="#44546b">단위 · 통합 · e2e</text>
   <rect x="180" y="134" width="140" height="42" rx="8" fill="#ffffff" stroke="#8a97ab" stroke-width="1"/>
   <text x="250" y="152" font-weight="700" fill="#101c30">동작 확인</text>
-  <text x="250" y="168" font-size="11" fill="#44546b">앱 기동 · e2e</text>
+  <text x="250" y="168" font-size="11" fill="#44546b">AI가 앱 실행</text>
   <rect x="370" y="54" width="160" height="132" rx="10" fill="#eceff5" stroke="#8a97ab"/>
   <text x="450" y="74" font-weight="700">1단 리뷰</text>
   <rect x="380" y="84" width="140" height="42" rx="8" fill="#ffffff" stroke="#8a97ab" stroke-width="1"/>
@@ -87,7 +87,7 @@
   <text x="650" y="458.5" font-weight="700">P0·P1?</text>
   <rect x="385" y="424" width="130" height="60" rx="8" fill="#ffffff" stroke="#8a97ab" stroke-width="1"/>
   <text x="450" y="451" font-weight="700" fill="#101c30">ready</text>
-  <text x="450" y="467" font-size="11" fill="#44546b">CI 통과 뒤</text>
+  <text x="450" y="467" font-size="11" fill="#44546b">test · e2e 통과 뒤</text>
   <rect x="205" y="424" width="130" height="60" rx="8" fill="#e3f4ed" stroke="#14805a" stroke-width="1.6"/>
   <text x="270" y="458.5" font-weight="700" fill="#0c5a3e">사용자가 병합</text>
 </g>
