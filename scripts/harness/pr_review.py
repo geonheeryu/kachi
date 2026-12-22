@@ -172,35 +172,41 @@ def plain(text: object, limit: int = TEXT_LIMIT) -> str:
     return redact(" ".join(str(text).encode("utf-8", "replace").decode("utf-8").split()))[:limit]
 
 
-# 백틱의 짝이 분명하지 않은 글: 두 글자 이상의 묶음이나 역슬래시 뒤의 백틱이 있다. 수가 홀수인 글도 그렇다
-UNCLEAR_TICKS = re.compile(r"``|\\`")
-# 여는 백틱 앞이 이러면 GitHub이 백틱을 링크의 주소로 읽어 짝이 어긋난다: 링크 문법, 백틱에 붙은 주소
-TICK_IN_LINK = re.compile(r"\]\(|(?:://|www\.)\S*$", re.I)
+# 맨 주소는 옆의 문자 참조까지 링크 주소로 읽혀 깨지므로 링크가 되지 않게 한다
+ADDRESS = r":(?=//)|(?<=www)\."
+# 문자 참조로 적을 글자. 문자 참조는 글자로만 읽혀 옆에 적은 글과 문법으로 이어지지 않는다
+SYNTAX = re.compile(rf"[<>\[\]`\\$&]|{ADDRESS}", re.I)
+# <code> 태그 안은 백틱 코드와 달리 강조, 멘션, 이슈 번호, 이모지, 주소 링크가 살아 있어 그 글자도 바꾼다
+SYNTAX_IN_CODE = re.compile(rf"[<>\[\]`\\$&*_~@#|!:]|{ADDRESS}", re.I)
 MENTION = re.compile(r"(?<![A-Za-z0-9_])@(?=[A-Za-z0-9])")
-# 불렛 안에서 글의 첫머리에 오면 블록 문법으로 읽히는 것: 제목, 목록, 가로줄, 코드 블록, 링크 정의, 번호 목록
-BLOCK_START = re.compile(r"(?=[#~-]|[*+](?:\s|$)|\*{3}|_\s?_\s?_|\[[^\]]*\]:)|(?P<number>[0-9]+)(?=[.)])")
+# 불렛 안에서 글의 첫머리에 오면 블록 문법으로 읽히는 것: 제목, 목록, 가로줄, 코드 블록, 번호 목록
+BLOCK_START = re.compile(r"(?=[#~-]|[*+](?:\s|$)|\*{3}|_\s?_\s?_)|[0-9]+(?=[.)])")
+
+
+def as_references(text: str, characters: re.Pattern[str]) -> str:
+    return characters.sub(lambda match: f"&#{ord(match[0])};", text)
 
 
 def outside_code(text: str) -> str:
-    # 역슬래시가 앞에 남으면 바꿔 적은 &가 글자로 읽힌다
-    text = re.sub(r"\\(?=[<>`])", "&#92;", text).replace("<", "&lt;").replace(">", "&gt;")
     # 폭 없는 공백이 @와 이름 사이에 있으면 GitHub이 사용자 링크로 바꾸지 않는다
-    return MENTION.sub("@&#8203;", text)
+    return MENTION.sub("@&#8203;", as_references(text, SYNTAX))
 
 
 def markdown(text: str) -> str:
-    """plain의 글을 코멘트에 적을 마크다운 한 줄로 바꾼다. HTML이나 블록 문법으로 읽히지 않고 사람을 부르지 않는다.
+    """plain의 글을 코멘트에 적을 마크다운 한 줄로 바꾼다. HTML, 링크, 블록 문법으로 읽히지 않고 사람을 부르지 않는다.
 
-    백틱의 짝이 분명한 글만 코드 표기를 살리고 그 안을 그대로 둔다. 그 밖의 글은 백틱도 바꿔 적어, 옆에 적은 글의 백틱과 짝이 되지 않는다.
-    글을 자른 뒤에 부른다. 먼저 바꾸고 자르면 닫는 백틱이 잘려 안쪽의 <가 밖으로 나온다.
+    백틱은 내보내지 않는다. 옆에 적은 글의 링크 문법이 백틱을 먹으면 코드의 짝이 어긋난다. 짝이 맞는 백틱은 <code> 태그로, 나머지는 문자 참조로 적는다.
+    글을 자른 뒤에 부른다. 먼저 바꾸고 자르면 닫는 태그가 잘린다.
     """
     start = BLOCK_START.match(text)
-    text = text[:start.end()] + "\\" + text[start.end():] if start else text
+    head, text = (start[0] + "\\", text[start.end():]) if start else ("", text)
     pieces = text.split("`")
-    unclear = UNCLEAR_TICKS.search(text) or len(pieces) % 2 == 0
-    if unclear or any(TICK_IN_LINK.search(piece) for piece in pieces[:-1:2]):
-        return outside_code(text).replace("`", "&#96;")
-    return "`".join(piece if index % 2 else outside_code(piece) for index, piece in enumerate(pieces))
+    if len(pieces) % 2 == 0 or not all(piece.strip() for piece in pieces[1::2]):
+        return head + outside_code(text)
+    return head + "".join(
+        f"<code>{as_references(piece, SYNTAX_IN_CODE)}</code>" if index % 2 else outside_code(piece)
+        for index, piece in enumerate(pieces)
+    )
 
 
 def shorten(text: str, limit: int) -> str:
@@ -557,7 +563,7 @@ def finding_lines(finding: dict, shown: int) -> list[str]:
     head = [finding_head(finding)]
     head += [SECURITY] if finding["kind"] == SECURITY else []
     head.append(f"[인라인]({finding['url']})" if finding["url"] else "인라인 없음")
-    rule = f" · 규칙 {markdown(finding['rule'])}" if finding["rule"] else ""
+    rule = f" · 규칙 {markdown(shorten(finding['rule'], shown))}" if finding["rule"] else ""
     lines = [" · ".join(head), f"  - {markdown(shorten(finding['text'], shown))}{rule}"]
     if finding["status"] == EXPLAINED:
         lines.append(f"  - 소명: {markdown(shorten(finding['note'], shown))}")
@@ -605,8 +611,8 @@ def kept_finding(finding: dict, kept: int) -> dict:
     """숨은 상태에 남길 지적. 해결된 지적은 다음 회차의 봇이 읽지 않으므로 글을 남기지 않는다."""
     if finding["status"] == RESOLVED:
         return {key: finding[key] for key in ("id", "grade", "path", "line", "status")}
-    texts = {"text": shorten(finding["text"], kept), "note": shorten(finding["note"], kept)}
-    return {**{key: finding[key] for key in ("id", "grade", "path", "line", "rule", "kind", "status", "url")}, **texts}
+    texts = {key: shorten(finding[key], kept) for key in ("text", "rule", "note")}
+    return {**{key: finding[key] for key in ("id", "grade", "path", "line", "kind", "status", "url")}, **texts}
 
 
 def summary_text(review: dict, cut: Cut) -> str:
@@ -679,9 +685,11 @@ def render_incomplete(previous: str | None, info: dict, head: str, usage: dict) 
     reason = f"봇이 {cause}결과를 내지 못했다(바뀐 파일 {int(info.get('changed_files') or 0)}개, {changed}줄)."
 
     left = [finding_head(f) for f in state["findings"] if f["status"] == OPEN]
-    shortened = "\n".join([f"요약이 GitHub 코멘트 상한({COMMENT_LIMIT:,}자)을 넘어 남은 지적의 위치만 적는다.", "", *left])
+    over = f"요약이 GitHub 코멘트 상한({COMMENT_LIMIT:,}자)을 넘어 남은 지적의 위치만 적"
+    shortened = "\n".join([f"{over}는다.", "", *left])
+    both = "\n".join([f"{over}고 숨은 상태의 글을 줄였다.", "", *left])
     # 앞 회차의 글을 먼저 줄이고, 그래도 넘으면 숨은 상태의 글을 줄인다
-    for shown, kept in ((result, TEXT_LIMIT), (shortened, TEXT_LIMIT), (shortened, 400), (shortened, 100), (shortened, 0)):
+    for shown, kept in ((result, TEXT_LIMIT), (shortened, TEXT_LIMIT), (both, 400), (both, 100), (both, 0)):
         findings = [kept_finding(f, kept) for f in state["findings"]]
         body = "\n".join([
             MARKER,
