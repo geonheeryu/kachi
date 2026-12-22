@@ -668,7 +668,8 @@ def update_previous(finding: dict, answers: Mapping[str, Mapping[str, dict]]) ->
     if not given:
         return
     if len(given) < len(finding["by"]):
-        given.append((finding["status"], finding["note"]))
+        # 위치만 남긴 상태(only_place)의 지적에는 note가 없다
+        given.append((finding["status"], finding.get("note", "")))
     statuses = {status for status, _ in given}
     finding["status"] = OPEN if OPEN in statuses else RESOLVED if statuses == {RESOLVED} else EXPLAINED
     finding["note"] = next((note for status, note in given if status == finding["status"] and note), "")

@@ -2324,6 +2324,19 @@ class MergedReviewTests(unittest.TestCase):
                 kept = [(f["id"], f["status"], f.get("by")) for f in third["previous"]]
                 self.assertEqual(kept, [("R1-1", RESOLVED, None), ("R1-2", OPEN, ["bug"]), ("R1-3", OPEN, ["bug"]), ("R1-4", OPEN, ["security"])])
 
+    def test_shared_finding_cut_to_its_place_takes_the_answer_of_one_reviewer(self):
+        same = {"decisions": [decision(1, KEEP), decision(2, KEEP, same_as="C1")]}
+        first = pr_review.build_review(result([finding()]), None, HEAD, {"src/A.kt"}, confirm=same, security=result([finding()]))
+        state = pr_review.parse_state(pr_review.summary_text(first, pr_review.CUTS[-1]))
+        self.assertEqual((state["findings"][0]["by"], "note" in state["findings"][0]), (["bug", "security"], False))
+        for before, answer, after in ((OPEN, RESOLVED, OPEN), (EXPLAINED, RESOLVED, EXPLAINED), (EXPLAINED, OPEN, OPEN)):
+            with self.subTest(before=before, answer=answer):
+                state["findings"][0]["status"] = before
+                answered = {**result(), "previous": [{"id": "R1-1", "status": answer, "note": "답"}]}
+                second = pr_review.build_review(answered, state, NEXT_HEAD, {"src/A.kt"}, security=result())
+                self.assertEqual(second["previous"][0]["status"], after)
+                pr_review.render_summary(second)
+
     def test_both_reviewers_at_every_limit_fit_in_a_comment(self):
         path = "service/src/main/kotlin/" + "p" * 100 + "/A.kt"
         for letter in ("가", "<"):
