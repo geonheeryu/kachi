@@ -106,7 +106,7 @@ key는 storyId다.
 | `STORY_SPLIT_REQUESTED` | `ai.story.split-requested` | `AiStorySplitRequestedEvent` |
 | `STORY_QUARANTINED` | `ai.story.quarantined` | `AiStoryQuarantinedEvent` |
 
-세 이벤트는 요약 버전·격리 전이와 같은 트랜잭션에서 항상 outbox 행을 남긴다. `NO_CHANGE` 버전은 행을 남기지 않는다.
+outbox 행은 요약 버전이나 격리 전이와 같은 트랜잭션에서 쓴다. `NO_CHANGE` 버전은 이벤트가 없어 행을 남기지 않는다.
 요약 생성 로그(`Story summary created`)에서 `developmentKind=NO_CHANGE`, `judgedKind=DEVELOPMENT`인 줄이 본문이 같아 `NO_CHANGE`가 된 버전이다.
 
 발행 스위치는 둘이다.
