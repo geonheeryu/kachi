@@ -1,5 +1,5 @@
-"""2단 검토 워크플로의 결과 스키마, 측정 값 step, main 커밋을 정하고 꺼내는 step, job 사이의 값 연결을 검사한다.
-스크립트의 stage 명령이 만드는 스키마와 시스템 프롬프트가 워크플로의 것과 같은지도 본다.
+"""2단 검토 워크플로의 측정 값 step, main 커밋을 정하고 꺼내는 step, stage step, job 사이의 값 연결을 검사한다.
+스크립트의 stage 명령이 내는 결과 스키마와 시스템 프롬프트도 본다.
 
 워크플로는 YAML 라이브러리 없이 줄로 읽는다. step은 id로 찾고, run 블록은 GitHub처럼 셸에 넘겨 실행한다.
 """
@@ -115,14 +115,6 @@ def run_lines() -> list[tuple[int, str]]:
     return found
 
 
-def json_schema(step_id: str) -> dict:
-    args = block(step(step_id), "claude_args")
-    match = re.search(r"^--json-schema '(.*)'$", args, re.M)
-    if not match:
-        raise AssertionError(f"{step_id}의 claude_args에 --json-schema가 없다")
-    return json.loads(match.group(1))
-
-
 def result_table() -> dict[str, list[str]]:
     """.agents/pr-review-common.md "결과" 절 표의 필드와 항목 필드."""
     section = COMMON.split("\n## 결과\n", 1)[1].split("\n## ", 1)[0]
@@ -146,38 +138,6 @@ def sample(schema: dict, name: str = "") -> object:
     if "enum" in schema:
         return schema["enum"][0]
     return "src/A.kt" if name == "path" else f"{name} 값"
-
-
-class WorkflowSchemaTests(unittest.TestCase):
-    """두 모델 단계의 결과 스키마가 지침의 "결과" 절과 같다."""
-
-    def test_both_steps_use_the_same_schema(self):
-        self.assertEqual(json_schema("claude"), json_schema("claude_fallback"))
-
-    def test_fields_match_the_result_table(self):
-        schema = json_schema("claude")
-        table = result_table()
-        self.assertEqual(set(schema["properties"]), set(table))
-        for name in ("findings", "previous", "pre_existing"):
-            with self.subTest(field=name):
-                self.assertEqual(set(schema["properties"][name]["items"]["properties"]), set(table[name]))
-
-    def test_required_fields(self):
-        schema = json_schema("claude")
-        table = result_table()
-        self.assertEqual(set(schema["required"]), set(table))
-        for name in ("findings", "pre_existing"):
-            with self.subTest(field=name):
-                self.assertEqual(set(schema["properties"][name]["items"]["required"]), set(table[name]))
-        self.assertEqual(set(schema["properties"]["previous"]["items"]["required"]), {"id", "status"})
-
-    def test_filled_result_shows_rule_and_pre_existing_in_summary(self):
-        result = sample(json_schema("claude"))
-        review = pr_review.build_review(result, None, "a" * 40, {"src/A.kt"})
-        summary = pr_review.render_summary(review)
-        self.assertIn("- [P0] R1-1 `src/A.kt:3` · 인라인 없음\n  - text 값 · 규칙 rule 값\n", summary)
-        self.assertEqual(pr_review.parse_state(summary)["findings"][0]["kind"], "kind 값")
-        self.assertIn("#### 원래 있던 결함\n- `src/A.kt:3`\n  - text 값\n", summary)
 
 
 class StepRunner(unittest.TestCase):
@@ -432,9 +392,9 @@ class PickedCommitRunner(StepRunner):
 
 
 class ExtractStepTests(PickedCommitRunner):
-    """review job이 첫 job이 정한 커밋에서 지침, REVIEW.md, 스크립트를 꺼낸다. PR head와 main 끝의 판은 쓰지 않는다."""
+    """review job이 첫 job이 정한 커밋에서 지침과 스크립트를 꺼낸다. PR head와 main 끝의 판은 쓰지 않는다."""
 
-    def test_extracts_directories_and_system_prompt_from_the_picked_commit(self):
+    def test_extracts_only_directories_from_the_picked_commit(self):
         done = self.extract(self.picked)
         self.assertEqual(done.returncode, 0, done.stderr)
         root = self.runner_temp / "review-main"
@@ -444,22 +404,36 @@ class ExtractStepTests(PickedCommitRunner):
         for path in expected:
             with self.subTest(path=path):
                 self.assertEqual((root / path).read_text(encoding="utf-8"), self.PICKED[path])
-        prompt = (self.runner_temp / "pr-review-system.md").read_bytes()
-        self.assertEqual(prompt, (self.PICKED[".agents/pr-review-common.md"] + "\n\n" + self.PICKED["REVIEW.md"]).encode("utf-8"))
-
-    def test_fails_when_the_commit_has_no_review_md(self):
-        done = self.extract(self.without_review)
-        self.assertNotEqual(done.returncode, 0)
+        self.assertEqual([path.name for path in self.runner_temp.iterdir()], ["review-main"])
 
 
 class StageSchemaTests(unittest.TestCase):
-    """stage가 내는 결과 스키마의 글."""
+    """stage가 내는 결과 스키마가 지침의 "결과" 절과 같고, 작은따옴표 안에 한 줄로 들어간다."""
 
-    def test_schema_equals_both_workflow_steps(self):
-        schema = json.loads(pr_review.schema_line(pr_review.STAGES["bug"].schema))
-        for step_id in ("claude", "claude_fallback"):
-            with self.subTest(step=step_id):
-                self.assertEqual(schema, json_schema(step_id))
+    def test_fields_match_the_result_table(self):
+        schema = pr_review.STAGES["bug"].schema
+        table = result_table()
+        self.assertEqual(set(schema["properties"]), set(table))
+        for name in ("findings", "previous", "pre_existing"):
+            with self.subTest(field=name):
+                self.assertEqual(set(schema["properties"][name]["items"]["properties"]), set(table[name]))
+
+    def test_required_fields(self):
+        schema = pr_review.STAGES["bug"].schema
+        table = result_table()
+        self.assertEqual(set(schema["required"]), set(table))
+        for name in ("findings", "pre_existing"):
+            with self.subTest(field=name):
+                self.assertEqual(set(schema["properties"][name]["items"]["required"]), set(table[name]))
+        self.assertEqual(set(schema["properties"]["previous"]["items"]["required"]), {"id", "status"})
+
+    def test_filled_result_shows_rule_and_pre_existing_in_summary(self):
+        result = sample(pr_review.STAGES["bug"].schema)
+        review = pr_review.build_review(result, None, "a" * 40, {"src/A.kt"})
+        summary = pr_review.render_summary(review)
+        self.assertIn("- [P0] R1-1 `src/A.kt:3` · 인라인 없음\n  - text 값 · 규칙 rule 값\n", summary)
+        self.assertEqual(pr_review.parse_state(summary)["findings"][0]["kind"], "kind 값")
+        self.assertIn("#### 원래 있던 결함\n- `src/A.kt:3`\n  - text 값\n", summary)
 
     def test_line_fits_in_single_quotes_and_reads_back(self):
         quoted = {"type": "string", "enum": ["it's", "\\'", "줄\n바꿈\u2028"]}
@@ -488,13 +462,13 @@ class StageCommandTests(PickedCommitRunner):
         self.input.mkdir()
         self.out = self.temp / "system.md"
 
-    def stage(self, cwd: Path | None = None, github_output: bool = True, **changed: str) -> subprocess.CompletedProcess:
+    def stage(self, github_output: bool = True, **changed: str) -> subprocess.CompletedProcess:
         """정한 커밋으로 부른다. changed에 적은 인자만 바꾼다."""
         values = {"name": "bug", "ref": self.picked, "input": str(self.input), "out": str(self.out), **changed}
         args = [part for key, text in values.items() for part in (f"--{key}", text)]
         env = {**git_env(self.temp), **({"GITHUB_OUTPUT": str(self.output)} if github_output else {})}
         command = [sys.executable, str(SCRIPTS_DIR / "pr_review.py"), "stage", *args]
-        return subprocess.run(command, cwd=cwd or self.source, env=env, capture_output=True, text=True)
+        return subprocess.run(command, cwd=self.source, env=env, capture_output=True, text=True)
 
     def assert_fails_without_schema(self, done: subprocess.CompletedProcess) -> None:
         self.assertNotEqual(done.returncode, 0)
@@ -508,13 +482,6 @@ class StageCommandTests(PickedCommitRunner):
         self.assertEqual(done.returncode, 0, done.stderr)
         expected = self.PICKED[".agents/pr-review-common.md"] + "\n\n" + self.PICKED["REVIEW.md"]
         self.assertEqual(self.out.read_bytes(), expected.encode("utf-8"))
-
-    def test_system_prompt_equals_the_extract_step(self):
-        extracted = self.extract(self.picked)
-        self.assertEqual(extracted.returncode, 0, extracted.stderr)
-        done = self.stage(cwd=self.work)
-        self.assertEqual(done.returncode, 0, done.stderr)
-        self.assertEqual(self.out.read_bytes(), (self.runner_temp / "pr-review-system.md").read_bytes())
 
     def test_schema_goes_to_github_output_or_stdout(self):
         line = f"schema={pr_review.schema_line(pr_review.STAGES['bug'].schema)}\n"
@@ -539,6 +506,63 @@ class StageCommandTests(PickedCommitRunner):
 
     def test_unwritable_out(self):
         self.assert_fails_without_schema(self.stage(out=str(self.temp / "없음" / "system.md")))
+
+
+class StageStepTests(PickedCommitRunner):
+    """stage step이 정한 커밋의 스크립트로 시스템 프롬프트와 스키마를 만들고, 두 모델 단계와 post가 그 output을 받는다."""
+
+    # 정한 커밋에만 실제 스크립트가 있다. main 끝과 PR head의 스크립트는 stage를 모른다
+    PICKED = {
+        **PickedCommitRunner.PICKED,
+        "scripts/harness/pr_review.py": (SCRIPTS_DIR / "pr_review.py").read_text(encoding="utf-8"),
+    }
+    MODEL_STEPS = ("claude", "claude_fallback")
+
+    def extract_and_stage(self, sha: str) -> subprocess.CompletedProcess:
+        extracted = self.extract(sha)
+        self.assertEqual(extracted.returncode, 0, extracted.stderr)
+        # collect가 만드는 디렉터리
+        (self.work / ".pr-review-input").mkdir()
+        return self.run_step("stage", BASH, {**git_env(self.temp), "REVIEW_SHA": sha}, cwd=self.work)
+
+    def test_model_steps_take_the_schema_in_single_quotes(self):
+        for step_id in self.MODEL_STEPS:
+            with self.subTest(step=step_id):
+                schemas = [line for line in block(step(step_id), "claude_args").splitlines() if "--json-schema" in line]
+                self.assertEqual(schemas, ["--json-schema '${{ steps.stage.outputs.schema }}'"])
+
+    def test_runs_after_collect_and_before_the_models_on_the_same_condition(self):
+        review = job("review")
+        lines = [review.index(f"        id: {step_id}") for step_id in ("extract", "collect", "stage", *self.MODEL_STEPS)]
+        self.assertEqual(lines, sorted(lines))
+        self.assertEqual(value(step("stage"), "if"), value(step("claude"), "if"))
+
+    def test_failure_stops_the_model_steps(self):
+        self.assertFalse([line for line in step("stage") if "continue-on-error" in line])
+        for step_id in self.MODEL_STEPS:
+            with self.subTest(step=step_id):
+                self.assertNotRegex(value(step(step_id), "if"), r"\b(always|success|failure|cancelled)\s*\(")
+
+    def test_env_has_only_the_prepared_commit(self):
+        self.assertEqual(mapping(step("stage"), "env"), {"REVIEW_SHA": "${{ needs.prepare.outputs.sha }}"})
+
+    def test_makes_the_prompt_and_schema_from_the_picked_commit(self):
+        done = self.extract_and_stage(self.picked)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        prompt = (self.runner_temp / "pr-review-system.md").read_text(encoding="utf-8")
+        self.assertEqual(prompt, self.PICKED[".agents/pr-review-common.md"] + "\n\n" + self.PICKED["REVIEW.md"])
+        schema = pr_review.schema_line(pr_review.STAGES["bug"].schema)
+        self.assertEqual(self.output.read_text(encoding="utf-8"), f"schema={schema}\n")
+
+    def test_fails_without_schema_when_the_commit_has_no_review_md(self):
+        done = self.extract_and_stage(self.without_review)
+        self.assertEqual(done.returncode, 1, done.stderr)
+        self.assertIn("REVIEW.md", done.stderr)
+        self.assertEqual(self.output.read_text(encoding="utf-8"), "")
+
+    def test_omitted_reaches_post(self):
+        self.assertEqual(mapping(job("review"), "outputs")["omitted"], "${{ steps.stage.outputs.omitted }}")
+        self.assertEqual(mapping(job("post"), "env")["PR_REVIEW_OMITTED"], "${{ needs.review.outputs.omitted }}")
 
 
 class CommandLineTests(unittest.TestCase):
