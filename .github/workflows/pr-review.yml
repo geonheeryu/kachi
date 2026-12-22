@@ -65,7 +65,7 @@ jobs:
       turns: ${{ steps.usage.outputs.turns }}
       subtype: ${{ steps.usage.outputs.subtype }}
       cost: ${{ steps.usage.outputs.cost }}
-      # 하위 REVIEW.md 가운데 봇에게 넘기지 못한 파일의 목록(한 줄 JSON)이 들어갈 자리다. 지금은 비어 있고 post는 읽지 않는다.
+      # 봇에게 넘기지 못한 하위 REVIEW.md의 목록(한 줄 JSON). 미구현: stage가 이 값을 내지 않고 post가 읽지 않는다.
       omitted: ${{ steps.stage.outputs.omitted }}
     steps:
       # 병합 커밋이 아니라 PR head를 받는다. 봇이 적는 줄 번호와 인라인 코멘트의 commit_id가 같은 커밋을 가리켜야 한다.
