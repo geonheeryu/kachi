@@ -14,7 +14,7 @@ from pathlib import Path
 from unittest import mock
 
 import pr_review
-from helpers import Repo, git
+from helpers import SCRIPTS_DIR, Repo, git
 
 PATCH = (
     "diff --git a/src/A.kt b/src/A.kt\n--- a/src/A.kt\n+++ b/src/A.kt\n@@ -1 +1 @@\n-a\n+b\n"
@@ -367,6 +367,25 @@ class BuildReviewTests(unittest.TestCase):
         renamed = 'diff --git a/REVIEW.md "b/' + KO + '.md"\nrename from REVIEW.md\nrename to "' + KO + '.md"\n'
         paths = pr_review.Patch.parse(renamed).paths
         self.assertEqual(pr_review.build_review(result(), None, "abc", paths)["protected"], ["REVIEW.md"])
+
+
+class ProtectedPathTests(unittest.TestCase):
+    """보호 파일은 glob으로 고르고, 요약에는 바뀐 파일의 경로를 적는다."""
+
+    def protected(self, *paths):
+        return pr_review.build_review(result(), None, "abc", set(paths))["protected"]
+
+    def test_files_that_match_a_pattern_are_listed_by_their_own_path(self):
+        paths = ["REVIEW.md", "a/b/REVIEW.md", "scripts/harness/githooks/pre-push", "scripts/harness/githooks/review_gate.py", "줄\n바꿈/REVIEW.md"]
+        self.assertEqual(self.protected(*paths, "src/A.kt"), sorted(paths))
+
+    def test_similar_names_are_not_protected(self):
+        self.assertEqual(self.protected("docs/REVIEW.md.txt", "docs/MY-REVIEW.md", "scripts/harness/githooks.py", "docs/harness.json"), [])
+
+    def test_summary_shows_the_path_and_not_the_pattern(self):
+        gh = FakeGh(diff=PATCH.replace("src/A.kt", "story-service/REVIEW.md"))
+        run_post(gh, json.dumps(result()))
+        self.assertEqual(section(gh.summary(), "직접 읽을 파일")[1:], ["- `story-service/REVIEW.md`"])
 
 
 class MarkdownTests(unittest.TestCase):
@@ -1419,6 +1438,88 @@ class Stage1CommentTests(unittest.TestCase):
         self.assertNotIn("round=1", text)
 
 
+class OmittedReviewTests(unittest.TestCase):
+    """stage가 봇에게 넘기지 못한 하위 REVIEW.md를 요약에 적는다."""
+
+    TITLE = "적용하지 못한 저장소 지시"
+
+    def summary(self, omitted, raw=None, **options):
+        gh = FakeGh(**options)
+        run_post(gh, passing() if raw is None else raw, PR_REVIEW_OMITTED=omitted)
+        return gh.summary()
+
+    def test_nothing_omitted_has_no_section(self):
+        for omitted in ("", "[]"):
+            with self.subTest(omitted=omitted):
+                self.assertNotIn(self.TITLE, self.summary(omitted))
+
+    def test_paths_are_listed_after_the_files_to_read(self):
+        body = self.summary(json.dumps(["a/REVIEW.md", "b/REVIEW.md"]), diff=PATCH.replace("src/A.kt", "REVIEW.md"))
+        self.assertEqual(section(body, self.TITLE), [
+            "하위 `REVIEW.md`의 합이 150,000바이트를 넘어 아래 파일은 봇에게 넘기지 않았다.", "- `a/REVIEW.md`", "- `b/REVIEW.md`",
+        ])
+        self.assertIn(f"- `REVIEW.md`\n\n#### {self.TITLE}\n", body)
+
+    def test_list_that_cannot_be_read_is_told(self):
+        for omitted in ("[", "{}", "null", '"a/REVIEW.md"', '["a/REVIEW.md", 1]'):
+            with self.subTest(omitted=omitted):
+                [line] = section(self.summary(omitted), self.TITLE)
+                self.assertIn("목록을 읽지 못했다", line)
+
+    def test_path_does_not_break_the_line_or_the_code_mark(self):
+        for path in ("a`b/REVIEW.md", "a<!-- b/REVIEW.md", "줄\n바꿈/REVIEW.md", "latin\udce9/REVIEW.md"):
+            with self.subTest(path=path):
+                [_, line] = section(self.summary(json.dumps([path])), self.TITLE)
+                self.assertEqual((line.count("`"), "<" in line), (2, False))
+                self.assertEqual(pr_review.unquote_name(line[len("- `"):-len("`")]), path)
+
+    def test_incomplete_summary_has_no_section(self):
+        self.assertNotIn(self.TITLE, self.summary('["a/REVIEW.md"]', raw=""))
+
+
+class ChangedPathsTests(unittest.TestCase):
+    """collect가 diff에 나온 경로를 changed-paths.json에 쓰고, stage가 그 디렉터리를 그대로 읽는다."""
+
+    # é의 latin-1 바이트. git은 "\351"로 적고 파이썬은 surrogateescape로 읽는다
+    NOT_UTF8 = "latin\udce9"
+    NOT_UTF8_PATCH = 'diff --git "a/latin\\351/X.kt" "b/latin\\351/X.kt"\n'
+
+    def setUp(self):
+        self.repo = Repo()
+        self.addCleanup(self.repo.cleanup)
+        self.input = self.repo.dir / "input"
+
+    def collect(self, patch):
+        with mock.patch.object(pr_review, "gh", FakeGh(diff=patch)), mock.patch.dict(os.environ, {"GITHUB_OUTPUT": ""}):
+            pr_review.collect("o/r", 1, HEAD, self.input)
+        return (self.input / "changed-paths.json").read_text(encoding="utf-8")
+
+    def test_every_path_of_the_diff_reads_back_as_it_is(self):
+        written = self.collect(PATCH + QUOTED_PATCH + RENAMED + self.NOT_UTF8_PATCH)
+        self.assertTrue(written.isascii())
+        self.assertEqual(set(json.loads(written)), {"src/A.kt", "other/B.kt", QUOTED_NAME, "x.md", "한.md", f"{self.NOT_UTF8}/X.kt"})
+
+    def test_stage_attaches_reviews_of_the_collected_paths(self):
+        for name, text in {".agents/pr-review-common.md": "공통", "REVIEW.md": "루트", "src/REVIEW.md": "src 규칙", "blob.txt": "latin 규칙"}.items():
+            self.repo.write(name, text)
+        git("add", "-A", cwd=self.repo.root)
+        # macOS에는 이런 이름의 디렉터리를 만들지 못해 인덱스에 바로 넣는다
+        blob = git("hash-object", "-w", "blob.txt", cwd=self.repo.root).strip()
+        entry = f"100644 {blob}\t{self.NOT_UTF8}/REVIEW.md\n".encode("utf-8", "surrogateescape")
+        subprocess.run(["git", "update-index", "--index-info"], input=entry, cwd=self.repo.root, check=True)
+        git("commit", "-q", "-m", "main", cwd=self.repo.root)
+        self.collect(PATCH + self.NOT_UTF8_PATCH)
+        out = self.repo.dir / "system.md"
+        ref = git("rev-parse", "HEAD", cwd=self.repo.root).strip()
+        command = [sys.executable, str(SCRIPTS_DIR / "pr_review.py"), "stage", "--name", "bug", "--ref", ref, "--input", str(self.input), "--out", str(out)]
+        done = subprocess.run(command, cwd=self.repo.root, env={**os.environ, "GITHUB_OUTPUT": ""}, capture_output=True, text=True)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(
+            out.read_text(encoding="utf-8"),
+            '공통\n\n루트\n\n# "latin\\351/REVIEW.md"\n\nlatin 규칙\n\n# src/REVIEW.md\n\nsrc 규칙',
+        )
+
+
 class QuotedPathFlowTests(unittest.TestCase):
     def collect_input(self, gh, head=HEAD):
         with tempfile.TemporaryDirectory() as tmp:
@@ -1526,21 +1627,27 @@ class SincePatchTests(unittest.TestCase):
         self.assertIn("'::error::x y'", self.log)
 
 
-class StandaloneTests(unittest.TestCase):
-    def test_script_alone_can_collect(self):
-        """워크플로는 이 파일 하나만 꺼내 돌린다. 옆 모듈을 import하면 여기서 실패한다."""
-        code = (
-            "import json, pathlib, pr_review\n"
-            f"info = {{'head': {{'sha': '{HEAD}'}}, 'user': {{'login': 'w'}}}}\n"
-            "pr_review.gh = lambda *a, **k: '' if a[0].endswith('/comments') or '-H' in a else json.dumps(info)\n"
-            f"assert pr_review.collect('o/r', 1, '{HEAD}', pathlib.Path('input')) == 0\n"
+class ExtractedScriptsTests(unittest.TestCase):
+    def test_collect_runs_from_the_extracted_directory(self):
+        """워크플로는 scripts/harness를 통째로 꺼내고, PR head를 받은 디렉터리에서 그 안의 스크립트를 실행한다."""
+        info = {"head": {"sha": HEAD}, "user": {"login": AUTHOR}}
+        fake_gh = (
+            f"#!{sys.executable}\nimport sys\n"
+            f"path, answers = sys.argv[2], {{True: {PATCH!r}, False: {json.dumps(info)!r}}}\n"
+            "sys.stdout.write('' if path.endswith('/comments') else answers['-H' in sys.argv])\n"
         )
         with tempfile.TemporaryDirectory() as tmp:
-            shutil.copy(pr_review.__file__, Path(tmp) / "pr_review.py")
-            env = {"PATH": os.environ["PATH"], "PYTHONPATH": tmp}
-            done = subprocess.run([sys.executable, "-c", code], cwd=tmp, env=env, capture_output=True, text=True)
+            scripts, work, tools = (Path(tmp) / name for name in ("review-main/scripts/harness", "work", "bin"))
+            shutil.copytree(SCRIPTS_DIR, scripts, ignore=shutil.ignore_patterns("__pycache__", "tests"))
+            work.mkdir()
+            tools.mkdir()
+            (tools / "gh").write_text(fake_gh, encoding="utf-8")
+            (tools / "gh").chmod(0o755)
+            command = [sys.executable, str(scripts / "pr_review.py"), "collect", "--repo", "o/r", "--pr", "1", "--head", HEAD, "--out", "input"]
+            env = {"PATH": f"{tools}{os.pathsep}{os.environ['PATH']}"}
+            done = subprocess.run(command, cwd=work, env=env, capture_output=True, text=True)
             self.assertEqual(done.returncode, 0, done.stderr)
-            self.assertTrue((Path(tmp) / "input" / "diff.patch").exists())
+            self.assertEqual((work / "input" / "diff.patch").read_text(encoding="utf-8"), PATCH)
 
 
 class SkipTests(unittest.TestCase):
