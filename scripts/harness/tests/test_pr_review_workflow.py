@@ -167,15 +167,13 @@ class WorkflowSchemaTests(unittest.TestCase):
                 self.assertEqual(set(schema["properties"][name]["items"]["required"]), set(table[name]))
         self.assertEqual(set(schema["properties"]["previous"]["items"]["required"]), {"id", "status"})
 
-    def test_filled_result_shows_rule_kind_and_pre_existing_in_summary(self):
+    def test_filled_result_shows_rule_and_pre_existing_in_summary(self):
         result = sample(json_schema("claude"))
         review = pr_review.build_review(result, None, "a" * 40, {"src/A.kt"})
         summary = pr_review.render_summary(review)
-        finding = next(line for line in summary.split("\n") if line.startswith("- [P0] R1-1 "))
-        self.assertIn("· 규칙 rule 값", finding)
-        self.assertIn("· 종류 kind 값", finding)
-        pre_existing = summary.split("**원래 있던 결함**\n", 1)[1].split("\n\n", 1)[0]
-        self.assertIn("- `src/A.kt:3` text 값", pre_existing)
+        self.assertIn("- [P0] R1-1 `src/A.kt:3` · 인라인 없음\n  - text 값 · 규칙 rule 값\n", summary)
+        self.assertEqual(pr_review.parse_state(summary)["findings"][0]["kind"], "kind 값")
+        self.assertIn("#### 원래 있던 결함\n- `src/A.kt:3`\n  - text 값\n", summary)
 
 
 class StepRunner(unittest.TestCase):
