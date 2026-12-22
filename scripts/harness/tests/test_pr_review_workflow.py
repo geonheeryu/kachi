@@ -1,5 +1,5 @@
 """2단 검토 워크플로의 측정 값 step, main 커밋을 정하고 꺼내는 step, stage step, job 사이의 값 연결을 검사한다.
-스크립트의 stage 명령이 내는 결과 스키마와 시스템 프롬프트도 본다.
+스크립트의 stage 명령이 내는 결과 스키마와 시스템 프롬프트, 명령마다 필요한 인자만 받는지도 본다.
 
 워크플로는 YAML 라이브러리 없이 줄로 읽는다. step은 id로 찾고, run 블록은 GitHub처럼 셸에 넘겨 실행한다.
 """
@@ -489,22 +489,22 @@ class StageCommandTests(PickedCommitRunner):
         self.assertEqual(self.output.read_text(encoding="utf-8"), line)
         self.assertEqual(self.stage(github_output=False).stdout, line)
 
-    def test_commit_without_review_md(self):
+    def test_fails_without_schema_when_the_commit_has_no_review_md(self):
         self.assert_fails_without_schema(self.stage(ref=self.without_review))
         self.assertFalse(self.out.exists())
 
-    def test_ref_that_is_not_a_40_character_sha(self):
+    def test_fails_without_schema_when_ref_is_not_a_40_character_sha(self):
         for ref in ("main", self.picked[:12], self.picked + "\n", "A" * 40):
             with self.subTest(ref=ref):
                 self.assert_fails_without_schema(self.stage(ref=ref))
 
-    def test_missing_input_directory(self):
+    def test_fails_without_schema_when_input_is_missing(self):
         self.assert_fails_without_schema(self.stage(input=str(self.temp / "없음")))
 
-    def test_unknown_stage_name(self):
+    def test_fails_without_schema_when_the_stage_is_unknown(self):
         self.assert_fails_without_schema(self.stage(name="security"))
 
-    def test_unwritable_out(self):
+    def test_fails_without_schema_when_out_cannot_be_written(self):
         self.assert_fails_without_schema(self.stage(out=str(self.temp / "없음" / "system.md")))
 
 
