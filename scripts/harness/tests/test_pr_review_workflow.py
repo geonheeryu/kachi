@@ -1,4 +1,4 @@
-"""2단 검토 워크플로의 결과 스키마, 측정 값 step, job 사이의 값 연결을 검사한다.
+"""2단 검토 워크플로의 결과 스키마, 측정 값 step, main 커밋을 정하고 꺼내는 step, job 사이의 값 연결을 검사한다.
 
 워크플로는 YAML 라이브러리 없이 줄로 읽는다. step은 id로 찾고, run 블록은 GitHub처럼 셸에 넘겨 실행한다.
 """
@@ -23,6 +23,8 @@ WORKFLOW = (ROOT / ".github" / "workflows" / "pr-review.yml").read_text(encoding
 COMMON = (ROOT / ".agents" / "pr-review-common.md").read_text(encoding="utf-8")
 EXECUTION_FILE = "claude-execution-output.json"
 USAGE_KEYS = ("model", "turns", "subtype", "cost")
+# bash step을 실행하는 명령. GitHub이 shell: bash로 적은 step을 실행하는 명령과 같다
+BASH = ["bash", "--noprofile", "--norc", "-eo", "pipefail"]
 
 
 def indent(line: str) -> int:
@@ -187,7 +189,7 @@ class StepRunner(unittest.TestCase):
         self.output.write_text("")
         self.addCleanup(shutil.rmtree, self.temp, ignore_errors=True)
 
-    def run_step(self, step_id: str, command: list[str], env: dict | None = None) -> subprocess.CompletedProcess:
+    def run_step(self, step_id: str, command: list[str], env: dict | None = None, cwd: Path | None = None) -> subprocess.CompletedProcess:
         script = self.temp / f"{step_id}.script"
         script.write_text(block(step(step_id), "run"), encoding="utf-8")
         merged = {
@@ -196,23 +198,21 @@ class StepRunner(unittest.TestCase):
             "GITHUB_OUTPUT": str(self.output),
             **(env or {}),
         }
-        return subprocess.run([*command, str(script)], capture_output=True, text=True, env=merged, cwd=self.temp)
+        return subprocess.run([*command, str(script)], capture_output=True, text=True, env=merged, cwd=cwd or self.temp)
 
 
 class ClearExecutionFileTests(StepRunner):
     """대체 모델 앞에서 기본 모델의 실행 기록을 지운다."""
 
-    BASH = ["bash", "--noprofile", "--norc", "-eo", "pipefail"]
-
     def test_removes_the_record(self):
         record = self.runner_temp / EXECUTION_FILE
         record.write_text("[]")
-        done = self.run_step("clear_execution_file", self.BASH)
+        done = self.run_step("clear_execution_file", BASH)
         self.assertEqual(done.returncode, 0, done.stderr)
         self.assertFalse(record.exists())
 
     def test_succeeds_without_the_record(self):
-        done = self.run_step("clear_execution_file", self.BASH)
+        done = self.run_step("clear_execution_file", BASH)
         self.assertEqual(done.returncode, 0, done.stderr)
 
 
@@ -323,6 +323,160 @@ class WiringTests(unittest.TestCase):
 
     def test_run_has_no_expression(self):
         self.assertEqual([(number, line) for number, line in run_lines() if "${{" in line], [])
+
+
+def git_env(home: Path) -> dict[str, str]:
+    """기기의 git 설정(서명, 훅, 기본 브랜치)이 끼어들지 않는 환경."""
+    return {
+        "PATH": os.environ["PATH"],
+        "HOME": str(home),
+        "GIT_CONFIG_NOSYSTEM": "1",
+        "GIT_CONFIG_GLOBAL": os.devnull,
+        "GIT_AUTHOR_NAME": "t",
+        "GIT_AUTHOR_EMAIL": "t@example.com",
+        "GIT_COMMITTER_NAME": "t",
+        "GIT_COMMITTER_EMAIL": "t@example.com",
+    }
+
+
+def git(cwd: Path, *args: str) -> str:
+    done = subprocess.run(["git", *args], cwd=cwd, env=git_env(cwd), capture_output=True, text=True, check=True)
+    return done.stdout.strip()
+
+
+def commit_files(repo: Path, files: dict[str, str | None], message: str) -> str:
+    """files의 경로를 쓰거나(None이면 지우고) 커밋한다. 커밋의 SHA를 돌려준다."""
+    for path, text in files.items():
+        target = repo / path
+        if text is None:
+            target.unlink()
+        else:
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text(text, encoding="utf-8")
+    git(repo, "add", "-A")
+    git(repo, "commit", "-q", "-m", message)
+    return git(repo, "rev-parse", "HEAD")
+
+
+class MainShaStepTests(StepRunner):
+    """첫 job이 main 커밋의 40자 SHA만 output으로 낸다."""
+
+    def repository(self, *init: str) -> Path:
+        repo = self.temp / "main"
+        repo.mkdir()
+        git(repo, "init", "-q", *init)
+        commit_files(repo, {"REVIEW.md": "규칙\n"}, "main")
+        return repo
+
+    def main_sha(self, repo: Path) -> subprocess.CompletedProcess:
+        return self.run_step("main_sha", BASH, git_env(self.temp), cwd=repo)
+
+    def test_writes_the_head_sha(self):
+        repo = self.repository()
+        done = self.main_sha(repo)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(self.output.read_text(encoding="utf-8"), f"sha={git(repo, 'rev-parse', 'HEAD')}\n")
+
+    def test_fails_without_output_when_head_is_not_a_40_character_sha(self):
+        repo = self.repository("--object-format=sha256")
+        self.assertEqual(len(git(repo, "rev-parse", "HEAD")), 64)
+        done = self.main_sha(repo)
+        self.assertNotEqual(done.returncode, 0)
+        self.assertEqual(self.output.read_text(encoding="utf-8"), "")
+
+
+class ExtractStepTests(StepRunner):
+    """review job이 첫 job이 정한 커밋에서 지침, REVIEW.md, 스크립트를 꺼낸다. PR head와 main 끝의 판은 쓰지 않는다."""
+
+    PICKED = {
+        ".agents/pr-review-common.md": "공통 지침 main\n",
+        ".agents/pr-review-exclusions.md": "제외 목록 main\n",
+        ".agents/skills/pr-review/SKILL.md": "스킬 main\n",
+        "REVIEW.md": "루트 규칙 main\n",
+        "scripts/harness/pr_review.py": "print('main')\n",
+        "scripts/harness/check_docs.py": "CHECK = 'main'\n",
+        "docs/other.md": "꺼내지 않는 문서\n",
+    }
+
+    def setUp(self):
+        super().setUp()
+        source = self.temp / "source"
+        source.mkdir()
+        git(source, "init", "-q", "-b", "main")
+        self.picked = commit_files(source, self.PICKED, "정한 커밋")
+        # main 끝은 정한 커밋보다 뒤다. 그 뒤 커밋은 지침, REVIEW.md, 스크립트가 다르다.
+        self.without_review = commit_files(source, {"REVIEW.md": None}, "REVIEW.md 없음")
+        commit_files(source, {
+            "REVIEW.md": "루트 규칙 나중\n",
+            ".agents/pr-review-common.md": "공통 지침 나중\n",
+            "scripts/harness/pr_review.py": "print('나중')\n",
+        }, "나중 커밋")
+        origin = self.temp / "origin.git"
+        git(self.temp, "clone", "-q", "--bare", str(source), str(origin))
+        # PR head를 받은 작업 트리. 같은 경로에 PR이 고친 판이 있다.
+        self.work = self.temp / "work"
+        self.work.mkdir()
+        git(self.work, "init", "-q", "-b", "pr")
+        commit_files(self.work, {
+            ".agents/pr-review-common.md": "공통 지침 PR\n",
+            "REVIEW.md": "루트 규칙 PR\n",
+            "scripts/harness/pr_review.py": "print('PR')\n",
+        }, "PR head")
+        git(self.work, "remote", "add", "origin", origin.as_uri())
+        self.source = source
+
+    def extract(self, sha: str) -> subprocess.CompletedProcess:
+        return self.run_step("extract", BASH, {**git_env(self.temp), "REVIEW_SHA": sha}, cwd=self.work)
+
+    def test_extracts_directories_and_system_prompt_from_the_picked_commit(self):
+        done = self.extract(self.picked)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        root = self.runner_temp / "review-main"
+        expected = git(self.source, "ls-tree", "-r", "--name-only", self.picked, ".agents", "scripts/harness").splitlines()
+        extracted = sorted(str(path.relative_to(root)) for path in root.rglob("*") if path.is_file())
+        self.assertEqual(extracted, sorted(expected))
+        for path in expected:
+            with self.subTest(path=path):
+                self.assertEqual((root / path).read_text(encoding="utf-8"), self.PICKED[path])
+        prompt = (self.runner_temp / "pr-review-system.md").read_bytes()
+        self.assertEqual(prompt, (self.PICKED[".agents/pr-review-common.md"] + "\n\n" + self.PICKED["REVIEW.md"]).encode("utf-8"))
+
+    def test_fails_when_the_commit_has_no_review_md(self):
+        done = self.extract(self.without_review)
+        self.assertNotEqual(done.returncode, 0)
+
+
+class MainCommitWiringTests(unittest.TestCase):
+    """첫 job의 권한과 조건, 그 job이 정한 커밋을 review와 post가 쓰는 연결."""
+
+    PREPARED = "${{ needs.prepare.outputs.sha }}"
+
+    def test_prepare_job_reads_only(self):
+        prepare = job("prepare")
+        self.assertEqual(mapping(prepare, "permissions"), {"contents": "read"})
+        self.assertEqual(value(prepare, "if"), value(job("review"), "if"))
+        self.assertTrue(value(prepare, "timeout-minutes"))
+
+    def test_every_checkout_keeps_no_credentials(self):
+        checkouts = [number for number, line in enumerate(WORKFLOW) if "uses: actions/checkout@" in line]
+        self.assertEqual(len(checkouts), 3)
+        for number in checkouts:
+            with self.subTest(line=number + 1):
+                self.assertEqual(mapping(WORKFLOW[number:], "with").get("persist-credentials"), "false")
+
+    def test_git_steps_run_with_pipefail(self):
+        # shell을 적지 않은 step은 GitHub이 bash -e로 실행해 pipefail이 없다. 테스트의 BASH와 같은 셸이 되게 한다.
+        for step_id in ("main_sha", "extract"):
+            with self.subTest(step=step_id):
+                self.assertEqual(value(step(step_id), "shell"), "bash")
+
+    def test_review_and_post_use_the_prepared_commit(self):
+        self.assertIn("prepare", value(job("review"), "needs"))
+        self.assertIn("prepare", value(job("post"), "needs"))
+        self.assertIn("needs.prepare.result == 'success'", value(job("post"), "if"))
+        self.assertEqual(mapping(job("post"), "with")["ref"], self.PREPARED)
+        self.assertEqual(mapping(step("extract"), "env")["REVIEW_SHA"], self.PREPARED)
+        self.assertEqual(mapping(step("collect"), "env")["REVIEW_SHA"], self.PREPARED)
 
 
 if __name__ == "__main__":
