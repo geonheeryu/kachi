@@ -1257,7 +1257,7 @@ class FindingFieldTests(unittest.TestCase):
         self.assertEqual(section(gh.summary(), "남은 지적")[1:], [f"  - {written}", f"  - 조건: {written}", f"  - 원인: {written}"])
 
     def test_four_rounds_of_the_longest_findings_fit_in_a_comment(self):
-        """어느 회차의 요약도 상한을 넘지 않고, 그 뒤의 미완료 요약도 같다."""
+        """어느 회차의 요약도, 그 뒤의 미완료 요약도 상한을 넘지 않는다."""
         path = "service/src/main/kotlin/" + "p" * 100 + "/A.kt"
         for letter in ("가", "<"):
             with self.subTest(letter=letter):
