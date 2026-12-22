@@ -40,7 +40,7 @@ def load_rules(path: Path) -> dict:
     rules = json.loads(Path(path).read_text(encoding="utf-8"))
     for key in ("titleMax", "needsConfirmationMax", "placeholders", "acceptancePrefixes", "literalOnlyPrefixes", "pathSections", "kinds", "signalClasses", "trustedAuthorAssociations", "trustedBots"):
         if key not in rules:
-            raise ValueError(f"규칙 파일에 {key}가 없다")
+            raise ValueError(f"규칙 파일에 `{key}` 키가 없다")
     return rules
 
 
@@ -159,7 +159,7 @@ def stage_errors(name: str, text: str, minimum: int) -> list[str]:
         if CHECKBOX.match(line):
             errors.append(f"{name}: `{line.strip()}`에 체크박스가 있다. 진행 상태는 적지 않고, 줄 끝에 번호만 적는다")
         elif not (matched := STAGE_LINE.match(line)):
-            errors.append(f"{name}: `{line.strip()}`이 `- <계층>: <단계 제목>` 꼴이 아니다. PR을 연 단계는 줄 끝에 ` #N`을 붙인다")
+            errors.append(f"{name}: `{line.strip()}` 줄이 `- <계층>: <단계 제목>` 꼴이 아니다. PR을 연 단계는 줄 끝에 ` #N`을 붙인다")
         elif left := [part for part, key in (("계층", "layer"), ("단계 제목", "title")) if ANGLE_PLACEHOLDER.match(matched.group(key))] + (["번호"] if (matched.group("number") or "").startswith("<") else []):
             errors.append(f"{name}: `{line.strip()}`의 {', '.join(left)} 자리에 `<...>` 자리표시자가 남아 있다")
     if len(lines) < minimum:
@@ -174,7 +174,7 @@ def signal_errors(title: str, found: dict[str, str], kind: dict, rules: dict) ->
         return ["제목: `[signal:<class>] <job>: <실패 대상>` 꼴이 아니다"]
     signal_class = matched.group(1)
     if signal_class not in rules["signalClasses"]:
-        errors.append(f"제목: 신호 class `{signal_class}`가 규칙 파일에 없다")
+        errors.append(f"제목: 신호 class `{signal_class}` 값이 규칙 파일에 없다")
     blocks = code_blocks(found.get("신호", ""))
     if len(blocks) != 1:
         return errors + ["신호: JSON 코드 블록이 정확히 하나여야 한다"]
@@ -207,13 +207,13 @@ def check(title: str, body: str, labels: list[str], rules: dict, tracked: list[s
     allowed = set(kind["required"]) | set(kind["optional"])
     for name in found:
         if name not in allowed:
-            errors.append(f"항목 `{name}`은 {kind_name}의 항목이 아니다")
+            errors.append(f"{name}: {kind_name}의 항목이 아니다")
     for name in kind["required"]:
         if name not in found or is_placeholder(found[name], rules):
-            errors.append(f"필수 항목 `{name}`이 없거나 비었다")
+            errors.append(f"{name}: 필수 항목이 없거나 비었다")
     for name in kind["optional"]:
         if name in found and is_placeholder(found[name], rules):
-            errors.append(f"선택 항목 `{name}`이 비었다. 쓸 내용이 없으면 항목을 뺀다")
+            errors.append(f"{name}: 선택 항목이 비었다. 쓸 내용이 없으면 항목을 뺀다")
     if errors:
         return kind_name, errors
     for name in rules["pathSections"]:
