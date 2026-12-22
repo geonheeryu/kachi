@@ -112,9 +112,12 @@ def plain(text: object, limit: int = TEXT_LIMIT) -> str:
     return redact(" ".join(str(text).encode("utf-8", "replace").decode("utf-8").split()))[:limit]
 
 
+# 맨 주소는 옆의 문자 참조까지 링크 주소로 읽혀 깨지므로 링크가 되지 않게 한다
+ADDRESS = r":(?=//)|(?<=www)\."
 # 문자 참조로 적을 글자. 문자 참조는 글자로만 읽혀 옆에 적은 글과 문법으로 이어지지 않는다
-SYNTAX = re.compile(r"[<>\[\]`\\$&]")
-SYNTAX_IN_CODE = re.compile(r"[<>\[\]`\\$&*_~@#|!:]")
+SYNTAX = re.compile(rf"[<>\[\]`\\$&]|{ADDRESS}", re.I)
+# <code> 태그 안은 백틱 코드와 달리 강조, 멘션, 이슈 번호, 이모지, 주소 링크가 살아 있어 그 글자도 바꾼다
+SYNTAX_IN_CODE = re.compile(rf"[<>\[\]`\\$&*_~@#|!:]|{ADDRESS}", re.I)
 MENTION = re.compile(r"(?<![A-Za-z0-9_])@(?=[A-Za-z0-9])")
 # 불렛 안에서 글의 첫머리에 오면 블록 문법으로 읽히는 것: 제목, 목록, 가로줄, 코드 블록, 번호 목록
 BLOCK_START = re.compile(r"(?=[#~-]|[*+](?:\s|$)|\*{3}|_\s?_\s?_)|[0-9]+(?=[.)])")

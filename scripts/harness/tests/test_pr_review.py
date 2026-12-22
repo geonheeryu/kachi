@@ -409,6 +409,19 @@ class MarkdownTests(unittest.TestCase):
                 self.assertNotRegex(rest, r"&(?!#[0-9]+;)")
                 self.assertNotIn("&#64;name", rest)
 
+    def test_address_is_not_a_link(self):
+        """GitHub은 맨 주소를 링크로 바꾸면서 옆의 문자 참조까지 주소로 읽는다."""
+        cases = {
+            "https://a.example/s?a=1&b=2": "https&#58;//a.example/s?a=1&#38;b=2",
+            "<https://a.example/doc>": "&#60;https&#58;//a.example/doc&#62;",
+            "WWW.a.example/?a=1&b=2": "WWW&#46;a.example/?a=1&#38;b=2",
+            "`x www.a.example/?a=1&b=2`": "<code>x www&#46;a.example/?a=1&#38;b=2</code>",
+            "시각 10:30, a.b": "시각 10:30, a.b",
+        }
+        for text, written in cases.items():
+            with self.subTest(text=text):
+                self.assertEqual(self.written(text), written)
+
     def test_name_after_at_sign_is_not_a_mention(self):
         cases = {
             "@Transactional을 빼면": "@&#8203;Transactional을 빼면",
@@ -423,7 +436,7 @@ class MarkdownTests(unittest.TestCase):
     def test_text_does_not_start_a_block(self):
         cases = {
             "~~~ 글": "\\~~~ 글", "# 글": "\\# 글", "- 글": "\\- 글", "* 글": "\\* 글", "+ 글": "\\+ 글", "> 글": "&#62; 글",
-            "1. 글": "1\\. 글", "2) 글": "2\\) 글", "[P1]: https://a.example": "&#91;P1&#93;: https://a.example", "***": "\\***", "_ _ _": "\\_ _ _",
+            "1. 글": "1\\. 글", "2) 글": "2\\) 글", "[P1]: https://a.example": "&#91;P1&#93;: https&#58;//a.example", "***": "\\***", "_ _ _": "\\_ _ _",
             "**굵게**": "**굵게**", "3건 # 글": "3건 # 글",
         }
         for text, written in cases.items():
