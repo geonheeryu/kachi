@@ -19,7 +19,9 @@
 Usage: python3 scripts/harness/pr_review.py collect --repo O/R --pr N --head SHA --out DIR
        python3 scripts/harness/pr_review.py post --repo O/R --pr N --head SHA
        python3 scripts/harness/pr_review.py stage --name bug --ref SHA --input DIR --out FILE
-exit 0 완료, 1 봇 결과가 없거나 JSON 객체가 아님, stage가 시스템 프롬프트를 만들지 못함, 2 인자가 틀림
+exit 0 완료
+     1 post: 봇 결과가 없거나 JSON 객체가 아니다. stage: 시스템 프롬프트를 만들지 못했다
+     2 인자가 틀렸다
 """
 from __future__ import annotations
 
