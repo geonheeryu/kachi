@@ -9,6 +9,7 @@
   post     환경 변수의 봇 결과(JSON)를 검증해 인라인 코멘트와 요약 1개를 쓴다. PR_REVIEW_SEEN은 상태에 적는다.
            결과는 PR_REVIEW_RESULT(bug), PR_REVIEW_RESULT_SECURITY, PR_REVIEW_RESULT_CONFIRM에서 읽는다.
            PR_REVIEW_EXPECTED(쉼표로 나눈 bug, security, confirm)에 적힌 결과와 bug가 모두 있어야 한다. 지적은 bug 결과로만 만든다.
+           결과 스키마와 맞지 않는 결과는 없는 것으로 본다.
            PR_REVIEW_MODEL, PR_REVIEW_TURNS, PR_REVIEW_MAX_TURNS, PR_REVIEW_SUBTYPE, PR_REVIEW_COST는 요약의 검토 기록에 적는다.
            봇 결과가 없으면 미완료 요약을 쓰고 앞 회차의 요약은 그 안에 접는다. 요약이 이미 이 커밋의 판정을 담고 있으면 고치지 않는다.
            실행의 커밋이 PR의 head가 아니면 쓰지 않는다.
@@ -19,7 +20,7 @@
 Usage: python3 scripts/harness/pr_review.py collect --repo O/R --pr N --head SHA --out DIR
        python3 scripts/harness/pr_review.py post --repo O/R --pr N --head SHA
        python3 scripts/harness/pr_review.py stage --name bug --ref SHA --input DIR --out FILE
-exit 0 완료, 1 봇 결과가 없거나 JSON 객체가 아님, stage가 시스템 프롬프트를 만들지 못함, 2 인자가 틀림
+exit 0 완료, 1 봇 결과가 없거나 스키마와 맞지 않음, stage가 시스템 프롬프트를 만들지 못함, 2 인자가 틀림
 """
 from __future__ import annotations
 
@@ -46,6 +47,14 @@ COMMENT_LIMIT = 65536  # GitHub 코멘트 본문의 글자 수 상한
 INLINE_LIMIT = 10
 NEW_LIMIT = 30
 TEXT_LIMIT = 1200
+# 봇이 필드로 나눠 내는 글의 글자 수 상한
+TITLE_LIMIT = 120
+WHEN_LIMIT = 300
+WHY_LIMIT = 600
+ASK_LIMIT = 120
+ASK_WHY_LIMIT = 300
+UNVERIFIED_LIMIT = 150
+UNVERIFIED_ITEMS = 5
 NOTE_LIMIT = 400
 PATH_LIMIT = 300
 RULE_LIMIT = 200
@@ -69,19 +78,26 @@ RESULT_SCHEMA = {
                     "grade": {"type": "string", "enum": list(GRADES)},
                     "path": {"type": "string"},
                     "line": {"type": "integer"},
-                    "text": {"type": "string"},
+                    "title": {"type": "string"},
+                    "when": {"type": "string"},
+                    "why": {"type": "string"},
                     "rule": {"type": "string"},
                     "kind": {"type": "string"},
                 },
-                "required": ["grade", "path", "line", "text", "rule", "kind"],
+                "required": ["grade", "path", "line", "title", "when", "why", "rule", "kind"],
             },
         },
         "pre_existing": {
             "type": "array",
             "items": {
                 "type": "object",
-                "properties": {"path": {"type": "string"}, "line": {"type": "integer"}, "text": {"type": "string"}},
-                "required": ["path", "line", "text"],
+                "properties": {
+                    "path": {"type": "string"},
+                    "line": {"type": "integer"},
+                    "title": {"type": "string"},
+                    "when": {"type": "string"},
+                },
+                "required": ["path", "line", "title", "when"],
             },
         },
         "previous": {
@@ -96,12 +112,21 @@ RESULT_SCHEMA = {
                 "required": ["id", "status"],
             },
         },
-        "questions": {"type": "array", "items": {"type": "string"}},
+        "questions": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {"ask": {"type": "string"}, "why": {"type": "string"}},
+                "required": ["ask", "why"],
+            },
+        },
         "reviewed": {"type": "string"},
-        "not_reviewed": {"type": "string"},
+        "unverified": {"type": "array", "items": {"type": "string"}},
     },
-    "required": ["findings", "pre_existing", "previous", "questions", "reviewed", "not_reviewed"],
+    "required": ["findings", "pre_existing", "previous", "questions", "reviewed", "unverified"],
 }
+# 비어 있으면 지적이나 질문의 내용을 알 수 없는 필드. 이 규칙은 스키마가 아니라 matches_schema만 본다
+NEVER_EMPTY = ("title", "ask")
 
 
 @dataclass(frozen=True)
@@ -205,6 +230,11 @@ def markdown(text: str) -> str:
 
 def shorten(text: str, limit: int) -> str:
     return text if len(text) <= limit else text[:limit] + "…"
+
+
+def field_text(item: dict, name: str, limit: int) -> str:
+    """봇이 낸 항목의 글 하나. 넘는 글은 잘렸다는 표시를 남긴다."""
+    return shorten(plain(item.get(name) or ""), limit)
 
 
 class PatchError(ValueError):
@@ -358,6 +388,10 @@ def parse_state(body: str) -> dict | None:
         return None
     if not isinstance(state.get("pre_existing"), list) or not isinstance(state.get("verdict"), str):
         return None
+    # 해결되지 않은 지적은 요약과 previous.json에 글을 다시 적는다. 글의 필드가 없으면 1회차부터 다시 센다.
+    left = [f for f in state.get("findings", []) if f.get("status") != RESOLVED]
+    if not all(name in f for f in left for name in ("title", "when", "why")):
+        return None
     return state
 
 
@@ -392,8 +426,28 @@ def usage_line(usage: dict) -> str:
     return f"- 모델 {usage['model']} · 턴 {usage['turns']}/{usage['max_turns']} · 종료 {usage['subtype']} · 비용 ${usage['cost']}"
 
 
+def matches_schema(value: object, schema: dict, name: str = "") -> bool:
+    """값이 스키마의 자료형, 필수 필드, enum과 맞고 NEVER_EMPTY의 글이 비어 있지 않은가. 스키마에 없는 필드는 보지 않는다."""
+    kind = schema["type"]
+    if kind == "object":
+        return (
+            isinstance(value, dict)
+            and all(key in value for key in schema["required"])
+            and all(matches_schema(value[key], sub, key) for key, sub in schema["properties"].items() if key in value)
+        )
+    if kind == "array":
+        return isinstance(value, list) and all(matches_schema(item, schema["items"]) for item in value)
+    if kind == "integer":
+        # bool은 int의 하위 클래스라 isinstance로는 걸러지지 않는다
+        return type(value) is int
+    return isinstance(value, str) and value in schema.get("enum", [value]) and (name not in NEVER_EMPTY or bool(value.strip()))
+
+
 def read_results(env: Mapping[str, str]) -> dict[str, dict] | None:
-    """기대한 결과를 모두 읽는다. 하나라도 없거나 JSON 객체가 아니거나 모르는 이름이면 None이다. bug는 늘 기대한다."""
+    """기대한 결과를 모두 읽는다. 하나라도 없거나 단계의 스키마와 맞지 않거나 모르는 이름이면 None이다. bug는 늘 기대한다.
+
+    STAGES에 없는 단계의 결과는 JSON 객체인지만 본다.
+    """
     names = {"bug"} | {name.strip() for name in env.get("PR_REVIEW_EXPECTED", "").split(",") if name.strip()}
     results = {}
     for name in names:
@@ -401,7 +455,8 @@ def read_results(env: Mapping[str, str]) -> dict[str, dict] | None:
             value = json.loads(env.get(RESULT_VARIABLES.get(name, ""), ""))
         except ValueError:
             return None
-        if not isinstance(value, dict):
+        usable = matches_schema(value, STAGES[name].schema) if name in STAGES else isinstance(value, dict)
+        if not usable:
             return None
         results[name] = value
     return results
@@ -427,7 +482,12 @@ def select_pre_existing(items: object, state: dict | None, since_paths: Set[str]
         if next_round(state) > 1 and raw_path not in since_paths:
             continue
         known.add((path, line))
-        kept.append({"path": path, "line": line, "text": plain(item.get("text", ""))})
+        kept.append({
+            "path": path,
+            "line": line,
+            "title": field_text(item, "title", TITLE_LIMIT),
+            "when": field_text(item, "when", WHEN_LIMIT),
+        })
     room = max(PRE_EXISTING_LIMIT - len(listed), 0)
     return kept[:room], len(kept[room:])
 
@@ -474,7 +534,7 @@ def build_review(
             dropped += 1
             continue
         path = str(item.get("path", ""))
-        line = item.get("line") if isinstance(item.get("line"), int) else 0
+        line = item.get("line") if type(item.get("line")) is int else 0
         new.append({
             "id": f"R{round_no}-{len(new) + 1}",
             "grade": item["grade"],
@@ -482,7 +542,9 @@ def build_review(
             # 인라인 코멘트의 위치로 보낼 경로. path는 다듬은 글일 수 있어 실제 경로와 다를 수 있다.
             "diff_path": path,
             "line": line,
-            "text": plain(item.get("text", "")),
+            "title": field_text(item, "title", TITLE_LIMIT),
+            "when": field_text(item, "when", WHEN_LIMIT),
+            "why": field_text(item, "why", WHY_LIMIT),
             "rule": plain(item.get("rule") or "", RULE_LIMIT),
             "kind": plain(item.get("kind") or "", KIND_LIMIT),
             "status": OPEN,
@@ -496,6 +558,7 @@ def build_review(
 
     p0, p1 = open_counts(previous + new)
     verdict = "차단" if p0 else "수정 필요" if p1 else "통과"
+    unverified = [text for item in (result.get("unverified") or []) if (text := shorten(plain(item), UNVERIFIED_LIMIT))]
     pre_existing, pre_existing_dropped = select_pre_existing(result.get("pre_existing"), state, since_paths, pr_paths)
     return {
         "round": round_no,
@@ -512,10 +575,14 @@ def build_review(
         "pre_existing_dropped": pre_existing_dropped,
         "pre_existing_listed": [dict(f) for f in (state or {}).get("pre_existing", [])],
         "usage": usage or read_usage({}),
-        "questions": [plain(q) for q in (result.get("questions") or []) if str(q).strip()][:NEW_LIMIT],
+        "questions": [
+            {"ask": field_text(q, "ask", ASK_LIMIT), "why": field_text(q, "why", ASK_WHY_LIMIT)}
+            for q in (result.get("questions") or [])[:NEW_LIMIT]
+        ],
         "protected": sorted(pr_paths & set(PROTECTED_PATHS)),
         "reviewed": plain(result.get("reviewed", "")),
-        "not_reviewed": plain(result.get("not_reviewed", "")),
+        "unverified": unverified[:UNVERIFIED_ITEMS],
+        "unverified_dropped": len(unverified[UNVERIFIED_ITEMS:]),
     }
 
 
@@ -524,18 +591,47 @@ class Cut:
     """요약을 COMMENT_LIMIT 안에 넣으려고 줄이는 정도."""
 
     record: bool = False  # 검토 기록에서 해결된 지적의 목록과 읽은 것을 뺀다
+    without: tuple[str, ...] = ()  # 보이는 글에서 뺄 필드
     shown: int = TEXT_LIMIT  # 보이는 글 하나의 글자 수
     kept: int = TEXT_LIMIT  # 숨은 상태에 남기는 글 하나의 글자 수
+    places: bool = False  # 해결되지 않은 지적을 only_place로 줄인다
+
+    def bullets(self, item: dict, labels: Mapping[str, str]) -> list[str]:
+        """labels에 적힌 필드의 글을 순서대로 불렛으로 적는다. 비어 있거나 뺀 글은 적지 않는다."""
+        return [
+            f"- {label}{markdown(shorten(item[name], self.shown))}"
+            for name, label in labels.items() if item.get(name) and name not in self.without
+        ]
 
     def notice(self) -> list[str]:
         parts = ["검토 기록"] if self.record else []
-        parts += ["보이는 글"] if self.shown < TEXT_LIMIT else []
-        parts += ["숨은 상태의 글"] if self.kept < TEXT_LIMIT else []
-        return ["", f"요약이 GitHub 코멘트 상한({COMMENT_LIMIT:,}자)을 넘어 {', '.join(parts)}을 줄였다."] if parts else []
+        parts += ["보이는 글"] if self.without or self.shown < TEXT_LIMIT else []
+        parts += ["숨은 상태의 글"] if self.kept < TEXT_LIMIT or self.places else []
+        if not parts:
+            return []
+        left = " 지적은 번호, 등급, 위치, 상태만 남겼다." if self.places else ""
+        return ["", f"요약이 GitHub 코멘트 상한({COMMENT_LIMIT:,}자)을 넘어 {', '.join(parts)}을 줄였다.{left}"]
 
 
+NO_CAUSE, TITLE_ONLY = ("why",), ("why", "when")
 # 앞에서부터 해 보고 상한에 드는 첫 번째를 쓴다. 숨은 상태의 글은 다음 회차의 봇이 읽으므로 마지막에 줄인다.
-CUTS = (Cut(), Cut(True), Cut(True, 400), Cut(True, 100), Cut(True, 100, 400), Cut(True, 100, 100), Cut(True, 100, 0))
+CUTS = (
+    Cut(),
+    Cut(True),
+    Cut(True, NO_CAUSE),
+    Cut(True, TITLE_ONLY),
+    Cut(True, TITLE_ONLY, 100),
+    Cut(True, TITLE_ONLY, 100, 300),
+    Cut(True, TITLE_ONLY, 100, 100),
+    Cut(True, TITLE_ONLY, 100, 30),
+    Cut(True, TITLE_ONLY, 30, 30),
+    Cut(True, TITLE_ONLY, 30, 30, True),
+)
+
+
+def only_place(finding: dict) -> dict:
+    """번호, 등급, 위치, 상태만 남긴 지적. 글의 필드가 없으면 parse_state가 상태로 읽지 않아 빈 글로 둔다."""
+    return {**{key: finding[key] for key in ("id", "grade", "path", "line", "status")}, "title": "", "when": "", "why": ""}
 
 
 def section(title: str, lines: list[str]) -> list[str]:
@@ -552,29 +648,54 @@ def finding_head(finding: dict) -> str:
     return f"- [{finding['grade']}] {finding['id']} {location(finding['path'], finding['line'])}"
 
 
-def finding_lines(finding: dict, shown: int) -> list[str]:
-    """지적 하나. 첫 줄은 등급, 번호, 위치이고 글은 하위 불렛이다."""
+def nested(bullets: list[str]) -> list[str]:
+    return [f"  {line}" for line in bullets]
+
+
+FINDING_LABELS = {"title": "", "when": "조건: ", "why": "원인: ", "rule": "규칙: "}
+
+
+def finding_lines(finding: dict, cut: Cut) -> list[str]:
+    """지적 하나. 첫 줄은 등급, 번호, 위치이고 글은 하위 불렛이다. 원인은 인라인 코멘트에 있으면 적지 않는다."""
     head = [finding_head(finding)]
-    head += [SECURITY] if finding["kind"] == SECURITY else []
-    head.append(f"[인라인]({finding['url']})" if finding["url"] else "인라인 없음")
-    rule = f" · 규칙 {markdown(finding['rule'])}" if finding["rule"] else ""
-    lines = [" · ".join(head), f"  - {markdown(shorten(finding['text'], shown))}{rule}"]
+    head += [SECURITY] if finding.get("kind") == SECURITY else []
+    # only_place로 줄인 지적은 인라인이 있었는지 알 수 없다
+    if "url" in finding:
+        head.append(f"[인라인]({finding['url']})" if finding["url"] else "인라인 없음")
+    labels = {name: label for name, label in FINDING_LABELS.items() if name != "why" or not finding.get("url")}
     if finding["status"] == EXPLAINED:
-        lines.append(f"  - 소명: {markdown(shorten(finding['note'], shown))}")
-    return lines
+        labels["note"] = "소명: "
+    return [" · ".join(head), *nested(cut.bullets(finding, labels))]
 
 
-def open_lines(previous: list[dict], new: list[dict], shown: int) -> list[str]:
+def inline_body(finding: dict) -> str:
+    """인라인 코멘트의 글. 첫 줄은 등급, 번호, 제목이다."""
+    below = Cut().bullets(finding, {name: label for name, label in FINDING_LABELS.items() if name != "title"})
+    return "\n".join([f"[{finding['grade']}] {finding['id']} {markdown(finding['title'])}", *([""] if below else []), *below])
+
+
+def open_lines(previous: list[dict], new: list[dict], cut: Cut) -> list[str]:
     """남은 지적. P0이 먼저이고, 같은 등급에서는 앞 회차부터 남은 것이 먼저다."""
     left = [f for f in previous if f["status"] == OPEN] + new
     left.sort(key=lambda f: GRADES.index(f["grade"]))
-    return [line for finding in left for line in finding_lines(finding, shown)]
+    return [line for finding in left for line in finding_lines(finding, cut)]
 
 
-def pre_existing_lines(review: dict, shown: int) -> list[str]:
+def question_lines(questions: list[dict], cut: Cut) -> list[str]:
+    return [line for q in questions for line in (*cut.bullets(q, {"ask": ""}), *nested(cut.bullets(q, {"why": "까닭: "})))]
+
+
+def unverified_lines(review: dict, cut: Cut) -> list[str]:
+    lines = [f"- {markdown(shorten(text, cut.shown))}" for text in review["unverified"]]
+    if review["unverified_dropped"]:
+        lines.append(f"- {UNVERIFIED_ITEMS}개를 넘어 {review['unverified_dropped']}개는 적지 않았다.")
+    return lines
+
+
+def pre_existing_lines(review: dict, cut: Cut) -> list[str]:
     lines = []
     for defect in review["pre_existing"]:
-        lines += [f"- {location(defect['path'], defect['line'])}", f"  - {markdown(shorten(defect['text'], shown))}"]
+        lines += [f"- {location(defect['path'], defect['line'])}", *nested(cut.bullets(defect, {"title": "", "when": "조건: "}))]
     if review["pre_existing_listed"]:
         listed = ", ".join(location(f["path"], f["line"]) for f in review["pre_existing_listed"])
         lines.append(f"- 앞 회차에 적은 위치(줄 번호는 적은 회차의 커밋 기준): {listed}")
@@ -601,19 +722,24 @@ def hidden_state(state: dict) -> str:
     return f"{STATE_OPEN} {encoded} -->"
 
 
-def kept_finding(finding: dict, kept: int) -> dict:
+def kept_finding(finding: dict, cut: Cut) -> dict:
     """숨은 상태에 남길 지적. 해결된 지적은 다음 회차의 봇이 읽지 않으므로 글을 남기지 않는다."""
     if finding["status"] == RESOLVED:
         return {key: finding[key] for key in ("id", "grade", "path", "line", "status")}
-    texts = {"text": shorten(finding["text"], kept), "note": shorten(finding["note"], kept)}
-    return {**{key: finding[key] for key in ("id", "grade", "path", "line", "rule", "kind", "status", "url")}, **texts}
+    if cut.places:
+        return only_place(finding)
+    texts = {key: shorten(finding[key], cut.kept) for key in ("title", "when", "why", "rule", "note") if key in finding}
+    return {**{key: finding[key] for key in ("id", "grade", "path", "line", "kind", "status", "url") if key in finding}, **texts}
 
 
 def summary_text(review: dict, cut: Cut) -> str:
+    findings = [kept_finding(f, cut) for f in review["previous"] + review["new"]]
     previous, new = review["previous"], review["new"]
+    if cut.places:
+        previous, new = findings[:len(previous)], findings[len(previous):]
     explained = [f for f in previous if f["status"] == EXPLAINED]
     counts = (("P0", review["p0"]), ("P1", review["p1"]), ("질문", len(review["questions"])), ("소명됨", len(explained)))
-    left = open_lines(previous, new, cut.shown)
+    left = open_lines(previous, new, cut)
     if review["dropped"]:
         left.append(f"- 새 지적이 {NEW_LIMIT}건을 넘어 {review['dropped']}건은 적지 않았다.")
     protected = [f"- {location(path)}" for path in review["protected"]]
@@ -624,7 +750,7 @@ def summary_text(review: dict, cut: Cut) -> str:
         "sha": review["head"],
         "verdict": review["verdict"],
         "seen": review["seen"],
-        "findings": [kept_finding(f, cut.kept) for f in previous + new],
+        "findings": findings,
         "pre_existing": [{k: f[k] for k in ("path", "line")} for f in review["pre_existing_listed"] + review["pre_existing"]],
         "usage": review["usage"],
     }
@@ -634,11 +760,11 @@ def summary_text(review: dict, cut: Cut) -> str:
         f"{review['round']}회차 · 검토 커밋 {review['head'][:7]}",
         *cut.notice(),
         *section("남은 지적", left),
-        *section("질문", [f"- {markdown(shorten(q, cut.shown))}" for q in review["questions"]]),
-        *section("소명을 받아들인 지적", [line for f in explained for line in finding_lines(f, cut.shown)]),
+        *section("질문", question_lines(review["questions"], cut)),
+        *section("소명을 받아들인 지적", [line for f in explained for line in finding_lines(f, cut)]),
         *section("직접 읽을 파일", protected),
-        *section("봇이 확인하지 못한 것", [f"- {markdown(shorten(review['not_reviewed'], cut.shown))}"] if review["not_reviewed"] else []),
-        *section("원래 있던 결함", pre_existing_lines(review, cut.shown)),
+        *section("봇이 확인하지 못한 것", unverified_lines(review, cut)),
+        *section("원래 있던 결함", pre_existing_lines(review, cut)),
         *folded("검토 기록", "\n".join(record_lines(review, cut))),
         "",
         hidden_state(state),
@@ -681,8 +807,9 @@ def render_incomplete(previous: str | None, info: dict, head: str, usage: dict) 
     left = [finding_head(f) for f in state["findings"] if f["status"] == OPEN]
     shortened = "\n".join([f"요약이 GitHub 코멘트 상한({COMMENT_LIMIT:,}자)을 넘어 남은 지적의 위치만 적는다.", "", *left])
     # 앞 회차의 글을 먼저 줄이고, 그래도 넘으면 숨은 상태의 글을 줄인다
-    for shown, kept in ((result, TEXT_LIMIT), (shortened, TEXT_LIMIT), (shortened, 400), (shortened, 100), (shortened, 0)):
-        findings = [kept_finding(f, kept) for f in state["findings"]]
+    steps = (Cut(), Cut(kept=300), Cut(kept=100), Cut(kept=30), Cut(places=True))
+    for shown, cut in ((result, Cut()), *((shortened, step) for step in steps)):
+        findings = [kept_finding(f, cut) for f in state["findings"]]
         body = "\n".join([
             MARKER,
             "### 봇 판정: 없음(미완료)",
@@ -846,7 +973,7 @@ def post(repo: str, pr: int, head: str) -> int:
     if action == "incomplete":
         # diff를 요청하지 않는다. diff 요청이 거절되는 큰 PR이 이 경로의 대상이다.
         write_summary(repo, pr, summary, render_incomplete(summary["body"] if summary else None, info, head, usage))
-        print("기대한 봇 결과가 없거나 JSON 객체가 아니다. 미완료 요약을 썼다.", file=sys.stderr)
+        print("기대한 봇 결과가 없거나 스키마와 맞지 않는다. 미완료 요약을 썼다.", file=sys.stderr)
         return 1
     raw_seen = os.environ.get("PR_REVIEW_SEEN", "")
     seen = int(raw_seen) if re.fullmatch(r"[0-9]+", raw_seen) else 0
@@ -857,9 +984,8 @@ def post(repo: str, pr: int, head: str) -> int:
     for finding in review["new"]:
         if not finding["inline"]:
             continue
-        body = f"[{finding['grade']}] {finding['id']} {markdown(finding['text'])}"
         payload = json.dumps(
-            {"body": body, "commit_id": head, "path": finding["diff_path"], "line": finding["line"], "side": "RIGHT"}
+            {"body": inline_body(finding), "commit_id": head, "path": finding["diff_path"], "line": finding["line"], "side": "RIGHT"}
         )
         finding["url"] = inline_url(gh(f"repos/{repo}/pulls/{pr}/comments", "-X", "POST", "--input", "-", stdin=payload, check=False))
 
