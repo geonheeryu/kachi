@@ -213,6 +213,13 @@ class CaseFileTests(EvalTestCase):
         done = self.run_eval()
         self.assertEqual((done.returncode, done.stdout), (0, "채점 사례 없음\n"))
 
+    def test_case_with_a_link_out_of_the_repository(self):
+        os.symlink("/etc/hosts", history.root / "outside")
+        linked = history.repo.commit("저장소 밖을 가리키는 링크")
+        git("reset", "-q", "--hard", history.config, cwd=history.root)
+        self.case(review_commit=linked)
+        self.assert_fails_without_calls(self.score(), "outside")
+
 
 class BotCallTests(EvalTestCase):
     """봇이 워크플로와 같은 인자와 입력을 받고, 그 밖의 것은 받지 않는다."""
@@ -297,8 +304,12 @@ class ConfigCommitTests(EvalTestCase):
 
     def test_unknown_expression_in_the_workflow(self):
         self.case()
-        changed = history.config_with(WORKFLOW_PATH, WORKFLOW.replace("--max-turns ${{ env.REVIEW_MAX_TURNS }}", "--max-turns ${{ vars.TURNS }}"))
-        self.assert_fails_without_calls(self.score("--config-ref", changed), "vars.TURNS")
+        for expression in ("vars.TURNS", "inputs.turns || env.REVIEW_MAX_TURNS", "inputs.turns || '40'"):
+            with self.subTest(expression=expression):
+                changed = history.config_with(
+                    WORKFLOW_PATH, WORKFLOW.replace("--max-turns ${{ env.REVIEW_MAX_TURNS }}", "--max-turns ${{ " + expression + " }}")
+                )
+                self.assert_fails_without_calls(self.score("--config-ref", changed), expression)
 
     def test_workflow_without_the_model_step(self):
         self.case()
@@ -321,13 +332,6 @@ class ConfigCommitTests(EvalTestCase):
         self.case()
         changed = history.config_with("scripts/harness/pr_review.py", SCRIPT.replace("import argparse\n", "import argparse\nprint('다른 글')\n", 1))
         self.assert_fails_without_calls(self.score("--config-ref", changed), "JSON이 아닌 글")
-
-    def test_case_with_a_link_out_of_the_repository(self):
-        os.symlink("/etc/hosts", history.root / "outside")
-        linked = history.repo.commit("저장소 밖을 가리키는 링크")
-        git("reset", "-q", "--hard", history.config, cwd=history.root)
-        self.case(review_commit=linked)
-        self.assert_fails_without_calls(self.score(), "outside")
 
     def test_each_commit_scores_with_its_own_schema_and_rules(self):
         self.case()

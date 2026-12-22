@@ -4,6 +4,7 @@
 2단의 지침, 모델, 구성을 바꾸는 PR에서 바꾸기 전과 뒤의 커밋을 --config-ref로 주어 두 번 돌리고, 두 출력을 PR 본문에 적는다.
 점수와 실행 결과는 저장소에 남기지 않는다. 비용이 들고 토큰이 필요해 사람이 자기 터미널에서 돌린다(docs/user-intervention.md 9번).
 
+  git fetch origin main
   python3 scripts/harness/review_eval/run.py --config-ref origin/main --judge-model <모델>
   python3 scripts/harness/review_eval/run.py --config-ref HEAD --judge-model <모델>
   python3 scripts/harness/review_eval/run.py --check
@@ -290,6 +291,8 @@ def fill(text: str, values: Mapping[str, str]) -> str:
 
 def split_arguments(text: str, values: Mapping[str, str]) -> list[str]:
     """claude_args를 셸 규칙으로 나눈 인자. 나눈 뒤에 값을 넣어, 값에 든 빈칸이나 따옴표가 인자를 가르지 않는다."""
+    # 모르는 표현식은 안에 빈칸이나 따옴표가 들 수 있어, 나누면 표현식으로 읽히지 않는다. 나누기 전에 찾아 실패한다
+    fill(text, values)
     joined = EXPRESSION.sub(lambda expression: "${{" + expression[1] + "}}", text)
     return [fill(argument, values) for argument in shlex.split(joined)]
 
