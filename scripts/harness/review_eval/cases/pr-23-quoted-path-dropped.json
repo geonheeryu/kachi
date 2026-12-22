@@ -1,0 +1,21 @@
+{
+  "id": "pr-23-quoted-path-dropped",
+  "kind": "defect",
+  "source_pr": 23,
+  "base_commit": "2d902a5e1c8b1d08e5619200e48c371dcdff31ba",
+  "review_commit": "d5c9a142b7d1f4b7b143b45e29f2f17125b72285",
+  "answer": "git diff가 한글처럼 ASCII가 아닌 이름의 경로를 따옴표와 8진수 표기로 적으면 diff --git 줄의 정규식이 맞지 않아, 그 파일이 PR의 경로 목록과 이전 회차 뒤의 diff에서 빠지고 인라인 코멘트가 달리지 않는다.",
+  "locations": [
+    {
+      "path": "scripts/harness/pr_review.py",
+      "start": 75,
+      "end": 75
+    },
+    {
+      "path": "scripts/harness/pr_review.py",
+      "start": 85,
+      "end": 85
+    }
+  ],
+  "rule": ""
+}

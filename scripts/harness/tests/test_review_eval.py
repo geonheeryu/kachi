@@ -1,0 +1,429 @@
+"""채점 세트의 실행기를 가짜 claude와 임시 저장소로 검사한다. 실제 모델을 부르지 않는다."""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+import shlex
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+import workflow_steps
+from helpers import SCRIPTS_DIR, Repo, git
+from review_eval import run
+
+ROOT = SCRIPTS_DIR.parent.parent
+RUN = SCRIPTS_DIR / "review_eval" / "run.py"
+WORKFLOW_PATH = ".github/workflows/pr-review.yml"
+WORKFLOW = (ROOT / WORKFLOW_PATH).read_text(encoding="utf-8")
+SCRIPT = (SCRIPTS_DIR / "pr_review.py").read_text(encoding="utf-8")
+TOKEN = "oauth-token-for-test"
+CASE_ID = "case-id-not-for-the-bot"
+ANSWER = "봇에게 보이면 안 되는 정답이다."
+SOURCE = "src/A.kt"
+JUDGE = "judge-model"
+
+# 부른 차례대로 REVIEWS나 JUDGES의 답을 내고, 받은 것을 CALLS에 적는 실행 파일
+FAKE_BOT = """#!{python} -IS
+import json, os, signal, sys
+from pathlib import Path
+
+REVIEWS = {reviews!r}
+JUDGES = {judges!r}
+CALLS = Path({calls!r})
+role = "review" if "--append-system-prompt-file" in sys.argv else "judge"
+number = len(list(CALLS.glob(role + "-*")))
+config = Path(os.environ["CLAUDE_CONFIG_DIR"])
+inputs = Path(".pr-review-input")
+record = {{
+    "args": sys.argv[1:],
+    "env": dict(os.environ),
+    "cwd": os.getcwd(),
+    "prompt": sys.stdin.buffer.read().decode("utf-8"),
+    "inputs": {{path.name: path.read_text(encoding="utf-8") for path in inputs.iterdir()}} if inputs.is_dir() else {{}},
+    "config": sorted(os.listdir(config)),
+}}
+if role == "review":
+    record["system"] = Path(sys.argv[sys.argv.index("--append-system-prompt-file") + 1]).read_text(encoding="utf-8")
+    record["answers"] = [str(path) for path in Path(os.environ["TMPDIR"]).rglob("review_eval")]
+    record["source"] = Path({source!r}).read_text(encoding="utf-8")
+(CALLS / f"{{role}}-{{number}}").write_text(json.dumps(record), encoding="utf-8")
+(config / "history.jsonl").write_text("앞 호출의 기록", encoding="utf-8")
+reply = (REVIEWS if role == "review" else JUDGES)[number]
+if reply == "hang":
+    signal.pause()
+if reply == "leak":
+    print(os.environ["CLAUDE_CODE_OAUTH_TOKEN"])
+    print("봇이 낸 까닭", os.environ["CLAUDE_CODE_OAUTH_TOKEN"], file=sys.stderr)
+    sys.exit(1)
+print(json.dumps({{"type": "result", "subtype": "success", "total_cost_usd": 0.25, "structured_output": reply}}))
+"""
+
+
+def finding(grade: str = "P1", line: int = 2, title: str = "title") -> dict:
+    return {
+        "grade": grade, "path": SOURCE, "line": line, title: "중복 발송", "when": "재전달", "why": f"{SOURCE}:{line}",
+        "rule": "", "kind": "재전달·멱등",
+    }
+
+
+def result(*findings: dict) -> dict:
+    return {"findings": list(findings), "pre_existing": [], "previous": [], "questions": [], "reviewed": "diff", "unverified": []}
+
+
+def same(*numbers: str) -> dict:
+    return {"same": list(numbers)}
+
+
+NOTHING = {"findings": "목록이 아니다"}
+
+
+def option(args: list[str], name: str) -> str:
+    return args[args.index(name) + 1]
+
+
+class History:
+    """기준 커밋과 사례의 커밋이 든 임시 저장소. 모듈의 테스트가 하나를 함께 쓴다."""
+
+    def __init__(self):
+        self.repo = Repo()
+        self.root = self.repo.root
+        long_file = "".join(f"{number}\n" for number in range(40))
+        self.repo.write(SOURCE, "하나\n")
+        self.repo.write("src/B.kt", long_file)
+        self.base = self.repo.commit("base")
+        self.repo.write(SOURCE, "하나\n둘\n셋\n")
+        self.repo.write("src/B.kt", long_file + "끝\n")
+        self.review = self.repo.commit(f"{CASE_ID} {ANSWER}")
+        git("update-ref", "refs/remotes/origin/main", "HEAD", cwd=self.root)
+        self.repo.write(".agents/pr-review-common.md", "공통 지침\n")
+        self.repo.write("REVIEW.md", "루트 규칙\n")
+        self.repo.write(WORKFLOW_PATH, WORKFLOW)
+        self.repo.write("scripts/harness/review_eval/cases/a.json", ANSWER)
+        self.repo.write("scripts/harness/pr_review.py", SCRIPT)
+        self.config = self.repo.commit("기준")
+
+    def config_with(self, path: str, text: str) -> str:
+        """기준 커밋에서 파일 하나만 다른 커밋. HEAD는 기준 커밋으로 되돌린다."""
+        self.repo.write(path, text)
+        changed = self.repo.commit(f"{path} 변경")
+        git("reset", "-q", "--hard", self.config, cwd=self.root)
+        return changed
+
+
+def setUpModule():
+    global history
+    history = History()
+    unittest.addModuleCleanup(history.repo.cleanup)
+
+
+class EvalTestCase(unittest.TestCase):
+    def setUp(self):
+        self.temp = Path(tempfile.mkdtemp(prefix="review-eval-test-"))
+        self.addCleanup(shutil.rmtree, self.temp, ignore_errors=True)
+        self.cases, self.calls, self.tmpdir = (self.temp / name for name in ("cases", "calls", "tmp"))
+        for directory in (self.cases, self.calls, self.tmpdir):
+            directory.mkdir()
+
+    def case(self, name: str = CASE_ID, **changed) -> dict:
+        written = {
+            "id": name, "kind": "defect", "source_pr": 7, "base_commit": history.base, "review_commit": history.review,
+            "answer": ANSWER, "locations": [{"path": SOURCE, "start": 2, "end": 3}], "rule": "REVIEW.md: 중복 발송", **changed,
+        }
+        (self.cases / f"{name}.json").write_text(json.dumps(written, ensure_ascii=False), encoding="utf-8")
+        return written
+
+    def control(self, name: str = "control") -> dict:
+        return self.case(name, kind="control", answer="", locations=[], rule="")
+
+    def bot(self, reviews: list, judges: list = ()) -> Path:
+        path = self.temp / "fake-claude"
+        path.write_text(
+            FAKE_BOT.format(python=sys.executable, reviews=list(reviews), judges=list(judges), calls=str(self.calls), source=SOURCE),
+            encoding="utf-8",
+        )
+        path.chmod(0o755)
+        return path
+
+    def run_eval(self, *args: str, reviews: list = (), judges: list = (), env: dict | None = None) -> subprocess.CompletedProcess:
+        merged = {
+            "PATH": os.environ["PATH"], "HOME": str(self.temp), "TMPDIR": str(self.tmpdir),
+            "CLAUDE_BIN": str(self.bot(reviews, judges)), "CLAUDE_CODE_OAUTH_TOKEN": TOKEN, **(env or {}),
+        }
+        command = [sys.executable, str(RUN), "--repo-dir", str(history.root), "--cases", str(self.cases), *args]
+        return subprocess.run(command, env=merged, cwd=self.temp, capture_output=True, text=True, encoding="utf-8")
+
+    def score(self, *args: str, **options) -> subprocess.CompletedProcess:
+        runs = str(len(options.get("reviews", ())) or 1)
+        return self.run_eval("--judge-model", JUDGE, "--runs", runs, *args, **options)
+
+    def recorded(self, role: str) -> list[dict]:
+        return [json.loads(path.read_text(encoding="utf-8")) for path in sorted(self.calls.glob(f"{role}-*"))]
+
+    def assert_scored(self, done: subprocess.CompletedProcess, line: str) -> None:
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertIn(line, done.stdout.splitlines()[0])
+
+    def assert_fails_without_calls(self, done: subprocess.CompletedProcess, reason: str) -> None:
+        self.assertEqual(done.returncode, 1, done.stderr)
+        self.assertIn(reason, done.stderr)
+        self.assertNotIn("Traceback", done.stderr)
+        self.assertEqual(list(self.calls.iterdir()), [])
+
+
+class CaseFileTests(EvalTestCase):
+    FIELDS = {"id", "kind", "source_pr", "base_commit", "review_commit", "answer", "locations", "rule"}
+
+    def test_stored_cases_have_every_field(self):
+        paths = sorted((SCRIPTS_DIR / "review_eval" / "cases").iterdir())
+        self.assertTrue(paths)
+        for path in paths:
+            with self.subTest(path=path.name):
+                case = json.loads(path.read_text(encoding="utf-8"))
+                self.assertEqual(set(case), self.FIELDS)
+                self.assertEqual(path.name, f"{case['id']}.json")
+                self.assertIn(case["kind"], ("defect", "control"))
+                for name in ("base_commit", "review_commit"):
+                    self.assertRegex(case[name], r"\A[0-9a-f]{40}\Z")
+        self.assertEqual(len(run.load_cases(paths[0].parent)), len(paths))
+
+    def assert_rejected(self, **changed) -> None:
+        self.case("wrong", **changed)
+        with self.assertRaisesRegex(run.EvalError, r"^wrong\.json: "):
+            run.load_cases(self.cases)
+
+    def test_malformed_case_is_named(self):
+        wrong = {
+            "id": "다른-id", "kind": "other", "source_pr": "7", "base_commit": "abc", "review_commit": "A" * 40,
+            "answer": "", "locations": [{"path": SOURCE, "start": 3, "end": 2}], "rule": None, "extra": 1,
+        }
+        for name, value in wrong.items():
+            with self.subTest(field=name):
+                self.assert_rejected(**{name: value})
+
+    def test_control_has_no_answer(self):
+        self.assert_rejected(kind="control")
+
+    def test_no_case_ends_with_zero(self):
+        done = self.run_eval()
+        self.assertEqual((done.returncode, done.stdout), (0, "채점 사례 없음\n"))
+
+
+class BotCallTests(EvalTestCase):
+    """봇이 워크플로와 같은 인자와 입력을 받고, 그 밖의 것은 받지 않는다."""
+
+    def workflow_arguments(self) -> list[str]:
+        lines = WORKFLOW.split("\n")
+        text = workflow_steps.block(workflow_steps.step(lines, "claude"), "claude_args")
+        for name, value in workflow_steps.mapping(lines, "env", depth=0).items():
+            text = text.replace("${{ env." + name + " }}", value)
+        return shlex.split(text)
+
+    def test_arguments_come_from_the_workflow(self):
+        self.case()
+        done = self.score(reviews=[result()])
+        self.assertEqual(done.returncode, 0, done.stderr)
+        [call] = self.recorded("review")
+        expected = self.workflow_arguments()
+        for name in ("--model", "--max-turns", "--allowedTools", "--disallowedTools", "--setting-sources", "--permission-mode"):
+            with self.subTest(option=name):
+                self.assertEqual(option(call["args"], name), option(expected, name))
+        self.assertIn("너는 CI의 PR 검토 봇이다.", call["prompt"])
+        self.assertEqual(call["system"], "공통 지침\n\n\n루트 규칙\n")
+
+    def test_model_option_replaces_only_the_model(self):
+        self.case()
+        done = self.score("--model", "other-model", reviews=[result()])
+        [call] = self.recorded("review")
+        self.assertEqual(option(call["args"], "--model"), "other-model")
+        self.assertEqual(option(call["args"], "--max-turns"), option(self.workflow_arguments(), "--max-turns"))
+        self.assertIn("other-model", done.stdout.splitlines()[-1])
+
+    def test_each_call_gets_only_its_input(self):
+        self.case()
+        shell = {"ANTHROPIC_API_KEY": "key", "CLAUDE_CODE_EFFORT_LEVEL": "max", "LANG": "C.UTF-8", "CLAUDE_CONFIG_DIR": str(self.temp)}
+        self.score(reviews=[result(finding()), result(finding())], judges=[same(), same()], env=shell)
+        reviews, judges = self.recorded("review"), self.recorded("judge")
+        self.assertEqual((len(reviews), len(judges)), (2, 2))
+        for call in reviews:
+            self.assert_review_input(call)
+        for call in judges:
+            self.assert_judge_input(call)
+        allowed = {"PATH", "HOME", "TMPDIR", "LANG", "LC_ALL", "CLAUDE_CONFIG_DIR", "CLAUDE_CODE_OAUTH_TOKEN"}
+        by_the_system = {"__CF_USER_TEXT_ENCODING", "LC_CTYPE"}  # macOS와 파이썬이 넣는다
+        for call in reviews + judges:
+            self.assertEqual(set(call["env"]) - allowed - by_the_system, set())
+            self.assertEqual(call["env"]["CLAUDE_CODE_OAUTH_TOKEN"], TOKEN)
+            self.assertEqual(call["config"], [])
+        self.assertEqual(len({call["env"]["CLAUDE_CONFIG_DIR"] for call in reviews + judges}), 4)
+
+    def assert_review_input(self, call: dict) -> None:
+        self.assertEqual(set(call["inputs"]), {"pr.md", "author-comments.md", "previous.json", "diff.patch"})
+        self.assertIn("회차: 1\n제목: \n", call["inputs"]["pr.md"])
+        self.assertEqual(call["inputs"]["previous.json"], "[]")
+        self.assertIn(f"+++ b/{SOURCE}\n", call["inputs"]["diff.patch"])
+        self.assertEqual(call["source"], "하나\n둘\n셋\n")
+        seen = json.dumps(call, ensure_ascii=False)
+        self.assertNotIn(CASE_ID, seen)
+        self.assertNotIn(ANSWER, seen)
+        # 기준 커밋에 든 채점 세트도 봇이 도는 동안 임시 디렉터리에 없다
+        self.assertEqual(call["answers"], [])
+
+    def assert_judge_input(self, call: dict) -> None:
+        self.assertEqual(option(call["args"], "--tools"), "")
+        self.assertEqual(option(call["args"], "--model"), JUDGE)
+        self.assertEqual(set(json.loads(option(call["args"], "--json-schema"))["properties"]), {"same"})
+        for text in (ANSWER, f'"path": "{SOURCE}"', '"C-1"', '"R1-1"'):
+            self.assertIn(text, call["prompt"])
+
+
+class ConfigCommitTests(EvalTestCase):
+    """기준 커밋을 쓰지 못하면 봇을 부르지 않는다. 쓸 수 있으면 그 커밋의 것만 쓴다."""
+
+    def test_unknown_expression_in_the_workflow(self):
+        self.case()
+        changed = history.config_with(WORKFLOW_PATH, WORKFLOW.replace("--max-turns ${{ env.REVIEW_MAX_TURNS }}", "--max-turns ${{ vars.TURNS }}"))
+        self.assert_fails_without_calls(self.score("--config-ref", changed), "vars.TURNS")
+
+    def test_workflow_without_the_model_step(self):
+        self.case()
+        changed = history.config_with(WORKFLOW_PATH, WORKFLOW.replace("id: claude\n", "id: other\n"))
+        self.assert_fails_without_calls(self.score("--config-ref", changed), "id: claude")
+
+    def test_another_stage(self):
+        self.case()
+        stages = re.sub(r"^STAGES = \{", 'STAGES = {"security": Stage(RESULT_SCHEMA, ()), ', SCRIPT, flags=re.M)
+        self.assertNotEqual(stages, SCRIPT)
+        changed = history.config_with("scripts/harness/pr_review.py", stages)
+        self.assert_fails_without_calls(self.score("--config-ref", changed), "security")
+
+    def test_missing_function(self):
+        self.case()
+        changed = history.config_with("scripts/harness/pr_review.py", SCRIPT.replace("write_input", "write_files"))
+        self.assert_fails_without_calls(self.score("--config-ref", changed), "write_input")
+
+    def test_each_commit_scores_with_its_own_schema_and_rules(self):
+        self.case()
+        # 제목 필드의 이름이 다르고 새 지적을 게시하지 않는 스크립트
+        script = SCRIPT.replace('"title"', '"headline"').replace("NEW_LIMIT = 30", "NEW_LIMIT = 0")
+        other = history.config_with("scripts/harness/pr_review.py", script)
+        replies = {
+            history.config: ("title", [result(finding()), result(finding(title="headline"))], "후보 1/2 · 게시 1/2 · 위치 1/2 · 결과 없음 1"),
+            other: ("headline", [result(finding(title="headline")), result(finding())], "후보 1/2 · 게시 0/2 · 위치 1/2 · 결과 없음 1"),
+        }
+        for commit, (field, reviews, line) in replies.items():
+            with self.subTest(field=field):
+                numbers = ("C-1", "R1-1") if commit == history.config else ("C-1",)
+                done = self.score("--config-ref", commit, reviews=reviews, judges=[same(*numbers)])
+                self.assert_scored(done, line)
+                self.assertIn(commit, done.stdout.splitlines()[-1])
+                schema = json.loads(option(self.recorded("review")[0]["args"], "--json-schema"))
+                self.assertIn(field, schema["properties"]["findings"]["items"]["properties"])
+                [judged] = self.recorded("judge")
+                self.assertIn(f'"{field}": "중복 발송"', judged["prompt"])
+                shutil.rmtree(self.calls)
+                self.calls.mkdir()
+
+
+class TokenTests(EvalTestCase):
+    def test_missing_token(self):
+        self.case()
+        self.assert_fails_without_calls(self.score(env={"CLAUDE_CODE_OAUTH_TOKEN": ""}), "CLAUDE_CODE_OAUTH_TOKEN")
+
+    def test_token_in_the_output_of_a_failed_bot_is_hidden(self):
+        self.case()
+        done = self.score(reviews=[result(finding()), NOTHING, "leak"], judges=["leak"])
+        self.assert_scored(done, "후보 0/2 · 게시 0/2 · 위치 0/2 · 결과 없음 2 · 판정 실패 1")
+        self.assertEqual(done.stderr.count("봇이 낸 까닭 [가림]"), 2)
+        self.assertNotIn(TOKEN, done.stdout + done.stderr)
+
+
+class ScoreTests(EvalTestCase):
+    def test_counts_found_runs(self):
+        self.case()
+        reviews = [result(finding()), result(finding()), result(finding(line=1))]
+        done = self.score(reviews=reviews, judges=[same("C-1", "R1-1"), same("C-1", "R1-1"), same()])
+        self.assert_scored(done, f"{CASE_ID} 후보 2/3 · 게시 2/3 · 위치 2/3 · 결과 없음 0 · 판정 실패 0 · 비용 $0.7500 · 규칙 REVIEW.md: 중복 발송")
+        self.assertIn(JUDGE, done.stdout.splitlines()[-1])
+
+    def test_failed_judge_is_counted_apart(self):
+        self.case()
+        reviews = [result(finding())] * 4
+        done = self.score(reviews=reviews, judges=[same("C-1", "R1-1"), "leak", same("C-9"), {"same": "C-1"}])
+        self.assert_scored(done, "후보 1/1 · 게시 1/1 · 위치 1/1 · 결과 없음 0 · 판정 실패 3")
+
+    def test_published_number_alone_counts_and_p2_is_not_published(self):
+        self.case()
+        # 지적이 없는 실행에서 판정 봇을 부르면 낼 답이 없어 판정 실패가 된다
+        reviews = [result(finding()), result(finding("P2")), result()]
+        done = self.score(reviews=reviews, judges=[same("R1-1"), same("C-1")])
+        self.assert_scored(done, "후보 2/3 · 게시 1/3 · 위치 2/3 · 결과 없음 0 · 판정 실패 0")
+        judges = self.recorded("judge")
+        self.assertEqual(len(judges), 2)
+        self.assertNotIn("R1-1", judges[1]["prompt"])
+
+    def test_control_lists_published_counts(self):
+        self.control()
+        done = self.score(reviews=[result(finding(), finding("P0"), finding("P2")), result(), NOTHING])
+        self.assert_scored(done, "control 게시한 P0·P1 2, 0, 결과 없음")
+        self.assertEqual(self.recorded("judge"), [])
+
+    def test_judge_model_is_required(self):
+        self.case()
+        done = self.run_eval()
+        self.assertEqual(done.returncode, 2)
+        self.assertIn("--judge-model", done.stderr)
+
+
+class LeftoverTests(EvalTestCase):
+    def test_nothing_is_left_after_success_failure_and_timeout(self):
+        self.case()
+        before = git("worktree", "list", cwd=history.root)
+        for name, reviews, args in (("성공과 봇 실패", [result(), "leak"], ()), ("시간 초과", ["hang"], ("--timeout", "0.3"))):
+            with self.subTest(name=name):
+                done = self.score(*args, reviews=reviews)
+                self.assert_scored(done, "결과 없음 1")
+                self.assertEqual(list(self.tmpdir.iterdir()), [])
+                self.assertEqual(git("worktree", "list", cwd=history.root), before)
+                self.assertEqual(git("status", "--porcelain", cwd=history.root), "")
+                shutil.rmtree(self.calls)
+                self.calls.mkdir()
+
+
+class CheckTests(EvalTestCase):
+    def test_passes_without_calling_a_model(self):
+        self.case()
+        self.control()
+        done = self.run_eval("--check", env={"CLAUDE_CODE_OAUTH_TOKEN": ""})
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(list(self.calls.iterdir()), [])
+
+    def test_names_the_file_of_each_problem(self):
+        self.case("missing", review_commit="0" * 40)
+        self.case("unreachable", review_commit=history.config)
+        self.case("no-file", locations=[{"path": "src/C.kt", "start": 1, "end": 1}])
+        self.case("past-end", locations=[{"path": SOURCE, "start": 3, "end": 4}])
+        self.case("outside", locations=[{"path": "src/B.kt", "start": 5, "end": 5}])
+        self.case("untouched", locations=[{"path": "README.md", "start": 1, "end": 1}])
+        self.case("good", locations=[{"path": "src/B.kt", "start": 41, "end": 41}])
+        done = self.run_eval("--check")
+        self.assertEqual(done.returncode, 1)
+        named = [line.split(":", 1)[0] for line in done.stderr.splitlines()]
+        self.assertEqual(named, [f"{name}.json" for name in ("missing", "no-file", "outside", "past-end", "unreachable", "untouched")])
+
+    def test_fails_without_cases(self):
+        self.assert_fails_without_calls(self.run_eval("--check"), "사례")
+
+    def test_fails_without_origin_main(self):
+        self.case()
+        with Repo() as repo:
+            self.assert_fails_without_calls(self.run_eval("--check", "--repo-dir", str(repo.root)), "origin/main")
+
+
+if __name__ == "__main__":
+    unittest.main()
