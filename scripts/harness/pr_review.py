@@ -70,6 +70,7 @@ NOTE_LIMIT = 400
 PATH_LIMIT = 300
 RULE_LIMIT = 200
 KIND_LIMIT = 40
+PROTECTED_LIMIT = 2500  # 직접 읽을 파일 가운데 glob 하나에 맞는 파일의 목록
 SECURITY = "보안"  # 지침 "결과" 절의 kind 값
 PRE_EXISTING_LIMIT = 5
 UNREVIEWED_LIMIT = 20
@@ -179,12 +180,14 @@ PROTECTED_PATHS = (
     ".claude/settings.json",
     "scripts/harness/pr_review.py",
     "scripts/harness/pr_risk.py",
+    "scripts/harness/check_docs.py",
+    "scripts/harness/_utils.py",
     "scripts/harness/hooks/pre_tool_use.py",
     "scripts/harness/hooks/stop.py",
     "scripts/harness/githooks/**",
     "**/REVIEW.md",
 )
-PROTECTED_PATTERNS = tuple(glob_to_regex(glob) for glob in PROTECTED_PATHS)
+PROTECTED_PATTERNS = {glob: glob_to_regex(glob) for glob in PROTECTED_PATHS}
 SECRET_PATTERNS = (
     re.compile(r"sk-ant-[A-Za-z0-9_\-]{8,}"),
     re.compile(r"gh[pousr]_[A-Za-z0-9]{20,}"),
@@ -391,10 +394,11 @@ def location(path: str, line: int = 0) -> str:
     return "`" + quote_name(path, NEEDS_QUOTES_IN_SUMMARY) + (f":{line}" if line else "") + "`"
 
 
-def is_protected(path: str) -> bool:
+def protecting_glob(path: str) -> str | None:
+    """PROTECTED_PATHS에서 path에 맞는 첫 glob. 보호 파일이 아니면 None이다."""
     # glob을 옮긴 정규식의 `.`은 줄바꿈에 맞지 않는다. 줄바꿈이 든 디렉터리의 파일도 맞도록 빈칸으로 바꿔 댄다.
     name = " ".join(path.splitlines())
-    return any(pattern.match(name) for pattern in PROTECTED_PATTERNS)
+    return next((glob for glob, pattern in PROTECTED_PATTERNS.items() if pattern.match(name)), None)
 
 
 def parse_paths(text: str) -> list[str]:
@@ -638,7 +642,7 @@ def build_review(
             {"ask": field_text(q, "ask", ASK_LIMIT), "why": field_text(q, "why", ASK_WHY_LIMIT)}
             for q in (result.get("questions") or [])[:NEW_LIMIT]
         ],
-        "protected": sorted(path for path in pr_paths if is_protected(path)),
+        "protected": sorted(path for path in pr_paths if protecting_glob(path)),
         "omitted": omitted,
         "stage1": stage1 or stage1_result(failed=NOT_COMPARED),
         "reviewed": plain(result.get("reviewed", "")),
@@ -766,6 +770,25 @@ def unverified_lines(review: dict, cut: Cut) -> list[str]:
     return lines
 
 
+def protected_lines(paths: list[str]) -> list[str]:
+    """바뀐 보호 파일. glob에 맞는 경로는 PR이 정해 길이와 개수에 끝이 없으므로, 목록이 길면 glob마다 건수만 적는다.
+
+    일부만 골라 적지 않는다. PR이 더한 파일이 다른 보호 파일을 목록에서 밀어낼 수 있다.
+    """
+    if not paths:
+        return []
+    by_glob: dict[str, list[str]] = {}
+    for path in paths:
+        by_glob.setdefault(protecting_glob(path), []).append(f"- {location(path)}")
+    lines = sorted(line for glob, listed in by_glob.items() if "*" not in glob for line in listed)
+    for glob in PROTECTED_PATHS:
+        listed = by_glob.get(glob, []) if "*" in glob else []
+        if sum(map(len, listed)) > PROTECTED_LIMIT:
+            listed = [f"- `{glob}`에 맞는 파일 {len(listed)}개. 목록이 길어 적지 않았다. PR의 파일 목록에서 확인한다."]
+        lines += listed
+    return ["이 PR이 리뷰 기준이나 차단 장치를 바꾼다. 봇의 판정과 무관하게 병합 전에 직접 읽는다.", *lines]
+
+
 def omitted_lines(omitted: list[str] | None) -> list[str]:
     if omitted is None:
         return ["하위 `REVIEW.md` 가운데 봇에게 넘기지 못한 것의 목록을 읽지 못했다."]
@@ -835,9 +858,6 @@ def summary_text(review: dict, cut: Cut) -> str:
     left = open_lines(previous, new, cut)
     if review["dropped"]:
         left.append(f"- 새 지적이 {NEW_LIMIT}건을 넘어 {review['dropped']}건은 적지 않았다.")
-    protected = [f"- {location(path)}" for path in review["protected"]]
-    if protected:
-        protected.insert(0, "이 PR이 리뷰 기준이나 차단 장치를 바꾼다. 봇의 판정과 무관하게 병합 전에 직접 읽는다.")
     state = {
         "round": review["round"],
         "sha": review["head"],
@@ -857,7 +877,7 @@ def summary_text(review: dict, cut: Cut) -> str:
         *section("1단 미확인 커밋", stage1_lines(stage1)),
         *section("질문", question_lines(review["questions"], cut)),
         *section("소명을 받아들인 지적", [line for f in explained for line in finding_lines(f, cut)]),
-        *section("직접 읽을 파일", protected),
+        *section("직접 읽을 파일", protected_lines(review["protected"])),
         *section("적용하지 못한 저장소 지시", omitted_lines(review["omitted"])),
         *section("봇이 확인하지 못한 것", unverified_lines(review, cut)),
         *section("원래 있던 결함", pre_existing_lines(review, cut)),
@@ -1068,7 +1088,7 @@ def since_patch(repo: str, state: dict | None, head: str, pr_paths: Set[str]) ->
 
 
 def write_input(out: Path, info: dict, comments: list[dict], state: dict | None, full: Patch, since: Patch) -> None:
-    """봇과 stage가 읽을 입력 파일을 out에 쓴다.
+    """봇과 stage가 읽을 입력 파일을 out에 쓴다. 채점 실행기(review_eval/run.py)도 부른다.
 
     info는 GitHub API의 PR, comments는 그 PR의 일반 코멘트, state는 이전 회차의 상태, full은 PR 전체 diff, since는 이전 회차 뒤에 바뀐 부분이다.
     """

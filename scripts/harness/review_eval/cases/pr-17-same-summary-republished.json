@@ -1,0 +1,16 @@
+{
+  "id": "pr-17-same-summary-republished",
+  "kind": "defect",
+  "source_pr": 17,
+  "base_commit": "98ee723033d8ca01e303d8d8ce7cf469f48640f7",
+  "review_commit": "f29b418bb647966801c619c1ae657639595eab3a",
+  "answer": "LLM이 직전 발행 버전과 본문이 같은 요약을 DEVELOPMENT로 판정하면 본문을 비교하지 않고 그 판정을 그대로 저장해, 같은 내용의 요약 이벤트가 다시 발행되고 구독자가 같은 알림을 또 받는다.",
+  "locations": [
+    {
+      "path": "ai-service/src/main/kotlin/me/rgunny/kachi/ai/application/service/story/SummarizeStoryService.kt",
+      "start": 170,
+      "end": 171
+    }
+  ],
+  "rule": ""
+}

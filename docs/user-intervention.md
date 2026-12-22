@@ -14,6 +14,7 @@
 | 6 | PR 검토 봇의 secret, `main` 보호, 병합 설정 | 저장소마다 한 번 |
 | 7 | 이슈 입력 통제와 ADR 보관 저장소 | 6개월마다, 이관마다 |
 | 8 | 루프 실행기의 GitHub App, Slack, 자동 병합 설정 | App은 한 번, 자동 병합은 자동 병합 단계에서 |
+| 9 | 2단 채점 세트의 모델과 대조군 선택, 실행 | 2단의 지침, 모델, 구성을 바꾸는 PR마다 |
 
 ## 1. `.env`·`.env.<profile>`의 실제 값
 
@@ -104,3 +105,21 @@ story-service의 `realTest`와 전체 사이클 스모크가 이 컨테이너를
 - [ ] Settings > General > Pull Requests에서 **Allow auto-merge**를 켠다: `gh api -X PATCH repos/{owner}/{repo} -F allow_auto_merge=true`.
 
 실행기와 병합 정책의 이유는 ADR 047에 있다.
+
+## 9. 2단 채점 세트의 모델과 대조군 선택, 실행
+
+채점 세트(`scripts/harness/review_eval/`)가 `main`에 병합된 뒤, 2단의 지침, 모델, 구성을 바꾸는 첫 PR 전에 정한다:
+
+- [ ] 채점에 쓸 검토 모델과 판정 모델을 정한다. 검토 모델을 정하지 않으면 워크플로의 기본 모델로 돈다.
+- [ ] 대조군으로 넣을 정상 PR을 고른다. 고른 PR은 에이전트가 `kind`가 `control`인 사례로 더한다.
+
+2단의 지침, 모델, 구성을 바꾸는 PR마다:
+
+- [ ] `claude setup-token`으로 만든 토큰을 자기 터미널의 환경 변수 `CLAUDE_CODE_OAUTH_TOKEN`에 넣는다. 명령에 토큰을 적으면 셸 기록에 남으므로 `read -rs CLAUDE_CODE_OAUTH_TOKEN && export CLAUDE_CODE_OAUTH_TOKEN`으로 입력한다.
+- [ ] `scripts/harness/review_eval/run.py` 머리 설명의 명령으로 바꾸기 전과 뒤를 돌리고, 두 출력을 PR 본문의 테스트 절에 적는다.
+
+Claude Code 세션은 채점을 대신 돌리지 않는다. 세션 안에서 부른 `claude -p`는 토큰을 물려받지 않는다.
+
+한 번 돌리면 사례 수에 `--runs`를 곱한 만큼 검토 모델을 부른다. 결함 사례에서 지적이 나온 실행은 판정 모델도 한 번 부른다.
+
+채점 세트로 비교하는 까닭은 ADR 042에, 비교를 적용하는 시점은 ADR 049에 있다.
