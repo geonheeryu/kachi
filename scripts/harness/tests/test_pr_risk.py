@@ -8,10 +8,16 @@ from unittest import mock
 
 import pr_review
 import pr_risk
+from check_docs import glob_to_regex
 from helpers import SCRIPTS_DIR
 
 RULES_PATH = SCRIPTS_DIR.parents[1] / ".agents" / "pr-risk-rules.json"
 CONFIG = pr_risk.load_rules(RULES_PATH)
+# PROTECTED_PATHS에서 `*`가 든 패턴에 맞는 경로. `*`가 없는 패턴은 그 자체가 경로다
+REPRESENTATIVES = {
+    "scripts/harness/githooks/**": ("scripts/harness/githooks/pre-push", "scripts/harness/githooks/review_gate.py"),
+    "**/REVIEW.md": ("REVIEW.md", "notification-core/REVIEW.md"),
+}
 
 
 def changed(name, status="modified", previous=None):
@@ -53,9 +59,13 @@ class RuleFileTests(unittest.TestCase):
                     pr_risk.load_rules(path)
 
     def test_protected_paths_are_review_guard(self):
-        for path in pr_review.PROTECTED_PATHS:
-            with self.subTest(path=path):
-                self.assertEqual(tier_of(changed(path)), "review-guard")
+        for pattern in pr_review.PROTECTED_PATHS:
+            paths = REPRESENTATIVES.get(pattern, () if "*" in pattern else (pattern,))
+            self.assertTrue(paths, f"{pattern}의 대표 경로를 REPRESENTATIVES에 적는다")
+            for path in paths:
+                with self.subTest(pattern=pattern, path=path):
+                    self.assertRegex(path, glob_to_regex(pattern))
+                    self.assertEqual(tier_of(changed(path)), "review-guard")
 
     def test_review_md_is_review_guard(self):
         for path in ("REVIEW.md", "notification-core/REVIEW.md", "notification-worker/REVIEW.md", "ai-service/REVIEW.md", "story-service/REVIEW.md"):

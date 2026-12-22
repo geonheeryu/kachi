@@ -22,6 +22,8 @@ RUN = SCRIPTS_DIR / "review_eval" / "run.py"
 WORKFLOW_PATH = ".github/workflows/pr-review.yml"
 WORKFLOW = (ROOT / WORKFLOW_PATH).read_text(encoding="utf-8")
 SCRIPT = (SCRIPTS_DIR / "pr_review.py").read_text(encoding="utf-8")
+# pr_review.py가 import하는 모듈
+MODULES = ("check_docs.py", "_utils.py")
 TOKEN = "oauth-token-for-test"
 CASE_ID = "case-id-not-for-the-bot"
 ANSWER = "봇에게 보이면 안 되는 정답이다."
@@ -106,6 +108,8 @@ class History:
         self.repo.write(WORKFLOW_PATH, WORKFLOW)
         self.repo.write("scripts/harness/review_eval/cases/a.json", ANSWER)
         self.repo.write("scripts/harness/pr_review.py", SCRIPT)
+        for name in MODULES:
+            self.repo.write(f"scripts/harness/{name}", (SCRIPTS_DIR / name).read_text(encoding="utf-8"))
         self.config = self.repo.commit("기준")
 
     def config_with(self, path: str, text: str) -> str:
@@ -263,7 +267,7 @@ class BotCallTests(EvalTestCase):
         self.assertEqual(len({call["env"]["CLAUDE_CONFIG_DIR"] for call in reviews + judges}), 4)
 
     def assert_review_input(self, call: dict) -> None:
-        self.assertEqual(set(call["inputs"]), {"pr.md", "author-comments.md", "previous.json", "diff.patch"})
+        self.assertEqual(set(call["inputs"]), {"pr.md", "author-comments.md", "previous.json", "diff.patch", "changed-paths.json"})
         self.assertIn("회차: 1\n제목: \n", call["inputs"]["pr.md"])
         self.assertEqual(call["inputs"]["previous.json"], "[]")
         self.assertIn(f"+++ b/{SOURCE}\n", call["inputs"]["diff.patch"])
