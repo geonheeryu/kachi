@@ -66,7 +66,7 @@ NOTE_LIMIT = 400
 PATH_LIMIT = 300
 RULE_LIMIT = 200
 KIND_LIMIT = 40
-PROTECTED_LIMIT = 5000  # 직접 읽을 파일의 목록
+PROTECTED_LIMIT = 2500  # 직접 읽을 파일 가운데 glob 하나에 맞는 파일의 목록
 SECURITY = "보안"  # 지침 "결과" 절의 kind 값
 PRE_EXISTING_LIMIT = 5
 RESULT_VARIABLES = {
@@ -181,7 +181,7 @@ PROTECTED_PATHS = (
     "scripts/harness/githooks/**",
     "**/REVIEW.md",
 )
-PROTECTED_PATTERNS = tuple(glob_to_regex(glob) for glob in PROTECTED_PATHS)
+PROTECTED_PATTERNS = {glob: glob_to_regex(glob) for glob in PROTECTED_PATHS}
 SECRET_PATTERNS = (
     re.compile(r"sk-ant-[A-Za-z0-9_\-]{8,}"),
     re.compile(r"gh[pousr]_[A-Za-z0-9]{20,}"),
@@ -388,10 +388,11 @@ def location(path: str, line: int = 0) -> str:
     return "`" + quote_name(path, NEEDS_QUOTES_IN_SUMMARY) + (f":{line}" if line else "") + "`"
 
 
-def is_protected(path: str) -> bool:
+def protecting_glob(path: str) -> str | None:
+    """PROTECTED_PATHS에서 path에 맞는 첫 glob. 보호 파일이 아니면 None이다."""
     # glob을 옮긴 정규식의 `.`은 줄바꿈에 맞지 않는다. 줄바꿈이 든 디렉터리의 파일도 맞도록 빈칸으로 바꿔 댄다.
     name = " ".join(path.splitlines())
-    return any(pattern.match(name) for pattern in PROTECTED_PATTERNS)
+    return next((glob for glob, pattern in PROTECTED_PATTERNS.items() if pattern.match(name)), None)
 
 
 def parse_paths(text: str) -> list[str]:
@@ -620,7 +621,7 @@ def build_review(
             {"ask": field_text(q, "ask", ASK_LIMIT), "why": field_text(q, "why", ASK_WHY_LIMIT)}
             for q in (result.get("questions") or [])[:NEW_LIMIT]
         ],
-        "protected": sorted(path for path in pr_paths if is_protected(path)),
+        "protected": sorted(path for path in pr_paths if protecting_glob(path)),
         "omitted": omitted,
         "reviewed": plain(result.get("reviewed", "")),
         "unverified": unverified[:UNVERIFIED_ITEMS],
@@ -735,18 +736,22 @@ def unverified_lines(review: dict, cut: Cut) -> list[str]:
 
 
 def protected_lines(paths: list[str]) -> list[str]:
-    """경로는 PR이 정해 길이와 개수에 끝이 없다. 목록이 PROTECTED_LIMIT을 넘기는 경로는 건너뛰고 건수만 적는다."""
+    """바뀐 보호 파일. glob에 맞는 경로는 PR이 정해 길이와 개수에 끝이 없으므로, 목록이 길면 glob마다 건수만 적는다.
+
+    일부만 골라 적지 않는다. PR이 더한 파일이 다른 보호 파일을 목록에서 밀어낼 수 있다.
+    """
     if not paths:
         return []
-    listed, size = [], 0
+    by_glob: dict[str, list[str]] = {}
     for path in paths:
-        line = f"- {location(path)}"
-        if size + len(line) <= PROTECTED_LIMIT:
-            listed.append(line)
-            size += len(line)
-    dropped = len(paths) - len(listed)
-    rest = [f"- 절의 상한을 넘어 {dropped}개는 적지 않았다. PR의 파일 목록에서 확인한다."] if dropped else []
-    return ["이 PR이 리뷰 기준이나 차단 장치를 바꾼다. 봇의 판정과 무관하게 병합 전에 직접 읽는다.", *listed, *rest]
+        by_glob.setdefault(protecting_glob(path), []).append(f"- {location(path)}")
+    lines = sorted(line for glob, listed in by_glob.items() if "*" not in glob for line in listed)
+    for glob in PROTECTED_PATHS:
+        listed = by_glob.get(glob, []) if "*" in glob else []
+        if sum(map(len, listed)) > PROTECTED_LIMIT:
+            listed = [f"- `{glob}`에 맞는 파일 {len(listed)}개. 목록이 길어 적지 않았다. PR의 파일 목록에서 확인한다."]
+        lines += listed
+    return ["이 PR이 리뷰 기준이나 차단 장치를 바꾼다. 봇의 판정과 무관하게 병합 전에 직접 읽는다.", *lines]
 
 
 def omitted_lines(omitted: list[str] | None) -> list[str]:

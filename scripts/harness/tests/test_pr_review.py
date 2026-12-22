@@ -387,18 +387,21 @@ class ProtectedPathTests(unittest.TestCase):
         run_post(gh, json.dumps(result()))
         self.assertEqual(section(gh.summary(), "직접 읽을 파일")[1:], ["- `story-service/REVIEW.md`"])
 
-    def test_paths_that_do_not_fit_are_counted(self):
-        """경로는 PR이 정하므로 길이와 개수에 끝이 없다."""
+    def test_glob_with_too_many_or_too_long_paths_is_counted_as_a_whole(self):
+        """경로는 PR이 정하므로 길이와 개수에 끝이 없다. 일부만 적으면 PR이 더한 파일이 다른 보호 파일을 목록에서 밀어낸다."""
+        fixed = [path for path in pr_review.PROTECTED_PATHS if "*" not in path]
         long = ["/".join(["\x01" * 255] * 16) + f"/{i}/REVIEW.md" for i in range(5)]
-        many = [f"{i:03}{'m' * 200}/REVIEW.md" for i in range(300)]
+        many = [f"!{i:03}{'m' * 200}/REVIEW.md" for i in range(300)]
         for paths in (long, many):
             with self.subTest(count=len(paths)):
-                review = pr_review.build_review(result(), None, "abc", {*paths, "harness.json"})
-                body = pr_review.render_summary(review)
+                changed = {*paths, *fixed, "REVIEW.md", "scripts/harness/githooks/pre-push"}
+                body = pr_review.render_summary(pr_review.build_review(result(), None, "abc", changed))
                 self.assertLessEqual(len(body), pr_review.COMMENT_LIMIT)
-                _, *files, rest = section(body, "직접 읽을 파일")
-                self.assertIn("- `harness.json`" if paths is long else f"- `{many[0]}`", files)
-                self.assertEqual(rest, f"- 절의 상한을 넘어 {len(paths) + 1 - len(files)}개는 적지 않았다. PR의 파일 목록에서 확인한다.")
+                self.assertEqual(section(body, "직접 읽을 파일")[1:], [
+                    *(f"- `{path}`" for path in sorted(fixed)),
+                    "- `scripts/harness/githooks/pre-push`",
+                    f"- `**/REVIEW.md`에 맞는 파일 {len(paths) + 1}개. 목록이 길어 적지 않았다. PR의 파일 목록에서 확인한다.",
+                ])
 
 
 class MarkdownTests(unittest.TestCase):
