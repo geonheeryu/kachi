@@ -370,36 +370,44 @@ class MarkdownTests(unittest.TestCase):
     def written(self, text):
         return pr_review.markdown(pr_review.plain(text))
 
-    def test_clear_code_marks_keep_what_is_inside(self):
+    def test_paired_code_marks_become_code_tags(self):
         cases = {
-            "`List<String>`을 <b>로": "`List<String>`을 &lt;b&gt;로",
-            "`<a>` 다음 `<b>`": "`<a>` 다음 `<b>`",
-            "https://a.example `<b>`": "https://a.example `<b>`",
-            "`@Bean` @Bean": "`@Bean` @&#8203;Bean",
+            "`List<String>`을 <b>로": "<code>List&#60;String&#62;</code>을 &#60;b&#62;로",
+            "`<a>` 다음 `<b>`": "<code>&#60;a&#62;</code> 다음 <code>&#60;b&#62;</code>",
+            "`@Bean` @Bean": "<code>&#64;Bean</code> @&#8203;Bean",
+            "`a*b_c` `#96` `&amp;`": "<code>a&#42;b&#95;c</code> <code>&#35;96</code> <code>&#38;amp;</code>",
         }
         for text, written in cases.items():
             with self.subTest(text=text):
                 self.assertEqual(self.written(text), written)
 
-    def test_unclear_code_marks_leave_no_html(self):
-        """앞의 다섯은 GitHub이 <b>를 HTML로 읽는 것을 확인한 글이다. 그 뒤는 백틱이 링크의 주소로 읽히는 글이다."""
+    def test_no_html_link_or_code_mark_comes_from_the_text(self):
+        """어떤 글이든 스크립트가 적은 <code> 태그를 빼면 HTML, 링크, 백틱, 역슬래시, 수식 문법에 쓰는 글자가 없다."""
         texts = (
             "\\`<b>X</b>`",
             "`` ` `` <b>X</b> `",
             "text ` tail / 소명: `<b>X</b>` 끝",
             "`@foo```<b>X</b>``",
-            "\\`@foo` `<b>X</b>`",
             "짝 없는 ` <b>X</b>",
             "[a](`) <b>X</b> `",
             '![a](/x "`") <b>X</b> `',
             "http://a.example/`y <b>X</b> `",
-            "WWW.a.example/`y <b>X</b> `",
+            '참고 [a](x "',
+            '`")<b>`',
+            "[a\\]b]: /u",
+            '[`\\]]: /u "`"',
+            "[k][`\\]] <b>`",
+            "`</code><b>`",
+            "$x$ 와 &#64;name",
         )
         for text in texts:
             with self.subTest(text=text):
                 written = self.written(text)
-                self.assertFalse(set("<>`") & set(written), written)
-                self.assertNotIn("\\&", written)
+                self.assertEqual(written.count("<code>"), written.count("</code>"))
+                rest = written.replace("<code>", "").replace("</code>", "")
+                self.assertFalse(set("<>[]`\\$") & set(rest), written)
+                self.assertNotRegex(rest, r"&(?!#[0-9]+;)")
+                self.assertNotIn("&#64;name", rest)
 
     def test_name_after_at_sign_is_not_a_mention(self):
         cases = {
@@ -414,9 +422,9 @@ class MarkdownTests(unittest.TestCase):
 
     def test_text_does_not_start_a_block(self):
         cases = {
-            "~~~ 글": "\\~~~ 글", "# 글": "\\# 글", "- 글": "\\- 글", "* 글": "\\* 글", "+ 글": "\\+ 글", "> 글": "&gt; 글",
-            "1. 글": "1\\. 글", "2) 글": "2\\) 글", "[P1]: https://a.example": "\\[P1]: https://a.example", "***": "\\***", "_ _ _": "\\_ _ _",
-            "**굵게**": "**굵게**", "[P1] 글": "[P1] 글", "3건 # 글": "3건 # 글",
+            "~~~ 글": "\\~~~ 글", "# 글": "\\# 글", "- 글": "\\- 글", "* 글": "\\* 글", "+ 글": "\\+ 글", "> 글": "&#62; 글",
+            "1. 글": "1\\. 글", "2) 글": "2\\) 글", "[P1]: https://a.example": "&#91;P1&#93;: https://a.example", "***": "\\***", "_ _ _": "\\_ _ _",
+            "**굵게**": "**굵게**", "3건 # 글": "3건 # 글",
         }
         for text, written in cases.items():
             with self.subTest(text=text):
@@ -424,7 +432,7 @@ class MarkdownTests(unittest.TestCase):
 
     def test_text_is_cut_before_it_is_escaped(self):
         cut = pr_review.shorten("`abc <b>X</b>` 끝", 8)
-        self.assertEqual(pr_review.markdown(cut), "&#96;abc &lt;b&gt;…")
+        self.assertEqual(pr_review.markdown(cut), "&#96;abc &#60;b&#62;…")
 
     def test_clean_is_unchanged(self):
         self.assertEqual(pr_review.clean("`a<b>` @Bean\n끝"), "`a&lt;b&gt;` @Bean 끝")
@@ -434,7 +442,7 @@ class RenderTests(unittest.TestCase):
     def test_state_round_trip(self):
         review = pr_review.build_review(result([finding(text="a --> b")]), None, "abc1234def", {"src/A.kt"})
         body = pr_review.render_summary(review)
-        self.assertIn("a --&gt; b", body.split(pr_review.STATE_OPEN)[0])
+        self.assertIn("a --&#62; b", body.split(pr_review.STATE_OPEN)[0])
         state = pr_review.parse_state(body)
         self.assertEqual((state["sha"], state["verdict"]), ("abc1234def", "수정 필요"))
         self.assertEqual(state["findings"][0]["text"], "a --> b")
@@ -731,7 +739,7 @@ class InlineTests(unittest.TestCase):
     def test_inline_comment_text_is_escaped_after_its_head(self):
         gh = FakeGh()
         run_post(gh, json.dumps(result([finding(text="@Bean이 `List<A>`를 <b>로")])))
-        self.assertEqual(gh.inline_bodies, ["[P1] R1-1 @&#8203;Bean이 `List<A>`를 &lt;b&gt;로"])
+        self.assertEqual(gh.inline_bodies, ["[P1] R1-1 @&#8203;Bean이 <code>List&#60;A&#62;</code>를 &#60;b&#62;로"])
 
     def test_address_is_not_given_to_the_bot(self):
         gh = FakeGh()
@@ -850,7 +858,7 @@ class SummaryTextTests(unittest.TestCase):
 1회차 · 검토 커밋 abc1234
 
 #### 봇이 확인하지 못한 것
-- `a.bin`은 읽지 못했다
+- <code>a.bin</code>은 읽지 못했다
 
 {record(READ)}""")
 
@@ -893,7 +901,7 @@ class SummaryTextTests(unittest.TestCase):
 
 #### 남은 지적
 - [P1] R1-1 `src/A.kt:3` · [인라인]({INLINE}1)
-  - {text}
+  - <code>&#60;/details&#62;</code>와 <code>&#60;summary&#62;</code>
 
 {record(READ)}
 </details>
@@ -985,6 +993,15 @@ class CommentLimitTests(unittest.TestCase):
         body = pr_review.render_incomplete(pr_review.hidden_state(state), FakeGh().info, NEXT_HEAD, pr_review.read_usage({}))
         self.assertLessEqual(len(body), pr_review.COMMENT_LIMIT)
         self.assertEqual([f["id"] for f in pr_review.parse_state(body)["findings"]], [f["id"] for f in state["findings"]])
+
+    def test_incomplete_summary_tells_that_the_state_was_cut(self):
+        state = pr_review.parse_state(pr_review.render_summary(self.review(findings=27)))
+        for item in state["findings"]:
+            item["text"] = "<" * pr_review.TEXT_LIMIT
+        body = pr_review.render_incomplete(pr_review.hidden_state(state), FakeGh().info, NEXT_HEAD, pr_review.read_usage({}))
+        self.assertLessEqual(len(body), pr_review.COMMENT_LIMIT)
+        self.assertIn("남은 지적의 위치만 적고 숨은 상태의 글을 줄였다.\n", body)
+        self.assertLess(len(pr_review.parse_state(body)["findings"][0]["text"]), pr_review.TEXT_LIMIT)
 
 
 class RuleAndKindTests(unittest.TestCase):
