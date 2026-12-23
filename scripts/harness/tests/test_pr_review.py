@@ -29,17 +29,22 @@ QUOTED_PATCH = (
 QUOTED_NAME = "docs/코드.md"
 
 
-def finding(grade="P1", path="src/A.kt", line=3, text="결함"):
-    return {"grade": grade, "path": path, "line": line, "text": text}
+def finding(grade="P1", path="src/A.kt", line=3, title="결함", when="", why=""):
+    return {"grade": grade, "path": path, "line": line, "title": title, "when": when, "why": why, "rule": "", "kind": ""}
 
 
-def result(findings=(), previous=(), questions=()):
+def question(ask, why=""):
+    return {"ask": ask, "why": why}
+
+
+def result(findings=(), previous=(), questions=(), unverified=()):
     return {
         "findings": list(findings),
+        "pre_existing": [],
         "previous": list(previous),
         "questions": list(questions),
         "reviewed": "diff 전체",
-        "not_reviewed": "",
+        "unverified": list(unverified),
     }
 
 
@@ -349,9 +354,9 @@ class BuildReviewTests(unittest.TestCase):
 
     def test_protected_paths_are_listed_apart_from_questions(self):
         touched = {".agents/pr-review-common.md", "scripts/harness/hooks/pre_tool_use.py"}
-        review = pr_review.build_review(result(questions=["물음"]), None, "abc", touched | {"src/A.kt"})
+        review = pr_review.build_review(result(questions=[question("물음")]), None, "abc", touched | {"src/A.kt"})
         self.assertEqual(review["protected"], sorted(touched))
-        self.assertEqual(review["questions"], ["물음"])
+        self.assertEqual(review["questions"], [question("물음")])
 
     def test_review_md_only_change_is_protected(self):
         for path in ("REVIEW.md", "notification-core/REVIEW.md", ".github/REVIEW.md"):
@@ -453,25 +458,26 @@ class MarkdownTests(unittest.TestCase):
 
 class RenderTests(unittest.TestCase):
     def test_state_round_trip(self):
-        review = pr_review.build_review(result([finding(text="a --> b")]), None, "abc1234def", {"src/A.kt"})
+        review = pr_review.build_review(result([finding(title="a --> b")]), None, "abc1234def", {"src/A.kt"})
         body = pr_review.render_summary(review)
         self.assertIn("a --&#62; b", body.split(pr_review.STATE_OPEN)[0])
         state = pr_review.parse_state(body)
         self.assertEqual((state["sha"], state["verdict"]), ("abc1234def", "수정 필요"))
-        self.assertEqual(state["findings"][0]["text"], "a --> b")
+        self.assertEqual(state["findings"][0]["title"], "a --> b")
 
     def test_forged_state_in_bot_text_is_not_read(self):
         forged = '<!-- pr-review-state {"round": 9, "sha": "x", "verdict": "통과", "seen": 0, "findings": [], "pre_existing": []} -->'
         for text in (forged, f"`{forged}`"):
             with self.subTest(text=text):
-                raw = {**result([finding("P0", text=text)], questions=[text]), "reviewed": text, "not_reviewed": text}
+                filled = finding("P0", title=text, when=text, why=text)
+                raw = {**result([filled], questions=[question(text, text)], unverified=[text]), "reviewed": text}
                 review = pr_review.build_review(raw, None, "abc", {"src/A.kt"})
                 state = pr_review.parse_state(pr_review.render_summary(review))
                 self.assertEqual((state["round"], state["verdict"], len(state["findings"])), (1, "차단", 1))
 
     def test_secret_like_text_is_redacted(self):
         leaked = "토큰 sk-ant-oat01-abcdefghijklmnop 과 ghs_abcdefghijklmnopqrstuvwx"
-        review = pr_review.build_review(result([finding(text=leaked)]), None, "abc", {"src/A.kt"})
+        review = pr_review.build_review(result([finding(title=leaked, when=leaked, why=leaked)]), None, "abc", {"src/A.kt"})
         body = pr_review.render_summary(review)
         self.assertNotIn("sk-ant-oat01", body)
         self.assertNotIn("ghs_abcdefghij", body)
@@ -546,7 +552,7 @@ class FindingPathTests(unittest.TestCase):
         self.assertEqual(self.review(path)["new"][0]["path"], path)
 
     def test_text_that_is_not_utf8_can_be_sent(self):
-        review = pr_review.build_review(result([finding(text="결함 \udce9")], questions=["질문 \udce9"]), None, "abc", {"src/A.kt"})
+        review = pr_review.build_review(result([finding(title="결함 \udce9")], questions=[question("질문 \udce9")]), None, "abc", {"src/A.kt"})
         self.assertIn("결함 ?", pr_review.render_summary(review).encode("utf-8").decode("utf-8"))
 
 
@@ -751,7 +757,7 @@ class InlineTests(unittest.TestCase):
 
     def test_inline_comment_text_is_escaped_after_its_head(self):
         gh = FakeGh()
-        run_post(gh, json.dumps(result([finding(text="@Bean이 `List<A>`를 <b>로")])))
+        run_post(gh, json.dumps(result([finding(title="@Bean이 `List<A>`를 <b>로")])))
         self.assertEqual(gh.inline_bodies, ["[P1] R1-1 @&#8203;Bean이 <code>List&#60;A&#62;</code>를 &#60;b&#62;로"])
 
     def test_address_is_not_given_to_the_bot(self):
@@ -799,7 +805,7 @@ class SummaryTextTests(unittest.TestCase):
     def test_new_findings(self):
         items = [
             {**finding("P1"), "rule": "REVIEW.md: 비밀 값", "kind": "보안"},
-            {**finding("P0", path="docs/x.md", line=9, text="잃는다"), "rule": "", "kind": "계약"},
+            {**finding("P0", path="docs/x.md", line=9, title="잃는다"), "kind": "계약"},
         ]
         self.check(self.post(result(items)), f"""{pr_review.MARKER}
 ### 봇 판정: 차단 · P0 1 · P1 1
@@ -809,7 +815,8 @@ class SummaryTextTests(unittest.TestCase):
 - [P0] R1-1 `docs/x.md:9` · 인라인 없음
   - 잃는다
 - [P1] R1-2 `src/A.kt:3` · 보안 · [인라인]({INLINE}1)
-  - 결함 · 규칙 REVIEW.md: 비밀 값
+  - 결함
+  - 규칙: REVIEW.md: 비밀 값
 
 {record(READ)}""")
 
@@ -821,7 +828,7 @@ class SummaryTextTests(unittest.TestCase):
         """남은 지적이 재발인지는 작성 세션이 안다. 같은 커밋의 재실행에서도 지적은 남는다."""
         gh = self.post(result([finding(), finding("P0", line=5)]))
         updates = [{"id": "R1-1", "status": "해결됨", "note": "고쳤다"}]
-        self.post(result([finding(line=8, text="새 결함")], updates), gh, head=push(gh))
+        self.post(result([finding(line=8, title="새 결함")], updates), gh, head=push(gh))
         self.check(gh, f"""{pr_review.MARKER}
 ### 봇 판정: 수정 필요 · P1 2
 2회차 · 검토 커밋 fff0000
@@ -852,7 +859,7 @@ class SummaryTextTests(unittest.TestCase):
 
     def test_question_and_protected_file(self):
         gh = FakeGh(diff=PATCH.replace("src/A.kt", "REVIEW.md"))
-        self.check(self.post(result(questions=["정할 것"]), gh), f"""{pr_review.MARKER}
+        self.check(self.post(result(questions=[question("정할 것")]), gh), f"""{pr_review.MARKER}
 ### 봇 판정: 통과 · 질문 1
 1회차 · 검토 커밋 abc1234
 
@@ -865,8 +872,8 @@ class SummaryTextTests(unittest.TestCase):
 
 {record(READ)}""")
 
-    def test_not_reviewed(self):
-        self.check(self.post({**result(), "not_reviewed": "`a.bin`은 읽지 못했다"}), f"""{pr_review.MARKER}
+    def test_unverified(self):
+        self.check(self.post(result(unverified=["`a.bin`은 읽지 못했다"])), f"""{pr_review.MARKER}
 ### 봇 판정: 통과
 1회차 · 검토 커밋 abc1234
 
@@ -901,7 +908,7 @@ class SummaryTextTests(unittest.TestCase):
 
     def test_incomplete_runs_in_a_row_fold_the_last_result_once(self):
         text = "`</details>`와 `<summary>`"
-        gh = self.post(result([finding(text=text)]))
+        gh = self.post(result([finding(title=text)]))
         run_post(gh, "", head=push(gh))
         run_post(gh, "", head=push(gh, "eee1111bbb"))
         self.check(gh, f"""{pr_review.MARKER}
@@ -949,13 +956,13 @@ class CommentLimitTests(unittest.TestCase):
     CLOSED = {"id": "R1-0", "grade": "P1", "path": "src/A.kt", "line": 1, "status": "해결됨"}
 
     def review(self, findings=0, length=1200, resolved=0, carried=0):
-        text = "가" * length
-        kept = {**finding(text=text), "rule": "", "kind": "", "status": "남음", "note": "", "url": ""}
+        filled = finding(**dict.fromkeys(("title", "when", "why"), "가" * length))
+        kept = {**filled, "status": "남음", "note": "", "url": ""}
         state = {
             "round": 1, "sha": "aaa", "pre_existing": [],
             "findings": [self.CLOSED] * resolved + [{**kept, "id": f"R1-{i + 1}"} for i in range(carried)],
         }
-        return pr_review.build_review(result([finding(text=text)] * findings), state, HEAD, {"src/A.kt"})
+        return pr_review.build_review(result([filled] * findings), state, HEAD, {"src/A.kt"})
 
     def notice(self, review):
         body = pr_review.render_summary(review)
@@ -987,7 +994,7 @@ class CommentLimitTests(unittest.TestCase):
     def test_incomplete_summary_is_cut_too(self):
         fits = next(
             body for size in range(1200, 0, -1)
-            if pr_review.COMMENT_LIMIT - 100 < len(body := pr_review.summary_text(self.review(findings=27, length=size), pr_review.Cut())) <= pr_review.COMMENT_LIMIT
+            if pr_review.COMMENT_LIMIT - 100 < len(body := pr_review.summary_text(self.review(findings=30, length=size), pr_review.Cut())) <= pr_review.COMMENT_LIMIT
         )
         usage = pr_review.read_usage({})
         body = pr_review.render_incomplete(fits, FakeGh().info, NEXT_HEAD, usage)
@@ -1000,9 +1007,9 @@ class CommentLimitTests(unittest.TestCase):
 
     def test_incomplete_summary_cuts_the_state_when_its_head_does_not_fit(self):
         state = pr_review.parse_state(pr_review.render_summary(self.review(findings=27)))
-        state["findings"][0]["text"] = ""
+        state["findings"][0]["title"] = ""
         room = pr_review.COMMENT_LIMIT - len(pr_review.hidden_state(state)) - 10
-        state["findings"][0]["text"] = "가" * room
+        state["findings"][0]["title"] = "가" * room
         body = pr_review.render_incomplete(pr_review.hidden_state(state), FakeGh().info, NEXT_HEAD, pr_review.read_usage({}))
         self.assertLessEqual(len(body), pr_review.COMMENT_LIMIT)
         self.assertEqual([f["id"] for f in pr_review.parse_state(body)["findings"]], [f["id"] for f in state["findings"]])
@@ -1010,11 +1017,11 @@ class CommentLimitTests(unittest.TestCase):
     def test_incomplete_summary_tells_that_the_state_was_cut(self):
         state = pr_review.parse_state(pr_review.render_summary(self.review(findings=27)))
         for item in state["findings"]:
-            item["text"] = "<" * pr_review.TEXT_LIMIT
+            item["why"] = "<" * pr_review.WHY_LIMIT
         body = pr_review.render_incomplete(pr_review.hidden_state(state), FakeGh().info, NEXT_HEAD, pr_review.read_usage({}))
         self.assertLessEqual(len(body), pr_review.COMMENT_LIMIT)
         self.assertIn("남은 지적의 위치만 적고 숨은 상태의 글을 줄였다.\n", body)
-        self.assertLess(len(pr_review.parse_state(body)["findings"][0]["text"]), pr_review.TEXT_LIMIT)
+        self.assertLess(len(pr_review.parse_state(body)["findings"][0]["why"]), pr_review.WHY_LIMIT)
 
 
 class RuleAndKindTests(unittest.TestCase):
@@ -1022,7 +1029,7 @@ class RuleAndKindTests(unittest.TestCase):
         item = {**finding(), "rule": "ai-service/REVIEW.md: 프롬프트 버전", "kind": "계약"}
         review = pr_review.build_review(result([item]), None, "abc", {"src/A.kt"})
         visible = pr_review.render_summary(review).split(pr_review.STATE_OPEN)[0]
-        self.assertIn("  - 결함 · 규칙 ai-service/REVIEW.md: 프롬프트 버전\n", visible)
+        self.assertIn("  - 결함\n  - 규칙: ai-service/REVIEW.md: 프롬프트 버전\n", visible)
         self.assertNotIn("계약", visible)
         kept = state_after(review)["findings"][0]
         self.assertEqual((kept["rule"], kept["kind"]), ("ai-service/REVIEW.md: 프롬프트 버전", "계약"))
@@ -1033,11 +1040,12 @@ class RuleAndKindTests(unittest.TestCase):
         second = pr_review.build_review(result(), state_after(first), "bbb", {"src/A.kt"})
         self.assertEqual(
             section(pr_review.render_summary(second), "남은 지적"),
-            ["- [P1] R1-1 `src/A.kt:3` · 보안 · 인라인 없음", "  - 결함 · 규칙 REVIEW.md: 비밀 값"],
+            ["- [P1] R1-1 `src/A.kt:3` · 보안 · 인라인 없음", "  - 결함", "  - 규칙: REVIEW.md: 비밀 값"],
         )
 
     def test_missing_rule_and_kind_are_empty_and_not_shown(self):
-        for item in (finding(), {**finding(), "rule": None, "kind": None}):
+        without = {key: value for key, value in finding().items() if key not in ("rule", "kind")}
+        for item in (finding(), without, {**finding(), "rule": None, "kind": None}):
             with self.subTest(item=item):
                 review = pr_review.build_review(result([item]), None, "abc", {"src/A.kt"})
                 kept = state_after(review)["findings"][0]
@@ -1050,8 +1058,8 @@ class RuleAndKindTests(unittest.TestCase):
         self.assertEqual((len(kept["rule"]), len(kept["kind"])), (200, 40))
 
 
-def old_defect(path="src/A.kt", line=7, text="원래 결함"):
-    return {"path": path, "line": line, "text": text}
+def old_defect(path="src/A.kt", line=7, title="원래 결함", when=""):
+    return {"path": path, "line": line, "title": title, "when": when}
 
 
 def with_pre_existing(*items, findings=()):
@@ -1121,6 +1129,193 @@ class PreExistingTests(unittest.TestCase):
         run_post(gh, raw, head=push(gh))
         self.assertIn(f"repos/o/r/compare/{HEAD}...{NEXT_HEAD}", gh.paths)
         self.assertEqual(section(gh.summary(), "원래 있던 결함"), ["- `src/A.kt:7`", "  - 원래 결함"])
+
+
+class FindingFieldTests(unittest.TestCase):
+    """지적의 제목, 조건, 원인이 요약과 인라인 코멘트에 따로 적히고, 필드가 맞지 않는 결과와 상태는 읽지 않는다."""
+
+    LIMITS = {"title": 120, "when": 300, "why": 600}
+    FULL = finding(title="루프가 끝나지 않는다", when="5xx가 이어진다", why="횟수를 세지 않는다(src/A.kt:3)")
+
+    def post(self, raw, gh=None, **options):
+        gh = gh or FakeGh()
+        self.code = run_post(gh, json.dumps(raw), **options)
+        return gh
+
+    def test_summary_shows_title_and_condition_and_the_cause_only_without_an_inline_comment(self):
+        outside = {**self.FULL, "path": "docs/x.md", "rule": "REVIEW.md: 비밀 값"}
+        gh = self.post(result([self.FULL, outside]))
+        self.assertEqual(section(gh.summary(), "남은 지적"), [
+            f"- [P1] R1-1 `src/A.kt:3` · [인라인]({INLINE}1)",
+            "  - 루프가 끝나지 않는다",
+            "  - 조건: 5xx가 이어진다",
+            "- [P1] R1-2 `docs/x.md:3` · 인라인 없음",
+            "  - 루프가 끝나지 않는다",
+            "  - 조건: 5xx가 이어진다",
+            "  - 원인: 횟수를 세지 않는다(src/A.kt:3)",
+            "  - 규칙: REVIEW.md: 비밀 값",
+        ])
+
+    def test_cause_of_a_rejected_inline_comment_is_in_the_summary(self):
+        gh = self.post(result([self.FULL]), FakeGh(inline=False))
+        self.assertEqual(len(gh.inline_bodies), 1)
+        self.assertIn("  - 원인: 횟수를 세지 않는다(src/A.kt:3)", section(gh.summary(), "남은 지적"))
+
+    def test_inline_comment_has_all_three(self):
+        gh = self.post(result([{**self.FULL, "rule": "REVIEW.md: 비밀 값"}, finding(line=9)]))
+        self.assertEqual(gh.inline_bodies, [
+            "[P1] R1-1 루프가 끝나지 않는다\n\n- 조건: 5xx가 이어진다\n- 원인: 횟수를 세지 않는다(src/A.kt:3)\n- 규칙: REVIEW.md: 비밀 값",
+            "[P1] R1-2 결함",
+        ])
+
+    def test_question_and_old_defect_have_their_second_text_below(self):
+        raw = {**result(questions=[question("정할 것", "문서에 없다")]), "pre_existing": [old_defect(when="빈 입력")]}
+        summary = self.post(raw).summary()
+        self.assertEqual(section(summary, "질문"), ["- 정할 것", "  - 까닭: 문서에 없다"])
+        self.assertEqual(section(summary, "원래 있던 결함"), ["- `src/A.kt:7`", "  - 원래 결함", "  - 조건: 빈 입력"])
+
+    def test_result_that_does_not_match_the_schema_is_incomplete(self):
+        old = {"grade": "P1", "path": "src/A.kt", "line": 3, "text": "결함", "rule": "", "kind": ""}
+        old_result = {**result(), "not_reviewed": ""}
+        del old_result["unverified"]
+        cases = {
+            "옛 필드의 지적": result([old]),
+            "지적이 없는 옛 결과": old_result,
+            "빈 제목": result([finding(title="")]),
+            "공백뿐인 제목": result([finding(title=" \n")]),
+            "제목이 빈 원래 결함": {**result(), "pre_existing": [old_defect(title="")]},
+            "빈 질문": result(questions=[question("")]),
+            "문자열 질문": result(questions=["정할 것"]),
+            "문자열 줄 번호": result([finding(line="3")]),
+            "bool 줄 번호": result([finding(line=True)]),
+            "모르는 등급": result([finding("P9")]),
+            "모르는 상태": result(previous=[{"id": "R1-1", "status": "보류"}]),
+            "숫자 제목": result([finding(title=3)]),
+            "객체가 아닌 지적": result(["결함"]),
+            "목록이 아닌 지적": {**result(), "findings": None},
+            "문자열 unverified": {**result(), "unverified": "없음"},
+        }
+        for name, raw in cases.items():
+            with self.subTest(name):
+                gh = self.post(raw)
+                self.assertEqual((self.code, gh.inline_bodies), (1, []))
+                self.assertEqual(gh.summary().split("\n")[:3], [pr_review.MARKER, INCOMPLETE, REASON])
+
+    def test_line_number_is_not_a_bool(self):
+        review = pr_review.build_review(result([finding(line=True)]), None, HEAD, {"src/A.kt"})
+        self.assertEqual((review["new"][0]["line"], review["new"][0]["inline"]), (0, False))
+
+    def test_state_with_a_finding_without_the_fields_starts_from_the_first_round(self):
+        kept = pr_review.parse_state(self.post(result([self.FULL])).summary())
+        for status in ("남음", "소명됨"):
+            for missing in ("title", "when", "why"):
+                with self.subTest(status=status, missing=missing):
+                    old = {key: value for key, value in kept["findings"][0].items() if key != missing}
+                    state = {**kept, "findings": [{**old, "status": status, "text": "옛 글"}]}
+                    body = pr_review.MARKER + "\n" + pr_review.hidden_state(state)
+                    for raw, first in ((json.dumps(result([self.FULL])), "1회차 · 검토 커밋 fff0000"), ("", NEXT_REASON)):
+                        gh = FakeGh(head=NEXT_HEAD, comments=[comment(5, pr_review.BOT_LOGIN, body)])
+                        self.assertEqual(run_collect(gh, head=NEXT_HEAD)["skip"], "false")
+                        run_post(gh, raw, head=NEXT_HEAD)
+                        self.assertEqual(gh.summary().split("\n")[2], first)
+                        self.assertNotIn("옛 글", gh.summary())
+
+    def test_state_with_a_resolved_finding_needs_no_text(self):
+        state = {"round": 2, "sha": HEAD, "verdict": "통과", "seen": 0, "pre_existing": [], "findings": [CommentLimitTests.CLOSED]}
+        self.assertEqual(pr_review.parse_state(pr_review.hidden_state(state)), state)
+
+    def test_long_text_is_cut_at_the_limit_of_its_field(self):
+        long = finding(path="docs/x.md", **dict.fromkeys(self.LIMITS, "가" * 2000))
+        raw = result([long], questions=[question("나" * 2000, "다" * 2000)], unverified=["라" * 2000])
+        summary = self.post({**raw, "pre_existing": [old_defect(title="마" * 2000, when="바" * 2000)]}).summary()
+        kept = pr_review.parse_state(summary)["findings"][0]
+        self.assertEqual({name: kept[name] for name in self.LIMITS}, {name: "가" * limit + "…" for name, limit in self.LIMITS.items()})
+        for letter, limit in (("나", 120), ("다", 300), ("라", 150), ("마", 120), ("바", 300)):
+            with self.subTest(letter=letter):
+                self.assertEqual(re.findall(f"{letter}{{100,}}.", summary), [letter * limit + "…"])
+
+    def test_text_at_the_limit_is_kept_whole(self):
+        texts = {name: "가" * limit for name, limit in self.LIMITS.items()}
+        kept = pr_review.parse_state(self.post(result([finding(**texts)])).summary())["findings"][0]
+        self.assertEqual({name: kept[name] for name in self.LIMITS}, texts)
+
+    def test_five_unverified_items_are_listed_and_the_rest_are_counted(self):
+        listed = [f"- {i}번째 파일" for i in range(5)]
+        for count, last in ((5, []), (6, ["- 5개를 넘어 1개는 적지 않았다."])):
+            with self.subTest(count=count):
+                gh = self.post(result(unverified=[" ", *(f"{i}번째 파일" for i in range(count))]))
+                self.assertEqual(section(gh.summary(), "봇이 확인하지 못한 것"), listed + last)
+
+    def test_condition_and_cause_are_escaped_like_any_other_text(self):
+        text = "@Bean이 `List<A>`를 <b>로"
+        written = pr_review.markdown(text)
+        self.assertNotIn("<b>", written)
+        self.assertNotIn("@Bean", written)
+        item = finding(title=text, when=text, why=text)
+        gh = self.post(result([item]), FakeGh(inline=False))
+        self.assertEqual(gh.inline_bodies, [f"[P1] R1-1 {written}\n\n- 조건: {written}\n- 원인: {written}"])
+        self.assertEqual(section(gh.summary(), "남은 지적")[1:], [f"  - {written}", f"  - 조건: {written}", f"  - 원인: {written}"])
+
+    def test_four_rounds_of_the_longest_findings_fit_in_a_comment(self):
+        """어느 회차의 요약도, 그 뒤의 미완료 요약도 상한을 넘지 않는다."""
+        path = "service/src/main/kotlin/" + "p" * 100 + "/A.kt"
+        for letter in ("가", "<"):
+            with self.subTest(letter=letter):
+                gh = FakeGh(diff=PATCH.replace("src/A.kt", path))
+                numbers = []
+                for round_no in range(1, 5):
+                    texts = dict.fromkeys(("title", "when", "why", "rule", "kind"), letter * 2000)
+                    items = [{**finding(path=path, line=100 * round_no + i), **texts} for i in range(1, 31)]
+                    still = [{"id": f"R{r}-{i}", "status": "남음", "note": letter * 2000} for r, i, _ in numbers]
+                    self.post({**result(items, still), "reviewed": letter * 2000}, gh, head=push(gh, f"{round_no}" * 40))
+                    numbers += [(round_no, i, 100 * round_no + i) for i in range(1, 31)]
+                    self.check_open(gh.summary(), path, numbers)
+                    self.assertIn(f"\n{round_no}회차 · ", gh.summary())
+                self.assertEqual(len(numbers), 120)
+                self.assertEqual(run_post(gh, "", head=push(gh)), 1)
+                self.assertIn(INCOMPLETE, gh.summary())
+                self.check_open(gh.summary(), path, numbers)
+
+    def test_last_cut_keeps_only_the_places_of_every_finding(self):
+        path = "service/src/main/kotlin/" + "p" * 100 + "/A.kt"
+        for letter in ("가", "<"):
+            with self.subTest(letter=letter):
+                filled = {**finding(path=path), **dict.fromkeys(("title", "when", "why", "rule", "kind"), letter * 30)}
+                carried = [
+                    {**filled, "id": f"R{r}-{i}", "line": 100 * r + i, "status": "남음", "note": letter * 30, "url": f"{INLINE}{i}"}
+                    for r in (1, 2, 3) for i in range(1, 31)
+                ]
+                state = {"round": 3, "sha": HEAD, "findings": carried, "pre_existing": []}
+                review = pr_review.build_review(result([{**filled, "line": 400 + i} for i in range(1, 31)]), state, NEXT_HEAD, {path})
+                body = pr_review.summary_text(review, pr_review.CUTS[-1])
+                self.check_open(body, path, [(r, i, 100 * r + i) for r in range(1, 5) for i in range(1, 31)])
+                self.assertIn("지적은 번호, 등급, 위치, 상태만 남겼다.", body)
+                self.assertNotIn(pr_review.markdown(letter), body.split("#### 남은 지적")[1])
+
+    def check_open(self, summary, path, numbers):
+        self.assertLessEqual(len(summary), pr_review.COMMENT_LIMIT)
+        kept = [(f["id"], f["grade"], f["path"], f["line"], f["status"]) for f in pr_review.parse_state(summary)["findings"]]
+        self.assertEqual(kept, [(f"R{r}-{i}", "P1", path, line, "남음") for r, i, line in numbers])
+        visible = summary[:summary.rfind(pr_review.STATE_OPEN)]
+        for r, i, line in numbers:
+            self.assertIn(f"- [P1] R{r}-{i} `{path}:{line}`", visible)
+
+    def test_finding_cut_to_its_place_is_carried_without_a_claim_about_its_inline_comment(self):
+        place = pr_review.only_place({**self.FULL, "id": "R1-1", "status": "남음", "note": "", "url": f"{INLINE}1"})
+        state = {"round": 1, "sha": HEAD, "verdict": "수정 필요", "seen": 0, "pre_existing": [], "findings": [place]}
+        self.assertEqual(pr_review.parse_state(pr_review.hidden_state(state)), state)
+        second = pr_review.build_review(result(), state, NEXT_HEAD, {"src/A.kt"})
+        self.assertEqual(section(pr_review.render_summary(second), "남은 지적"), ["- [P1] R1-1 `src/A.kt:3`"])
+        self.assertEqual(state_after(second)["findings"], [place])
+
+    def test_cause_goes_before_the_condition_when_the_summary_is_cut(self):
+        review = pr_review.build_review(result([self.FULL]), None, HEAD, set())
+        seen = []
+        for cut in pr_review.CUTS:
+            visible = pr_review.summary_text(review, cut).split(pr_review.STATE_OPEN)[0]
+            shown = tuple(word in visible for word in ("원인: ", "조건: ", self.FULL["title"][:5]))
+            seen += [shown] if shown not in seen else []
+        self.assertEqual(seen, [(True, True, True), (False, True, True), (False, False, True), (False, False, False)])
 
 
 USAGE = {

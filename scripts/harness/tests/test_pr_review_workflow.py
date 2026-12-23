@@ -414,7 +414,7 @@ class StageSchemaTests(unittest.TestCase):
         schema = pr_review.STAGES["bug"].schema
         table = result_table()
         self.assertEqual(set(schema["properties"]), set(table))
-        for name in ("findings", "previous", "pre_existing"):
+        for name in ("findings", "previous", "pre_existing", "questions"):
             with self.subTest(field=name):
                 self.assertEqual(set(schema["properties"][name]["items"]["properties"]), set(table[name]))
 
@@ -422,7 +422,7 @@ class StageSchemaTests(unittest.TestCase):
         schema = pr_review.STAGES["bug"].schema
         table = result_table()
         self.assertEqual(set(schema["required"]), set(table))
-        for name in ("findings", "pre_existing"):
+        for name in ("findings", "pre_existing", "questions"):
             with self.subTest(field=name):
                 self.assertEqual(set(schema["properties"][name]["items"]["required"]), set(table[name]))
         self.assertEqual(set(schema["properties"]["previous"]["items"]["required"]), {"id", "status"})
@@ -431,9 +431,9 @@ class StageSchemaTests(unittest.TestCase):
         result = sample(pr_review.STAGES["bug"].schema)
         review = pr_review.build_review(result, None, "a" * 40, {"src/A.kt"})
         summary = pr_review.render_summary(review)
-        self.assertIn("- [P0] R1-1 `src/A.kt:3` · 인라인 없음\n  - text 값 · 규칙 rule 값\n", summary)
+        self.assertIn("- [P0] R1-1 `src/A.kt:3` · 인라인 없음\n  - title 값\n  - 조건: when 값\n  - 원인: why 값\n  - 규칙: rule 값\n", summary)
         self.assertEqual(pr_review.parse_state(summary)["findings"][0]["kind"], "kind 값")
-        self.assertIn("#### 원래 있던 결함\n- `src/A.kt:3`\n  - text 값\n", summary)
+        self.assertIn("#### 원래 있던 결함\n- `src/A.kt:3`\n  - title 값\n  - 조건: when 값\n", summary)
 
     def test_line_fits_in_single_quotes_and_reads_back(self):
         quoted = {"type": "string", "enum": ["it's", "\\'", "줄\n바꿈\u2028"]}
