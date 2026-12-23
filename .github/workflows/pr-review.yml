@@ -1,8 +1,12 @@
 # 같은 저장소 브랜치의 PR마다(draft 포함) Claude가 diff를 범용 기술 관점으로 검토한다. 봇은 파일만 읽고 JSON을 내고, 코멘트는 마지막 job의 스크립트가 쓴다.
-# prepare(main 커밋 정하기, 검토 입력 모으기) -> review(버그 리뷰) -> confirm(새 P0·P1을 코드에 대조) -> post(코멘트 쓰기)
-# 입력을 모으지 못했거나 버그 리뷰가 결과를 내지 못한 실행도 post가 돌아 미완료 요약을 쓴다. prepare가 main 커밋을 정하지 못한 실행은 뒤 job이 돌지 않는다.
-# 검토 규칙은 prepare가 정한 main 커밋의 .agents/pr-review-common.md, .agents/pr-review-confirm.md, 루트와 하위 디렉터리의 REVIEW.md에 있다.
-# 이렇게 짠 이유는 ADR 037과 ADR 049(docs/decisions/)에 있다.
+# prepare(main 커밋 정하기, 검토 입력 모으기) -> review, security(동시에) -> confirm -> post(코멘트 쓰기)
+# 모델을 부르는 job은 셋이다.
+#   review: 버그 리뷰. 운영 중에 터질 결함을 찾는다
+#   security: 보안 리뷰. 공격이나 노출로 이어지는 결함을 찾는다
+#   confirm: 두 리뷰가 낸 새 P0·P1을 코드에 대조해 틀린 P1을 거르고, 같은 결함을 묶는다
+# 입력을 모으지 못했거나 두 리뷰 가운데 하나라도 결과를 내지 못한 실행도 post가 돌아 미완료 요약을 쓴다. prepare가 main 커밋을 정하지 못한 실행은 뒤 job이 돌지 않는다.
+# 검토 규칙은 prepare가 정한 main 커밋의 .agents/pr-review-common.md, .agents/pr-review-security.md, .agents/pr-review-confirm.md, 루트와 하위 디렉터리의 REVIEW.md에 있다.
+# 이렇게 짠 이유는 ADR 037, ADR 042, ADR 049(docs/decisions/)에 있다.
 name: pr-review
 on:
   pull_request:
@@ -31,7 +35,7 @@ jobs:
       issues: read
     outputs:
       sha: ${{ steps.main_sha.outputs.sha }}
-      # 옛 커밋이거나 이미 판정한 커밋이면 true다. 뒤의 세 job이 모두 돌지 않는다.
+      # 옛 커밋이거나 이미 판정한 커밋이면 true다. 뒤의 job이 모두 돌지 않는다.
       skip: ${{ steps.collect.outputs.skip }}
       # 입력에 든 작성자 코멘트의 끝과 요약의 판. post가 받는다.
       seen: ${{ steps.collect.outputs.seen }}
@@ -87,7 +91,7 @@ jobs:
   # 신뢰할 수 없는 입력(PR 내용)을 읽는 job. 쓰기 권한과 셸이 없다.
   review:
     needs: prepare
-    # 비밀 값을 쓰는 job이라 fork 조건을 prepare에 맡기지 않고 함께 둔다(ADR 037).
+    # 비밀 값을 쓰는 job마다 fork 조건을 prepare에 맡기지 않고 함께 둔다(ADR 037).
     # 올린 artifact가 없으면 돌지 않는다. id가 비면 받는 액션이 실행의 artifact를 모두 받는다.
     if: github.event.pull_request.head.repo.full_name == github.repository && needs.prepare.outputs.skip != 'true' && needs.prepare.outputs.artifact != ''
     runs-on: ubuntu-latest
@@ -216,16 +220,129 @@ jobs:
           CLAUDE_OUTCOME: ${{ steps.claude.outcome }}
           FALLBACK_OUTCOME: ${{ steps.claude_fallback.outcome }}
         run: python3 "$RUNNER_TEMP/review-main/scripts/harness/pr_review.py" usage
-  # 버그 리뷰가 낸 새 P0·P1(후보)을 코드에 대조해 틀린 P1을 거르는 job(ADR 049). PR 내용을 읽으므로 쓰기 권한과 셸이 없다.
+  # 공격이나 노출로 이어지는 결함만 찾는 job(ADR 042). review와 동시에 돌고, PR 내용을 읽으므로 쓰기 권한과 셸이 없다.
+  # review와 다른 것은 stage의 이름과 concurrency 그룹뿐이다. 단계나 인자를 고치면 두 job을 함께 고친다. 단계마다의 이유는 review에 있다.
+  security:
+    needs: prepare
+    if: github.event.pull_request.head.repo.full_name == github.repository && needs.prepare.outputs.skip != 'true' && needs.prepare.outputs.artifact != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    concurrency:
+      group: pr-review-security-${{ github.event.pull_request.number }}
+      cancel-in-progress: true
+    permissions:
+      contents: read
+      pull-requests: read
+      issues: read
+    outputs:
+      result: ${{ steps.claude.outputs.structured_output || steps.claude_fallback.outputs.structured_output }}
+      model: ${{ steps.usage.outputs.model }}
+      turns: ${{ steps.usage.outputs.turns }}
+      subtype: ${{ steps.usage.outputs.subtype }}
+      cost: ${{ steps.usage.outputs.cost }}
+      omitted: ${{ steps.stage.outputs.omitted }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        timeout-minutes: 2
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 1
+          persist-credentials: false
+      - name: main 커밋의 검토 지침과 스크립트 꺼내기
+        id: extract
+        timeout-minutes: 1
+        shell: bash
+        env:
+          REVIEW_SHA: ${{ needs.prepare.outputs.sha }}
+        run: |
+          git fetch --no-tags --depth=1 origin "$REVIEW_SHA"
+          mkdir -p "$RUNNER_TEMP/review-main"
+          git archive FETCH_HEAD .agents scripts/harness | tar -x -C "$RUNNER_TEMP/review-main"
+      - name: PR이 커밋한 입력 폴더 지우기
+        id: clear_input
+        timeout-minutes: 1
+        run: rm -rf .pr-review-input
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        id: input
+        timeout-minutes: 1
+        with:
+          artifact-ids: ${{ needs.prepare.outputs.artifact }}
+          path: .pr-review-input
+      - name: 시스템 프롬프트와 결과 스키마 만들기
+        id: stage
+        timeout-minutes: 1
+        env:
+          REVIEW_SHA: ${{ needs.prepare.outputs.sha }}
+        run: |
+          python3 "$RUNNER_TEMP/review-main/scripts/harness/pr_review.py" stage --name security --ref "$REVIEW_SHA" --input .pr-review-input --out "$RUNNER_TEMP/pr-review-system.md"
+      - uses: anthropics/claude-code-action@acfe7992852970efb4fee683d63d628e3e52df67 # v1
+        id: claude
+        timeout-minutes: 10
+        continue-on-error: true
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          github_token: ${{ github.token }}
+          allow_fork_prs: "false"
+          prompt: |
+            너는 CI의 PR 검토 봇이다. 시스템 프롬프트에 붙은 PR 검토 지침대로 이 PR을 검토하라.
+            입력은 작업 디렉터리의 `.pr-review-input/`에 있다. 지침의 "입력 파일" 절 순서로 읽는다.
+            결과는 지침의 "결과" 절대로 JSON 하나로 낸다. 코멘트를 쓰는 도구는 없다.
+          claude_args: |
+            --model ${{ env.REVIEW_MODEL }}
+            --permission-mode default
+            --setting-sources user
+            --max-turns ${{ env.REVIEW_MAX_TURNS }}
+            --allowedTools "Read,Grep,Glob,StructuredOutput"
+            --disallowedTools "Bash,Edit,Write,MultiEdit,NotebookEdit,WebFetch,WebSearch"
+            --append-system-prompt-file ${{ runner.temp }}/pr-review-system.md
+            --json-schema '${{ steps.stage.outputs.schema }}'
+      - name: 기본 모델의 실행 기록 지우기
+        id: clear_execution_file
+        timeout-minutes: 1
+        if: steps.claude.outputs.structured_output == ''
+        run: |
+          rm -f "$RUNNER_TEMP/claude-execution-output.json"
+      - uses: anthropics/claude-code-action@acfe7992852970efb4fee683d63d628e3e52df67 # v1
+        id: claude_fallback
+        timeout-minutes: 10
+        if: steps.claude.outputs.structured_output == ''
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          github_token: ${{ github.token }}
+          allow_fork_prs: "false"
+          prompt: |
+            너는 CI의 PR 검토 봇이다. 시스템 프롬프트에 붙은 PR 검토 지침대로 이 PR을 검토하라.
+            입력은 작업 디렉터리의 `.pr-review-input/`에 있다. 지침의 "입력 파일" 절 순서로 읽는다.
+            결과는 지침의 "결과" 절대로 JSON 하나로 낸다. 코멘트를 쓰는 도구는 없다.
+          claude_args: |
+            --model ${{ env.REVIEW_FALLBACK_MODEL }}
+            --permission-mode default
+            --setting-sources user
+            --max-turns ${{ env.REVIEW_MAX_TURNS }}
+            --allowedTools "Read,Grep,Glob,StructuredOutput"
+            --disallowedTools "Bash,Edit,Write,MultiEdit,NotebookEdit,WebFetch,WebSearch"
+            --append-system-prompt-file ${{ runner.temp }}/pr-review-system.md
+            --json-schema '${{ steps.stage.outputs.schema }}'
+      - name: 측정 값 꺼내기
+        id: usage
+        timeout-minutes: 1
+        if: always()
+        env:
+          CLAUDE_OUTCOME: ${{ steps.claude.outcome }}
+          FALLBACK_OUTCOME: ${{ steps.claude_fallback.outcome }}
+        run: python3 "$RUNNER_TEMP/review-main/scripts/harness/pr_review.py" usage
+  # 두 리뷰가 낸 새 P0·P1(후보)을 코드에 대조해 틀린 P1을 거르고 같은 결함을 묶는 job(ADR 049). PR 내용을 읽으므로 쓰기 권한과 셸이 없다.
   # PR head를 받고, 지침과 스크립트는 prepare가 정한 main 커밋에서 꺼낸다. PR이 고쳐도 그 PR의 확인 기준은 바뀌지 않는다.
   # 두 모델이 모두 결과를 내지 못해도 이 job은 성공하고, post가 후보를 `확인 안 됨`으로 게시한다.
   confirm:
-    needs: [prepare, review]
-    if: needs.review.result == 'success' && needs.review.outputs.result != ''
+    needs: [prepare, review, security]
+    # 한 리뷰가 실패해도 다른 리뷰의 결과를 확인한다. 상태 함수가 없으면 GitHub이 success()를 붙여, 하나가 실패할 때 이 job을 건너뛴다.
+    # always()를 쓰면 실행을 취소해도 이 job이 멈추지 않는다.
+    if: github.event.pull_request.head.repo.full_name == github.repository && needs.prepare.outputs.skip != 'true' && needs.review.result != 'cancelled' && needs.security.result != 'cancelled' && (needs.review.outputs.result != '' || needs.security.outputs.result != '') && !cancelled()
     runs-on: ubuntu-latest
     # 모든 단계의 상한을 더한 값보다 크다. job이 시간을 넘기면 결과가 cancelled라 post가 돌지 않는다. 그래서 단계가 먼저 끝나게 한다.
     timeout-minutes: 30
-    # review와 그룹이 같으면 앞 실행의 늦은 confirm이 새 실행의 review를 취소한다.
+    # 두 리뷰 job과 그룹이 같으면 앞 실행의 늦은 confirm이 새 실행의 리뷰를 취소한다.
     concurrency:
       group: pr-review-confirm-${{ github.event.pull_request.number }}
       cancel-in-progress: true
@@ -272,7 +389,8 @@ jobs:
         timeout-minutes: 1
         env:
           PR_REVIEW_RESULT: ${{ needs.review.outputs.result }}
-          PR_REVIEW_EXPECTED: bug,confirm
+          PR_REVIEW_RESULT_SECURITY: ${{ needs.security.outputs.result }}
+          PR_REVIEW_EXPECTED: bug,security,confirm
         run: python3 "$RUNNER_TEMP/review-main/scripts/harness/pr_review.py" candidates --out .pr-review-input
       - name: 시스템 프롬프트와 결과 스키마 만들기
         id: stage
@@ -342,14 +460,16 @@ jobs:
           FALLBACK_OUTCOME: ${{ steps.claude_fallback.outcome }}
         run: python3 "$RUNNER_TEMP/review-main/scripts/harness/pr_review.py" usage
   # 봇의 결과를 검증해 코멘트를 쓰는 job. PR 내용을 모델에 넣지 않는다.
-  # 입력을 모으지 못했거나 review job이 실패해 결과가 없어도 돈다. 그때는 스크립트가 미완료 요약을 쓰고 exit 1로 끝난다. 앞 회차의 요약은 그 안에 접는다.
-  # 요약이 이미 그 커밋의 판정을 보여 주고 있으면 고치지 않는다.
-  # confirm job이 건너뛰어졌거나 실패해도 돈다. review나 confirm이 cancelled이면 돌지 않는다. 새 실행에 밀렸거나 job의 상한을 넘긴 것이다.
+  # 입력을 모으지 못했거나 두 리뷰 job이 결과를 내지 못해도 돈다. 그때는 스크립트가 미완료 요약을 쓰고 exit 1로 끝난다.
+  # 한 리뷰만 결과를 냈으면 그 지적을 게시하고, 하나도 없으면 앞 회차의 요약을 접는다.
+  # 결과가 하나도 없고 요약이 이미 그 커밋의 판정을 보여 주고 있으면 고치지 않는다.
+  # confirm job이 건너뛰어졌거나 실패해도 돈다.
+  # 모델 job 셋 가운데 하나라도 cancelled이면 돌지 않는다. 새 실행에 밀렸거나 job의 상한을 넘긴 것이다. 한쪽 결과만 게시하면 새 실행이 같은 결함을 다른 번호로 낸다.
   # fork PR(prepare가 건너뛰어짐), prepare가 main 커밋을 정하지 못한 실행, 이미 검토한 커밋의 실행(skip)에서도 돌지 않는다.
   # 쓰기 권한이 있어 PR 내용이 든 artifact를 받지 않고 앞 job의 output만 읽는다.
   post:
-    needs: [prepare, review, confirm]
-    if: always() && needs.prepare.result == 'success' && needs.prepare.outputs.skip != 'true' && needs.review.result != 'cancelled' && needs.confirm.result != 'cancelled'
+    needs: [prepare, review, security, confirm]
+    if: always() && needs.prepare.result == 'success' && needs.prepare.outputs.skip != 'true' && needs.review.result != 'cancelled' && needs.security.result != 'cancelled' && needs.confirm.result != 'cancelled'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     # 도는 중에 취소하지 않는다. 인라인만 달리고 요약이 빠지면 다음 실행이 같은 지적을 다시 단다.
@@ -380,12 +500,19 @@ jobs:
           PR_REVIEW_SUBTYPE: ${{ needs.review.outputs.subtype }}
           PR_REVIEW_COST: ${{ needs.review.outputs.cost }}
           PR_REVIEW_MAX_TURNS: ${{ env.REVIEW_MAX_TURNS }}
+          PR_REVIEW_RESULT_SECURITY: ${{ needs.security.outputs.result }}
+          PR_REVIEW_SECURITY_MODEL: ${{ needs.security.outputs.model }}
+          PR_REVIEW_SECURITY_TURNS: ${{ needs.security.outputs.turns }}
+          PR_REVIEW_SECURITY_SUBTYPE: ${{ needs.security.outputs.subtype }}
+          PR_REVIEW_SECURITY_COST: ${{ needs.security.outputs.cost }}
+          PR_REVIEW_SECURITY_MAX_TURNS: ${{ env.REVIEW_MAX_TURNS }}
           PR_REVIEW_RESULT_CONFIRM: ${{ needs.confirm.outputs.result }}
           PR_REVIEW_CONFIRM_MODEL: ${{ needs.confirm.outputs.model }}
           PR_REVIEW_CONFIRM_TURNS: ${{ needs.confirm.outputs.turns }}
           PR_REVIEW_CONFIRM_SUBTYPE: ${{ needs.confirm.outputs.subtype }}
           PR_REVIEW_CONFIRM_COST: ${{ needs.confirm.outputs.cost }}
           PR_REVIEW_CONFIRM_MAX_TURNS: ${{ env.REVIEW_MAX_TURNS }}
-          PR_REVIEW_EXPECTED: bug,confirm
-          PR_REVIEW_OMITTED: ${{ needs.review.outputs.omitted }}
+          PR_REVIEW_EXPECTED: bug,security,confirm
+          # 두 리뷰 job의 값은 같은 커밋에서 나온다. stage 전에 실패한 job은 값을 내지 않아 다른 쪽의 것을 쓴다.
+          PR_REVIEW_OMITTED: ${{ needs.review.outputs.omitted || needs.security.outputs.omitted }}
         run: python3 scripts/harness/pr_review.py post --repo "$REPO" --pr "$PR" --head "$HEAD_SHA"
