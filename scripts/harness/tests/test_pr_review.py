@@ -2781,11 +2781,11 @@ class VersionTests(unittest.TestCase):
 
     def test_run_without_a_version_and_a_result_writes_the_incomplete_summary(self):
         """collect가 실패한 실행에는 판이 없다."""
-        gh = FakeGh()
-        self.post(gh, passing(), self.read(gh))
-        version = self.state(gh)["version"]
         for read in ("", "abc"):
             with self.subTest(read=read):
+                gh = FakeGh()
+                self.post(gh, passing(), self.read(gh))
+                version = self.state(gh)["version"]
                 self.assertEqual(self.post(gh, "", read, head=push(gh)), 1)
                 self.assertEqual(gh.summary().split("\n")[1], INCOMPLETE)
                 self.assertEqual((self.state(gh)["incomplete"]["sha"], self.state(gh)["version"]), (NEXT_HEAD, version))
