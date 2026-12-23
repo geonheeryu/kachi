@@ -81,6 +81,10 @@ class RedactionTests(unittest.TestCase):
         self.assertNotIn("abcdefghijklmnopqrstuvwxyz", out)
         self.assertNotIn("supersecretvalue123", out)
 
+    def test_installation_token_with_a_jwt_is_redacted_whole(self):
+        out = phase_session.redact("push에 ghs_1234567_eyJhbGciOiJSUzI1NiJ9.eyJpc3MiOiIxMjM0NTY3In0.c2lnbmF0-dXJl_x 를 썼다")
+        self.assertNotRegex(out, "eyJ|c2ln|dXJl")
+
     def test_parse_reads_structured_output(self):
         raw = json.dumps({"session_id": "s1", "structured_output": {"status": "completed", "summary": "x"}, "num_turns": 2, "total_cost_usd": 0.1, "subtype": "success", "is_error": False})
         outcome = phase_session._parse(0, raw, "", False, "fallback")

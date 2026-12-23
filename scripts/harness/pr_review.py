@@ -256,7 +256,8 @@ PROTECTED_PATHS = (
 PROTECTED_PATTERNS = {glob: glob_to_regex(glob) for glob in PROTECTED_PATHS}
 SECRET_PATTERNS = (
     re.compile(r"sk-ant-[A-Za-z0-9_\-]{8,}"),
-    re.compile(r"gh[pousr]_[A-Za-z0-9]{20,}"),
+    # 앱 설치 토큰과 GITHUB_TOKEN은 ghs_<앱 ID>_<JWT> 꼴이라 밑줄, 점, 하이픈이 든다
+    re.compile(r"gh[pousr]_[A-Za-z0-9._-]{20,}"),
     re.compile(r"github_pat_[A-Za-z0-9_]{20,}"),
 )
 
@@ -685,6 +686,13 @@ def with_places(why: str, places: list[str]) -> str:
     return f"{why} · 묶인 후보의 위치: {listed}".removeprefix(" · ")
 
 
+def read_answers(found: dict) -> dict[str, dict]:
+    """한 리뷰어가 이전 지적에 낸 답. 같은 번호에 답이 둘이면 어느 쪽인지 알 수 없어 답이 없는 것으로 본다."""
+    given = found.get("previous") or []
+    repeated = Counter(answer["id"] for answer in given)
+    return {answer["id"]: answer for answer in given if repeated[answer["id"]] == 1}
+
+
 def accepts(finding: dict, status: object, head: str, explanations: str) -> bool:
     """이전 지적에 봇이 답한 상태를 받는가. 받지 않은 답은 빠진 답과 똑같이 앞 상태로 본다."""
     if status == RESOLVED:
@@ -796,9 +804,7 @@ def build_review(
     results = {name: found for name, found in zip(REVIEWERS, (bug, security)) if found is not None}
     round_no = next_round(state)
     previous = [dict(f) for f in (state or {}).get("findings", [])]
-    answers = {
-        name: {u.get("id"): u for u in (found.get("previous") or []) if isinstance(u, dict)} for name, found in results.items()
-    }
+    answers = {name: read_answers(found) for name, found in results.items()}
     for finding in previous:
         update_previous(finding, answers, head, explanations)
 
@@ -1596,7 +1602,10 @@ def post(repo: str, pr: int, head: str) -> int:
         payload = json.dumps(
             {"body": inline_body(finding, key), "commit_id": head, "path": finding["diff_path"], "line": finding["line"], "side": "RIGHT"}
         )
-        finding["url"] = inline_url(gh(f"repos/{repo}/pulls/{pr}/comments", "-X", "POST", "--input", "-", stdin=payload, check=False))
+        try:
+            finding["url"] = inline_url(gh(f"repos/{repo}/pulls/{pr}/comments", "-X", "POST", "--input", "-", stdin=payload))
+        except RuntimeError as exc:
+            print(f"{finding['id']}의 인라인 코멘트를 달지 못했다: {plain(str(exc), NOTE_LIMIT)}", file=sys.stderr)
 
     write_summary(repo, pr, summary, render_summary(review))
     if incomplete:

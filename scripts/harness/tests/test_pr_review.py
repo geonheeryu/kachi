@@ -517,6 +517,14 @@ class RenderTests(unittest.TestCase):
         self.assertNotIn("sk-ant-oat01", body)
         self.assertNotIn("ghs_abcdefghij", body)
 
+    def test_installation_token_with_a_jwt_is_redacted_whole(self):
+        token = "ghs_1234567_eyJhbGciOiJSUzI1NiJ9.eyJpc3MiOiIxMjM0NTY3In0.c2lnbmF0-dXJl_x"
+        review = pr_review.build_review(result([finding(title="토큰", why=f"로그에 {token} 이 남는다")]), None, "abc", {"src/A.kt"})
+        body = pr_review.render_summary(review)
+        self.assertIn("로그에 [가림] 이 남는다".replace("[", "&#91;").replace("]", "&#93;"), body)
+        for part in token.split("."):
+            self.assertNotIn(part, body)
+
 
 class FindingPathTests(unittest.TestCase):
     """지적의 경로는 diff의 경로 그대로 남고, 요약에는 한 줄 표기로 적힌다."""
@@ -570,7 +578,7 @@ class FindingPathTests(unittest.TestCase):
     def test_path_that_cannot_be_written_as_it_is_is_cleaned_but_keeps_its_inline_position(self):
         limit = pr_review.PATH_LIMIT
         for path, written in (
-            ("cfg/ghs_abcdefghijklmnopqrstuvwx.txt", "cfg/[가림].txt"),
+            ("cfg/ghs_abcdefghijklmnopqrstuvwx.txt", "cfg/[가림]"),
             ("가" * (limit + 1), "가" * limit),
             ("latin\udce9.txt", "latin?.txt"),
         ):
@@ -650,7 +658,7 @@ class FakeGh:
                 self.inline_paths.append(payload["path"])
                 self.inline_bodies.append(KEY_LINE.sub("", body))
                 if not self.inline:
-                    return ""
+                    raise RuntimeError("gh api 실패: 인라인\n::error::둘째 줄")
                 self.inlines.append({**comment(len(self.inline_paths), pr_review.BOT_LOGIN, body), "html_url": f"{INLINE}{len(self.inline_paths)}"})
                 return json.dumps(self.inlines[-1])
             if self.summary_fails:
@@ -813,8 +821,9 @@ class InlineTests(unittest.TestCase):
         self.assertEqual(len(gh.inline_paths), 1)
 
     def test_failed_inline_comment_is_written_in_place_of_the_link(self):
-        gh = FakeGh(inline=False)
-        self.assertEqual(run_post(gh, passing()), 0)
+        gh, log = FakeGh(inline=False), io.StringIO()
+        self.assertEqual(run_post(gh, passing(), log=log), 0)
+        self.assertIn("R1-1의 인라인 코멘트를 달지 못했다: gh api 실패: 인라인 ::error::둘째 줄\n", log.getvalue())
         self.assertIn("- [P1] R1-1 `src/A.kt:3` · 인라인 없음\n  - 결함\n", gh.summary())
         self.assertEqual(pr_review.parse_state(gh.summary())["findings"][0]["url"], "")
 
@@ -2268,6 +2277,16 @@ class MergedReviewTests(unittest.TestCase):
             with self.subTest(answers=answers):
                 self.assertEqual(self.after(self.carried(["bug", "security"]), *answers), expected)
 
+    def test_two_answers_to_one_finding_count_as_a_missing_answer(self):
+        for grade in ("P0", "P1"):
+            for statuses in ((OPEN, RESOLVED), (RESOLVED, OPEN), (RESOLVED, RESOLVED)):
+                with self.subTest(grade=grade, statuses=statuses):
+                    gh = self.carried(["bug"], grade=grade)
+                    twice = result(previous=[{"id": "R1-1", "status": status, "note": "답"} for status in statuses])
+                    self.post(twice, result(), gh=gh, head=push(gh), seen="50")
+                    [item] = state_of(gh)["findings"]
+                    self.assertEqual((item["status"], item["note"], item["open_at"]), (OPEN, "앞 글", HEAD))
+
     def test_p0_of_both_reviewers_is_not_explained(self):
         for answers in ((EXPLAINED, EXPLAINED), (RESOLVED, EXPLAINED), (EXPLAINED, RESOLVED)):
             with self.subTest(answers=answers):
@@ -3036,7 +3055,7 @@ class QuotedPathFlowTests(unittest.TestCase):
         gh = FakeGh(diff=f"diff --git a/{name} b/{name}\n")
         run_post(gh, json.dumps(result([finding(path=name, line=1)])))
         self.assertEqual(gh.inline_paths, [name])
-        self.assertIn("`cfg/[가림].txt:1`", gh.summary())
+        self.assertIn("`cfg/[가림]:1`", gh.summary())
 
     def test_round_two_knows_an_old_defect_it_listed_in_an_unusual_path(self):
         name = "docs/두  칸.md"
