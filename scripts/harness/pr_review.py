@@ -9,7 +9,7 @@
            이전 회차가 검토한 커밋과 head가 같고 그 뒤 작성자 코멘트가 없으면 skip=true를 쓴다.
            요약에 1단 미확인 커밋이나 1단 대조 실패가 있으면 skip=true를 쓰지 않는다.
   post     환경 변수의 봇 결과(JSON)를 검증해 인라인 코멘트와 요약 1개를 쓴다.
-           PR_REVIEW_SEEN(collect가 낸 seen)은 상태에 적는다.
+           PR_REVIEW_SEEN(collect가 낸 seen)은 상태에 적고, 이 번호까지의 작성자 코멘트만 소명으로 받는다.
            결과는 PR_REVIEW_RESULT(bug), PR_REVIEW_RESULT_SECURITY, PR_REVIEW_RESULT_CONFIRM에서 읽는다.
            PR_REVIEW_EXPECTED(쉼표로 나눈 bug, security, confirm)에 적힌 결과만 읽고, bug는 적히지 않아도 읽는다.
            security가 적혀 있으면 두 리뷰어의 결과를 지적 목록 하나로 합친다. 하나만 있으면 그 결과를 게시하고 미완료로 끝낸다.
@@ -23,7 +23,7 @@
            봇 결과가 하나도 없으면 미완료 요약을 쓰고 앞 회차의 요약은 그 안에 접는다. 요약이 이미 이 커밋의 판정을 담고 있으면 고치지 않는다.
            PR_REVIEW_VERSION(collect가 낸 version)이 지금 요약의 판과 다르면 쓰지 않는다. 이미 게시한 결과면 요약이 이 커밋의 판정을 보여 줄 때만 exit 0이고,
            다른 결과가 먼저 게시됐으면 게시하지 못한 새 P0·P1을 로그에 적고 exit 1이다.
-           결과가 하나라도 있는데 이 값이 없거나 꼴이 맞지 않으면 쓰지 않고 exit 1이다. 결과가 없으면 지금 요약의 판을 읽은 것으로 본다.
+           결과가 하나라도 있는데 PR_REVIEW_VERSION이나 PR_REVIEW_SEEN이 없거나 꼴이 맞지 않으면 쓰지 않고 exit 1이다. 결과가 없으면 지금 요약의 판을 읽은 것으로 본다.
            실행의 커밋이 PR의 head가 아니면 쓰지 않는다.
   stage    모델 단계 하나의 시스템 프롬프트를 --ref 커밋의 파일로 만들어 --out에 쓴다. --input은 collect가 쓴 디렉터리다.
            그 안의 changed-paths.json에 적힌 경로마다 상위 디렉터리의 REVIEW.md를 시스템 프롬프트의 끝에 붙인다.
@@ -43,7 +43,7 @@ Usage: python3 scripts/harness/pr_review.py collect --repo O/R --pr N --head SHA
        python3 scripts/harness/pr_review.py candidates --out DIR
        python3 scripts/harness/pr_review.py usage
 exit 0 완료
-     1 post: 기대한 리뷰어의 결과가 하나라도 없거나 스키마와 맞지 않는다. 또는 리뷰가 읽은 요약이 바뀌었거나 그 판을 받지 못했다
+     1 post: 기대한 리뷰어의 결과가 하나라도 없거나 스키마와 맞지 않는다. 또는 리뷰가 읽은 요약이 바뀌었거나 그 판이나 seen을 받지 못했다
        candidates: PR_REVIEW_EXPECTED가 없거나, 쓸 수 있는 리뷰어의 결과가 없거나, candidates.json을 쓰지 못했다
        stage: 시스템 프롬프트를 만들지 못했다
      2 인자가 틀렸다
@@ -257,7 +257,7 @@ PROTECTED_PATTERNS = {glob: glob_to_regex(glob) for glob in PROTECTED_PATHS}
 SECRET_PATTERNS = (
     re.compile(r"sk-ant-[A-Za-z0-9_\-]{8,}"),
     # 앱 설치 토큰과 GITHUB_TOKEN은 ghs_<앱 ID>_<JWT> 꼴이다. JWT는 eyJ로 시작한다
-    re.compile(r"gh[pousr]_(?:[A-Za-z0-9.]+_eyJ[A-Za-z0-9._-]+|[A-Za-z0-9]{20,})"),
+    re.compile(r"gh[pousr]_(?:[A-Za-z0-9._-]*eyJ[A-Za-z0-9._-]+|[A-Za-z0-9]{20,})"),
     re.compile(r"github_pat_[A-Za-z0-9_]{20,}"),
 )
 

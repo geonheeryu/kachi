@@ -524,6 +524,9 @@ class RenderTests(unittest.TestCase):
         self.assertIn("로그에 [가림] 이 남는다".replace("[", "&#91;").replace("]", "&#93;"), body)
         for part in token.split("."):
             self.assertNotIn(part, body)
+        for prefix in ("ghs_", "ghs_123_456_", "ghs_12-34."):
+            with self.subTest(prefix=prefix):
+                self.assertEqual(pr_review.redact(f"앞 {prefix}eyJhbGciOiJSUzI1NiJ9.eyJpc3Mi.c2lnbmF0-dXJl_x 뒤"), "앞 [가림] 뒤")
         self.assertEqual(pr_review.redact("src/weighs_notification_dedupe_window.py"), "src/weighs_notification_dedupe_window.py")
 
 
