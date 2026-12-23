@@ -14,7 +14,7 @@
 | 6 | PR 검토 봇의 secret, `main` 보호, 병합 설정 | 저장소마다 한 번 |
 | 7 | 이슈 입력 통제와 ADR 보관 저장소 | 6개월마다, 이관마다 |
 | 8 | 루프 실행기의 GitHub App, Slack, 자동 병합 설정 | App은 한 번, 자동 병합은 자동 병합 단계에서 |
-| 9 | 2단 채점 세트의 모델과 대조군 선택, 실행 | 2단의 지침, 모델, 구성을 바꾸는 PR마다 |
+| 9 | 2단 채점 세트의 실행 | 2단의 지침, 모델, 구성을 바꾸는 PR마다 |
 
 ## 1. `.env`·`.env.<profile>`의 실제 값
 
@@ -61,7 +61,7 @@ story-service의 `realTest`와 전체 사이클 스모크가 이 컨테이너를
 - [ ] 저장소 Settings > Advanced Security에서 Secret Protection과 Push protection을 켠다.
 - [ ] squash 병합 커밋이 PR의 제목과 본문을 쓰게 한다: `gh api -X PATCH repos/{owner}/{repo} -f squash_merge_commit_title=PR_TITLE -f squash_merge_commit_message=PR_BODY`.
 - [ ] `claude setup-token`으로 OAuth 토큰을 만들고 `gh secret set CLAUDE_CODE_OAUTH_TOKEN`으로 저장소 secret에 넣는다.
-- [ ] 이 워크플로가 병합된 뒤의 첫 PR에서 `review` job과 `post` job이 성공하고, `github-actions[bot]`이 요약 코멘트 1개와 P0·P1 인라인 코멘트를 남기는지 확인한다. 워크플로를 들이는 PR에서는 base 브랜치에 검토 지침과 스크립트가 없어 실패한다.
+- [ ] 이 워크플로가 병합된 뒤의 첫 PR에서 `review`, `security`, `confirm`, `post` job이 성공하고, `github-actions[bot]`이 요약 코멘트 1개와 P0·P1 인라인 코멘트를 남기는지 확인한다. 워크플로를 들이는 PR에서는 base 브랜치에 검토 지침과 스크립트가 없어 실패한다.
 - [ ] 같은 PR에 한 번 더 push해 요약이 새로 생기지 않고 갱신되는지, 회차가 2가 되는지, `review` job 로그에 hook 실행이 없는지 확인한다.
 - [ ] 쓰지 않는 `review:needs-decision` 레이블을 지운다: `gh label delete review:needs-decision`.
 - [ ] 같은 규칙의 필수 status check에 `harness`(`.github/workflows/ci.yml`의 job)를 더한다.
@@ -106,25 +106,17 @@ story-service의 `realTest`와 전체 사이클 스모크가 이 컨테이너를
 
 실행기와 병합 정책의 이유는 ADR 047에 있다.
 
-## 9. 2단 채점 세트의 모델과 대조군 선택, 실행
-
-채점 세트(`scripts/harness/review_eval/`)가 `main`에 병합된 뒤, 2단의 지침, 모델, 구성을 바꾸는 첫 PR 전에 정한다:
-
-- [ ] 채점에 쓸 검토 모델과 판정 모델을 정한다. 검토 모델을 정하지 않으면 워크플로의 기본 모델로 돈다.
-- [ ] 대조군으로 넣을 정상 PR을 고른다. 고른 PR은 에이전트가 `kind`가 `control`인 사례로 더한다.
+## 9. 2단 채점 세트의 실행
 
 2단의 지침, 모델, 구성을 바꾸는 PR마다:
 
 - [ ] `claude setup-token`으로 만든 토큰을 자기 터미널의 환경 변수 `CLAUDE_CODE_OAUTH_TOKEN`에 넣는다. 명령에 토큰을 적으면 셸 기록에 남으므로 `read -rs CLAUDE_CODE_OAUTH_TOKEN && export CLAUDE_CODE_OAUTH_TOKEN`으로 입력한다.
-- [ ] `scripts/harness/review_eval/run.py` 머리 설명의 명령으로 바꾸기 전과 뒤를 돌리고, 두 출력을 PR 본문의 테스트 절에 적는다.
+- [ ] `scripts/harness/review_eval/run.py` 머리 설명의 명령으로 바꾸기 전과 뒤를 돌리고, 두 출력을 PR 본문의 테스트 절에 적는다. 판정 모델은 `claude-opus-5-6`이고, 검토 모델은 워크플로의 기본 모델이다.
 
 Claude Code 세션은 채점을 대신 돌리지 않는다. 세션 안에서 부른 `claude -p`는 토큰을 물려받지 않는다.
 
-한 번 돌리면 사례마다 `--runs`만큼 실행하고, 실행마다 모델을 아래만큼 부른다.
+한 번 돌리면 사례마다 `--runs`만큼 실행하고, 실행마다 버그 리뷰와 보안 리뷰를 한 번씩 부른다. 새 P0·P1이 나오면 확인을, 결함 사례에서 지적이 나오면 판정 모델을 한 번씩 더 부른다.
 
-- 버그 리뷰로 검토 모델을 한 번 부른다.
-- 보안 리뷰가 있는 커밋은 검토 모델을 한 번 더 부른다.
-- 확인 단계가 있는 커밋에서 새 P0·P1이 나오면 확인 호출로 검토 모델을 한 번 더 부른다.
-- 결함 사례에서 지적이 나오면 판정 모델을 한 번 부른다.
+대조군(정상 PR)은 #31과 #52다. 게시한 P0·P1의 건수를 바꾸기 전과 뒤로 비교한다.
 
 채점 세트로 비교하는 까닭은 ADR 042에, 비교를 적용하는 시점은 ADR 049에 있다.

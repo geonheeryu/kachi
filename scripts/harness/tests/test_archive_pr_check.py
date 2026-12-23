@@ -8,9 +8,12 @@ import tempfile
 import unittest
 from pathlib import Path
 
-import helpers  # noqa: F401  스크립트 디렉터리를 import 경로에 넣는다
+import helpers  # 스크립트 디렉터리를 import 경로에 넣는다
 
 import archive_pr_check as check
+
+# 이 검사기의 api()는 404를 가리려고 gh를 직접 부른다. 가짜를 끼우지 않은 호출은 테스트에서 실패한다
+check.api = helpers.refuse_gh
 
 NAME = "011-옛-결정.md"
 PATH = f"docs/decisions/{NAME}"
@@ -232,8 +235,8 @@ class FileTests(unittest.TestCase):
 class ApplyTests(unittest.TestCase):
     def setUp(self):
         self.calls: list[tuple] = []
-        self.saved = (check.pr_review.gh, check.pr_review.issue_comments, check.fetch_archive, check.GitHubKachi, os.environ.get("GITHUB_OUTPUT"))
-        check.pr_review.issue_comments = lambda repo, number: [
+        self.saved = (check.github_api.gh, check.github_api.issue_comments, check.fetch_archive, check.GitHubKachi, os.environ.get("GITHUB_OUTPUT"))
+        check.github_api.issue_comments = lambda repo, number: [
             {"id": 3, "user": {"login": "stranger"}, "body": check.MARKER},
             {"id": 4, "user": {"login": "github-actions[bot]"}, "body": check.MARKER + "\n옛 결과"},
         ]
@@ -244,7 +247,7 @@ class ApplyTests(unittest.TestCase):
         os.environ["GITHUB_OUTPUT"] = str(self.output)
 
     def tearDown(self):
-        check.pr_review.gh, check.pr_review.issue_comments, check.fetch_archive, check.GitHubKachi, saved_output = self.saved
+        check.github_api.gh, check.github_api.issue_comments, check.fetch_archive, check.GitHubKachi, saved_output = self.saved
         if saved_output is None:
             os.environ.pop("GITHUB_OUTPUT", None)
         else:
@@ -269,44 +272,44 @@ class ApplyTests(unittest.TestCase):
         return gh
 
     def test_pass_updates_own_comment_and_hands_checked_head_to_workflow(self):
-        check.pr_review.gh = self.fake_gh()
+        check.github_api.gh = self.fake_gh()
         self.assertEqual(self.main("--sender", "o", "--apply"), 0)
         self.assertEqual([call[:3] for call in self.calls], [("repos/o/archive/issues/comments/4", "-X", "PATCH")])
         self.assertIn("스쿼시 병합한다", json.loads(self.calls[0][-1])["body"])
         self.assertEqual(self.outputs(), {"outcome": "pass", "head": HEAD})
 
     def test_same_number_merged_during_check_is_not_handed_off(self):
-        check.pr_review.gh = self.fake_gh()
+        check.github_api.gh = self.fake_gh()
         check.fetch_archive = lambda repo, number: check.Archive(archive_pr(), [{"filename": NAME, "status": "added"}], lambda path: ARCHIVED, [], lambda: ["011-다른-결정.md"])
         self.assertEqual(self.main("--sender", "o", "--apply"), 1)
         self.assertEqual(self.outputs()["outcome"], "fail")
         self.assertIn("같은 번호의 파일 `011-다른-결정.md`", json.loads(self.calls[0][-1])["body"])
 
     def test_skip_writes_comment_and_succeeds(self):
-        check.pr_review.gh = self.fake_gh()
+        check.github_api.gh = self.fake_gh()
         self.assertEqual(self.main("--sender", "stranger", "--apply"), 0)
         self.assertEqual([call[0] for call in self.calls], ["repos/o/archive/issues/comments/4"])
         self.assertEqual(self.outputs()["outcome"], "skip")
 
     def test_violation_writes_comment_and_fails(self):
-        check.pr_review.gh = self.fake_gh()
+        check.github_api.gh = self.fake_gh()
         check.fetch_archive = lambda repo, number: check.Archive(archive_pr(), [{"filename": NAME, "status": "added"}], lambda path: SOURCE, [], lambda: [])
         self.assertEqual(self.main("--sender", "o", "--apply"), 1)
         self.assertEqual(self.outputs()["outcome"], "fail")
 
     def test_comment_failure_does_not_hand_off_to_merge(self):
-        check.pr_review.gh = self.fake_gh(fail_on="/comments")
+        check.github_api.gh = self.fake_gh(fail_on="/comments")
         self.assertEqual(self.main("--sender", "o", "--apply"), 1)
         self.assertEqual(self.outputs(), {"outcome": "error"})
 
     def test_malformed_head_is_not_handed_off(self):
-        check.pr_review.gh = self.fake_gh()
+        check.github_api.gh = self.fake_gh()
         check.fetch_archive = lambda repo, number: check.Archive(archive_pr(head={"sha": "main\nhead=x", "repo": {"full_name": "o/archive"}}), [{"filename": NAME, "status": "added"}], lambda path: ARCHIVED, [], lambda: [])
         self.assertEqual(self.main("--sender", "o", "--apply"), 2)
         self.assertEqual(self.outputs(), {"outcome": "error"})
 
     def test_unexpected_api_shape_rewrites_comment_and_exits_2(self):
-        check.pr_review.gh = self.fake_gh()
+        check.github_api.gh = self.fake_gh()
 
         class Broken(FakeKachi):
             def pull(self, number):
@@ -318,13 +321,13 @@ class ApplyTests(unittest.TestCase):
         self.assertEqual(self.outputs(), {"outcome": "error"})
 
     def test_without_apply_writes_nothing(self):
-        check.pr_review.gh = self.fake_gh()
+        check.github_api.gh = self.fake_gh()
         self.assertEqual(self.main("--sender", "stranger"), 3)
         self.assertEqual(self.calls, [])
         self.assertEqual(self.outputs(), {})
 
     def test_fetch_failure_rewrites_comment_and_exits_2(self):
-        check.pr_review.gh = self.fake_gh()
+        check.github_api.gh = self.fake_gh()
 
         def broken(repo, number):
             raise RuntimeError("HTTP 502")

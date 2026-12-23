@@ -38,7 +38,7 @@ from typing import Callable, Protocol
 from urllib.parse import quote
 
 import adr_gate
-import pr_review
+import github_api
 
 MARKER = "<!-- archive-pr-check -->"
 ARCHIVE_REPO = "geonheeryu/kachi-adr-archive"
@@ -311,18 +311,18 @@ def render(outcome: str, lines: list[str], head: str | None) -> str:
 def find_own_comment(comments: list[dict]) -> dict | None:
     """워크플로 계정이 쓴 대조 코멘트. 다른 계정이 marker를 흉내 낸 코멘트는 무시한다."""
     for comment in reversed(comments):
-        if (comment.get("user") or {}).get("login") == pr_review.BOT_LOGIN and (comment.get("body") or "").startswith(MARKER):
+        if (comment.get("user") or {}).get("login") == github_api.BOT_LOGIN and (comment.get("body") or "").startswith(MARKER):
             return comment
     return None
 
 
 def write_comment(repo: str, number: int, text: str) -> None:
-    own = find_own_comment(pr_review.issue_comments(repo, number))
+    own = find_own_comment(github_api.issue_comments(repo, number))
     payload = json.dumps({"body": text})
     if own:
-        pr_review.gh(f"repos/{repo}/issues/comments/{own['id']}", "-X", "PATCH", "--input", "-", stdin=payload)
+        github_api.gh(f"repos/{repo}/issues/comments/{own['id']}", "-X", "PATCH", "--input", "-", stdin=payload)
     else:
-        pr_review.gh(f"repos/{repo}/issues/{number}/comments", "-X", "POST", "--input", "-", stdin=payload)
+        github_api.gh(f"repos/{repo}/issues/{number}/comments", "-X", "POST", "--input", "-", stdin=payload)
 
 
 def fetch_archive(repo: str, number: int) -> Archive:
@@ -365,7 +365,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"확인하지 못했다: {exc}", file=sys.stderr)
         if args.apply:
             # 앞 이벤트의 코멘트가 지금 head의 결과로 읽히지 않게 고쳐 둔다. 이것도 실패하면 job 실패로만 남는다.
-            pr_review.set_output("outcome", ERROR)
+            github_api.set_output("outcome", ERROR)
             try:
                 write_comment(args.repo, args.pr, render(ERROR, [str(exc)], head))
             except (RuntimeError, ValueError, OSError):
@@ -376,7 +376,7 @@ def main(argv: list[str] | None = None) -> int:
         return {PASS: 0, FAIL: 1, SKIP: 3}[outcome]
     if not isinstance(head, str) or not HEAD_SHA.match(head):
         print(f"head SHA의 꼴이 다르다: {head}", file=sys.stderr)
-        pr_review.set_output("outcome", ERROR)
+        github_api.set_output("outcome", ERROR)
         return 2
     text = render(outcome, lines, head)
     try:
@@ -384,10 +384,10 @@ def main(argv: list[str] | None = None) -> int:
     except (RuntimeError, ValueError, OSError) as exc:
         # 까닭을 남기지 못한 채 병합되지 않게 병합 step으로 넘기지 않는다.
         print(f"코멘트를 쓰지 못했다: {exc}", file=sys.stderr)
-        pr_review.set_output("outcome", ERROR)
+        github_api.set_output("outcome", ERROR)
         return 1
-    pr_review.set_output("outcome", outcome)
-    pr_review.set_output("head", head)
+    github_api.set_output("outcome", outcome)
+    github_api.set_output("head", head)
     print(text, end="")
     return 1 if outcome == FAIL else 0
 

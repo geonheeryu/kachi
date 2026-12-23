@@ -8,8 +8,9 @@ import unittest
 from unittest import mock
 
 import helpers  # noqa: F401  scripts/harness를 import 경로에 넣는다
-import pr_review
+import github_api
 import review_stats
+from review_bot.state import MARKER, hidden_state
 
 AUTHOR = "author"
 HEAD = "a" * 40
@@ -26,12 +27,12 @@ def comment(body, login=AUTHOR):
     return {"user": {"login": login}, "body": body}
 
 
-def summary(*findings, login=pr_review.BOT_LOGIN, **extra):
+def summary(*findings, login=github_api.BOT_LOGIN, **extra):
     state = {
         "round": 1, "version": "0" * 16, "sha": HEAD, "verdict": "통과", "seen": 0, "findings": list(findings),
         "pre_existing": [], "counts": {}, "rejected": [], "stage1": {"unreviewed": [], "failed": ""}, **extra,
     }
-    return comment(f"{pr_review.MARKER}\n{pr_review.hidden_state(state)}\n", login)
+    return comment(f"{MARKER}\n{hidden_state(state)}\n", login)
 
 
 def pull(number, merged_at="2026-12-10T00:00:00Z", base="main", head="feature", sha=HEAD):
@@ -41,7 +42,7 @@ def pull(number, merged_at="2026-12-10T00:00:00Z", base="main", head="feature", 
 
 
 class FakeGh:
-    """pr_review.gh 자리에 끼운다. --paginate가 없으면 목록의 첫 쪽만 준다. comments에 없는 PR은 읽기에 실패한다."""
+    """github_api.gh 자리에 끼운다. --paginate가 없으면 목록의 첫 쪽만 준다. comments에 없는 PR은 읽기에 실패한다."""
 
     def __init__(self, pages, comments):
         self.pages = pages
@@ -61,7 +62,7 @@ class FakeGh:
 
 def run(pages, comments, since="2026-12-01"):
     out, err = io.StringIO(), io.StringIO()
-    with mock.patch.object(pr_review, "gh", FakeGh(pages, comments)), contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+    with mock.patch.object(github_api, "gh", FakeGh(pages, comments)), contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
         code = review_stats.main(["--repo", "o/r", "--since", since])
     return code, out.getvalue().splitlines(), err.getvalue()
 

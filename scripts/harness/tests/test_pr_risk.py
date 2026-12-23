@@ -6,15 +6,18 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-import pr_review
+import github_api
 import pr_risk
 from check_docs import glob_to_regex
 from helpers import SCRIPTS_DIR
+from review_bot.findings import PROTECTED_PATHS, protecting_glob
+from review_bot.state import MARKER
 
 RULES_PATH = SCRIPTS_DIR.parents[1] / ".agents" / "pr-risk-rules.json"
 CONFIG = pr_risk.load_rules(RULES_PATH)
 # PROTECTED_PATHS에서 `*`가 든 패턴에 맞는 경로. `*`가 없는 패턴은 그 자체가 경로다
 REPRESENTATIVES = {
+    "scripts/harness/review_bot/**": ("scripts/harness/review_bot/findings.py",),
     "scripts/harness/githooks/**": ("scripts/harness/githooks/pre-push", "scripts/harness/githooks/review_gate.py"),
     "**/REVIEW.md": ("REVIEW.md", "notification-core/REVIEW.md"),
 }
@@ -59,7 +62,7 @@ class RuleFileTests(unittest.TestCase):
                     pr_risk.load_rules(path)
 
     def test_protected_paths_are_review_guard(self):
-        for pattern in pr_review.PROTECTED_PATHS:
+        for pattern in PROTECTED_PATHS:
             paths = REPRESENTATIVES.get(pattern, () if "*" in pattern else (pattern,))
             self.assertTrue(paths, f"{pattern}의 대표 경로를 REPRESENTATIVES에 적는다")
             for path in paths:
@@ -75,7 +78,7 @@ class RuleFileTests(unittest.TestCase):
     def test_stage_instructions_are_protected_and_review_guard(self):
         for path in (".agents/pr-review-confirm.md", ".agents/pr-review-security.md"):
             with self.subTest(path=path):
-                self.assertEqual(pr_review.protecting_glob(path), path)
+                self.assertEqual(protecting_glob(path), path)
                 self.assertEqual(tier_of(changed(path)), "review-guard")
 
     def test_architecture_test_is_review_guard(self):
@@ -226,7 +229,7 @@ class RenderTests(unittest.TestCase):
 class FetchTests(unittest.TestCase):
     def fetch(self, count, names):
         listing = "\n".join(json.dumps({"filename": name, "status": "modified"}) for name in names)
-        with mock.patch.object(pr_review, "gh", side_effect=[str(count), listing]):
+        with mock.patch.object(github_api, "gh", side_effect=[str(count), listing]):
             return pr_risk.fetch_files("o/r", 1)
 
     def test_returns_the_listing_when_the_count_matches(self):
@@ -235,7 +238,7 @@ class FetchTests(unittest.TestCase):
     def test_line_separator_in_a_file_name_does_not_split_the_listing(self):
         name = "scripts/harness/a\u2028b\u0085c.py"
         listing = json.dumps({"filename": name, "status": "added"}, ensure_ascii=False)
-        with mock.patch.object(pr_review, "gh", side_effect=["1", listing + "\n"]):
+        with mock.patch.object(github_api, "gh", side_effect=["1", listing + "\n"]):
             files = pr_risk.fetch_files("o/r", 1)
         self.assertEqual([item["filename"] for item in files], [name])
         self.assertEqual(pr_risk.classify(files, CONFIG)["tier"], "review-guard")
@@ -244,7 +247,7 @@ class FetchTests(unittest.TestCase):
         self.assertIsNone(self.fetch(3001, ["a", "b"]))
 
     def test_api_failure_is_undecided(self):
-        with mock.patch.object(pr_review, "gh", side_effect=RuntimeError("boom")):
+        with mock.patch.object(github_api, "gh", side_effect=RuntimeError("boom")):
             self.assertIsNone(pr_risk.fetch_files("o/r", 1))
 
 
@@ -272,9 +275,9 @@ class LabelTests(unittest.TestCase):
 class OwnCommentTests(unittest.TestCase):
     def test_ignores_marker_from_other_account(self):
         comments = [
-            {"id": 1, "user": {"login": pr_review.BOT_LOGIN}, "body": pr_risk.MARKER + "\n등급: low"},
+            {"id": 1, "user": {"login": github_api.BOT_LOGIN}, "body": pr_risk.MARKER + "\n등급: low"},
             {"id": 2, "user": {"login": "someone"}, "body": pr_risk.MARKER + "\n등급: low"},
-            {"id": 3, "user": {"login": pr_review.BOT_LOGIN}, "body": pr_review.MARKER + "\n판정"},
+            {"id": 3, "user": {"login": github_api.BOT_LOGIN}, "body": MARKER + "\n판정"},
         ]
         self.assertEqual(pr_risk.find_own_comment(comments)["id"], 1)
         self.assertIsNone(pr_risk.find_own_comment(comments[1:]))
