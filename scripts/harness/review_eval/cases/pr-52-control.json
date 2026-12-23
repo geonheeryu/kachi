@@ -1,0 +1,10 @@
+{
+  "id": "pr-52-control",
+  "kind": "control",
+  "source_pr": 52,
+  "base_commit": "5d4d9f2e1c75939efc34033bf350ebf9ea8d2b1e",
+  "review_commit": "fb9172020f8697348e265b52b339fe1f59301194",
+  "answer": "",
+  "locations": [],
+  "rule": ""
+}
