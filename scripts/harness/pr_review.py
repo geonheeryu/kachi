@@ -18,7 +18,7 @@ Usage: python3 scripts/harness/pr_review.py collect --repo O/R --pr N --head SHA
        python3 scripts/harness/pr_review.py candidates --out DIR
        python3 scripts/harness/pr_review.py post --repo O/R --pr N --head SHA
 exit 0 완료
-     1 post: 기대한 리뷰어의 결과가 하나라도 없거나 스키마와 맞지 않는다. 또는 리뷰가 읽은 요약이 바뀌었거나 그 판을 받지 못했다
+     1 post: 기대한 리뷰어의 결과가 하나라도 없거나 스키마와 맞지 않는다. 또는 리뷰가 읽은 요약이 바뀌었거나 그 판이나 seen을 받지 못했다
        candidates: PR_REVIEW_EXPECTED가 없거나, 쓸 수 있는 리뷰어의 결과가 없거나, candidates.json을 쓰지 못했다
        stage: 시스템 프롬프트를 만들지 못했다
      2 인자가 틀렸다
@@ -232,7 +232,7 @@ PROTECTED_PATTERNS = {glob: glob_to_regex(glob) for glob in PROTECTED_PATHS}
 SECRET_PATTERNS = (
     re.compile(r"sk-ant-[A-Za-z0-9_\-]{8,}"),
     # 앱 설치 토큰과 GITHUB_TOKEN은 ghs_<앱 ID>_<JWT> 꼴이다. JWT는 eyJ로 시작한다
-    re.compile(r"gh[pousr]_(?:[A-Za-z0-9.]+_eyJ[A-Za-z0-9._-]+|[A-Za-z0-9]{20,})"),
+    re.compile(r"gh[pousr]_(?:[A-Za-z0-9._-]*eyJ[A-Za-z0-9._-]+|[A-Za-z0-9]{20,})"),
     re.compile(r"github_pat_[A-Za-z0-9_]{20,}"),
 )
 
