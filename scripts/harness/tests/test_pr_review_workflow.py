@@ -517,7 +517,7 @@ class StageCommandTests(StageRunner, PickedCommitRunner):
         self.assert_fails_without_output(self.stage(input=str(self.temp / "없음")))
 
     def test_fails_without_output_when_the_stage_is_unknown(self):
-        self.assert_fails_without_output(self.stage(name="security"))
+        self.assert_fails_without_output(self.stage(name="style"))
 
     def test_fails_without_output_when_out_cannot_be_written(self):
         self.assert_fails_without_output(self.stage(out=str(self.temp / "없음" / "system.md")))
@@ -671,8 +671,9 @@ class ConfirmStageTests(StageRunner):
                     "id": {"type": "string"},
                     "decision": {"type": "string", "enum": ["유지", "기각", "근거 없음"]},
                     "note": {"type": "string"},
+                    "same_as": {"type": "string"},
                 },
-                "required": ["id", "decision", "note"],
+                "required": ["id", "decision", "note", "same_as"],
             }}},
             "required": ["decisions"],
         })
@@ -682,6 +683,25 @@ class ConfirmStageTests(StageRunner):
             for path in stage.prompt_files:
                 with self.subTest(stage=name, path=path):
                     self.assertTrue((ROOT / path).is_file())
+
+
+class SecurityStageTests(StageRunner):
+    """stage --name security가 공통 지침, 루트 REVIEW.md, 보안 지침, 하위 REVIEW.md의 순서로 잇고 버그 리뷰와 같은 스키마를 낸다."""
+
+    def test_prompt_order_and_schema(self):
+        repo = self.temp / "repo"
+        repo.mkdir()
+        git(repo, "init", "-q", "-b", "main")
+        ref = commit_files(repo, {
+            ".agents/pr-review-common.md": "공통 지침", "REVIEW.md": "루트 규칙", ".agents/pr-review-security.md": "보안 지침", "core/REVIEW.md": "core 규칙",
+        }, "main")
+        self.write_changed("core/src/X.kt")
+        done = self.run_stage(repo, ref, name="security")
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(self.out.read_text(encoding="utf-8"), "공통 지침\n\n루트 규칙\n\n보안 지침\n\n# core/REVIEW.md\n\ncore 규칙")
+        omitted, schema = self.output.read_text(encoding="utf-8").splitlines()
+        self.assertEqual(omitted, "omitted=[]")
+        self.assertEqual(schema, f"schema={pr_review.schema_line(pr_review.STAGES['bug'].schema)}")
 
 
 class StageStepTests(PickedCommitRunner):
@@ -943,7 +963,7 @@ class WorkflowRunner(PickedCommitRunner):
 class ConfirmJobTests(WorkflowRunner):
     """입력을 한 번 모아 넘기는 연결, confirm job의 권한, 상한, 조건과, 버그 리뷰의 결과가 confirm을 거쳐 post까지 가는 연결."""
 
-    ANSWER = json.dumps({"decisions": [{"id": "C1", "decision": "기각", "note": "까닭"}]}, ensure_ascii=False)
+    ANSWER = json.dumps({"decisions": [{"id": "C1", "decision": "기각", "note": "까닭", "same_as": ""}]}, ensure_ascii=False)
     PREPARE_RAN = ["main_sha", "collect", "upload"]
     REVIEW_RAN = ["extract", "clear_input", "input", "stage", "claude", "usage"]
 

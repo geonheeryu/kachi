@@ -65,7 +65,7 @@ if role != "judge":
 replies = {{"review": REVIEWS, "confirm": CONFIRMS, "judge": JUDGES}}[role]
 if role == "confirm" and not CONFIRMS:
     candidates = json.loads(record["inputs"]["candidates.json"])
-    replies = {{number: {{"decisions": [{{"id": c["id"], "decision": "유지", "note": "까닭"}} for c in candidates]}}}}
+    replies = {{number: {{"decisions": [{{"id": c["id"], "decision": "유지", "note": "까닭", "same_as": ""}} for c in candidates]}}}}
 reply = replies[number]
 if reply == "hang":
     signal.pause()
@@ -90,7 +90,7 @@ def result(*findings: dict) -> dict:
 
 def decisions(**answers: str) -> dict:
     """후보 번호마다의 확인 답."""
-    return {"decisions": [{"id": number, "decision": answer, "note": "확인한 까닭"} for number, answer in answers.items()]}
+    return {"decisions": [{"id": number, "decision": answer, "note": "확인한 까닭", "same_as": ""} for number, answer in answers.items()]}
 
 
 def same(*numbers: str) -> dict:
@@ -529,7 +529,7 @@ class ConfirmTests(EvalTestCase):
         self.assert_scored(done, "후보 2/2 · 확인 뒤 0/2 · 게시 1/2")
 
     def test_failed_confirm_publishes_every_candidate(self):
-        for reply in ("leak", NOTHING, {"decisions": []}, {"decisions": [{"id": "C1", "decision": "모름", "note": "글"}]}):
+        for reply in ("leak", NOTHING, {"decisions": []}, {"decisions": [{"id": "C1", "decision": "모름", "note": "글", "same_as": ""}]}):
             with self.subTest(reply=reply):
                 done = self.score_confirmed("P1", reply, "C-2", "R1-1")
                 self.assert_scored(done, "후보 1/1 · 확인 뒤 1/1 · 게시 1/1 · 위치 1/1 · 결과 없음 0 · 판정 실패 0 · 확인 실패 1/1")
