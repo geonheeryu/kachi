@@ -14,7 +14,6 @@ import tempfile
 import unittest
 from pathlib import Path
 
-import pr_review
 import workflow_steps
 from helpers import SCRIPTS_DIR, Repo, git
 from review_eval import run
@@ -423,13 +422,12 @@ class ConfigCommitTests(EvalTestCase):
                 changed = history.config_with("scripts/harness/pr_review.py", SCRIPT.replace(f"def {name}(", "def renamed("))
                 self.assert_fails_without_calls(self.score("--config-ref", changed), f"없다: {name}")
 
-    def test_script_whose_build_review_takes_other_arguments_is_not_scored_as_zero(self):
+    def test_script_whose_build_review_does_not_take_the_results(self):
         self.case()
         script = SCRIPT.replace("def build_review(\n    results: ", "def build_review(\n    bug: ")
         self.assertNotEqual(script, SCRIPT)
-        done = self.score("--config-ref", history.config_with("scripts/harness/pr_review.py", script), reviews=[result(finding())])
-        self.assertEqual((done.returncode, done.stdout), (1, ""))
-        self.assertIn("argument 'results'", done.stderr)
+        changed = history.config_with("scripts/harness/pr_review.py", script)
+        self.assert_fails_without_calls(self.score("--config-ref", changed), "없다: build_review의 results 인자")
 
     def test_script_that_prints_something_else(self):
         self.case()

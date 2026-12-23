@@ -99,9 +99,12 @@ EXPECTED = ",".join(JOBS)  # 채점할 수 있는 PR_REVIEW_EXPECTED
 # --config-ref 커밋의 pr_review.py를 부르는 코드. 별도 프로세스로 돌려 실행기의 같은 이름 모듈과 섞이지 않는다
 NEEDED = ("Patch", "RESULT_VARIABLES", "REVIEWERS", "UNFOUNDED", "build_review", "candidates", "read_results", "stage", "write_input")
 INSPECT = """
-import json, sys
+import inspect, json, sys
 import pr_review
-print(json.dumps([name for name in json.load(sys.stdin)["names"] if not hasattr(pr_review, name)]))
+missing = [name for name in json.load(sys.stdin)["names"] if not hasattr(pr_review, name)]
+if "build_review" not in missing and "results" not in inspect.signature(pr_review.build_review).parameters:
+    missing.append("build_review의 results 인자")
+print(json.dumps(missing))
 """
 READ_PATCH = """
 import json, sys
@@ -122,7 +125,6 @@ results = pr_review.read_results({**env, "PR_REVIEW_EXPECTED": request["expected
 if results is None:
     print("null")
 else:
-    # 인자를 이름으로 넘긴다. build_review의 인자가 다른 커밋은 0점으로 채점되지 않고 실패한다
     new = pr_review.build_review(results=results, state=None, head=request["head"], pr_paths=patch.paths)["new"]
     print(json.dumps({
         "findings": {name: results[name]["findings"] for name in pr_review.REVIEWERS if name in results},

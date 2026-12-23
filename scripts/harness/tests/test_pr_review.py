@@ -635,6 +635,9 @@ class StateTests(unittest.TestCase):
 
 
 class PostTests(unittest.TestCase):
+    def test_stale_run_collects_nothing(self):
+        self.assertEqual(run_collect(FakeGh(head=NEXT_HEAD), head=HEAD), {"skip": "true"})
+
     def test_stale_run_writes_nothing(self):
         gh = FakeGh(head="newhead")
         self.assertEqual(run_post(gh, passing()), 0)
