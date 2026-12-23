@@ -17,8 +17,9 @@ import sys
 from pathlib import Path
 from urllib.parse import quote
 
-import pr_review
+import github_api
 from check_docs import glob_to_regex
+from review_bot.text import clean
 
 MARKER = "<!-- pr-risk -->"
 TIERS = ("low", "medium", "high", "review-guard")
@@ -102,7 +103,7 @@ def render(result: dict) -> str:
         lines += ["", f"**{rule['id']}** ({rule['tier']}, {len(group['files'])}건) {rule['reason']}"]
         for name in group["files"]:
             if written < FILE_LIMIT:
-                lines.append("- `" + pr_review.clean(name, 300).replace("`", "'") + "`")
+                lines.append("- `" + clean(name, 300).replace("`", "'") + "`")
                 written += 1
             else:
                 skipped += 1
@@ -124,7 +125,7 @@ def find_own_comment(comments: list[dict]) -> dict | None:
     """워크플로 계정이 쓴 등급 코멘트. 다른 계정이 marker를 흉내 낸 코멘트는 무시한다."""
     for comment in reversed(comments):
         login = (comment.get("user") or {}).get("login")
-        if login == pr_review.BOT_LOGIN and (comment.get("body") or "").startswith(MARKER):
+        if login == github_api.BOT_LOGIN and (comment.get("body") or "").startswith(MARKER):
             return comment
     return None
 
@@ -132,8 +133,8 @@ def find_own_comment(comments: list[dict]) -> dict | None:
 def fetch_files(repo: str, pr: int) -> list[dict] | None:
     """PR의 파일 목록. 목록 API는 3,000개까지만 주므로 받은 수가 PR의 파일 수와 다르면 받지 못한 것으로 본다."""
     try:
-        expected = int(pr_review.gh(f"repos/{repo}/pulls/{pr}", "--jq", ".changed_files"))
-        out = pr_review.gh(f"repos/{repo}/pulls/{pr}/files", "--paginate", "--jq", ".[] | {filename, previous_filename, status} | @json")
+        expected = int(github_api.gh(f"repos/{repo}/pulls/{pr}", "--jq", ".changed_files"))
+        out = github_api.gh(f"repos/{repo}/pulls/{pr}/files", "--paginate", "--jq", ".[] | {filename, previous_filename, status} | @json")
         files = [json.loads(line) for line in out.split("\n") if line.strip()]
     except (RuntimeError, ValueError):
         return None
@@ -141,14 +142,14 @@ def fetch_files(repo: str, pr: int) -> list[dict] | None:
 
 
 def apply(repo: str, pr: int, result: dict) -> None:
-    gh = pr_review.gh
+    gh = github_api.gh
     current = {line for line in gh(f"repos/{repo}/issues/{pr}/labels", "--paginate", "--jq", ".[].name").split("\n") if line}
     add, remove = label_changes(current, result["tier"])
     if add:
         gh(f"repos/{repo}/issues/{pr}/labels", "-X", "POST", "--input", "-", stdin=json.dumps({"labels": add}))
     for name in remove:
         gh(f"repos/{repo}/issues/{pr}/labels/{quote(name, safe='')}", "-X", "DELETE")
-    own = find_own_comment(pr_review.issue_comments(repo, pr))
+    own = find_own_comment(github_api.issue_comments(repo, pr))
     payload = json.dumps({"body": render(result)})
     if own:
         gh(f"repos/{repo}/issues/comments/{own['id']}", "-X", "PATCH", "--input", "-", stdin=payload)

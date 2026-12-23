@@ -13,8 +13,19 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
+import github_api
 import pr_review
-from helpers import SCRIPTS_DIR, Repo, git
+from helpers import REAL_GH, SCRIPTS_DIR, Repo, git
+from review_bot.findings import INLINE_LIMIT, PROTECTED_PATHS, WHY_LIMIT
+from review_bot.patch import (
+    NEEDS_QUOTES, NEEDS_QUOTES_IN_SUMMARY, PATH_LIMIT, Patch, PatchError, header_paths, location, quote_name, since_patch, unquote_name,
+)
+from review_bot.prompt import write_input
+from review_bot.results import NEW_LIMIT, read_results, read_usage
+from review_bot.stage1 import STAGE1_MARKER, author_comments, latest_author_comment
+from review_bot.state import MARKER, STATE_OPEN, find_previous_summary, hidden_state, parse_state, summary_version
+from review_bot.summary import COMMENT_LIMIT, render_incomplete, render_summary
+from review_bot.text import clean, markdown, plain, redact, shorten
 from review_fakes import AUTHOR, HEAD, INLINE, KEY_LINE, PATCH, FakeGh, comment, finding, result, stage1_comment
 
 # GitHub의 diff는 비ASCII 경로를 따옴표와 8진수로 적는다. 경로는 docs/코드.md다.
@@ -37,16 +48,16 @@ def build_review(bug, state, head, pr_paths, *, security=None, confirm=None, **o
 
 def shrinking(render):
     """상한을 낮춰 가며 render를 부른 글. 줄이지 않은 것에서 시작해 줄이는 단계마다 하나씩이고, 마지막은 가장 많이 줄인 것이다."""
-    limit, bodies = pr_review.COMMENT_LIMIT, [render()]
+    limit, bodies = COMMENT_LIMIT, [render()]
     while len(bodies[-1]) <= limit:
         limit = len(bodies[-1]) - 1
-        with mock.patch.object(pr_review, "COMMENT_LIMIT", limit):
+        with mock.patch("review_bot.summary.COMMENT_LIMIT", limit):
             bodies.append(render())
     return bodies
 
 
 def state_after(review):
-    return pr_review.parse_state(pr_review.render_summary(review))
+    return parse_state(render_summary(review))
 
 
 KO = r"\355\225\234"  # 한
@@ -69,13 +80,13 @@ class NameTests(unittest.TestCase):
         }
         for written, real in cases.items():
             with self.subTest(written=written):
-                self.assertEqual(pr_review.unquote_name(written), real)
+                self.assertEqual(unquote_name(written), real)
 
     def test_form_git_does_not_write_is_an_error(self):
         for written in (r'"x\q"', r'"\400"', r'"\x41"', r'"a"b"', '"열린 따옴표', '"끝의 역슬래시\\"'):
             with self.subTest(written=written):
-                with self.assertRaises(pr_review.PatchError):
-                    pr_review.unquote_name(written)
+                with self.assertRaises(PatchError):
+                    unquote_name(written)
 
 
 class QuoteNameTests(unittest.TestCase):
@@ -99,18 +110,18 @@ class QuoteNameTests(unittest.TestCase):
         }
         for path, written in cases.items():
             with self.subTest(path=path):
-                self.assertEqual(pr_review.quote_name(path), written)
+                self.assertEqual(quote_name(path), written)
 
     def test_summary_form_also_escapes_html_and_code_marks(self):
-        self.assertEqual(pr_review.quote_name("a<b>`c", pr_review.NEEDS_QUOTES_IN_SUMMARY), r'"a\074b\076\140c"')
+        self.assertEqual(quote_name("a<b>`c", NEEDS_QUOTES_IN_SUMMARY), r'"a\074b\076\140c"')
 
     def test_written_name_is_one_line_and_reads_back_as_the_same_path(self):
-        for unsafe in (pr_review.NEEDS_QUOTES, pr_review.NEEDS_QUOTES_IN_SUMMARY):
+        for unsafe in (NEEDS_QUOTES, NEEDS_QUOTES_IN_SUMMARY):
             for path in self.PATHS:
                 with self.subTest(path=path, unsafe=unsafe.pattern):
-                    written = pr_review.quote_name(path, unsafe)
+                    written = quote_name(path, unsafe)
                     self.assertEqual(written.splitlines(), [written])
-                    self.assertEqual(pr_review.unquote_name(written), path)
+                    self.assertEqual(unquote_name(written), path)
 
 
 class HeaderPathTests(unittest.TestCase):
@@ -126,7 +137,7 @@ class HeaderPathTests(unittest.TestCase):
         }
         for header, path in cases.items():
             with self.subTest(header=header):
-                self.assertEqual(pr_review.header_paths(header), (path, path))
+                self.assertEqual(header_paths(header), (path, path))
 
     def test_renamed_and_copied_files_are_read_from_their_own_lines(self):
         cases = {
@@ -137,7 +148,7 @@ class HeaderPathTests(unittest.TestCase):
         }
         for header, paths in cases.items():
             with self.subTest(header=header):
-                self.assertEqual(pr_review.header_paths(header), paths)
+                self.assertEqual(header_paths(header), paths)
 
     def test_header_that_cannot_be_read_is_an_error(self):
         headers = (
@@ -152,21 +163,21 @@ class HeaderPathTests(unittest.TestCase):
         )
         for header in headers:
             with self.subTest(header=header):
-                with self.assertRaises(pr_review.PatchError):
-                    pr_review.header_paths(header)
+                with self.assertRaises(PatchError):
+                    header_paths(header)
 
 
 class PatchTests(unittest.TestCase):
     """diff를 파일별 절로 나누고 경로로 거른다."""
 
     def test_paths(self):
-        self.assertEqual(pr_review.Patch.parse(PATCH + QUOTED_PATCH).paths, {"src/A.kt", "other/B.kt", QUOTED_NAME})
+        self.assertEqual(Patch.parse(PATCH + QUOTED_PATCH).paths, {"src/A.kt", "other/B.kt", QUOTED_NAME})
 
     def test_renamed_file_keeps_both_paths(self):
-        self.assertEqual(pr_review.Patch.parse(RENAMED).paths, {"x.md", "한.md"})
+        self.assertEqual(Patch.parse(RENAMED).paths, {"x.md", "한.md"})
 
     def test_touching_keeps_only_the_named_files(self):
-        patch = pr_review.Patch.parse(PATCH + QUOTED_PATCH + RENAMED)
+        patch = Patch.parse(PATCH + QUOTED_PATCH + RENAMED)
         cases = {
             frozenset({QUOTED_NAME}): [QUOTED_NAME],
             frozenset({"src/A.kt", "other/B.kt"}): ["src/A.kt", "other/B.kt"],
@@ -178,19 +189,19 @@ class PatchTests(unittest.TestCase):
                 self.assertEqual([file.new_path for file in patch.touching(paths).files], kept)
 
     def test_section_that_cannot_be_read_stops_the_whole_patch(self):
-        with self.assertRaises(pr_review.PatchError):
-            pr_review.Patch.parse(PATCH + "diff --git x.md x.md\n")
+        with self.assertRaises(PatchError):
+            Patch.parse(PATCH + "diff --git x.md x.md\n")
 
     def test_text_before_the_first_file_is_an_error(self):
-        with self.assertRaises(pr_review.PatchError):
-            pr_review.Patch.parse('{"message": "Not Found"}\n')
+        with self.assertRaises(PatchError):
+            Patch.parse('{"message": "Not Found"}\n')
 
     def test_error_message_keeps_the_text_of_the_diff_on_one_line(self):
         """줄 앞의 ::는 Actions 러너가 명령으로 읽는다."""
         for text in ("머리\n::error::x\n", 'diff --git "a/\r::error::x\\q" "b/\r::error::x\\q"\n', "diff --git a/x\r::error::x\n"):
             with self.subTest(text=text):
-                with self.assertRaises(pr_review.PatchError) as raised:
-                    pr_review.Patch.parse(text)
+                with self.assertRaises(PatchError) as raised:
+                    Patch.parse(text)
                 self.assertEqual(len(str(raised.exception).splitlines()), 1)
 
 
@@ -200,13 +211,13 @@ class UnquotedTests(unittest.TestCase):
     def test_patch_without_quoted_names_is_written_as_given(self):
         for text in ("", PATCH, "diff --git a/bin b/bin\nBinary files a/bin and b/bin differ\n", "diff --git a/sub b/x b/sub b/x\n"):
             with self.subTest(text=text):
-                self.assertEqual(pr_review.Patch.parse(text).unquoted(), text)
+                self.assertEqual(Patch.parse(text).unquoted(), text)
 
     def test_hunk_lines_that_look_like_headers_are_kept(self):
         hunk = f'@@ -1,2 +1,2 @@\n--- "a/{KO}"\n+++ "b/{KO}"\n'
         changed = "diff --git a/y.md b/y.md\n--- a/y.md\n+++ b/y.md\n" + hunk
         self.assertEqual(
-            pr_review.Patch.parse(RENAMED + changed).unquoted(),
+            Patch.parse(RENAMED + changed).unquoted(),
             "diff --git a/x.md b/한.md\nsimilarity index 100%\nrename from x.md\nrename to 한.md\n" + changed,
         )
 
@@ -218,11 +229,11 @@ class UnquotedTests(unittest.TestCase):
         for name in names:
             with self.subTest(name=name):
                 patch = f'diff --git "a/{name}" "b/{name}"\n'
-                self.assertEqual(pr_review.Patch.parse(patch).unquoted(), patch)
+                self.assertEqual(Patch.parse(patch).unquoted(), patch)
 
     def test_quoted_path_keeps_only_the_escapes_it_needs(self):
         patch = f'diff --git "a/{KO}\\t.md" "b/{KO}\\t.md"\n'
-        self.assertEqual(pr_review.Patch.parse(patch).unquoted(), 'diff --git "a/한\\t.md" "b/한\\t.md"\n')
+        self.assertEqual(Patch.parse(patch).unquoted(), 'diff --git "a/한\\t.md" "b/한\\t.md"\n')
 
 
 class GitOracleTests(unittest.TestCase):
@@ -259,7 +270,7 @@ class GitOracleTests(unittest.TestCase):
         listed = {field for field in fields if field and not re.fullmatch(r"[A-Z]\d*", field)}
         for quoted in ("true", "false"):
             with self.subTest(quotePath=quoted):
-                patch = pr_review.Patch.parse(self.git_diff("-c", f"core.quotePath={quoted}", "diff"))
+                patch = Patch.parse(self.git_diff("-c", f"core.quotePath={quoted}", "diff"))
                 self.assertEqual(patch.paths, listed)
         self.assertIn("a b/옮김.md", listed)
         self.assertIn('q"t\tn\\b.md', listed)
@@ -269,19 +280,19 @@ class GitOracleTests(unittest.TestCase):
         self.assertIn('--- "a/', given)
         self.assertIn("--- a/빈 칸.md\t\n", expected)
         self.assertIn('--- "a/한\\"글\\t.md"\n', expected)
-        self.assertEqual(pr_review.Patch.parse(given).unquoted(), expected)
+        self.assertEqual(Patch.parse(given).unquoted(), expected)
 
 
 class SummaryLookupTests(unittest.TestCase):
     def test_ignores_marker_from_other_account(self):
         comments = [
-            {"id": 1, "user": {"login": pr_review.BOT_LOGIN}, "body": pr_review.MARKER + "\n판정"},
-            {"id": 2, "user": {"login": "someone"}, "body": pr_review.MARKER + "\n위조"},
+            {"id": 1, "user": {"login": github_api.BOT_LOGIN}, "body": MARKER + "\n판정"},
+            {"id": 2, "user": {"login": "someone"}, "body": MARKER + "\n위조"},
         ]
-        self.assertEqual(pr_review.find_previous_summary(comments)["id"], 1)
+        self.assertEqual(find_previous_summary(comments)["id"], 1)
 
     def test_none_without_summary(self):
-        self.assertIsNone(pr_review.find_previous_summary([{"id": 1, "user": {"login": "a"}, "body": "x"}]))
+        self.assertIsNone(find_previous_summary([{"id": 1, "user": {"login": "a"}, "body": "x"}]))
 
 
 class BuildReviewTests(unittest.TestCase):
@@ -304,9 +315,9 @@ class BuildReviewTests(unittest.TestCase):
                 self.assertFalse(build_review(result([item]), None, "abc", {"src/A.kt"})["new"][0]["inline"])
 
     def test_inline_limit(self):
-        many = [finding(line=i + 1) for i in range(pr_review.INLINE_LIMIT + 3)]
+        many = [finding(line=i + 1) for i in range(INLINE_LIMIT + 3)]
         review = build_review(result(many), None, "abc", {"src/A.kt"})
-        self.assertEqual(sum(1 for f in review["new"] if f["inline"]), pr_review.INLINE_LIMIT)
+        self.assertEqual(sum(1 for f in review["new"] if f["inline"]), INLINE_LIMIT)
 
     def test_round_two_applies_statuses(self):
         first = build_review(result([finding("P1"), finding("P1", line=9)]), None, "aaa", {"src/A.kt"})
@@ -322,9 +333,9 @@ class BuildReviewTests(unittest.TestCase):
         self.assertEqual(second["verdict"], "수정 필요")
 
     def test_new_findings_are_capped(self):
-        many = [finding(line=i + 1) for i in range(pr_review.NEW_LIMIT + 2)]
+        many = [finding(line=i + 1) for i in range(NEW_LIMIT + 2)]
         review = build_review(result(many), None, "abc", {"src/A.kt"})
-        self.assertEqual(len(review["new"]), pr_review.NEW_LIMIT)
+        self.assertEqual(len(review["new"]), NEW_LIMIT)
         self.assertEqual(review["dropped"], 2)
 
     def test_protected_paths_are_listed_apart_from_questions(self):
@@ -340,7 +351,7 @@ class BuildReviewTests(unittest.TestCase):
 
     def test_protected_file_renamed_to_a_quoted_path_is_protected(self):
         renamed = 'diff --git a/REVIEW.md "b/' + KO + '.md"\nrename from REVIEW.md\nrename to "' + KO + '.md"\n'
-        paths = pr_review.Patch.parse(renamed).paths
+        paths = Patch.parse(renamed).paths
         self.assertEqual(build_review(result(), None, "abc", paths)["protected"], ["REVIEW.md"])
 
 
@@ -364,14 +375,14 @@ class ProtectedPathTests(unittest.TestCase):
 
     def test_glob_with_too_many_or_too_long_paths_is_counted_as_a_whole(self):
         """경로는 PR이 정하므로 길이와 개수에 끝이 없다. 일부만 적으면 PR이 더한 파일이 다른 보호 파일을 목록에서 밀어낸다."""
-        fixed = [path for path in pr_review.PROTECTED_PATHS if "*" not in path]
+        fixed = [path for path in PROTECTED_PATHS if "*" not in path]
         long = ["/".join(["\x01" * 255] * 16) + f"/{i}/REVIEW.md" for i in range(5)]
         many = [f"!{i:03}{'m' * 200}/REVIEW.md" for i in range(300)]
         for paths in (long, many):
             with self.subTest(count=len(paths)):
                 changed = {*paths, *fixed, "REVIEW.md", "scripts/harness/githooks/pre-push"}
-                body = pr_review.render_summary(build_review(result(), None, "abc", changed))
-                self.assertLessEqual(len(body), pr_review.COMMENT_LIMIT)
+                body = render_summary(build_review(result(), None, "abc", changed))
+                self.assertLessEqual(len(body), COMMENT_LIMIT)
                 self.assertEqual(section(body, "직접 읽을 파일")[1:], [
                     *(f"- `{path}`" for path in sorted(fixed)),
                     "- `scripts/harness/githooks/pre-push`",
@@ -383,7 +394,7 @@ class MarkdownTests(unittest.TestCase):
     """봇의 글을 코멘트에 적는 표기."""
 
     def written(self, text):
-        return pr_review.markdown(pr_review.plain(text))
+        return markdown(plain(text))
 
     def test_paired_code_marks_become_code_tags(self):
         cases = {
@@ -459,19 +470,19 @@ class MarkdownTests(unittest.TestCase):
                 self.assertEqual(self.written(text), written)
 
     def test_text_is_cut_before_it_is_escaped(self):
-        cut = pr_review.shorten("`abc <b>X</b>` 끝", 8)
-        self.assertEqual(pr_review.markdown(cut), "&#96;abc &#60;b&#62;…")
+        cut = shorten("`abc <b>X</b>` 끝", 8)
+        self.assertEqual(markdown(cut), "&#96;abc &#60;b&#62;…")
 
     def test_clean_only_replaces_angle_brackets(self):
-        self.assertEqual(pr_review.clean("`a<b>` @Bean\n끝"), "`a&lt;b&gt;` @Bean 끝")
+        self.assertEqual(clean("`a<b>` @Bean\n끝"), "`a&lt;b&gt;` @Bean 끝")
 
 
 class RenderTests(unittest.TestCase):
     def test_state_round_trip(self):
         review = build_review(result([finding(title="a --> b")]), None, "abc1234def", {"src/A.kt"})
-        body = pr_review.render_summary(review)
-        self.assertIn("a --&#62; b", body.split(pr_review.STATE_OPEN)[0])
-        state = pr_review.parse_state(body)
+        body = render_summary(review)
+        self.assertIn("a --&#62; b", body.split(STATE_OPEN)[0])
+        state = parse_state(body)
         self.assertEqual((state["sha"], state["verdict"]), ("abc1234def", "수정 필요"))
         self.assertEqual(state["findings"][0]["title"], "a --> b")
 
@@ -482,27 +493,27 @@ class RenderTests(unittest.TestCase):
                 filled = finding("P0", title=text, when=text, why=text)
                 raw = {**result([filled], questions=[question(text, text)], unverified=[text]), "reviewed": text}
                 review = build_review(raw, None, "abc", {"src/A.kt"})
-                state = pr_review.parse_state(pr_review.render_summary(review))
+                state = parse_state(render_summary(review))
                 self.assertEqual((state["round"], state["verdict"], len(state["findings"])), (1, "차단", 1))
 
     def test_secret_like_text_is_redacted(self):
         leaked = "토큰 sk-ant-oat01-abcdefghijklmnop 과 ghs_abcdefghijklmnopqrstuvwx"
         review = build_review(result([finding(title=leaked, when=leaked, why=leaked)]), None, "abc", {"src/A.kt"})
-        body = pr_review.render_summary(review)
+        body = render_summary(review)
         self.assertNotIn("sk-ant-oat01", body)
         self.assertNotIn("ghs_abcdefghij", body)
 
     def test_installation_token_with_a_jwt_is_redacted_whole(self):
         token = "ghs_1234567_eyJhbGciOiJSUzI1NiJ9.eyJpc3MiOiIxMjM0NTY3In0.c2lnbmF0-dXJl_x"
         review = build_review(result([finding(title="토큰", why=f"로그에 {token} 이 남는다")]), None, "abc", {"src/A.kt"})
-        body = pr_review.render_summary(review)
+        body = render_summary(review)
         self.assertIn("로그에 [가림] 이 남는다".replace("[", "&#91;").replace("]", "&#93;"), body)
         for part in token.split("."):
             self.assertNotIn(part, body)
         for prefix in ("ghs_", "ghs_123_456_", "ghs_12-34."):
             with self.subTest(prefix=prefix):
-                self.assertEqual(pr_review.redact(f"앞 {prefix}eyJhbGciOiJSUzI1NiJ9.eyJpc3Mi.c2lnbmF0-dXJl_x 뒤"), "앞 [가림] 뒤")
-        self.assertEqual(pr_review.redact("src/weighs_notification_dedupe_window.py"), "src/weighs_notification_dedupe_window.py")
+                self.assertEqual(redact(f"앞 {prefix}eyJhbGciOiJSUzI1NiJ9.eyJpc3Mi.c2lnbmF0-dXJl_x 뒤"), "앞 [가림] 뒤")
+        self.assertEqual(redact("src/weighs_notification_dedupe_window.py"), "src/weighs_notification_dedupe_window.py")
 
 
 class FindingPathTests(unittest.TestCase):
@@ -528,13 +539,13 @@ class FindingPathTests(unittest.TestCase):
     def test_summary_shows_an_ordinary_path_as_it_is(self):
         for path in self.ORDINARY:
             with self.subTest(path=path):
-                body = pr_review.render_summary(self.review(path))
+                body = render_summary(self.review(path))
                 self.assertIn(f"`{path}:1`", body)
                 self.assertIn(f"- `{path}:7`\n  - 원래 결함", body)
 
     def test_summary_keeps_its_shape_whatever_the_path(self):
         def shape(path):
-            visible = pr_review.render_summary(self.review(path)).split(pr_review.STATE_OPEN)
+            visible = render_summary(self.review(path)).split(STATE_OPEN)
             return len(visible), [(line.count("`"), line.count("<"), line.count(">")) for line in visible[0].split("\n")]
 
         for path in self.UNUSUAL:
@@ -544,18 +555,18 @@ class FindingPathTests(unittest.TestCase):
     def test_location_reads_back_as_the_path(self):
         for path in self.ORDINARY + self.UNUSUAL:
             with self.subTest(path=path):
-                where = pr_review.location(path, 12)
+                where = location(path, 12)
                 self.assertTrue(where.startswith("`") and where.endswith(":12`"), where)
-                self.assertEqual(pr_review.unquote_name(where[1:-len(":12`")]), path)
+                self.assertEqual(unquote_name(where[1:-len(":12`")]), path)
 
     def test_path_that_differs_from_the_diff_by_one_character_is_not_the_diff_path(self):
         for path, written in (("docs/두 칸.md", "docs/두  칸.md"), ("docs/a&lt;b.md", "docs/a<b.md"), ("docs/x.md", "docs/x.md ")):
             with self.subTest(written=written):
                 new = self.review(path, written_by_bot=written)["new"][0]
-                self.assertEqual((new["path"], new["inline"]), (pr_review.clean(written), False))
+                self.assertEqual((new["path"], new["inline"]), (clean(written), False))
 
     def test_path_that_cannot_be_written_as_it_is_is_cleaned_but_keeps_its_inline_position(self):
-        limit = pr_review.PATH_LIMIT
+        limit = PATH_LIMIT
         for path, written in (
             ("cfg/ghs_abcdefghijklmnopqrstuvwx.txt", "cfg/[가림].txt"),
             ("가" * (limit + 1), "가" * limit),
@@ -565,23 +576,23 @@ class FindingPathTests(unittest.TestCase):
                 review = self.review(path)
                 new = review["new"][0]
                 self.assertEqual((new["path"], new["diff_path"], new["inline"]), (written, path, True))
-                body = pr_review.render_summary(review)
+                body = render_summary(review)
                 self.assertNotIn(path, body)
                 body.encode("utf-8")
 
     def test_longest_path_is_written_whole(self):
-        path = "가" * pr_review.PATH_LIMIT
+        path = "가" * PATH_LIMIT
         self.assertEqual(self.review(path)["new"][0]["path"], path)
 
     def test_text_that_is_not_utf8_can_be_sent(self):
         review = build_review(result([finding(title="결함 \udce9")], questions=[question("질문 \udce9")]), None, "abc", {"src/A.kt"})
-        self.assertIn("결함 ?", pr_review.render_summary(review).encode("utf-8").decode("utf-8"))
+        self.assertIn("결함 ?", render_summary(review).encode("utf-8").decode("utf-8"))
 
 
 NEXT_HEAD = "fff0000aaa".ljust(40, "0")
 COVERED = {"unreviewed": [], "failed": ""}  # 1단 미확인 커밋이 없는 상태의 stage1
 INCOMPLETE = "### 봇 판정: 없음(미완료)"
-UNMEASURED = {"bug": pr_review.read_usage({}, "bug")}
+UNMEASURED = {"bug": read_usage({}, "bug")}
 NO_USAGE = "- 버그 리뷰: 모델 ? · 턴 ?/? · 종료 ? · 비용 $?"
 CAUSE = "봇이 결과를 내지 못했다(바뀐 파일 3개, 15줄)."
 REASON = f"커밋 abc1234의 검토를 마치지 못했다. {CAUSE}"
@@ -591,11 +602,11 @@ NEXT_REASON = f"커밋 fff0000의 검토를 마치지 못했다. {CAUSE}"
 def run_post(gh, raw, seen="0", head=HEAD, log=None, **extra):
     """판을 주지 않으면 리뷰가 지금 요약을 읽은 것이다."""
     if "PR_REVIEW_VERSION" not in extra:
-        summary = pr_review.find_previous_summary(gh.comments)
-        extra["PR_REVIEW_VERSION"] = pr_review.summary_version(summary["body"] if summary else None)
+        summary = find_previous_summary(gh.comments)
+        extra["PR_REVIEW_VERSION"] = summary_version(summary["body"] if summary else None)
     env = {"PR_REVIEW_RESULT": raw, "PR_REVIEW_SEEN": seen, **extra}
     quiet = io.StringIO() if log is None else log
-    with mock.patch.object(pr_review, "gh", gh), mock.patch.dict(os.environ, env):
+    with mock.patch.object(github_api, "gh", gh), mock.patch.dict(os.environ, env):
         with contextlib.redirect_stdout(quiet), contextlib.redirect_stderr(quiet):
             return pr_review.post("o/r", 1, head)
 
@@ -605,7 +616,7 @@ def run_collect(gh, head=HEAD):
     with tempfile.TemporaryDirectory() as tmp:
         output = Path(tmp) / "output.txt"
         output.touch()
-        with mock.patch.object(pr_review, "gh", gh), mock.patch.dict(os.environ, {"GITHUB_OUTPUT": str(output)}):
+        with mock.patch.object(github_api, "gh", gh), mock.patch.dict(os.environ, {"GITHUB_OUTPUT": str(output)}):
             with contextlib.redirect_stdout(io.StringIO()):
                 pr_review.collect("o/r", 1, head, Path(tmp) / "input")
         return dict(line.split("=", 1) for line in output.read_text(encoding="utf-8").splitlines())
@@ -623,11 +634,11 @@ def push(gh, head=NEXT_HEAD):
 class StateTests(unittest.TestCase):
     def test_state_without_a_required_key_is_no_state(self):
         full = {"round": 1, "sha": "abc", "verdict": "통과", "seen": 3, "findings": [], "pre_existing": [], "stage1": COVERED, "counts": {}, "rejected": [], "version": "none"}
-        self.assertEqual(pr_review.parse_state(pr_review.hidden_state(full)), full)
+        self.assertEqual(parse_state(hidden_state(full)), full)
         for missing in ("seen", "pre_existing", "verdict", "stage1", "counts", "rejected", "version"):
             with self.subTest(missing=missing):
                 partial = {key: value for key, value in full.items() if key != missing}
-                self.assertIsNone(pr_review.parse_state(pr_review.hidden_state(partial)))
+                self.assertIsNone(parse_state(hidden_state(partial)))
 
     def test_state_keeps_seen(self):
         review = build_review(result(), None, HEAD, {"src/A.kt"}, seen=41)
@@ -635,6 +646,9 @@ class StateTests(unittest.TestCase):
 
 
 class PostTests(unittest.TestCase):
+    def test_stale_run_collects_nothing(self):
+        self.assertEqual(run_collect(FakeGh(head=NEXT_HEAD), head=HEAD), {"skip": "true"})
+
     def test_stale_run_writes_nothing(self):
         gh = FakeGh(head="newhead")
         self.assertEqual(run_post(gh, passing()), 0)
@@ -644,14 +658,14 @@ class PostTests(unittest.TestCase):
         gh = FakeGh()
         self.assertEqual(run_post(gh, passing(), seen="41"), 0)
         self.assertIn("### 봇 판정: 수정 필요", gh.summary())
-        self.assertEqual(pr_review.parse_state(gh.summary())["seen"], 41)
+        self.assertEqual(parse_state(gh.summary())["seen"], 41)
 
     def test_missing_or_malformed_result_writes_incomplete_summary(self):
         for raw in ("", "결과 아님", "[1]"):
             with self.subTest(result=raw):
                 gh = FakeGh()
                 self.assertEqual(run_post(gh, raw), 1)
-                self.assertEqual(gh.summary().split("\n")[:3], [pr_review.MARKER, INCOMPLETE, REASON])
+                self.assertEqual(gh.summary().split("\n")[:3], [MARKER, INCOMPLETE, REASON])
 
     def test_incomplete_path_does_not_request_diff(self):
         gh = FakeGh()
@@ -661,10 +675,10 @@ class PostTests(unittest.TestCase):
     def test_incomplete_adds_a_mark_and_keeps_the_previous_state(self):
         gh = FakeGh()
         run_post(gh, passing(), seen="7")
-        before = pr_review.parse_state(gh.summary())
+        before = parse_state(gh.summary())
         self.assertEqual(run_post(gh, "", head=push(gh)), 1)
         self.assertEqual(
-            pr_review.parse_state(gh.summary()), {**before, "incomplete": {"sha": NEXT_HEAD, "reason": CAUSE}}
+            parse_state(gh.summary()), {**before, "incomplete": {"sha": NEXT_HEAD, "reason": CAUSE}}
         )
 
     def test_repeated_incomplete_does_not_change_the_summary(self):
@@ -686,10 +700,10 @@ class PostTests(unittest.TestCase):
         self.assertEqual(run_collect(gh)["skip"], "true")
 
     def test_incomplete_over_summary_without_state_starts_from_round_zero(self):
-        old = pr_review.MARKER + "\n판정: 통과 · 회차 1 · 검토 커밋 abc1234\n\n본문\n"
-        gh = FakeGh(comments=[comment(5, pr_review.BOT_LOGIN, old)])
+        old = MARKER + "\n판정: 통과 · 회차 1 · 검토 커밋 abc1234\n\n본문\n"
+        gh = FakeGh(comments=[comment(5, github_api.BOT_LOGIN, old)])
         self.assertEqual(run_post(gh, ""), 1)
-        self.assertEqual(pr_review.parse_state(gh.summary())["round"], 0)
+        self.assertEqual(parse_state(gh.summary())["round"], 0)
         self.assertNotIn("본문", gh.summary())
 
     def test_round_after_a_first_incomplete_run_is_like_a_first_round(self):
@@ -699,14 +713,14 @@ class PostTests(unittest.TestCase):
         for gh in (plain, after):
             run_post(gh, raw)
         self.assertEqual(after.summary(), plain.summary())
-        self.assertEqual(len(pr_review.parse_state(after.summary())["pre_existing"]), 2)
+        self.assertEqual(len(parse_state(after.summary())["pre_existing"]), 2)
 
 
 class InlineTests(unittest.TestCase):
     def test_link_is_kept_in_the_state_and_shown_in_the_next_round(self):
         gh = FakeGh()
         run_post(gh, passing())
-        self.assertEqual(pr_review.parse_state(gh.summary())["findings"][0]["url"], f"{INLINE}1")
+        self.assertEqual(parse_state(gh.summary())["findings"][0]["url"], f"{INLINE}1")
         run_post(gh, json.dumps(result()), head=push(gh))
         self.assertIn(f"- [P1] R1-1 `src/A.kt:3` · [인라인]({INLINE}1)", gh.summary())
         self.assertEqual(len(gh.inline_paths), 1)
@@ -716,7 +730,7 @@ class InlineTests(unittest.TestCase):
         self.assertEqual(run_post(gh, passing(), log=log), 0)
         self.assertIn("R1-1의 인라인 코멘트를 달지 못했다: gh api 실패: 인라인 : :error: :둘째 ## [error]줄\n", log.getvalue())
         self.assertIn("- [P1] R1-1 `src/A.kt:3` · 인라인 없음\n  - 결함\n", gh.summary())
-        self.assertEqual(pr_review.parse_state(gh.summary())["findings"][0]["url"], "")
+        self.assertEqual(parse_state(gh.summary())["findings"][0]["url"], "")
 
     def test_response_without_an_address_has_no_link(self):
         for response in ("", "{}", "[]", "글", '{"html_url": null}', '{"html_url": "https://a.example/) <b>"}'):
@@ -725,7 +739,7 @@ class InlineTests(unittest.TestCase):
                 gh.inline_response = response
                 self.assertEqual(run_post(gh, passing()), 0)
                 self.assertIn("- [P1] R1-1 `src/A.kt:3` · 인라인 없음\n", gh.summary())
-                self.assertEqual(pr_review.parse_state(gh.summary())["findings"][0]["url"], "")
+                self.assertEqual(parse_state(gh.summary())["findings"][0]["url"], "")
 
     def test_inline_comment_text_is_escaped_after_its_head(self):
         gh = FakeGh()
@@ -753,7 +767,7 @@ class SummaryTextTests(unittest.TestCase):
     maxDiff = None
 
     def check(self, gh, expected):
-        visible, _, state = gh.summary().rpartition(pr_review.STATE_OPEN)
+        visible, _, state = gh.summary().rpartition(STATE_OPEN)
         self.assertEqual(visible, expected + "\n")
         self.assertTrue(state.endswith(" -->\n"))
         json.loads(state.removesuffix("-->\n"))
@@ -764,7 +778,7 @@ class SummaryTextTests(unittest.TestCase):
         return gh
 
     def test_pass(self):
-        self.check(self.post(result([finding("P2")])), f"""{pr_review.MARKER}
+        self.check(self.post(result([finding("P2")])), f"""{MARKER}
 ### 봇 판정: 통과
 1회차 · 검토 커밋 abc1234
 
@@ -775,7 +789,7 @@ class SummaryTextTests(unittest.TestCase):
             {**finding("P1"), "rule": "REVIEW.md: 비밀 값", "kind": "보안"},
             {**finding("P0", path="docs/x.md", line=9, title="잃는다"), "kind": "계약"},
         ]
-        self.check(self.post(result(items)), f"""{pr_review.MARKER}
+        self.check(self.post(result(items)), f"""{MARKER}
 ### 봇 판정: 차단 · P0 1 · P1 1
 1회차 · 검토 커밋 abc1234
 
@@ -789,7 +803,7 @@ class SummaryTextTests(unittest.TestCase):
 {record(counted(2), READ, COMPARED)}""")
 
     def test_dropped_findings_are_counted_with_the_open_ones(self):
-        gh = self.post(result([finding(line=i + 1) for i in range(pr_review.NEW_LIMIT + 2)]))
+        gh = self.post(result([finding(line=i + 1) for i in range(NEW_LIMIT + 2)]))
         self.assertEqual(section(gh.summary(), "남은 지적")[-1], "- 새 지적이 30건을 넘어 2건은 적지 않았다.")
 
     def test_finding_left_from_an_earlier_round_comes_first_and_is_not_called_recurring(self):
@@ -797,7 +811,7 @@ class SummaryTextTests(unittest.TestCase):
         gh = self.post(result([finding(), finding("P0", line=5)]))
         updates = [{"id": "R1-1", "status": "해결됨", "note": "고쳤다"}]
         self.post(result([finding(line=8, title="새 결함")], updates), gh, head=push(gh))
-        self.check(gh, f"""{pr_review.MARKER}
+        self.check(gh, f"""{MARKER}
 ### 봇 판정: 수정 필요 · P1 2
 2회차 · 검토 커밋 fff0000 · 해결 1 · 남음 1 · 새 지적 1
 
@@ -815,7 +829,7 @@ class SummaryTextTests(unittest.TestCase):
         updates = [{"id": "R1-1", "status": "소명됨", "note": "의도. ADR 024"}]
         gh.comments.append(comment(50, AUTHOR, "R1-1: 의도. ADR 024"))
         self.post(result(previous=updates), gh, head=push(gh), seen="50")
-        self.check(gh, f"""{pr_review.MARKER}
+        self.check(gh, f"""{MARKER}
 ### 봇 판정: 통과 · 소명됨 1
 2회차 · 검토 커밋 fff0000 · 해결 0 · 남음 0 · 새 지적 0
 
@@ -828,7 +842,7 @@ class SummaryTextTests(unittest.TestCase):
 
     def test_question_and_protected_file(self):
         gh = FakeGh(diff=PATCH.replace("src/A.kt", "REVIEW.md"))
-        self.check(self.post(result(questions=[question("정할 것")]), gh), f"""{pr_review.MARKER}
+        self.check(self.post(result(questions=[question("정할 것")]), gh), f"""{MARKER}
 ### 봇 판정: 통과 · 질문 1
 1회차 · 검토 커밋 abc1234
 
@@ -842,7 +856,7 @@ class SummaryTextTests(unittest.TestCase):
 {record(counted(), READ, COMPARED)}""")
 
     def test_unverified(self):
-        self.check(self.post(result(unverified=["`a.bin`은 읽지 못했다"])), f"""{pr_review.MARKER}
+        self.check(self.post(result(unverified=["`a.bin`은 읽지 못했다"])), f"""{MARKER}
 ### 봇 판정: 통과
 1회차 · 검토 커밋 abc1234
 
@@ -852,7 +866,7 @@ class SummaryTextTests(unittest.TestCase):
 {record(counted(), READ, COMPARED)}""")
 
     def test_pre_existing(self):
-        self.check(self.post(with_pre_existing(old_defect())), f"""{pr_review.MARKER}
+        self.check(self.post(with_pre_existing(old_defect())), f"""{MARKER}
 ### 봇 판정: 통과
 1회차 · 검토 커밋 abc1234
 
@@ -865,12 +879,12 @@ class SummaryTextTests(unittest.TestCase):
     def test_first_run_incomplete(self):
         gh = FakeGh()
         run_post(gh, "")
-        self.check(gh, f"""{pr_review.MARKER}
+        self.check(gh, f"""{MARKER}
 {INCOMPLETE}
 {REASON}
 
 {record()}""")
-        self.assertEqual(pr_review.parse_state(gh.summary()), {
+        self.assertEqual(parse_state(gh.summary()), {
             "round": 0, "version": "none", "sha": "", "verdict": "판정 없음", "seen": 0, "findings": [], "pre_existing": [],
             "usage": UNMEASURED, "counts": {}, "rejected": [], "stage1": {"unreviewed": [], "failed": "대조하지 않았다."}, "incomplete": {"sha": HEAD, "reason": CAUSE},
         })
@@ -880,7 +894,7 @@ class SummaryTextTests(unittest.TestCase):
         gh = self.post(result([finding(title=text)]))
         run_post(gh, "", head=push(gh))
         run_post(gh, "", head=push(gh, "eee1111bbb"))
-        self.check(gh, f"""{pr_review.MARKER}
+        self.check(gh, f"""{MARKER}
 {INCOMPLETE}
 커밋 eee1111의 검토를 마치지 못했다. {CAUSE}
 
@@ -900,8 +914,8 @@ class SummaryTextTests(unittest.TestCase):
         gh = self.post(result([finding()]))
         run_post(gh, "", head=push(gh))
         self.post(result(previous=[{"id": "R1-1", "status": "해결됨"}]), gh, head=NEXT_HEAD)
-        self.assertNotIn("incomplete", pr_review.parse_state(gh.summary()))
-        self.check(gh, f"""{pr_review.MARKER}
+        self.assertNotIn("incomplete", parse_state(gh.summary()))
+        self.check(gh, f"""{MARKER}
 ### 봇 판정: 통과
 2회차 · 검토 커밋 fff0000 · 해결 1 · 남음 0 · 새 지적 0
 
@@ -914,7 +928,7 @@ class SummaryTextTests(unittest.TestCase):
             self.post(result(), gh, head=push(gh, head))
             self.assertIn("- 해결된 지적 1건\n  - [P1] R1-1 `src/A.kt:3`\n", gh.summary())
             self.assertEqual(
-                pr_review.parse_state(gh.summary())["findings"],
+                parse_state(gh.summary())["findings"],
                 [{"id": "R1-1", "grade": "P1", "path": "src/A.kt", "line": 3, "status": "해결됨"}],
             )
 
@@ -934,10 +948,10 @@ class CommentLimitTests(unittest.TestCase):
         return build_review(result([filled] * findings), state, HEAD, {"src/A.kt"})
 
     def notice(self, review):
-        body = pr_review.render_summary(review)
-        self.assertLessEqual(len(body), pr_review.COMMENT_LIMIT)
-        state = pr_review.parse_state(body)
-        self.assertTrue(body.endswith(pr_review.hidden_state(state) + "\n"))
+        body = render_summary(review)
+        self.assertLessEqual(len(body), COMMENT_LIMIT)
+        state = parse_state(body)
+        self.assertTrue(body.endswith(hidden_state(state) + "\n"))
         still_open = [f for f in review["previous"] + review["new"] if f["status"] == "남음"]
         self.assertEqual(
             [tuple(f[k] for k in ("id", "grade", "path", "line", "status")) for f in state["findings"] if f["status"] == "남음"],
@@ -962,31 +976,31 @@ class CommentLimitTests(unittest.TestCase):
 
     def test_incomplete_summary_is_cut_too(self):
         fits = next(
-            body for size in range(pr_review.WHY_LIMIT, 0, -1)
-            if len(body := pr_review.render_summary(self.review(findings=30, length=size))) > pr_review.COMMENT_LIMIT - 100 and "코멘트 상한" not in body
+            body for size in range(WHY_LIMIT, 0, -1)
+            if len(body := render_summary(self.review(findings=30, length=size))) > COMMENT_LIMIT - 100 and "코멘트 상한" not in body
         )
-        body = pr_review.render_incomplete(fits, FakeGh().info, NEXT_HEAD, UNMEASURED)
-        self.assertLessEqual(len(body), pr_review.COMMENT_LIMIT)
+        body = render_incomplete(fits, FakeGh().info, NEXT_HEAD, UNMEASURED)
+        self.assertLessEqual(len(body), COMMENT_LIMIT)
         self.assertIn("넘어 남은 지적의 위치만 적는다.\n\n- [P1] R2-1 `src/A.kt:3`\n", body)
-        state = pr_review.parse_state(body)
+        state = parse_state(body)
         self.assertEqual(state["incomplete"]["sha"], NEXT_HEAD)
-        self.assertEqual(state["findings"], pr_review.parse_state(fits)["findings"])
-        self.assertEqual(pr_review.render_incomplete(body, FakeGh().info, NEXT_HEAD, UNMEASURED), body)
+        self.assertEqual(state["findings"], parse_state(fits)["findings"])
+        self.assertEqual(render_incomplete(body, FakeGh().info, NEXT_HEAD, UNMEASURED), body)
 
     def test_incomplete_summary_cuts_the_state_when_its_head_does_not_fit(self):
-        state = pr_review.parse_state(pr_review.render_summary(self.review(findings=27)))
+        state = parse_state(render_summary(self.review(findings=27)))
         state["findings"][0]["title"] = ""
-        room = pr_review.COMMENT_LIMIT - len(pr_review.hidden_state(state)) - 10
+        room = COMMENT_LIMIT - len(hidden_state(state)) - 10
         state["findings"][0]["title"] = "가" * room
-        body = pr_review.render_incomplete(pr_review.hidden_state(state), FakeGh().info, NEXT_HEAD, UNMEASURED)
-        self.assertLessEqual(len(body), pr_review.COMMENT_LIMIT)
-        self.assertEqual([f["id"] for f in pr_review.parse_state(body)["findings"]], [f["id"] for f in state["findings"]])
+        body = render_incomplete(hidden_state(state), FakeGh().info, NEXT_HEAD, UNMEASURED)
+        self.assertLessEqual(len(body), COMMENT_LIMIT)
+        self.assertEqual([f["id"] for f in parse_state(body)["findings"]], [f["id"] for f in state["findings"]])
 
     def test_incomplete_summary_cuts_the_last_result_and_then_the_state_in_steps(self):
-        previous = pr_review.render_summary(self.review(findings=3))
+        previous = render_summary(self.review(findings=3))
         steps = []
-        for body in shrinking(lambda: pr_review.render_incomplete(previous, FakeGh().info, NEXT_HEAD, UNMEASURED)):
-            [finding, *_] = pr_review.parse_state(body)["findings"]
+        for body in shrinking(lambda: render_incomplete(previous, FakeGh().info, NEXT_HEAD, UNMEASURED)):
+            [finding, *_] = parse_state(body)["findings"]
             step = ("  - 원인: " in body, "위치만 적" in body, "숨은 상태의 글을 줄였다" in body, len(finding["why"]))
             steps += [step] if step not in steps else []
         # 잘린 글에는 …가 붙는다
@@ -996,20 +1010,20 @@ class CommentLimitTests(unittest.TestCase):
         ])
 
     def test_incomplete_summary_tells_that_the_state_was_cut(self):
-        state = pr_review.parse_state(pr_review.render_summary(self.review(findings=27)))
+        state = parse_state(render_summary(self.review(findings=27)))
         for item in state["findings"]:
-            item["why"] = "<" * pr_review.WHY_LIMIT
-        body = pr_review.render_incomplete(pr_review.hidden_state(state), FakeGh().info, NEXT_HEAD, UNMEASURED)
-        self.assertLessEqual(len(body), pr_review.COMMENT_LIMIT)
+            item["why"] = "<" * WHY_LIMIT
+        body = render_incomplete(hidden_state(state), FakeGh().info, NEXT_HEAD, UNMEASURED)
+        self.assertLessEqual(len(body), COMMENT_LIMIT)
         self.assertIn("남은 지적의 위치만 적고 숨은 상태의 글을 줄였다.\n", body)
-        self.assertLess(len(pr_review.parse_state(body)["findings"][0]["why"]), pr_review.WHY_LIMIT)
+        self.assertLess(len(parse_state(body)["findings"][0]["why"]), WHY_LIMIT)
 
 
 class RuleAndKindTests(unittest.TestCase):
     def test_rule_and_kind_are_kept_and_only_the_rule_is_shown(self):
         item = {**finding(), "rule": "ai-service/REVIEW.md: 프롬프트 버전", "kind": "계약"}
         review = build_review(result([item]), None, "abc", {"src/A.kt"})
-        visible = pr_review.render_summary(review).split(pr_review.STATE_OPEN)[0]
+        visible = render_summary(review).split(STATE_OPEN)[0]
         self.assertIn("  - 결함\n  - 규칙: ai-service/REVIEW.md: 프롬프트 버전\n", visible)
         self.assertNotIn("계약", visible)
         kept = state_after(review)["findings"][0]
@@ -1020,7 +1034,7 @@ class RuleAndKindTests(unittest.TestCase):
         first = build_review(result([item]), None, "aaa", {"src/A.kt"})
         second = build_review(result(), state_after(first), "bbb", {"src/A.kt"})
         self.assertEqual(
-            section(pr_review.render_summary(second), "남은 지적"),
+            section(render_summary(second), "남은 지적"),
             ["- [P1] R1-1 `src/A.kt:3` · 보안 · 인라인 없음", "  - 결함", "  - 규칙: REVIEW.md: 비밀 값"],
         )
 
@@ -1049,13 +1063,13 @@ class PreExistingTests(unittest.TestCase):
     def test_lists_five_and_counts_the_rest_without_changing_the_verdict(self):
         raw = with_pre_existing(*[old_defect(line=i + 1) for i in range(6)])
         review = build_review(raw, None, "abc", {"src/A.kt"})
-        listed = section(pr_review.render_summary(review), "원래 있던 결함")
+        listed = section(render_summary(review), "원래 있던 결함")
         self.assertEqual(listed[:-1], [line for i in range(5) for line in (f"- `src/A.kt:{i + 1}`", "  - 원래 결함")])
         self.assertEqual(listed[-1], "- PR당 5건을 넘어 1건은 적지 않았다.")
         self.assertEqual((review["verdict"], review["p0"], review["p1"], review["new"]), ("통과", 0, 0, []))
 
     def test_empty_list_has_no_section(self):
-        body = pr_review.render_summary(build_review(result(), None, "abc", {"src/A.kt"}))
+        body = render_summary(build_review(result(), None, "abc", {"src/A.kt"}))
         self.assertNotIn("원래 있던 결함", body)
 
     def test_item_without_a_path_or_a_line_is_left_out(self):
@@ -1076,7 +1090,7 @@ class PreExistingTests(unittest.TestCase):
         items = [old_defect(), old_defect(line=8), old_defect(path="other/B.kt")]
         second = self.round_two([old_defect()], items, {"src/A.kt"})
         self.assertEqual(
-            section(pr_review.render_summary(second), "원래 있던 결함"),
+            section(render_summary(second), "원래 있던 결함"),
             ["- `src/A.kt:8`", "  - 원래 결함", "- 앞 회차에 적은 위치(줄 번호는 적은 회차의 커밋 기준): `src/A.kt:7`"],
         )
         self.assertEqual(
@@ -1086,7 +1100,7 @@ class PreExistingTests(unittest.TestCase):
     def test_listed_location_stays_in_the_summary_without_a_code_change(self):
         second = self.round_two([old_defect()], [])
         self.assertEqual(
-            section(pr_review.render_summary(second), "원래 있던 결함"), ["- 앞 회차에 적은 위치(줄 번호는 적은 회차의 커밋 기준): `src/A.kt:7`"]
+            section(render_summary(second), "원래 있던 결함"), ["- 앞 회차에 적은 위치(줄 번호는 적은 회차의 커밋 기준): `src/A.kt:7`"]
         )
 
     def test_limit_counts_the_earlier_rounds(self):
@@ -1170,18 +1184,18 @@ class FindingFieldTests(unittest.TestCase):
             with self.subTest(name):
                 gh = self.post(raw)
                 self.assertEqual((self.code, gh.inline_bodies), (1, []))
-                self.assertEqual(gh.summary().split("\n")[:3], [pr_review.MARKER, INCOMPLETE, REASON])
+                self.assertEqual(gh.summary().split("\n")[:3], [MARKER, INCOMPLETE, REASON])
 
     def test_state_with_a_finding_without_the_fields_starts_from_the_first_round(self):
-        kept = pr_review.parse_state(self.post(result([self.FULL])).summary())
+        kept = parse_state(self.post(result([self.FULL])).summary())
         for status in ("남음", "소명됨"):
             for missing in ("title", "when", "why", "by", "open_at"):
                 with self.subTest(status=status, missing=missing):
                     old = {key: value for key, value in kept["findings"][0].items() if key != missing}
                     state = {**kept, "findings": [{**old, "status": status, "text": "옛 글"}]}
-                    body = pr_review.MARKER + "\n" + pr_review.hidden_state(state)
+                    body = MARKER + "\n" + hidden_state(state)
                     for raw, first in ((json.dumps(result([self.FULL])), "1회차 · 검토 커밋 fff0000"), ("", NEXT_REASON)):
-                        gh = FakeGh(head=NEXT_HEAD, comments=[comment(5, pr_review.BOT_LOGIN, body)])
+                        gh = FakeGh(head=NEXT_HEAD, comments=[comment(5, github_api.BOT_LOGIN, body)])
                         self.assertEqual(run_collect(gh, head=NEXT_HEAD)["skip"], "false")
                         run_post(gh, raw, head=NEXT_HEAD)
                         self.assertEqual(gh.summary().split("\n")[2], first)
@@ -1189,13 +1203,13 @@ class FindingFieldTests(unittest.TestCase):
 
     def test_state_with_a_resolved_finding_needs_no_text(self):
         state = {"round": 2, "sha": HEAD, "verdict": "통과", "seen": 0, "pre_existing": [], "stage1": COVERED, "counts": {}, "rejected": [], "version": "none", "findings": [CommentLimitTests.CLOSED]}
-        self.assertEqual(pr_review.parse_state(pr_review.hidden_state(state)), state)
+        self.assertEqual(parse_state(hidden_state(state)), state)
 
     def test_long_text_is_cut_at_the_limit_of_its_field(self):
         long = finding(path="docs/x.md", **dict.fromkeys(self.LIMITS, "가" * 2000))
         raw = result([long], questions=[question("나" * 2000, "다" * 2000)], unverified=["라" * 2000])
         summary = self.post({**raw, "pre_existing": [old_defect(title="마" * 2000, when="바" * 2000)]}).summary()
-        kept = pr_review.parse_state(summary)["findings"][0]
+        kept = parse_state(summary)["findings"][0]
         self.assertEqual({name: kept[name] for name in self.LIMITS}, {name: "가" * limit + "…" for name, limit in self.LIMITS.items()})
         for letter, limit in (("나", 120), ("다", 300), ("라", 150), ("마", 120), ("바", 300)):
             with self.subTest(letter=letter):
@@ -1203,7 +1217,7 @@ class FindingFieldTests(unittest.TestCase):
 
     def test_text_at_the_limit_is_kept_whole(self):
         texts = {name: "가" * limit for name, limit in self.LIMITS.items()}
-        kept = pr_review.parse_state(self.post(result([finding(**texts)])).summary())["findings"][0]
+        kept = parse_state(self.post(result([finding(**texts)])).summary())["findings"][0]
         self.assertEqual({name: kept[name] for name in self.LIMITS}, texts)
 
     def test_five_unverified_items_are_listed_and_the_rest_are_counted(self):
@@ -1215,7 +1229,7 @@ class FindingFieldTests(unittest.TestCase):
 
     def test_condition_and_cause_are_escaped_like_any_other_text(self):
         text = "@Bean이 `List<A>`를 <b>로"
-        written = pr_review.markdown(text)
+        written = markdown(text)
         self.assertNotIn("<b>", written)
         self.assertNotIn("@Bean", written)
         item = finding(title=text, when=text, why=text)
@@ -1255,32 +1269,32 @@ class FindingFieldTests(unittest.TestCase):
                 ]
                 state = {"round": 3, "sha": HEAD, "findings": carried, "pre_existing": []}
                 review = build_review(result([{**filled, "line": 400 + i} for i in range(1, 31)]), state, NEXT_HEAD, {path})
-                body = shrinking(lambda: pr_review.render_summary(review))[-1]
+                body = shrinking(lambda: render_summary(review))[-1]
                 self.check_open(body, path, [(r, i, 100 * r + i) for r in range(1, 5) for i in range(1, 31)])
                 self.assertIn("지적은 번호, 등급, 위치, 상태만 남겼다.", body)
-                self.assertNotIn(pr_review.markdown(letter), body.split("#### 남은 지적")[1])
+                self.assertNotIn(markdown(letter), body.split("#### 남은 지적")[1])
 
     def check_open(self, summary, path, numbers):
-        self.assertLessEqual(len(summary), pr_review.COMMENT_LIMIT)
-        kept = [(f["id"], f["grade"], f["path"], f["line"], f["status"]) for f in pr_review.parse_state(summary)["findings"]]
+        self.assertLessEqual(len(summary), COMMENT_LIMIT)
+        kept = [(f["id"], f["grade"], f["path"], f["line"], f["status"]) for f in parse_state(summary)["findings"]]
         self.assertEqual(kept, [(f"R{r}-{i}", "P1", path, line, "남음") for r, i, line in numbers])
-        visible = summary[:summary.rfind(pr_review.STATE_OPEN)]
+        visible = summary[:summary.rfind(STATE_OPEN)]
         for r, i, line in numbers:
             self.assertIn(f"- [P1] R{r}-{i} `{path}:{line}`", visible)
 
     def test_finding_cut_to_its_place_is_carried_without_a_claim_about_its_inline_comment(self):
         first = build_review(result([self.FULL]), None, HEAD, {"src/A.kt"})
-        state = pr_review.parse_state(shrinking(lambda: pr_review.render_summary(first))[-1])
+        state = parse_state(shrinking(lambda: render_summary(first))[-1])
         self.assertEqual({**state["findings"][0], "title": "", "when": "", "why": ""}, state["findings"][0])
         second = build_review(result(), state, NEXT_HEAD, {"src/A.kt"})
-        self.assertEqual(section(pr_review.render_summary(second), "남은 지적"), ["- [P1] R1-1 `src/A.kt:3`"])
+        self.assertEqual(section(render_summary(second), "남은 지적"), ["- [P1] R1-1 `src/A.kt:3`"])
         self.assertEqual(state_after(second)["findings"], state["findings"])
 
     def test_cause_goes_before_the_condition_when_the_summary_is_cut(self):
         review = build_review(result([finding(title="제목 글", when="조건 글" * 50, why="원인 글" * 50)]), None, HEAD, set())
         seen = []
-        for body in shrinking(lambda: pr_review.render_summary(review)):
-            visible = body.split(pr_review.STATE_OPEN)[0]
+        for body in shrinking(lambda: render_summary(review)):
+            visible = body.split(STATE_OPEN)[0]
             shown = tuple(word in visible for word in ("원인: ", "조건: ", "제목 글"))
             seen += [shown] if shown not in seen else []
         self.assertEqual(seen, [(True, True, True), (False, True, True), (False, False, True), (False, False, False)])
@@ -1309,17 +1323,17 @@ class UsageTests(unittest.TestCase):
         run_post(gh, passing(), **USAGE)
         self.assertEqual(self.usage_line(gh), "- 버그 리뷰: 모델 claude-fable-5-2 · 턴 12/40 · 종료 success · 비용 $1.25")
         self.assertEqual(
-            pr_review.parse_state(gh.summary())["usage"],
+            parse_state(gh.summary())["usage"],
             {"bug": {"model": "claude-fable-5-2", "turns": "12", "max_turns": "40", "subtype": "success", "cost": "1.25"}},
         )
 
     def test_long_decimal_cost_is_kept(self):
-        self.assertEqual(pr_review.read_usage({"PR_REVIEW_COST": "0.30270549999999996"}, "bug")["cost"], "0.30270549999999996")
+        self.assertEqual(read_usage({"PR_REVIEW_COST": "0.30270549999999996"}, "bug")["cost"], "0.30270549999999996")
 
     def test_malformed_values_are_question_marks(self):
         broken = {"PR_REVIEW_MODEL": "a b", "PR_REVIEW_TURNS": "-1", "PR_REVIEW_MAX_TURNS": "x",
                   "PR_REVIEW_SUBTYPE": "a\nb", "PR_REVIEW_COST": "1."}
-        self.assertEqual(set(pr_review.read_usage(broken, "bug").values()), {"?"})
+        self.assertEqual(set(read_usage(broken, "bug").values()), {"?"})
 
     def test_turn_limit_run_shows_the_limit_as_the_cause(self):
         gh = FakeGh()
@@ -1332,24 +1346,24 @@ class ExpectedResultsTests(unittest.TestCase):
     def test_bug_alone_by_default(self):
         for expected in ({}, {"PR_REVIEW_EXPECTED": ""}, {"PR_REVIEW_EXPECTED": "bug"}):
             with self.subTest(expected=expected):
-                self.assertEqual(pr_review.read_results({"PR_REVIEW_RESULT": passing(), **expected}), {"bug": json.loads(passing())})
-                self.assertIsNone(pr_review.read_results(expected))
+                self.assertEqual(read_results({"PR_REVIEW_RESULT": passing(), **expected}), {"bug": json.loads(passing())})
+                self.assertIsNone(read_results(expected))
 
     def test_missing_or_malformed_confirm_or_security_result_does_not_drop_the_bug_result(self):
         for raw in ("", "[]", "{}"):
             with self.subTest(raw=raw):
                 confirm = {"PR_REVIEW_EXPECTED": "bug,confirm", "PR_REVIEW_RESULT": passing(), "PR_REVIEW_RESULT_CONFIRM": raw}
-                self.assertEqual(pr_review.read_results(confirm), {"bug": json.loads(passing()), "confirm": {"decisions": []}})
-                self.assertIsNone(pr_review.read_results({**confirm, "PR_REVIEW_RESULT": raw}))
+                self.assertEqual(read_results(confirm), {"bug": json.loads(passing()), "confirm": {"decisions": []}})
+                self.assertIsNone(read_results({**confirm, "PR_REVIEW_RESULT": raw}))
                 security = {"PR_REVIEW_EXPECTED": "bug,security", "PR_REVIEW_RESULT": passing(), "PR_REVIEW_RESULT_SECURITY": raw}
-                self.assertEqual(set(pr_review.read_results(security)), {"bug"})
-                self.assertIsNone(pr_review.read_results({**security, "PR_REVIEW_RESULT": raw}))
+                self.assertEqual(set(read_results(security)), {"bug"})
+                self.assertIsNone(read_results({**security, "PR_REVIEW_RESULT": raw}))
 
     def test_every_expected_stage_is_read(self):
         confirm = {"decisions": [decision(1, KEEP)]}
         env = {"PR_REVIEW_EXPECTED": "bug, security,confirm", "PR_REVIEW_RESULT": passing(),
                "PR_REVIEW_RESULT_SECURITY": passing(), "PR_REVIEW_RESULT_CONFIRM": json.dumps(confirm)}
-        self.assertEqual(pr_review.read_results(env), {"bug": json.loads(passing()), "security": json.loads(passing()), "confirm": confirm})
+        self.assertEqual(read_results(env), {"bug": json.loads(passing()), "security": json.loads(passing()), "confirm": confirm})
 
     def test_findings_come_from_both_reviewers_when_security_is_expected(self):
         env = {"PR_REVIEW_EXPECTED": "bug,security", "PR_REVIEW_RESULT": passing(),
@@ -1359,30 +1373,30 @@ class ExpectedResultsTests(unittest.TestCase):
         self.assertEqual(gh.summary().split("\n")[1], "### 봇 판정: 차단 · P0 1 · P1 1")
 
     def test_unknown_stage_or_no_usable_result_leaves_no_result(self):
-        self.assertIsNone(pr_review.read_results({"PR_REVIEW_EXPECTED": "bug,style", "PR_REVIEW_RESULT": passing()}))
-        self.assertIsNone(pr_review.read_results({"PR_REVIEW_EXPECTED": "security", "PR_REVIEW_RESULT_SECURITY": "{}"}))
+        self.assertIsNone(read_results({"PR_REVIEW_EXPECTED": "bug,style", "PR_REVIEW_RESULT": passing()}))
+        self.assertIsNone(read_results({"PR_REVIEW_EXPECTED": "security", "PR_REVIEW_RESULT_SECURITY": "{}"}))
 
 
 class Stage1CommentTests(unittest.TestCase):
-    BODY = pr_review.STAGE1_MARKER + "\r\n- round=1 end=abc verdict=통과\n"
+    BODY = STAGE1_MARKER + "\r\n- round=1 end=abc verdict=통과\n"
 
     def test_marker_comment_is_not_an_author_comment(self):
         comments = [comment(12, AUTHOR, "소명"), comment(40, AUTHOR, self.BODY), comment(41, AUTHOR, "본문\n" + self.BODY)]
-        self.assertEqual([c["id"] for c in pr_review.author_comments(comments, AUTHOR)], [12, 41])
-        self.assertEqual(pr_review.latest_author_comment(comments[:2], AUTHOR), 12)
+        self.assertEqual([c["id"] for c in author_comments(comments, AUTHOR)], [12, 41])
+        self.assertEqual(latest_author_comment(comments[:2], AUTHOR), 12)
 
     def test_marker_comment_alone_does_not_trigger_another_review(self):
         gh = FakeGh(comments=[comment(12, AUTHOR, "소명")])
         run_post(gh, passing(), seen=run_collect(gh)["seen"])
         gh.comments.append(comment(50, AUTHOR, self.BODY))
-        version = pr_review.parse_state(gh.summary())["version"]
+        version = parse_state(gh.summary())["version"]
         self.assertEqual(run_collect(gh), {"seen": "12", "version": version, "skip": "true"})
 
     def test_marker_comment_is_not_in_the_input(self):
         gh = FakeGh(comments=[comment(12, AUTHOR, "R1-1: 소명"), comment(50, AUTHOR, self.BODY)])
         with tempfile.TemporaryDirectory() as tmp:
             out = Path(tmp) / "input"
-            with mock.patch.object(pr_review, "gh", gh), mock.patch.dict(os.environ, {"GITHUB_OUTPUT": ""}):
+            with mock.patch.object(github_api, "gh", gh), mock.patch.dict(os.environ, {"GITHUB_OUTPUT": ""}):
                 pr_review.collect("o/r", 1, HEAD, out)
             text = (out / "author-comments.md").read_text(encoding="utf-8")
         self.assertIn("R1-1: 소명", text)
@@ -1415,7 +1429,7 @@ class StageOneCoverageTests(unittest.TestCase):
         return gh
 
     def stage1(self, gh):
-        return pr_review.parse_state(gh.summary())["stage1"]
+        return parse_state(gh.summary())["stage1"]
 
     def check(self, gh, *unreviewed):
         self.assertEqual(self.stage1(gh), {"unreviewed": [commit[:7] for commit in unreviewed], "failed": ""})
@@ -1426,7 +1440,7 @@ class StageOneCoverageTests(unittest.TestCase):
     def test_verdict_of_the_round_does_not_matter(self):
         for verdict in ("통과", "수정 필요", "차단"):
             with self.subTest(verdict=verdict):
-                body = f"{pr_review.STAGE1_MARKER}\n- round=1 end={self.D} verdict={verdict}"
+                body = f"{STAGE1_MARKER}\n- round=1 end={self.D} verdict={verdict}"
                 self.check(self.post(self.LINE, comment(800, AUTHOR, body)))
 
     def test_side_branch_listed_before_the_reviewed_end_is_not_covered(self):
@@ -1461,12 +1475,12 @@ class StageOneCoverageTests(unittest.TestCase):
         )
         for line in lines:
             with self.subTest(line=line):
-                self.check(self.post(self.LINE, comment(800, AUTHOR, f"{pr_review.STAGE1_MARKER}\n{line}\n")), *self.LINE)
+                self.check(self.post(self.LINE, comment(800, AUTHOR, f"{STAGE1_MARKER}\n{line}\n")), *self.LINE)
 
     def test_unreviewed_commits_do_not_change_the_verdict_or_the_exit_code(self):
         gh = self.post(self.LINE, stage1_comment(self.B))
         self.assertEqual(self.code, 0)
-        self.assertEqual(pr_review.parse_state(gh.summary())["verdict"], "통과")
+        self.assertEqual(parse_state(gh.summary())["verdict"], "통과")
         self.assertEqual(gh.summary().split("\n")[1], "### 봇 판정: 통과 · 1단 미확인 커밋 2")
         self.assertEqual(section(gh.summary(), self.TITLE), [
             "1단 결과 코멘트의 검토 끝 커밋이 덮지 않는 커밋이다. 1단을 거친 뒤 병합한다.", "- 000000c", "- 000000d",
@@ -1504,7 +1518,7 @@ class StageOneCoverageTests(unittest.TestCase):
     def test_first_run_without_a_result_is_not_compared(self):
         gh = self.post(self.LINE, raw="")
         self.assertEqual(self.stage1(gh), {"unreviewed": [], "failed": "대조하지 않았다."})
-        self.assertNotIn("대조", gh.summary().split(pr_review.STATE_OPEN)[0])
+        self.assertNotIn("대조", gh.summary().split(STATE_OPEN)[0])
 
     def check_failed(self, gh, cause):
         self.assertEqual(self.code, 0)
@@ -1643,7 +1657,7 @@ class CandidatesTests(unittest.TestCase):
         gh = FakeGh()
         # 답의 까닭에 그 후보의 제목을 적으면, 번호가 어긋난 지적은 제목과 까닭이 다르다
         run_post(gh, json.dumps(result(found)), **confirming(*(decision(item["id"][1:], note=item["title"]) for item in items)))
-        state = pr_review.parse_state(gh.summary())
+        state = parse_state(gh.summary())
         published = [(f["grade"], f["title"], f["confirm_note"]) for f in state["findings"]]
         self.assertEqual(published, [("P0", item["title"], item["title"]) for item in items if item["grade"] == "P0"])
         self.assertEqual(len(published), 11)
@@ -1663,7 +1677,7 @@ class ConfirmTests(unittest.TestCase):
         return gh
 
     def state(self, gh):
-        return pr_review.parse_state(gh.summary())
+        return parse_state(gh.summary())
 
     def record(self, gh):
         """검토 기록의 줄."""
@@ -1755,7 +1769,7 @@ class ConfirmTests(unittest.TestCase):
         self.assertEqual([(r["round"], r["line"]) for r in rejected], [(1, i) for i in range(4, 13)] + [(2, i) for i in range(1, 12)])
         self.assertEqual(rejected[-1], {"round": 2, "path": "src/A.kt", "line": 11, "title": "2회차 11번", "note": "까닭 11"})
         self.assertEqual(self.record(gh)[1:4], ["  - [P1] `src/A.kt:1`", "    - 2회차 1번", "    - 까닭: 까닭 1"])
-        self.assertNotIn("1회차 12번", gh.summary().split(pr_review.STATE_OPEN)[0])
+        self.assertNotIn("1회차 12번", gh.summary().split(STATE_OPEN)[0])
         before = self.state(gh)
         self.assertEqual(run_post(gh, "", head=push(gh, "eee1111bbb")), 1)
         self.assertEqual({key: self.state(gh)[key] for key in ("counts", "rejected")}, {key: before[key] for key in ("counts", "rejected")})
@@ -1798,7 +1812,7 @@ class ConfirmTests(unittest.TestCase):
     def test_mark_and_opinion_stay_in_the_summary_and_are_not_given_to_the_bot(self):
         gh = self.post([finding("P0", line=1), finding(line=2), finding(line=3)], decision(1, note="까닭 글"), decision(3, KEEP))
         with tempfile.TemporaryDirectory() as tmp:
-            pr_review.write_input(Path(tmp) / "input", gh.info, [], self.state(gh), pr_review.Patch(), pr_review.Patch())
+            write_input(Path(tmp) / "input", gh.info, [], self.state(gh), Patch(), Patch())
             carried = json.loads((Path(tmp) / "input" / "previous.json").read_text(encoding="utf-8"))
         self.assertEqual([f["id"] for f in carried], ["R1-1", "R1-2", "R1-3"])
         fields = {"id", "grade", "path", "line", "title", "when", "why", "rule", "kind", "by", "status", "note"}
@@ -1813,7 +1827,7 @@ class ConfirmTests(unittest.TestCase):
 
     def test_text_of_the_confirm_call_is_escaped_and_cut_like_any_other_text(self):
         text = "@Bean이 `List<A>`를 <b>로 sk-ant-oat01-abcdefghijklmnop"
-        written = pr_review.markdown(pr_review.plain(text))
+        written = markdown(plain(text))
         self.assertNotIn("<b>", written)
         gh = self.post([finding("P0", title=text), finding(title=text)], decision(1, note=text), decision(2, note=text))
         self.assertIn(f"  - 확인 의견: {written}", section(gh.summary(), "남은 지적"))
@@ -1834,7 +1848,7 @@ class ConfirmTests(unittest.TestCase):
 
     def test_list_of_rejected_findings_goes_first_with_the_record(self):
         review = self.long_review()
-        first, second = (body.split(pr_review.STATE_OPEN)[0] for body in shrinking(lambda: pr_review.render_summary(review))[:2])
+        first, second = (body.split(STATE_OPEN)[0] for body in shrinking(lambda: render_summary(review))[:2])
         self.assertIn("- 까닭: 다다", first)
         self.assertNotIn("src/B.kt", second)
         self.assertIn("- 버그 리뷰: 후보 2 · 기각 1 · 게시 1\n", second)
@@ -1844,8 +1858,8 @@ class ConfirmTests(unittest.TestCase):
         listed = [{"round": 1, "path": "src/C.kt", "line": 1, "title": "라" * 120, "note": "마" * 300}]
         review = self.long_review(listed)
         lengths = []
-        for body in shrinking(lambda: pr_review.render_summary(review)):
-            state = pr_review.parse_state(body)
+        for body in shrinking(lambda: render_summary(review)):
+            state = parse_state(body)
             [published] = state["findings"]
             length = len(published["why"])
             lengths += [length] if length not in lengths else []
@@ -1857,7 +1871,7 @@ class ConfirmTests(unittest.TestCase):
         # 잘린 글에는 …가 붙는다
         self.assertEqual(lengths, [601, 301, 101, 31, 0])
         nothing_rejected = build_review(result([finding()]), None, HEAD, {"src/A.kt"})
-        self.assertNotIn("비웠다", shrinking(lambda: pr_review.render_summary(nothing_rejected))[-1])
+        self.assertNotIn("비웠다", shrinking(lambda: render_summary(nothing_rejected))[-1])
 
     def test_incomplete_summary_tells_that_the_rejected_list_was_emptied(self):
         long = {"path": "p" * 300, "line": 1, "title": "<" * 30, "note": "<" * 30}
@@ -1868,10 +1882,10 @@ class ConfirmTests(unittest.TestCase):
                     "round": 1, "sha": HEAD, "verdict": "수정 필요", "seen": 0, "pre_existing": [], "stage1": COVERED, "counts": {}, "rejected": rejected, "version": "none",
                     "findings": [{**item, "id": f"R1-{i}"} for i in range(60)],
                 }
-                body = pr_review.render_incomplete(pr_review.hidden_state(state), FakeGh().info, NEXT_HEAD, UNMEASURED)
-                self.assertLessEqual(len(body), pr_review.COMMENT_LIMIT)
+                body = render_incomplete(hidden_state(state), FakeGh().info, NEXT_HEAD, UNMEASURED)
+                self.assertLessEqual(len(body), COMMENT_LIMIT)
                 self.assertEqual("게시하지 않은 P1의 목록을 비웠다." in body, bool(rejected))
-                self.assertEqual(pr_review.parse_state(body)["rejected"], [])
+                self.assertEqual(parse_state(body)["rejected"], [])
 
 
 def reviewing(security, *decisions, expected="bug,security,confirm", **extra):
@@ -1883,7 +1897,7 @@ def reviewing(security, *decisions, expected="bug,security,confirm", **extra):
 
 
 def state_of(gh):
-    return pr_review.parse_state(gh.summary())
+    return parse_state(gh.summary())
 
 
 def record_of(gh):
@@ -2009,7 +2023,7 @@ class MergedReviewTests(unittest.TestCase):
         confirm = {"decisions": [decision(1, KEEP), decision(2, KEEP, same_as="C1")]}
         bug, security = (result([finding("P0", **place, title=letter * 120, when=letter * 300)]) for place, letter in ((BUG_PLACE, "가"), (SECURITY_PLACE, "나")))
         review = build_review(bug, None, HEAD, {"src/A.kt"}, confirm=confirm, security=security)
-        whole, *cut = (body.split(pr_review.STATE_OPEN)[0] for body in shrinking(lambda: pr_review.render_summary(review)))
+        whole, *cut = (body.split(STATE_OPEN)[0] for body in shrinking(lambda: render_summary(review)))
         self.assertGreater(len(cut), 5)
         for visible in (whole, *cut):
             self.assertIn("  - [P0] `other/B.kt:2` · R1-1에 묶음\n", visible)
@@ -2061,7 +2075,7 @@ class MergedReviewTests(unittest.TestCase):
         state = state_of(gh)
         [item] = state["findings"]
         state["findings"] = [{**item, "by": by, "status": status, "note": note}]
-        gh.comments[-1]["body"] = pr_review.MARKER + "\n" + pr_review.hidden_state(state)
+        gh.comments[-1]["body"] = MARKER + "\n" + hidden_state(state)
         return gh
 
     def after(self, gh, bug, security):
@@ -2194,11 +2208,11 @@ class MergedReviewTests(unittest.TestCase):
         first = build_review(found, None, HEAD, {"src/A.kt"}, security=result([finding(line=4)]))
         done = {"previous": [{"id": "R1-1", "status": RESOLVED}]}
         second = build_review({**result(), **done}, state_after(first), NEXT_HEAD, {"src/A.kt"}, security=result())
-        bodies = shrinking(lambda: pr_review.render_summary(second))
+        bodies = shrinking(lambda: render_summary(second))
         self.assertGreater(len(bodies), 5)
         for body in bodies:
             with self.subTest(length=len(body)):
-                state = pr_review.parse_state(body)
+                state = parse_state(body)
                 self.assertNotIn("by", state["findings"][0])
                 third = build_review(result(), state, HEAD, {"src/A.kt"}, security=result())
                 self.assertEqual(third["round"], 3)
@@ -2208,7 +2222,7 @@ class MergedReviewTests(unittest.TestCase):
     def test_shared_finding_cut_to_its_place_takes_the_answer_of_one_reviewer(self):
         same = {"decisions": [decision(1, KEEP), decision(2, KEEP, same_as="C1")]}
         first = build_review(result([finding()]), None, HEAD, {"src/A.kt"}, confirm=same, security=result([finding()]))
-        state = pr_review.parse_state(shrinking(lambda: pr_review.render_summary(first))[-1])
+        state = parse_state(shrinking(lambda: render_summary(first))[-1])
         self.assertEqual((state["findings"][0]["by"], "note" in state["findings"][0]), (["bug", "security"], False))
         for before, answer, after in ((OPEN, RESOLVED, OPEN), (EXPLAINED, RESOLVED, EXPLAINED), (EXPLAINED, OPEN, OPEN)):
             with self.subTest(before=before, answer=answer):
@@ -2216,7 +2230,7 @@ class MergedReviewTests(unittest.TestCase):
                 answered = {**result(), "previous": [{"id": "R1-1", "status": answer, "note": "답"}]}
                 second = build_review(answered, state, NEXT_HEAD, {"src/A.kt"}, security=result())
                 self.assertEqual(second["previous"][0]["status"], after)
-                pr_review.render_summary(second)
+                render_summary(second)
 
     def test_both_reviewers_at_every_limit_fit_in_a_comment(self):
         path = "service/src/main/kotlin/" + "p" * 100 + "/A.kt"
@@ -2227,11 +2241,11 @@ class MergedReviewTests(unittest.TestCase):
 
     def with_rejected(self, gh, path, letter):
         """앞 회차에 게시하지 않은 P1 20건이 상한 길이의 글로 남아 있는 요약으로 바꾼다."""
-        summary = pr_review.find_previous_summary(gh.comments)
-        visible = summary["body"][:summary["body"].rfind(pr_review.STATE_OPEN)]
+        summary = find_previous_summary(gh.comments)
+        visible = summary["body"][:summary["body"].rfind(STATE_OPEN)]
         item = {"round": 1, "path": path, "title": letter * 120 + "…", "note": letter * 300 + "…"}
-        state = {**pr_review.parse_state(summary["body"]), "rejected": [{**item, "line": 1000 + i} for i in range(20)]}
-        summary["body"] = visible + pr_review.hidden_state(state) + "\n"
+        state = {**parse_state(summary["body"]), "rejected": [{**item, "line": 1000 + i} for i in range(20)]}
+        summary["body"] = visible + hidden_state(state) + "\n"
 
     def check_limits(self, path, letter, grouped):
         gh = FakeGh(diff=PATCH.replace("src/A.kt", path), history={})
@@ -2253,13 +2267,13 @@ class MergedReviewTests(unittest.TestCase):
             answers = [decision(i, note=long, same_as=f"C{i - 1}" if grouped and i % 2 == 0 else "") for i in range(1, 17)]
             self.post(*raws, *answers, gh=gh, head=head)
             state = state_of(gh)
-            self.assertLessEqual(len(gh.summary()), pr_review.COMMENT_LIMIT)
+            self.assertLessEqual(len(gh.summary()), COMMENT_LIMIT)
             count = 22 if grouped else 30
             self.assertEqual((state["round"], len(state["findings"]), len(state["stage1"]["unreviewed"])), (round_no, count * round_no, 250))
             still += [{"id": f"R{round_no}-{i}", "status": OPEN, "note": long} for i in range(1, count + 1)]
             self.with_rejected(gh, path, letter)
         self.assertEqual(run_post(gh, "", head=push(gh), **reviewing(None)), 1)
-        self.assertLessEqual(len(gh.summary()), pr_review.COMMENT_LIMIT)
+        self.assertLessEqual(len(gh.summary()), COMMENT_LIMIT)
         self.assertEqual(len(state_of(gh)["findings"]), count * 4)
         self.assertEqual(state_of(gh)["stage1"], state["stage1"])
 
@@ -2283,7 +2297,7 @@ class PartialReviewTests(unittest.TestCase):
             with self.subTest(reviewer=reviewer):
                 gh = self.post(FakeGh(), *self.one_result(reviewer, result([finding()], questions=[question("정할 것")])), decision(1, KEEP), seen="9")
                 self.assertEqual(gh.summary().split("\n")[:4], [
-                    pr_review.MARKER, f"{INCOMPLETE} · P1 1 · 질문 1",
+                    MARKER, f"{INCOMPLETE} · P1 1 · 질문 1",
                     f"1회차 · 커밋 abc1234의 검토를 마치지 못했다. {self.CAUSES[failed]}", "",
                 ])
                 self.assertEqual(section(gh.summary(), "남은 지적"), [f"- [P1] R1-1 `src/A.kt:3` · [인라인]({INLINE}1)", "  - 결함"])
@@ -2373,7 +2387,7 @@ class PartialReviewTests(unittest.TestCase):
                     self.post(gh, result(), result(), code=0)
                 self.post(gh, result([finding()]), None, head=push(gh))
                 before = state_of(gh)
-                shown = gh.summary().split(pr_review.STATE_OPEN)[0].split("\n", 3)[3].strip("\n")
+                shown = gh.summary().split(STATE_OPEN)[0].split("\n", 3)[3].strip("\n")
                 for _ in range(2):
                     self.post(gh, None, None, head=push(gh, "eee1111bbb"))
                     self.assertEqual(gh.summary().split("\n")[1], INCOMPLETE)
@@ -2390,11 +2404,11 @@ class PartialReviewTests(unittest.TestCase):
         gh = first(FakeGh(compared=compared))
         head = gh.info["head"]["sha"] if same_head else push(gh)
         state = state_of(gh)
-        with mock.patch.object(pr_review, "gh", gh), contextlib.redirect_stderr(io.StringIO()):
-            full = pr_review.Patch.parse(PATCH)
-            since = pr_review.since_patch("o/r", state, head, full.paths)
+        with mock.patch.object(github_api, "gh", gh), contextlib.redirect_stderr(io.StringIO()):
+            full = Patch.parse(PATCH)
+            since = since_patch("o/r", state, head, full.paths)
         with tempfile.TemporaryDirectory() as tmp:
-            pr_review.write_input(Path(tmp) / "input", gh.info, [], state, full, since)
+            write_input(Path(tmp) / "input", gh.info, [], state, full, since)
             written = (Path(tmp) / "input" / "diff-since-last.patch").exists()
         raw = with_pre_existing(old_defect(), old_defect(path="outside/C.kt"))
         self.post(gh, raw, result(), code=0, head=head)
@@ -2418,7 +2432,7 @@ class VersionTests(unittest.TestCase):
     """늦게 도는 post와 다시 도는 post가 요약과 인라인을 덮거나 두 번 쓰지 않고, 이전 지적의 상태는 조건이 맞을 때만 받는다."""
 
     CHANGED = "::error::리뷰가 읽은 요약이 바뀌어 게시하지 않는다. 실행 전체를 다시 돌린다"
-    UNREADABLE = pr_review.MARKER + "\n상태가 없는 요약\n"
+    UNREADABLE = MARKER + "\n상태가 없는 요약\n"
 
     def read(self, gh, head=HEAD):
         """collect가 낸 판. 없으면 빈 문자열이다."""
@@ -2435,13 +2449,13 @@ class VersionTests(unittest.TestCase):
         return [c["body"] for c in gh.comments], [c["body"] for c in gh.inlines]
 
     def state(self, gh):
-        return pr_review.parse_state(gh.summary())
+        return parse_state(gh.summary())
 
     def finding(self, gh, number="R1-1"):
         return next(f for f in self.state(gh)["findings"] if f["id"] == number)
 
     def test_result_is_posted_when_the_summary_is_the_one_the_review_read(self):
-        for comments in ([], [comment(5, pr_review.BOT_LOGIN, self.UNREADABLE)]):
+        for comments in ([], [comment(5, github_api.BOT_LOGIN, self.UNREADABLE)]):
             with self.subTest(comments=len(comments)):
                 gh = FakeGh(comments=comments)
                 read = self.read(gh)
@@ -2505,8 +2519,8 @@ class VersionTests(unittest.TestCase):
         gh = FakeGh()
         read = self.read(gh)
         self.post(gh, result(), read)
-        self.post(gh, result([finding(line=i + 1) for i in range(pr_review.NEW_LIMIT + 2)]), read)
-        self.assertEqual(len(self.log.splitlines()), pr_review.NEW_LIMIT + 2)
+        self.post(gh, result([finding(line=i + 1) for i in range(NEW_LIMIT + 2)]), read)
+        self.assertEqual(len(self.log.splitlines()), NEW_LIMIT + 2)
         self.assertEqual(self.log.splitlines()[-1], "- 새 지적이 30건을 넘어 2건은 적지 않았다.")
 
     def test_log_text_is_not_read_as_a_command_and_has_no_token(self):
@@ -2549,7 +2563,7 @@ class VersionTests(unittest.TestCase):
         self.post(reviewed, passing(), self.read(reviewed))
         cases = {
             "요약 없음": FakeGh(),
-            "상태를 읽지 못하는 요약": FakeGh(comments=[comment(5, pr_review.BOT_LOGIN, self.UNREADABLE)]),
+            "상태를 읽지 못하는 요약": FakeGh(comments=[comment(5, github_api.BOT_LOGIN, self.UNREADABLE)]),
             "앞 회차의 요약": reviewed,
         }
         for name, gh in cases.items():
@@ -2723,7 +2737,7 @@ class VersionTests(unittest.TestCase):
                 self.assertEqual(self.explained([comment(50, AUTHOR, body)]), status)
         for name, written in {
             "다른 계정": comment(50, "someone", "R1-1: 의도"), "seen 뒤": comment(51, AUTHOR, "R1-1: 의도"),
-            "1단 결과 코멘트": comment(50, AUTHOR, f"{pr_review.STAGE1_MARKER}\nR1-1: 의도"),
+            "1단 결과 코멘트": comment(50, AUTHOR, f"{STAGE1_MARKER}\nR1-1: 의도"),
         }.items():
             with self.subTest(name):
                 self.assertEqual(self.explained([written]), "남음")
@@ -2788,7 +2802,7 @@ class OmittedReviewTests(unittest.TestCase):
             with self.subTest(path=path):
                 [_, line] = section(self.summary(json.dumps([path])), self.TITLE)
                 self.assertEqual((line.count("`"), "<" in line), (2, False))
-                self.assertEqual(pr_review.unquote_name(line[len("- `"):-len("`")]), path)
+                self.assertEqual(unquote_name(line[len("- `"):-len("`")]), path)
 
     def test_incomplete_summary_has_no_section(self):
         self.assertNotIn(self.TITLE, self.summary('["a/REVIEW.md"]', raw=""))
@@ -2807,7 +2821,7 @@ class ChangedPathsTests(unittest.TestCase):
         self.input = self.repo.dir / "input"
 
     def collect(self, patch):
-        with mock.patch.object(pr_review, "gh", FakeGh(diff=patch)), mock.patch.dict(os.environ, {"GITHUB_OUTPUT": ""}):
+        with mock.patch.object(github_api, "gh", FakeGh(diff=patch)), mock.patch.dict(os.environ, {"GITHUB_OUTPUT": ""}):
             pr_review.collect("o/r", 1, HEAD, self.input)
         return (self.input / "changed-paths.json").read_text(encoding="utf-8")
 
@@ -2841,7 +2855,7 @@ class QuotedPathFlowTests(unittest.TestCase):
     def collect_input(self, gh, head=HEAD):
         with tempfile.TemporaryDirectory() as tmp:
             out = Path(tmp) / "input"
-            with mock.patch.object(pr_review, "gh", gh), mock.patch.dict(os.environ, {"GITHUB_OUTPUT": ""}):
+            with mock.patch.object(github_api, "gh", gh), mock.patch.dict(os.environ, {"GITHUB_OUTPUT": ""}):
                 pr_review.collect("o/r", 1, head, out)
             return {path.name: path.read_text(encoding="utf-8") for path in out.iterdir()}
 
@@ -2871,7 +2885,7 @@ class QuotedPathFlowTests(unittest.TestCase):
                 gh = FakeGh(diff=f'diff --git "a/{written}" "b/{written}"\n' if written != name else f"diff --git a/{name} b/{name}\n")
                 run_post(gh, json.dumps(result([finding(path=name, line=1)])))
                 self.assertEqual(gh.inline_paths, [name])
-                self.assertIn(pr_review.location(name, 1), gh.summary())
+                self.assertIn(location(name, 1), gh.summary())
                 carried = json.loads(self.collect_input(gh, head=push(gh))["previous.json"])
                 self.assertEqual([item["path"] for item in carried], [name])
 
@@ -2912,7 +2926,7 @@ class GhTests(unittest.TestCase):
             fake.write_text(f"#!{sys.executable}\nimport sys\n{script}\n", encoding="utf-8")
             fake.chmod(0o755)
             with mock.patch.dict(os.environ, {"PATH": f"{tmp}{os.pathsep}{os.environ['PATH']}"}):
-                return pr_review.gh("repos/o/r", **options)
+                return REAL_GH("repos/o/r", **options)
 
     def test_output_keeps_line_endings_and_survives_bytes_that_are_not_utf8(self):
         self.assertEqual(self.run_gh(r"sys.stdout.buffer.write(b'a\rb\r\nc\xb1\n')"), "a\rb\r\nc\ufffd\n")
@@ -2926,13 +2940,17 @@ class GhTests(unittest.TestCase):
             self.run_gh(script)
         self.assertEqual(self.run_gh(script, check=False), "")
 
+    def test_call_without_a_fake_fails_the_test(self):
+        with self.assertRaisesRegex(AssertionError, "repos/o/r"):
+            github_api.issue_comments("o/r", 1)
+
 
 class SincePatchTests(unittest.TestCase):
     """이전 회차가 검토한 커밋 뒤의 변경을 읽는다."""
 
-    def since(self, compared: str) -> pr_review.Patch:
-        with mock.patch.object(pr_review, "gh", return_value=compared), contextlib.redirect_stderr(io.StringIO()) as log:
-            patch = pr_review.since_patch("o/r", {"sha": "old"}, HEAD, {QUOTED_NAME})
+    def since(self, compared: str) -> Patch:
+        with mock.patch.object(github_api, "gh", return_value=compared), contextlib.redirect_stderr(io.StringIO()) as log:
+            patch = since_patch("o/r", {"sha": "old"}, HEAD, {QUOTED_NAME})
         self.log = log.getvalue()
         return patch
 
@@ -2940,7 +2958,7 @@ class SincePatchTests(unittest.TestCase):
         self.assertEqual(self.since(PATCH + QUOTED_PATCH).paths, {QUOTED_NAME})
 
     def test_comparison_that_cannot_be_read_counts_as_no_comparison(self):
-        self.assertEqual(self.since(QUOTED_PATCH + "diff --git ::error::x y\n"), pr_review.Patch())
+        self.assertEqual(self.since(QUOTED_PATCH + "diff --git ::error::x y\n"), Patch())
         self.assertIn("'::error::x y'", self.log)
 
 
@@ -3026,8 +3044,8 @@ class IssueCommentsTests(unittest.TestCase):
     def test_line_separator_in_a_body_does_not_split_the_listing(self):
         comments = [{"id": 1, "body": "a\u2028b\u2029c\u0085d"}, {"id": 2, "body": "e"}]
         out = "\n".join(json.dumps(comment, ensure_ascii=False) for comment in comments) + "\n"
-        with mock.patch.object(pr_review, "gh", return_value=out):
-            self.assertEqual(pr_review.issue_comments("o/r", 1), comments)
+        with mock.patch.object(github_api, "gh", return_value=out):
+            self.assertEqual(github_api.issue_comments("o/r", 1), comments)
 
 
 if __name__ == "__main__":

@@ -73,9 +73,9 @@ def path_references(root: Path, number: str, own: str) -> list[str]:
 
 
 def open_issues(repo: str, number: str) -> list[dict]:
-    import pr_review
+    import github_api
 
-    out = pr_review.gh(f"repos/{repo}/issues?labels=adr:{number}&state=open&per_page=100", "--paginate", "--jq", ".[] | {number, title, pull_request} | @json")
+    out = github_api.gh(f"repos/{repo}/issues?labels=adr:{number}&state=open&per_page=100", "--paginate", "--jq", ".[] | {number, title, pull_request} | @json")
     issues = [json.loads(line) for line in out.split("\n") if line.strip()]
     return [issue for issue in issues if not issue.get("pull_request")]
 

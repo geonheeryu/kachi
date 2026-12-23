@@ -313,11 +313,11 @@ class OutputTests(unittest.TestCase):
 class ApplyTests(unittest.TestCase):
     def setUp(self):
         self.calls: list[tuple[str, ...]] = []
-        self.saved = (issue_check.pr_review.gh, issue_check.pr_review.issue_comments)
-        issue_check.pr_review.issue_comments = lambda repo, number: []
+        self.saved = (issue_check.github_api.gh, issue_check.github_api.issue_comments)
+        issue_check.github_api.issue_comments = lambda repo, number: []
 
     def tearDown(self):
-        issue_check.pr_review.gh, issue_check.pr_review.issue_comments = self.saved
+        issue_check.github_api.gh, issue_check.github_api.issue_comments = self.saved
 
     def fake_gh(self, fail_on: str):
         def gh(path, *args, stdin=None, check=True):
@@ -328,14 +328,14 @@ class ApplyTests(unittest.TestCase):
         return gh
 
     def test_failed_comment_leaves_no_format_ok(self):
-        issue_check.pr_review.gh = self.fake_gh(fail_on="/comments")
+        issue_check.github_api.gh = self.fake_gh(fail_on="/comments")
         with self.assertRaises(RuntimeError):
             issue_check.apply("o/r", 7, {"format:ok", "kind:change"}, "kind:change", ["출처: 필수 항목이 없거나 비었다"])
         self.assertEqual(self.calls[0], ("repos/o/r/issues/7/labels/format%3Aok", "-X", "DELETE"))
         self.assertFalse(any(call[0].endswith("/labels") for call in self.calls))
 
     def test_new_label_is_added_after_the_comment(self):
-        issue_check.pr_review.gh = self.fake_gh(fail_on="never")
+        issue_check.github_api.gh = self.fake_gh(fail_on="never")
         issue_check.apply("o/r", 7, {"format:invalid"}, "kind:change", [])
         self.assertEqual([call[0] for call in self.calls], ["repos/o/r/issues/7/labels/format%3Ainvalid", "repos/o/r/issues/7/comments", "repos/o/r/issues/7/labels"])
 

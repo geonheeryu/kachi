@@ -7,7 +7,7 @@
 
 세지 않는 PR은 까닭마다 건수를 따로 적는다.
   실험                base나 head 브랜치가 exp/로 시작한다
-  상태를 읽지 못함    봇 요약이 없거나 숨은 상태가 pr_review.py가 읽는 모양이 아니다
+  상태를 읽지 못함    봇 요약이 없거나 숨은 상태가 review_bot/state.py가 읽는 모양이 아니다
   미완료              PR의 마지막 head의 검토를 마치지 못했다. 지적의 상태가 앞 회차의 것이다
   요청 실패           코멘트를 받지 못했다. 번호와 까닭을 로그에 적고 1로 끝난다
 
@@ -23,8 +23,10 @@ import sys
 from collections import Counter
 from datetime import date
 
-import pr_review
-from pr_review import EXPLAINED, OPEN, RESOLVED
+import github_api
+from review_bot.results import EXPLAINED, OPEN, RESOLVED
+from review_bot.stage1 import author_comments
+from review_bot.state import find_previous_summary, parse_state, shows_verdict
 
 SKIPPED = EXPERIMENT, UNREADABLE, INCOMPLETE, FAILED = "실험", "상태를 읽지 못함", "미완료", "요청 실패"
 NOT_DEFECT = "고쳤으나 결함 아님"
@@ -35,7 +37,7 @@ ANSWER = re.compile(rf"^(R[0-9]+-[0-9]+): (틀림|의도|무관|{NOT_DEFECT})(?=
 
 def merged_pulls(repo: str, since: date) -> list[dict]:
     """since(UTC)부터 병합된 PR."""
-    out = pr_review.gh(f"repos/{repo}/pulls?state=closed&per_page=100", "--paginate", "--jq", ".[] | @json")
+    out = github_api.gh(f"repos/{repo}/pulls?state=closed&per_page=100", "--paginate", "--jq", ".[] | @json")
     pulls = [json.loads(line) for line in out.split("\n") if line.strip()]
     return [pull for pull in pulls if pull["merged_at"] and pull["merged_at"][:10] >= since.isoformat()]
 
@@ -60,14 +62,14 @@ def read_pull(repo: str, pull: dict) -> tuple[str, Counter]:
     """세지 않는 까닭과 건수. 세는 PR이면 까닭이 빈 문자열이다."""
     if any(pull[side]["ref"].startswith("exp/") for side in ("base", "head")):
         return EXPERIMENT, Counter()
-    comments = pr_review.issue_comments(repo, pull["number"])
-    summary = pr_review.find_previous_summary(comments)
-    state = pr_review.parse_state(summary["body"]) if summary else None
+    comments = github_api.issue_comments(repo, pull["number"])
+    summary = find_previous_summary(comments)
+    state = parse_state(summary["body"]) if summary else None
     if state is None:
         return UNREADABLE, Counter()
-    if not pr_review.shows_verdict(state, pull["head"]["sha"]):
+    if not shows_verdict(state, pull["head"]["sha"]):
         return INCOMPLETE, Counter()
-    written = pr_review.author_comments(comments, pull["user"]["login"])
+    written = author_comments(comments, pull["user"]["login"])
     return "", count_findings(state["findings"], "\n".join(c["body"] for c in written))
 
 
