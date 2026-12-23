@@ -1,10 +1,13 @@
 """2단 검토 워크플로의 결과 스키마, 측정 값 step, main 커밋을 정하고 꺼내는 step, job 사이의 값 연결을 검사한다.
+스크립트의 stage 명령이 만드는 스키마와 시스템 프롬프트가 워크플로의 것과 같은지, 명령마다 필요한 인자만 받는지도 본다.
 
 워크플로는 YAML 라이브러리 없이 줄로 읽는다. step은 id로 찾고, run 블록은 GitHub처럼 셸에 넘겨 실행한다.
 """
 
 from __future__ import annotations
 
+import contextlib
+import io
 import json
 import os
 import re
@@ -14,6 +17,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 import pr_review
 from helpers import SCRIPTS_DIR
@@ -383,8 +387,8 @@ class MainShaStepTests(StepRunner):
         self.assertEqual(self.output.read_text(encoding="utf-8"), "")
 
 
-class ExtractStepTests(StepRunner):
-    """review job이 첫 job이 정한 커밋에서 지침, REVIEW.md, 스크립트를 꺼낸다. PR head와 main 끝의 판은 쓰지 않는다."""
+class PickedCommitRunner(StepRunner):
+    """첫 job이 정한 커밋이 있는 원격 저장소와 PR head를 받은 작업 트리. 지침, REVIEW.md, 스크립트가 정한 커밋, main 끝, PR head에서 다르다."""
 
     PICKED = {
         ".agents/pr-review-common.md": "공통 지침 main\n",
@@ -426,6 +430,10 @@ class ExtractStepTests(StepRunner):
     def extract(self, sha: str) -> subprocess.CompletedProcess:
         return self.run_step("extract", BASH, {**git_env(self.temp), "REVIEW_SHA": sha}, cwd=self.work)
 
+
+class ExtractStepTests(PickedCommitRunner):
+    """review job이 첫 job이 정한 커밋에서 지침, REVIEW.md, 스크립트를 꺼낸다. PR head와 main 끝의 판은 쓰지 않는다."""
+
     def test_extracts_directories_and_system_prompt_from_the_picked_commit(self):
         done = self.extract(self.picked)
         self.assertEqual(done.returncode, 0, done.stderr)
@@ -442,6 +450,115 @@ class ExtractStepTests(StepRunner):
     def test_fails_when_the_commit_has_no_review_md(self):
         done = self.extract(self.without_review)
         self.assertNotEqual(done.returncode, 0)
+
+
+class StageSchemaTests(unittest.TestCase):
+    """stage가 내는 결과 스키마의 글."""
+
+    def test_schema_equals_both_workflow_steps(self):
+        schema = json.loads(pr_review.schema_line(pr_review.STAGES["bug"].schema))
+        for step_id in ("claude", "claude_fallback"):
+            with self.subTest(step=step_id):
+                self.assertEqual(schema, json_schema(step_id))
+
+    def test_line_fits_in_single_quotes_and_reads_back(self):
+        quoted = {"type": "string", "enum": ["it's", "\\'", "줄\n바꿈\u2028"]}
+        for schema in (pr_review.STAGES["bug"].schema, quoted):
+            with self.subTest(schema=schema):
+                line = pr_review.schema_line(schema)
+                self.assertTrue(line.isascii())
+                self.assertEqual(line.splitlines(), [line])
+                self.assertNotIn("'", line)
+                self.assertEqual(json.loads(line), schema)
+
+
+class StageCommandTests(PickedCommitRunner):
+    """stage 명령이 --ref 커밋의 파일로 시스템 프롬프트를 쓰고, 다 쓴 뒤에만 schema를 낸다."""
+
+    # 줄바꿈을 바꾸거나 더하면 바이트가 달라지는 글
+    PICKED = {
+        **PickedCommitRunner.PICKED,
+        ".agents/pr-review-common.md": "공통 지침 main\r\n끝에 줄바꿈 없음",
+        "REVIEW.md": "\n루트 규칙 main\r\n\n",
+    }
+
+    def setUp(self):
+        super().setUp()
+        self.input = self.temp / "input"
+        self.input.mkdir()
+        self.out = self.temp / "system.md"
+
+    def stage(self, cwd: Path | None = None, github_output: bool = True, **changed: str) -> subprocess.CompletedProcess:
+        """정한 커밋으로 부른다. changed에 적은 인자만 바꾼다."""
+        values = {"name": "bug", "ref": self.picked, "input": str(self.input), "out": str(self.out), **changed}
+        args = [part for key, text in values.items() for part in (f"--{key}", text)]
+        env = {**git_env(self.temp), **({"GITHUB_OUTPUT": str(self.output)} if github_output else {})}
+        command = [sys.executable, str(SCRIPTS_DIR / "pr_review.py"), "stage", *args]
+        return subprocess.run(command, cwd=cwd or self.source, env=env, capture_output=True, text=True)
+
+    def assert_fails_without_schema(self, done: subprocess.CompletedProcess) -> None:
+        self.assertNotEqual(done.returncode, 0)
+        self.assertNotIn("Traceback", done.stderr)
+        self.assertEqual(self.output.read_text(encoding="utf-8"), "")
+        self.assertNotIn("schema=", done.stdout)
+
+    def test_reads_the_ref_and_not_the_working_tree(self):
+        (self.source / "REVIEW.md").write_text("커밋하지 않은 규칙\n", encoding="utf-8")
+        done = self.stage()
+        self.assertEqual(done.returncode, 0, done.stderr)
+        expected = self.PICKED[".agents/pr-review-common.md"] + "\n\n" + self.PICKED["REVIEW.md"]
+        self.assertEqual(self.out.read_bytes(), expected.encode("utf-8"))
+
+    def test_system_prompt_equals_the_extract_step(self):
+        extracted = self.extract(self.picked)
+        self.assertEqual(extracted.returncode, 0, extracted.stderr)
+        done = self.stage(cwd=self.work)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(self.out.read_bytes(), (self.runner_temp / "pr-review-system.md").read_bytes())
+
+    def test_schema_goes_to_github_output_or_stdout(self):
+        line = f"schema={pr_review.schema_line(pr_review.STAGES['bug'].schema)}\n"
+        self.assertEqual(self.stage().stdout, "")
+        self.assertEqual(self.output.read_text(encoding="utf-8"), line)
+        self.assertEqual(self.stage(github_output=False).stdout, line)
+
+    def test_fails_without_schema_when_the_commit_has_no_review_md(self):
+        self.assert_fails_without_schema(self.stage(ref=self.without_review))
+        self.assertFalse(self.out.exists())
+
+    def test_fails_without_schema_when_ref_is_not_a_40_character_sha(self):
+        for ref in ("main", self.picked[:12], self.picked + "\n", "A" * 40):
+            with self.subTest(ref=ref):
+                self.assert_fails_without_schema(self.stage(ref=ref))
+
+    def test_fails_without_schema_when_input_is_missing(self):
+        self.assert_fails_without_schema(self.stage(input=str(self.temp / "없음")))
+
+    def test_fails_without_schema_when_the_stage_is_unknown(self):
+        self.assert_fails_without_schema(self.stage(name="security"))
+
+    def test_fails_without_schema_when_out_cannot_be_written(self):
+        self.assert_fails_without_schema(self.stage(out=str(self.temp / "없음" / "system.md")))
+
+
+class CommandLineTests(unittest.TestCase):
+    """하위 명령마다 받는 인자가 다르다."""
+
+    PR = ["--repo", "o/r", "--pr", "7", "--head", "a" * 40]
+
+    def test_collect_and_post_keep_their_arguments(self):
+        with mock.patch.object(pr_review, "collect", return_value=0) as collect, mock.patch.object(pr_review, "post", return_value=1) as post:
+            self.assertEqual(pr_review.main(["collect", *self.PR, "--out", "input"]), 0)
+            self.assertEqual(pr_review.main(["post", *self.PR]), 1)
+        collect.assert_called_once_with("o/r", 7, "a" * 40, Path("input"))
+        post.assert_called_once_with("o/r", 7, "a" * 40)
+
+    def test_stage_does_not_take_pr_arguments(self):
+        stage = ["stage", "--name", "bug", "--ref", "a" * 40, "--input", ".", "--out", "system.md"]
+        with mock.patch.object(pr_review, "stage") as called, contextlib.redirect_stderr(io.StringIO()):
+            with self.assertRaises(SystemExit):
+                pr_review.main([*stage, *self.PR])
+        called.assert_not_called()
 
 
 class MainCommitWiringTests(unittest.TestCase):

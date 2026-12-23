@@ -12,10 +12,16 @@
            PR_REVIEW_MODEL, PR_REVIEW_TURNS, PR_REVIEW_MAX_TURNS, PR_REVIEW_SUBTYPE, PR_REVIEW_COST는 요약의 검토 기록에 적는다.
            봇 결과가 없으면 미완료 요약을 쓰고 앞 회차의 요약은 그 안에 접는다. 요약이 이미 이 커밋의 판정을 담고 있으면 고치지 않는다.
            실행의 커밋이 PR의 head가 아니면 쓰지 않는다.
+  stage    모델 단계 하나의 시스템 프롬프트를 --ref 커밋의 파일로 만들어 --out에 쓰고, GITHUB_OUTPUT에 schema(결과 스키마, 한 줄 JSON)를 쓴다.
+           GITHUB_OUTPUT이 없으면 같은 줄을 표준 출력에 쓴다. --input은 collect가 쓴 디렉터리다. 있는지만 보고 내용은 읽지 않는다.
+           시스템 프롬프트를 만들지 못하면 schema를 쓰지 않는다.
 
 Usage: python3 scripts/harness/pr_review.py collect --repo O/R --pr N --head SHA --out DIR
        python3 scripts/harness/pr_review.py post --repo O/R --pr N --head SHA
-exit 0 완료, 1 봇 결과가 없거나 JSON 객체가 아님
+       python3 scripts/harness/pr_review.py stage --name bug --ref SHA --input DIR --out FILE
+exit 0 완료
+     1 post: 봇 결과가 없거나 JSON 객체가 아니다. stage: 시스템 프롬프트를 만들지 못했다
+     2 인자가 틀렸다
 """
 from __future__ import annotations
 
@@ -36,7 +42,7 @@ STATE_OPEN = "<!-- pr-review-state"
 BOT_LOGIN = "github-actions[bot]"
 GRADES = ("P0", "P1", "P2")
 OPEN, RESOLVED, EXPLAINED = "남음", "해결됨", "소명됨"
-STATUSES = (OPEN, RESOLVED, EXPLAINED)
+STATUSES = (RESOLVED, EXPLAINED, OPEN)
 NO_VERDICT = "판정 없음"
 COMMENT_LIMIT = 65536  # GitHub 코멘트 본문의 글자 수 상한
 INLINE_LIMIT = 10
@@ -53,6 +59,62 @@ RESULT_VARIABLES = {
     "security": "PR_REVIEW_RESULT_SECURITY",
     "confirm": "PR_REVIEW_RESULT_CONFIRM",
 }
+# 봇이 내는 결과의 JSON 스키마. 필드의 뜻은 지침의 "결과" 절에 있다
+RESULT_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "findings": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {
+                    "grade": {"type": "string", "enum": list(GRADES)},
+                    "path": {"type": "string"},
+                    "line": {"type": "integer"},
+                    "text": {"type": "string"},
+                    "rule": {"type": "string"},
+                    "kind": {"type": "string"},
+                },
+                "required": ["grade", "path", "line", "text", "rule", "kind"],
+            },
+        },
+        "pre_existing": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {"path": {"type": "string"}, "line": {"type": "integer"}, "text": {"type": "string"}},
+                "required": ["path", "line", "text"],
+            },
+        },
+        "previous": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {
+                    "id": {"type": "string"},
+                    "status": {"type": "string", "enum": list(STATUSES)},
+                    "note": {"type": "string"},
+                },
+                "required": ["id", "status"],
+            },
+        },
+        "questions": {"type": "array", "items": {"type": "string"}},
+        "reviewed": {"type": "string"},
+        "not_reviewed": {"type": "string"},
+    },
+    "required": ["findings", "pre_existing", "previous", "questions", "reviewed", "not_reviewed"],
+}
+
+
+@dataclass(frozen=True)
+class Stage:
+    """모델 단계 하나. prompt_files는 시스템 프롬프트를 이루는 파일이고 적힌 순서로 잇는다."""
+
+    schema: dict
+    prompt_files: tuple[str, ...]
+
+
+STAGES = {"bug": Stage(RESULT_SCHEMA, (".agents/pr-review-common.md", "REVIEW.md"))}
 UNKNOWN = "?"
 # 측정 값의 이름, 환경 변수, 받아들이는 형식
 USAGE_VARIABLES = (
@@ -816,17 +878,57 @@ def post(repo: str, pr: int, head: str) -> int:
     return 0
 
 
+def schema_line(schema: dict) -> str:
+    """워크플로가 --json-schema '<값>'으로 넣을 한 줄. ASCII만 쓰고, 셸의 작은따옴표를 닫지 않게 작은따옴표도 JSON 표기로 적는다."""
+    return json.dumps(schema, separators=(",", ":")).replace("'", "\\u0027")
+
+
+def file_at(ref: str, path: str) -> bytes:
+    done = subprocess.run(["git", "show", f"{ref}:{path}"], capture_output=True)
+    if done.returncode != 0:
+        raise RuntimeError(f"{ref}의 {path}를 읽지 못했다: {done.stderr.decode('utf-8', 'replace').strip()}")
+    return done.stdout
+
+
+def stage(name: str, ref: str, collected: Path, out: Path) -> int:
+    # 브랜치 이름이나 줄인 SHA는 실행 중에 다른 커밋을 가리킬 수 있다
+    if not re.fullmatch(r"[0-9a-f]{40}", ref):
+        print(f"--ref가 40자 SHA가 아니다: {ref!r}", file=sys.stderr)
+        return 1
+    if not collected.is_dir():
+        print(f"--input 디렉터리가 없다: {collected}", file=sys.stderr)
+        return 1
+    try:
+        out.write_bytes(b"\n\n".join(file_at(ref, path) for path in STAGES[name].prompt_files))
+    except (RuntimeError, OSError) as error:
+        print(f"시스템 프롬프트를 만들지 못했다: {error}", file=sys.stderr)
+        return 1
+    # 모델 단계는 schema가 있어야 돈다. 시스템 프롬프트를 다 쓴 뒤에 써서 지시 없이 검토하지 않게 한다.
+    schema = schema_line(STAGES[name].schema)
+    if os.environ.get("GITHUB_OUTPUT"):
+        set_output("schema", schema)
+    else:
+        print(f"schema={schema}")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("command", choices=("collect", "post"))
-    parser.add_argument("--repo", required=True)
-    parser.add_argument("--pr", required=True, type=int)
-    parser.add_argument("--head", required=True)
-    parser.add_argument("--out", type=Path)
+    commands = parser.add_subparsers(dest="command", required=True)
+    collect_parser, post_parser, stage_parser = (commands.add_parser(name) for name in ("collect", "post", "stage"))
+    for pr_parser in (collect_parser, post_parser):
+        pr_parser.add_argument("--repo", required=True)
+        pr_parser.add_argument("--pr", required=True, type=int)
+        pr_parser.add_argument("--head", required=True)
+    collect_parser.add_argument("--out", required=True, type=Path)
+    stage_parser.add_argument("--name", required=True, choices=tuple(STAGES))
+    stage_parser.add_argument("--ref", required=True)
+    stage_parser.add_argument("--input", required=True, type=Path)
+    stage_parser.add_argument("--out", required=True, type=Path)
     args = parser.parse_args(argv)
+    if args.command == "stage":
+        return stage(args.name, args.ref, args.input, args.out)
     if args.command == "collect":
-        if not args.out:
-            parser.error("collect에는 --out이 필요하다")
         return collect(args.repo, args.pr, args.head, args.out)
     return post(args.repo, args.pr, args.head)
 
