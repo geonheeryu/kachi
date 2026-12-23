@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import dataclasses
 import json
 import os
 import re
@@ -29,17 +30,21 @@ TOKEN = "oauth-token-for-test"
 CASE_ID = "case-id-not-for-the-bot"
 ANSWER = "봇에게 보이면 안 되는 정답이다."
 SOURCE = "src/A.kt"
+EXPECTED = "PR_REVIEW_EXPECTED: bug,confirm\n"
 JUDGE = "judge-model"
 
-# 부른 차례대로 REVIEWS나 JUDGES의 답을 내고, 받은 것을 CALLS에 적는 실행 파일
+# 부른 차례대로 REVIEWS, CONFIRMS, JUDGES의 답을 내고, 받은 것을 CALLS에 적는 실행 파일.
+# CONFIRMS가 비어 있으면 확인 호출은 모든 후보에 `유지`로 답한다
 FAKE_BOT = """#!{python} -IS
 import json, os, signal, sys
 from pathlib import Path
 
 REVIEWS = {reviews!r}
+CONFIRMS = {confirms!r}
 JUDGES = {judges!r}
 CALLS = Path({calls!r})
-role = "review" if "--append-system-prompt-file" in sys.argv else "judge"
+schema = json.loads(sys.argv[sys.argv.index("--json-schema") + 1])
+role = {{"findings": "review", "decisions": "confirm", "same": "judge"}}[next(iter(schema["properties"]))]
 number = len(list(CALLS.glob(role + "-*")))
 config = Path(os.environ["CLAUDE_CONFIG_DIR"])
 inputs = Path(".pr-review-input")
@@ -51,13 +56,17 @@ record = {{
     "inputs": {{path.name: path.read_text(encoding="utf-8") for path in inputs.iterdir()}} if inputs.is_dir() else {{}},
     "config": sorted(os.listdir(config)),
 }}
-if role == "review":
+if role != "judge":
     record["system"] = Path(sys.argv[sys.argv.index("--append-system-prompt-file") + 1]).read_text(encoding="utf-8")
     record["answers"] = [str(path) for path in Path(os.environ["TMPDIR"]).rglob("review_eval")]
     record["source"] = Path({source!r}).read_text(encoding="utf-8")
 (CALLS / f"{{role}}-{{number}}").write_text(json.dumps(record), encoding="utf-8")
 (config / "history.jsonl").write_text("앞 호출의 기록", encoding="utf-8")
-reply = (REVIEWS if role == "review" else JUDGES)[number]
+replies = {{"review": REVIEWS, "confirm": CONFIRMS, "judge": JUDGES}}[role]
+if role == "confirm" and not CONFIRMS:
+    candidates = json.loads(record["inputs"]["candidates.json"])
+    replies = {{number: {{"decisions": [{{"id": c["id"], "decision": "유지", "note": "까닭"}} for c in candidates]}}}}
+reply = replies[number]
 if reply == "hang":
     signal.pause()
 if reply == "leak":
@@ -77,6 +86,11 @@ def finding(grade: str = "P1", line: int = 2, title: str = "title") -> dict:
 
 def result(*findings: dict) -> dict:
     return {"findings": list(findings), "pre_existing": [], "previous": [], "questions": [], "reviewed": "diff", "unverified": []}
+
+
+def decisions(**answers: str) -> dict:
+    """후보 번호마다의 확인 답."""
+    return {"decisions": [{"id": number, "decision": answer, "note": "확인한 까닭"} for number, answer in answers.items()]}
 
 
 def same(*numbers: str) -> dict:
@@ -105,6 +119,7 @@ class History:
         self.review = self.repo.commit(f"{CASE_ID} {ANSWER}")
         git("update-ref", "refs/remotes/origin/main", "HEAD", cwd=self.root)
         self.repo.write(".agents/pr-review-common.md", "공통 지침\n")
+        self.repo.write(".agents/pr-review-confirm.md", "확인 지침\n")
         self.repo.write("REVIEW.md", "루트 규칙\n")
         self.repo.write(WORKFLOW_PATH, WORKFLOW)
         self.repo.write("scripts/harness/review_eval/cases/a.json", ANSWER)
@@ -146,19 +161,23 @@ class EvalTestCase(unittest.TestCase):
     def control(self, name: str = "control") -> dict:
         return self.case(name, kind="control", answer="", locations=[], rule="")
 
-    def bot(self, reviews: list, judges: list = ()) -> Path:
+    def bot(self, reviews: list, judges: list, confirms: list) -> Path:
         path = self.temp / "fake-claude"
         path.write_text(
-            FAKE_BOT.format(python=sys.executable, reviews=list(reviews), judges=list(judges), calls=str(self.calls), source=SOURCE),
+            FAKE_BOT.format(
+                python=sys.executable, reviews=list(reviews), judges=list(judges), confirms=list(confirms), calls=str(self.calls), source=SOURCE,
+            ),
             encoding="utf-8",
         )
         path.chmod(0o755)
         return path
 
-    def run_eval(self, *args: str, reviews: list = (), judges: list = (), env: dict | None = None) -> subprocess.CompletedProcess:
+    def run_eval(
+        self, *args: str, reviews: list = (), judges: list = (), confirms: list = (), env: dict | None = None,
+    ) -> subprocess.CompletedProcess:
         merged = {
             "PATH": os.environ["PATH"], "HOME": str(self.temp), "TMPDIR": str(self.tmpdir),
-            "CLAUDE_BIN": str(self.bot(reviews, judges)), "CLAUDE_CODE_OAUTH_TOKEN": TOKEN, **(env or {}),
+            "CLAUDE_BIN": str(self.bot(reviews, judges, confirms)), "CLAUDE_CODE_OAUTH_TOKEN": TOKEN, **(env or {}),
         }
         command = [sys.executable, str(RUN), "--repo-dir", str(history.root), "--cases", str(self.cases), *args]
         return subprocess.run(command, env=merged, cwd=self.temp, capture_output=True, text=True, encoding="utf-8")
@@ -169,6 +188,10 @@ class EvalTestCase(unittest.TestCase):
 
     def recorded(self, role: str) -> list[dict]:
         return [json.loads(path.read_text(encoding="utf-8")) for path in sorted(self.calls.glob(f"{role}-*"))]
+
+    def forget_calls(self) -> None:
+        shutil.rmtree(self.calls)
+        self.calls.mkdir()
 
     def assert_scored(self, done: subprocess.CompletedProcess, line: str) -> None:
         self.assertEqual(done.returncode, 0, done.stderr)
@@ -229,9 +252,9 @@ class CaseFileTests(EvalTestCase):
 class BotCallTests(EvalTestCase):
     """봇이 워크플로와 같은 인자와 입력을 받고, 그 밖의 것은 받지 않는다."""
 
-    def workflow_arguments(self) -> list[str]:
+    def workflow_arguments(self, job: str = "review") -> list[str]:
         lines = WORKFLOW.split("\n")
-        text = workflow_steps.block(workflow_steps.step(lines, "claude"), "claude_args")
+        text = workflow_steps.block(workflow_steps.step(workflow_steps.job(lines, job), "claude"), "claude_args")
         for name, value in workflow_steps.mapping(lines, "env", depth=0).items():
             text = text.replace("${{ env." + name + " }}", value)
         return shlex.split(text)
@@ -247,6 +270,33 @@ class BotCallTests(EvalTestCase):
                 self.assertEqual(option(call["args"], name), option(expected, name))
         self.assertIn("너는 CI의 PR 검토 봇이다.", call["prompt"])
         self.assertEqual(call["system"], "공통 지침\n\n\n루트 규칙\n")
+
+    def test_confirm_call_comes_from_the_confirm_job(self):
+        self.case()
+        # 두 job의 턴 상한이 다른 워크플로
+        lines = WORKFLOW.split("\n")
+        at = workflow_steps.key_line(lines, "confirm", depth=2)
+        text = "\n".join(lines[:at] + ["\n".join(lines[at:]).replace("--max-turns ${{ env.REVIEW_MAX_TURNS }}", "--max-turns 7")])
+        done = self.score("--config-ref", history.config_with(WORKFLOW_PATH, text), reviews=[result(finding())], judges=[same()])
+        self.assertEqual(done.returncode, 0, done.stderr)
+        [review], [call] = self.recorded("review"), self.recorded("confirm")
+        self.assertEqual((option(review["args"], "--max-turns"), option(call["args"], "--max-turns")), ("40", "7"))
+        expected = self.workflow_arguments("confirm")
+        for name in ("--model", "--allowedTools", "--disallowedTools", "--setting-sources", "--permission-mode"):
+            with self.subTest(option=name):
+                self.assertEqual(option(call["args"], name), option(expected, name))
+        self.assertIn("확인 호출을 맡는다.", call["prompt"])
+        self.assertEqual(call["system"], "공통 지침\n\n\n루트 규칙\n\n\n확인 지침\n")
+        self.assertEqual(set(call["inputs"]) - set(review["inputs"]), {"candidates.json"})
+        self.assertEqual([c["id"] for c in json.loads(call["inputs"]["candidates.json"])], ["C1"])
+        self.assertEqual(call["answers"], [])
+
+    def test_time_limit_is_the_one_of_the_model_step_or_of_the_job(self):
+        config = run.Config(history.root, history.config, history.root, WORKFLOW.split("\n"), "bug,confirm")
+        self.assertEqual((config.timeout("bug"), config.timeout("confirm")), (10 * 60, 10 * 60))
+        unbounded = re.sub(r"^        timeout-minutes: .*\n", "", WORKFLOW, flags=re.M)
+        self.assertEqual(dataclasses.replace(config, workflow=unbounded.split("\n")).timeout("bug"), 30 * 60)
+        self.assertEqual(dataclasses.replace(config, limit=0.3).timeout("confirm"), 0.3)
 
     def test_temporary_directory_with_a_space_and_a_quote(self):
         self.case()
@@ -336,26 +386,38 @@ class ConfigCommitTests(EvalTestCase):
 
     def test_workflow_that_expects_another_stage(self):
         self.case()
-        for expected in ("bug,confirm", "security", ""):
+        for expected in ("bug,security", "security", ""):
             with self.subTest(expected=expected):
                 changed = history.config_with(
-                    WORKFLOW_PATH, WORKFLOW.replace("PR_REVIEW_EXPECTED: bug\n", f"PR_REVIEW_EXPECTED: {expected}\n")
+                    WORKFLOW_PATH, WORKFLOW.replace(EXPECTED, f"PR_REVIEW_EXPECTED: {expected}\n")
                 )
                 self.assertNotEqual(changed, history.config)
-                self.assert_fails_without_calls(self.score("--config-ref", changed), f"bug 하나가 아니다: {expected or '없음'}")
+                self.assert_fails_without_calls(self.score("--config-ref", changed), f"bug나 bug,confirm이 아니다: {expected or '없음'}")
 
     def test_stage_that_the_workflow_does_not_expect_is_not_scored(self):
         self.case()
         self.assertIn("confirm", pr_review.STAGES)
-        self.assertIn("PR_REVIEW_EXPECTED: bug\n", WORKFLOW)
-        done = self.score(reviews=[result(finding())], judges=[same("C-1", "R1-1")])
-        self.assert_scored(done, "후보 1/1 · 게시 1/1")
-        self.assertEqual(len(self.recorded("review")), 1)
+        # 확인을 기대하지 않는 커밋의 스크립트에는 candidates가 없을 수 있다
+        history.repo.write("scripts/harness/pr_review.py", SCRIPT.replace("def candidates(", "def listed_candidates("))
+        changed = history.config_with(WORKFLOW_PATH, WORKFLOW.replace(EXPECTED, "PR_REVIEW_EXPECTED: bug\n"))
+        done = self.score("--config-ref", changed, reviews=[result(finding())], judges=[same("C-1", "R1-1")])
+        self.assert_scored(done, "후보 1/1 · 확인 뒤 - · 게시 1/1 · 위치 1/1 · 결과 없음 0 · 판정 실패 0 · 확인 실패 0/0 · 비용 $0.2500")
+        self.assertEqual((len(self.recorded("review")), self.recorded("confirm")), (1, []))
+
+    def test_expected_results_are_found_behind_another_env(self):
+        self.case()
+        changed = history.config_with(WORKFLOW_PATH, WORKFLOW.replace("  post:\n", "  post:\n    env:\n      OTHER: value\n"))
+        self.assertNotEqual(changed, history.config)
+        done = self.score("--config-ref", changed, reviews=[result(finding())], judges=[same("R1-1")])
+        self.assert_scored(done, "확인 뒤 1/1")
+        self.assertEqual(len(self.recorded("confirm")), 1)
 
     def test_missing_function(self):
         self.case()
-        changed = history.config_with("scripts/harness/pr_review.py", SCRIPT.replace("write_input", "write_files"))
-        self.assert_fails_without_calls(self.score("--config-ref", changed), "write_input")
+        for name in ("write_input", "candidates"):
+            with self.subTest(name=name):
+                changed = history.config_with("scripts/harness/pr_review.py", SCRIPT.replace(f"def {name}(", "def renamed("))
+                self.assert_fails_without_calls(self.score("--config-ref", changed), f"없다: {name}")
 
     def test_script_that_prints_something_else(self):
         self.case()
@@ -368,8 +430,8 @@ class ConfigCommitTests(EvalTestCase):
         script = SCRIPT.replace('"title"', '"headline"').replace("NEW_LIMIT = 30", "NEW_LIMIT = 0")
         other = history.config_with("scripts/harness/pr_review.py", script)
         replies = {
-            history.config: ("title", [result(finding()), result(finding(title="headline"))], "후보 1/2 · 게시 1/2 · 위치 1/2 · 결과 없음 1"),
-            other: ("headline", [result(finding(title="headline")), result(finding())], "후보 1/2 · 게시 0/2 · 위치 1/2 · 결과 없음 1"),
+            history.config: ("title", [result(finding()), result(finding(title="headline"))], "후보 1/2 · 확인 뒤 1/2 · 게시 1/2 · 위치 1/2 · 결과 없음 1"),
+            other: ("headline", [result(finding(title="headline")), result(finding())], "후보 1/2 · 확인 뒤 0/2 · 게시 0/2 · 위치 1/2 · 결과 없음 1"),
         }
         for commit, (field, reviews, line) in replies.items():
             with self.subTest(field=field):
@@ -381,8 +443,7 @@ class ConfigCommitTests(EvalTestCase):
                 self.assertIn(field, schema["properties"]["findings"]["items"]["properties"])
                 [judged] = self.recorded("judge")
                 self.assertIn(f'"{field}": "중복 발송"', judged["prompt"])
-                shutil.rmtree(self.calls)
-                self.calls.mkdir()
+                self.forget_calls()
 
 
 class TokenTests(EvalTestCase):
@@ -393,7 +454,7 @@ class TokenTests(EvalTestCase):
     def test_token_in_the_output_of_a_failed_bot_is_hidden(self):
         self.case()
         done = self.score(reviews=[result(finding()), NOTHING, "leak"], judges=["leak"])
-        self.assert_scored(done, "후보 0/2 · 게시 0/2 · 위치 0/2 · 결과 없음 2 · 판정 실패 1")
+        self.assert_scored(done, "후보 0/2 · 확인 뒤 0/2 · 게시 0/2 · 위치 0/2 · 결과 없음 2 · 판정 실패 1")
         self.assertEqual(done.stderr.count("봇이 낸 까닭 [가림]"), 2)
         self.assertNotIn(TOKEN, done.stdout + done.stderr)
 
@@ -403,21 +464,21 @@ class ScoreTests(EvalTestCase):
         self.case()
         reviews = [result(finding()), result(finding()), result(finding(line=1))]
         done = self.score(reviews=reviews, judges=[same("C-1", "R1-1"), same("C-1", "R1-1"), same()])
-        self.assert_scored(done, f"{CASE_ID} 후보 2/3 · 게시 2/3 · 위치 2/3 · 결과 없음 0 · 판정 실패 0 · 비용 $0.7500 · 규칙 REVIEW.md: 중복 발송")
+        self.assert_scored(done, f"{CASE_ID} 후보 2/3 · 확인 뒤 2/3 · 게시 2/3 · 위치 2/3 · 결과 없음 0 · 판정 실패 0 · 확인 실패 0/3 · 비용 $1.5000 · 규칙 REVIEW.md: 중복 발송")
         self.assertIn(JUDGE, done.stdout.splitlines()[-1])
 
     def test_failed_judge_is_counted_apart(self):
         self.case()
         reviews = [result(finding())] * 4
         done = self.score(reviews=reviews, judges=[same("C-1", "R1-1"), "leak", same("C-9"), {"same": "C-1"}])
-        self.assert_scored(done, "후보 1/1 · 게시 1/1 · 위치 1/1 · 결과 없음 0 · 판정 실패 3")
+        self.assert_scored(done, "후보 1/1 · 확인 뒤 1/1 · 게시 1/1 · 위치 1/1 · 결과 없음 0 · 판정 실패 3")
 
     def test_published_number_alone_counts_and_p2_is_not_published(self):
         self.case()
         # 지적이 없는 실행에서 판정 봇을 부르면 낼 답이 없어 판정 실패가 된다
         reviews = [result(finding()), result(finding("P2")), result()]
         done = self.score(reviews=reviews, judges=[same("R1-1"), same("C-1")])
-        self.assert_scored(done, "후보 2/3 · 게시 1/3 · 위치 2/3 · 결과 없음 0 · 판정 실패 0")
+        self.assert_scored(done, "후보 2/3 · 확인 뒤 1/3 · 게시 1/3 · 위치 2/3 · 결과 없음 0 · 판정 실패 0 · 확인 실패 0/1")
         judges = self.recorded("judge")
         self.assertEqual(len(judges), 2)
         self.assertNotIn("R1-1", judges[1]["prompt"])
@@ -425,7 +486,7 @@ class ScoreTests(EvalTestCase):
     def test_control_lists_published_counts(self):
         self.control()
         done = self.score(reviews=[result(finding(), finding("P0"), finding("P2")), result(), NOTHING])
-        self.assert_scored(done, "control 게시한 P0·P1 2, 0, 결과 없음")
+        self.assert_scored(done, "control 게시한 P0·P1 2, 0, 결과 없음 · 확인 실패 0/1 · 비용 $1.0000")
         self.assertEqual(self.recorded("judge"), [])
 
     def test_judge_model_is_required(self):
@@ -433,6 +494,54 @@ class ScoreTests(EvalTestCase):
         done = self.run_eval()
         self.assertEqual(done.returncode, 2)
         self.assertIn("--judge-model", done.stderr)
+
+
+class ConfirmTests(EvalTestCase):
+    """확인 결과까지 반영한 게시를 채점한다."""
+
+    def score_confirmed(self, grade: str, confirm: object, *numbers: str) -> subprocess.CompletedProcess:
+        self.case()
+        return self.score(reviews=[result(finding("P2", line=1), finding(grade))], confirms=[confirm], judges=[same(*numbers)])
+
+    def test_rejected_p1_is_not_published(self):
+        for answer in ("기각", "근거 없음"):
+            with self.subTest(answer=answer):
+                done = self.score_confirmed("P1", decisions(C1=answer), "C-2")
+                self.assert_scored(done, "후보 1/1 · 확인 뒤 0/1 · 게시 0/1 · 위치 1/1 · 결과 없음 0 · 판정 실패 0 · 확인 실패 0/1 · 비용 $0.5000")
+                self.forget_calls()
+
+    def test_rejected_p0_is_published(self):
+        for answer in ("기각", "근거 없음"):
+            with self.subTest(answer=answer):
+                done = self.score_confirmed("P0", decisions(C1=answer), "C-2", "R1-1")
+                self.assert_scored(done, "후보 1/1 · 확인 뒤 0/1 · 게시 1/1")
+                # 확인의 답이 판정을 흔들지 않게 한다
+                self.assertNotIn("확인한 까닭", self.recorded("judge")[0]["prompt"])
+                self.assertNotIn("confirm_mark", self.recorded("judge")[0]["prompt"])
+                self.forget_calls()
+
+    def test_only_the_answered_candidate_is_dropped(self):
+        self.case()
+        # 후보 번호는 P0부터 매긴다. C1은 둘째 지적이고, 판정 모델에 넘기는 C-1은 첫째 지적이다
+        reviews = [result(finding("P1", line=1), finding("P0", line=2), finding("P1", line=3))] * 2
+        confirms = [decisions(C1="유지", C2="기각", C3="유지"), decisions(C1="기각", C2="기각", C3="유지")]
+        done = self.score(reviews=reviews, confirms=confirms, judges=[same("C-1"), same("C-2", "R1-1")])
+        self.assert_scored(done, "후보 2/2 · 확인 뒤 0/2 · 게시 1/2")
+
+    def test_failed_confirm_publishes_every_candidate(self):
+        for reply in ("leak", NOTHING, {"decisions": []}, {"decisions": [{"id": "C1", "decision": "모름", "note": "글"}]}):
+            with self.subTest(reply=reply):
+                done = self.score_confirmed("P1", reply, "C-2", "R1-1")
+                self.assert_scored(done, "후보 1/1 · 확인 뒤 1/1 · 게시 1/1 · 위치 1/1 · 결과 없음 0 · 판정 실패 0 · 확인 실패 1/1")
+                self.assertIn(f"{CASE_ID} 1번째 실행 확인 실패: ", done.stderr)
+                self.assertNotIn(TOKEN, done.stdout + done.stderr)
+                self.forget_calls()
+
+    def test_run_without_a_candidate_does_not_call_confirm(self):
+        self.case()
+        done = self.score(reviews=[result(finding("P2")), result(finding()), NOTHING], judges=[same("C-1"), same("C-1", "R1-1")])
+        self.assert_scored(done, "후보 2/3 · 확인 뒤 1/3 · 게시 1/3 · 위치 2/3 · 결과 없음 1 · 판정 실패 0 · 확인 실패 0/1 · 비용 $1.0000")
+        self.assertEqual(len(self.recorded("confirm")), 1)
 
 
 class LeftoverTests(EvalTestCase):
@@ -446,8 +555,7 @@ class LeftoverTests(EvalTestCase):
                 self.assertEqual(list(self.tmpdir.iterdir()), [])
                 self.assertEqual(git("worktree", "list", cwd=history.root), before)
                 self.assertEqual(git("status", "--porcelain", cwd=history.root), "")
-                shutil.rmtree(self.calls)
-                self.calls.mkdir()
+                self.forget_calls()
 
 
 class CheckTests(EvalTestCase):

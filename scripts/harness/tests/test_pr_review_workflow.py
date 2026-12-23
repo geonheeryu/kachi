@@ -1,7 +1,7 @@
-"""2단 검토 워크플로의 측정 값 step, main 커밋을 정하고 꺼내는 step, stage step, job 사이의 값 연결을 검사한다.
+"""2단 검토 워크플로의 main 커밋을 정하고 꺼내는 step, 입력을 모아 넘기는 step, stage step, 확인 job, job 사이의 값 연결을 검사한다.
 스크립트의 stage 명령이 내는 결과 스키마와 시스템 프롬프트, usage 명령이 내는 측정 값, 명령마다 필요한 인자만 받는지도 본다.
 
-워크플로는 workflow_steps로 읽는다. step은 id로 찾고, run 블록은 GitHub처럼 셸에 넘겨 실행한다.
+워크플로는 workflow_steps로 읽는다. step은 job과 id로 찾고, run의 글은 GitHub처럼 셸에 넘겨 실행한다. if와 표현식은 값을 넣어 계산한다.
 """
 
 from __future__ import annotations
@@ -16,19 +16,27 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from dataclasses import dataclass
 from pathlib import Path
 from unittest import mock
 
 import pr_review
 import workflow_steps
 from helpers import SCRIPTS_DIR
-from workflow_steps import block, mapping, run_lines, value
+from test_pr_review import FakeGh
+from workflow_steps import block, children, indent, key_line, mapping, run_lines, value
 
 ROOT = SCRIPTS_DIR.parent.parent
 WORKFLOW = (ROOT / ".github" / "workflows" / "pr-review.yml").read_text(encoding="utf-8").split("\n")
 COMMON = (ROOT / ".agents" / "pr-review-common.md").read_text(encoding="utf-8")
 EXECUTION_FILE = "claude-execution-output.json"
 USAGE_KEYS = ("model", "turns", "subtype", "cost")
+# if와 ${{ }} 안의 글을 이루는 조각. 여기 없는 문법을 쓴 표현식은 계산하지 못하고 실패한다
+EXPRESSION_PART = re.compile(
+    r"\s*(?:(?P<operator>&&|\|\||==|!=|[()])|(?P<text>'[^']*')|(?P<status>always|success)\(\)|(?P<name>[A-Za-z_][\w.-]*)(?![\w.(-]))"
+)
+OPERATORS = {"&&": "and", "||": "or"}
+RESULTS = ("success", "failure", "skipped", "cancelled")
 # bash step을 실행하는 명령. GitHub이 shell: bash로 적은 step을 실행하는 명령과 같다
 BASH = ["bash", "--noprofile", "--norc", "-eo", "pipefail"]
 
@@ -41,8 +49,69 @@ def job(name: str) -> list[str]:
     return workflow_steps.job(WORKFLOW, name)
 
 
-def step(step_id: str) -> list[str]:
-    return workflow_steps.step(WORKFLOW, step_id)
+def step(step_id: str, job_name: str = "review") -> list[str]:
+    return workflow_steps.step(job(job_name), step_id)
+
+
+def steps(job_name: str) -> list[list[str]]:
+    lines = job(job_name)
+    return [[line, *children(lines, number)] for number, line in enumerate(lines) if line.startswith("      - ")]
+
+
+def run_text(lines: list[str]) -> str:
+    """step의 run. 한 줄짜리와 블록 모두다."""
+    run = value(lines, "run")
+    return block(lines, "run") if run == "|" else run
+
+
+def field(lines: list[str], key: str) -> str:
+    """job이나 step 자신의 key 값. 없으면 빈 글이다. 그 안의 step이나 run에 든 줄은 보지 않는다."""
+    own = [line.strip().removeprefix("- ") for number, line in enumerate(lines) if number == 0 or indent(line) == indent(lines[0]) + 2]
+    return next((line.removeprefix(f"{key}: ") for line in own if line.startswith(f"{key}: ")), "")
+
+
+def evaluate(expression: str, context: dict[str, str], succeeded: bool = True) -> object:
+    """GitHub 표현식의 값. context에 없는 이름은 GitHub처럼 빈 글이다. succeeded는 success()의 값이다."""
+    parts, at = [], 0
+    while at < len(expression.rstrip()):
+        part = EXPRESSION_PART.match(expression, at)
+        if not part:
+            raise AssertionError(f"계산하지 못하는 표현식: {expression}")
+        at = part.end()
+        if part["operator"]:
+            parts.append(OPERATORS.get(part["operator"], part["operator"]))
+        elif part["status"]:
+            parts.append(str(part["status"] == "always" or succeeded))
+        else:
+            parts.append(part["text"] or repr(context.get(part["name"], "")))
+    return eval(" ".join(parts), {"__builtins__": {}})
+
+
+def runs(lines: list[str], context: dict[str, str], succeeded: bool = True) -> bool:
+    """job이나 step이 도는가. succeeded는 앞의 것이 모두 성공했는가다. if에 상태 함수가 없으면 GitHub처럼 success()를 붙인다."""
+    condition = field(lines, "if") or "success()"
+    if not re.search(r"\b(?:always|success|failure|cancelled)\(", condition):
+        condition = f"success() && ({condition})"
+    return bool(evaluate(condition, context, succeeded))
+
+
+def job_runs(name: str, results: dict[str, str], outputs: dict[str, str] | None = None, source: str = "o/r") -> bool:
+    """앞 job의 결과가 results이고 output이 outputs(예: `prepare.outputs.skip`)일 때 job이 도는가. source는 PR 브랜치의 저장소다."""
+    needed = re.findall(r"\w+", field(job(name), "needs"))
+    repository = {"github.repository": "o/r", "github.event.pull_request.head.repo.full_name": source}
+    context = {**repository, **{f"needs.{key}.result": results[key] for key in needed}, **under("needs", outputs or {})}
+    return runs(job(name), context, all(results[key] == "success" for key in needed))
+
+
+def filled(values: dict[str, str], context: dict[str, str]) -> dict[str, str]:
+    """env나 outputs의 표현식을 값으로 바꾼 것."""
+    return {
+        name: re.sub(r"\$\{\{\s*(.*?)\s*\}\}", lambda found: str(evaluate(found[1], context)), text) for name, text in values.items()
+    }
+
+
+def under(prefix: str, values: dict[str, str]) -> dict[str, str]:
+    return {f"{prefix}.{name}": text for name, text in values.items()}
 
 
 def result_table() -> dict[str, list[str]]:
@@ -81,16 +150,16 @@ class StepRunner(unittest.TestCase):
         self.output.write_text("")
         self.addCleanup(shutil.rmtree, self.temp, ignore_errors=True)
 
-    def run_step(self, step_id: str, command: list[str], env: dict | None = None, cwd: Path | None = None) -> subprocess.CompletedProcess:
-        script = self.temp / f"{step_id}.script"
-        script.write_text(block(step(step_id), "run"), encoding="utf-8")
+    def run_step(self, lines: list[str], env: dict | None = None, cwd: Path | None = None) -> subprocess.CompletedProcess:
+        script = self.temp / "step.script"
+        script.write_text(run_text(lines), encoding="utf-8")
         merged = {
             "PATH": os.environ["PATH"],
             "RUNNER_TEMP": str(self.runner_temp),
             "GITHUB_OUTPUT": str(self.output),
             **(env or {}),
         }
-        return subprocess.run([*command, str(script)], capture_output=True, text=True, env=merged, cwd=cwd or self.temp)
+        return subprocess.run([*BASH, str(script)], capture_output=True, text=True, env=merged, cwd=cwd or self.temp)
 
 
 class ClearExecutionFileTests(StepRunner):
@@ -99,96 +168,17 @@ class ClearExecutionFileTests(StepRunner):
     def test_removes_the_record(self):
         record = self.runner_temp / EXECUTION_FILE
         record.write_text("[]")
-        done = self.run_step("clear_execution_file", BASH)
+        done = self.run_step(step("clear_execution_file"))
         self.assertEqual(done.returncode, 0, done.stderr)
         self.assertFalse(record.exists())
 
     def test_succeeds_without_the_record(self):
-        done = self.run_step("clear_execution_file", BASH)
+        done = self.run_step(step("clear_execution_file"))
         self.assertEqual(done.returncode, 0, done.stderr)
-
-
-class UsageStepTests(StepRunner):
-    """실행 기록과 모델 단계의 결과로 측정 값을 GITHUB_OUTPUT에 쓴다."""
-
-    PRIMARY = mapping(WORKFLOW, "env", depth=0)["REVIEW_MODEL"]
-    FALLBACK = mapping(WORKFLOW, "env", depth=0)["REVIEW_FALLBACK_MODEL"]
-
-    def outcome_variables(self) -> tuple[str, str]:
-        env = mapping(step("usage"), "env")
-        names = {expression: name for name, expression in env.items()}
-        return names["${{ steps.claude.outcome }}"], names["${{ steps.claude_fallback.outcome }}"]
-
-    def usage(self, claude: str, fallback: str, messages: list | None = None) -> dict[str, str]:
-        if messages is not None:
-            (self.runner_temp / EXECUTION_FILE).write_text(json.dumps(messages))
-        claude_name, fallback_name = self.outcome_variables()
-        env = {**mapping(WORKFLOW, "env", depth=0), claude_name: claude, fallback_name: fallback}
-        done = self.run_step("usage", [sys.executable], env)
-        self.assertEqual(done.returncode, 0, done.stderr)
-        lines = self.output.read_text().split("\n")
-        self.assertEqual(lines[-1], "")
-        pairs = [line.split("=", 1) for line in lines[:-1]]
-        self.assertEqual(sorted(name for name, _ in pairs), sorted(USAGE_KEYS))
-        return dict(pairs)
-
-    def test_primary_model_with_values_from_the_last_result(self):
-        messages = [
-            {"type": "system", "subtype": "init"},
-            {"type": "result", "subtype": "error_during_execution", "num_turns": 1, "total_cost_usd": 0.01},
-            {"type": "assistant", "message": {}},
-            {"type": "result", "subtype": "success", "num_turns": 12, "total_cost_usd": 0.5123},
-        ]
-        self.assertEqual(
-            self.usage("success", "skipped", messages),
-            {"model": self.PRIMARY, "turns": "12", "subtype": "success", "cost": "0.5123"},
-        )
-
-    def test_fallback_model_without_record(self):
-        self.assertEqual(
-            self.usage("success", "failure"),
-            {"model": self.FALLBACK, "turns": "", "subtype": "", "cost": ""},
-        )
-
-    def test_skipped_primary_leaves_every_value_empty(self):
-        self.assertEqual(self.usage("skipped", "skipped"), dict.fromkeys(USAGE_KEYS, ""))
-
-    def test_values_outside_the_format_are_empty(self):
-        messages = [{"type": "result", "subtype": "success\nturns=99", "num_turns": "1=2", "total_cost_usd": "1 2"}]
-        self.assertEqual(
-            self.usage("success", "skipped", messages),
-            {"model": self.PRIMARY, "turns": "", "subtype": "", "cost": ""},
-        )
-
-    def test_cost_is_fixed_to_four_decimals(self):
-        # 키는 실행 기록에 적히는 JSON 글이다
-        cases = {
-            "1.1494840000000002": "1.1495",
-            "1.2e-03": "0.0012",
-            "4e-05": "0.0000",
-            "3": "3.0000",
-            '"0.5"': "",
-            "true": "",
-            "null": "",
-            "NaN": "",
-            "1" + "0" * 400: "",
-        }
-        for raw, written in cases.items():
-            with self.subTest(raw=raw):
-                (self.runner_temp / EXECUTION_FILE).write_text(f'[{{"type": "result", "total_cost_usd": {raw}}}]')
-                self.output.write_text("")
-                self.assertEqual(self.usage("success", "skipped")["cost"], written)
-
-    def test_unreadable_record_leaves_values_empty(self):
-        (self.runner_temp / EXECUTION_FILE).write_text("{")
-        self.assertEqual(
-            self.usage("success", "skipped"),
-            {"model": self.PRIMARY, "turns": "", "subtype": "", "cost": ""},
-        )
 
 
 class UsageCommandTests(StepRunner):
-    """usage 명령이 실행 기록과 모델 단계의 outcome으로 측정 값을 GITHUB_OUTPUT에 쓴다. 워크플로의 step도 같은 글을 쓴다."""
+    """usage 명령이 실행 기록과 모델 단계의 outcome으로 측정 값을 GITHUB_OUTPUT에 쓴다."""
 
     def check(self, written: str, record: str | None = "[]", claude: str = "success", fallback: str = "skipped") -> None:
         if record is not None:
@@ -199,24 +189,24 @@ class UsageCommandTests(StepRunner):
         done = subprocess.run([sys.executable, str(SCRIPTS_DIR / "pr_review.py"), "usage"], env={**runner, **env}, capture_output=True, text=True)
         self.assertEqual((done.returncode, done.stderr), (0, ""))
         self.assertEqual(self.output.read_text(encoding="utf-8"), written)
-        self.output.write_text("")
-        step_done = self.run_step("usage", [sys.executable], env)
-        self.assertEqual(step_done.returncode, 0, step_done.stderr)
-        self.assertEqual(self.output.read_text(encoding="utf-8"), written)
 
     def test_values_come_from_the_last_result(self):
-        messages = [
-            {"type": "result", "subtype": "error_during_execution", "num_turns": 1, "total_cost_usd": 0.01},
-            {"type": "result", "subtype": "success", "num_turns": 12, "total_cost_usd": 0.5123},
-            {"type": "assistant", "num_turns": 99},
-            "글",
-        ]
-        self.check("model=primary-model\nturns=12\nsubtype=success\ncost=0.5123\n", json.dumps(messages))
+        first = {"type": "result", "subtype": "error_during_execution", "num_turns": 1, "total_cost_usd": 0.01}
+        last = {"type": "result", "subtype": "success", "num_turns": 12, "total_cost_usd": 0.5123}
+        for messages in (
+            [first, last, {"type": "assistant", "num_turns": 99}, "글"],
+            [{"type": "system", "subtype": "init"}, first, {"type": "assistant", "message": {}}, last],
+        ):
+            with self.subTest(messages=messages):
+                self.check("model=primary-model\nturns=12\nsubtype=success\ncost=0.5123\n", json.dumps(messages))
 
     def test_record_that_is_missing_or_cannot_be_read_leaves_only_the_model(self):
         for record in (None, "", "{", "{}", "null", "[]", '[{"type": "assistant"}]'):
             with self.subTest(record=record):
                 self.check("model=primary-model\nturns=\nsubtype=\ncost=\n", record)
+
+    def test_fallback_model_without_a_record(self):
+        self.check("model=fallback-model\nturns=\nsubtype=\ncost=\n", None, claude="success", fallback="failure")
 
     def test_model_is_the_one_whose_step_ran_last(self):
         models = {
@@ -232,14 +222,18 @@ class UsageCommandTests(StepRunner):
             with self.subTest(claude=claude, fallback=fallback):
                 self.check(f"model={model}\nturns=\nsubtype=\ncost=\n", claude=claude, fallback=fallback)
 
-    def test_value_with_a_line_break_does_not_add_an_output(self):
-        messages = [{"type": "result", "subtype": "success\nmodel=other", "num_turns": "3\n", "total_cost_usd": "1\ncost=2"}]
-        self.check("model=primary-model\nturns=\nsubtype=\ncost=\n", json.dumps(messages))
+    def test_value_outside_the_format_is_empty_and_does_not_add_an_output(self):
+        for result in (
+            {"subtype": "success\nmodel=other", "num_turns": "3\n", "total_cost_usd": "1\ncost=2"},
+            {"subtype": "success\nturns=99", "num_turns": "1=2", "total_cost_usd": "1 2"},
+        ):
+            with self.subTest(result=result):
+                self.check("model=primary-model\nturns=\nsubtype=\ncost=\n", json.dumps([{"type": "result", **result}]))
 
     def test_cost_has_four_decimals_or_is_empty(self):
         # 키는 실행 기록에 적히는 JSON 글이다
         costs = {
-            "1.1494840000000002": "1.1495", "5e-05": "0.0001", "1.2e-03": "0.0012", "3": "3.0000",
+            "1.1494840000000002": "1.1495", "5e-05": "0.0001", "4e-05": "0.0000", "1.2e-03": "0.0012", "3": "3.0000",
             "true": "", "NaN": "", "Infinity": "", "null": "", '"0.5"': "", "1" + "0" * 400: "",
         }
         for raw, cost in costs.items():
@@ -251,7 +245,9 @@ class WiringTests(unittest.TestCase):
     """step의 조건과 job 사이의 값 연결."""
 
     def test_usage_runs_after_failures(self):
-        self.assertIn("always()", value(step("usage"), "if"))
+        for job_name in ("review", "confirm"):
+            with self.subTest(job=job_name):
+                self.assertTrue(runs(step("usage", job_name), {}, succeeded=False))
 
     def test_clear_runs_exactly_when_fallback_runs(self):
         self.assertEqual(value(step("clear_execution_file"), "if"), value(step("claude_fallback"), "if"))
@@ -262,16 +258,33 @@ class WiringTests(unittest.TestCase):
             with self.subTest(key=key):
                 self.assertEqual(outputs[key], f"${{{{ steps.usage.outputs.{key} }}}}")
 
+    def test_usage_step_passes_the_outcomes_of_its_own_job(self):
+        for job_name in ("review", "confirm"):
+            with self.subTest(job=job_name):
+                usage = step("usage", job_name)
+                self.assertEqual(run_text(usage), 'python3 "$RUNNER_TEMP/review-main/scripts/harness/pr_review.py" usage')
+                self.assertEqual(mapping(usage, "env"), {
+                    "CLAUDE_OUTCOME": "${{ steps.claude.outcome }}", "FALLBACK_OUTCOME": "${{ steps.claude_fallback.outcome }}",
+                })
+                for step_id in ("claude", "claude_fallback"):
+                    self.assertTrue(step(step_id, job_name))
+
     def test_post_receives_usage_and_expected_results(self):
         env = mapping(job("post"), "env")
         for key in USAGE_KEYS:
             with self.subTest(key=key):
                 self.assertEqual(env[f"PR_REVIEW_{key.upper()}"], f"${{{{ needs.review.outputs.{key} }}}}")
         self.assertEqual(env["PR_REVIEW_MAX_TURNS"], "${{ env.REVIEW_MAX_TURNS }}")
-        for _, variable, _ in pr_review.USAGE_VARIABLES:
-            with self.subTest(variable=variable):
-                self.assertIn(variable, env)
-        self.assertEqual(env["PR_REVIEW_EXPECTED"], "bug")
+        self.assertEqual(env["PR_REVIEW_EXPECTED"], "bug,confirm")
+
+    def test_condition_without_a_status_function_needs_success(self):
+        for condition, after_failure in {"": False, "a == ''": False, "success() || a == ''": True, "always() && a == ''": True}.items():
+            with self.subTest(condition=condition):
+                lines = ["      - name: 단계", *([f"        if: {condition}"] if condition else [])]
+                self.assertTrue(runs(lines, {}))
+                self.assertEqual(runs(lines, {}, succeeded=False), after_failure)
+        with self.assertRaises(AssertionError):
+            evaluate("failure() && a == ''", {})
 
     def test_run_has_no_expression(self):
         self.assertEqual([(number, line) for number, line in run_lines(WORKFLOW) if "${{" in line], [])
@@ -321,7 +334,7 @@ class MainShaStepTests(StepRunner):
         return repo
 
     def main_sha(self, repo: Path) -> subprocess.CompletedProcess:
-        return self.run_step("main_sha", BASH, git_env(self.temp), cwd=repo)
+        return self.run_step(step("main_sha", "prepare"), git_env(self.temp), cwd=repo)
 
     def test_writes_the_head_sha(self):
         repo = self.repository()
@@ -377,7 +390,7 @@ class PickedCommitRunner(StepRunner):
         self.source = source
 
     def extract(self, sha: str) -> subprocess.CompletedProcess:
-        return self.run_step("extract", BASH, {**git_env(self.temp), "REVIEW_SHA": sha}, cwd=self.work)
+        return self.run_step(step("extract"), {**git_env(self.temp), "REVIEW_SHA": sha}, cwd=self.work)
 
 
 class ExtractStepTests(PickedCommitRunner):
@@ -684,11 +697,11 @@ class StageStepTests(PickedCommitRunner):
     def extract_and_stage(self, sha: str) -> subprocess.CompletedProcess:
         extracted = self.extract(sha)
         self.assertEqual(extracted.returncode, 0, extracted.stderr)
-        # collect가 만드는 디렉터리
+        # prepare가 모은 입력을 푼 디렉터리
         collected = self.work / ".pr-review-input"
         collected.mkdir()
         (collected / "changed-paths.json").write_text("[]", encoding="utf-8")
-        return self.run_step("stage", BASH, {**git_env(self.temp), "REVIEW_SHA": sha}, cwd=self.work)
+        return self.run_step(step("stage"), {**git_env(self.temp), "REVIEW_SHA": sha}, cwd=self.work)
 
     def test_model_steps_take_the_schema_in_single_quotes(self):
         for step_id in self.MODEL_STEPS:
@@ -696,17 +709,18 @@ class StageStepTests(PickedCommitRunner):
                 schemas = [line for line in block(step(step_id), "claude_args").splitlines() if "--json-schema" in line]
                 self.assertEqual(schemas, ["--json-schema '${{ steps.stage.outputs.schema }}'"])
 
-    def test_runs_after_collect_and_before_the_models_on_the_same_condition(self):
+    def test_runs_after_the_input_and_before_the_models_on_the_same_condition(self):
         review = job("review")
-        lines = [review.index(f"        id: {step_id}") for step_id in ("extract", "collect", "stage", *self.MODEL_STEPS)]
+        lines = [review.index(f"        id: {step_id}") for step_id in ("extract", "clear_input", "input", "stage", *self.MODEL_STEPS)]
         self.assertEqual(lines, sorted(lines))
-        self.assertEqual(value(step("stage"), "if"), value(step("claude"), "if"))
+        self.assertEqual(field(step("stage"), "if"), field(step("claude"), "if"))
 
     def test_failure_stops_the_model_steps(self):
         self.assertFalse([line for line in step("stage") if "continue-on-error" in line])
         for step_id in self.MODEL_STEPS:
             with self.subTest(step=step_id):
-                self.assertNotRegex(value(step(step_id), "if"), r"\b(always|success|failure|cancelled)\s*\(")
+                self.assertTrue(runs(step(step_id), {}))
+                self.assertFalse(runs(step(step_id), {}, succeeded=False))
 
     def test_env_has_only_the_prepared_commit(self):
         self.assertEqual(mapping(step("stage"), "env"), {"REVIEW_SHA": "${{ needs.prepare.outputs.sha }}"})
@@ -730,6 +744,447 @@ class StageStepTests(PickedCommitRunner):
         self.assertEqual(mapping(job("post"), "env")["PR_REVIEW_OMITTED"], "${{ needs.review.outputs.omitted }}")
 
 
+FAKE_GH = """#!{python}
+import json, sys
+path = sys.argv[2]
+if "Accept: application/vnd.github.diff" in sys.argv:
+    print({diff!r}, end="")
+    sys.exit({diff!r} == "")
+elif not path.endswith("/comments"):
+    print(json.dumps({{"head": {{"sha": {head!r}}}, "user": {{"login": "writer"}}, "title": "제목", "body": "본문"}}))
+"""
+DIFF = "diff --git a/src/A.kt b/src/A.kt\n--- a/src/A.kt\n+++ b/src/A.kt\n@@ -1 +1 @@\n-a\n+b\n"
+
+
+def bug_result(*grades: str) -> str:
+    finding = {"path": "src/A.kt", "line": 1, "title": "결함", "when": "조건", "why": "원인", "rule": "", "kind": ""}
+    return json.dumps({
+        "findings": [{**finding, "grade": grade} for grade in grades],
+        "pre_existing": [], "previous": [], "questions": [], "reviewed": "diff", "unverified": [],
+    })
+
+
+class ReadNames(dict):
+    """읽은 이름을 names에 모으는 환경 변수."""
+
+    def __init__(self, values: dict[str, str]):
+        super().__init__(values)
+        self.names = set()
+
+    def __getitem__(self, name: str) -> str:
+        self.names.add(name)
+        return super().__getitem__(name)
+
+    def get(self, name: str, default: str | None = None) -> str | None:
+        self.names.add(name)
+        return super().get(name, default)
+
+
+@dataclass
+class JobDone:
+    """끝난 job. ran은 돈 step의 id다."""
+
+    result: str
+    ran: list[str]
+    outputs: dict[str, str]
+
+
+class WorkflowRunner(PickedCommitRunner):
+    """prepare, review, confirm을 적힌 순서와 조건대로 돌린다. 셸 step은 실제로 실행하고, 액션은 하는 일을 흉내 낸다."""
+
+    PICKED = {
+        **PickedCommitRunner.PICKED,
+        ".agents/pr-review-confirm.md": "확인 지침 main\n",
+        "scripts/harness/pr_review.py": (SCRIPTS_DIR / "pr_review.py").read_text(encoding="utf-8"),
+    }
+    MODEL_STEPS = {"claude": "REVIEW_MODEL", "claude_fallback": "REVIEW_FALLBACK_MODEL"}
+    ENV = mapping(WORKFLOW, "env", depth=0)
+    ARTIFACT = "4711"
+
+    def setUp(self):
+        super().setUp()
+        # PR이 입력 폴더에 후보 파일을 커밋해 두었다
+        self.head = commit_files(self.work, {".pr-review-input/candidates.json": "PR이 넣은 후보"}, "PR head")
+        self.artifact = self.temp / "artifact"
+
+    def run_workflow(
+        self, bug: dict[str, str], confirm: dict[str, str] | None = None, *,
+        pr_head: str = "", diff: str = DIFF, upload_fails: bool = False, keeps_failed_outputs: bool = True,
+    ) -> dict[str, JobDone]:
+        """bug와 confirm은 모델 step마다의 답이다. 답이 없는 모델은 실패한 것이다. pr_head는 PR의 현재 head다.
+
+        diff가 비면 GitHub이 diff를 주지 않는다. keeps_failed_outputs는 실패한 step이 실패하기 전에 쓴 output이 남는가다.
+        """
+        self.answers = {"review": bug, "confirm": confirm or {}}
+        self.upload_fails, self.keeps_failed_outputs = upload_fails, keeps_failed_outputs
+        self.write_gh(diff, pr_head or self.head)
+        shutil.rmtree(self.artifact, ignore_errors=True)
+        done = {}
+        for name in ("prepare", "review", "confirm"):
+            context = self.needs(done)
+            needed = re.findall(r"\w+", field(job(name), "needs"))
+            if runs(job(name), context, all(done[key].result == "success" for key in needed)):
+                done[name] = self.run_job(name, context)
+            else:
+                done[name] = JobDone("skipped", [], {})
+        return done
+
+    def write_gh(self, diff: str, head: str) -> None:
+        gh = self.temp / "bin" / "gh"
+        gh.parent.mkdir(exist_ok=True)
+        gh.write_text(FAKE_GH.format(python=sys.executable, diff=diff, head=head), encoding="utf-8")
+        gh.chmod(0o755)
+
+    def needs(self, done: dict[str, JobDone]) -> dict[str, str]:
+        """뒤 job의 표현식이 보는 값."""
+        context = {
+            "github.repository": "o/r", "github.event.pull_request.head.repo.full_name": "o/r", "github.run_attempt": "2",
+            "github.event.pull_request.number": "7", "github.event.pull_request.head.sha": self.head, **under("env", self.ENV),
+        }
+        for name, finished in done.items():
+            context |= {f"needs.{name}.result": finished.result, **under(f"needs.{name}.outputs", finished.outputs)}
+        return context
+
+    def post_runs(self, done: dict[str, JobDone]) -> bool:
+        results = {name: finished.result for name, finished in done.items()}
+        return job_runs("post", results, {f"{name}.outputs.{key}": text for name, one in done.items() for key, text in one.outputs.items()})
+
+    def post_env(self, done: dict[str, JobDone]) -> dict[str, str]:
+        return filled(mapping(job("post"), "env"), self.needs(done))
+
+    def workspace(self, name: str) -> Path:
+        """checkout step이 받은 작업 트리. prepare는 main의 정한 커밋, 나머지는 PR head다."""
+        workspace = self.temp / f"workspace-{name}"
+        shutil.rmtree(workspace, ignore_errors=True)
+        if name != "prepare":
+            shutil.copytree(self.work, workspace, symlinks=True)
+            return workspace
+        git(self.temp, "clone", "-q", "--no-checkout", str(self.source), str(workspace))
+        git(workspace, "sparse-checkout", "set", "--no-cone", *block(steps("prepare")[0], "sparse-checkout").split())
+        git(workspace, "update-ref", "HEAD", self.picked)
+        git(workspace, "read-tree", "-m", "-u", self.picked)
+        return workspace
+
+    def run_job(self, name: str, context: dict[str, str]) -> JobDone:
+        self.runner_temp = self.temp / f"runner-{name}"
+        shutil.rmtree(self.runner_temp, ignore_errors=True)
+        self.runner_temp.mkdir()
+        workspace = self.workspace(name)
+        context = {**context, "runner.temp": str(self.runner_temp)}
+        ran, succeeded = [], True
+        for lines in steps(name)[1:]:  # 첫 step은 checkout이다
+            step_id = field(lines, "id")
+            if not runs(lines, context, succeeded):
+                context[f"steps.{step_id}.outcome"] = "skipped"
+                continue
+            ran.append(step_id)
+            passed, outputs = self.act(name, lines, context, workspace) if field(lines, "uses") else self.shell(lines, context, workspace)
+            context[f"steps.{step_id}.outcome"] = "success" if passed else "failure"
+            if passed or self.keeps_failed_outputs:
+                context |= under(f"steps.{step_id}.outputs", outputs)
+            succeeded &= passed or field(lines, "continue-on-error") == "true"
+        return JobDone("success" if succeeded else "failure", ran, filled(mapping(job(name), "outputs"), context))
+
+    def shell(self, lines: list[str], context: dict[str, str], workspace: Path) -> tuple[bool, dict[str, str]]:
+        self.output.write_text("")
+        has_env = any(line.strip() == "env:" for line in lines)
+        env = {**git_env(self.temp), **self.ENV, "GITHUB_WORKSPACE": str(workspace), **(filled(mapping(lines, "env"), context) if has_env else {})}
+        env["PATH"] = f"{self.temp / 'bin'}{os.pathsep}{env['PATH']}"
+        done = self.run_step(lines, env, cwd=workspace)
+        return done.returncode == 0, dict(line.split("=", 1) for line in self.output.read_text(encoding="utf-8").splitlines())
+
+    def act(self, job_name: str, lines: list[str], context: dict[str, str], workspace: Path) -> tuple[bool, dict[str, str]]:
+        action = field(lines, "uses").split("@", 1)[0]
+        if action == "actions/upload-artifact":
+            return self.upload(Path(filled(mapping(lines, "with"), context)["path"]))
+        if action == "actions/download-artifact":
+            inputs = filled(mapping(lines, "with"), context)
+            self.assertEqual(inputs["artifact-ids"], self.ARTIFACT)
+            shutil.copytree(self.artifact, workspace / inputs["path"], dirs_exist_ok=True)
+            return True, {}
+        self.assertEqual(action, "anthropics/claude-code-action")
+        step_id = field(lines, "id")
+        self.check_model_input(job_name, lines, context, workspace)
+        record = self.runner_temp / EXECUTION_FILE
+        # 대체 모델은 실행 기록을 남기지 못한다
+        if step_id == "claude":
+            record.write_text('[{"type": "result", "subtype": "success", "num_turns": 9, "total_cost_usd": 0.5}]', encoding="utf-8")
+        else:
+            self.assertFalse(record.exists())
+        answer = self.answers[job_name].get(step_id, "")
+        return bool(answer), {"structured_output": answer}
+
+    def upload(self, source: Path) -> tuple[bool, dict[str, str]]:
+        """`.`으로 시작하는 경로를 빼고 올린다. 올릴 파일이 없으면 실패한다."""
+        files = [path for path in source.rglob("*") if path.is_file() and not re.search(r"/\.", str(path))]
+        if self.upload_fails or not files:
+            return False, {}
+        self.assertEqual({path.parent for path in files}, {source})
+        self.artifact.mkdir()
+        for path in files:
+            shutil.copy(path, self.artifact)
+        return True, {"artifact-id": self.ARTIFACT}
+
+    def check_model_input(self, job_name: str, lines: list[str], context: dict[str, str], workspace: Path) -> None:
+        """모델이 받은 시스템 프롬프트, 스키마, 입력 파일을 확인한다."""
+        stage, prompts, added = {
+            "review": ("bug", "공통 지침 main\n\n\n루트 규칙 main\n", set()),
+            "confirm": ("confirm", "공통 지침 main\n\n\n루트 규칙 main\n\n\n확인 지침 main\n", {"candidates.json"}),
+        }[job_name]
+        arguments = filled({"text": block(lines, "claude_args")}, context)["text"]
+        prompt = re.search(r"--append-system-prompt-file (.*)", arguments)[1]
+        self.assertEqual(Path(prompt).read_text(encoding="utf-8"), prompts)
+        self.assertIn(f"--json-schema '{pr_review.schema_line(pr_review.STAGES[stage].schema)}'", arguments)
+        collected = workspace / ".pr-review-input"
+        self.assertEqual({path.name for path in collected.iterdir()}, {path.name for path in self.artifact.iterdir()} | added)
+        self.assertIn("diff --git a/src/A.kt", (collected / "diff.patch").read_text(encoding="utf-8"))
+
+
+class ConfirmJobTests(WorkflowRunner):
+    """입력을 한 번 모아 넘기는 연결, confirm job의 권한, 상한, 조건과, 버그 리뷰의 결과가 confirm을 거쳐 post까지 가는 연결."""
+
+    ANSWER = json.dumps({"decisions": [{"id": "C1", "decision": "기각", "note": "까닭"}]}, ensure_ascii=False)
+    PREPARE_RAN = ["main_sha", "collect", "upload"]
+    REVIEW_RAN = ["extract", "clear_input", "input", "stage", "claude", "usage"]
+
+    def candidates(self) -> list[dict]:
+        written = self.temp / "workspace-confirm" / ".pr-review-input" / "candidates.json"
+        return json.loads(written.read_text(encoding="utf-8"))
+
+    def test_permissions_are_read_only_and_only_the_model_token_is_secret(self):
+        permissions = mapping(job("confirm"), "permissions")
+        self.assertEqual(permissions, mapping(job("review"), "permissions"))
+        self.assertEqual(set(permissions.values()), {"read"})
+        self.assertEqual(set(re.findall(r"secrets\.(\w+)", "\n".join(job("confirm")))), {"CLAUDE_CODE_OAUTH_TOKEN"})
+
+    def test_only_post_can_write_and_it_receives_no_artifact(self):
+        names = [line.strip(" :") for line in children(WORKFLOW, key_line(WORKFLOW, "jobs", 0)) if indent(line) == 2 and "#" not in line]
+        self.assertEqual(names, ["prepare", "review", "confirm", "post"])
+        writers = [name for name in names if "write" in mapping(job(name), "permissions").values()]
+        self.assertEqual(writers, ["post"])
+        used = [field(lines, "uses").split("@")[0] for lines in steps("post") if field(lines, "uses")]
+        self.assertEqual(used, ["actions/checkout"])
+
+    def test_input_steps_are_the_same_as_in_review(self):
+        for step_id in ("extract", "clear_input"):
+            with self.subTest(step=step_id):
+                self.assertEqual(run_text(step(step_id, "confirm")), run_text(step(step_id)))
+        self.assertEqual(mapping(step("extract", "confirm"), "env"), mapping(step("extract"), "env"))
+        self.assertEqual(field(step("input", "confirm"), "uses"), field(step("input"), "uses"))
+        self.assertEqual(mapping(step("input", "confirm"), "with"), mapping(step("input"), "with"))
+        self.assertEqual(mapping(steps("confirm")[0], "with"), mapping(steps("review")[0], "with"))
+
+    def test_four_model_steps_take_the_same_arguments(self):
+        own = {"--model", "--append-system-prompt-file", "--json-schema"}
+        seen = []
+        for job_name in ("review", "confirm"):
+            for step_id, model in self.MODEL_STEPS.items():
+                with self.subTest(job=job_name, step=step_id):
+                    lines = step(step_id, job_name)
+                    arguments = dict(line.split(" ", 1) for line in block(lines, "claude_args").splitlines())
+                    self.assertEqual(arguments["--model"], f"${{{{ env.{model} }}}}")
+                    self.assertLessEqual(own, set(arguments))
+                    shared = {name: text for name, text in arguments.items() if name not in own}
+                    seen.append((value(lines, "uses"), mapping(lines, "with"), shared))
+        self.assertEqual(seen, [seen[0]] * 4)
+        self.assertEqual(block(step("claude", "confirm"), "prompt"), block(step("claude_fallback", "confirm"), "prompt"))
+
+    def test_steps_end_before_the_job_does(self):
+        for name in ("review", "confirm"):
+            with self.subTest(job=name):
+                minutes = [int(field(lines, "timeout-minutes")) for lines in steps(name)]
+                self.assertLess(sum(minutes), int(field(job(name), "timeout-minutes")))
+
+    def test_failed_models_do_not_fail_the_job(self):
+        for step_id in self.MODEL_STEPS:
+            with self.subTest(step=step_id):
+                self.assertEqual(field(step(step_id, "confirm"), "continue-on-error"), "true")
+
+    def test_new_run_cancels_only_the_confirm_of_the_old_run(self):
+        groups = {name: mapping(job(name), "concurrency") for name in ("review", "confirm", "post")}
+        self.assertEqual(groups["confirm"], {
+            "group": "pr-review-confirm-${{ github.event.pull_request.number }}", "cancel-in-progress": "true",
+        })
+        self.assertEqual(len({group["group"] for group in groups.values()}), 3)
+
+    def test_runs_of_one_commit_wait_for_each_other(self):
+        concurrency = mapping(WORKFLOW, "concurrency", depth=0)
+        self.assertEqual(concurrency["cancel-in-progress"], "false")
+        groups = {
+            filled(concurrency, {"github.event.pull_request.number": number, "github.event.pull_request.head.sha": sha})["group"]
+            for number in ("7", "8") for sha in ("a" * 40, "b" * 40)
+        }
+        self.assertEqual(groups, {f"pr-review-run-{number}-{sha * 40}" for number in "78" for sha in "ab"})
+
+    def test_confirm_runs_only_after_a_review_with_a_result(self):
+        self.assertEqual(field(job("confirm"), "needs"), "[prepare, review]")
+        for result in RESULTS:
+            for output in ("{}", ""):
+                with self.subTest(result=result, output=output):
+                    ran = job_runs("confirm", {"prepare": "success", "review": result}, {"review.outputs.result": output})
+                    self.assertEqual(ran, result == "success" and output == "{}")
+
+    def test_post_runs_unless_a_model_job_was_cancelled(self):
+        self.assertEqual(field(job("post"), "needs"), "[prepare, review, confirm]")
+        for prepare in RESULTS:
+            for review in RESULTS:
+                for confirm in RESULTS:
+                    # collect가 실패하면 skip이 비어 있다
+                    for skip in ("false", "", "true"):
+                        with self.subTest(prepare=prepare, review=review, confirm=confirm, skip=skip):
+                            results = {"prepare": prepare, "review": review, "confirm": confirm}
+                            expected = prepare == "success" and skip != "true" and "cancelled" not in (review, confirm)
+                            self.assertEqual(job_runs("post", results, {"prepare.outputs.skip": skip}), expected)
+
+    def test_review_runs_only_with_an_input(self):
+        for prepare in RESULTS:
+            for skip in ("false", "", "true"):
+                for artifact in (self.ARTIFACT, ""):
+                    with self.subTest(prepare=prepare, skip=skip, artifact=artifact):
+                        outputs = {"prepare.outputs.skip": skip, "prepare.outputs.artifact": artifact}
+                        expected = prepare == "success" and skip != "true" and artifact != ""
+                        self.assertEqual(job_runs("review", {"prepare": prepare}, outputs), expected)
+
+    def test_pull_request_of_a_fork_runs_no_job(self):
+        context = {"github.repository": "o/r", "github.event.pull_request.head.repo.full_name": "fork/r"}
+        self.assertFalse(runs(job("prepare"), context))
+        results = {"prepare": "skipped", "review": "skipped", "confirm": "skipped"}
+        self.assertEqual([name for name in ("review", "confirm", "post") if job_runs(name, results)], [])
+        ready = {"prepare.outputs.skip": "false", "prepare.outputs.artifact": self.ARTIFACT}
+        for source in ("o/r", "fork/r"):
+            with self.subTest(source=source):
+                self.assertEqual(job_runs("review", {"prepare": "success"}, ready, source), source == "o/r")
+
+    def test_prepared_outputs_reach_the_other_jobs(self):
+        written = {
+            "steps.main_sha.outputs.sha": "커밋", "steps.collect.outputs.skip": "false", "steps.collect.outputs.seen": "31",
+            "steps.collect.outputs.version": "3d18bc3ea85af2ae", "steps.upload.outputs.artifact-id": self.ARTIFACT,
+        }
+        outputs = filled(mapping(job("prepare"), "outputs"), written)
+        self.assertEqual(outputs, {"sha": "커밋", "skip": "false", "seen": "31", "version": "3d18bc3ea85af2ae", "artifact": self.ARTIFACT})
+        context = under("needs.prepare.outputs", outputs)
+        for job_name in ("review", "confirm"):
+            with self.subTest(job=job_name):
+                self.assertEqual(filled(mapping(step("input", job_name), "with"), context), {"artifact-ids": self.ARTIFACT, "path": ".pr-review-input"})
+                for step_id in ("extract", "stage"):
+                    self.assertEqual(filled(mapping(step(step_id, job_name), "env"), context), {"REVIEW_SHA": "커밋"})
+        env = filled(mapping(job("post"), "env"), context)
+        self.assertEqual((env["PR_REVIEW_SEEN"], env["PR_REVIEW_VERSION"]), ("31", "3d18bc3ea85af2ae"))
+        self.assertEqual(filled(mapping(job("post"), "with"), context)["ref"], "커밋")
+
+    def test_collect_writes_every_output_that_prepare_reads(self):
+        self.write_gh(DIFF, self.head)
+        passed, outputs = self.shell(step("collect", "prepare"), self.needs({}), self.workspace("prepare"))
+        self.assertTrue(passed)
+        self.assertEqual(set(outputs), set(re.findall(r"steps\.collect\.outputs\.(\w+)", "\n".join(job("prepare")))))
+
+    def test_uploaded_path_has_no_hidden_name_and_differs_by_attempt(self):
+        inputs = mapping(step("upload", "prepare"), "with")
+        path = filled(inputs, {"runner.temp": "/home/runner/work/_temp"})["path"]
+        self.assertEqual([name for name in path.split("/") if name.startswith(".")], [])
+        # collect가 쓰는 경로다
+        self.assertIn(f'--out "{inputs["path"].replace("${{ runner.temp }}", "$RUNNER_TEMP")}"', run_text(step("collect", "prepare")))
+        self.assertEqual((inputs["if-no-files-found"], inputs["retention-days"]), ("error", "1"))
+        self.assertEqual(len({filled(inputs, {"github.run_attempt": attempt})["name"] for attempt in ("1", "2")}), 2)
+
+    def test_committed_input_folder_or_link_is_removed_before_the_download(self):
+        for job_name in ("review", "confirm"):
+            order = [field(lines, "id") for lines in steps(job_name)]
+            self.assertEqual(order.index("input"), order.index("clear_input") + 1)
+            for kind in ("폴더", "링크", "끊긴 링크"):
+                with self.subTest(job=job_name, kind=kind):
+                    root = Path(tempfile.mkdtemp(dir=self.temp))
+                    outside, workspace = root / "outside", root / "workspace"
+                    workspace.mkdir()
+                    outside.mkdir()
+                    (outside / "kept").write_text("그대로")
+                    committed = workspace / ".pr-review-input"
+                    if kind == "폴더":
+                        committed.mkdir()
+                        (committed / "candidates.json").write_text("PR이 넣은 후보")
+                    else:
+                        committed.symlink_to(outside if kind == "링크" else root / "없음")
+                    done = self.run_step(step("clear_input", job_name), cwd=workspace)
+                    self.assertEqual(done.returncode, 0, done.stderr)
+                    self.assertEqual(list(workspace.iterdir()), [])
+                    self.assertEqual([path.read_text() for path in outside.iterdir()], ["그대로"])
+
+    def test_candidates_and_post_expect_the_same_results(self):
+        expected = mapping(step("candidates", "confirm"), "env")["PR_REVIEW_EXPECTED"]
+        self.assertEqual(expected, mapping(job("post"), "env")["PR_REVIEW_EXPECTED"])
+        self.assertEqual(expected, "bug,confirm")
+
+    def test_post_gets_exactly_the_variables_it_reads(self):
+        passed = {name for name in mapping(job("post"), "env") if name.startswith("PR_REVIEW_")}
+        read = ReadNames({**os.environ, "PR_REVIEW_RESULT": bug_result("P1"), "PR_REVIEW_EXPECTED": "bug,confirm", "PR_REVIEW_VERSION": "none"})
+        with mock.patch.object(pr_review, "gh", FakeGh()), mock.patch.object(os, "environ", read), contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(pr_review.post("o/r", 1, FakeGh().info["head"]["sha"]), 0)
+        self.assertEqual(passed, {name for name in read.names if name.startswith("PR_REVIEW_")})
+
+    def test_answer_of_the_primary_model_reaches_post(self):
+        bug = bug_result("P1")
+        done = self.run_workflow({"claude": bug}, {"claude": self.ANSWER})
+        self.assertEqual({name: one.result for name, one in done.items()}, dict.fromkeys(("prepare", "review", "confirm"), "success"))
+        self.assertEqual(done["prepare"].ran, self.PREPARE_RAN)
+        self.assertEqual(done["review"].ran, self.REVIEW_RAN)
+        self.assertEqual(done["confirm"].ran, ["extract", "clear_input", "input", "candidates", "stage", "claude", "usage"])
+        self.assertTrue(self.post_runs(done))
+        env = self.post_env(done)
+        self.assertEqual(pr_review.read_results(env), {"bug": json.loads(bug), "confirm": json.loads(self.ANSWER)})
+        for name in ("bug", "confirm"):
+            self.assertEqual(pr_review.read_usage(env, name), {
+                "model": self.ENV["REVIEW_MODEL"], "turns": "9", "max_turns": "40", "subtype": "success", "cost": "0.5000",
+            })
+        self.assertEqual((env["PR_REVIEW_SEEN"], env["PR_REVIEW_OMITTED"]), ("0", "[]"))
+        # 폴더를 지우고 입력을 푼 뒤에 candidates가 썼다. 순서가 바뀌면 PR이 넣은 파일이 남거나 후보가 지워진다
+        self.assertEqual([item["id"] for item in self.candidates()], ["C1"])
+
+    def test_fallback_model_runs_when_the_primary_has_no_answer(self):
+        for answers in ({"claude_fallback": self.ANSWER}, {}):
+            with self.subTest(answers=answers):
+                done = self.run_workflow({"claude": bug_result("P1")}, answers)
+                self.assertEqual(done["confirm"].ran, [
+                    "extract", "clear_input", "input", "candidates", "stage", "claude", "clear_execution_file", "claude_fallback", "usage",
+                ])
+                self.assertEqual(done["confirm"].result, "success")
+                self.assertTrue(self.post_runs(done))
+                env = self.post_env(done)
+                self.assertEqual(env["PR_REVIEW_RESULT_CONFIRM"], answers.get("claude_fallback", ""))
+                self.assertEqual((env["PR_REVIEW_CONFIRM_MODEL"], env["PR_REVIEW_CONFIRM_TURNS"]), (self.ENV["REVIEW_FALLBACK_MODEL"], ""))
+
+    def test_no_candidate_does_not_call_a_model(self):
+        done = self.run_workflow({"claude": bug_result("P2")})
+        self.assertEqual(done["confirm"].ran, ["extract", "clear_input", "input", "candidates", "usage"])
+        self.assertEqual(self.candidates(), [])
+        self.assertEqual(done["confirm"].outputs, {"result": "", **dict.fromkeys(USAGE_KEYS, "")})
+        self.assertTrue(self.post_runs(done))
+
+    def test_review_without_a_result_skips_confirm_and_runs_post(self):
+        done = self.run_workflow({})
+        self.assertEqual(done["review"].ran, [*self.REVIEW_RAN[:-1], "clear_execution_file", "claude_fallback", "usage"])
+        self.assertEqual((done["review"].result, done["confirm"].result), ("failure", "skipped"))
+        self.assertTrue(self.post_runs(done))
+        self.assertIsNone(pr_review.read_results(self.post_env(done)))
+
+    def test_skipped_input_stops_the_three_jobs(self):
+        done = self.run_workflow({"claude": bug_result("P1")}, pr_head="f" * 40)
+        self.assertEqual((done["prepare"].result, done["prepare"].ran), ("success", ["main_sha", "collect"]))
+        self.assertEqual((done["review"].result, done["confirm"].result), ("skipped", "skipped"))
+        self.assertFalse(self.post_runs(done))
+
+    def test_failed_collect_or_upload_leaves_only_post(self):
+        failures = {"collect": ({"diff": ""}, ["main_sha", "collect"]), "올리기": ({"upload_fails": True}, self.PREPARE_RAN)}
+        for name, (failure, ran) in failures.items():
+            for keeps in (True, False):
+                with self.subTest(failed=name, keeps_failed_outputs=keeps):
+                    done = self.run_workflow({"claude": bug_result("P1")}, keeps_failed_outputs=keeps, **failure)
+                    self.assertEqual((done["prepare"].result, done["prepare"].ran), ("success", ran))
+                    self.assertEqual(done["prepare"].outputs["artifact"], "")
+                    self.assertEqual((done["review"].result, done["confirm"].result), ("skipped", "skipped"))
+                    self.assertTrue(self.post_runs(done))
+                    self.assertIsNone(pr_review.read_results(self.post_env(done)))
+
+
 class CommandLineTests(unittest.TestCase):
     """하위 명령마다 받는 인자가 다르다."""
 
@@ -751,36 +1206,37 @@ class CommandLineTests(unittest.TestCase):
 
 
 class MainCommitWiringTests(unittest.TestCase):
-    """첫 job의 권한과 조건, 그 job이 정한 커밋을 review와 post가 쓰는 연결."""
+    """첫 job의 권한과 조건, 그 job이 정한 커밋을 뒤의 job이 쓰는 연결."""
 
     PREPARED = "${{ needs.prepare.outputs.sha }}"
 
     def test_prepare_job_reads_only(self):
         prepare = job("prepare")
-        self.assertEqual(mapping(prepare, "permissions"), {"contents": "read"})
-        self.assertEqual(value(prepare, "if"), value(job("review"), "if"))
-        self.assertTrue(value(prepare, "timeout-minutes"))
+        self.assertEqual(mapping(prepare, "permissions"), {"contents": "read", "pull-requests": "read", "issues": "read"})
+        self.assertTrue(field(prepare, "timeout-minutes"))
 
     def test_every_checkout_keeps_no_credentials(self):
         checkouts = [number for number, line in enumerate(WORKFLOW) if "uses: actions/checkout@" in line]
-        self.assertEqual(len(checkouts), 3)
+        self.assertEqual(len(checkouts), 4)
         for number in checkouts:
             with self.subTest(line=number + 1):
                 self.assertEqual(mapping(WORKFLOW[number:], "with").get("persist-credentials"), "false")
 
     def test_git_steps_run_with_pipefail(self):
         # shell을 적지 않은 step은 GitHub이 bash -e로 실행해 pipefail이 없다. 테스트의 BASH와 같은 셸이 되게 한다.
-        for step_id in ("main_sha", "extract"):
-            with self.subTest(step=step_id):
-                self.assertEqual(value(step(step_id), "shell"), "bash")
+        for step_id, job_name in (("main_sha", "prepare"), ("extract", "review"), ("extract", "confirm")):
+            with self.subTest(step=step_id, job=job_name):
+                self.assertEqual(value(step(step_id, job_name), "shell"), "bash")
 
-    def test_review_and_post_use_the_prepared_commit(self):
+    def test_every_job_uses_the_prepared_commit(self):
         self.assertIn("prepare", value(job("review"), "needs"))
+        self.assertIn("prepare", value(job("confirm"), "needs"))
         self.assertIn("prepare", value(job("post"), "needs"))
-        self.assertIn("needs.prepare.result == 'success'", value(job("post"), "if"))
         self.assertEqual(mapping(job("post"), "with")["ref"], self.PREPARED)
-        self.assertEqual(mapping(step("extract"), "env")["REVIEW_SHA"], self.PREPARED)
-        self.assertEqual(mapping(step("collect"), "env")["REVIEW_SHA"], self.PREPARED)
+        for job_name in ("review", "confirm"):
+            for step_id in ("extract", "stage"):
+                with self.subTest(job=job_name, step=step_id):
+                    self.assertEqual(mapping(step(step_id, job_name), "env")["REVIEW_SHA"], self.PREPARED)
 
 
 if __name__ == "__main__":
