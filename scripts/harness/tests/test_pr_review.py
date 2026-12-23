@@ -690,7 +690,7 @@ class FakeGh:
         return pr_review.find_previous_summary(self.comments)["body"]
 
 
-def run_post(gh, raw, seen="", head=HEAD, log=None, **extra):
+def run_post(gh, raw, seen="0", head=HEAD, log=None, **extra):
     """판을 주지 않으면 리뷰가 지금 요약을 읽은 것이다."""
     if "PR_REVIEW_VERSION" not in extra:
         summary = pr_review.find_previous_summary(gh.comments)
@@ -747,13 +747,6 @@ class PostTests(unittest.TestCase):
         self.assertEqual(run_post(gh, passing(), seen="41"), 0)
         self.assertIn("### 봇 판정: 수정 필요", gh.summary())
         self.assertEqual(pr_review.parse_state(gh.summary())["seen"], 41)
-
-    def test_missing_or_malformed_seen_is_zero(self):
-        for raw in ("", "x", "4.5"):
-            with self.subTest(seen=raw):
-                gh = FakeGh()
-                run_post(gh, passing(), seen=raw)
-                self.assertEqual(pr_review.parse_state(gh.summary())["seen"], 0)
 
     def test_missing_or_malformed_result_writes_incomplete_summary(self):
         for raw in ("", "결과 아님", "[1]"):
@@ -2304,7 +2297,7 @@ class MergedReviewTests(unittest.TestCase):
             with self.subTest(before=before, answers=answers):
                 self.assertEqual(self.after(self.carried(["bug", "security"], before), *answers), expected)
 
-    def answers(self, gh, bug, security, head, seen=""):
+    def answers(self, gh, bug, security, head, seen="0"):
         """두 리뷰어가 head에서 R1-1에 답한 뒤의 상태와 open_at. 답이 None이면 답을 빠뜨린 것이다."""
         raws = [result(previous=[{"id": "R1-1", "status": status, "note": "답"}] if status else []) for status in (bug, security)]
         self.post(*raws, gh=gh, head=push(gh, head), seen=seen)
@@ -2793,10 +2786,23 @@ class VersionTests(unittest.TestCase):
                     gh = FakeGh()
                     self.assertEqual(self.post(gh, passing(), read, **extra), 1)
                     self.assertEqual((gh.writes, gh.inlines), (0, []))
-                    self.assertIn("::error::PR_REVIEW_VERSION이 없거나 꼴이 맞지 않아 게시하지 않는다.", self.log)
+                    self.assertIn("::error::PR_REVIEW_VERSION이나 PR_REVIEW_SEEN이 없거나 꼴이 맞지 않아 게시하지 않는다.", self.log)
                     self.assertIn("- [P1] `src/A.kt:3` 결함", self.log.splitlines())
                     # 전체를 다시 돌려도 값이 생기지 않는다
                     self.assertNotIn("실행 전체를 다시 돌린다", self.log)
+
+    def test_result_without_a_readable_seen_is_not_posted(self):
+        """0으로 읽으면 봇이 받아들인 소명을 모두 버린다."""
+        gh = FakeGh(comments=[comment(50, AUTHOR, "R1-1: 의도")])
+        self.post(gh, passing(), self.read(gh), seen="50")
+        before = self.written(gh)
+        head = push(gh)
+        explained = result(previous=[{"id": "R1-1", "status": "소명됨", "note": "의도"}])
+        for seen in ("", "abc", "-1", "50\n"):
+            with self.subTest(seen=seen):
+                self.assertEqual(self.post(gh, explained, self.read(gh, head), head=head, seen=seen), 1)
+                self.assertEqual(self.written(gh), before)
+                self.assertIn("PR_REVIEW_SEEN이 없거나 꼴이 맞지 않아 게시하지 않는다.", self.log)
 
     def test_run_without_a_version_and_a_result_writes_the_incomplete_summary(self):
         """collect가 실패한 실행에는 판이 없다."""
@@ -2903,7 +2909,7 @@ class VersionTests(unittest.TestCase):
     def test_finding_already_explained_needs_no_comment_again(self):
         gh = FakeGh(comments=[comment(50, AUTHOR, "R1-1: 의도")])
         self.post(gh, passing(), self.read(gh))
-        for seen, note in (("50", "첫 글"), ("", "다음 글")):
+        for seen, note in (("50", "첫 글"), ("0", "다음 글")):
             self.post(gh, result(previous=[{"id": "R1-1", "status": "소명됨", "note": note}]), self.read(gh), seen=seen)
             self.assertEqual((self.finding(gh)["status"], self.finding(gh)["note"]), ("소명됨", note))
 

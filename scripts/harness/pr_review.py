@@ -1413,7 +1413,7 @@ def latest_author_comment(comments: list[dict], author: str) -> int:
 # 결과를 게시하지 않는 까닭마다 로그의 첫 줄. pr-review 스킬은 "실행 전체를 다시 돌린다"가 있을 때만 다시 돌린다
 UNPUBLISHED = {
     "changed": "리뷰가 읽은 요약이 바뀌어 게시하지 않는다. 실행 전체를 다시 돌린다",
-    "unversioned": "PR_REVIEW_VERSION이 없거나 꼴이 맞지 않아 게시하지 않는다. 워크플로가 collect의 version을 넘기는지 확인한다",
+    "unversioned": "PR_REVIEW_VERSION이나 PR_REVIEW_SEEN이 없거나 꼴이 맞지 않아 게시하지 않는다. 워크플로가 collect의 version과 seen을 넘기는지 확인한다",
 }
 
 
@@ -1552,9 +1552,10 @@ def post(repo: str, pr: int, head: str) -> int:
     results = read_results(os.environ)
     judged = shows_verdict(state, head)
     current = summary_version(summary["body"] if summary else None)
-    read = os.environ.get("PR_REVIEW_VERSION", "")
-    if not VERSION.fullmatch(read):
-        print("PR_REVIEW_VERSION이 없거나 꼴이 맞지 않는다.", file=sys.stderr)
+    read, seen = os.environ.get("PR_REVIEW_VERSION", ""), os.environ.get("PR_REVIEW_SEEN", "")
+    # seen이 없는데 0으로 읽으면 작성자의 소명을 모두 버린다
+    if not VERSION.fullmatch(read) or not re.fullmatch(r"[0-9]+", seen):
+        print("PR_REVIEW_VERSION이나 PR_REVIEW_SEEN이 없거나 꼴이 맞지 않는다.", file=sys.stderr)
         read = ""
     made = result_version(read, head, os.environ)
     action, results = decide_post(info, head, results, judged, current, read, made)
@@ -1578,8 +1579,7 @@ def post(repo: str, pr: int, head: str) -> int:
         return 1
     failed = next((name for name in REVIEWERS if name in expected and name not in results), None)
     incomplete = no_result_reason(f"{STAGE_LABELS[failed]}가", info, usage[failed]) if failed else ""
-    raw_seen = os.environ.get("PR_REVIEW_SEEN", "")
-    seen = int(raw_seen) if re.fullmatch(r"[0-9]+", raw_seen) else 0
+    seen = int(seen)
     full = Patch.parse(pr_diff(repo, pr))
     since = since_patch(repo, state, head, full.paths)
     # 인라인 코멘트를 달기 전에 끝낸다. 인라인만 달리고 요약이 빠진 채 실행 전체를 다시 돌리면 판이 달라 다시 단다.
