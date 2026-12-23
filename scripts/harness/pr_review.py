@@ -76,7 +76,7 @@ STATE_OPEN = "<!-- pr-review-state"
 BOT_LOGIN = "github-actions[bot]"
 GRADES = ("P0", "P1", "P2")
 OPEN, RESOLVED, EXPLAINED = "남음", "해결됨", "소명됨"
-STATUSES = (RESOLVED, EXPLAINED, OPEN)
+STATUSES = (RESOLVED, EXPLAINED, OPEN)  # 가벼운 것부터
 NO_VERDICT = "판정 없음"
 NO_SUMMARY = "none"  # 요약이 없는 PR의 판
 VERSION = re.compile(rf"{NO_SUMMARY}|[0-9a-f]{{16}}")
@@ -256,8 +256,8 @@ PROTECTED_PATHS = (
 PROTECTED_PATTERNS = {glob: glob_to_regex(glob) for glob in PROTECTED_PATHS}
 SECRET_PATTERNS = (
     re.compile(r"sk-ant-[A-Za-z0-9_\-]{8,}"),
-    # 앱 설치 토큰과 GITHUB_TOKEN은 ghs_<앱 ID>_<JWT> 꼴이라 밑줄, 점, 하이픈이 든다
-    re.compile(r"gh[pousr]_[A-Za-z0-9._-]{20,}"),
+    # 앱 설치 토큰과 GITHUB_TOKEN은 ghs_<앱 ID>_<JWT> 꼴이다. JWT는 eyJ로 시작한다
+    re.compile(r"gh[pousr]_(?:[A-Za-z0-9.]+_eyJ[A-Za-z0-9._-]+|[A-Za-z0-9]{20,})"),
     re.compile(r"github_pat_[A-Za-z0-9_]{20,}"),
 )
 
@@ -687,10 +687,9 @@ def with_places(why: str, places: list[str]) -> str:
 
 
 def read_answers(found: dict) -> dict[str, dict]:
-    """한 리뷰어가 이전 지적에 낸 답. 같은 번호에 답이 둘이면 어느 쪽인지 알 수 없어 답이 없는 것으로 본다."""
-    given = found.get("previous") or []
-    repeated = Counter(answer["id"] for answer in given)
-    return {answer["id"]: answer for answer in given if repeated[answer["id"]] == 1}
+    """한 리뷰어가 이전 지적에 낸 답. 같은 번호에 답이 여럿이면 남음, 소명됨, 해결됨의 순서로 앞의 것을 쓴다."""
+    heaviest_last = sorted(found.get("previous") or [], key=lambda answer: STATUSES.index(answer["status"]))
+    return {answer["id"]: answer for answer in heaviest_last}
 
 
 def accepts(finding: dict, status: object, head: str, explanations: str) -> bool:
@@ -1448,8 +1447,12 @@ def unpublished_lines(results: Mapping[str, dict], head: str) -> list[str]:
     lines = [f"- [{f['grade']}] {location(f['path'], f['line'])} {f['title']}" for f in found]
     if review["dropped"]:
         lines.append(dropped_line(review["dropped"]))
-    # Actions 러너는 줄 가운데의 ##[도 명령으로 읽는다
-    return [re.sub(r":(?=:)|##(?=\[)", r"\g<0> ", line) for line in lines]
+    return [log_line(line) for line in lines]
+
+
+def log_line(text: str) -> str:
+    """Actions 러너가 명령으로 읽지 않는 글. 러너는 줄 가운데의 ##[도 명령으로 읽는다."""
+    return re.sub(r":(?=:)|##(?=\[)", r"\g<0> ", text)
 
 
 def inline_url(response: str) -> str:
@@ -1605,7 +1608,7 @@ def post(repo: str, pr: int, head: str) -> int:
         try:
             finding["url"] = inline_url(gh(f"repos/{repo}/pulls/{pr}/comments", "-X", "POST", "--input", "-", stdin=payload))
         except RuntimeError as exc:
-            print(f"{finding['id']}의 인라인 코멘트를 달지 못했다: {plain(str(exc), NOTE_LIMIT)}", file=sys.stderr)
+            print(f"{finding['id']}의 인라인 코멘트를 달지 못했다: {log_line(plain(str(exc), NOTE_LIMIT))}", file=sys.stderr)
 
     write_summary(repo, pr, summary, render_summary(review))
     if incomplete:

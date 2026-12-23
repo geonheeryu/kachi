@@ -524,6 +524,7 @@ class RenderTests(unittest.TestCase):
         self.assertIn("로그에 [가림] 이 남는다".replace("[", "&#91;").replace("]", "&#93;"), body)
         for part in token.split("."):
             self.assertNotIn(part, body)
+        self.assertEqual(pr_review.redact("src/weighs_notification_dedupe_window.py"), "src/weighs_notification_dedupe_window.py")
 
 
 class FindingPathTests(unittest.TestCase):
@@ -578,7 +579,7 @@ class FindingPathTests(unittest.TestCase):
     def test_path_that_cannot_be_written_as_it_is_is_cleaned_but_keeps_its_inline_position(self):
         limit = pr_review.PATH_LIMIT
         for path, written in (
-            ("cfg/ghs_abcdefghijklmnopqrstuvwx.txt", "cfg/[가림]"),
+            ("cfg/ghs_abcdefghijklmnopqrstuvwx.txt", "cfg/[가림].txt"),
             ("가" * (limit + 1), "가" * limit),
             ("latin\udce9.txt", "latin?.txt"),
         ):
@@ -658,7 +659,7 @@ class FakeGh:
                 self.inline_paths.append(payload["path"])
                 self.inline_bodies.append(KEY_LINE.sub("", body))
                 if not self.inline:
-                    raise RuntimeError("gh api 실패: 인라인\n::error::둘째 줄")
+                    raise RuntimeError("gh api 실패: 인라인\n::error::둘째 ##[error]줄")
                 self.inlines.append({**comment(len(self.inline_paths), pr_review.BOT_LOGIN, body), "html_url": f"{INLINE}{len(self.inline_paths)}"})
                 return json.dumps(self.inlines[-1])
             if self.summary_fails:
@@ -816,7 +817,7 @@ class InlineTests(unittest.TestCase):
     def test_failed_inline_comment_is_written_in_place_of_the_link(self):
         gh, log = FakeGh(inline=False), io.StringIO()
         self.assertEqual(run_post(gh, passing(), log=log), 0)
-        self.assertIn("R1-1의 인라인 코멘트를 달지 못했다: gh api 실패: 인라인 ::error::둘째 줄\n", log.getvalue())
+        self.assertIn("R1-1의 인라인 코멘트를 달지 못했다: gh api 실패: 인라인 : :error: :둘째 ## [error]줄\n", log.getvalue())
         self.assertIn("- [P1] R1-1 `src/A.kt:3` · 인라인 없음\n  - 결함\n", gh.summary())
         self.assertEqual(pr_review.parse_state(gh.summary())["findings"][0]["url"], "")
 
@@ -2270,15 +2271,17 @@ class MergedReviewTests(unittest.TestCase):
             with self.subTest(answers=answers):
                 self.assertEqual(self.after(self.carried(["bug", "security"]), *answers), expected)
 
-    def test_two_answers_to_one_finding_count_as_a_missing_answer(self):
-        for grade in ("P0", "P1"):
-            for statuses in ((OPEN, RESOLVED), (RESOLVED, OPEN), (RESOLVED, RESOLVED)):
-                with self.subTest(grade=grade, statuses=statuses):
-                    gh = self.carried(["bug"], grade=grade)
-                    twice = result(previous=[{"id": "R1-1", "status": status, "note": "답"} for status in statuses])
-                    self.post(twice, result(), gh=gh, head=push(gh), seen="50")
-                    [item] = state_of(gh)["findings"]
-                    self.assertEqual((item["status"], item["note"], item["open_at"]), (OPEN, "앞 글", HEAD))
+    def test_heaviest_of_several_answers_to_one_finding_counts(self):
+        """순서로 고르면 남음 뒤에 해결됨을 낸 P0이 통과한다."""
+        for grade, before in (("P0", OPEN), ("P1", OPEN), ("P1", EXPLAINED)):
+            for given, expected in (((OPEN, RESOLVED), OPEN), ((EXPLAINED, OPEN), OPEN), ((RESOLVED, RESOLVED), RESOLVED)):
+                for statuses in (given, given[::-1]):
+                    with self.subTest(grade=grade, before=before, statuses=statuses):
+                        gh = self.carried(["bug"], before, grade=grade)
+                        several = result(previous=[{"id": "R1-1", "status": status, "note": f"{status} 글"} for status in statuses])
+                        self.post(several, result(), gh=gh, head=push(gh), seen="50")
+                        [item] = state_of(gh)["findings"]
+                        self.assertEqual(item["status"], expected)
 
     def test_p0_of_both_reviewers_is_not_explained(self):
         for answers in ((EXPLAINED, EXPLAINED), (RESOLVED, EXPLAINED), (EXPLAINED, RESOLVED)):
@@ -3061,7 +3064,7 @@ class QuotedPathFlowTests(unittest.TestCase):
         gh = FakeGh(diff=f"diff --git a/{name} b/{name}\n")
         run_post(gh, json.dumps(result([finding(path=name, line=1)])))
         self.assertEqual(gh.inline_paths, [name])
-        self.assertIn("`cfg/[가림]:1`", gh.summary())
+        self.assertIn("`cfg/[가림].txt:1`", gh.summary())
 
     def test_round_two_knows_an_old_defect_it_listed_in_an_unusual_path(self):
         name = "docs/두  칸.md"

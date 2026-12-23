@@ -31,8 +31,8 @@ REPORT_SCHEMA = {
 REDACTION_PATTERNS = [
     re.compile(r"xox[abprs]-[A-Za-z0-9-]{10,}"),
     re.compile(r"\bsk-[A-Za-z0-9_-]{16,}"),
-    # 앱 설치 토큰은 ghs_<앱 ID>_<JWT> 꼴이라 밑줄, 점, 하이픈이 든다
-    re.compile(r"\bgh[pousr]_[A-Za-z0-9._-]{20,}"),
+    # 앱 설치 토큰은 ghs_<앱 ID>_<JWT> 꼴이다. JWT는 eyJ로 시작한다
+    re.compile(r"\bgh[pousr]_(?:[A-Za-z0-9.]+_eyJ[A-Za-z0-9._-]+|[A-Za-z0-9]{20,})"),
     re.compile(r"\bAKIA[0-9A-Z]{16}\b"),
     re.compile(r"(?i)\bbearer\s+[A-Za-z0-9._~+/=-]{16,}"),
     re.compile(r"(?i)\b(secret|token|password|passwd|api[_-]?key)\s*[=:]\s*['\"]?[^\s'\"]{8,}"),
