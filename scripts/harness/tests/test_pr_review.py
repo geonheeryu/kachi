@@ -2163,6 +2163,12 @@ class MergedReviewTests(unittest.TestCase):
         [kept] = state_of(gh)["findings"]
         self.assertEqual((kept["title"], kept["confirm_mark"], kept["by"]), ("버그 글", UNCONFIRMED, ["bug", "security"]))
 
+    def test_group_takes_the_text_of_the_kept_candidate_among_the_same_grade(self):
+        """앞 번호가 답이 없어 게시되는 P1이어도, 확인이 유지로 답한 뒤 번호의 글을 쓴다."""
+        gh = self.post(*self.pair(), decision(2, KEEP, same_as="C1"))
+        [kept] = state_of(gh)["findings"]
+        self.assertEqual((kept["title"], kept["confirm_mark"], kept["by"]), ("보안 글", "", ["bug", "security"]))
+
     def test_number_that_is_unknown_its_own_or_later_does_not_group(self):
         for first, second in (("C2", ""), ("C1", "C2"), ("C9", "R1-1"), ("", "C3"), ("C2", "c1")):
             with self.subTest(first=first, second=second):
