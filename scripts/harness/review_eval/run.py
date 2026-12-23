@@ -24,7 +24,7 @@
   rule           그 결함을 잡아야 할 REVIEW.md 항목. 없으면 빈 문자열이다
 
 기준 커밋의 워크플로가 확인 단계를 기대하면(PR_REVIEW_EXPECTED가 bug,confirm) 확인 호출까지 돈다.
-두 호출 모두 기본 모델로 한 번만 부른다. CI와 달리 대체 모델로 다시 부르지 않는다.
+두 호출 모두 기본 모델로 한 번만 부른다. 결과를 내지 못해도 대체 모델로 다시 부르지 않는다.
 
 출력은 사례마다 한 줄이고 마지막 줄이 합계다.
 
@@ -595,7 +595,7 @@ def run_bot(config: Config, claude: Claude, ready: Prepared) -> Run:
     if bug.value is None:
         return Run(None, bug)
     result = json.dumps(bug.value)
-    # 확인 결과가 없는 게시 내용이다. 확인이 실패한 실행은 CI처럼 이대로 게시된다
+    # 확인 결과가 없는 게시 내용이다. 확인이 실패하면 이대로 게시된다
     review = config.build_review(ready, bug=result)
     if review is None:
         return Run(None, Answer(None, bug.cost, "결과 스키마와 맞지 않는다"))

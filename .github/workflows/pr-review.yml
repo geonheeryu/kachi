@@ -168,7 +168,7 @@ jobs:
           FALLBACK_OUTCOME: ${{ steps.claude_fallback.outcome }}
         run: python3 "$RUNNER_TEMP/review-main/scripts/harness/pr_review.py" usage
   # 버그 리뷰가 낸 새 P0·P1(후보)을 코드에 대조해 틀린 P1을 거르는 job(ADR 049). PR 내용을 읽으므로 쓰기 권한과 셸이 없다.
-  # review와 id가 같은 단계는 하는 일이 같다. 그 까닭은 review의 주석에 있다.
+  # PR head를 받고, 지침과 스크립트는 prepare가 정한 main 커밋에서 꺼낸다. PR이 고쳐도 그 PR의 확인 기준은 바뀌지 않는다.
   # 두 모델이 모두 결과를 내지 못해도 이 job은 성공하고, post가 후보를 `확인 안 됨`으로 게시한다.
   confirm:
     needs: [prepare, review]
