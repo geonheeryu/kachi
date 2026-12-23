@@ -5,6 +5,7 @@ from __future__ import annotations
 import dataclasses
 import json
 import os
+import re
 import shlex
 import shutil
 import subprocess
@@ -292,7 +293,9 @@ class BotCallTests(EvalTestCase):
 
     def test_time_limit_is_the_one_of_the_model_step_or_of_the_job(self):
         config = run.Config(history.root, history.config, history.root, WORKFLOW.split("\n"), "bug,confirm")
-        self.assertEqual((config.timeout("bug"), config.timeout("confirm")), (30 * 60, 10 * 60))
+        self.assertEqual((config.timeout("bug"), config.timeout("confirm")), (10 * 60, 10 * 60))
+        unbounded = re.sub(r"^        timeout-minutes: .*\n", "", WORKFLOW, flags=re.M)
+        self.assertEqual(dataclasses.replace(config, workflow=unbounded.split("\n")).timeout("bug"), 30 * 60)
         self.assertEqual(dataclasses.replace(config, limit=0.3).timeout("confirm"), 0.3)
 
     def test_temporary_directory_with_a_space_and_a_quote(self):
