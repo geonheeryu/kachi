@@ -6,12 +6,14 @@
 
   collect  PR 정보, 작성자 코멘트, 이전 지적, diff를 --out 디렉터리에 쓴다. GITHUB_OUTPUT에 seen(작성자 코멘트의 최대 ID)을 쓴다.
            이전 회차가 검토한 커밋과 head가 같고 그 뒤 작성자 코멘트가 없으면 skip=true를 쓴다.
+           요약에 1단 미확인 커밋이나 1단 대조 실패가 있으면 skip=true를 쓰지 않는다.
   post     환경 변수의 봇 결과(JSON)를 검증해 인라인 코멘트와 요약 1개를 쓴다. PR_REVIEW_SEEN은 상태에 적는다.
            결과는 PR_REVIEW_RESULT(bug), PR_REVIEW_RESULT_SECURITY, PR_REVIEW_RESULT_CONFIRM에서 읽는다.
            PR_REVIEW_EXPECTED(쉼표로 나눈 bug, security, confirm)에 적힌 결과와 bug가 모두 있어야 한다. 지적은 bug 결과로만 만든다.
            결과 스키마와 맞지 않는 결과는 없는 것으로 본다.
            PR_REVIEW_MODEL, PR_REVIEW_TURNS, PR_REVIEW_MAX_TURNS, PR_REVIEW_SUBTYPE, PR_REVIEW_COST는 요약의 검토 기록에 적는다.
            PR_REVIEW_OMITTED(stage가 낸 omitted)의 경로는 요약의 "적용하지 못한 저장소 지시" 절에 적는다.
+           PR의 커밋을 1단 결과 코멘트와 대조해 1단 미확인 커밋이나 대조 실패를 요약에 적는다. 판정과 exit code는 바꾸지 않는다.
            봇 결과가 없으면 미완료 요약을 쓰고 앞 회차의 요약은 그 안에 접는다. 요약이 이미 이 커밋의 판정을 담고 있으면 고치지 않는다.
            실행의 커밋이 PR의 head가 아니면 쓰지 않는다.
   stage    모델 단계 하나의 시스템 프롬프트를 --ref 커밋의 파일로 만들어 --out에 쓴다. --input은 collect가 쓴 디렉터리다.
@@ -44,6 +46,8 @@ from check_docs import glob_to_regex
 
 MARKER = "<!-- pr-review-bot -->"
 STAGE1_MARKER = "<!-- stage1-review -->"
+# 1단 결과 코멘트에서 회차마다 하나인 줄. 형식의 원본은 pr-review 스킬의 "1단 결과 코멘트" 절이다
+STAGE1_ROUND = re.compile(r"- round=[0-9]+ end=([0-9a-f]{40}) verdict=(?:통과|수정 필요|차단)")
 STATE_OPEN = "<!-- pr-review-state"
 BOT_LOGIN = "github-actions[bot]"
 GRADES = ("P0", "P1", "P2")
@@ -69,6 +73,8 @@ KIND_LIMIT = 40
 PROTECTED_LIMIT = 2500  # 직접 읽을 파일 가운데 glob 하나에 맞는 파일의 목록
 SECURITY = "보안"  # 지침 "결과" 절의 kind 값
 PRE_EXISTING_LIMIT = 5
+UNREVIEWED_LIMIT = 20
+NOT_COMPARED = "대조하지 않았다."  # 1단 대조를 하지 않은 실행의 failed
 RESULT_VARIABLES = {
     "bug": "PR_REVIEW_RESULT",
     "security": "PR_REVIEW_RESULT_SECURITY",
@@ -423,10 +429,13 @@ def parse_state(body: str) -> dict | None:
         state = json.loads(body[start + len(STATE_OPEN):end])
     except json.JSONDecodeError:
         return None
-    # seen, pre_existing, verdict 가운데 하나라도 없는 주석은 상태로 읽지 않는다. 그 PR은 1회차부터 다시 시작한다.
+    # seen, pre_existing, verdict, stage1 가운데 하나라도 없는 주석은 상태로 읽지 않는다. 그 PR은 1회차부터 다시 시작한다.
     if not isinstance(state, dict) or type(state.get("seen")) is not int:
         return None
     if not isinstance(state.get("pre_existing"), list) or not isinstance(state.get("verdict"), str):
+        return None
+    stage1 = state.get("stage1")
+    if not isinstance(stage1, dict) or not isinstance(stage1.get("unreviewed"), list) or not isinstance(stage1.get("failed"), str):
         return None
     # 해결되지 않은 지적은 요약과 previous.json에 글을 다시 적는다. 글의 필드가 없으면 1회차부터 다시 센다.
     left = [f for f in state.get("findings", []) if f.get("status") != RESOLVED]
@@ -447,6 +456,11 @@ def find_previous_summary(comments: list[dict]) -> dict | None:
 def shows_verdict(state: dict | None, head: str) -> bool:
     """요약이 이 커밋의 판정을 보여 주는가. 미완료 표시가 있으면 상태의 커밋이 같아도 아니다."""
     return bool(state) and state.get("sha") == head and not state.get("incomplete")
+
+
+def has_stage1_gap(stage1: dict) -> bool:
+    """1단 미확인 커밋이 있거나 대조하지 못했는가."""
+    return bool(stage1["unreviewed"] or stage1["failed"])
 
 
 def next_round(state: dict | None) -> int:
@@ -538,6 +552,11 @@ def open_counts(findings: list[dict]) -> tuple[int, int]:
     return still_open.count("P0"), still_open.count("P1")
 
 
+def stage1_result(commits: int = 0, unreviewed: list[str] | None = None, failed: str = "") -> dict:
+    """1단 대조의 결과. commits는 대조한 커밋 수, unreviewed는 1단 미확인 커밋(7자), failed는 대조하지 못한 까닭이다."""
+    return {"commits": commits, "unreviewed": unreviewed or [], "failed": failed}
+
+
 def build_review(
     result: dict,
     state: dict | None,
@@ -547,11 +566,13 @@ def build_review(
     since_paths: set[str] = frozenset(),
     usage: dict | None = None,
     omitted: list[str] | None = (),
+    stage1: dict | None = None,
 ) -> dict:
     """봇 결과와 이전 상태로 이번 회차의 지적 목록, 판정, 게시 대상을 정한다.
 
     seen은 봇이 읽은 작성자 코멘트의 최대 ID, since_paths는 이전 회차 뒤에 바뀐 파일, usage는 실행의 측정 값이다.
     omitted는 봇이 받지 못한 하위 REVIEW.md의 경로이고, 그 목록을 읽지 못했으면 None이다.
+    stage1은 compare_stage1의 결과다. 주지 않으면 대조하지 않은 것으로 적는다.
     """
     round_no = next_round(state)
     previous = [dict(f) for f in (state or {}).get("findings", [])]
@@ -623,6 +644,7 @@ def build_review(
         ],
         "protected": sorted(path for path in pr_paths if protecting_glob(path)),
         "omitted": omitted,
+        "stage1": stage1 or stage1_result(failed=NOT_COMPARED),
         "reviewed": plain(result.get("reviewed", "")),
         "unverified": unverified[:UNVERIFIED_ITEMS],
         "unverified_dropped": len(unverified[UNVERIFIED_ITEMS:]),
@@ -724,6 +746,19 @@ def open_lines(previous: list[dict], new: list[dict], cut: Cut) -> list[str]:
     return [line for finding in left for line in finding_lines(finding, cut)]
 
 
+def stage1_lines(stage1: dict) -> list[str]:
+    if stage1["failed"]:
+        return [f"1단 결과 코멘트와 대조하지 못했다. {stage1['failed']}"]
+    unreviewed = stage1["unreviewed"]
+    if not unreviewed:
+        return []
+    lines = ["1단 결과 코멘트의 검토 끝 커밋이 덮지 않는 커밋이다. 1단을 거친 뒤 병합한다."]
+    lines += [f"- {sha}" for sha in unreviewed[:UNREVIEWED_LIMIT]]
+    if len(unreviewed) > UNREVIEWED_LIMIT:
+        lines.append(f"- {UNREVIEWED_LIMIT}개를 넘어 {len(unreviewed) - UNREVIEWED_LIMIT}개는 적지 않았다.")
+    return lines
+
+
 def question_lines(questions: list[dict], cut: Cut) -> list[str]:
     return [line for q in questions for line in (*cut.bullets(q, {"ask": ""}), *nested(cut.bullets(q, {"why": "까닭: "})))]
 
@@ -787,6 +822,8 @@ def record_lines(review: dict, cut: Cut) -> list[str]:
         lines.append(f"- 게시하지 않은 P2 {review['p2']}건")
     if review["reviewed"] and not cut.record:
         lines.append(f"- 읽은 것: {markdown(review['reviewed'])}")
+    if not has_stage1_gap(review["stage1"]):
+        lines.append(f"- 1단 결과 코멘트와 대조한 커밋 {review['stage1']['commits']}개")
     return [*lines, usage_line(review["usage"])]
 
 
@@ -811,7 +848,13 @@ def summary_text(review: dict, cut: Cut) -> str:
     if cut.places:
         previous, new = findings[:len(previous)], findings[len(previous):]
     explained = [f for f in previous if f["status"] == EXPLAINED]
-    counts = (("P0", review["p0"]), ("P1", review["p1"]), ("질문", len(review["questions"])), ("소명됨", len(explained)))
+    stage1 = review["stage1"]
+    counts = (
+        ("P0", review["p0"]), ("P1", review["p1"]), ("질문", len(review["questions"])), ("소명됨", len(explained)),
+        ("1단 미확인 커밋", len(stage1["unreviewed"])),
+    )
+    headline = [f"### 봇 판정: {review['verdict']}", *(f"{name} {count}" for name, count in counts if count)]
+    headline += ["1단 대조 실패"] if stage1["failed"] else []
     left = open_lines(previous, new, cut)
     if review["dropped"]:
         left.append(f"- 새 지적이 {NEW_LIMIT}건을 넘어 {review['dropped']}건은 적지 않았다.")
@@ -823,13 +866,15 @@ def summary_text(review: dict, cut: Cut) -> str:
         "findings": findings,
         "pre_existing": [{k: f[k] for k in ("path", "line")} for f in review["pre_existing_listed"] + review["pre_existing"]],
         "usage": review["usage"],
+        "stage1": {key: stage1[key] for key in ("unreviewed", "failed")},
     }
     lines = [
         MARKER,
-        " · ".join([f"### 봇 판정: {review['verdict']}", *(f"{name} {count}" for name, count in counts if count)]),
+        " · ".join(headline),
         f"{review['round']}회차 · 검토 커밋 {review['head'][:7]}",
         *cut.notice(),
         *section("남은 지적", left),
+        *section("1단 미확인 커밋", stage1_lines(stage1)),
         *section("질문", question_lines(review["questions"], cut)),
         *section("소명을 받아들인 지적", [line for f in explained for line in finding_lines(f, cut)]),
         *section("직접 읽을 파일", protected_lines(review["protected"])),
@@ -867,10 +912,13 @@ def shown_result(body: str, state: dict) -> str:
 
 
 def render_incomplete(previous: str | None, info: dict, head: str, usage: dict) -> str:
-    """봇 결과가 없는 실행의 요약. 앞 회차의 지적, 검토 커밋, seen은 숨은 상태에 그대로 두고 보이는 글은 접는다."""
+    """봇 결과가 없는 실행의 요약. 앞 회차의 지적, 검토 커밋, seen, stage1은 숨은 상태에 그대로 두고 보이는 글은 접는다."""
     state = parse_state(previous) if previous else None
     result = shown_result(previous, state) if state and state["round"] else ""
-    state = state or {"round": 0, "sha": "", "verdict": NO_VERDICT, "seen": 0, "findings": [], "pre_existing": [], "usage": usage}
+    state = state or {
+        "round": 0, "sha": "", "verdict": NO_VERDICT, "seen": 0, "findings": [], "pre_existing": [], "usage": usage,
+        "stage1": {"unreviewed": [], "failed": NOT_COMPARED},
+    }
     changed = int(info.get("additions") or 0) + int(info.get("deletions") or 0)
     cause = f"턴 상한({usage['max_turns']})에 닿아 " if usage["subtype"] == "error_max_turns" else ""
     reason = f"봇이 {cause}결과를 내지 못했다(바뀐 파일 {int(info.get('changed_files') or 0)}개, {changed}줄)."
@@ -927,13 +975,65 @@ def is_stale(info: dict, head: str) -> bool:
     return (info.get("head") or {}).get("sha") != head
 
 
+def is_stage1_comment(comment: dict) -> bool:
+    return (comment.get("body") or "").split("\n", 1)[0].strip() == STAGE1_MARKER
+
+
+def written_by(comments: list[dict], author: str) -> list[dict]:
+    return [c for c in comments if (c.get("user") or {}).get("login") == author]
+
+
 def author_comments(comments: list[dict], author: str) -> list[dict]:
     """PR 작성자가 쓴 일반 코멘트. 첫 줄이 STAGE1_MARKER인 1단 결과 코멘트는 작성 세션의 기록이라 뺀다."""
-    return [
-        c for c in comments
-        if (c.get("user") or {}).get("login") == author
-        and (c.get("body") or "").split("\n", 1)[0].strip() != STAGE1_MARKER
+    return [c for c in written_by(comments, author) if not is_stage1_comment(c)]
+
+
+def stage1_ends(comments: list[dict], author: str) -> set[str]:
+    """PR 작성자가 쓴 1단 결과 코멘트에 적힌 검토 끝 커밋. 판정이 통과가 아닌 회차의 것도 든다."""
+    lines = [
+        line.removesuffix("\r")
+        for c in written_by(comments, author) if is_stage1_comment(c)
+        for line in c["body"].split("\n")
     ]
+    return {match[1] for line in lines if (match := STAGE1_ROUND.fullmatch(line))}
+
+
+def pr_commits(repo: str, pr: int) -> dict[str, list[str]]:
+    """PR의 커밋과 그 부모. API가 주는 순서를 지킨다."""
+    out = gh(f"repos/{repo}/pulls/{pr}/commits", "--paginate", "--jq", ".[] | {sha, parents: [.parents[].sha]} | @json")
+    commits = {}
+    for line in out.split("\n"):
+        if not line.strip():
+            continue
+        commit = json.loads(line)
+        if not all(re.fullmatch(r"[0-9a-f]{40}", sha) for sha in (commit["sha"], *commit["parents"])):
+            raise ValueError(f"커밋의 SHA가 40자가 아니다: {line[:200]!r}")
+        commits[commit["sha"]] = commit["parents"]
+    return commits
+
+
+def compare_stage1(repo: str, pr: int, info: dict, comments: list[dict], head: str) -> dict:
+    """PR의 커밋 가운데 1단 결과 코멘트의 어느 검토 끝 커밋과도 같지 않고 그 조상도 아닌 것을 찾는다.
+
+    커밋을 다 받지 못했으면 예외를 내지 않고 failed에 까닭을 적는다.
+    """
+    try:
+        commits = pr_commits(repo, pr)
+    except (RuntimeError, OSError, ValueError, KeyError, TypeError) as error:
+        print(f"PR의 커밋 목록을 읽지 못했다: {error!r}", file=sys.stderr)
+        return stage1_result(failed="커밋 목록을 받지 못했다.")
+    # 이 API는 커밋을 250개까지만 준다
+    if len(commits) != info.get("commits"):
+        return stage1_result(failed="받은 커밋 수가 PR의 커밋 수와 다르다.")
+    if head not in commits:
+        return stage1_result(failed="받은 커밋 목록에 검토 커밋이 없다.")
+    covered, waiting = set(), list(stage1_ends(comments, (info.get("user") or {}).get("login") or ""))
+    while waiting:
+        sha = waiting.pop()
+        if sha in commits and sha not in covered:
+            covered.add(sha)
+            waiting += commits[sha]
+    return stage1_result(len(commits), [sha[:7] for sha in commits if sha not in covered])
 
 
 def latest_author_comment(comments: list[dict], author: str) -> int:
@@ -1031,7 +1131,8 @@ def collect(repo: str, pr: int, head: str, out: Path) -> int:
     # 요약의 수정 시각이 아니라 상태에 적힌 ID와 비교한다. 미완료 요약을 쓴 실행이 그 앞의 소명을 본 것으로 만들지 않는다.
     seen = latest_author_comment(comments, author)
     set_output("seen", str(seen))
-    if shows_verdict(state, head) and seen <= state["seen"]:
+    # 1단 결과 코멘트는 seen에 들지 않는다. 빠진 회차를 채운 뒤의 재실행이 다시 대조하게 한다.
+    if shows_verdict(state, head) and seen <= state["seen"] and not has_stage1_gap(state["stage1"]):
         set_output("skip", "true")
         print("이전 회차가 이 커밋을 이미 검토했고 그 뒤 작성자 코멘트가 없다. 건너뛴다.")
         return 0
@@ -1044,7 +1145,8 @@ def collect(repo: str, pr: int, head: str, out: Path) -> int:
 
 def post(repo: str, pr: int, head: str) -> int:
     info = json.loads(gh(f"repos/{repo}/pulls/{pr}"))
-    summary = find_previous_summary(issue_comments(repo, pr))
+    comments = issue_comments(repo, pr)
+    summary = find_previous_summary(comments)
     state = parse_state(summary["body"]) if summary else None
     usage = read_usage(os.environ)
     action, result = decide_post(info, head, read_results(os.environ), shows_verdict(state, head))
@@ -1063,7 +1165,9 @@ def post(repo: str, pr: int, head: str) -> int:
     seen = int(raw_seen) if re.fullmatch(r"[0-9]+", raw_seen) else 0
     full = Patch.parse(pr_diff(repo, pr))
     since = since_patch(repo, state, head, full.paths)
-    review = build_review(result, state, head, full.paths, seen, since.paths, usage, read_omitted(os.environ))
+    # 인라인 코멘트를 달기 전에 끝낸다. 인라인만 달리고 요약이 빠지면 다음 실행이 같은 번호로 다시 단다.
+    stage1 = compare_stage1(repo, pr, info, comments, head)
+    review = build_review(result, state, head, full.paths, seen, since.paths, usage, read_omitted(os.environ), stage1)
 
     for finding in review["new"]:
         if not finding["inline"]:
