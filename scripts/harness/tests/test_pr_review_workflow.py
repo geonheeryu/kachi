@@ -33,6 +33,10 @@ USAGE_KEYS = ("model", "turns", "subtype", "cost")
 BASH = ["bash", "--noprofile", "--norc", "-eo", "pipefail"]
 
 
+# pr_review.py가 import하는 모듈
+MODULES = {f"scripts/harness/{name}": (SCRIPTS_DIR / name).read_text(encoding="utf-8") for name in ("check_docs.py", "_utils.py")}
+
+
 def job(name: str) -> list[str]:
     return workflow_steps.job(WORKFLOW, name)
 
@@ -278,11 +282,10 @@ class PickedCommitRunner(StepRunner):
 
     PICKED = {
         ".agents/pr-review-common.md": "공통 지침 main\n",
-        ".agents/pr-review-exclusions.md": "제외 목록 main\n",
         ".agents/skills/pr-review/SKILL.md": "스킬 main\n",
         "REVIEW.md": "루트 규칙 main\n",
         "scripts/harness/pr_review.py": "print('main')\n",
-        "scripts/harness/check_docs.py": "CHECK = 'main'\n",
+        **MODULES,
         "docs/other.md": "꺼내지 않는 문서\n",
     }
 
@@ -372,8 +375,37 @@ class StageSchemaTests(unittest.TestCase):
                 self.assertEqual(json.loads(line), schema)
 
 
-class StageCommandTests(PickedCommitRunner):
-    """stage 명령이 --ref 커밋의 파일로 시스템 프롬프트를 쓰고, 다 쓴 뒤에만 schema를 낸다."""
+class StageRunner(StepRunner):
+    """임시 저장소에서 stage 명령을 실행한다. self.input은 collect가 쓴 디렉터리 자리다."""
+
+    def setUp(self):
+        super().setUp()
+        self.input = self.temp / "input"
+        self.input.mkdir()
+        self.write_changed()
+        self.out = self.temp / "system.md"
+
+    def write_changed(self, *paths: str) -> None:
+        (self.input / "changed-paths.json").write_text(json.dumps(paths), encoding="utf-8")
+
+    def run_stage(self, repo: Path, ref: str, github_output: bool = True, **changed: str) -> subprocess.CompletedProcess:
+        """changed에 적은 인자만 바꾼다."""
+        values = {"name": "bug", "ref": ref, "input": str(self.input), "out": str(self.out), **changed}
+        args = [part for key, text in values.items() for part in (f"--{key}", text)]
+        env = {**git_env(self.temp), **({"GITHUB_OUTPUT": str(self.output)} if github_output else {})}
+        command = [sys.executable, str(SCRIPTS_DIR / "pr_review.py"), "stage", *args]
+        return subprocess.run(command, cwd=repo, env=env, capture_output=True, text=True)
+
+    def assert_fails_without_output(self, done: subprocess.CompletedProcess) -> None:
+        """schema와 omitted를 모두 쓰지 않는다."""
+        self.assertNotEqual(done.returncode, 0)
+        self.assertNotIn("Traceback", done.stderr)
+        self.assertEqual(self.output.read_text(encoding="utf-8"), "")
+        self.assertEqual(done.stdout, "")
+
+
+class StageCommandTests(StageRunner, PickedCommitRunner):
+    """stage 명령이 --ref 커밋의 파일로 시스템 프롬프트를 쓰고, 다 쓴 뒤에만 omitted와 schema를 낸다."""
 
     # 줄바꿈을 바꾸거나 더하면 바이트가 달라지는 글
     PICKED = {
@@ -382,25 +414,9 @@ class StageCommandTests(PickedCommitRunner):
         "REVIEW.md": "\n루트 규칙 main\r\n\n",
     }
 
-    def setUp(self):
-        super().setUp()
-        self.input = self.temp / "input"
-        self.input.mkdir()
-        self.out = self.temp / "system.md"
-
-    def stage(self, github_output: bool = True, **changed: str) -> subprocess.CompletedProcess:
-        """정한 커밋으로 부른다. changed에 적은 인자만 바꾼다."""
-        values = {"name": "bug", "ref": self.picked, "input": str(self.input), "out": str(self.out), **changed}
-        args = [part for key, text in values.items() for part in (f"--{key}", text)]
-        env = {**git_env(self.temp), **({"GITHUB_OUTPUT": str(self.output)} if github_output else {})}
-        command = [sys.executable, str(SCRIPTS_DIR / "pr_review.py"), "stage", *args]
-        return subprocess.run(command, cwd=self.source, env=env, capture_output=True, text=True)
-
-    def assert_fails_without_schema(self, done: subprocess.CompletedProcess) -> None:
-        self.assertNotEqual(done.returncode, 0)
-        self.assertNotIn("Traceback", done.stderr)
-        self.assertEqual(self.output.read_text(encoding="utf-8"), "")
-        self.assertNotIn("schema=", done.stdout)
+    def stage(self, ref: str = "", **changed) -> subprocess.CompletedProcess:
+        """ref를 적지 않으면 정한 커밋으로 부른다."""
+        return self.run_stage(self.source, ref or self.picked, **changed)
 
     def test_reads_the_ref_and_not_the_working_tree(self):
         (self.source / "REVIEW.md").write_text("커밋하지 않은 규칙\n", encoding="utf-8")
@@ -409,29 +425,153 @@ class StageCommandTests(PickedCommitRunner):
         expected = self.PICKED[".agents/pr-review-common.md"] + "\n\n" + self.PICKED["REVIEW.md"]
         self.assertEqual(self.out.read_bytes(), expected.encode("utf-8"))
 
-    def test_schema_goes_to_github_output_or_stdout(self):
-        line = f"schema={pr_review.schema_line(pr_review.STAGES['bug'].schema)}\n"
+    def test_omitted_and_schema_go_to_github_output_or_stdout(self):
+        lines = f"omitted=[]\nschema={pr_review.schema_line(pr_review.STAGES['bug'].schema)}\n"
         self.assertEqual(self.stage().stdout, "")
-        self.assertEqual(self.output.read_text(encoding="utf-8"), line)
-        self.assertEqual(self.stage(github_output=False).stdout, line)
+        self.assertEqual(self.output.read_text(encoding="utf-8"), lines)
+        self.assertEqual(self.stage(github_output=False).stdout, lines)
 
-    def test_fails_without_schema_when_the_commit_has_no_review_md(self):
-        self.assert_fails_without_schema(self.stage(ref=self.without_review))
+    def test_fails_without_output_when_the_commit_has_no_review_md(self):
+        self.assert_fails_without_output(self.stage(ref=self.without_review))
         self.assertFalse(self.out.exists())
 
-    def test_fails_without_schema_when_ref_is_not_a_40_character_sha(self):
+    def test_fails_without_output_when_ref_is_not_a_40_character_sha(self):
         for ref in ("main", self.picked[:12], self.picked + "\n", "A" * 40):
             with self.subTest(ref=ref):
-                self.assert_fails_without_schema(self.stage(ref=ref))
+                self.assert_fails_without_output(self.stage(ref=ref))
 
-    def test_fails_without_schema_when_input_is_missing(self):
-        self.assert_fails_without_schema(self.stage(input=str(self.temp / "없음")))
+    def test_fails_without_output_when_input_is_missing(self):
+        self.assert_fails_without_output(self.stage(input=str(self.temp / "없음")))
 
-    def test_fails_without_schema_when_the_stage_is_unknown(self):
-        self.assert_fails_without_schema(self.stage(name="security"))
+    def test_fails_without_output_when_the_stage_is_unknown(self):
+        self.assert_fails_without_output(self.stage(name="security"))
 
-    def test_fails_without_schema_when_out_cannot_be_written(self):
-        self.assert_fails_without_schema(self.stage(out=str(self.temp / "없음" / "system.md")))
+    def test_fails_without_output_when_out_cannot_be_written(self):
+        self.assert_fails_without_output(self.stage(out=str(self.temp / "없음" / "system.md")))
+
+
+class StageDirectoryReviewTests(StageRunner):
+    """stage가 바뀐 파일의 상위 디렉터리에 있는 REVIEW.md를 --ref 커밋에서 읽어 시스템 프롬프트의 끝에 붙인다."""
+
+    COMMON = "공통 지침\n"
+    ROOT_REVIEW = "루트 규칙\n"
+    # 디렉터리마다 있는 REVIEW.md의 글
+    REVIEWS = {"notification-core": "core 규칙\n", "notification-worker": "worker 규칙\n"}
+
+    def setUp(self):
+        super().setUp()
+        self.repo = self.temp / "repo"
+        self.repo.mkdir()
+        git(self.repo, "init", "-q", "-b", "main")
+        self.main = self.commit({".agents/pr-review-common.md": self.COMMON, "REVIEW.md": self.ROOT_REVIEW}, self.REVIEWS)
+
+    def commit(self, files: dict[str, str | None], reviews: dict[str, str] | None = None) -> str:
+        """files와, reviews의 디렉터리마다 REVIEW.md를 커밋한다."""
+        written = {f"{directory}/REVIEW.md": text for directory, text in (reviews or {}).items()}
+        return commit_files(self.repo, {**files, **written}, "커밋")
+
+    def stage(self, *changed: str, ref: str = "") -> str:
+        """바뀐 경로로 stage를 부르고, 루트 REVIEW.md 뒤에 붙은 글을 돌려준다."""
+        self.write_changed(*changed)
+        return self.appended(ref or self.main)
+
+    def appended(self, ref: str, root_review: str = ROOT_REVIEW) -> str:
+        self.output.write_text("")
+        done = self.run_stage(self.repo, ref)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        prompt = self.out.read_bytes().decode("utf-8")
+        head = f"{self.COMMON}\n\n{root_review}"
+        self.assertTrue(prompt.startswith(head), prompt[:200])
+        return prompt[len(head):]
+
+    def omitted(self) -> list[str]:
+        lines = self.output.read_text(encoding="utf-8").splitlines()
+        self.assertEqual([line.split("=", 1)[0] for line in lines], ["omitted", "schema"])
+        return json.loads(lines[0].removeprefix("omitted="))
+
+    @staticmethod
+    def attached(*reviews: tuple[str, str]) -> str:
+        """제목 줄에 적힌 경로와 글로 만든, 시스템 프롬프트에 붙을 글."""
+        return "".join(f"\n\n# {path}\n\n{text}" for path, text in reviews)
+
+    def test_only_reviews_above_the_changed_file_are_attached(self):
+        core = self.attached(("notification-core/REVIEW.md", "core 규칙\n"))
+        self.assertEqual(self.stage("notification-core/src/X.kt"), core)
+        self.assertEqual(self.omitted(), [])
+        self.assertEqual(self.stage("notification-core-2/src/X.kt", "README.md"), "")
+
+    def test_reviews_come_from_the_ref_and_not_from_the_pr_head(self):
+        self.commit({}, {"notification-core": "core 규칙 PR\n", "ai-service": "PR에만 있는 규칙\n"})
+        self.assertEqual(
+            self.stage("notification-core/REVIEW.md", "ai-service/REVIEW.md", "ai-service/src/X.kt"),
+            self.attached(("notification-core/REVIEW.md", "core 규칙\n")),
+        )
+
+    def test_deleted_file_and_old_path_of_a_renamed_file_count(self):
+        reviews = {"deleted": "지운 쪽\n", "old": "앞 경로\n", "new": "뒤 경로\n"}
+        base = self.commit({"deleted/A.kt": "a\n" * 9, "old/B.kt": "b\n" * 9}, reviews)
+        head = self.commit({"deleted/A.kt": None, "old/B.kt": None, "new/B.kt": "b\n" * 9})
+        patch = pr_review.Patch.parse(git(self.repo, "diff", "-M", base, head) + "\n")
+        self.assertIn(("old/B.kt", "new/B.kt"), [(file.old_path, file.new_path) for file in patch.files])
+        pr_review.write_input(self.input, {"user": {"login": "w"}}, [], None, patch, pr_review.Patch())
+        expected = self.attached(*((f"{directory}/REVIEW.md", reviews[directory]) for directory in ("deleted", "new", "old")))
+        self.assertEqual(self.appended(base), expected)
+
+    def test_shallow_directory_comes_first_and_every_file_once(self):
+        ref = self.commit({}, {"a/b/c": "깊은 규칙\n", "b": "b 규칙\n", "z": "z 규칙\n", "a/b": "중간 규칙\n"})
+        self.assertEqual(
+            self.stage("a/b/c/X.kt", "a/b/c/Y.kt", "a/b/Z.kt", "z/X.kt", "b/X.kt", "REVIEW.md", ref=ref),
+            self.attached(
+                ("b/REVIEW.md", "b 규칙\n"), ("z/REVIEW.md", "z 규칙\n"), ("a/b/REVIEW.md", "중간 규칙\n"), ("a/b/c/REVIEW.md", "깊은 규칙\n"),
+            ),
+        )
+
+    def test_file_over_the_limit_is_left_out_whole_and_the_next_one_is_tried(self):
+        # 합은 바이트로 센다. 셋째 파일까지의 합이 상한과 같다
+        fits, over, last = "가" * 33_333 + "x", "나" * 16_667, "c" * 50_000
+        self.assertEqual(len((fits + last).encode()), pr_review.DIRECTORY_REVIEW_LIMIT)
+        root = "r" * (pr_review.DIRECTORY_REVIEW_LIMIT + 1)
+        ref = self.commit({"REVIEW.md": root}, {"a": fits, "b": over, "c": last, "d": "d"})
+        self.write_changed("a/X.kt", "b/X.kt", "c/X.kt", "d/X.kt")
+        self.assertEqual(self.appended(ref, root), self.attached(("a/REVIEW.md", fits), ("c/REVIEW.md", last)))
+        self.assertEqual(self.omitted(), ["b/REVIEW.md", "d/REVIEW.md"])
+
+    def test_directory_names_with_hangul_space_or_newline_are_attached(self):
+        names = {"한글 모듈": "한글 모듈/REVIEW.md", "빈 칸": "빈 칸/REVIEW.md", "줄\n바꿈": '"줄\\n바꿈/REVIEW.md"'}
+        ref = self.commit({}, {directory: f"{title}의 규칙\n" for directory, title in names.items()})
+        for directory, title in names.items():
+            with self.subTest(directory=directory):
+                self.assertEqual(self.stage(f"{directory}/X.kt", ref=ref), self.attached((title, f"{title}의 규칙\n")))
+        large = self.commit({}, dict.fromkeys(names, "x" * (pr_review.DIRECTORY_REVIEW_LIMIT + 1)))
+        self.assertEqual(self.stage(*(f"{directory}/X.kt" for directory in names), ref=large), "")
+        self.assertEqual(self.omitted(), sorted(f"{directory}/REVIEW.md" for directory in names))
+
+    def test_fails_without_output_when_the_path_list_is_missing_or_malformed(self):
+        listed = self.input / "changed-paths.json"
+        for raw in (b"", b"{", b"{}", b'"a/X.kt"', b"null", b'["a/X.kt", 1]', b"\xff"):
+            with self.subTest(raw=raw):
+                listed.write_bytes(raw)
+                self.assert_fails_without_output(self.run_stage(self.repo, self.main))
+        listed.unlink()
+        self.assert_fails_without_output(self.run_stage(self.repo, self.main))
+
+    def remove_object(self, name: str) -> None:
+        """커밋에는 적혀 있지만 읽을 수 없는 파일이나 디렉터리로 만든다."""
+        sha = git(self.repo, "rev-parse", f"{self.main}:{name}")
+        (self.repo / ".git" / "objects" / sha[:2] / sha[2:]).unlink()
+
+    def test_fails_without_output_when_a_listed_review_cannot_be_read(self):
+        self.remove_object("notification-core/REVIEW.md")
+        self.write_changed("notification-core/src/X.kt")
+        done = self.run_stage(self.repo, self.main)
+        self.assert_fails_without_output(done)
+        self.assertIn("notification-core/REVIEW.md", done.stderr)
+
+    def test_fails_without_output_when_the_files_of_the_ref_cannot_be_listed(self):
+        self.remove_object("notification-worker")
+        done = self.run_stage(self.repo, self.main)
+        self.assert_fails_without_output(done)
+        self.assertIn("ls-tree", done.stderr)
 
 
 class StageStepTests(PickedCommitRunner):
@@ -448,7 +588,9 @@ class StageStepTests(PickedCommitRunner):
         extracted = self.extract(sha)
         self.assertEqual(extracted.returncode, 0, extracted.stderr)
         # collect가 만드는 디렉터리
-        (self.work / ".pr-review-input").mkdir()
+        collected = self.work / ".pr-review-input"
+        collected.mkdir()
+        (collected / "changed-paths.json").write_text("[]", encoding="utf-8")
         return self.run_step("stage", BASH, {**git_env(self.temp), "REVIEW_SHA": sha}, cwd=self.work)
 
     def test_model_steps_take_the_schema_in_single_quotes(self):
@@ -478,7 +620,7 @@ class StageStepTests(PickedCommitRunner):
         prompt = (self.runner_temp / "pr-review-system.md").read_text(encoding="utf-8")
         self.assertEqual(prompt, self.PICKED[".agents/pr-review-common.md"] + "\n\n" + self.PICKED["REVIEW.md"])
         schema = pr_review.schema_line(pr_review.STAGES["bug"].schema)
-        self.assertEqual(self.output.read_text(encoding="utf-8"), f"schema={schema}\n")
+        self.assertEqual(self.output.read_text(encoding="utf-8"), f"omitted=[]\nschema={schema}\n")
 
     def test_fails_without_schema_when_the_commit_has_no_review_md(self):
         done = self.extract_and_stage(self.without_review)

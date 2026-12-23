@@ -11,11 +11,13 @@
            PR_REVIEW_EXPECTED(쉼표로 나눈 bug, security, confirm)에 적힌 결과와 bug가 모두 있어야 한다. 지적은 bug 결과로만 만든다.
            결과 스키마와 맞지 않는 결과는 없는 것으로 본다.
            PR_REVIEW_MODEL, PR_REVIEW_TURNS, PR_REVIEW_MAX_TURNS, PR_REVIEW_SUBTYPE, PR_REVIEW_COST는 요약의 검토 기록에 적는다.
+           PR_REVIEW_OMITTED(stage가 낸 omitted)의 경로는 요약의 "적용하지 못한 저장소 지시" 절에 적는다.
            봇 결과가 없으면 미완료 요약을 쓰고 앞 회차의 요약은 그 안에 접는다. 요약이 이미 이 커밋의 판정을 담고 있으면 고치지 않는다.
            실행의 커밋이 PR의 head가 아니면 쓰지 않는다.
-  stage    모델 단계 하나의 시스템 프롬프트를 --ref 커밋의 파일로 만들어 --out에 쓰고, GITHUB_OUTPUT에 schema(결과 스키마, 한 줄 JSON)를 쓴다.
-           GITHUB_OUTPUT이 없으면 같은 줄을 표준 출력에 쓴다. --input은 collect가 쓴 디렉터리다. 있는지만 보고 내용은 읽지 않는다.
-           시스템 프롬프트를 만들지 못하면 schema를 쓰지 않는다.
+  stage    모델 단계 하나의 시스템 프롬프트를 --ref 커밋의 파일로 만들어 --out에 쓴다. --input은 collect가 쓴 디렉터리다.
+           그 안의 changed-paths.json에 적힌 경로마다 상위 디렉터리의 REVIEW.md를 시스템 프롬프트의 끝에 붙인다.
+           GITHUB_OUTPUT에 omitted(상한을 넘겨 붙이지 않은 REVIEW.md의 경로 목록)와 schema(결과 스키마)를 한 줄 JSON으로 쓴다.
+           GITHUB_OUTPUT이 없으면 같은 줄을 표준 출력에 쓴다. 시스템 프롬프트를 만들지 못하면 둘 다 쓰지 않는다.
 
 Usage: python3 scripts/harness/pr_review.py collect --repo O/R --pr N --head SHA --out DIR
        python3 scripts/harness/pr_review.py post --repo O/R --pr N --head SHA
@@ -36,6 +38,9 @@ import sys
 from collections.abc import Mapping, Set
 from dataclasses import dataclass
 from pathlib import Path
+
+from _utils import HarnessError, git_paths
+from check_docs import glob_to_regex
 
 MARKER = "<!-- pr-review-bot -->"
 STAGE1_MARKER = "<!-- stage1-review -->"
@@ -61,6 +66,7 @@ NOTE_LIMIT = 400
 PATH_LIMIT = 300
 RULE_LIMIT = 200
 KIND_LIMIT = 40
+PROTECTED_LIMIT = 2500  # 직접 읽을 파일 가운데 glob 하나에 맞는 파일의 목록
 SECURITY = "보안"  # 지침 "결과" 절의 kind 값
 PRE_EXISTING_LIMIT = 5
 RESULT_VARIABLES = {
@@ -140,6 +146,10 @@ class Stage:
 
 
 STAGES = {"bug": Stage(RESULT_SCHEMA, (".agents/pr-review-common.md", "REVIEW.md"))}
+CHANGED_PATHS = "changed-paths.json"
+# 시스템 프롬프트에 붙이는 하위 REVIEW.md의 합(바이트).
+# Claude Code Review가 하위 REVIEW.md에 두는 상한이다(https://code.claude.com/docs/en/code-review-customize).
+DIRECTORY_REVIEW_LIMIT = 150_000
 UNKNOWN = "?"
 # 측정 값의 이름, 환경 변수, 받아들이는 형식
 USAGE_VARIABLES = (
@@ -149,13 +159,13 @@ USAGE_VARIABLES = (
     ("subtype", "PR_REVIEW_SUBTYPE", re.compile(r"[a-z][a-z_]{0,39}")),
     ("cost", "PR_REVIEW_COST", re.compile(r"[0-9]{1,6}(\.[0-9]{1,20})?")),
 )
+# 리뷰 기준과 차단 장치의 glob. 문법은 check_docs.glob_to_regex를 따른다
 PROTECTED_PATHS = (
     ".github/workflows/pr-review.yml",
     ".github/workflows/pr-risk.yml",
     ".github/workflows/ci.yml",
     "harness.json",
     ".agents/pr-review-common.md",
-    ".agents/pr-review-exclusions.md",
     ".agents/pr-risk-rules.json",
     ".agents/code-review-guideline.md",
     ".agents/skills/pr-review/SKILL.md",
@@ -164,16 +174,14 @@ PROTECTED_PATHS = (
     ".claude/settings.json",
     "scripts/harness/pr_review.py",
     "scripts/harness/pr_risk.py",
+    "scripts/harness/check_docs.py",
+    "scripts/harness/_utils.py",
     "scripts/harness/hooks/pre_tool_use.py",
     "scripts/harness/hooks/stop.py",
-    "scripts/harness/githooks/pre-commit",
-    "scripts/harness/githooks/pre-push",
-    "REVIEW.md",
-    ".github/REVIEW.md",
-    "notification-core/REVIEW.md",
-    "notification-worker/REVIEW.md",
-    "ai-service/REVIEW.md",
+    "scripts/harness/githooks/**",
+    "**/REVIEW.md",
 )
+PROTECTED_PATTERNS = {glob: glob_to_regex(glob) for glob in PROTECTED_PATHS}
 SECRET_PATTERNS = (
     re.compile(r"sk-ant-[A-Za-z0-9_\-]{8,}"),
     re.compile(r"gh[pousr]_[A-Za-z0-9]{20,}"),
@@ -380,6 +388,30 @@ def location(path: str, line: int = 0) -> str:
     return "`" + quote_name(path, NEEDS_QUOTES_IN_SUMMARY) + (f":{line}" if line else "") + "`"
 
 
+def protecting_glob(path: str) -> str | None:
+    """PROTECTED_PATHS에서 path에 맞는 첫 glob. 보호 파일이 아니면 None이다."""
+    # glob을 옮긴 정규식의 `.`은 줄바꿈에 맞지 않는다. 줄바꿈이 든 디렉터리의 파일도 맞도록 빈칸으로 바꿔 댄다.
+    name = " ".join(path.splitlines())
+    return next((glob for glob, pattern in PROTECTED_PATTERNS.items() if pattern.match(name)), None)
+
+
+def parse_paths(text: str) -> list[str]:
+    """경로 목록을 적은 JSON을 읽는다. 문자열 목록이 아니면 ValueError다."""
+    paths = json.loads(text)
+    if not isinstance(paths, list) or not all(isinstance(path, str) for path in paths):
+        raise ValueError(f"경로 목록이 문자열 목록이 아니다: {text[:200]!r}")
+    return paths
+
+
+def read_omitted(env: Mapping[str, str]) -> list[str] | None:
+    """stage가 시스템 프롬프트에 붙이지 않은 하위 REVIEW.md의 경로. 읽지 못하면 None이다."""
+    raw = env.get("PR_REVIEW_OMITTED", "")
+    try:
+        return parse_paths(raw) if raw else []
+    except ValueError:
+        return None
+
+
 def parse_state(body: str) -> dict | None:
     start = body.rfind(STATE_OPEN)
     if start < 0:
@@ -514,10 +546,12 @@ def build_review(
     seen: int = 0,
     since_paths: set[str] = frozenset(),
     usage: dict | None = None,
+    omitted: list[str] | None = (),
 ) -> dict:
     """봇 결과와 이전 상태로 이번 회차의 지적 목록, 판정, 게시 대상을 정한다.
 
     seen은 봇이 읽은 작성자 코멘트의 최대 ID, since_paths는 이전 회차 뒤에 바뀐 파일, usage는 실행의 측정 값이다.
+    omitted는 봇이 받지 못한 하위 REVIEW.md의 경로이고, 그 목록을 읽지 못했으면 None이다.
     """
     round_no = next_round(state)
     previous = [dict(f) for f in (state or {}).get("findings", [])]
@@ -587,7 +621,8 @@ def build_review(
             {"ask": field_text(q, "ask", ASK_LIMIT), "why": field_text(q, "why", ASK_WHY_LIMIT)}
             for q in (result.get("questions") or [])[:NEW_LIMIT]
         ],
-        "protected": sorted(pr_paths & set(PROTECTED_PATHS)),
+        "protected": sorted(path for path in pr_paths if protecting_glob(path)),
+        "omitted": omitted,
         "reviewed": plain(result.get("reviewed", "")),
         "unverified": unverified[:UNVERIFIED_ITEMS],
         "unverified_dropped": len(unverified[UNVERIFIED_ITEMS:]),
@@ -700,6 +735,36 @@ def unverified_lines(review: dict, cut: Cut) -> list[str]:
     return lines
 
 
+def protected_lines(paths: list[str]) -> list[str]:
+    """바뀐 보호 파일. glob에 맞는 경로는 PR이 정해 길이와 개수에 끝이 없으므로, 목록이 길면 glob마다 건수만 적는다.
+
+    일부만 골라 적지 않는다. PR이 더한 파일이 다른 보호 파일을 목록에서 밀어낼 수 있다.
+    """
+    if not paths:
+        return []
+    by_glob: dict[str, list[str]] = {}
+    for path in paths:
+        by_glob.setdefault(protecting_glob(path), []).append(f"- {location(path)}")
+    lines = sorted(line for glob, listed in by_glob.items() if "*" not in glob for line in listed)
+    for glob in PROTECTED_PATHS:
+        listed = by_glob.get(glob, []) if "*" in glob else []
+        if sum(map(len, listed)) > PROTECTED_LIMIT:
+            listed = [f"- `{glob}`에 맞는 파일 {len(listed)}개. 목록이 길어 적지 않았다. PR의 파일 목록에서 확인한다."]
+        lines += listed
+    return ["이 PR이 리뷰 기준이나 차단 장치를 바꾼다. 봇의 판정과 무관하게 병합 전에 직접 읽는다.", *lines]
+
+
+def omitted_lines(omitted: list[str] | None) -> list[str]:
+    if omitted is None:
+        return ["하위 `REVIEW.md` 가운데 봇에게 넘기지 못한 것의 목록을 읽지 못했다."]
+    if not omitted:
+        return []
+    return [
+        f"하위 `REVIEW.md`의 합이 {DIRECTORY_REVIEW_LIMIT:,}바이트를 넘어 아래 파일은 봇에게 넘기지 않았다.",
+        *(f"- {location(path)}" for path in omitted),
+    ]
+
+
 def pre_existing_lines(review: dict, cut: Cut) -> list[str]:
     lines = []
     for defect in review["pre_existing"]:
@@ -750,9 +815,6 @@ def summary_text(review: dict, cut: Cut) -> str:
     left = open_lines(previous, new, cut)
     if review["dropped"]:
         left.append(f"- 새 지적이 {NEW_LIMIT}건을 넘어 {review['dropped']}건은 적지 않았다.")
-    protected = [f"- {location(path)}" for path in review["protected"]]
-    if protected:
-        protected.insert(0, "이 PR이 리뷰 기준이나 차단 장치를 바꾼다. 봇의 판정과 무관하게 병합 전에 직접 읽는다.")
     state = {
         "round": review["round"],
         "sha": review["head"],
@@ -770,7 +832,8 @@ def summary_text(review: dict, cut: Cut) -> str:
         *section("남은 지적", left),
         *section("질문", question_lines(review["questions"], cut)),
         *section("소명을 받아들인 지적", [line for f in explained for line in finding_lines(f, cut)]),
-        *section("직접 읽을 파일", protected),
+        *section("직접 읽을 파일", protected_lines(review["protected"])),
+        *section("적용하지 못한 저장소 지시", omitted_lines(review["omitted"])),
         *section("봇이 확인하지 못한 것", unverified_lines(review, cut)),
         *section("원래 있던 결함", pre_existing_lines(review, cut)),
         *folded("검토 기록", "\n".join(record_lines(review, cut))),
@@ -925,7 +988,7 @@ def since_patch(repo: str, state: dict | None, head: str, pr_paths: Set[str]) ->
 
 
 def write_input(out: Path, info: dict, comments: list[dict], state: dict | None, full: Patch, since: Patch) -> None:
-    """봇이 읽을 입력 파일을 out에 쓴다. 채점 실행기(review_eval/run.py)도 부른다.
+    """봇과 stage가 읽을 입력 파일을 out에 쓴다. 채점 실행기(review_eval/run.py)도 부른다.
 
     info는 GitHub API의 PR, comments는 그 PR의 일반 코멘트, state는 이전 회차의 상태, full은 PR 전체 diff, since는 이전 회차 뒤에 바뀐 부분이다.
     """
@@ -948,6 +1011,9 @@ def write_input(out: Path, info: dict, comments: list[dict], state: dict | None,
     ]
     (out / "previous.json").write_text(json.dumps(carried, ensure_ascii=False, indent=2), encoding="utf-8")
     (out / "diff.patch").write_text(full.unquoted(), encoding="utf-8")
+    # diff.patch는 경로의 따옴표를 푼 글이라 다시 읽으면 경로가 달라질 수 있어 stage에는 목록을 따로 넘긴다.
+    # UTF-8이 아닌 바이트는 짝 없는 서로게이트로 남아 있어 ASCII 이스케이프로만 적을 수 있다.
+    (out / CHANGED_PATHS).write_text(json.dumps(sorted(full.paths)), encoding="ascii")
     if since.files:
         (out / "diff-since-last.patch").write_text(since.unquoted(), encoding="utf-8")
 
@@ -997,7 +1063,7 @@ def post(repo: str, pr: int, head: str) -> int:
     seen = int(raw_seen) if re.fullmatch(r"[0-9]+", raw_seen) else 0
     full = Patch.parse(pr_diff(repo, pr))
     since = since_patch(repo, state, head, full.paths)
-    review = build_review(result, state, head, full.paths, seen, since.paths, usage)
+    review = build_review(result, state, head, full.paths, seen, since.paths, usage, read_omitted(os.environ))
 
     for finding in review["new"]:
         if not finding["inline"]:
@@ -1018,10 +1084,38 @@ def schema_line(schema: dict) -> str:
 
 
 def file_at(ref: str, path: str) -> bytes:
-    done = subprocess.run(["git", "show", f"{ref}:{path}"], capture_output=True)
+    done = subprocess.run(["git", "show", f"{ref}:{path}".encode("utf-8", "surrogateescape")], capture_output=True)
     if done.returncode != 0:
-        raise RuntimeError(f"{ref}의 {path}를 읽지 못했다: {done.stderr.decode('utf-8', 'replace').strip()}")
+        raise RuntimeError(f"{ref}의 {quote_name(path)}를 읽지 못했다: {done.stderr.decode('utf-8', 'replace').strip()}")
     return done.stdout
+
+
+def directory_reviews(ref: str, changed: list[str]) -> list[str]:
+    """바뀐 파일의 상위 디렉터리(루트 제외)에 있는 REVIEW.md 가운데 ref 커밋에 있는 것. 얕은 디렉터리부터, 같은 깊이면 경로 순서다."""
+    committed = set(git_paths("ls-tree", "-r", "--full-tree", "--name-only", ref, cwd=Path.cwd()))
+    found = set()
+    for path in changed:
+        parts = path.split("/")
+        for depth in range(1, len(parts)):
+            review = "/".join([*parts[:depth], "REVIEW.md"])
+            # git_paths는 UTF-8이 아닌 바이트를 \xe9 꼴로 적는다. 같은 표기로 바꿔 비교한다
+            if review.encode("utf-8", "surrogateescape").decode("utf-8", "backslashreplace") in committed:
+                found.add(review)
+    return sorted(found, key=lambda review: (review.count("/"), review))
+
+
+def system_prompt(prompt_files: tuple[str, ...], ref: str, changed: list[str]) -> tuple[bytes, list[str]]:
+    """단계의 시스템 프롬프트와, 상한을 넘겨 붙이지 않은 하위 REVIEW.md의 경로."""
+    parts = [file_at(ref, path) for path in prompt_files]
+    omitted, size = [], 0
+    for path in directory_reviews(ref, changed):
+        text = file_at(ref, path)
+        if size + len(text) > DIRECTORY_REVIEW_LIMIT:
+            omitted.append(path)
+            continue
+        size += len(text)
+        parts += [f"# {quote_name(path)}".encode(), text]
+    return b"\n\n".join(parts), omitted
 
 
 def stage(name: str, ref: str, collected: Path, out: Path) -> int:
@@ -1033,16 +1127,18 @@ def stage(name: str, ref: str, collected: Path, out: Path) -> int:
         print(f"--input 디렉터리가 없다: {collected}", file=sys.stderr)
         return 1
     try:
-        out.write_bytes(b"\n\n".join(file_at(ref, path) for path in STAGES[name].prompt_files))
-    except (RuntimeError, OSError) as error:
+        changed = parse_paths((collected / CHANGED_PATHS).read_text(encoding="utf-8"))
+        prompt, omitted = system_prompt(STAGES[name].prompt_files, ref, changed)
+        out.write_bytes(prompt)
+    except (RuntimeError, HarnessError, OSError, ValueError) as error:
         print(f"시스템 프롬프트를 만들지 못했다: {error}", file=sys.stderr)
         return 1
     # 모델 단계는 schema가 있어야 돈다. 시스템 프롬프트를 다 쓴 뒤에 써서 지시 없이 검토하지 않게 한다.
-    schema = schema_line(STAGES[name].schema)
-    if os.environ.get("GITHUB_OUTPUT"):
-        set_output("schema", schema)
-    else:
-        print(f"schema={schema}")
+    for key, line in (("omitted", json.dumps(omitted)), ("schema", schema_line(STAGES[name].schema))):
+        if os.environ.get("GITHUB_OUTPUT"):
+            set_output(key, line)
+        else:
+            print(f"{key}={line}")
     return 0
 
 
