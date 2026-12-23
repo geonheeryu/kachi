@@ -23,14 +23,19 @@
   locations      정답의 path, start, end 목록. 줄 번호는 review_commit 기준이다. control은 빈 목록이다
   rule           그 결함을 잡아야 할 REVIEW.md 항목. 없으면 빈 문자열이다
 
+기준 커밋의 워크플로가 확인 단계를 기대하면(PR_REVIEW_EXPECTED가 bug,confirm) 확인 호출까지 돈다.
+두 호출 모두 기본 모델로 한 번만 부른다. 결과를 내지 못해도 대체 모델로 다시 부르지 않는다.
+
 출력은 사례마다 한 줄이고 마지막 줄이 합계다.
 
   후보       봇이 낸 지적 가운데 정답이 있는 실행 수. 분모는 판정 실패를 뺀 실행 수다
-  게시       PR에 게시될 새 지적 가운데 정답이 있는 실행 수
+  확인 뒤    확인이 `기각`이나 `근거 없음`으로 답하지 않은 후보에 정답이 있는 실행 수. 확인 단계가 없는 커밋은 -다
+  게시       PR에 게시될 새 지적 가운데 정답이 있는 실행 수. 확인이 그렇게 답한 P0도 게시되므로 `확인 뒤`보다 클 수 있다
   위치       정답의 줄에 단 후보가 있는 실행 수. 판정 모델을 거치지 않고 줄 번호로만 센다
   결과 없음  봇이 결과를 내지 못한 실행 수. 못 찾은 것으로 센다
   판정 실패  판정 모델이 쓸 수 있는 답을 내지 못한 실행 수. 찾은 것에도 못 찾은 것에도 넣지 않는다
-  비용       검토 봇의 비용. 판정 모델의 비용은 합계 줄에 따로 적는다. 시간을 넘긴 호출처럼 비용을 알 수 없는 것은 들지 않는다
+  확인 실패  확인 호출이 결과를 내지 못한 실행 수/확인을 부른 실행 수. 실패하면 후보가 모두 게시되고, 후보가 0건이면 부르지 않는다
+  비용       검토 봇과 확인 호출의 비용. 판정 모델의 비용은 합계 줄에 따로 적는다. 시간을 넘긴 호출처럼 비용을 알 수 없는 것은 들지 않는다
 
 exit 0 채점했거나 채점할 사례가 없다
      1 채점하지 못했다. --check: 틀린 사례가 있거나 사례가 없다
@@ -67,7 +72,6 @@ PASSED = ("PATH", "HOME", "TMPDIR", "LANG", "LC_ALL")
 DEFECT, CONTROL = "defect", "control"
 FIELDS = {"id", "kind", "source_pr", "base_commit", "review_commit", "answer", "locations", "rule"}
 SHA = re.compile(r"[0-9a-f]{40}")
-EXPRESSION = re.compile(r"\$\{\{\s*(.*?)\s*\}\}")
 HUNK = re.compile(r"^@@ -\S+ \+(\d+)(?:,(\d+))? @@", re.M)
 REASON_LIMIT = 500
 JUDGE_SCHEMA = {
@@ -84,11 +88,16 @@ JUDGE_PROMPT = """코드 리뷰 봇이 낸 지적 가운데 정답과 같은 결
 
 """
 
+# 모델 단계의 이름과 그 단계가 있는 워크플로의 job
+JOBS = {"bug": "review", "confirm": "confirm"}
+
 # --config-ref 커밋의 pr_review.py를 부르는 코드. 별도 프로세스로 돌려 실행기의 같은 이름 모듈과 섞이지 않는다
 NEEDED = ("Patch", "RESULT_VARIABLES", "build_review", "read_results", "stage", "write_input")
-INSPECT = f"""
-import json, pr_review
-print(json.dumps([name for name in {NEEDED!r} if not hasattr(pr_review, name)]))
+NEEDED_TO_CONFIRM = ("UNFOUNDED", "candidates")
+INSPECT = """
+import json, sys
+import pr_review
+print(json.dumps([name for name in json.load(sys.stdin)["names"] if not hasattr(pr_review, name)]))
 """
 READ_PATCH = """
 import json, sys
@@ -101,13 +110,22 @@ WRITE_INPUT = READ_PATCH + """
 info = {"user": {"login": ""}, "title": "", "body": ""}
 pr_review.write_input(Path(request["out"]), info, [], None, patch, pr_review.Patch())
 """
+# kept는 확인이 `기각`이나 `근거 없음`으로 답하지 않은 새 지적의 번호다. 그렇게 답한 P1은 new에 없고, P0에는 의견이나 표시가 붙는다.
+# 확인의 답은 판정 모델이 보지 않게 new에서 뺀다.
 BUILD_REVIEW = READ_PATCH + """
-results = pr_review.read_results({pr_review.RESULT_VARIABLES["bug"]: request["result"]})
+env = {pr_review.RESULT_VARIABLES[name]: result for name, result in request["results"].items()}
+results = pr_review.read_results({**env, "PR_REVIEW_EXPECTED": request["expected"]})
 if results is None:
     print("null")
 else:
-    review = pr_review.build_review(results["bug"], None, request["head"], patch.paths)
-    print(json.dumps({"findings": results["bug"]["findings"], "new": review["new"]}))
+    confirm = {"confirm": results["confirm"]} if "confirm" in results else {}
+    new = pr_review.build_review(results["bug"], None, request["head"], patch.paths, **confirm)["new"]
+    print(json.dumps({
+        "findings": results["bug"]["findings"],
+        "new": [{key: value for key, value in f.items() if key not in ("confirm_mark", "confirm_note")} for f in new],
+        "kept": [f["id"] for f in new if confirm and not f["confirm_note"] and f["confirm_mark"] != pr_review.UNFOUNDED],
+        "answered": bool(confirm and confirm["confirm"]["decisions"]),
+    }))
 """
 
 
@@ -278,22 +296,29 @@ def option_index(arguments: list[str], name: str) -> int:
     return arguments.index(name) + 1
 
 
-def fill(text: str, values: Mapping[str, str]) -> str:
-    """워크플로의 ${{ }} 표현식을 값으로 바꾼다."""
-    def written(expression: re.Match[str]) -> str:
-        if expression[1] not in values:
-            raise EvalError(f"워크플로에 값을 모르는 표현식이 있다: {expression[1]}")
-        return values[expression[1]]
+def mark(text: str, values: Mapping[str, str]) -> str:
+    """값을 아는 `${{ 이름 }}`을 표지로 바꾼다. 표현식을 해석하지 않고, 다른 꼴의 표현식이 하나라도 남으면 실패한다."""
+    for number, name in enumerate(values):
+        text = text.replace("${{ " + name + " }}", f"\0{number}\0")  # NUL은 YAML에 쓸 수 없어 워크플로의 글과 겹치지 않는다
+    _, unknown, rest = text.partition("${{")
+    if unknown:
+        raise EvalError(f"워크플로에 값을 모르는 표현식이 있다: {' '.join((unknown + rest[:REASON_LIMIT]).split())}")
+    return text
 
-    return EXPRESSION.sub(written, text)
+
+def unmark(text: str, values: Mapping[str, str]) -> str:
+    known = list(values.values())
+    return re.sub(r"\0(\d+)\0", lambda found: known[int(found[1])], text)
+
+
+def fill(text: str, values: Mapping[str, str]) -> str:
+    """워크플로의 표현식을 값으로 바꾼 글."""
+    return unmark(mark(text, values), values)
 
 
 def split_arguments(text: str, values: Mapping[str, str]) -> list[str]:
     """claude_args를 셸 규칙으로 나눈 인자. 나눈 뒤에 값을 넣어, 값에 든 빈칸이나 따옴표가 인자를 가르지 않는다."""
-    # 모르는 표현식은 안에 빈칸이나 따옴표가 들 수 있어, 나누면 표현식으로 읽히지 않는다. 나누기 전에 찾아 실패한다
-    fill(text, values)
-    joined = EXPRESSION.sub(lambda expression: "${{" + expression[1] + "}}", text)
-    return [fill(argument, values) for argument in shlex.split(joined)]
+    return [unmark(argument, values) for argument in shlex.split(mark(text, values))]
 
 
 @dataclass(frozen=True)
@@ -311,7 +336,8 @@ class Claude:
     token: str
     timeout: float
 
-    def ask(self, arguments: list[str], prompt: str, cwd: Path) -> Answer:
+    def ask(self, arguments: list[str], prompt: str, cwd: Path, timeout: float | None = None) -> Answer:
+        timeout = timeout or self.timeout
         with tempfile.TemporaryDirectory(prefix="claude-config-") as config:
             env = child_env(CLAUDE_CONFIG_DIR=config, **{TOKEN: self.token})
             # 시간을 넘기면 claude가 띄운 프로세스까지 끝내려고 프로세스 그룹을 따로 만든다
@@ -320,9 +346,9 @@ class Claude:
                 cwd=cwd, env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, start_new_session=True,
             )
             try:
-                out, err = process.communicate(prompt.encode("utf-8", "replace"), timeout=self.timeout)
+                out, err = process.communicate(prompt.encode("utf-8", "replace"), timeout=timeout)
             except subprocess.TimeoutExpired:
-                return Answer(problem=f"{self.timeout:g}초를 넘겼다")
+                return Answer(problem=f"{timeout:g}초를 넘겼다")
             finally:
                 if process.returncode is None:
                     os.killpg(process.pid, signal.SIGKILL)
@@ -346,38 +372,78 @@ def read_answer(code: int, out: bytes, err: bytes) -> Answer:
     return Answer(None, cost, f"종료 코드 {code}, structured_output 없음: {said[-REASON_LIMIT:]}")
 
 
+# 사례 하나를 리뷰 시점 상태로 되돌린 것
+
+@dataclass(frozen=True)
+class Prepared:
+    """work는 봇의 작업 디렉터리, temp는 봇에게 보이지 않는 임시 디렉터리, diff는 사례의 diff 파일이다."""
+
+    work: Path
+    temp: Path
+    diff: Path
+    head: str
+
+    @property
+    def collected(self) -> Path:
+        return self.work / ".pr-review-input"
+
+
+@contextlib.contextmanager
+def prepared(repo: Path, case: dict) -> Iterator[Prepared]:
+    with tempfile.TemporaryDirectory(prefix="review-") as directory:
+        work, temp = Path(directory, "work"), Path(directory, "temp")
+        work.mkdir()
+        temp.mkdir()
+        unpack(repo, case["review_commit"], work)
+        diff = temp / "diff"
+        diff.write_bytes(diff_of(repo, case))
+        yield Prepared(work, temp, diff, case["review_commit"])
+
+
 # 기준 커밋
 
 @dataclass(frozen=True)
 class Config:
-    """--config-ref 커밋의 지침, 스크립트, 워크플로. root에 풀려 있다."""
+    """--config-ref 커밋의 지침, 스크립트, 워크플로. root에 풀려 있다. model과 limit은 --model과 --timeout이다."""
 
     repo: Path
     sha: str
     root: Path
     workflow: list[str]
-    model: str | None
+    expected: str
+    model: str | None = None
+    limit: float | None = None
 
     @classmethod
-    def load(cls, repo: Path, ref: str, root: Path, model: str | None) -> Config:
+    def load(cls, repo: Path, ref: str, root: Path, model: str | None, limit: float | None) -> Config:
         sha = git(repo, "rev-parse", "--verify", f"{ref}^{{commit}}").decode().strip()
         # 채점 세트에는 정답이 있어 봇이 도는 동안 디스크에 풀지 않는다
         unpack(repo, sha, root, ".agents", "scripts/harness", WORKFLOW, ":(exclude)scripts/harness/review_eval")
-        config = cls(repo, sha, root, (root / WORKFLOW).read_text(encoding="utf-8").split("\n"), model)
-        missing = config.call(INSPECT)
+        workflow = (root / WORKFLOW).read_text(encoding="utf-8").split("\n")
+        # STAGES에는 워크플로가 부르지 않는 단계도 있다. post job에 env가 여럿일 수 있어 변수의 이름으로 찾는다
+        expected = workflow_steps.value(workflow_steps.job(workflow, "post"), "PR_REVIEW_EXPECTED").strip("\"'")
+        if expected not in ("bug", "bug,confirm"):
+            raise EvalError(f"{sha}의 워크플로가 기대하는 결과(PR_REVIEW_EXPECTED)가 bug나 bug,confirm이 아니다: {expected or '없음'}")
+        config = cls(repo, sha, root, workflow, expected, model, limit)
+        missing = config.call(INSPECT, names=[*NEEDED, *(NEEDED_TO_CONFIRM if config.confirms else ())])
         if missing:
             raise EvalError(f"{sha}의 pr_review.py에 없다: {', '.join(missing)}")
-        # STAGES에는 워크플로가 부르지 않는 단계도 있다
-        expected = workflow_steps.mapping(workflow_steps.job(config.workflow, "post"), "env").get("PR_REVIEW_EXPECTED", "")
-        if expected != "bug":
-            raise EvalError(f"{sha}의 워크플로가 기대하는 결과(PR_REVIEW_EXPECTED)가 bug 하나가 아니다: {expected or '없음'}")
         return config
+
+    @property
+    def stages(self) -> list[str]:
+        """워크플로가 부르는 모델 단계."""
+        return self.expected.split(",")
+
+    @property
+    def confirms(self) -> bool:
+        return "confirm" in self.stages
 
     @property
     def scripts(self) -> Path:
         return self.root / "scripts" / "harness"
 
-    def call(self, code: str, **request: str) -> object:
+    def call(self, code: str, **request: object) -> object:
         """code를 이 커밋의 스크립트 디렉터리로 돌리고, 출력한 JSON을 돌려준다."""
         out = output_of(
             [sys.executable, "-P", "-c", code], f"{self.sha}의 pr_review.py 호출",
@@ -388,54 +454,76 @@ class Config:
         except ValueError as error:
             raise EvalError(f"{self.sha}의 pr_review.py가 JSON이 아닌 글을 냈다: {error}") from error
 
-    def stage(self, collected: Path, system: Path, temp: Path) -> dict[str, str]:
-        """시스템 프롬프트를 system에 쓰고, 워크플로의 stage step이 내는 output을 돌려준다."""
+    def command(self, temp: Path, *args: str, **env: str) -> dict[str, str]:
+        """pr_review.py의 하위 명령을 워크플로의 step처럼 돌리고, 그 명령이 낸 output을 돌려준다."""
         output = temp / "github-output"
-        output.touch()
+        output.write_bytes(b"")
         output_of(
-            [sys.executable, str(self.scripts / "pr_review.py"), "stage", "--name", "bug", "--ref", self.sha,
-             "--input", str(collected), "--out", str(system)],
-            f"{self.sha}의 stage", cwd=self.repo, env=tool_env(GITHUB_OUTPUT=str(output)),
+            [sys.executable, str(self.scripts / "pr_review.py"), *args],
+            f"{self.sha}의 {args[0]}", cwd=self.repo, env=tool_env(GITHUB_OUTPUT=str(output), **env),
         )
         pairs = (line.partition("=") for line in output.read_text(encoding="utf-8").split("\n") if line)
         return {name: value for name, _, value in pairs}
 
+    def model_step(self, stage: str) -> list[str]:
+        return workflow_steps.step(workflow_steps.job(self.workflow, JOBS[stage]), "claude")
+
     def values(self, temp: Path, outputs: Mapping[str, str]) -> dict[str, str]:
-        """워크플로의 표현식과 그 값. outputs는 stage step의 output이다."""
+        """워크플로의 표현식과 그 값. outputs는 stage step의 output이다. 값에 다른 표현식이 든 env는 값을 모르는 것으로 둔다."""
         env = workflow_steps.mapping(self.workflow, "env", depth=0)
         return {
-            **{f"env.{name}": value for name, value in env.items()},
+            **{f"env.{name}": value for name, value in env.items() if "${{" not in value},
             **{f"steps.stage.outputs.{name}": value for name, value in outputs.items()},
             "runner.temp": str(temp),
         }
 
-    def arguments(self, values: Mapping[str, str]) -> list[str]:
+    def arguments(self, stage: str, values: Mapping[str, str]) -> list[str]:
         """모델 단계의 claude_args. --model을 받았으면 모델만 바꾼다."""
-        step = workflow_steps.step(self.workflow, "claude")
-        arguments = split_arguments(workflow_steps.block(step, "claude_args"), values)
+        arguments = split_arguments(workflow_steps.block(self.model_step(stage), "claude_args"), values)
         at = option_index(arguments, "--model")
         arguments[at] = self.model or arguments[at]
         return arguments
 
-    def draft(self, temp: Path) -> list[str]:
+    def draft(self, stage: str, temp: Path) -> list[str]:
         """시스템 프롬프트와 스키마를 만들기 전의 인자. 스키마 자리가 비어 있다."""
-        return self.arguments(self.values(temp, {"schema": ""}))
+        return self.arguments(stage, self.values(temp, {"schema": ""}))
 
-    def bot_call(self, collected: Path, temp: Path) -> tuple[list[str], str]:
-        """워크플로의 모델 단계와 같은 인자와 프롬프트."""
-        draft = self.draft(temp)
-        system = Path(draft[option_index(draft, "--append-system-prompt-file")])
-        values = self.values(temp, self.stage(collected, system, temp))
-        prompt = workflow_steps.block(workflow_steps.step(self.workflow, "claude"), "prompt")
-        return self.arguments(values), fill(prompt, values)
-
-    @property
-    def timeout(self) -> float:
-        """review job의 시간 상한(초)."""
-        minutes = workflow_steps.value(workflow_steps.job(self.workflow, "review"), "timeout-minutes")
+    def timeout(self, stage: str) -> float:
+        """모델 호출의 시간 상한(초). --timeout을 받지 않았으면 모델 단계의 상한이고, 단계에 없으면 job의 상한이다."""
+        if self.limit:
+            return self.limit
+        step = self.model_step(stage)
+        bounded = any(line.strip().startswith("timeout-minutes:") for line in step)
+        minutes = workflow_steps.value(step if bounded else workflow_steps.job(self.workflow, JOBS[stage]), "timeout-minutes")
         if not minutes.isdecimal():
             raise EvalError(f"워크플로의 timeout-minutes를 읽지 못했다: {minutes}")
         return int(minutes) * 60
+
+    def ask(self, claude: Claude, stage: str, ready: Prepared) -> Answer:
+        """워크플로의 모델 단계와 같은 인자와 프롬프트로 봇을 부른다."""
+        temp = ready.temp / stage
+        temp.mkdir(exist_ok=True)
+        draft = self.draft(stage, temp)
+        system = draft[option_index(draft, "--append-system-prompt-file")]
+        outputs = self.command(temp, "stage", "--name", stage, "--ref", self.sha, "--input", str(ready.collected), "--out", system)
+        values = self.values(temp, outputs)
+        prompt = fill(workflow_steps.block(self.model_step(stage), "prompt"), values)
+        return claude.ask(self.arguments(stage, values), prompt, ready.work, self.timeout(stage))
+
+    def write_input(self, ready: Prepared) -> None:
+        """입력 디렉터리를 비우고 새로 쓴다. 앞 실행의 후보가 남지 않는다."""
+        self.call(WRITE_INPUT, diff=str(ready.diff), out=str(ready.collected))
+
+    def write_candidates(self, ready: Prepared, result: str) -> int:
+        """확인할 후보를 입력 디렉터리에 쓰고 건수를 돌려준다."""
+        outputs = self.command(
+            ready.temp, "candidates", "--out", str(ready.collected), PR_REVIEW_RESULT=result, PR_REVIEW_EXPECTED=self.expected,
+        )
+        return int(outputs["candidates"])
+
+    def build_review(self, ready: Prepared, **results: str) -> dict | None:
+        """단계마다의 결과로 정한 게시 내용. 버그 리뷰의 결과가 스키마와 맞지 않으면 None이다."""
+        return self.call(BUILD_REVIEW, diff=str(ready.diff), head=ready.head, expected=self.expected, results=results)
 
 
 # 채점
@@ -444,10 +532,13 @@ class Config:
 class Tally:
     runs: int = 0
     candidate: int = 0
+    kept: int = 0
     published: int = 0
     placed: int = 0
     no_result: int = 0
     judge_failed: int = 0
+    confirmed: int = 0
+    confirm_failed: int = 0
     cost: float = 0.0
     judge_cost: float = 0.0
 
@@ -455,38 +546,17 @@ class Tally:
         for name, value in vars(other).items():
             setattr(self, name, getattr(self, name) + value)
 
-    def line(self) -> str:
+    def confirm_line(self) -> str:
+        return f"확인 실패 {self.confirm_failed}/{self.confirmed}"
+
+    def line(self, confirms: bool) -> str:
         judged = self.runs - self.judge_failed
-        found = (("후보", self.candidate), ("게시", self.published), ("위치", self.placed))
         return " · ".join([
-            *(f"{name} {count}/{judged}" for name, count in found),
-            f"결과 없음 {self.no_result}", f"판정 실패 {self.judge_failed}", f"비용 ${self.cost:.4f}",
+            f"후보 {self.candidate}/{judged}",
+            f"확인 뒤 {self.kept}/{judged}" if confirms else "확인 뒤 -",
+            f"게시 {self.published}/{judged}", f"위치 {self.placed}/{judged}",
+            f"결과 없음 {self.no_result}", f"판정 실패 {self.judge_failed}", self.confirm_line(), f"비용 ${self.cost:.4f}",
         ])
-
-
-@dataclass(frozen=True)
-class Prepared:
-    """사례 하나를 리뷰 시점 상태로 되돌린 것."""
-
-    work: Path
-    diff: Path
-    head: str
-    arguments: list[str]
-    prompt: str
-
-
-@contextlib.contextmanager
-def prepared(config: Config, case: dict) -> Iterator[Prepared]:
-    with tempfile.TemporaryDirectory(prefix="review-") as directory:
-        work, temp = Path(directory, "work"), Path(directory, "temp")
-        work.mkdir()
-        temp.mkdir()
-        unpack(config.repo, case["review_commit"], work)
-        diff = temp / "diff"
-        diff.write_bytes(diff_of(config.repo, case))
-        collected = work / ".pr-review-input"
-        config.call(WRITE_INPUT, diff=str(diff), out=str(collected))
-        yield Prepared(work, diff, case["review_commit"], *config.bot_call(collected, temp))
 
 
 def numbered(findings: list[dict]) -> list[dict]:
@@ -516,13 +586,34 @@ def judge(claude: Claude, model: str, case: dict, candidates: list[dict], new: l
     return set(same), answer
 
 
-def run_bot(config: Config, claude: Claude, ready: Prepared) -> tuple[dict | None, Answer]:
-    """봇을 한 번 돌려 낸 지적과 게시할 새 지적을 돌려준다. 결과를 내지 못했으면 None이다."""
-    answer = claude.ask(ready.arguments, ready.prompt, ready.work)
-    if answer.value is None:
-        return None, answer
-    review = config.call(BUILD_REVIEW, diff=str(ready.diff), head=ready.head, result=json.dumps(answer.value))
-    return review, answer if review else Answer(None, answer.cost, "결과 스키마와 맞지 않는다")
+@dataclass(frozen=True)
+class Run:
+    """봇을 한 번 돌린 결과. 버그 리뷰가 결과를 내지 못했으면 review가 None이다. 부르지 않은 확인은 None이다."""
+
+    review: dict | None
+    bug: Answer
+    confirm: Answer | None = None
+
+
+def run_bot(config: Config, claude: Claude, ready: Prepared) -> Run:
+    config.write_input(ready)
+    bug = config.ask(claude, "bug", ready)
+    if bug.value is None:
+        return Run(None, bug)
+    result = json.dumps(bug.value)
+    # 확인 결과가 없는 게시 내용이다. 확인이 실패하면 이대로 게시된다
+    review = config.build_review(ready, bug=result)
+    if review is None:
+        return Run(None, Answer(None, bug.cost, "결과 스키마와 맞지 않는다"))
+    if not config.confirms or not config.write_candidates(ready, result):
+        return Run(review, bug)
+    confirm = config.ask(claude, "confirm", ready)
+    if confirm.value is None:
+        return Run(review, bug, confirm)
+    confirmed = config.build_review(ready, bug=result, confirm=json.dumps(confirm.value))
+    if not confirmed["answered"]:
+        return Run(review, bug, Answer(None, confirm.cost, "결과 스키마와 맞지 않거나 답이 하나도 없다"))
+    return Run(confirmed, bug, confirm)
 
 
 def score_run(claude: Claude, judge_model: str, case: dict, review: dict, tally: Tally) -> str:
@@ -536,6 +627,7 @@ def score_run(claude: Claude, judge_model: str, case: dict, review: dict, tally:
         tally.judge_failed += 1
         return answer.problem
     tally.candidate += bool(same)
+    tally.kept += any(number in same for number in review["kept"])
     tally.published += any(finding["id"] in same for finding in new)
     tally.placed += any(is_placed(finding, case["locations"]) for finding in candidates)
     return ""
@@ -543,23 +635,33 @@ def score_run(claude: Claude, judge_model: str, case: dict, review: dict, tally:
 
 def score_case(config: Config, claude: Claude, judge_model: str, case: dict, runs: int) -> Tally:
     tally, published = Tally(), []
-    with prepared(config, case) as ready:
+
+    def report(number: int, what: str, why: str) -> None:
+        say(f"{case['id']} {number}번째 실행 {what}: {why}", sys.stderr)
+
+    with prepared(config.repo, case) as ready:
         for number in range(1, runs + 1):
             tally.runs += 1
-            review, answer = run_bot(config, claude, ready)
-            tally.cost += answer.cost
-            if review is None:
+            done = run_bot(config, claude, ready)
+            tally.cost += done.bug.cost
+            if done.review is None:
                 tally.no_result += 1
                 published.append("결과 없음")
-                say(f"{case['id']} {number}번째 실행 결과 없음: {answer.problem}", sys.stderr)
+                report(number, "결과 없음", done.bug.problem)
                 continue
-            published.append(str(len(review["new"])))
-            if case["kind"] == DEFECT and (problem := score_run(claude, judge_model, case, review, tally)):
-                say(f"{case['id']} {number}번째 실행 판정 실패: {problem}", sys.stderr)
+            if done.confirm:
+                tally.confirmed += 1
+                tally.cost += done.confirm.cost
+                if done.confirm.value is None:
+                    tally.confirm_failed += 1
+                    report(number, "확인 실패", done.confirm.problem)
+            published.append(str(len(done.review["new"])))
+            if case["kind"] == DEFECT and (problem := score_run(claude, judge_model, case, done.review, tally)):
+                report(number, "판정 실패", problem)
     if case["kind"] == DEFECT:
-        say(f"{case['id']} {tally.line()} · 규칙 {case['rule'] or '없음'}")
+        say(f"{case['id']} {tally.line(config.confirms)} · 규칙 {case['rule'] or '없음'}")
     else:
-        say(f"{case['id']} 게시한 P0·P1 {', '.join(published)} · 비용 ${tally.cost:.4f}")
+        say(f"{case['id']} 게시한 P0·P1 {', '.join(published)} · {tally.confirm_line()} · 비용 ${tally.cost:.4f}")
     return tally
 
 
@@ -573,16 +675,18 @@ def score(args: argparse.Namespace, cases: list[dict]) -> int:
         raise EvalError(f"claude 실행 파일이 없다: {name}")
     total, controls = Tally(), Tally()
     with tempfile.TemporaryDirectory(prefix="review-config-") as root:
-        config = Config.load(args.repo_dir, args.config_ref, Path(root), args.model)
-        draft = config.draft(Path(root))
-        model = draft[option_index(draft, "--model")]
-        claude = Claude(os.path.abspath(binary), token, args.timeout or config.timeout)
+        config = Config.load(args.repo_dir, args.config_ref, Path(root), args.model, args.timeout)
+        # 워크플로에서 읽지 못하는 것이 있으면 봇을 부르기 전에 멈춘다
+        drafts = {stage: config.draft(stage, Path(root)) for stage in config.stages}
+        timeouts = {stage: config.timeout(stage) for stage in config.stages}
+        model = drafts["bug"][option_index(drafts["bug"], "--model")]
+        claude = Claude(os.path.abspath(binary), token, timeouts["bug"])
         for case in cases:
             tally = score_case(config, claude, args.judge_model, case, args.runs)
             (total if case["kind"] == DEFECT else controls).add(tally)
     # 대조군은 찾을 정답이 없어 비율에 넣지 않고 비용만 더한다
     total.cost += controls.cost
-    say(f"합계 {total.line()} · 판정 비용 ${total.judge_cost:.4f} · 모델 {model} · 판정 모델 {args.judge_model} · 기준 커밋 {config.sha}")
+    say(f"합계 {total.line(config.confirms)} · 판정 비용 ${total.judge_cost:.4f} · 모델 {model} · 판정 모델 {args.judge_model} · 기준 커밋 {config.sha}")
     return 0
 
 
@@ -605,7 +709,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--runs", type=at_least(int, 1), default=3, help="사례마다 돌릴 횟수")
     parser.add_argument("--model", help="검토 봇의 모델. 없으면 워크플로의 기본 모델")
     parser.add_argument("--judge-model", help="정답과 견주는 모델. 채점할 때 꼭 있어야 한다")
-    parser.add_argument("--timeout", type=at_least(float, 0.001), help="호출 하나의 시간 상한(초). 없으면 워크플로의 review job과 같다")
+    parser.add_argument("--timeout", type=at_least(float, 0.001), help="호출 하나의 시간 상한(초). 없으면 워크플로의 상한이고, 판정 호출은 review job과 같다")
     parser.add_argument("--check", action="store_true", help="모델을 부르지 않고 사례의 커밋과 위치만 확인한다")
     args = parser.parse_args(argv)
     try:
