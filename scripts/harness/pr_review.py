@@ -924,6 +924,34 @@ def since_patch(repo: str, state: dict | None, head: str, pr_paths: Set[str]) ->
         return Patch()
 
 
+def write_input(out: Path, info: dict, comments: list[dict], state: dict | None, full: Patch, since: Patch) -> None:
+    """봇이 읽을 입력 파일을 out에 쓴다. 채점 실행기(review_eval/run.py)도 부른다.
+
+    info는 GitHub API의 PR, comments는 그 PR의 일반 코멘트, state는 이전 회차의 상태, full은 PR 전체 diff, since는 이전 회차 뒤에 바뀐 부분이다.
+    """
+    # PR이 같은 이름의 디렉터리를 커밋해 두었을 수 있다. 입력은 이 스크립트가 쓴 것만 남긴다.
+    shutil.rmtree(out, ignore_errors=True)
+    out.mkdir(parents=True)
+    author = info["user"]["login"]
+    (out / "pr.md").write_text(
+        f"작성자: {author}\n회차: {next_round(state)}\n제목: {info.get('title', '')}\n\n{info.get('body') or ''}\n",
+        encoding="utf-8",
+    )
+    mine = author_comments(comments, author)
+    (out / "author-comments.md").write_text(
+        "\n\n".join(f"## {c['created_at']}\n\n{c.get('body') or ''}" for c in mine) or "없음\n", encoding="utf-8"
+    )
+    # 인라인 코멘트의 주소는 요약에만 쓴다
+    carried = [
+        {key: value for key, value in f.items() if key != "url"}
+        for f in (state or {}).get("findings", []) if f.get("status") != RESOLVED
+    ]
+    (out / "previous.json").write_text(json.dumps(carried, ensure_ascii=False, indent=2), encoding="utf-8")
+    (out / "diff.patch").write_text(full.unquoted(), encoding="utf-8")
+    if since.files:
+        (out / "diff-since-last.patch").write_text(since.unquoted(), encoding="utf-8")
+
+
 def collect(repo: str, pr: int, head: str, out: Path) -> int:
     info = json.loads(gh(f"repos/{repo}/pulls/{pr}"))
     if is_stale(info, head):
@@ -943,28 +971,8 @@ def collect(repo: str, pr: int, head: str, out: Path) -> int:
         return 0
     set_output("skip", "false")
 
-    # PR이 같은 이름의 디렉터리를 커밋해 두었을 수 있다. 입력은 이 스크립트가 쓴 것만 남긴다.
-    shutil.rmtree(out, ignore_errors=True)
-    out.mkdir(parents=True)
-    (out / "pr.md").write_text(
-        f"작성자: {author}\n회차: {next_round(state)}\n제목: {info.get('title', '')}\n\n{info.get('body') or ''}\n",
-        encoding="utf-8",
-    )
-    mine = author_comments(comments, author)
-    (out / "author-comments.md").write_text(
-        "\n\n".join(f"## {c['created_at']}\n\n{c.get('body') or ''}" for c in mine) or "없음\n", encoding="utf-8"
-    )
-    # 인라인 코멘트의 주소는 요약에만 쓴다
-    carried = [
-        {key: value for key, value in f.items() if key != "url"}
-        for f in (state or {}).get("findings", []) if f.get("status") != RESOLVED
-    ]
-    (out / "previous.json").write_text(json.dumps(carried, ensure_ascii=False, indent=2), encoding="utf-8")
     full = Patch.parse(pr_diff(repo, pr))
-    (out / "diff.patch").write_text(full.unquoted(), encoding="utf-8")
-    since = since_patch(repo, state, head, full.paths)
-    if since.files:
-        (out / "diff-since-last.patch").write_text(since.unquoted(), encoding="utf-8")
+    write_input(out, info, comments, state, full, since_patch(repo, state, head, full.paths))
     return 0
 
 

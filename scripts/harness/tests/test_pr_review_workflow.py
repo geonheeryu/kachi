@@ -1,7 +1,7 @@
 """2단 검토 워크플로의 측정 값 step, main 커밋을 정하고 꺼내는 step, stage step, job 사이의 값 연결을 검사한다.
 스크립트의 stage 명령이 내는 결과 스키마와 시스템 프롬프트, 명령마다 필요한 인자만 받는지도 본다.
 
-워크플로는 YAML 라이브러리 없이 줄로 읽는다. step은 id로 찾고, run 블록은 GitHub처럼 셸에 넘겨 실행한다.
+워크플로는 workflow_steps로 읽는다. step은 id로 찾고, run 블록은 GitHub처럼 셸에 넘겨 실행한다.
 """
 
 from __future__ import annotations
@@ -20,7 +20,9 @@ from pathlib import Path
 from unittest import mock
 
 import pr_review
+import workflow_steps
 from helpers import SCRIPTS_DIR
+from workflow_steps import block, mapping, run_lines, value
 
 ROOT = SCRIPTS_DIR.parent.parent
 WORKFLOW = (ROOT / ".github" / "workflows" / "pr-review.yml").read_text(encoding="utf-8").split("\n")
@@ -31,88 +33,12 @@ USAGE_KEYS = ("model", "turns", "subtype", "cost")
 BASH = ["bash", "--noprofile", "--norc", "-eo", "pipefail"]
 
 
-def indent(line: str) -> int:
-    return len(line) - len(line.lstrip(" "))
-
-
-def children(lines: list[str], start: int) -> list[str]:
-    """start 줄보다 깊게 들여 쓴 바로 뒤의 줄들. 빈 줄은 블록 안에 든다."""
-    base = indent(lines[start])
-    end = start + 1
-    while end < len(lines) and (not lines[end].strip() or indent(lines[end]) > base):
-        end += 1
-    while end > start + 1 and not lines[end - 1].strip():
-        end -= 1
-    return lines[start + 1:end]
-
-
-def key_line(lines: list[str], key: str, depth: int | None = None) -> int:
-    """`key:`로 시작하는 첫 줄의 번호. depth를 주면 그 들여쓰기의 줄만 본다. 목록 항목의 `- key:`도 찾는다."""
-    for number, line in enumerate(lines):
-        stripped = line.strip().removeprefix("- ")
-        if (stripped == f"{key}:" or stripped.startswith(f"{key}: ")) and (depth is None or indent(line) == depth):
-            return number
-    raise AssertionError(f"{key}: 줄이 없다")
-
-
-def value(lines: list[str], key: str) -> str:
-    line = lines[key_line(lines, key)]
-    return line.split(":", 1)[1].strip()
-
-
-def mapping(lines: list[str], key: str, depth: int | None = None) -> dict[str, str]:
-    """`key:` 아래 한 단계의 `이름: 값` 줄. 주석 줄은 뺀다."""
-    found = key_line(lines, key, depth)
-    body = children(lines, found)
-    inner = min(indent(line) for line in body if line.strip())
-    pairs = {}
-    for line in body:
-        if indent(line) == inner and not line.strip().startswith("#"):
-            name, _, rest = line.strip().partition(":")
-            pairs[name] = rest.strip().strip('"')
-    return pairs
-
-
-def block(lines: list[str], key: str) -> str:
-    """`key: |` 블록의 글. 블록의 들여쓰기를 걷어 낸다."""
-    found = key_line(lines, key)
-    if value(lines, key) != "|":
-        raise AssertionError(f"{key}: 가 블록(|)이 아니다")
-    body = children(lines, found)
-    depth = min(indent(line) for line in body if line.strip())
-    return "\n".join(line[depth:] for line in body) + "\n"
-
-
 def job(name: str) -> list[str]:
-    start = key_line(WORKFLOW, name, depth=2)
-    return [WORKFLOW[start], *children(WORKFLOW, start)]
+    return workflow_steps.job(WORKFLOW, name)
 
 
 def step(step_id: str) -> list[str]:
-    """id가 step_id인 step의 줄. `- `로 시작하는 step의 첫 줄부터 다음 step 앞까지다."""
-    for number, line in enumerate(WORKFLOW):
-        if line.strip().removeprefix("- ") == f"id: {step_id}":
-            found = number
-            break
-    else:
-        raise AssertionError(f"id: {step_id} step이 없다")
-    start = found
-    while not WORKFLOW[start].lstrip().startswith("- "):
-        start -= 1
-    return [WORKFLOW[start], *children(WORKFLOW, start)]
-
-
-def run_lines() -> list[tuple[int, str]]:
-    """모든 step의 run 글. 한 줄짜리와 블록 모두다."""
-    found = []
-    for number, line in enumerate(WORKFLOW):
-        stripped = line.strip().removeprefix("- ")
-        if not stripped.startswith("run:"):
-            continue
-        found.append((number + 1, stripped))
-        if stripped == "run: |":
-            found += [(number + 2 + offset, body) for offset, body in enumerate(children(WORKFLOW, number))]
-    return found
+    return workflow_steps.step(WORKFLOW, step_id)
 
 
 def result_table() -> dict[str, list[str]]:
@@ -284,7 +210,7 @@ class WiringTests(unittest.TestCase):
         self.assertEqual(env["PR_REVIEW_EXPECTED"], "bug")
 
     def test_run_has_no_expression(self):
-        self.assertEqual([(number, line) for number, line in run_lines() if "${{" in line], [])
+        self.assertEqual([(number, line) for number, line in run_lines(WORKFLOW) if "${{" in line], [])
 
 
 def git_env(home: Path) -> dict[str, str]:
