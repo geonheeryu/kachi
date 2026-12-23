@@ -89,12 +89,16 @@ def confirmed_as(grade: str, answer: dict | None) -> tuple[str, str] | None:
 
 
 def group_candidates(listed: list[dict], decisions: dict[str, dict]) -> list[list[dict]]:
-    """확인 호출이 같은 결함이라고 답한 후보끼리 묶는다. 앞 번호를 가리키는 same_as만 받는다."""
+    """확인 호출이 같은 결함이라고 답한 후보끼리 묶는다. 앞 번호를 가리키는 P1의 same_as만 받는다.
+
+    P0은 다른 후보에 묶지 않는다. 확인이 서로 다른 P0을 같은 결함으로 답해도 P0마다 지적이 남는다.
+    """
     groups: list[list[dict]] = []
     group_of: dict[str, list[dict]] = {}
     for item in listed:
         # 이 시점의 group_of에는 앞 번호만 있다. 자기 번호, 뒤 번호, 모르는 번호는 찾지 못한다
-        group = group_of.get(decisions.get(item["id"], {}).get("same_as", ""))
+        same_as = "" if item["grade"] == "P0" else decisions.get(item["id"], {}).get("same_as", "")
+        group = group_of.get(same_as)
         if group is None:
             group = []
             groups.append(group)
