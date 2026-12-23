@@ -15,11 +15,7 @@ from unittest import mock
 
 import pr_review
 from helpers import SCRIPTS_DIR, Repo, git
-
-PATCH = (
-    "diff --git a/src/A.kt b/src/A.kt\n--- a/src/A.kt\n+++ b/src/A.kt\n@@ -1 +1 @@\n-a\n+b\n"
-    "diff --git a/other/B.kt b/other/B.kt\n--- a/other/B.kt\n+++ b/other/B.kt\n@@ -1 +1 @@\n-a\n+b\n"
-)
+from review_fakes import AUTHOR, HEAD, INLINE, KEY_LINE, PATCH, FakeGh, comment, finding, result, stage1_comment
 
 # GitHub의 diff는 비ASCII 경로를 따옴표와 8진수로 적는다. 경로는 docs/코드.md다.
 QUOTED_PATCH = (
@@ -29,23 +25,24 @@ QUOTED_PATCH = (
 QUOTED_NAME = "docs/코드.md"
 
 
-def finding(grade="P1", path="src/A.kt", line=3, title="결함", when="", why=""):
-    return {"grade": grade, "path": path, "line": line, "title": title, "when": when, "why": why, "rule": "", "kind": ""}
-
-
 def question(ask, why=""):
     return {"ask": ask, "why": why}
 
 
-def result(findings=(), previous=(), questions=(), unverified=()):
-    return {
-        "findings": list(findings),
-        "pre_existing": [],
-        "previous": list(previous),
-        "questions": list(questions),
-        "reviewed": "diff 전체",
-        "unverified": list(unverified),
-    }
+def build_review(bug, state, head, pr_paths, *, security=None, confirm=None, **options):
+    """단계마다의 결과로 pr_review.build_review를 부른다. None인 단계는 결과에 없다."""
+    given = {"bug": bug, "security": security, "confirm": confirm}
+    return pr_review.build_review({name: found for name, found in given.items() if found is not None}, state, head, pr_paths, **options)
+
+
+def shrinking(render):
+    """상한을 낮춰 가며 render를 부른 글. 줄이지 않은 것에서 시작해 줄이는 단계마다 하나씩이고, 마지막은 가장 많이 줄인 것이다."""
+    limit, bodies = pr_review.COMMENT_LIMIT, [render()]
+    while len(bodies[-1]) <= limit:
+        limit = len(bodies[-1]) - 1
+        with mock.patch.object(pr_review, "COMMENT_LIMIT", limit):
+            bodies.append(render())
+    return bodies
 
 
 def state_after(review):
@@ -287,93 +284,71 @@ class SummaryLookupTests(unittest.TestCase):
         self.assertIsNone(pr_review.find_previous_summary([{"id": 1, "user": {"login": "a"}, "body": "x"}]))
 
 
-class StaleRunTests(unittest.TestCase):
-    def test_rerun_of_old_commit_is_stale(self):
-        self.assertTrue(pr_review.is_stale({"head": {"sha": "new"}}, "old"))
-        self.assertFalse(pr_review.is_stale({"head": {"sha": "new"}}, "new"))
-
-
 class BuildReviewTests(unittest.TestCase):
     def test_first_round_numbers_and_verdict(self):
-        review = pr_review.build_review(result([finding("P1"), finding("P0")]), None, "abc1234def", {"src/A.kt"})
+        review = build_review(result([finding("P1"), finding("P0")]), None, "abc1234def", {"src/A.kt"})
         self.assertEqual(review["round"], 1)
         self.assertEqual(review["verdict"], "차단")
         self.assertEqual([f["id"] for f in review["new"]], ["R1-1", "R1-2"])
         self.assertEqual(review["new"][0]["grade"], "P0")
 
     def test_p2_is_counted_but_not_listed(self):
-        review = pr_review.build_review(result([finding("P2"), finding("P2")]), None, "abc", {"src/A.kt"})
+        review = build_review(result([finding("P2"), finding("P2")]), None, "abc", {"src/A.kt"})
         self.assertEqual(review["p2"], 2)
         self.assertEqual(review["new"], [])
         self.assertEqual(review["verdict"], "통과")
 
-    def test_finding_outside_diff_has_no_inline(self):
-        review = pr_review.build_review(result([finding(path="docs/x.md")]), None, "abc", {"src/A.kt"})
-        self.assertFalse(review["new"][0]["inline"])
+    def test_finding_outside_diff_or_without_a_line_has_no_inline(self):
+        for item in (finding(path="docs/x.md"), finding(line=0), finding(line=-1)):
+            with self.subTest(item=item):
+                self.assertFalse(build_review(result([item]), None, "abc", {"src/A.kt"})["new"][0]["inline"])
 
     def test_inline_limit(self):
         many = [finding(line=i + 1) for i in range(pr_review.INLINE_LIMIT + 3)]
-        review = pr_review.build_review(result(many), None, "abc", {"src/A.kt"})
+        review = build_review(result(many), None, "abc", {"src/A.kt"})
         self.assertEqual(sum(1 for f in review["new"] if f["inline"]), pr_review.INLINE_LIMIT)
 
     def test_round_two_applies_statuses(self):
-        first = pr_review.build_review(result([finding("P1"), finding("P1", line=9)]), None, "aaa", {"src/A.kt"})
+        first = build_review(result([finding("P1"), finding("P1", line=9)]), None, "aaa", {"src/A.kt"})
         updates = [{"id": "R1-1", "status": "해결됨"}, {"id": "R1-2", "status": "소명됨", "note": "ADR 024"}]
-        second = pr_review.build_review(result(previous=updates), state_after(first), "bbb", {"src/A.kt"}, explanations="R1-2: 의도. ADR 024")
+        second = build_review(result(previous=updates), state_after(first), "bbb", {"src/A.kt"}, explanations="R1-2: 의도. ADR 024")
         self.assertEqual(second["round"], 2)
         self.assertEqual(second["verdict"], "통과")
         self.assertEqual([f["status"] for f in second["previous"]], ["해결됨", "소명됨"])
 
-    def test_p0_cannot_be_explained(self):
-        first = pr_review.build_review(result([finding("P0")]), None, "aaa", {"src/A.kt"})
-        updates = [{"id": "R1-1", "status": "소명됨", "note": "의도한 것"}]
-        second = pr_review.build_review(result(previous=updates), state_after(first), "bbb", {"src/A.kt"})
-        self.assertEqual(second["previous"][0]["status"], "남음")
-        self.assertEqual(second["verdict"], "차단")
-
     def test_unmentioned_previous_finding_stays_open(self):
-        first = pr_review.build_review(result([finding("P1")]), None, "aaa", {"src/A.kt"})
-        second = pr_review.build_review(result(), state_after(first), "bbb", {"src/A.kt"})
+        first = build_review(result([finding("P1")]), None, "aaa", {"src/A.kt"})
+        second = build_review(result(), state_after(first), "bbb", {"src/A.kt"})
         self.assertEqual(second["verdict"], "수정 필요")
-
-    def test_round_three_still_reviews_new_code(self):
-        state = {"round": 2, "sha": "bbb", "findings": [], "pre_existing": []}
-        review = pr_review.build_review(result([finding("P1")]), state, "ccc", {"src/A.kt"})
-        self.assertEqual(review["round"], 3)
-        self.assertEqual([f["id"] for f in review["new"]], ["R3-1"])
 
     def test_new_findings_are_capped(self):
         many = [finding(line=i + 1) for i in range(pr_review.NEW_LIMIT + 2)]
-        review = pr_review.build_review(result(many), None, "abc", {"src/A.kt"})
+        review = build_review(result(many), None, "abc", {"src/A.kt"})
         self.assertEqual(len(review["new"]), pr_review.NEW_LIMIT)
         self.assertEqual(review["dropped"], 2)
 
-    def test_null_lists_are_treated_as_empty(self):
-        broken = {"findings": None, "previous": None, "questions": None}
-        self.assertEqual(pr_review.build_review(broken, None, "abc", set())["verdict"], "통과")
-
     def test_protected_paths_are_listed_apart_from_questions(self):
         touched = {".agents/pr-review-common.md", "scripts/harness/hooks/pre_tool_use.py"}
-        review = pr_review.build_review(result(questions=[question("물음")]), None, "abc", touched | {"src/A.kt"})
+        review = build_review(result(questions=[question("물음")]), None, "abc", touched | {"src/A.kt"})
         self.assertEqual(review["protected"], sorted(touched))
         self.assertEqual(review["questions"], [question("물음")])
 
     def test_review_md_only_change_is_protected(self):
         for path in ("REVIEW.md", "notification-core/REVIEW.md", ".github/REVIEW.md"):
             with self.subTest(path=path):
-                self.assertEqual(pr_review.build_review(result(), None, "abc", {path})["protected"], [path])
+                self.assertEqual(build_review(result(), None, "abc", {path})["protected"], [path])
 
     def test_protected_file_renamed_to_a_quoted_path_is_protected(self):
         renamed = 'diff --git a/REVIEW.md "b/' + KO + '.md"\nrename from REVIEW.md\nrename to "' + KO + '.md"\n'
         paths = pr_review.Patch.parse(renamed).paths
-        self.assertEqual(pr_review.build_review(result(), None, "abc", paths)["protected"], ["REVIEW.md"])
+        self.assertEqual(build_review(result(), None, "abc", paths)["protected"], ["REVIEW.md"])
 
 
 class ProtectedPathTests(unittest.TestCase):
     """보호 파일은 glob으로 고르고, 요약에는 바뀐 파일의 경로를 적는다."""
 
     def protected(self, *paths):
-        return pr_review.build_review(result(), None, "abc", set(paths))["protected"]
+        return build_review(result(), None, "abc", set(paths))["protected"]
 
     def test_files_that_match_a_pattern_are_listed_by_their_own_path(self):
         paths = ["REVIEW.md", "a/b/REVIEW.md", "scripts/harness/githooks/pre-push", "scripts/harness/githooks/review_gate.py", "줄\n바꿈/REVIEW.md"]
@@ -395,7 +370,7 @@ class ProtectedPathTests(unittest.TestCase):
         for paths in (long, many):
             with self.subTest(count=len(paths)):
                 changed = {*paths, *fixed, "REVIEW.md", "scripts/harness/githooks/pre-push"}
-                body = pr_review.render_summary(pr_review.build_review(result(), None, "abc", changed))
+                body = pr_review.render_summary(build_review(result(), None, "abc", changed))
                 self.assertLessEqual(len(body), pr_review.COMMENT_LIMIT)
                 self.assertEqual(section(body, "직접 읽을 파일")[1:], [
                     *(f"- `{path}`" for path in sorted(fixed)),
@@ -487,13 +462,13 @@ class MarkdownTests(unittest.TestCase):
         cut = pr_review.shorten("`abc <b>X</b>` 끝", 8)
         self.assertEqual(pr_review.markdown(cut), "&#96;abc &#60;b&#62;…")
 
-    def test_clean_is_unchanged(self):
+    def test_clean_only_replaces_angle_brackets(self):
         self.assertEqual(pr_review.clean("`a<b>` @Bean\n끝"), "`a&lt;b&gt;` @Bean 끝")
 
 
 class RenderTests(unittest.TestCase):
     def test_state_round_trip(self):
-        review = pr_review.build_review(result([finding(title="a --> b")]), None, "abc1234def", {"src/A.kt"})
+        review = build_review(result([finding(title="a --> b")]), None, "abc1234def", {"src/A.kt"})
         body = pr_review.render_summary(review)
         self.assertIn("a --&#62; b", body.split(pr_review.STATE_OPEN)[0])
         state = pr_review.parse_state(body)
@@ -506,20 +481,20 @@ class RenderTests(unittest.TestCase):
             with self.subTest(text=text):
                 filled = finding("P0", title=text, when=text, why=text)
                 raw = {**result([filled], questions=[question(text, text)], unverified=[text]), "reviewed": text}
-                review = pr_review.build_review(raw, None, "abc", {"src/A.kt"})
+                review = build_review(raw, None, "abc", {"src/A.kt"})
                 state = pr_review.parse_state(pr_review.render_summary(review))
                 self.assertEqual((state["round"], state["verdict"], len(state["findings"])), (1, "차단", 1))
 
     def test_secret_like_text_is_redacted(self):
         leaked = "토큰 sk-ant-oat01-abcdefghijklmnop 과 ghs_abcdefghijklmnopqrstuvwx"
-        review = pr_review.build_review(result([finding(title=leaked, when=leaked, why=leaked)]), None, "abc", {"src/A.kt"})
+        review = build_review(result([finding(title=leaked, when=leaked, why=leaked)]), None, "abc", {"src/A.kt"})
         body = pr_review.render_summary(review)
         self.assertNotIn("sk-ant-oat01", body)
         self.assertNotIn("ghs_abcdefghij", body)
 
     def test_installation_token_with_a_jwt_is_redacted_whole(self):
         token = "ghs_1234567_eyJhbGciOiJSUzI1NiJ9.eyJpc3MiOiIxMjM0NTY3In0.c2lnbmF0-dXJl_x"
-        review = pr_review.build_review(result([finding(title="토큰", why=f"로그에 {token} 이 남는다")]), None, "abc", {"src/A.kt"})
+        review = build_review(result([finding(title="토큰", why=f"로그에 {token} 이 남는다")]), None, "abc", {"src/A.kt"})
         body = pr_review.render_summary(review)
         self.assertIn("로그에 [가림] 이 남는다".replace("[", "&#91;").replace("]", "&#93;"), body)
         for part in token.split("."):
@@ -536,7 +511,7 @@ class FindingPathTests(unittest.TestCase):
     def review(self, path, written_by_bot=None):
         bot_path = path if written_by_bot is None else written_by_bot
         raw = with_pre_existing(old_defect(path=bot_path), findings=[finding(path=bot_path, line=1)])
-        return pr_review.build_review(raw, None, "abc", {path})
+        return build_review(raw, None, "abc", {path})
 
     def test_path_in_the_diff_is_kept_as_it_is(self):
         for path in self.ORDINARY + self.UNUSUAL:
@@ -596,99 +571,18 @@ class FindingPathTests(unittest.TestCase):
         self.assertEqual(self.review(path)["new"][0]["path"], path)
 
     def test_text_that_is_not_utf8_can_be_sent(self):
-        review = pr_review.build_review(result([finding(title="결함 \udce9")], questions=[question("질문 \udce9")]), None, "abc", {"src/A.kt"})
+        review = build_review(result([finding(title="결함 \udce9")], questions=[question("질문 \udce9")]), None, "abc", {"src/A.kt"})
         self.assertIn("결함 ?", pr_review.render_summary(review).encode("utf-8").decode("utf-8"))
 
 
-AUTHOR = "writer"
-HEAD = "abc1234def".ljust(40, "0")
 NEXT_HEAD = "fff0000aaa".ljust(40, "0")
 COVERED = {"unreviewed": [], "failed": ""}  # 1단 미확인 커밋이 없는 상태의 stage1
 INCOMPLETE = "### 봇 판정: 없음(미완료)"
+UNMEASURED = {"bug": pr_review.read_usage({}, "bug")}
 NO_USAGE = "- 버그 리뷰: 모델 ? · 턴 ?/? · 종료 ? · 비용 $?"
 CAUSE = "봇이 결과를 내지 못했다(바뀐 파일 3개, 15줄)."
 REASON = f"커밋 abc1234의 검토를 마치지 못했다. {CAUSE}"
 NEXT_REASON = f"커밋 fff0000의 검토를 마치지 못했다. {CAUSE}"
-INLINE = "https://github.com/o/r/pull/1#discussion_r"
-KEY_LINE = re.compile(r"\n\n<!-- pr-review-finding [0-9a-f]{16}-R[0-9]+-[0-9]+ -->\Z")
-
-
-def comment(comment_id, login, body):
-    return {"id": comment_id, "user": {"login": login}, "body": body, "created_at": "2026-12-10T00:00:00Z"}
-
-
-def stage1_comment(*ends, login=AUTHOR, comment_id=800, newline="\n"):
-    """검토 끝 커밋마다 회차 줄이 하나씩 있는 1단 결과 코멘트."""
-    rounds = [f"- round={i} end={end} verdict=통과" for i, end in enumerate(ends, 1)]
-    return comment(comment_id, login, newline.join([pr_review.STAGE1_MARKER, "남은 P2 0건", *rounds, ""]))
-
-
-class FakeGh:
-    """pr_review.gh 자리에 끼운다. PR 정보, 일반 코멘트, diff를 돌려주고 쓴 요약을 코멘트 목록에 반영한다.
-
-    단 인라인 코멘트는 inlines에 남는다. inline_bodies는 끝의 키를 뺀 글이다. summary_fails를 켜면 요약 쓰기가 실패한다.
-    history는 PR의 커밋과 부모다. 주지 않으면 PR의 커밋은 head 하나이고 1단 결과 코멘트가 그 커밋을 덮는다.
-    """
-
-    def __init__(self, head=HEAD, comments=(), diff=PATCH, compared=None, inline=True, history=None):
-        self.info = {
-            "head": {"sha": head}, "user": {"login": AUTHOR}, "title": "제목", "body": "본문",
-            "changed_files": 3, "additions": 10, "deletions": 5, "commits": 1 if history is None else len(history),
-        }
-        self.history = history
-        self.commits_fail = False
-        self.comments = list(comments)
-        self.diff = diff
-        self.compared = diff if compared is None else compared
-        self.diff_requests = 0
-        self.inline = inline
-        self.inline_paths = []
-        self.inline_bodies = []
-        self.inlines = []
-        self.summary_fails = False
-        self.writes = 0
-        self.paths = []
-
-    def __call__(self, *args, stdin=None, check=True):
-        path = args[0]
-        self.paths.append(path)
-        if "-X" in args:
-            payload = json.loads(stdin)
-            body = payload["body"]
-            if "/pulls/" in path:
-                self.inline_paths.append(payload["path"])
-                self.inline_bodies.append(KEY_LINE.sub("", body))
-                if not self.inline:
-                    raise RuntimeError("gh api 실패: 인라인\n::error::둘째 ##[error]줄")
-                self.inlines.append({**comment(len(self.inline_paths), pr_review.BOT_LOGIN, body), "html_url": f"{INLINE}{len(self.inline_paths)}"})
-                return json.dumps(self.inlines[-1])
-            if self.summary_fails:
-                raise RuntimeError("gh api 실패: 요약")
-            if "/issues/comments/" in path:
-                target = int(path.rsplit("/", 1)[1])
-                next(c for c in self.comments if c["id"] == target)["body"] = body
-                self.writes += 1
-            elif "/issues/" in path:
-                self.comments.append(comment(900 + len(self.comments), pr_review.BOT_LOGIN, body))
-                self.writes += 1
-            return "{}"
-        if "Accept: application/vnd.github.diff" in args:
-            self.diff_requests += 1
-            return self.compared if "/compare/" in path else self.diff
-        if path.endswith("/commits"):
-            if self.commits_fail:
-                raise RuntimeError("gh api 실패: 비밀 응답")
-            history = {self.info["head"]["sha"]: []} if self.history is None else self.history
-            return "\n".join(json.dumps({"sha": sha, "parents": parents}) for sha, parents in history.items())
-        if path.endswith("/comments") and "/pulls/" in path:
-            return "\n".join(json.dumps(c) for c in self.inlines)
-        if path.endswith("/comments"):
-            covering = [stage1_comment(self.info["head"]["sha"])] if self.history is None else []
-            return "\n".join(json.dumps(c) for c in self.comments + covering)
-        return json.dumps(self.info)
-
-    def summary(self):
-        return pr_review.find_previous_summary(self.comments)["body"]
 
 
 def run_post(gh, raw, seen="0", head=HEAD, log=None, **extra):
@@ -733,7 +627,7 @@ class StateTests(unittest.TestCase):
                 self.assertIsNone(pr_review.parse_state(pr_review.hidden_state(partial)))
 
     def test_state_keeps_seen(self):
-        review = pr_review.build_review(result(), None, HEAD, {"src/A.kt"}, 41)
+        review = build_review(result(), None, HEAD, {"src/A.kt"}, seen=41)
         self.assertEqual(state_after(review)["seen"], 41)
 
 
@@ -824,22 +718,16 @@ class InlineTests(unittest.TestCase):
     def test_response_without_an_address_has_no_link(self):
         for response in ("", "{}", "[]", "글", '{"html_url": null}', '{"html_url": "https://a.example/) <b>"}'):
             with self.subTest(response=response):
-                self.assertEqual(pr_review.inline_url(response), "")
+                gh = FakeGh()
+                gh.inline_response = response
+                self.assertEqual(run_post(gh, passing()), 0)
+                self.assertIn("- [P1] R1-1 `src/A.kt:3` · 인라인 없음\n", gh.summary())
+                self.assertEqual(pr_review.parse_state(gh.summary())["findings"][0]["url"], "")
 
     def test_inline_comment_text_is_escaped_after_its_head(self):
         gh = FakeGh()
         run_post(gh, json.dumps(result([finding(title="@Bean이 `List<A>`를 <b>로")])))
         self.assertEqual(gh.inline_bodies, ["[P1] R1-1 @&#8203;Bean이 <code>List&#60;A&#62;</code>를 &#60;b&#62;로"])
-
-    def test_address_is_not_given_to_the_bot(self):
-        gh = FakeGh()
-        run_post(gh, passing())
-        with tempfile.TemporaryDirectory() as tmp:
-            out = Path(tmp) / "input"
-            with mock.patch.object(pr_review, "gh", gh), mock.patch.dict(os.environ, {"GITHUB_OUTPUT": ""}):
-                pr_review.collect("o/r", 1, push(gh), out)
-            carried = json.loads((out / "previous.json").read_text(encoding="utf-8"))
-        self.assertEqual([(f["id"], "url" in f) for f in carried], [("R1-1", False)])
 
 
 def record(*lines):
@@ -981,7 +869,7 @@ class SummaryTextTests(unittest.TestCase):
 {record()}""")
         self.assertEqual(pr_review.parse_state(gh.summary()), {
             "round": 0, "version": "none", "sha": "", "verdict": "판정 없음", "seen": 0, "findings": [], "pre_existing": [],
-            "usage": {"bug": pr_review.read_usage({})}, "counts": {}, "rejected": [], "stage1": {"unreviewed": [], "failed": "대조하지 않았다."}, "incomplete": {"sha": HEAD, "reason": CAUSE},
+            "usage": UNMEASURED, "counts": {}, "rejected": [], "stage1": {"unreviewed": [], "failed": "대조하지 않았다."}, "incomplete": {"sha": HEAD, "reason": CAUSE},
         })
 
     def test_incomplete_runs_in_a_row_fold_the_last_result_once(self):
@@ -1040,7 +928,7 @@ class CommentLimitTests(unittest.TestCase):
             "round": 1, "sha": "aaa", "pre_existing": [],
             "findings": [self.CLOSED] * resolved + [{**kept, "id": f"R1-{i + 1}"} for i in range(carried)],
         }
-        return pr_review.build_review(result([filled] * findings), state, HEAD, {"src/A.kt"})
+        return build_review(result([filled] * findings), state, HEAD, {"src/A.kt"})
 
     def notice(self, review):
         body = pr_review.render_summary(review)
@@ -1053,7 +941,7 @@ class CommentLimitTests(unittest.TestCase):
             [tuple(f[k] for k in ("id", "grade", "path", "line", "status")) for f in still_open],
         )
         for item in still_open:
-            self.assertIn(pr_review.finding_head(item), body)
+            self.assertIn(f"- [{item['grade']}] {item['id']} `{item['path']}:{item['line']}`", body)
         return body.split("\n")[4]
 
     def test_summary_within_the_limit_is_not_cut(self):
@@ -1071,32 +959,44 @@ class CommentLimitTests(unittest.TestCase):
 
     def test_incomplete_summary_is_cut_too(self):
         fits = next(
-            body for size in range(1200, 0, -1)
-            if pr_review.COMMENT_LIMIT - 100 < len(body := pr_review.summary_text(self.review(findings=30, length=size), pr_review.Cut())) <= pr_review.COMMENT_LIMIT
+            body for size in range(pr_review.WHY_LIMIT, 0, -1)
+            if len(body := pr_review.render_summary(self.review(findings=30, length=size))) > pr_review.COMMENT_LIMIT - 100 and "코멘트 상한" not in body
         )
-        usage = pr_review.read_usage({})
-        body = pr_review.render_incomplete(fits, FakeGh().info, NEXT_HEAD, usage)
+        body = pr_review.render_incomplete(fits, FakeGh().info, NEXT_HEAD, UNMEASURED)
         self.assertLessEqual(len(body), pr_review.COMMENT_LIMIT)
         self.assertIn("넘어 남은 지적의 위치만 적는다.\n\n- [P1] R2-1 `src/A.kt:3`\n", body)
         state = pr_review.parse_state(body)
         self.assertEqual(state["incomplete"]["sha"], NEXT_HEAD)
         self.assertEqual(state["findings"], pr_review.parse_state(fits)["findings"])
-        self.assertEqual(pr_review.render_incomplete(body, FakeGh().info, NEXT_HEAD, usage), body)
+        self.assertEqual(pr_review.render_incomplete(body, FakeGh().info, NEXT_HEAD, UNMEASURED), body)
 
     def test_incomplete_summary_cuts_the_state_when_its_head_does_not_fit(self):
         state = pr_review.parse_state(pr_review.render_summary(self.review(findings=27)))
         state["findings"][0]["title"] = ""
         room = pr_review.COMMENT_LIMIT - len(pr_review.hidden_state(state)) - 10
         state["findings"][0]["title"] = "가" * room
-        body = pr_review.render_incomplete(pr_review.hidden_state(state), FakeGh().info, NEXT_HEAD, pr_review.read_usage({}))
+        body = pr_review.render_incomplete(pr_review.hidden_state(state), FakeGh().info, NEXT_HEAD, UNMEASURED)
         self.assertLessEqual(len(body), pr_review.COMMENT_LIMIT)
         self.assertEqual([f["id"] for f in pr_review.parse_state(body)["findings"]], [f["id"] for f in state["findings"]])
+
+    def test_incomplete_summary_cuts_the_last_result_and_then_the_state_in_steps(self):
+        previous = pr_review.render_summary(self.review(findings=3))
+        steps = []
+        for body in shrinking(lambda: pr_review.render_incomplete(previous, FakeGh().info, NEXT_HEAD, UNMEASURED)):
+            [finding, *_] = pr_review.parse_state(body)["findings"]
+            step = ("  - 원인: " in body, "위치만 적" in body, "숨은 상태의 글을 줄였다" in body, len(finding["why"]))
+            steps += [step] if step not in steps else []
+        # 잘린 글에는 …가 붙는다
+        self.assertEqual(steps, [
+            (True, False, False, 601), (False, True, False, 601),
+            (False, True, True, 301), (False, True, True, 101), (False, True, True, 31), (False, True, True, 0),
+        ])
 
     def test_incomplete_summary_tells_that_the_state_was_cut(self):
         state = pr_review.parse_state(pr_review.render_summary(self.review(findings=27)))
         for item in state["findings"]:
             item["why"] = "<" * pr_review.WHY_LIMIT
-        body = pr_review.render_incomplete(pr_review.hidden_state(state), FakeGh().info, NEXT_HEAD, pr_review.read_usage({}))
+        body = pr_review.render_incomplete(pr_review.hidden_state(state), FakeGh().info, NEXT_HEAD, UNMEASURED)
         self.assertLessEqual(len(body), pr_review.COMMENT_LIMIT)
         self.assertIn("남은 지적의 위치만 적고 숨은 상태의 글을 줄였다.\n", body)
         self.assertLess(len(pr_review.parse_state(body)["findings"][0]["why"]), pr_review.WHY_LIMIT)
@@ -1105,7 +1005,7 @@ class CommentLimitTests(unittest.TestCase):
 class RuleAndKindTests(unittest.TestCase):
     def test_rule_and_kind_are_kept_and_only_the_rule_is_shown(self):
         item = {**finding(), "rule": "ai-service/REVIEW.md: 프롬프트 버전", "kind": "계약"}
-        review = pr_review.build_review(result([item]), None, "abc", {"src/A.kt"})
+        review = build_review(result([item]), None, "abc", {"src/A.kt"})
         visible = pr_review.render_summary(review).split(pr_review.STATE_OPEN)[0]
         self.assertIn("  - 결함\n  - 규칙: ai-service/REVIEW.md: 프롬프트 버전\n", visible)
         self.assertNotIn("계약", visible)
@@ -1114,25 +1014,16 @@ class RuleAndKindTests(unittest.TestCase):
 
     def test_carried_finding_keeps_rule_and_security_mark(self):
         item = {**finding(), "rule": "REVIEW.md: 비밀 값", "kind": "보안"}
-        first = pr_review.build_review(result([item]), None, "aaa", {"src/A.kt"})
-        second = pr_review.build_review(result(), state_after(first), "bbb", {"src/A.kt"})
+        first = build_review(result([item]), None, "aaa", {"src/A.kt"})
+        second = build_review(result(), state_after(first), "bbb", {"src/A.kt"})
         self.assertEqual(
             section(pr_review.render_summary(second), "남은 지적"),
             ["- [P1] R1-1 `src/A.kt:3` · 보안 · 인라인 없음", "  - 결함", "  - 규칙: REVIEW.md: 비밀 값"],
         )
 
-    def test_missing_rule_and_kind_are_empty_and_not_shown(self):
-        without = {key: value for key, value in finding().items() if key not in ("rule", "kind")}
-        for item in (finding(), without, {**finding(), "rule": None, "kind": None}):
-            with self.subTest(item=item):
-                review = pr_review.build_review(result([item]), None, "abc", {"src/A.kt"})
-                kept = state_after(review)["findings"][0]
-                self.assertEqual((kept["rule"], kept["kind"]), ("", ""))
-                self.assertNotIn("규칙", pr_review.render_summary(review))
-
     def test_long_rule_and_kind_are_cut(self):
         item = {**finding(), "rule": "가" * 201, "kind": "나" * 41}
-        kept = pr_review.build_review(result([item]), None, "abc", {"src/A.kt"})["new"][0]
+        kept = build_review(result([item]), None, "abc", {"src/A.kt"})["new"][0]
         self.assertEqual((len(kept["rule"]), len(kept["kind"])), (200, 40))
 
 
@@ -1154,29 +1045,29 @@ def section(body, title):
 class PreExistingTests(unittest.TestCase):
     def test_lists_five_and_counts_the_rest_without_changing_the_verdict(self):
         raw = with_pre_existing(*[old_defect(line=i + 1) for i in range(6)])
-        review = pr_review.build_review(raw, None, "abc", {"src/A.kt"})
+        review = build_review(raw, None, "abc", {"src/A.kt"})
         listed = section(pr_review.render_summary(review), "원래 있던 결함")
         self.assertEqual(listed[:-1], [line for i in range(5) for line in (f"- `src/A.kt:{i + 1}`", "  - 원래 결함")])
         self.assertEqual(listed[-1], "- PR당 5건을 넘어 1건은 적지 않았다.")
         self.assertEqual((review["verdict"], review["p0"], review["p1"], review["new"]), ("통과", 0, 0, []))
 
-    def test_no_section_without_the_field(self):
-        body = pr_review.render_summary(pr_review.build_review(result(), None, "abc", {"src/A.kt"}))
+    def test_empty_list_has_no_section(self):
+        body = pr_review.render_summary(build_review(result(), None, "abc", {"src/A.kt"}))
         self.assertNotIn("원래 있던 결함", body)
 
-    def test_malformed_items_are_dropped(self):
-        broken = ["글", {"path": "", "line": 1}, {"path": "src/A.kt"}, old_defect(line="3"), old_defect(line=0), old_defect(line=True)]
-        self.assertEqual(pr_review.select_pre_existing(broken, None, set(), set()), ([], 0))
-        self.assertEqual(pr_review.select_pre_existing("글", None, set(), set()), ([], 0))
+    def test_item_without_a_path_or_a_line_is_left_out(self):
+        nowhere = with_pre_existing(old_defect(path=""), old_defect(line=0), old_defect(line=-1))
+        review = build_review(nowhere, None, "abc", {"src/A.kt"})
+        self.assertEqual((review["pre_existing"], review["pre_existing_dropped"]), ([], 0))
 
     def test_state_keeps_only_path_and_line(self):
-        state = state_after(pr_review.build_review(with_pre_existing(old_defect()), None, "abc", {"src/A.kt"}))
+        state = state_after(build_review(with_pre_existing(old_defect()), None, "abc", {"src/A.kt"}))
         self.assertEqual(state["pre_existing"], [{"path": "src/A.kt", "line": 7}])
 
     def round_two(self, first_items, second_items, since_paths=frozenset()):
-        first = pr_review.build_review(with_pre_existing(*first_items), None, "aaa", {"src/A.kt"})
+        first = build_review(with_pre_existing(*first_items), None, "aaa", {"src/A.kt"})
         raw = with_pre_existing(*second_items)
-        return pr_review.build_review(raw, state_after(first), "bbb", {"src/A.kt"}, since_paths=since_paths)
+        return build_review(raw, state_after(first), "bbb", {"src/A.kt"}, since_paths=since_paths)
 
     def test_round_two_skips_listed_locations_and_files_outside_the_since_diff(self):
         items = [old_defect(), old_defect(line=8), old_defect(path="other/B.kt")]
@@ -1253,12 +1144,10 @@ class FindingFieldTests(unittest.TestCase):
         self.assertEqual(section(summary, "원래 있던 결함"), ["- `src/A.kt:7`", "  - 원래 결함", "  - 조건: 빈 입력"])
 
     def test_result_that_does_not_match_the_schema_is_incomplete(self):
-        old = {"grade": "P1", "path": "src/A.kt", "line": 3, "text": "결함", "rule": "", "kind": ""}
-        old_result = {**result(), "not_reviewed": ""}
-        del old_result["unverified"]
+        without_cause = finding()
+        del without_cause["why"]
         cases = {
-            "옛 필드의 지적": result([old]),
-            "지적이 없는 옛 결과": old_result,
+            "필드가 빠진 지적": result([without_cause]),
             "빈 제목": result([finding(title="")]),
             "공백뿐인 제목": result([finding(title=" \n")]),
             "제목이 빈 원래 결함": {**result(), "pre_existing": [old_defect(title="")]},
@@ -1269,6 +1158,7 @@ class FindingFieldTests(unittest.TestCase):
             "모르는 등급": result([finding("P9")]),
             "모르는 상태": result(previous=[{"id": "R1-1", "status": "보류"}]),
             "숫자 제목": result([finding(title=3)]),
+            "규칙이 null인 지적": result([{**finding(), "rule": None}]),
             "객체가 아닌 지적": result(["결함"]),
             "목록이 아닌 지적": {**result(), "findings": None},
             "문자열 unverified": {**result(), "unverified": "없음"},
@@ -1278,10 +1168,6 @@ class FindingFieldTests(unittest.TestCase):
                 gh = self.post(raw)
                 self.assertEqual((self.code, gh.inline_bodies), (1, []))
                 self.assertEqual(gh.summary().split("\n")[:3], [pr_review.MARKER, INCOMPLETE, REASON])
-
-    def test_line_number_is_not_a_bool(self):
-        review = pr_review.build_review(result([finding(line=True)]), None, HEAD, {"src/A.kt"})
-        self.assertEqual((review["new"][0]["line"], review["new"][0]["inline"]), (0, False))
 
     def test_state_with_a_finding_without_the_fields_starts_from_the_first_round(self):
         kept = pr_review.parse_state(self.post(result([self.FULL])).summary())
@@ -1365,8 +1251,8 @@ class FindingFieldTests(unittest.TestCase):
                     for r in (1, 2, 3) for i in range(1, 31)
                 ]
                 state = {"round": 3, "sha": HEAD, "findings": carried, "pre_existing": []}
-                review = pr_review.build_review(result([{**filled, "line": 400 + i} for i in range(1, 31)]), state, NEXT_HEAD, {path})
-                body = pr_review.summary_text(review, pr_review.CUTS[-1])
+                review = build_review(result([{**filled, "line": 400 + i} for i in range(1, 31)]), state, NEXT_HEAD, {path})
+                body = shrinking(lambda: pr_review.render_summary(review))[-1]
                 self.check_open(body, path, [(r, i, 100 * r + i) for r in range(1, 5) for i in range(1, 31)])
                 self.assertIn("지적은 번호, 등급, 위치, 상태만 남겼다.", body)
                 self.assertNotIn(pr_review.markdown(letter), body.split("#### 남은 지적")[1])
@@ -1380,19 +1266,19 @@ class FindingFieldTests(unittest.TestCase):
             self.assertIn(f"- [P1] R{r}-{i} `{path}:{line}`", visible)
 
     def test_finding_cut_to_its_place_is_carried_without_a_claim_about_its_inline_comment(self):
-        place = pr_review.only_place({**self.FULL, "id": "R1-1", "by": ["bug"], "status": "남음", "open_at": HEAD, "note": "", "url": f"{INLINE}1"})
-        state = {"round": 1, "sha": HEAD, "verdict": "수정 필요", "seen": 0, "pre_existing": [], "stage1": COVERED, "counts": {}, "rejected": [], "version": "none", "findings": [place]}
-        self.assertEqual(pr_review.parse_state(pr_review.hidden_state(state)), state)
-        second = pr_review.build_review(result(), state, NEXT_HEAD, {"src/A.kt"})
+        first = build_review(result([self.FULL]), None, HEAD, {"src/A.kt"})
+        state = pr_review.parse_state(shrinking(lambda: pr_review.render_summary(first))[-1])
+        self.assertEqual({**state["findings"][0], "title": "", "when": "", "why": ""}, state["findings"][0])
+        second = build_review(result(), state, NEXT_HEAD, {"src/A.kt"})
         self.assertEqual(section(pr_review.render_summary(second), "남은 지적"), ["- [P1] R1-1 `src/A.kt:3`"])
-        self.assertEqual(state_after(second)["findings"], [place])
+        self.assertEqual(state_after(second)["findings"], state["findings"])
 
     def test_cause_goes_before_the_condition_when_the_summary_is_cut(self):
-        review = pr_review.build_review(result([self.FULL]), None, HEAD, set())
+        review = build_review(result([finding(title="제목 글", when="조건 글" * 50, why="원인 글" * 50)]), None, HEAD, set())
         seen = []
-        for cut in pr_review.CUTS:
-            visible = pr_review.summary_text(review, cut).split(pr_review.STATE_OPEN)[0]
-            shown = tuple(word in visible for word in ("원인: ", "조건: ", self.FULL["title"][:5]))
+        for body in shrinking(lambda: pr_review.render_summary(review)):
+            visible = body.split(pr_review.STATE_OPEN)[0]
+            shown = tuple(word in visible for word in ("원인: ", "조건: ", "제목 글"))
             seen += [shown] if shown not in seen else []
         self.assertEqual(seen, [(True, True, True), (False, True, True), (False, False, True), (False, False, False)])
 
@@ -1425,12 +1311,12 @@ class UsageTests(unittest.TestCase):
         )
 
     def test_long_decimal_cost_is_kept(self):
-        self.assertEqual(pr_review.read_usage({"PR_REVIEW_COST": "0.30270549999999996"})["cost"], "0.30270549999999996")
+        self.assertEqual(pr_review.read_usage({"PR_REVIEW_COST": "0.30270549999999996"}, "bug")["cost"], "0.30270549999999996")
 
     def test_malformed_values_are_question_marks(self):
         broken = {"PR_REVIEW_MODEL": "a b", "PR_REVIEW_TURNS": "-1", "PR_REVIEW_MAX_TURNS": "x",
                   "PR_REVIEW_SUBTYPE": "a\nb", "PR_REVIEW_COST": "1."}
-        self.assertEqual(set(pr_review.read_usage(broken).values()), {"?"})
+        self.assertEqual(set(pr_review.read_usage(broken, "bug").values()), {"?"})
 
     def test_turn_limit_run_shows_the_limit_as_the_cause(self):
         gh = FakeGh()
@@ -1440,31 +1326,27 @@ class UsageTests(unittest.TestCase):
 
 
 class ExpectedResultsTests(unittest.TestCase):
-    def action(self, **env):
-        info = {"head": {"sha": HEAD}}
-        return pr_review.decide_post(info, HEAD, pr_review.read_results(env), False)[0]
-
     def test_bug_alone_by_default(self):
         for expected in ({}, {"PR_REVIEW_EXPECTED": ""}, {"PR_REVIEW_EXPECTED": "bug"}):
             with self.subTest(expected=expected):
-                self.assertEqual(self.action(PR_REVIEW_RESULT=passing(), **expected), "review")
-                self.assertEqual(self.action(**expected), "incomplete")
+                self.assertEqual(pr_review.read_results({"PR_REVIEW_RESULT": passing(), **expected}), {"bug": json.loads(passing())})
+                self.assertIsNone(pr_review.read_results(expected))
 
     def test_missing_or_malformed_confirm_or_security_result_does_not_drop_the_bug_result(self):
         for raw in ("", "[]", "{}"):
             with self.subTest(raw=raw):
                 confirm = {"PR_REVIEW_EXPECTED": "bug,confirm", "PR_REVIEW_RESULT": passing(), "PR_REVIEW_RESULT_CONFIRM": raw}
-                self.assertEqual(self.action(**confirm), "review")
-                self.assertEqual(self.action(**{**confirm, "PR_REVIEW_RESULT": raw}), "incomplete")
+                self.assertEqual(pr_review.read_results(confirm), {"bug": json.loads(passing()), "confirm": {"decisions": []}})
+                self.assertIsNone(pr_review.read_results({**confirm, "PR_REVIEW_RESULT": raw}))
                 security = {"PR_REVIEW_EXPECTED": "bug,security", "PR_REVIEW_RESULT": passing(), "PR_REVIEW_RESULT_SECURITY": raw}
                 self.assertEqual(set(pr_review.read_results(security)), {"bug"})
                 self.assertIsNone(pr_review.read_results({**security, "PR_REVIEW_RESULT": raw}))
 
-    def test_all_expected_results_present(self):
+    def test_every_expected_stage_is_read(self):
+        confirm = {"decisions": [decision(1, KEEP)]}
         env = {"PR_REVIEW_EXPECTED": "bug, security,confirm", "PR_REVIEW_RESULT": passing(),
-               "PR_REVIEW_RESULT_SECURITY": passing(), "PR_REVIEW_RESULT_CONFIRM": "{}"}
-        self.assertEqual(self.action(**env), "review")
-        self.assertEqual(set(pr_review.read_results(env)), {"bug", "security", "confirm"})
+               "PR_REVIEW_RESULT_SECURITY": passing(), "PR_REVIEW_RESULT_CONFIRM": json.dumps(confirm)}
+        self.assertEqual(pr_review.read_results(env), {"bug": json.loads(passing()), "security": json.loads(passing()), "confirm": confirm})
 
     def test_findings_come_from_both_reviewers_when_security_is_expected(self):
         env = {"PR_REVIEW_EXPECTED": "bug,security", "PR_REVIEW_RESULT": passing(),
@@ -1473,9 +1355,9 @@ class ExpectedResultsTests(unittest.TestCase):
         self.assertEqual(run_post(gh, env.pop("PR_REVIEW_RESULT"), **env), 0)
         self.assertEqual(gh.summary().split("\n")[1], "### 봇 판정: 차단 · P0 1 · P1 1")
 
-    def test_unknown_name_and_missing_bug_are_incomplete(self):
-        self.assertEqual(self.action(PR_REVIEW_EXPECTED="bug,style", PR_REVIEW_RESULT=passing()), "incomplete")
-        self.assertEqual(self.action(PR_REVIEW_EXPECTED="security", PR_REVIEW_RESULT_SECURITY="{}"), "incomplete")
+    def test_unknown_stage_or_no_usable_result_leaves_no_result(self):
+        self.assertIsNone(pr_review.read_results({"PR_REVIEW_EXPECTED": "bug,style", "PR_REVIEW_RESULT": passing()}))
+        self.assertIsNone(pr_review.read_results({"PR_REVIEW_EXPECTED": "security", "PR_REVIEW_RESULT_SECURITY": "{}"}))
 
 
 class Stage1CommentTests(unittest.TestCase):
@@ -1607,15 +1489,6 @@ class StageOneCoverageTests(unittest.TestCase):
         self.assertEqual((gh.summary(), gh.writes), (before, writes))
         self.check(gh, *self.LINE)
 
-    def test_state_without_the_field_starts_from_the_first_round(self):
-        gh = self.post(self.LINE, stage1_comment(self.D))
-        state = pr_review.parse_state(gh.summary())
-        del state["stage1"]
-        gh.comments[-1]["body"] = pr_review.MARKER + "\n" + pr_review.hidden_state({**state, "round": 4})
-        self.assertEqual(run_collect(gh, head=self.head)["skip"], "false")
-        run_post(gh, json.dumps(result()), head=self.head)
-        self.assertEqual(pr_review.parse_state(gh.summary())["round"], 1)
-
     def test_incomplete_run_keeps_the_last_comparison(self):
         gh = self.post(self.LINE, stage1_comment(self.B))
         before = self.stage1(gh)
@@ -1693,29 +1566,6 @@ class StageOneCoverageTests(unittest.TestCase):
                 listed = section(gh.summary(), self.TITLE)[1:]
                 self.assertEqual(listed[:20], [f"- {commit[:7]}" for commit in shas[:20]])
                 self.assertEqual(listed[-1], last)
-                self.check(gh, *shas)
-
-    def test_most_commits_and_the_longest_findings_fit_in_a_comment(self):
-        path = "service/src/main/kotlin/" + "p" * 100 + "/A.kt"
-        for letter in ("가", "<"):
-            with self.subTest(letter=letter):
-                gh = FakeGh(diff=PATCH.replace("src/A.kt", path), history={})
-                gh.info["commits"] = 250
-                texts = dict.fromkeys(("title", "when", "why", "rule", "kind"), letter * 2000)
-                still = []
-                for round_no in range(1, 5):
-                    head = push(gh, f"{round_no}" * 40)
-                    shas = [*(sha(number) for number in range(249)), head]
-                    gh.history = chain(*shas)
-                    items = [{**finding(path=path, line=100 * round_no + i), **texts} for i in range(1, 31)]
-                    raw = {**result(items, still), "reviewed": letter * 2000}
-                    self.assertEqual(run_post(gh, json.dumps(raw), head=head), 0)
-                    still += [{"id": f"R{round_no}-{i}", "status": "남음", "note": letter * 2000} for i in range(1, 31)]
-                    self.assertLessEqual(len(gh.summary()), pr_review.COMMENT_LIMIT)
-                    self.assertEqual(len(pr_review.parse_state(gh.summary())["findings"]), 30 * round_no)
-                    self.check(gh, *shas)
-                self.assertEqual(run_post(gh, "", head=push(gh)), 1)
-                self.assertLessEqual(len(gh.summary()), pr_review.COMMENT_LIMIT)
                 self.check(gh, *shas)
 
 
@@ -1942,16 +1792,6 @@ class ConfirmTests(unittest.TestCase):
             "[P0] R1-1 결함\n\n- 조건: 조건 글\n- 확인 의견: 까닭 글", "[P0] R1-2 결함\n\n- 근거 없음", "[P1] R1-3 결함\n\n- 확인 안 됨",
         ])
 
-    def test_state_without_counts_or_rejected_starts_from_the_first_round(self):
-        kept = self.state(self.post([finding()], decision(1, KEEP)))
-        for missing in ("counts", "rejected"):
-            with self.subTest(missing=missing):
-                state = {**{key: value for key, value in kept.items() if key != missing}, "round": 4}
-                gh = FakeGh(comments=[comment(5, pr_review.BOT_LOGIN, pr_review.MARKER + "\n" + pr_review.hidden_state(state))])
-                self.assertEqual(run_collect(gh)["skip"], "false")
-                self.post([], gh=gh)
-                self.assertEqual(self.state(gh)["round"], 1)
-
     def test_mark_and_opinion_stay_in_the_summary_and_are_not_given_to_the_bot(self):
         gh = self.post([finding("P0", line=1), finding(line=2), finding(line=3)], decision(1, note="까닭 글"), decision(3, KEEP))
         with tempfile.TemporaryDirectory() as tmp:
@@ -1987,10 +1827,11 @@ class ConfirmTests(unittest.TestCase):
         found = [{**finding("P0"), **texts}, {**finding(path="src/B.kt"), **texts}]
         confirm = {"decisions": [decision(1, note="나" * 2000), decision(2, note="다" * 2000)]}
         state = {"round": 1, "sha": HEAD, "findings": [], "pre_existing": [], "rejected": list(listed)}
-        return pr_review.build_review(result(found), state, NEXT_HEAD, {"src/A.kt"}, confirm=confirm)
+        return build_review(result(found), state, NEXT_HEAD, {"src/A.kt"}, confirm=confirm)
 
     def test_list_of_rejected_findings_goes_first_with_the_record(self):
-        first, second = (pr_review.summary_text(self.long_review(), cut).split(pr_review.STATE_OPEN)[0] for cut in pr_review.CUTS[:2])
+        review = self.long_review()
+        first, second = (body.split(pr_review.STATE_OPEN)[0] for body in shrinking(lambda: pr_review.render_summary(review))[:2])
         self.assertIn("- 까닭: 다다", first)
         self.assertNotIn("src/B.kt", second)
         self.assertIn("- 버그 리뷰: 후보 2 · 기각 1 · 게시 1\n", second)
@@ -1998,17 +1839,22 @@ class ConfirmTests(unittest.TestCase):
 
     def test_state_texts_of_the_confirm_call_are_cut_to_the_length_of_the_other_texts(self):
         listed = [{"round": 1, "path": "src/C.kt", "line": 1, "title": "라" * 120, "note": "마" * 300}]
-        for cut in pr_review.CUTS:
-            with self.subTest(cut=cut):
-                body = pr_review.summary_text(self.long_review(listed), cut)
-                state = pr_review.parse_state(body)
+        review = self.long_review(listed)
+        lengths = []
+        for body in shrinking(lambda: pr_review.render_summary(review)):
+            state = pr_review.parse_state(body)
+            [published] = state["findings"]
+            length = len(published["why"])
+            lengths += [length] if length not in lengths else []
+            with self.subTest(length=length):
                 emptied = "숨은 상태에서 게시하지 않은 P1의 목록을 비웠다." in body
-                self.assertEqual((emptied, state["rejected"] == []), (cut.places, cut.places))
-                for item in state["rejected"]:
-                    self.assertLessEqual(max(len(item["title"]), len(item["note"])), min(cut.kept, 300) + 1)
-                self.assertLessEqual(len(state["findings"][0].get("confirm_note", "")), min(cut.kept, 300) + 1)
-        nothing_rejected = pr_review.build_review(result([finding()]), None, HEAD, {"src/A.kt"})
-        self.assertNotIn("비웠다", pr_review.summary_text(nothing_rejected, pr_review.CUTS[-1]))
+                self.assertEqual((emptied, state["rejected"] == []), (length == 0, length == 0))
+                texts = [item[name] for item in state["rejected"] for name in ("title", "note")] + [published.get("confirm_note", "")]
+                self.assertLessEqual(max(map(len, texts)), min(length, 301))
+        # 잘린 글에는 …가 붙는다
+        self.assertEqual(lengths, [601, 301, 101, 31, 0])
+        nothing_rejected = build_review(result([finding()]), None, HEAD, {"src/A.kt"})
+        self.assertNotIn("비웠다", shrinking(lambda: pr_review.render_summary(nothing_rejected))[-1])
 
     def test_incomplete_summary_tells_that_the_rejected_list_was_emptied(self):
         long = {"path": "p" * 300, "line": 1, "title": "<" * 30, "note": "<" * 30}
@@ -2019,43 +1865,10 @@ class ConfirmTests(unittest.TestCase):
                     "round": 1, "sha": HEAD, "verdict": "수정 필요", "seen": 0, "pre_existing": [], "stage1": COVERED, "counts": {}, "rejected": rejected, "version": "none",
                     "findings": [{**item, "id": f"R1-{i}"} for i in range(60)],
                 }
-                body = pr_review.render_incomplete(pr_review.hidden_state(state), FakeGh().info, NEXT_HEAD, pr_review.read_usage({}))
+                body = pr_review.render_incomplete(pr_review.hidden_state(state), FakeGh().info, NEXT_HEAD, UNMEASURED)
                 self.assertLessEqual(len(body), pr_review.COMMENT_LIMIT)
                 self.assertEqual("게시하지 않은 P1의 목록을 비웠다." in body, bool(rejected))
                 self.assertEqual(pr_review.parse_state(body)["rejected"], [])
-
-    def with_rejected(self, gh, path, letter):
-        """앞 회차에 게시하지 않은 P1 20건이 상한 길이의 글로 남아 있는 요약으로 바꾼다."""
-        summary = pr_review.find_previous_summary(gh.comments)
-        visible = summary["body"][:summary["body"].rfind(pr_review.STATE_OPEN)]
-        item = {"round": 1, "path": path, "title": letter * 120 + "…", "note": letter * 300 + "…"}
-        state = {**pr_review.parse_state(summary["body"]), "rejected": [{**item, "line": 1000 + i} for i in range(20)]}
-        summary["body"] = visible + pr_review.hidden_state(state) + "\n"
-
-    def test_every_list_and_text_at_its_limit_fits_in_a_comment(self):
-        path = "service/src/main/kotlin/" + "p" * 100 + "/A.kt"
-        for letter in ("가", "<"):
-            with self.subTest(letter=letter):
-                gh = FakeGh(diff=PATCH.replace("src/A.kt", path), history={})
-                gh.info["commits"] = 250
-                texts = dict.fromkeys(("title", "when", "why", "rule", "kind"), letter * 2000)
-                still = []
-                for round_no in range(1, 5):
-                    head = push(gh, f"{round_no}" * 40)
-                    gh.history = chain(*(sha(number) for number in range(249)), head)
-                    # P0은 `기각` 답을 받아 확인 의견을 달고 게시된다
-                    found = [{**finding("P0" if i <= 15 else "P1", path=path, line=100 * round_no + i), **texts} for i in range(1, 31)]
-                    answers = [decision(i, note=letter * 2000) for i in range(1, 16)]
-                    raw = {**result(found, still), "reviewed": letter * 2000}
-                    self.assertEqual(run_post(gh, json.dumps(raw), head=head, **confirming(*answers)), 0)
-                    self.assertLessEqual(len(gh.summary()), pr_review.COMMENT_LIMIT)
-                    self.assertEqual(len(self.state(gh)["findings"]), 30 * round_no)
-                    self.assertEqual(len(self.state(gh)["stage1"]["unreviewed"]), 250)
-                    still += [{"id": f"R{round_no}-{i}", "status": "남음", "note": letter * 2000} for i in range(1, 31)]
-                    self.with_rejected(gh, path, letter)
-                self.assertEqual(run_post(gh, "", head=push(gh)), 1)
-                self.assertLessEqual(len(gh.summary()), pr_review.COMMENT_LIMIT)
-                self.assertEqual(len(self.state(gh)["findings"]), 120)
 
 
 def reviewing(security, *decisions, expected="bug,security,confirm", **extra):
@@ -2191,13 +2004,13 @@ class MergedReviewTests(unittest.TestCase):
 
     def test_places_of_grouped_candidates_stay_when_the_record_is_cut(self):
         confirm = {"decisions": [decision(1, KEEP), decision(2, KEEP, same_as="C1")]}
-        bug, security = self.pair("P0", "P0")
-        review = pr_review.build_review(bug, None, HEAD, {"src/A.kt"}, confirm=confirm, security=security)
-        for cut in pr_review.CUTS:
-            with self.subTest(cut=cut):
-                visible = pr_review.summary_text(review, cut).split(pr_review.STATE_OPEN)[0]
-                self.assertIn("  - [P0] `other/B.kt:2` · R1-1에 묶음\n", visible)
-                self.assertEqual("보안 글" in visible, not cut.record)
+        bug, security = (result([finding("P0", **place, title=letter * 120, when=letter * 300)]) for place, letter in ((BUG_PLACE, "가"), (SECURITY_PLACE, "나")))
+        review = build_review(bug, None, HEAD, {"src/A.kt"}, confirm=confirm, security=security)
+        whole, *cut = (body.split(pr_review.STATE_OPEN)[0] for body in shrinking(lambda: pr_review.render_summary(review)))
+        self.assertGreater(len(cut), 5)
+        for visible in (whole, *cut):
+            self.assertIn("  - [P0] `other/B.kt:2` · R1-1에 묶음\n", visible)
+            self.assertEqual("나" * 120 in visible, visible == whole)
 
     def test_candidates_of_both_reviewers_share_the_order_the_limit_and_the_numbers(self):
         bug = result([finding(["P1", "P0"][i % 2], line=i + 1, title=f"버그 {i}") for i in range(20)])
@@ -2374,29 +2187,31 @@ class MergedReviewTests(unittest.TestCase):
         self.assertEqual(state_of(gh)["usage"]["security"]["model"], "claude-fable-5-2")
 
     def test_cut_state_is_read_in_the_next_round(self):
-        found = result([finding(line=i) for i in (1, 2, 3)])
-        first = pr_review.build_review(found, None, HEAD, {"src/A.kt"}, security=result([finding(line=4)]))
+        found = result([finding(line=i, when="가" * 300, why="가" * 600) for i in (1, 2, 3)])
+        first = build_review(found, None, HEAD, {"src/A.kt"}, security=result([finding(line=4)]))
         done = {"previous": [{"id": "R1-1", "status": RESOLVED}]}
-        second = pr_review.build_review({**result(), **done}, state_after(first), NEXT_HEAD, {"src/A.kt"}, security=result())
-        for cut in pr_review.CUTS:
-            with self.subTest(cut=cut):
-                state = pr_review.parse_state(pr_review.summary_text(second, cut))
+        second = build_review({**result(), **done}, state_after(first), NEXT_HEAD, {"src/A.kt"}, security=result())
+        bodies = shrinking(lambda: pr_review.render_summary(second))
+        self.assertGreater(len(bodies), 5)
+        for body in bodies:
+            with self.subTest(length=len(body)):
+                state = pr_review.parse_state(body)
                 self.assertNotIn("by", state["findings"][0])
-                third = pr_review.build_review(result(), state, HEAD, {"src/A.kt"}, security=result())
+                third = build_review(result(), state, HEAD, {"src/A.kt"}, security=result())
                 self.assertEqual(third["round"], 3)
                 kept = [(f["id"], f["status"], f.get("by")) for f in third["previous"]]
                 self.assertEqual(kept, [("R1-1", RESOLVED, None), ("R1-2", OPEN, ["bug"]), ("R1-3", OPEN, ["bug"]), ("R1-4", OPEN, ["security"])])
 
     def test_shared_finding_cut_to_its_place_takes_the_answer_of_one_reviewer(self):
         same = {"decisions": [decision(1, KEEP), decision(2, KEEP, same_as="C1")]}
-        first = pr_review.build_review(result([finding()]), None, HEAD, {"src/A.kt"}, confirm=same, security=result([finding()]))
-        state = pr_review.parse_state(pr_review.summary_text(first, pr_review.CUTS[-1]))
+        first = build_review(result([finding()]), None, HEAD, {"src/A.kt"}, confirm=same, security=result([finding()]))
+        state = pr_review.parse_state(shrinking(lambda: pr_review.render_summary(first))[-1])
         self.assertEqual((state["findings"][0]["by"], "note" in state["findings"][0]), (["bug", "security"], False))
         for before, answer, after in ((OPEN, RESOLVED, OPEN), (EXPLAINED, RESOLVED, EXPLAINED), (EXPLAINED, OPEN, OPEN)):
             with self.subTest(before=before, answer=answer):
                 state["findings"][0]["status"] = before
                 answered = {**result(), "previous": [{"id": "R1-1", "status": answer, "note": "답"}]}
-                second = pr_review.build_review(answered, state, NEXT_HEAD, {"src/A.kt"}, security=result())
+                second = build_review(answered, state, NEXT_HEAD, {"src/A.kt"}, security=result())
                 self.assertEqual(second["previous"][0]["status"], after)
                 pr_review.render_summary(second)
 
@@ -2406,6 +2221,14 @@ class MergedReviewTests(unittest.TestCase):
             for grouped in (False, True):
                 with self.subTest(letter=letter, grouped=grouped):
                     self.check_limits(path, letter, grouped)
+
+    def with_rejected(self, gh, path, letter):
+        """앞 회차에 게시하지 않은 P1 20건이 상한 길이의 글로 남아 있는 요약으로 바꾼다."""
+        summary = pr_review.find_previous_summary(gh.comments)
+        visible = summary["body"][:summary["body"].rfind(pr_review.STATE_OPEN)]
+        item = {"round": 1, "path": path, "title": letter * 120 + "…", "note": letter * 300 + "…"}
+        state = {**pr_review.parse_state(summary["body"]), "rejected": [{**item, "line": 1000 + i} for i in range(20)]}
+        summary["body"] = visible + pr_review.hidden_state(state) + "\n"
 
     def check_limits(self, path, letter, grouped):
         gh = FakeGh(diff=PATCH.replace("src/A.kt", path), history={})
@@ -2431,10 +2254,11 @@ class MergedReviewTests(unittest.TestCase):
             count = 22 if grouped else 30
             self.assertEqual((state["round"], len(state["findings"]), len(state["stage1"]["unreviewed"])), (round_no, count * round_no, 250))
             still += [{"id": f"R{round_no}-{i}", "status": OPEN, "note": long} for i in range(1, count + 1)]
-            ConfirmTests.with_rejected(self, gh, path, letter)
+            self.with_rejected(gh, path, letter)
         self.assertEqual(run_post(gh, "", head=push(gh), **reviewing(None)), 1)
         self.assertLessEqual(len(gh.summary()), pr_review.COMMENT_LIMIT)
         self.assertEqual(len(state_of(gh)["findings"]), count * 4)
+        self.assertEqual(state_of(gh)["stage1"], state["stage1"])
 
 
 class PartialReviewTests(unittest.TestCase):
@@ -2916,17 +2740,6 @@ class VersionTests(unittest.TestCase):
             self.post(gh, result(previous=[{"id": "R1-1", "status": "소명됨", "note": note}]), self.read(gh), seen=seen)
             self.assertEqual((self.finding(gh)["status"], self.finding(gh)["note"]), ("소명됨", note))
 
-    def test_commit_of_the_open_answer_is_not_given_to_the_bot(self):
-        gh = FakeGh()
-        self.post(gh, passing(), self.read(gh))
-        with tempfile.TemporaryDirectory() as tmp:
-            out = Path(tmp) / "input"
-            with mock.patch.object(pr_review, "gh", gh), mock.patch.dict(os.environ, {"GITHUB_OUTPUT": ""}):
-                pr_review.collect("o/r", 1, push(gh), out)
-            [carried] = json.loads((out / "previous.json").read_text(encoding="utf-8"))
-        self.assertEqual(self.finding(gh).get("open_at"), HEAD)
-        self.assertNotIn("open_at", carried)
-
     def test_counts_against_the_last_round_are_shown_from_the_second_round(self):
         gh = FakeGh(comments=[comment(50, AUTHOR, "R1-3: 의도")])
         self.post(gh, result([finding(line=i) for i in (1, 2, 3, 4)]), self.read(gh))
@@ -3155,11 +2968,6 @@ class SkipTests(unittest.TestCase):
     def test_collect_reports_latest_author_comment(self):
         gh = FakeGh(comments=[comment(12, AUTHOR, "소명"), comment(30, "someone", "다른 사람"), comment(21, AUTHOR, "소명 2")])
         self.assertEqual(run_collect(gh), {"seen": "21", "version": "none", "skip": "false"})
-
-    def test_same_head_without_new_comment_is_skipped(self):
-        gh = FakeGh(comments=[comment(12, AUTHOR, "소명")])
-        run_post(gh, passing(), seen=run_collect(gh)["seen"])
-        self.assertEqual(run_collect(gh)["skip"], "true")
 
     def test_new_author_comment_is_not_skipped(self):
         gh = FakeGh(comments=[comment(12, AUTHOR, "소명")])

@@ -2,46 +2,21 @@
 """PR 검토 봇(2단)의 입력을 모으고, 봇이 낸 구조화 결과를 검증해 코멘트로 쓴다.
 
 봇은 코멘트 도구와 셸 없이 파일만 읽고 검토 결과를 JSON으로 출력한다. 회차, 지적 번호, 판정, 게시 범위는
-봇이 아니라 이 스크립트가 정한다. 규칙의 원본은 .agents/pr-review-common.md다.
+봇이 아니라 이 스크립트가 정한다. 명령은 아래 순서로 돌고, 모델은 stage가 만든 시스템 프롬프트와 스키마로 돈다.
 
-  collect  PR 정보, 작성자 코멘트, 이전 지적, diff를 --out 디렉터리에 쓴다. GITHUB_OUTPUT에 seen(작성자 코멘트의 최대 ID)과
-           version(읽은 요약의 판)을 쓴다.
-           이전 회차가 검토한 커밋과 head가 같고 그 뒤 작성자 코멘트가 없으면 skip=true를 쓴다.
-           요약에 1단 미확인 커밋이나 1단 대조 실패가 있으면 skip=true를 쓰지 않는다.
-  post     환경 변수의 봇 결과(JSON)를 검증해 인라인 코멘트와 요약 1개를 쓴다.
-           PR_REVIEW_SEEN(collect가 낸 seen)은 상태에 적는다.
-           결과는 PR_REVIEW_RESULT(bug), PR_REVIEW_RESULT_SECURITY, PR_REVIEW_RESULT_CONFIRM에서 읽는다.
-           PR_REVIEW_EXPECTED(쉼표로 나눈 bug, security, confirm)에 적힌 결과만 읽고, bug는 적히지 않아도 읽는다.
-           security가 적혀 있으면 두 리뷰어의 결과를 지적 목록 하나로 합친다. 하나만 있으면 그 결과를 게시하고 미완료로 끝낸다.
-           confirm이 적혀 있으면 확인 결과로 게시할 지적을 정하고 같은 결함을 묶는다.
-           확인 결과가 없으면 새 P0·P1을 모두 "확인 안 됨"으로 게시하고, 미완료로 보지 않는다.
-           결과 스키마와 맞지 않는 결과는 없는 것으로 본다.
-           PR_REVIEW_MODEL, PR_REVIEW_TURNS, PR_REVIEW_MAX_TURNS, PR_REVIEW_SUBTYPE, PR_REVIEW_COST는 요약의 검토 기록에 적는다.
-           보안 리뷰와 확인 호출의 측정 값은 PR_REVIEW_SECURITY_MODEL, PR_REVIEW_CONFIRM_MODEL처럼 단계 이름을 넣은 변수에서 읽는다.
-           PR_REVIEW_OMITTED(stage가 낸 omitted)의 경로는 요약의 "적용하지 못한 저장소 지시" 절에 적는다.
-           PR의 커밋을 1단 결과 코멘트와 대조해 1단 미확인 커밋이나 대조 실패를 요약에 적는다. 판정과 exit code는 바꾸지 않는다.
-           봇 결과가 하나도 없으면 미완료 요약을 쓰고 앞 회차의 요약은 그 안에 접는다. 요약이 이미 이 커밋의 판정을 담고 있으면 고치지 않는다.
-           PR_REVIEW_VERSION(collect가 낸 version)이 지금 요약의 판과 다르면 쓰지 않는다. 이미 게시한 결과면 요약이 이 커밋의 판정을 보여 줄 때만 exit 0이고,
-           다른 결과가 먼저 게시됐으면 게시하지 못한 새 P0·P1을 로그에 적고 exit 1이다.
-           결과가 하나라도 있는데 이 값이 없거나 꼴이 맞지 않으면 쓰지 않고 exit 1이다. 결과가 없으면 지금 요약의 판을 읽은 것으로 본다.
-           실행의 커밋이 PR의 head가 아니면 쓰지 않는다.
-  stage    모델 단계 하나의 시스템 프롬프트를 --ref 커밋의 파일로 만들어 --out에 쓴다. --input은 collect가 쓴 디렉터리다.
-           그 안의 changed-paths.json에 적힌 경로마다 상위 디렉터리의 REVIEW.md를 시스템 프롬프트의 끝에 붙인다.
-           GITHUB_OUTPUT에 omitted(상한을 넘겨 붙이지 않은 REVIEW.md의 경로 목록)와 schema(결과 스키마)를 한 줄 JSON으로 쓴다.
-           GITHUB_OUTPUT이 없으면 같은 줄을 표준 출력에 쓴다. 시스템 프롬프트를 만들지 못하면 둘 다 쓰지 않는다.
-  candidates
-           확인 호출이 볼 새 P0·P1을 --out 디렉터리의 candidates.json에 쓰고 GITHUB_OUTPUT에 candidates(쓴 건수)를 쓴다.
-           결과는 post와 같은 환경 변수(PR_REVIEW_RESULT, PR_REVIEW_RESULT_SECURITY, PR_REVIEW_EXPECTED)로 읽는다.
-           PR_REVIEW_EXPECTED가 없거나 두 리뷰어의 결과가 모두 없으면 candidates를 쓰지 않고 실패한다.
-  usage    모델 단계의 측정 값 model, turns, subtype, cost를 GITHUB_OUTPUT에 쓴다.
-           CLAUDE_OUTCOME과 FALLBACK_OUTCOME(두 모델 단계의 outcome)으로 REVIEW_MODEL과 REVIEW_FALLBACK_MODEL 가운데 돈 모델을 고른다.
-           나머지는 액션이 RUNNER_TEMP에 남긴 실행 기록에서 읽는다. 기록을 읽지 못하면 빈 값이다.
+  collect -> stage(bug, security) -> 모델 -> usage -> candidates -> stage(confirm) -> 모델 -> usage -> post
+
+  collect     PR 정보, 작성자 코멘트, 이전 지적, diff를 --out 디렉터리에 쓴다. 검토할 것이 없는 실행이면 skip=true를 낸다
+  stage       모델 단계 하나의 시스템 프롬프트를 --ref 커밋의 파일로 만들어 --out에 쓰고, 결과 스키마를 낸다
+  usage       모델 단계가 남긴 실행 기록에서 측정 값을 꺼낸다
+  candidates  두 리뷰어가 낸 새 P0·P1을 확인 호출이 읽을 파일로 --out 디렉터리에 쓴다
+  post        환경 변수로 받은 결과를 검증해 인라인 코멘트와 요약 1개를 쓴다
 
 Usage: python3 scripts/harness/pr_review.py collect --repo O/R --pr N --head SHA --out DIR
-       python3 scripts/harness/pr_review.py post --repo O/R --pr N --head SHA
        python3 scripts/harness/pr_review.py stage --name bug --ref SHA --input DIR --out FILE
-       python3 scripts/harness/pr_review.py candidates --out DIR
        python3 scripts/harness/pr_review.py usage
+       python3 scripts/harness/pr_review.py candidates --out DIR
+       python3 scripts/harness/pr_review.py post --repo O/R --pr N --head SHA
 exit 0 완료
      1 post: 기대한 리뷰어의 결과가 하나라도 없거나 스키마와 맞지 않는다. 또는 리뷰가 읽은 요약이 바뀌었거나 그 판을 받지 못했다
        candidates: PR_REVIEW_EXPECTED가 없거나, 쓸 수 있는 리뷰어의 결과가 없거나, candidates.json을 쓰지 못했다
@@ -62,7 +37,7 @@ import sys
 from collections import Counter
 from collections.abc import Mapping, Set
 from dataclasses import dataclass
-from itertools import chain, zip_longest
+from itertools import zip_longest
 from pathlib import Path
 
 from _utils import HarnessError, git_paths
@@ -221,14 +196,14 @@ DIRECTORY_REVIEW_LIMIT = 150_000
 UNKNOWN = "?"
 # 요약에 적는 단계 이름
 STAGE_LABELS = {"bug": "버그 리뷰", "security": "보안 리뷰", "confirm": "확인"}
-# 측정 값의 이름, 버그 리뷰의 환경 변수, 받아들이는 형식
-USAGE_VARIABLES = (
-    ("model", "PR_REVIEW_MODEL", re.compile(r"[A-Za-z0-9][A-Za-z0-9._\-]{0,59}")),
-    ("turns", "PR_REVIEW_TURNS", re.compile(r"[0-9]{1,4}")),
-    ("max_turns", "PR_REVIEW_MAX_TURNS", re.compile(r"[0-9]{1,4}")),
-    ("subtype", "PR_REVIEW_SUBTYPE", re.compile(r"[a-z][a-z_]{0,39}")),
-    ("cost", "PR_REVIEW_COST", re.compile(r"[0-9]{1,6}(\.[0-9]{1,20})?")),
-)
+# 측정 값의 이름과 받아들이는 형식
+USAGE_FORMATS = {
+    "model": re.compile(r"[A-Za-z0-9][A-Za-z0-9._\-]{0,59}"),
+    "turns": re.compile(r"[0-9]{1,4}"),
+    "max_turns": re.compile(r"[0-9]{1,4}"),
+    "subtype": re.compile(r"[a-z][a-z_]{0,39}"),
+    "cost": re.compile(r"[0-9]{1,6}(\.[0-9]{1,20})?"),
+}
 # 리뷰 기준과 차단 장치의 glob. 문법은 check_docs.glob_to_regex를 따른다
 PROTECTED_PATHS = (
     ".github/workflows/pr-review.yml",
@@ -268,16 +243,15 @@ def redact(text: str) -> str:
     return text
 
 
-def clean(text: object, limit: int = TEXT_LIMIT) -> str:
-    # 짝 없는 서로게이트는 UTF-8로 적지 못해 코멘트로 보낼 수 없다. ?로 바꾼다.
-    one_line = " ".join(str(text).encode("utf-8", "replace").decode("utf-8").split())
-    # 봇이 낸 글이 요약의 숨은 상태 주석이나 HTML로 읽히지 않게 한다
-    return redact(one_line)[:limit].replace("<", "&lt;").replace(">", "&gt;")
-
-
-def plain(text: object, limit: int = TEXT_LIMIT) -> str:
+def plain(text: str, limit: int = TEXT_LIMIT) -> str:
     """봇의 글을 토큰 꼴을 가린 한 줄로 줄인다. 마크다운으로 적을 때는 markdown을 거친다."""
-    return redact(" ".join(str(text).encode("utf-8", "replace").decode("utf-8").split()))[:limit]
+    # 짝 없는 서로게이트는 UTF-8로 적지 못해 코멘트로 보낼 수 없다. ?로 바꾼다.
+    return redact(" ".join(text.encode("utf-8", "replace").decode("utf-8").split()))[:limit]
+
+
+def clean(text: str, limit: int = TEXT_LIMIT) -> str:
+    """plain의 글에서 <와 >도 바꾼다. 마크다운을 거치지 않는 경로가 요약의 숨은 상태 주석이나 HTML로 읽히지 않는다."""
+    return plain(text, limit).replace("<", "&lt;").replace(">", "&gt;")
 
 
 # 맨 주소는 옆의 문자 참조까지 링크 주소로 읽혀 깨지므로 링크가 되지 않게 한다
@@ -323,7 +297,7 @@ def shorten(text: str, limit: int) -> str:
 
 def field_text(item: dict, name: str, limit: int) -> str:
     """봇이 낸 항목의 글 하나. 넘는 글은 잘렸다는 표시를 남긴다."""
-    return shorten(plain(item.get(name) or ""), limit)
+    return shorten(plain(item[name]), limit)
 
 
 class PatchError(ValueError):
@@ -445,13 +419,12 @@ class Patch:
         return "".join(file.unquoted() for file in self.files)
 
 
-def written_path(raw: object, diff_paths: Set[str]) -> str:
+def written_path(path: str, diff_paths: Set[str]) -> str:
     """지적에 적어 둘 경로. 요약, 회차 사이의 비교, 봇이 다음 회차에 여는 파일이 이 값이다.
 
     diff의 경로면 바꾸지 않는다. diff에 없는 경로와 코멘트에 그대로 적을 수 없는 경로(토큰 꼴, UTF-8이 아닌 글자, PATH_LIMIT보다 긴 것)는
     clean이 UTF-8이 아닌 글자를 ?로 바꾸고, 공백을 한 칸으로 줄이고, 토큰 꼴을 가리고, PATH_LIMIT에서 자르고, <와 >를 바꿔 적는다.
     """
-    path = str(raw)
     writable = len(path) <= PATH_LIMIT and redact(path) == path and not NOT_UTF8.search(path)
     return path if writable and path in diff_paths else clean(path, PATH_LIMIT)
 
@@ -485,7 +458,18 @@ def read_omitted(env: Mapping[str, str]) -> list[str] | None:
         return None
 
 
+# 숨은 상태와 그 안의 stage1에 꼭 있는 필드. 하나라도 없는 주석은 상태로 읽지 않고, 그 PR은 1회차부터 다시 시작한다
+STATE_FIELDS = {"seen": int, "pre_existing": list, "verdict": str, "stage1": dict, "counts": dict, "rejected": list, "version": str}
+STAGE1_FIELDS = {"unreviewed": list, "failed": str}
+
+
+def has_fields(value: object, fields: Mapping[str, type]) -> bool:
+    # bool은 int의 하위 클래스라 isinstance로는 걸러지지 않는다
+    return isinstance(value, dict) and all(type(value.get(name)) is kind for name, kind in fields.items())
+
+
 def parse_state(body: str) -> dict | None:
+    """요약의 숨은 상태. 없거나 읽을 수 없으면 None이다."""
     start = body.rfind(STATE_OPEN)
     if start < 0:
         return None
@@ -496,17 +480,7 @@ def parse_state(body: str) -> dict | None:
         state = json.loads(body[start + len(STATE_OPEN):end])
     except json.JSONDecodeError:
         return None
-    # seen, pre_existing, verdict, stage1, counts, rejected, version 가운데 하나라도 없는 주석은 상태로 읽지 않는다. 그 PR은 1회차부터 다시 시작한다.
-    if not isinstance(state, dict) or type(state.get("seen")) is not int:
-        return None
-    if not isinstance(state.get("pre_existing"), list) or not isinstance(state.get("verdict"), str):
-        return None
-    if not isinstance(state.get("counts"), dict) or not isinstance(state.get("rejected"), list):
-        return None
-    if not VERSION.fullmatch(str(state.get("version"))):
-        return None
-    stage1 = state.get("stage1")
-    if not isinstance(stage1, dict) or not isinstance(stage1.get("unreviewed"), list) or not isinstance(stage1.get("failed"), str):
+    if not has_fields(state, STATE_FIELDS) or not has_fields(state["stage1"], STAGE1_FIELDS) or not VERSION.fullmatch(state["version"]):
         return None
     # 해결되지 않은 지적은 요약과 previous.json에 글을 다시 적고, by의 리뷰어에게서 답을 받고, open_at으로 해결됨을 받을지 정한다.
     # 필드가 하나라도 없으면 1회차부터 다시 센다.
@@ -537,6 +511,14 @@ def find_previous_summary(comments: list[dict]) -> dict | None:
     return None
 
 
+def read_summary(comments: list[dict]) -> tuple[dict | None, dict | None, str]:
+    """검토 봇의 요약 코멘트, 그 숨은 상태, 판. 요약이 없으면 코멘트와 상태가 None이다."""
+    summary = find_previous_summary(comments)
+    if summary is None:
+        return None, None, NO_SUMMARY
+    return summary, parse_state(summary["body"]), summary_version(summary["body"])
+
+
 def shows_verdict(state: dict | None, head: str) -> bool:
     """요약이 이 커밋의 판정을 보여 주는가. 미완료 표시가 있으면 상태의 커밋이 같아도 아니다."""
     return bool(state) and state.get("sha") == head and not state.get("incomplete")
@@ -551,14 +533,14 @@ def next_round(state: dict | None) -> int:
     return int(state["round"]) + 1 if state else 1
 
 
-def read_usage(env: Mapping[str, str], stage_name: str = "bug") -> dict:
-    """단계 하나의 측정 값. 없거나 형식이 맞지 않는 값은 UNKNOWN이다."""
+def read_usage(env: Mapping[str, str], stage_name: str) -> dict:
+    """단계 하나의 측정 값. 환경 변수의 이름은 PR_REVIEW_MODEL, PR_REVIEW_CONFIRM_MODEL 꼴이고, 버그 리뷰만 단계 이름이 없다.
+
+    없거나 형식이 맞지 않는 값은 UNKNOWN이다.
+    """
     prefix = "PR_REVIEW_" if stage_name == "bug" else f"PR_REVIEW_{stage_name.upper()}_"
-    usage = {}
-    for name, variable, pattern in USAGE_VARIABLES:
-        value = env.get(prefix + variable.removeprefix("PR_REVIEW_"), "")
-        usage[name] = value if pattern.fullmatch(value) else UNKNOWN
-    return usage
+    given = {name: env.get(prefix + name.upper(), "") for name in USAGE_FORMATS}
+    return {name: value if USAGE_FORMATS[name].fullmatch(value) else UNKNOWN for name, value in given.items()}
 
 
 def usage_line(stage_name: str, usage: dict) -> str:
@@ -586,7 +568,7 @@ def matches_schema(value: object, schema: dict, name: str = "") -> bool:
 
 
 def expected_stages(env: Mapping[str, str]) -> set[str]:
-    """결과를 기대하는 단계. bug는 늘 기대한다."""
+    """결과를 기대하는 단계. PR_REVIEW_EXPECTED에 쉼표로 나눠 적혀 있고, bug는 적히지 않아도 기대한다."""
     return {"bug"} | {name.strip() for name in env.get("PR_REVIEW_EXPECTED", "").split(",") if name.strip()}
 
 
@@ -631,7 +613,7 @@ def new_candidates(results: Mapping[str, dict]) -> tuple[list[dict], Counter]:
     serious = [
         {**f, "by": [name]}
         for name in REVIEWERS if name in results
-        for f in results[name].get("findings") or [] if isinstance(f, dict) and f.get("grade") in ("P0", "P1")
+        for f in results[name]["findings"] if f["grade"] in ("P0", "P1")
     ]
     serious.sort(key=lambda f: GRADES.index(f["grade"]))
     return [{**f, "id": f"C{number}"} for number, f in enumerate(serious[:NEW_LIMIT], 1)], Counter(f["by"][0] for f in serious)
@@ -688,19 +670,19 @@ def with_places(why: str, places: list[str]) -> str:
 
 def read_answers(found: dict) -> dict[str, dict]:
     """한 리뷰어가 이전 지적에 낸 답. 같은 번호에 답이 여럿이면 남음, 소명됨, 해결됨의 순서로 앞의 것을 쓴다."""
-    heaviest_last = sorted(found.get("previous") or [], key=lambda answer: STATUSES.index(answer["status"]))
+    heaviest_last = sorted(found["previous"], key=lambda answer: STATUSES.index(answer["status"]))
     return {answer["id"]: answer for answer in heaviest_last}
 
 
-def accepts(finding: dict, status: object, head: str, explanations: str) -> bool:
-    """이전 지적에 봇이 답한 상태를 받는가. 받지 않은 답은 빠진 답과 똑같이 앞 상태로 본다."""
+def accepts(finding: dict, status: str | None, head: str, explanations: str) -> bool:
+    """이전 지적에 봇이 답한 상태를 받는가. 답이 빠졌으면 status가 None이다. 받지 않은 답은 빠진 답과 똑같이 앞 상태로 본다."""
     if status == RESOLVED:
         # 남음이라고 답한 커밋에서 코드가 바뀌지 않았으면 해결될 수 없다
         return finding["open_at"] != head
     if status == EXPLAINED and finding["status"] != EXPLAINED:
         # \b는 한글을 낱말 글자로 보아 "R1-1은"에서 번호를 찾지 못한다
         return bool(re.search(rf"(?<![A-Za-z0-9-]){re.escape(finding['id'])}(?![0-9])", explanations))
-    return status in STATUSES
+    return status is not None
 
 
 def update_previous(finding: dict, answers: Mapping[str, Mapping[str, dict]], head: str, explanations: str) -> None:
@@ -729,24 +711,20 @@ def update_previous(finding: dict, answers: Mapping[str, Mapping[str, dict]], he
     finding["note"] = next((note for status, note in given if status == finding["status"] and note), "")
 
 
-def select_pre_existing(items: object, state: dict | None, since_paths: Set[str], pr_paths: Set[str]) -> tuple[list[dict], int]:
+def select_pre_existing(items: list[dict], listed: list[dict], since_paths: Set[str], pr_paths: Set[str]) -> tuple[list[dict], int]:
     """요약에 새로 적을 원래 있던 결함과 적지 못한 건수.
 
-    앞 회차에 적은 위치(경로와 줄)는 다시 적지 않는다. 이전 회차 뒤에 바뀐 파일(since_paths)이 있으면 그 파일의 것만 적는다.
+    앞 회차에 적은 위치(listed의 경로와 줄)는 다시 적지 않는다. 이전 회차 뒤에 바뀐 파일(since_paths)이 있으면 그 파일의 것만 적는다.
     since_paths가 비어 있으면 봇이 diff-since-last.patch 없이 전체를 보았으므로 모두 받는다.
     상한은 앞 회차 것을 합쳐 센다.
     """
-    listed = (state or {}).get("pre_existing", [])
     known = {(f["path"], f["line"]) for f in listed}
     kept = []
-    for item in items if isinstance(items, list) else []:
-        if not isinstance(item, dict):
+    for item in items:
+        path, line = written_path(item["path"], pr_paths), item["line"]
+        if not path or line <= 0 or (path, line) in known:
             continue
-        raw_path, line = str(item.get("path", "")), item.get("line")
-        path = written_path(raw_path, pr_paths)
-        if not path or type(line) is not int or line <= 0 or (path, line) in known:
-            continue
-        if since_paths and raw_path not in since_paths:
+        if since_paths and item["path"] not in since_paths:
             continue
         known.add((path, line))
         kept.append({
@@ -774,49 +752,17 @@ def stage1_result(commits: int = 0, unreviewed: list[str] | None = None, failed:
     return {"commits": commits, "unreviewed": unreviewed or [], "failed": failed}
 
 
-def build_review(
-    bug: dict | None,
-    state: dict | None,
-    head: str,
-    pr_paths: set[str],
-    seen: int = 0,
-    since_paths: set[str] = frozenset(),
-    usage: dict | None = None,
-    omitted: list[str] | None = (),
-    stage1: dict | None = None,
-    confirm: dict | None = None,
-    security: dict | None = None,
-    incomplete: str = "",
-    version: str = NO_SUMMARY,
-    explanations: str = "",
-) -> dict:
-    """리뷰어들의 결과와 이전 상태로 이번 회차의 지적 목록, 판정, 게시 대상을 정한다.
+def decide_candidates(
+    listed: list[dict], confirm: dict | None, round_no: int, head: str, pr_paths: Set[str],
+) -> tuple[list[dict], list[dict], list[dict]]:
+    """새 후보를 게시할 지적, 확인이 게시에서 뺀 P1, 다른 후보에 묶인 후보로 나눈다.
 
-    bug와 security는 두 리뷰어의 결과이고, 결과가 없는 리뷰어는 None이다.
-    seen은 봇이 읽은 작성자 코멘트의 최대 ID, since_paths는 이전 회차 뒤에 바뀐 파일, usage는 단계마다의 측정 값이다.
-    omitted는 봇이 받지 못한 하위 REVIEW.md의 경로이고, 그 목록을 읽지 못했으면 None이다.
-    stage1은 compare_stage1의 결과다. 주지 않으면 대조하지 않은 것으로 적는다.
-    confirm은 확인 결과다. 확인을 기대하지 않은 실행은 None이고 새 P0·P1을 모두 게시한다.
-    incomplete는 기대한 리뷰어 하나가 결과를 내지 못한 까닭이다. 있으면 판정을 내지 않고 검토 커밋과 seen은 앞 회차의 것으로 둔다.
-    version은 이 결과로 만들 요약의 판, explanations는 seen까지의 작성자 코멘트를 이은 글이다.
+    confirm은 확인 결과다. 확인을 기대하지 않은 실행은 None이고 묶거나 빼는 후보가 없다.
     """
-    results = {name: found for name, found in zip(REVIEWERS, (bug, security)) if found is not None}
-    round_no = next_round(state)
-    previous = [dict(f) for f in (state or {}).get("findings", [])]
-    answers = {name: read_answers(found) for name, found in results.items()}
-    for finding in previous:
-        update_previous(finding, answers, head, explanations)
-
     def place_and_title(item: dict) -> dict:
-        return {
-            "path": written_path(item.get("path", ""), pr_paths),
-            "line": item.get("line") if type(item.get("line")) is int else 0,
-            "title": field_text(item, "title", TITLE_LIMIT),
-        }
+        return {"path": written_path(item["path"], pr_paths), "line": item["line"], "title": field_text(item, "title", TITLE_LIMIT)}
 
     new, rejected, merged = [], [], []
-    listed, candidate_counts = new_candidates(results)
-    dropped = candidate_counts.total() - len(listed)
     decisions = read_decisions(confirm) if confirm else {}
     for group in group_candidates(listed, decisions):
         marks = {
@@ -834,63 +780,95 @@ def build_review(
         number = f"R{round_no}-{len(new) + 1}"
         others = [{"into": number, "grade": other["grade"], **place_and_title(other)} for other in group if other is not item]
         merged += others
-        path = str(item.get("path", ""))
-        where = place_and_title(item)
+        mark, note = marks[item["id"]]
         new.append({
             "id": number,
             "grade": item["grade"],
-            **where,
+            **place_and_title(item),
             # 인라인 코멘트의 위치로 보낼 경로. path는 다듬은 글일 수 있어 실제 경로와 다를 수 있다.
-            "diff_path": path,
+            "diff_path": item["path"],
             "when": field_text(item, "when", WHEN_LIMIT),
             "why": with_places(field_text(item, "why", WHY_LIMIT), [location(other["path"], other["line"]) for other in others]),
-            "rule": plain(item.get("rule") or "", RULE_LIMIT),
-            "kind": plain(item.get("kind") or "", KIND_LIMIT),
+            "rule": plain(item["rule"], RULE_LIMIT),
+            "kind": plain(item["kind"], KIND_LIMIT),
             "by": [name for name in REVIEWERS if any(name in member["by"] for member in group)],
             "status": OPEN,
             # 봇이 마지막으로 남음이라고 답한 실행의 head
             "open_at": head,
             "note": "",
-            "confirm_mark": marks[item["id"]][0],
-            "confirm_note": marks[item["id"]][1],
-            # 인라인 코멘트의 주소. post가 단 뒤에 채운다.
+            "confirm_mark": mark,
+            "confirm_note": note,
+            # 인라인 코멘트의 주소. post_inlines가 단 뒤에 채운다.
             "url": "",
-            "inline": path in pr_paths and where["line"] > 0,
+            "inline": item["path"] in pr_paths and item["line"] > 0,
         })
+    return new, rejected, merged
+
+
+def build_review(
+    results: Mapping[str, dict],
+    state: dict | None,
+    head: str,
+    pr_paths: Set[str],
+    *,
+    seen: int = 0,
+    since_paths: Set[str] = frozenset(),
+    usage: Mapping[str, dict] | None = None,
+    omitted: list[str] | None = (),
+    stage1: dict | None = None,
+    incomplete: str = "",
+    version: str = NO_SUMMARY,
+    explanations: str = "",
+) -> dict:
+    """단계마다의 결과와 이전 상태로 이번 회차의 지적 목록, 판정, 게시 대상을 정한다.
+
+    results는 read_results의 것이다. seen은 봇이 읽은 작성자 코멘트의 최대 ID, since_paths는 이전 회차 뒤에 바뀐 파일, usage는 단계마다의 측정 값이다.
+    omitted는 봇이 받지 못한 하위 REVIEW.md의 경로이고, 그 목록을 읽지 못했으면 None이다.
+    stage1은 compare_stage1의 결과다. 주지 않으면 대조하지 않은 것으로 적는다.
+    incomplete는 기대한 리뷰어 하나가 결과를 내지 못한 까닭이다. 있으면 판정을 내지 않고 검토 커밋과 seen은 앞 회차의 것으로 둔다.
+    version은 이 결과로 만들 요약의 판, explanations는 seen까지의 작성자 코멘트를 이은 글이다.
+    """
+    reviews = {name: results[name] for name in REVIEWERS if name in results}
+    confirm = results.get("confirm")
+    before = {"sha": "", "seen": 0, "findings": [], "pre_existing": [], "rejected": [], **(state or {})}
+    round_no = next_round(state)
+    previous = [dict(f) for f in before["findings"]]
+    answers = {name: read_answers(found) for name, found in reviews.items()}
+    for finding in previous:
+        update_previous(finding, answers, head, explanations)
+
+    listed, candidate_counts = new_candidates(reviews)
+    dropped = candidate_counts.total() - len(listed)
+    new, rejected, merged = decide_candidates(listed, confirm, round_no, head, pr_paths)
     for index, finding in enumerate([f for f in new if f["inline"]]):
         finding["inline"] = index < INLINE_LIMIT
 
-    usage = usage or {"bug": read_usage({})}
-    if confirm is None or not listed:
-        # 확인 모델이 돌지 않은 실행이다
-        usage = {name: values for name, values in usage.items() if name != "confirm"}
     p0, p1 = open_counts(previous + new)
     # NEW_LIMIT을 넘은 후보는 아무도 확인하지 않았다. 앞의 후보가 모두 기각되어도 통과로 보지 않는다
     verdict = NO_VERDICT if incomplete else "차단" if p0 else "수정 필요" if p1 or dropped else "통과"
+    confirm_ran = confirm is not None and bool(listed)
     unverified = [
-        [text for item in (found.get("unverified") or []) if (text := shorten(plain(item), UNVERIFIED_LIMIT))]
-        for found in results.values()
+        [text for item in found["unverified"] if (text := shorten(plain(item), UNVERIFIED_LIMIT))] for found in reviews.values()
     ]
     # 상한에서 한 리뷰어의 질문이 다른 리뷰어의 것을 모두 밀어내지 않게 번갈아 놓는다
-    questions = [q for pair in zip_longest(*(found.get("questions") or [] for found in results.values())) for q in pair if q]
-    old_defects = [found.get("pre_existing") for found in results.values()]
+    questions = [q for pair in zip_longest(*(found["questions"] for found in reviews.values())) for q in pair if q]
     pre_existing, pre_existing_dropped = select_pre_existing(
-        list(chain.from_iterable(items for items in old_defects if isinstance(items, list))), state, since_paths, pr_paths,
+        [item for found in reviews.values() for item in found["pre_existing"]], before["pre_existing"], since_paths, pr_paths,
     )
     return {
         "round": round_no,
         "version": version,
         "head": head,
-        "sha": (state or {}).get("sha", "") if incomplete else head,
-        "seen": (state or {}).get("seen", 0) if incomplete else seen,
+        "sha": before["sha"] if incomplete else head,
+        "seen": before["seen"] if incomplete else seen,
         "verdict": verdict,
         "incomplete": incomplete,
         "p0": p0,
         "p1": p1,
-        "p2": sum(isinstance(f, dict) and f.get("grade") == "P2" for found in results.values() for f in found.get("findings") or []),
+        "p2": sum(f["grade"] == "P2" for found in reviews.values() for f in found["findings"]),
         "dropped": dropped,
         "previous": previous,
-        "resolved": resolved_count(previous) - resolved_count((state or {}).get("findings", [])),
+        "resolved": resolved_count(previous) - resolved_count(before["findings"]),
         "new": new,
         "counts": {
             name: {
@@ -898,22 +876,22 @@ def build_review(
                 "rejected": sum(name in item["by"] for item in rejected),
                 "published": sum(name in finding["by"] for finding in new),
             }
-            for name in results
+            for name in reviews
         },
         "rejected": rejected,
-        "rejected_listed": (state or {}).get("rejected", []),
+        "rejected_listed": before["rejected"],
         "merged": merged,
         "pre_existing": pre_existing,
         "pre_existing_dropped": pre_existing_dropped,
-        "pre_existing_listed": [dict(f) for f in (state or {}).get("pre_existing", [])],
-        "usage": usage,
+        "pre_existing_listed": before["pre_existing"],
+        "usage": {name: values for name, values in (usage or {}).items() if name != "confirm" or confirm_ran},
         "questions": [
             {"ask": field_text(q, "ask", ASK_LIMIT), "why": field_text(q, "why", ASK_WHY_LIMIT)} for q in questions[:NEW_LIMIT]
         ],
         "protected": sorted(path for path in pr_paths if protecting_glob(path)),
         "omitted": omitted,
         "stage1": stage1 or stage1_result(failed=NOT_COMPARED),
-        "reviewed": {name: text for name, found in results.items() if (text := plain(found.get("reviewed", "")))},
+        "reviewed": {name: text for name, found in reviews.items() if (text := plain(found["reviewed"]))},
         "unverified": [text for texts in unverified for text in texts[:UNVERIFIED_ITEMS]],
         "unverified_dropped": sum(len(texts[UNVERIFIED_ITEMS:]) for texts in unverified),
     }
@@ -955,15 +933,15 @@ NO_CAUSE, TITLE_ONLY = ("why",), ("why", "when")
 # 앞에서부터 해 보고 상한에 드는 첫 번째를 쓴다. 숨은 상태의 글은 다음 회차의 봇이 읽으므로 마지막에 줄인다.
 CUTS = (
     Cut(),
-    Cut(True),
-    Cut(True, NO_CAUSE),
-    Cut(True, TITLE_ONLY),
-    Cut(True, TITLE_ONLY, 100),
-    Cut(True, TITLE_ONLY, 30),
-    Cut(True, TITLE_ONLY, 30, 300),
-    Cut(True, TITLE_ONLY, 30, 100),
-    Cut(True, TITLE_ONLY, 30, 30),
-    Cut(True, TITLE_ONLY, 30, 30, True),
+    Cut(record=True),
+    Cut(record=True, without=NO_CAUSE),
+    Cut(record=True, without=TITLE_ONLY),
+    Cut(record=True, without=TITLE_ONLY, shown=100),
+    Cut(record=True, without=TITLE_ONLY, shown=30),
+    Cut(record=True, without=TITLE_ONLY, shown=30, kept=300),
+    Cut(record=True, without=TITLE_ONLY, shown=30, kept=100),
+    Cut(record=True, without=TITLE_ONLY, shown=30, kept=30),
+    Cut(record=True, without=TITLE_ONLY, shown=30, kept=30, places=True),
 )
 
 
@@ -1258,40 +1236,48 @@ def shown_result(body: str, state: dict) -> str:
     return "\n".join(visible.split("\n")[3:]).strip("\n")
 
 
-def render_incomplete(previous: str | None, info: dict, head: str, usage: dict, security_usage: dict | None = None) -> str:
-    """봇 결과가 하나도 없는 실행의 요약. usage는 버그 리뷰의 측정 값이고, security_usage는 보안 리뷰를 기대한 실행에만 있다.
+def render_incomplete(previous: str | None, info: dict, head: str, usage: Mapping[str, dict]) -> str:
+    """봇 결과가 하나도 없는 실행의 요약. usage는 기대한 단계마다의 측정 값이다. 확인 호출은 돌지 않아 적지 않는다.
 
     앞 회차의 지적, 검토 커밋, seen, stage1, 판은 숨은 상태에 그대로 두고 보이는 글은 접는다.
     판을 새로 매기면 실패한 job만 다시 돌려 얻은 결과가 다른 결과에 밀린 것으로 보여 게시되지 않는다.
     """
-    measured = {"bug": usage, **({"security": security_usage} if security_usage else {})}
+    measured = {name: values for name, values in usage.items() if name in REVIEWERS}
     state = parse_state(previous) if previous else None
     result = shown_result(previous, state) if state and state["round"] else ""
     state = state or {
         "round": 0, "version": summary_version(previous), "sha": "", "verdict": NO_VERDICT, "seen": 0, "findings": [], "pre_existing": [], "usage": measured,
         "counts": {}, "rejected": [], "stage1": {"unreviewed": [], "failed": NOT_COMPARED},
     }
-    reason = no_result_reason("봇이", info, usage)
+    reason = no_result_reason("봇이", info, usage["bug"])
 
     left = [finding_head(f) for f in state["findings"] if f["status"] == OPEN]
-    over = f"요약이 GitHub 코멘트 상한({COMMENT_LIMIT:,}자)을 넘어 남은 지적의 위치만 적"
-    shortened = "\n".join([f"{over}는다.", "", *left])
-    both = "\n".join([f"{over}고 숨은 상태의 글을 줄였다.", "", *left])
-    last = "\n".join([f"{over}고 숨은 상태의 글을 줄였다.{EMPTIED if state['rejected'] else ''}", "", *left])
-    # 앞 회차의 글을 먼저 줄이고, 그래도 넘으면 숨은 상태의 글을 줄인다
-    steps = (Cut(kept=300), Cut(kept=100), Cut(kept=30))
-    for shown, cut in ((result, Cut()), (shortened, Cut()), *((both, step) for step in steps), (last, Cut(places=True))):
-        findings = [kept_finding(f, cut) for f in state["findings"]]
+    only_places = f"요약이 GitHub 코멘트 상한({COMMENT_LIMIT:,}자)을 넘어 남은 지적의 위치만 적"
+    state_cut = f"{only_places}고 숨은 상태의 글을 줄였다."
+    # 접어 둘 글의 줄과 숨은 상태를 줄이는 정도. 앞에서부터 해 보고 상한에 드는 첫 번째를 쓴다
+    steps = [
+        ([result], Cut()),
+        ([f"{only_places}는다.", "", *left], Cut()),
+        ([state_cut, "", *left], Cut(kept=300)),
+        ([state_cut, "", *left], Cut(kept=100)),
+        ([state_cut, "", *left], Cut(kept=30)),
+        ([state_cut + (EMPTIED if state["rejected"] else ""), "", *left], Cut(places=True)),
+    ]
+    for shown, cut in steps:
+        kept = {
+            **state,
+            "findings": [kept_finding(f, cut) for f in state["findings"]],
+            "rejected": kept_rejected(state["rejected"], cut),
+            "incomplete": {"sha": head, "reason": reason},
+        }
         body = "\n".join([
             MARKER,
             INCOMPLETE_HEAD,
             unfinished_line(head, reason),
             *folded("검토 기록", "\n".join(usage_line(name, values) for name, values in measured.items())),
-            *(folded(result_title(state), shown) if state["round"] else []),
+            *(folded(result_title(state), "\n".join(shown)) if state["round"] else []),
             "",
-            hidden_state({
-                **state, "findings": findings, "rejected": kept_rejected(state["rejected"], cut), "incomplete": {"sha": head, "reason": reason},
-            }),
+            hidden_state(kept),
         ]) + "\n"
         if len(body) <= COMMENT_LIMIT:
             break
@@ -1306,17 +1292,26 @@ def gh(*args: str, stdin: str | None = None, check: bool = True) -> str:
     return done.stdout.decode("utf-8", "replace") if done.returncode == 0 else ""
 
 
-def issue_comments(repo: str, pr: int) -> list[dict]:
-    out = gh(f"repos/{repo}/issues/{pr}/comments", "--paginate", "--jq", ".[] | @json")
+def json_lines(out: str) -> list[dict]:
+    """--jq '... | @json'이 한 줄에 하나씩 낸 항목."""
     # splitlines는 본문의 U+2028 같은 글자에서도 줄을 나눠 JSON을 깨뜨린다. 줄바꿈으로만 나눈다.
     return [json.loads(line) for line in out.split("\n") if line.strip()]
 
 
+def issue_comments(repo: str, pr: int) -> list[dict]:
+    return json_lines(gh(f"repos/{repo}/issues/{pr}/comments", "--paginate", "--jq", ".[] | @json"))
+
+
+def inline_url(comment: object) -> str:
+    """GitHub이 준 인라인 코멘트의 주소. 읽지 못하면 비어 있고 요약에 링크를 적지 않는다."""
+    url = comment.get("html_url") if isinstance(comment, dict) else None
+    return url if isinstance(url, str) and re.fullmatch(r"https://[^\s<>()]+", url) else ""
+
+
 def posted_inlines(repo: str, pr: int) -> dict[str, str]:
     """검토 봇 계정이 단 인라인 코멘트의 키와 주소."""
-    out = gh(f"repos/{repo}/pulls/{pr}/comments", "--paginate", "--jq", ".[] | @json")
-    comments = written_by([json.loads(line) for line in out.split("\n") if line.strip()], BOT_LOGIN)
-    return {match[1]: inline_url(json.dumps(c)) for c in comments if (match := INLINE_KEY.search(c.get("body") or ""))}
+    comments = json_lines(gh(f"repos/{repo}/pulls/{pr}/comments", "--paginate", "--jq", ".[] | @json"))
+    return {match[1]: inline_url(c) for c in written_by(comments, BOT_LOGIN) if (match := INLINE_KEY.search(c.get("body") or ""))}
 
 
 def pr_diff(repo: str, pr: int) -> str:
@@ -1368,16 +1363,11 @@ def stage1_ends(comments: list[dict], author: str) -> set[str]:
 
 def pr_commits(repo: str, pr: int) -> dict[str, list[str]]:
     """PR의 커밋과 그 부모. API가 주는 순서를 지킨다."""
-    out = gh(f"repos/{repo}/pulls/{pr}/commits", "--paginate", "--jq", ".[] | {sha, parents: [.parents[].sha]} | @json")
-    commits = {}
-    for line in out.split("\n"):
-        if not line.strip():
-            continue
-        commit = json.loads(line)
+    commits = json_lines(gh(f"repos/{repo}/pulls/{pr}/commits", "--paginate", "--jq", ".[] | {sha, parents: [.parents[].sha]} | @json"))
+    for commit in commits:
         if not all(re.fullmatch(r"[0-9a-f]{40}", sha) for sha in (commit["sha"], *commit["parents"])):
-            raise ValueError(f"커밋의 SHA가 40자가 아니다: {line[:200]!r}")
-        commits[commit["sha"]] = commit["parents"]
-    return commits
+            raise ValueError(f"커밋의 SHA가 40자가 아니다: {json.dumps(commit, separators=(',', ':'))[:200]!r}")
+    return {commit["sha"]: commit["parents"] for commit in commits}
 
 
 def compare_stage1(repo: str, pr: int, info: dict, comments: list[dict], head: str) -> dict:
@@ -1416,10 +1406,8 @@ UNPUBLISHED = {
 }
 
 
-def decide_post(
-    info: dict, head: str, results: dict[str, dict] | None, judged: bool, current: str = NO_SUMMARY, read: str = NO_SUMMARY, made: str = "",
-) -> tuple[str, dict | None]:
-    """post가 할 일을 정한다. 낡은 실행이면 "stale", 리뷰어의 결과가 하나라도 있으면 "review"와 그 결과들이다.
+def decide_post(info: dict, head: str, results: dict[str, dict] | None, judged: bool, current: str, read: str, made: str) -> str:
+    """post가 할 일을 정한다. 낡은 실행이면 "stale", 리뷰어의 결과가 하나라도 있으면 "review"다.
 
     current는 지금 요약의 판, read는 리뷰가 읽은 판(받지 못했으면 빈 문자열), made는 이 결과로 만들 판이다.
     결과가 있는데 read가 비어 있으면 "unversioned"다. collect가 실패한 실행에는 결과와 read가 모두 없고, 그때는 견주지 않는다.
@@ -1428,20 +1416,20 @@ def decide_post(
     결과 없는 실행이 유효한 판정을 지우지 않는다.
     """
     if is_stale(info, head):
-        return "stale", None
+        return "stale"
     if results is None:
-        return ("keep" if judged or read not in ("", current) else "incomplete"), None
+        return "keep" if judged or read not in ("", current) else "incomplete"
     if not read:
-        return "unversioned", results
+        return "unversioned"
     if current == made:
-        return "posted", None
-    return ("review" if current == read else "changed"), results
+        return "posted"
+    return "review" if current == read else "changed"
 
 
 def unpublished_lines(results: Mapping[str, dict], head: str) -> list[str]:
     """게시하지 못한 새 P0·P1을 로그에 적을 줄. diff를 요청하지 않으므로 봇이 낸 경로를 diff의 경로로 본다."""
     paths = {f["path"] for name in REVIEWERS if name in results for f in results[name]["findings"]}
-    review = build_review(results.get("bug"), None, head, paths, confirm=results.get("confirm"), security=results.get("security"))
+    review = build_review(results, None, head, paths)
     # 묶인 후보도 적는다. 다른 결함을 잘못 묶었으면 이 로그에만 남는다
     found = sorted(review["new"] + review["merged"], key=lambda f: GRADES.index(f["grade"]))
     lines = [f"- [{f['grade']}] {location(f['path'], f['line'])} {f['title']}" for f in found]
@@ -1455,13 +1443,25 @@ def log_line(text: str) -> str:
     return re.sub(r":(?=:)|##(?=\[)", r"\g<0> ", text)
 
 
-def inline_url(response: str) -> str:
-    """인라인 코멘트를 단 응답에 적힌 주소. 읽지 못하면 비어 있고 요약에 링크를 적지 않는다."""
-    try:
-        url = json.loads(response)["html_url"]
-    except (ValueError, KeyError, TypeError):
-        return ""
-    return url if isinstance(url, str) and re.fullmatch(r"https://[^\s<>()]+", url) else ""
+def post_inlines(repo: str, pr: int, head: str, version: str, findings: list[dict]) -> None:
+    """인라인 대상인 지적마다 코멘트를 달고 그 주소를 url에 적는다. 같은 판의 앞 시도가 단 코멘트는 다시 달지 않는다."""
+    posted = posted_inlines(repo, pr)
+    for finding in findings:
+        if not finding["inline"]:
+            continue
+        key = f"{version}-{finding['id']}"
+        if key in posted:
+            finding["url"] = posted[key]
+            continue
+        payload = json.dumps(
+            {"body": inline_body(finding, key), "commit_id": head, "path": finding["diff_path"], "line": finding["line"], "side": "RIGHT"}
+        )
+        try:
+            finding["url"] = inline_url(json.loads(gh(f"repos/{repo}/pulls/{pr}/comments", "-X", "POST", "--input", "-", stdin=payload)))
+        except RuntimeError as exc:
+            print(f"{finding['id']}의 인라인 코멘트를 달지 못했다: {log_line(plain(str(exc), NOTE_LIMIT))}", file=sys.stderr)
+        except ValueError:
+            pass  # 응답이 JSON이 아니어도 코멘트는 달렸다. 링크 없이 요약을 쓴다
 
 
 def write_summary(repo: str, pr: int, summary: dict | None, body: str) -> None:
@@ -1520,19 +1520,21 @@ def write_input(out: Path, info: dict, comments: list[dict], state: dict | None,
 
 
 def collect(repo: str, pr: int, head: str, out: Path) -> int:
+    """봇이 읽을 입력을 out에 쓰고, post가 받을 seen(작성자 코멘트의 최대 ID)과 version(읽은 요약의 판)을 낸다.
+
+    옛 커밋의 실행이거나, 이 커밋을 이미 판정했고 그 뒤 작성자 코멘트와 1단 미확인 커밋이 없으면 skip=true를 내고 입력을 쓰지 않는다.
+    """
     info = json.loads(gh(f"repos/{repo}/pulls/{pr}"))
     if is_stale(info, head):
         set_output("skip", "true")
         print("이 실행의 커밋이 PR의 현재 head가 아니다. 옛 커밋은 검토하지 않는다.")
         return 0
-    author = info["user"]["login"]
     comments = issue_comments(repo, pr)
-    summary = find_previous_summary(comments)
-    state = parse_state(summary["body"]) if summary else None
+    _, state, version = read_summary(comments)
     # 요약의 수정 시각이 아니라 상태에 적힌 ID와 비교한다. 미완료 요약을 쓴 실행이 그 앞의 소명을 본 것으로 만들지 않는다.
-    seen = latest_author_comment(comments, author)
+    seen = latest_author_comment(comments, info["user"]["login"])
     set_output("seen", str(seen))
-    set_output("version", summary_version(summary["body"] if summary else None))
+    set_output("version", version)
     # 1단 결과 코멘트는 seen에 들지 않는다. 빠진 회차를 채운 뒤의 재실행이 다시 대조하게 한다.
     if shows_verdict(state, head) and seen <= state["seen"] and not has_stage1_gap(state["stage1"]):
         set_output("skip", "true")
@@ -1546,22 +1548,24 @@ def collect(repo: str, pr: int, head: str, out: Path) -> int:
 
 
 def post(repo: str, pr: int, head: str) -> int:
+    """환경 변수의 결과로 인라인 코멘트와 요약을 쓴다. 할 일은 decide_post가 정한다.
+
+    한 리뷰어만 결과를 냈으면 그 지적을 게시하고 미완료로 끝낸다. 확인 결과가 없는 것은 미완료가 아니다.
+    """
     info = json.loads(gh(f"repos/{repo}/pulls/{pr}"))
     comments = issue_comments(repo, pr)
-    summary = find_previous_summary(comments)
-    state = parse_state(summary["body"]) if summary else None
+    summary, state, current = read_summary(comments)
     expected = expected_stages(os.environ)
     usage = {name: read_usage(os.environ, name) for name in STAGE_LABELS if name in expected}
     results = read_results(os.environ)
     judged = shows_verdict(state, head)
-    current = summary_version(summary["body"] if summary else None)
     read, seen = os.environ.get("PR_REVIEW_VERSION", ""), os.environ.get("PR_REVIEW_SEEN", "")
     # seen이 없는데 0으로 읽으면 작성자의 소명을 모두 버린다
     if not VERSION.fullmatch(read) or not re.fullmatch(r"[0-9]+", seen):
         print("PR_REVIEW_VERSION이나 PR_REVIEW_SEEN이 없거나 꼴이 맞지 않는다.", file=sys.stderr)
         read = ""
     made = result_version(read, head, os.environ)
-    action, results = decide_post(info, head, results, judged, current, read, made)
+    action = decide_post(info, head, results, judged, current, read, made)
     if action == "stale":
         print("이 실행의 커밋이 PR의 현재 head가 아니다. 요약을 쓰지 않는다.")
         return 0
@@ -1577,39 +1581,22 @@ def post(repo: str, pr: int, head: str) -> int:
         return 1
     if action == "incomplete":
         # diff를 요청하지 않는다. diff 요청이 거절되는 큰 PR이 이 경로의 대상이다.
-        write_summary(repo, pr, summary, render_incomplete(summary["body"] if summary else None, info, head, usage["bug"], usage.get("security")))
+        write_summary(repo, pr, summary, render_incomplete(summary["body"] if summary else None, info, head, usage))
         print("봇 결과가 하나도 없거나 스키마와 맞지 않는다. 미완료 요약을 썼다.", file=sys.stderr)
         return 1
     failed = next((name for name in REVIEWERS if name in expected and name not in results), None)
     incomplete = no_result_reason(f"{STAGE_LABELS[failed]}가", info, usage[failed]) if failed else ""
-    seen = int(seen)
     full = Patch.parse(pr_diff(repo, pr))
-    since = since_patch(repo, state, head, full.paths)
     # 인라인 코멘트를 달기 전에 끝낸다. 인라인만 달리고 요약이 빠진 채 실행 전체를 다시 돌리면 판이 달라 다시 단다.
+    since = since_patch(repo, state, head, full.paths)
     stage1 = compare_stage1(repo, pr, info, comments, head)
     author = (info.get("user") or {}).get("login") or ""
-    explanations = "\n".join(c.get("body") or "" for c in author_comments(comments, author) if int(c.get("id") or 0) <= seen)
+    explanations = "\n".join(c.get("body") or "" for c in author_comments(comments, author) if int(c.get("id") or 0) <= int(seen))
     review = build_review(
-        results.get("bug"), state, head, full.paths, seen, since.paths, usage, read_omitted(os.environ), stage1, results.get("confirm"),
-        security=results.get("security"), incomplete=incomplete, version=made, explanations=explanations,
+        results, state, head, full.paths, seen=int(seen), since_paths=since.paths, usage=usage, omitted=read_omitted(os.environ),
+        stage1=stage1, incomplete=incomplete, version=made, explanations=explanations,
     )
-
-    posted = posted_inlines(repo, pr)
-    for finding in review["new"]:
-        if not finding["inline"]:
-            continue
-        key = f"{made}-{finding['id']}"
-        if key in posted:
-            finding["url"] = posted[key]
-            continue
-        payload = json.dumps(
-            {"body": inline_body(finding, key), "commit_id": head, "path": finding["diff_path"], "line": finding["line"], "side": "RIGHT"}
-        )
-        try:
-            finding["url"] = inline_url(gh(f"repos/{repo}/pulls/{pr}/comments", "-X", "POST", "--input", "-", stdin=payload))
-        except RuntimeError as exc:
-            print(f"{finding['id']}의 인라인 코멘트를 달지 못했다: {log_line(plain(str(exc), NOTE_LIMIT))}", file=sys.stderr)
-
+    post_inlines(repo, pr, head, made, review["new"])
     write_summary(repo, pr, summary, render_summary(review))
     if incomplete:
         print(f"{incomplete} 다른 리뷰어의 지적을 게시하고 미완료로 끝낸다.", file=sys.stderr)
@@ -1659,6 +1646,10 @@ def system_prompt(prompt_files: tuple[str, ...], ref: str, changed: list[str]) -
 
 
 def stage(name: str, ref: str, collected: Path, out: Path) -> int:
+    """시스템 프롬프트를 out에 쓰고 omitted(상한을 넘겨 붙이지 않은 하위 REVIEW.md의 경로)와 schema(결과 스키마)를 한 줄 JSON으로 낸다.
+
+    collected는 collect가 쓴 디렉터리다. 시스템 프롬프트를 만들지 못하면 둘 다 내지 않는다.
+    """
     # 브랜치 이름이나 줄인 SHA는 실행 중에 다른 커밋을 가리킬 수 있다
     if not re.fullmatch(r"[0-9a-f]{40}", ref):
         print(f"--ref가 40자 SHA가 아니다: {ref!r}", file=sys.stderr)
@@ -1680,6 +1671,7 @@ def stage(name: str, ref: str, collected: Path, out: Path) -> int:
 
 
 def candidates(out: Path) -> int:
+    """post와 같은 환경 변수로 읽은 결과의 새 P0·P1을 out의 CANDIDATES에 쓰고, 쓴 건수를 candidates로 낸다."""
     # post와 다른 결과를 고르면 같은 번호가 서로 다른 지적을 가리킨다. 변수가 빠진 것을 bug로 넘겨짚지 않는다
     if not os.environ.get("PR_REVIEW_EXPECTED", "").strip():
         print("PR_REVIEW_EXPECTED가 없어 어느 결과로 후보를 만들지 알 수 없다.", file=sys.stderr)
@@ -1721,6 +1713,7 @@ def fixed_cost(cost: object) -> str | None:
 
 
 def usage() -> int:
+    """돈 모델과, 그 모델의 실행 기록에 있는 turns, subtype, cost를 낸다. 기록에서 읽지 못한 값은 비어 있다."""
     # 결과가 아니라 outcome으로 모델을 정한다. 결과를 내지 못한 대체 단계도 돈 단계다
     if os.environ["CLAUDE_OUTCOME"] == "skipped":
         model = ""

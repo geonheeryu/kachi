@@ -8,7 +8,7 @@
 세지 않는 PR은 까닭마다 건수를 따로 적는다.
   실험                base나 head 브랜치가 exp/로 시작한다
   상태를 읽지 못함    봇 요약이 없거나 숨은 상태가 pr_review.py가 읽는 모양이 아니다
-  미완료              병합된 커밋의 검토를 마치지 못했다. 지적의 상태가 앞 회차의 것이다
+  미완료              PR의 마지막 head의 검토를 마치지 못했다. 지적의 상태가 앞 회차의 것이다
   요청 실패           코멘트를 받지 못했다. 번호와 까닭을 로그에 적고 1로 끝난다
 
 Usage: python3 scripts/harness/review_stats.py --repo O/R --since YYYY-MM-DD
