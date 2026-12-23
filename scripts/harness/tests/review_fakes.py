@@ -6,7 +6,9 @@ import json
 import re
 
 import helpers  # noqa: F401  scripts/harness를 import 경로에 넣는다
-import pr_review
+import github_api
+from review_bot.stage1 import STAGE1_MARKER
+from review_bot.state import find_previous_summary
 
 AUTHOR = "writer"
 HEAD = "abc1234def".ljust(40, "0")
@@ -40,11 +42,11 @@ def comment(comment_id, login, body):
 def stage1_comment(*ends, login=AUTHOR, comment_id=800, newline="\n"):
     """검토 끝 커밋마다 회차 줄이 하나씩 있는 1단 결과 코멘트."""
     rounds = [f"- round={i} end={end} verdict=통과" for i, end in enumerate(ends, 1)]
-    return comment(comment_id, login, newline.join([pr_review.STAGE1_MARKER, "남은 P2 0건", *rounds, ""]))
+    return comment(comment_id, login, newline.join([STAGE1_MARKER, "남은 P2 0건", *rounds, ""]))
 
 
 class FakeGh:
-    """pr_review.gh 자리에 끼운다. PR 정보, 일반 코멘트, diff를 돌려주고 쓴 요약을 코멘트 목록에 반영한다.
+    """github_api.gh 자리에 끼운다. PR 정보, 일반 코멘트, diff를 돌려주고 쓴 요약을 코멘트 목록에 반영한다.
 
     단 인라인 코멘트는 inlines에 남는다. inline_bodies는 끝의 키를 뺀 글이다. summary_fails를 켜면 요약 쓰기가 실패한다.
     inline_response를 주면 인라인 코멘트를 단 요청에 그 글로 답한다.
@@ -82,7 +84,7 @@ class FakeGh:
                 self.inline_bodies.append(KEY_LINE.sub("", body))
                 if not self.inline:
                     raise RuntimeError("gh api 실패: 인라인\n::error::둘째 ##[error]줄")
-                self.inlines.append({**comment(len(self.inline_paths), pr_review.BOT_LOGIN, body), "html_url": f"{INLINE}{len(self.inline_paths)}"})
+                self.inlines.append({**comment(len(self.inline_paths), github_api.BOT_LOGIN, body), "html_url": f"{INLINE}{len(self.inline_paths)}"})
                 return json.dumps(self.inlines[-1]) if self.inline_response is None else self.inline_response
             if self.summary_fails:
                 raise RuntimeError("gh api 실패: 요약")
@@ -91,7 +93,7 @@ class FakeGh:
                 next(c for c in self.comments if c["id"] == target)["body"] = body
                 self.writes += 1
             elif "/issues/" in path:
-                self.comments.append(comment(900 + len(self.comments), pr_review.BOT_LOGIN, body))
+                self.comments.append(comment(900 + len(self.comments), github_api.BOT_LOGIN, body))
                 self.writes += 1
             return "{}"
         if "Accept: application/vnd.github.diff" in args:
@@ -110,4 +112,4 @@ class FakeGh:
         return json.dumps(self.info)
 
     def summary(self):
-        return pr_review.find_previous_summary(self.comments)["body"]
+        return find_previous_summary(self.comments)["body"]

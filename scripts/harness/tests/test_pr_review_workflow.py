@@ -21,9 +21,16 @@ from dataclasses import dataclass
 from pathlib import Path
 from unittest import mock
 
+import github_api
 import pr_review
 import workflow_steps
-from helpers import SCRIPTS_DIR
+from helpers import PR_REVIEW_MODULES, SCRIPTS_DIR
+from review_bot.findings import build_review
+from review_bot.patch import Patch
+from review_bot.prompt import DIRECTORY_REVIEW_LIMIT, write_input
+from review_bot.results import STAGES, read_results, read_usage, schema_line
+from review_bot.state import parse_state
+from review_bot.summary import render_summary
 from review_fakes import HEAD, PATCH, FakeGh, finding, result
 from workflow_steps import block, children, indent, key_line, mapping, run_lines, value
 
@@ -46,10 +53,6 @@ EXPECTED = "bug,security,confirm"
 ARTIFACT = "4711"
 # bash step을 실행하는 명령. GitHub이 shell: bash로 적은 step을 실행하는 명령과 같다
 BASH = ["bash", "--noprofile", "--norc", "-eo", "pipefail"]
-
-
-# pr_review.py가 import하는 모듈
-MODULES = {f"scripts/harness/{name}": (SCRIPTS_DIR / name).read_text(encoding="utf-8") for name in ("check_docs.py", "_utils.py")}
 
 
 def job(name: str) -> list[str]:
@@ -392,7 +395,7 @@ class PickedCommitRunner(StepRunner):
         ".agents/skills/pr-review/SKILL.md": "스킬 main\n",
         "REVIEW.md": "루트 규칙 main\n",
         "scripts/harness/pr_review.py": "print('main')\n",
-        **MODULES,
+        **PR_REVIEW_MODULES,
         "docs/other.md": "꺼내지 않는 문서\n",
     }
 
@@ -447,7 +450,7 @@ class StageSchemaTests(unittest.TestCase):
     """stage가 내는 결과 스키마가 지침의 "결과" 절과 같고, 작은따옴표 안에 한 줄로 들어간다."""
 
     def test_fields_match_the_result_table(self):
-        schema = pr_review.STAGES["bug"].schema
+        schema = STAGES["bug"].schema
         table = result_table()
         self.assertEqual(set(schema["properties"]), set(table))
         for name in ("findings", "previous", "pre_existing", "questions"):
@@ -455,7 +458,7 @@ class StageSchemaTests(unittest.TestCase):
                 self.assertEqual(set(schema["properties"][name]["items"]["properties"]), set(table[name]))
 
     def test_required_fields(self):
-        schema = pr_review.STAGES["bug"].schema
+        schema = STAGES["bug"].schema
         table = result_table()
         self.assertEqual(set(schema["required"]), set(table))
         for name in ("findings", "pre_existing", "questions"):
@@ -464,18 +467,18 @@ class StageSchemaTests(unittest.TestCase):
         self.assertEqual(set(schema["properties"]["previous"]["items"]["required"]), {"id", "status"})
 
     def test_filled_result_shows_rule_and_pre_existing_in_summary(self):
-        filled = sample(pr_review.STAGES["bug"].schema)
-        review = pr_review.build_review({"bug": filled}, None, "a" * 40, {"src/A.kt"})
-        summary = pr_review.render_summary(review)
+        filled = sample(STAGES["bug"].schema)
+        review = build_review({"bug": filled}, None, "a" * 40, {"src/A.kt"})
+        summary = render_summary(review)
         self.assertIn("- [P0] R1-1 `src/A.kt:3` · 인라인 없음\n  - title 값\n  - 조건: when 값\n  - 원인: why 값\n  - 규칙: rule 값\n", summary)
-        self.assertEqual(pr_review.parse_state(summary)["findings"][0]["kind"], "kind 값")
+        self.assertEqual(parse_state(summary)["findings"][0]["kind"], "kind 값")
         self.assertIn("#### 원래 있던 결함\n- `src/A.kt:3`\n  - title 값\n  - 조건: when 값\n", summary)
 
     def test_line_fits_in_single_quotes_and_reads_back(self):
         quoted = {"type": "string", "enum": ["it's", "\\'", "줄\n바꿈\u2028"]}
-        for schema in (pr_review.STAGES["bug"].schema, quoted):
+        for schema in (STAGES["bug"].schema, quoted):
             with self.subTest(schema=schema):
-                line = pr_review.schema_line(schema)
+                line = schema_line(schema)
                 self.assertTrue(line.isascii())
                 self.assertEqual(line.splitlines(), [line])
                 self.assertNotIn("'", line)
@@ -533,7 +536,7 @@ class StageCommandTests(StageRunner, PickedCommitRunner):
         self.assertEqual(self.out.read_bytes(), expected.encode("utf-8"))
 
     def test_omitted_and_schema_go_to_github_output_or_stdout(self):
-        lines = f"omitted=[]\nschema={pr_review.schema_line(pr_review.STAGES['bug'].schema)}\n"
+        lines = f"omitted=[]\nschema={schema_line(STAGES['bug'].schema)}\n"
         self.assertEqual(self.stage().stdout, "")
         self.assertEqual(self.output.read_text(encoding="utf-8"), lines)
         self.assertEqual(self.stage(github_output=False).stdout, lines)
@@ -618,9 +621,9 @@ class StageDirectoryReviewTests(StageRunner):
         reviews = {"deleted": "지운 쪽\n", "old": "앞 경로\n", "new": "뒤 경로\n"}
         base = self.commit({"deleted/A.kt": "a\n" * 9, "old/B.kt": "b\n" * 9}, reviews)
         head = self.commit({"deleted/A.kt": None, "old/B.kt": None, "new/B.kt": "b\n" * 9})
-        patch = pr_review.Patch.parse(git(self.repo, "diff", "-M", base, head) + "\n")
+        patch = Patch.parse(git(self.repo, "diff", "-M", base, head) + "\n")
         self.assertIn(("old/B.kt", "new/B.kt"), [(file.old_path, file.new_path) for file in patch.files])
-        pr_review.write_input(self.input, {"user": {"login": "w"}}, [], None, patch, pr_review.Patch())
+        write_input(self.input, {"user": {"login": "w"}}, [], None, patch, Patch())
         expected = self.attached(*((f"{directory}/REVIEW.md", reviews[directory]) for directory in ("deleted", "new", "old")))
         self.assertEqual(self.appended(base), expected)
 
@@ -636,8 +639,8 @@ class StageDirectoryReviewTests(StageRunner):
     def test_file_over_the_limit_is_left_out_whole_and_the_next_one_is_tried(self):
         # 합은 바이트로 센다. 셋째 파일까지의 합이 상한과 같다
         fits, over, last = "가" * 33_333 + "x", "나" * 16_667, "c" * 50_000
-        self.assertEqual(len((fits + last).encode()), pr_review.DIRECTORY_REVIEW_LIMIT)
-        root = "r" * (pr_review.DIRECTORY_REVIEW_LIMIT + 1)
+        self.assertEqual(len((fits + last).encode()), DIRECTORY_REVIEW_LIMIT)
+        root = "r" * (DIRECTORY_REVIEW_LIMIT + 1)
         ref = self.commit({"REVIEW.md": root}, {"a": fits, "b": over, "c": last, "d": "d"})
         self.write_changed("a/X.kt", "b/X.kt", "c/X.kt", "d/X.kt")
         self.assertEqual(self.appended(ref, root), self.attached(("a/REVIEW.md", fits), ("c/REVIEW.md", last)))
@@ -649,7 +652,7 @@ class StageDirectoryReviewTests(StageRunner):
         for directory, title in names.items():
             with self.subTest(directory=directory):
                 self.assertEqual(self.stage(f"{directory}/X.kt", ref=ref), self.attached((title, f"{title}의 규칙\n")))
-        large = self.commit({}, dict.fromkeys(names, "x" * (pr_review.DIRECTORY_REVIEW_LIMIT + 1)))
+        large = self.commit({}, dict.fromkeys(names, "x" * (DIRECTORY_REVIEW_LIMIT + 1)))
         self.assertEqual(self.stage(*(f"{directory}/X.kt" for directory in names), ref=large), "")
         self.assertEqual(self.omitted(), sorted(f"{directory}/REVIEW.md" for directory in names))
 
@@ -708,7 +711,7 @@ class StagePromptTests(StageRunner):
             ".agents/pr-review-security.md": "보안 지침", ".agents/pr-review-confirm.md": "확인 지침",
         }, "main")
         self.write_changed("core/src/X.kt")
-        for name, guide, schema in (("security", "보안 지침", pr_review.STAGES["bug"].schema), ("confirm", "확인 지침", self.CONFIRM_SCHEMA)):
+        for name, guide, schema in (("security", "보안 지침", STAGES["bug"].schema), ("confirm", "확인 지침", self.CONFIRM_SCHEMA)):
             with self.subTest(stage=name):
                 self.output.write_text("")
                 done = self.run_stage(repo, ref, name=name)
@@ -719,7 +722,7 @@ class StagePromptTests(StageRunner):
                 self.assertEqual(json.loads(written.removeprefix("schema=")), schema)
 
     def test_every_prompt_file_is_in_the_repository(self):
-        for name, stage in pr_review.STAGES.items():
+        for name, stage in STAGES.items():
             for path in stage.prompt_files:
                 with self.subTest(stage=name, path=path):
                     self.assertTrue((ROOT / path).is_file())
@@ -770,7 +773,7 @@ class StageStepTests(PickedCommitRunner):
         self.assertEqual(done.returncode, 0, done.stderr)
         prompt = (self.runner_temp / "pr-review-system.md").read_text(encoding="utf-8")
         self.assertEqual(prompt, self.PICKED[".agents/pr-review-common.md"] + "\n\n" + self.PICKED["REVIEW.md"])
-        schema = pr_review.schema_line(pr_review.STAGES["bug"].schema)
+        schema = schema_line(STAGES["bug"].schema)
         self.assertEqual(self.output.read_text(encoding="utf-8"), f"omitted=[]\nschema={schema}\n")
 
     def test_fails_without_schema_when_the_commit_has_no_review_md(self):
@@ -978,7 +981,7 @@ class WorkflowRunner(PickedCommitRunner):
         arguments = filled({"text": block(lines, "claude_args")}, context)["text"]
         prompt = re.search(r"--append-system-prompt-file (.*)", arguments)[1]
         self.assertEqual(Path(prompt).read_text(encoding="utf-8"), prompts)
-        self.assertIn(f"--json-schema '{pr_review.schema_line(pr_review.STAGES[stage].schema)}'", arguments)
+        self.assertIn(f"--json-schema '{schema_line(STAGES[stage].schema)}'", arguments)
         collected = workspace / ".pr-review-input"
         self.assertEqual({path.name for path in collected.iterdir()}, {path.name for path in self.artifact.iterdir()} | added)
         self.assertIn("diff --git a/src/A.kt", (collected / "diff.patch").read_text(encoding="utf-8"))
@@ -1058,7 +1061,7 @@ class JobFlowTests(WorkflowRunner):
             **os.environ, "PR_REVIEW_RESULT": bug_result("P1"), "PR_REVIEW_RESULT_SECURITY": bug_result("P1"),
             "PR_REVIEW_EXPECTED": EXPECTED, "PR_REVIEW_VERSION": "none", "PR_REVIEW_SEEN": "0",
         })
-        with mock.patch.object(pr_review, "gh", FakeGh()), mock.patch.object(os, "environ", read), contextlib.redirect_stdout(io.StringIO()):
+        with mock.patch.object(github_api, "gh", FakeGh()), mock.patch.object(os, "environ", read), contextlib.redirect_stdout(io.StringIO()):
             self.assertEqual(pr_review.post("o/r", 1, HEAD), 0)
         self.assertEqual(passed, {name for name in read.names if name.startswith("PR_REVIEW_")})
 
@@ -1072,9 +1075,9 @@ class JobFlowTests(WorkflowRunner):
         self.assertEqual(done["confirm"].ran, ["extract", "clear_input", "input", "candidates", "stage", "claude", "usage"])
         self.assertTrue(self.post_runs(done))
         env = self.post_env(done)
-        self.assertEqual(pr_review.read_results(env), {"bug": json.loads(bug), "security": json.loads(bug_result()), "confirm": json.loads(self.ANSWER)})
+        self.assertEqual(read_results(env), {"bug": json.loads(bug), "security": json.loads(bug_result()), "confirm": json.loads(self.ANSWER)})
         for name in ("bug", "security", "confirm"):
-            self.assertEqual(pr_review.read_usage(env, name), {
+            self.assertEqual(read_usage(env, name), {
                 "model": self.ENV["REVIEW_MODEL"], "turns": "9", "max_turns": "40", "subtype": "success", "cost": "0.5000",
             })
         self.assertEqual((env["PR_REVIEW_SEEN"], env["PR_REVIEW_OMITTED"]), ("0", "[]"))
@@ -1107,7 +1110,7 @@ class JobFlowTests(WorkflowRunner):
             self.assertEqual(done[name].ran, [*self.REVIEW_RAN[:-1], "clear_execution_file", "claude_fallback", "usage"])
         self.assertEqual([done[name].result for name in MODEL_JOBS], ["failure", "failure", "skipped"])
         self.assertTrue(self.post_runs(done))
-        self.assertIsNone(pr_review.read_results(self.post_env(done)))
+        self.assertIsNone(read_results(self.post_env(done)))
 
     def test_skipped_input_stops_every_later_job(self):
         done = self.run_workflow({"claude": bug_result("P1")}, pr_head="f" * 40)
@@ -1125,15 +1128,15 @@ class JobFlowTests(WorkflowRunner):
                     self.assertEqual(done["prepare"].outputs["artifact"], "")
                     self.assertEqual([done[name].result for name in MODEL_JOBS], ["skipped"] * 3)
                     self.assertTrue(self.post_runs(done))
-                    self.assertIsNone(pr_review.read_results(self.post_env(done)))
+                    self.assertIsNone(read_results(self.post_env(done)))
 
     def test_findings_of_both_reviewers_reach_confirm_and_post(self):
         bug, security = bug_result("P1"), bug_result("P1", "P2")
         done = self.run_workflow({"claude": bug}, {"claude": self.SAME_DEFECT}, security={"claude": security})
         self.assertEqual([(item["id"], item["by"]) for item in self.candidates()], [("C1", ["bug"]), ("C2", ["security"])])
-        results = pr_review.read_results(self.post_env(done))
+        results = read_results(self.post_env(done))
         self.assertEqual(results, {"bug": json.loads(bug), "security": json.loads(security), "confirm": json.loads(self.SAME_DEFECT)})
-        [published] = pr_review.build_review(results, None, self.head, {"src/A.kt"})["new"]
+        [published] = build_review(results, None, self.head, {"src/A.kt"})["new"]
         self.assertEqual(published["by"], ["bug", "security"])
 
     def test_one_reviewer_without_a_result_does_not_stop_confirm_or_post(self):
@@ -1144,7 +1147,7 @@ class JobFlowTests(WorkflowRunner):
                 self.assertEqual((done[failed].result, done["confirm"].result), ("failure", "success"))
                 self.assertEqual([item["by"] for item in self.candidates()], [[left]])
                 self.assertTrue(self.post_runs(done))
-                self.assertEqual(set(pr_review.read_results(self.post_env(done))), {left, "confirm"})
+                self.assertEqual(set(read_results(self.post_env(done))), {left, "confirm"})
 
     def test_omitted_comes_from_security_when_review_failed_before_the_stage(self):
         done = self.run_workflow({"claude": bug_result()}, broken=("review", "input"))

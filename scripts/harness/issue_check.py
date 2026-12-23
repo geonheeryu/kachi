@@ -19,7 +19,7 @@ import sys
 from pathlib import Path
 from urllib.parse import quote
 
-import pr_review
+import github_api
 from _utils import git_paths
 
 MARKER = "<!-- issue-check -->"
@@ -263,26 +263,26 @@ def find_own_comment(comments: list[dict]) -> dict | None:
     """워크플로 계정이 쓴 검사 코멘트. 다른 계정이 marker를 흉내 낸 코멘트는 무시한다."""
     for comment in reversed(comments):
         login = (comment.get("user") or {}).get("login")
-        if login == pr_review.BOT_LOGIN and (comment.get("body") or "").startswith(MARKER):
+        if login == github_api.BOT_LOGIN and (comment.get("body") or "").startswith(MARKER):
             return comment
     return None
 
 
 def fetch_issue(repo: str, number: int) -> dict:
-    return json.loads(pr_review.gh(f"repos/{repo}/issues/{number}"))
+    return json.loads(github_api.gh(f"repos/{repo}/issues/{number}"))
 
 
 def remove_label(repo: str, number: int, name: str) -> None:
-    pr_review.gh(f"repos/{repo}/issues/{number}/labels/{quote(name, safe='')}", "-X", "DELETE")
+    github_api.gh(f"repos/{repo}/issues/{number}/labels/{quote(name, safe='')}", "-X", "DELETE")
 
 
 def apply(repo: str, number: int, current: set[str], kind: str | None, errors: list[str]) -> None:
     """옛 레이블을 지우고, 코멘트를 쓰고, 새 레이블을 단다. 중간에 실패하면 `format:ok`가 없는 쪽으로 남는다."""
-    gh = pr_review.gh
+    gh = github_api.gh
     add, remove = label_changes(current, not errors)
     for name in remove:
         remove_label(repo, number, name)
-    own = find_own_comment(pr_review.issue_comments(repo, number))
+    own = find_own_comment(github_api.issue_comments(repo, number))
     payload = json.dumps({"body": render(kind, errors)})
     if own:
         gh(f"repos/{repo}/issues/comments/{own['id']}", "-X", "PATCH", "--input", "-", stdin=payload)

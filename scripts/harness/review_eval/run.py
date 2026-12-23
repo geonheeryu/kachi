@@ -67,8 +67,11 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
 
-import pr_review  # noqa: E402  사례 확인, 토큰 가리기, 단계와 환경 변수의 이름에만 쓴다. 채점은 --config-ref 커밋의 것을 Config로 부른다
 import workflow_steps  # noqa: E402
+# 사례 확인, 토큰 가리기, 단계와 환경 변수의 이름에만 쓴다. 채점은 --config-ref 커밋의 것을 Config로 부른다
+from review_bot import text as bot_text  # noqa: E402
+from review_bot.patch import Patch, PatchError  # noqa: E402
+from review_bot.results import RESULT_VARIABLES, REVIEWERS, STAGE_LABELS  # noqa: E402
 
 WORKFLOW = ".github/workflows/pr-review.yml"
 TOKEN = "CLAUDE_CODE_OAUTH_TOKEN"
@@ -141,7 +144,7 @@ class EvalError(Exception):
 
 def redact(text: str) -> str:
     token = os.environ.get(TOKEN, "").strip()
-    return pr_review.redact(text.replace(token, "[가림]") if token else text)
+    return bot_text.redact(text.replace(token, "[가림]") if token else text)
 
 
 def say(text: str, stream=None) -> None:
@@ -255,7 +258,7 @@ def commit_problems(repo: Path, case: dict) -> list[str]:
 
 
 def location_problems(repo: Path, case: dict) -> list[str]:
-    patch = pr_review.Patch.parse(diff_of(repo, case).decode("utf-8", "replace"))
+    patch = Patch.parse(diff_of(repo, case).decode("utf-8", "replace"))
     # 새 파일 쪽에서 diff에 나온 줄
     shown = {
         file.new_path: {
@@ -513,7 +516,7 @@ class Config:
 
     def write_candidates(self, ready: Prepared, results: Mapping[str, str]) -> int:
         """확인할 후보를 입력 디렉터리에 쓰고 건수를 돌려준다. results는 리뷰어마다의 결과다."""
-        env = {pr_review.RESULT_VARIABLES[name]: result for name, result in results.items()}
+        env = {RESULT_VARIABLES[name]: result for name, result in results.items()}
         outputs = self.command(ready.temp, "candidates", "--out", str(ready.collected), PR_REVIEW_EXPECTED=EXPECTED, **env)
         return int(outputs["candidates"])
 
@@ -598,7 +601,7 @@ class Run:
 
 def run_bot(config: Config, claude: Claude, ready: Prepared) -> Run:
     config.write_input(ready)
-    answers = {name: config.ask(claude, name, ready) for name in pr_review.REVIEWERS}
+    answers = {name: config.ask(claude, name, ready) for name in REVIEWERS}
     results = {name: json.dumps(answer.value) for name, answer in answers.items() if answer.value is not None}
     # 확인 결과가 없는 게시 내용이다. 확인이 실패하면 이대로 게시된다
     review = config.build_review(ready, **results) if results else None
@@ -651,7 +654,7 @@ def score_case(config: Config, claude: Claude, judge_model: str, case: dict, run
             tally.cost += sum(answer.cost for answer in done.reviewers.values())
             failed = {name: answer.problem for name, answer in done.reviewers.items() if answer.value is None}
             for name, problem in failed.items():
-                report(number, f"{pr_review.STAGE_LABELS[name]} 결과 없음", problem)
+                report(number, f"{STAGE_LABELS[name]} 결과 없음", problem)
             if done.review is None:
                 tally.no_result += 1
                 published.append("결과 없음")
@@ -730,7 +733,7 @@ def main(argv: list[str] | None = None) -> int:
         if not args.judge_model:
             parser.error("채점에는 --judge-model이 필요하다")
         return score(args, cases)
-    except (EvalError, workflow_steps.WorkflowError, pr_review.PatchError, tarfile.TarError, OSError) as error:
+    except (EvalError, workflow_steps.WorkflowError, PatchError, tarfile.TarError, OSError) as error:
         say(str(error), sys.stderr)
         return 1
 
