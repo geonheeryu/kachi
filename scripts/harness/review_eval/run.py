@@ -23,19 +23,28 @@
   locations      정답의 path, start, end 목록. 줄 번호는 review_commit 기준이다. control은 빈 목록이다
   rule           그 결함을 잡아야 할 REVIEW.md 항목. 없으면 빈 문자열이다
 
-기준 커밋의 워크플로가 확인 단계를 기대하면(PR_REVIEW_EXPECTED가 bug,confirm) 확인 호출까지 돈다.
-두 호출 모두 기본 모델로 한 번만 부른다. 결과를 내지 못해도 대체 모델로 다시 부르지 않는다.
+기준 커밋의 워크플로가 기대하는 단계(PR_REVIEW_EXPECTED)만 돈다. 채점하는 구성은 셋이다.
+
+  bug                   버그 리뷰
+  bug,confirm           버그 리뷰와 확인
+  bug,security,confirm  버그 리뷰, 보안 리뷰, 확인
+
+호출마다 기본 모델로 한 번만 부른다. 결과를 내지 못해도 대체 모델로 다시 부르지 않는다.
+한 리뷰어만 결과를 낸 실행은 나온 결과로 채점한다. CI도 한쪽의 지적을 게시한다.
 
 출력은 사례마다 한 줄이고 마지막 줄이 합계다.
 
-  후보       봇이 낸 지적 가운데 정답이 있는 실행 수. 분모는 판정 실패를 뺀 실행 수다
+  후보       리뷰어가 하나라도 정답을 낸 실행 수. 분모는 판정 실패를 뺀 실행 수다
   확인 뒤    확인이 `기각`이나 `근거 없음`으로 답하지 않은 후보에 정답이 있는 실행 수. 확인 단계가 없는 커밋은 -다
   게시       PR에 게시될 새 지적 가운데 정답이 있는 실행 수. 확인이 그렇게 답한 P0도 게시되므로 `확인 뒤`보다 클 수 있다
   위치       정답의 줄에 단 후보가 있는 실행 수. 판정 모델을 거치지 않고 줄 번호로만 센다
-  결과 없음  봇이 결과를 내지 못한 실행 수. 못 찾은 것으로 센다
+  결과 없음  리뷰어가 하나도 결과를 내지 못한 실행 수. 못 찾은 것으로 센다
   판정 실패  판정 모델이 쓸 수 있는 답을 내지 못한 실행 수. 찾은 것에도 못 찾은 것에도 넣지 않는다
   확인 실패  확인 호출이 결과를 내지 못한 실행 수/확인을 부른 실행 수. 실패하면 후보가 모두 게시되고, 후보가 0건이면 부르지 않는다
-  비용       검토 봇과 확인 호출의 비용. 판정 모델의 비용은 합계 줄에 따로 적는다. 시간을 넘긴 호출처럼 비용을 알 수 없는 것은 들지 않는다
+  버그 후보  버그 리뷰의 지적에 정답이 있는 실행 수. 보안 리뷰가 있는 커밋에만 적는다
+  보안 후보  보안 리뷰의 지적에 정답이 있는 실행 수. 보안 리뷰가 있는 커밋에만 적는다
+  한쪽만     두 리뷰어 가운데 하나만 결과를 낸 실행 수/실행 수. 보안 리뷰가 있는 커밋에만 적는다
+  비용       리뷰어와 확인 호출의 비용. 판정 모델의 비용은 합계 줄에 따로 적는다. 시간을 넘긴 호출처럼 비용을 알 수 없는 것은 들지 않는다
 
 exit 0 채점했거나 채점할 사례가 없다
      1 채점하지 못했다. --check: 틀린 사례가 있거나 사례가 없다
@@ -89,7 +98,12 @@ JUDGE_PROMPT = """코드 리뷰 봇이 낸 지적 가운데 정답과 같은 결
 """
 
 # 모델 단계의 이름과 그 단계가 있는 워크플로의 job
-JOBS = {"bug": "review", "confirm": "confirm"}
+JOBS = {"bug": "review", "security": "security", "confirm": "confirm"}
+LABELS = {"bug": "버그 리뷰", "security": "보안 리뷰"}
+# 채점할 수 있는 PR_REVIEW_EXPECTED
+EXPECTED = ("bug", "bug,confirm", "bug,security,confirm")
+# candidates가 리뷰어의 결과를 읽는 환경 변수
+RESULT_VARIABLES = {"bug": "PR_REVIEW_RESULT", "security": "PR_REVIEW_RESULT_SECURITY"}
 
 # --config-ref 커밋의 pr_review.py를 부르는 코드. 별도 프로세스로 돌려 실행기의 같은 이름 모듈과 섞이지 않는다
 NEEDED = ("Patch", "RESULT_VARIABLES", "build_review", "read_results", "stage", "write_input")
@@ -111,20 +125,22 @@ info = {"user": {"login": ""}, "title": "", "body": ""}
 pr_review.write_input(Path(request["out"]), info, [], None, patch, pr_review.Patch())
 """
 # kept는 확인이 `기각`이나 `근거 없음`으로 답하지 않은 새 지적의 번호다. 그렇게 답한 P1은 new에 없고, P0에는 의견이나 표시가 붙는다.
-# 확인의 답은 판정 모델이 보지 않게 new에서 뺀다.
+# 확인의 답은 판정 모델이 보지 않게 new에서 뺀다. findings의 키는 쓸 수 있는 결과를 낸 리뷰어다.
 BUILD_REVIEW = READ_PATCH + """
 env = {pr_review.RESULT_VARIABLES[name]: result for name, result in request["results"].items()}
 results = pr_review.read_results({**env, "PR_REVIEW_EXPECTED": request["expected"]})
 if results is None:
     print("null")
 else:
-    confirm = {"confirm": results["confirm"]} if "confirm" in results else {}
-    new = pr_review.build_review(results["bug"], None, request["head"], patch.paths, **confirm)["new"]
+    # 앞 단계의 커밋에는 없는 인자라 결과가 있을 때만 넘긴다
+    others = {name: results[name] for name in ("security", "confirm") if name in results}
+    confirm = others.get("confirm")
+    new = pr_review.build_review(results.get("bug"), None, request["head"], patch.paths, **others)["new"]
     print(json.dumps({
-        "findings": results["bug"]["findings"],
+        "findings": {name: results[name]["findings"] for name in ("bug", "security") if name in results},
         "new": [{key: value for key, value in f.items() if key not in ("confirm_mark", "confirm_note")} for f in new],
         "kept": [f["id"] for f in new if confirm and not f["confirm_note"] and f["confirm_mark"] != pr_review.UNFOUNDED],
-        "answered": bool(confirm and confirm["confirm"]["decisions"]),
+        "answered": bool(confirm and confirm["decisions"]),
     }))
 """
 
@@ -422,8 +438,8 @@ class Config:
         workflow = (root / WORKFLOW).read_text(encoding="utf-8").split("\n")
         # STAGES에는 워크플로가 부르지 않는 단계도 있다. post job에 env가 여럿일 수 있어 변수의 이름으로 찾는다
         expected = workflow_steps.value(workflow_steps.job(workflow, "post"), "PR_REVIEW_EXPECTED").strip("\"'")
-        if expected not in ("bug", "bug,confirm"):
-            raise EvalError(f"{sha}의 워크플로가 기대하는 결과(PR_REVIEW_EXPECTED)가 bug나 bug,confirm이 아니다: {expected or '없음'}")
+        if expected not in EXPECTED:
+            raise EvalError(f"{sha}의 워크플로가 기대하는 결과(PR_REVIEW_EXPECTED)를 채점하지 못한다: {expected or '없음'}")
         config = cls(repo, sha, root, workflow, expected, model, limit)
         missing = config.call(INSPECT, names=[*NEEDED, *(NEEDED_TO_CONFIRM if config.confirms else ())])
         if missing:
@@ -434,6 +450,11 @@ class Config:
     def stages(self) -> list[str]:
         """워크플로가 부르는 모델 단계."""
         return self.expected.split(",")
+
+    @property
+    def reviewers(self) -> list[str]:
+        """지적을 내는 단계."""
+        return [stage for stage in self.stages if stage in RESULT_VARIABLES]
 
     @property
     def confirms(self) -> bool:
@@ -514,15 +535,14 @@ class Config:
         """입력 디렉터리를 비우고 새로 쓴다. 앞 실행의 후보가 남지 않는다."""
         self.call(WRITE_INPUT, diff=str(ready.diff), out=str(ready.collected))
 
-    def write_candidates(self, ready: Prepared, result: str) -> int:
-        """확인할 후보를 입력 디렉터리에 쓰고 건수를 돌려준다."""
-        outputs = self.command(
-            ready.temp, "candidates", "--out", str(ready.collected), PR_REVIEW_RESULT=result, PR_REVIEW_EXPECTED=self.expected,
-        )
+    def write_candidates(self, ready: Prepared, results: Mapping[str, str]) -> int:
+        """확인할 후보를 입력 디렉터리에 쓰고 건수를 돌려준다. results는 리뷰어마다의 결과다."""
+        env = {RESULT_VARIABLES[name]: result for name, result in results.items()}
+        outputs = self.command(ready.temp, "candidates", "--out", str(ready.collected), PR_REVIEW_EXPECTED=self.expected, **env)
         return int(outputs["candidates"])
 
     def build_review(self, ready: Prepared, **results: str) -> dict | None:
-        """단계마다의 결과로 정한 게시 내용. 버그 리뷰의 결과가 스키마와 맞지 않으면 None이다."""
+        """단계마다의 결과로 정한 게시 내용. 스키마와 맞는 리뷰어의 결과가 하나도 없으면 None이다."""
         return self.call(BUILD_REVIEW, diff=str(ready.diff), head=ready.head, expected=self.expected, results=results)
 
 
@@ -539,6 +559,9 @@ class Tally:
     judge_failed: int = 0
     confirmed: int = 0
     confirm_failed: int = 0
+    bug: int = 0
+    security: int = 0
+    one_sided: int = 0
     cost: float = 0.0
     judge_cost: float = 0.0
 
@@ -549,13 +572,18 @@ class Tally:
     def confirm_line(self) -> str:
         return f"확인 실패 {self.confirm_failed}/{self.confirmed}"
 
-    def line(self, confirms: bool) -> str:
+    def one_sided_lines(self, config: Config) -> list[str]:
+        return [f"한쪽만 {self.one_sided}/{self.runs}"] if len(config.reviewers) > 1 else []
+
+    def line(self, config: Config) -> str:
         judged = self.runs - self.judge_failed
+        by_reviewer = [f"버그 후보 {self.bug}/{judged}", f"보안 후보 {self.security}/{judged}"] if len(config.reviewers) > 1 else []
         return " · ".join([
             f"후보 {self.candidate}/{judged}",
-            f"확인 뒤 {self.kept}/{judged}" if confirms else "확인 뒤 -",
+            f"확인 뒤 {self.kept}/{judged}" if config.confirms else "확인 뒤 -",
             f"게시 {self.published}/{judged}", f"위치 {self.placed}/{judged}",
-            f"결과 없음 {self.no_result}", f"판정 실패 {self.judge_failed}", self.confirm_line(), f"비용 ${self.cost:.4f}",
+            f"결과 없음 {self.no_result}", f"판정 실패 {self.judge_failed}", self.confirm_line(),
+            *by_reviewer, *self.one_sided_lines(config), f"비용 ${self.cost:.4f}",
         ])
 
 
@@ -588,37 +616,38 @@ def judge(claude: Claude, model: str, case: dict, candidates: list[dict], new: l
 
 @dataclass(frozen=True)
 class Run:
-    """봇을 한 번 돌린 결과. 버그 리뷰가 결과를 내지 못했으면 review가 None이다. 부르지 않은 확인은 None이다."""
+    """봇을 한 번 돌린 결과. reviewers는 리뷰어마다의 답이다. 하나도 결과를 내지 못했으면 review가 None이다. 부르지 않은 확인은 None이다."""
 
     review: dict | None
-    bug: Answer
+    reviewers: dict[str, Answer]
     confirm: Answer | None = None
 
 
 def run_bot(config: Config, claude: Claude, ready: Prepared) -> Run:
     config.write_input(ready)
-    bug = config.ask(claude, "bug", ready)
-    if bug.value is None:
-        return Run(None, bug)
-    result = json.dumps(bug.value)
+    answers = {name: config.ask(claude, name, ready) for name in config.reviewers}
+    results = {name: json.dumps(answer.value) for name, answer in answers.items() if answer.value is not None}
     # 확인 결과가 없는 게시 내용이다. 확인이 실패하면 이대로 게시된다
-    review = config.build_review(ready, bug=result)
-    if review is None:
-        return Run(None, Answer(None, bug.cost, "결과 스키마와 맞지 않는다"))
-    if not config.confirms or not config.write_candidates(ready, result):
-        return Run(review, bug)
+    review = config.build_review(ready, **results) if results else None
+    for name in results:
+        if review is None or name not in review["findings"]:
+            answers[name] = Answer(None, answers[name].cost, "결과 스키마와 맞지 않는다")
+    if review is None or not config.confirms or not config.write_candidates(ready, results):
+        return Run(review, answers)
     confirm = config.ask(claude, "confirm", ready)
     if confirm.value is None:
-        return Run(review, bug, confirm)
-    confirmed = config.build_review(ready, bug=result, confirm=json.dumps(confirm.value))
+        return Run(review, answers, confirm)
+    confirmed = config.build_review(ready, **results, confirm=json.dumps(confirm.value))
     if not confirmed["answered"]:
-        return Run(review, bug, Answer(None, confirm.cost, "결과 스키마와 맞지 않거나 답이 하나도 없다"))
-    return Run(confirmed, bug, confirm)
+        return Run(review, answers, Answer(None, confirm.cost, "결과 스키마와 맞지 않거나 답이 하나도 없다"))
+    return Run(confirmed, answers, confirm)
 
 
 def score_run(claude: Claude, judge_model: str, case: dict, review: dict, tally: Tally) -> str:
     """결과를 낸 실행 하나를 tally에 더한다. 판정이 실패한 까닭을 돌려준다."""
-    candidates, new = numbered(review["findings"]), review["new"]
+    candidates, new = numbered([finding for found in review["findings"].values() for finding in found]), review["new"]
+    # 번호는 리뷰어의 순서대로 이어진다. 낸 리뷰어는 판정 모델에 알리지 않는다
+    owners = [name for name, found in review["findings"].items() for _ in found]
     if not candidates and not new:
         return ""
     same, answer = judge(claude, judge_model, case, candidates, new)
@@ -627,6 +656,9 @@ def score_run(claude: Claude, judge_model: str, case: dict, review: dict, tally:
         tally.judge_failed += 1
         return answer.problem
     tally.candidate += bool(same)
+    right = {owner for owner, finding in zip(owners, candidates, strict=True) if finding["id"] in same}
+    tally.bug += "bug" in right
+    tally.security += "security" in right
     tally.kept += any(number in same for number in review["kept"])
     tally.published += any(finding["id"] in same for finding in new)
     tally.placed += any(is_placed(finding, case["locations"]) for finding in candidates)
@@ -643,12 +675,15 @@ def score_case(config: Config, claude: Claude, judge_model: str, case: dict, run
         for number in range(1, runs + 1):
             tally.runs += 1
             done = run_bot(config, claude, ready)
-            tally.cost += done.bug.cost
+            tally.cost += sum(answer.cost for answer in done.reviewers.values())
+            failed = {name: answer.problem for name, answer in done.reviewers.items() if answer.value is None}
+            for name, problem in failed.items():
+                report(number, f"{LABELS[name]} 결과 없음", problem)
             if done.review is None:
                 tally.no_result += 1
                 published.append("결과 없음")
-                report(number, "결과 없음", done.bug.problem)
                 continue
+            tally.one_sided += bool(failed)
             if done.confirm:
                 tally.confirmed += 1
                 tally.cost += done.confirm.cost
@@ -659,9 +694,10 @@ def score_case(config: Config, claude: Claude, judge_model: str, case: dict, run
             if case["kind"] == DEFECT and (problem := score_run(claude, judge_model, case, done.review, tally)):
                 report(number, "판정 실패", problem)
     if case["kind"] == DEFECT:
-        say(f"{case['id']} {tally.line(config.confirms)} · 규칙 {case['rule'] or '없음'}")
+        say(f"{case['id']} {tally.line(config)} · 규칙 {case['rule'] or '없음'}")
     else:
-        say(f"{case['id']} 게시한 P0·P1 {', '.join(published)} · {tally.confirm_line()} · 비용 ${tally.cost:.4f}")
+        counts = " · ".join([tally.confirm_line(), *tally.one_sided_lines(config)])
+        say(f"{case['id']} 게시한 P0·P1 {', '.join(published)} · {counts} · 비용 ${tally.cost:.4f}")
     return tally
 
 
@@ -686,7 +722,7 @@ def score(args: argparse.Namespace, cases: list[dict]) -> int:
             (total if case["kind"] == DEFECT else controls).add(tally)
     # 대조군은 찾을 정답이 없어 비율에 넣지 않고 비용만 더한다
     total.cost += controls.cost
-    say(f"합계 {total.line(config.confirms)} · 판정 비용 ${total.judge_cost:.4f} · 모델 {model} · 판정 모델 {args.judge_model} · 기준 커밋 {config.sha}")
+    say(f"합계 {total.line(config)} · 판정 비용 ${total.judge_cost:.4f} · 모델 {model} · 판정 모델 {args.judge_model} · 기준 커밋 {config.sha}")
     return 0
 
 

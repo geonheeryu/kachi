@@ -22,7 +22,9 @@ from review_eval import run
 ROOT = SCRIPTS_DIR.parent.parent
 RUN = SCRIPTS_DIR / "review_eval" / "run.py"
 WORKFLOW_PATH = ".github/workflows/pr-review.yml"
-WORKFLOW = (ROOT / WORKFLOW_PATH).read_text(encoding="utf-8")
+CURRENT_WORKFLOW = (ROOT / WORKFLOW_PATH).read_text(encoding="utf-8")
+# 보안 리뷰를 기대하지 않는 앞 단계의 워크플로. SecurityTests 밖의 테스트는 이 워크플로를 채점한다
+WORKFLOW = CURRENT_WORKFLOW.replace("PR_REVIEW_EXPECTED: bug,security,confirm\n", "PR_REVIEW_EXPECTED: bug,confirm\n")
 SCRIPT = (SCRIPTS_DIR / "pr_review.py").read_text(encoding="utf-8")
 # pr_review.py가 import하는 모듈
 MODULES = ("check_docs.py", "_utils.py")
@@ -33,18 +35,21 @@ SOURCE = "src/A.kt"
 EXPECTED = "PR_REVIEW_EXPECTED: bug,confirm\n"
 JUDGE = "judge-model"
 
-# 부른 차례대로 REVIEWS, CONFIRMS, JUDGES의 답을 내고, 받은 것을 CALLS에 적는 실행 파일.
+# 부른 차례대로 REVIEWS, SECURITIES, CONFIRMS, JUDGES의 답을 내고, 받은 것을 CALLS에 적는 실행 파일.
 # CONFIRMS가 비어 있으면 확인 호출은 모든 후보에 `유지`로 답한다
 FAKE_BOT = """#!{python} -IS
 import json, os, signal, sys
 from pathlib import Path
 
 REVIEWS = {reviews!r}
+SECURITIES = {securities!r}
 CONFIRMS = {confirms!r}
 JUDGES = {judges!r}
 CALLS = Path({calls!r})
 schema = json.loads(sys.argv[sys.argv.index("--json-schema") + 1])
 role = {{"findings": "review", "decisions": "confirm", "same": "judge"}}[next(iter(schema["properties"]))]
+if role == "review" and "보안 지침" in Path(sys.argv[sys.argv.index("--append-system-prompt-file") + 1]).read_text(encoding="utf-8"):
+    role = "security"
 number = len(list(CALLS.glob(role + "-*")))
 config = Path(os.environ["CLAUDE_CONFIG_DIR"])
 inputs = Path(".pr-review-input")
@@ -62,7 +67,7 @@ if role != "judge":
     record["source"] = Path({source!r}).read_text(encoding="utf-8")
 (CALLS / f"{{role}}-{{number}}").write_text(json.dumps(record), encoding="utf-8")
 (config / "history.jsonl").write_text("앞 호출의 기록", encoding="utf-8")
-replies = {{"review": REVIEWS, "confirm": CONFIRMS, "judge": JUDGES}}[role]
+replies = {{"review": REVIEWS, "security": SECURITIES, "confirm": CONFIRMS, "judge": JUDGES}}[role]
 if role == "confirm" and not CONFIRMS:
     candidates = json.loads(record["inputs"]["candidates.json"])
     replies = {{number: {{"decisions": [{{"id": c["id"], "decision": "유지", "note": "까닭", "same_as": ""}} for c in candidates]}}}}
@@ -119,6 +124,7 @@ class History:
         self.review = self.repo.commit(f"{CASE_ID} {ANSWER}")
         git("update-ref", "refs/remotes/origin/main", "HEAD", cwd=self.root)
         self.repo.write(".agents/pr-review-common.md", "공통 지침\n")
+        self.repo.write(".agents/pr-review-security.md", "보안 지침\n")
         self.repo.write(".agents/pr-review-confirm.md", "확인 지침\n")
         self.repo.write("REVIEW.md", "루트 규칙\n")
         self.repo.write(WORKFLOW_PATH, WORKFLOW)
@@ -127,6 +133,7 @@ class History:
         for name in MODULES:
             self.repo.write(f"scripts/harness/{name}", (SCRIPTS_DIR / name).read_text(encoding="utf-8"))
         self.config = self.repo.commit("기준")
+        self.with_security = self.config_with(WORKFLOW_PATH, CURRENT_WORKFLOW)
 
     def config_with(self, path: str, text: str) -> str:
         """기준 커밋에서 파일 하나만 다른 커밋. HEAD는 기준 커밋으로 되돌린다."""
@@ -161,11 +168,12 @@ class EvalTestCase(unittest.TestCase):
     def control(self, name: str = "control") -> dict:
         return self.case(name, kind="control", answer="", locations=[], rule="")
 
-    def bot(self, reviews: list, judges: list, confirms: list) -> Path:
+    def bot(self, reviews: list, judges: list, confirms: list, securities: list) -> Path:
         path = self.temp / "fake-claude"
         path.write_text(
             FAKE_BOT.format(
-                python=sys.executable, reviews=list(reviews), judges=list(judges), confirms=list(confirms), calls=str(self.calls), source=SOURCE,
+                python=sys.executable, reviews=list(reviews), judges=list(judges), confirms=list(confirms), securities=list(securities),
+                calls=str(self.calls), source=SOURCE,
             ),
             encoding="utf-8",
         )
@@ -173,11 +181,11 @@ class EvalTestCase(unittest.TestCase):
         return path
 
     def run_eval(
-        self, *args: str, reviews: list = (), judges: list = (), confirms: list = (), env: dict | None = None,
+        self, *args: str, reviews: list = (), judges: list = (), confirms: list = (), securities: list = (), env: dict | None = None,
     ) -> subprocess.CompletedProcess:
         merged = {
             "PATH": os.environ["PATH"], "HOME": str(self.temp), "TMPDIR": str(self.tmpdir),
-            "CLAUDE_BIN": str(self.bot(reviews, judges, confirms)), "CLAUDE_CODE_OAUTH_TOKEN": TOKEN, **(env or {}),
+            "CLAUDE_BIN": str(self.bot(reviews, judges, confirms, securities)), "CLAUDE_CODE_OAUTH_TOKEN": TOKEN, **(env or {}),
         }
         command = [sys.executable, str(RUN), "--repo-dir", str(history.root), "--cases", str(self.cases), *args]
         return subprocess.run(command, env=merged, cwd=self.temp, capture_output=True, text=True, encoding="utf-8")
@@ -297,6 +305,12 @@ class BotCallTests(EvalTestCase):
         unbounded = re.sub(r"^        timeout-minutes: .*\n", "", WORKFLOW, flags=re.M)
         self.assertEqual(dataclasses.replace(config, workflow=unbounded.split("\n")).timeout("bug"), 30 * 60)
         self.assertEqual(dataclasses.replace(config, limit=0.3).timeout("confirm"), 0.3)
+        # 리뷰어마다 자기 단계의 상한을 읽는다
+        lines = CURRENT_WORKFLOW.split("\n")
+        at = workflow_steps.key_line(lines, "security", depth=2)
+        slower = lines[:at] + ["\n".join(lines[at:]).replace("timeout-minutes: 10", "timeout-minutes: 7", 1)]
+        current = dataclasses.replace(config, workflow="\n".join(slower).split("\n"), expected="bug,security,confirm")
+        self.assertEqual((current.timeout("bug"), current.timeout("security"), current.timeout("confirm")), (10 * 60, 7 * 60, 10 * 60))
 
     def test_temporary_directory_with_a_space_and_a_quote(self):
         self.case()
@@ -392,7 +406,7 @@ class ConfigCommitTests(EvalTestCase):
                     WORKFLOW_PATH, WORKFLOW.replace(EXPECTED, f"PR_REVIEW_EXPECTED: {expected}\n")
                 )
                 self.assertNotEqual(changed, history.config)
-                self.assert_fails_without_calls(self.score("--config-ref", changed), f"bug나 bug,confirm이 아니다: {expected or '없음'}")
+                self.assert_fails_without_calls(self.score("--config-ref", changed), f"채점하지 못한다: {expected or '없음'}")
 
     def test_stage_that_the_workflow_does_not_expect_is_not_scored(self):
         self.case()
@@ -542,6 +556,74 @@ class ConfirmTests(EvalTestCase):
         done = self.score(reviews=[result(finding("P2")), result(finding()), NOTHING], judges=[same("C-1"), same("C-1", "R1-1")])
         self.assert_scored(done, "후보 2/3 · 확인 뒤 1/3 · 게시 1/3 · 위치 2/3 · 결과 없음 1 · 판정 실패 0 · 확인 실패 0/1 · 비용 $1.0000")
         self.assertEqual(len(self.recorded("confirm")), 1)
+
+
+class SecurityTests(EvalTestCase):
+    """보안 리뷰를 기대하는 커밋은 두 리뷰어의 결과를 합쳐 채점한다."""
+
+    def score_both(self, reviews: list, securities: list, judges: list = (), **options) -> subprocess.CompletedProcess:
+        return self.score("--config-ref", history.with_security, reviews=reviews, securities=securities, judges=judges, **options)
+
+    def test_security_call_comes_from_the_security_job(self):
+        self.case()
+        done = self.score_both([result(finding())], [result(finding(line=3))], [same()])
+        self.assertEqual(done.returncode, 0, done.stderr)
+        [review], [security], [confirm] = (self.recorded(role) for role in ("review", "security", "confirm"))
+        self.assertEqual(security["system"], "공통 지침\n\n\n루트 규칙\n\n\n보안 지침\n")
+        self.assertEqual(security["inputs"], review["inputs"])
+        self.assertEqual(security["prompt"], review["prompt"])
+        for name in ("--model", "--max-turns", "--allowedTools", "--disallowedTools", "--setting-sources", "--permission-mode", "--json-schema"):
+            with self.subTest(option=name):
+                self.assertEqual(option(security["args"], name), option(review["args"], name))
+        self.assertEqual([c["by"] for c in json.loads(confirm["inputs"]["candidates.json"])], [["bug"], ["security"]])
+
+    def test_answer_from_either_reviewer_counts_once(self):
+        self.case()
+        # 판정에 넘기는 번호는 버그 리뷰의 지적부터 이어진다
+        both = result(finding(line=1))
+        judges = [same("C-2", "R1-2"), same("C-1", "C-2", "R1-1"), same("C-1", "R1-1"), same()]
+        done = self.score_both([both] * 4, [result(finding(line=2))] * 4, judges)
+        self.assert_scored(
+            done, "후보 3/4 · 확인 뒤 3/4 · 게시 3/4 · 위치 4/4 · 결과 없음 0 · 판정 실패 0 · 확인 실패 0/4"
+            " · 버그 후보 2/4 · 보안 후보 2/4 · 한쪽만 0/4 · 비용 $3.0000",
+        )
+        self.assertIn("버그 후보 2/4 · 보안 후보 2/4 · 한쪽만 0/4", done.stdout.splitlines()[-1])
+
+    def test_only_security_finds_the_answer(self):
+        self.case()
+        done = self.score_both([result()], [result(finding())], [same("C-1", "R1-1")])
+        self.assert_scored(done, "후보 1/1 · 확인 뒤 1/1 · 게시 1/1 · 위치 1/1 · 결과 없음 0 · 판정 실패 0 · 확인 실패 0/1 · 버그 후보 0/1 · 보안 후보 1/1 · 한쪽만 0/1")
+
+    def test_run_with_one_result_is_scored_with_it(self):
+        found, right = result(finding()), same("C-1", "R1-1")
+        for reply in ("leak", NOTHING):
+            for reviews, securities, counts, label in (([reply], [found], (0, 1), "버그 리뷰"), ([found], [reply], (1, 0), "보안 리뷰")):
+                with self.subTest(reply=reply, failed=label):
+                    self.case()
+                    done = self.score_both(reviews, securities, [right])
+                    self.assert_scored(
+                        done, "후보 1/1 · 확인 뒤 1/1 · 게시 1/1 · 위치 1/1 · 결과 없음 0 · 판정 실패 0 · 확인 실패 0/1"
+                        f" · 버그 후보 {counts[0]}/1 · 보안 후보 {counts[1]}/1 · 한쪽만 1/1",
+                    )
+                    self.assertIn(f"{CASE_ID} 1번째 실행 {label} 결과 없음: ", done.stderr)
+                    self.assertNotIn(TOKEN, done.stdout + done.stderr)
+                    self.forget_calls()
+
+    def test_run_without_any_result_is_counted_apart(self):
+        self.case()
+        done = self.score_both([NOTHING, result()], ["leak", NOTHING])
+        self.assert_scored(done, "후보 0/2 · 확인 뒤 0/2 · 게시 0/2 · 위치 0/2 · 결과 없음 1 · 판정 실패 0 · 확인 실패 0/0 · 버그 후보 0/2 · 보안 후보 0/2 · 한쪽만 1/2 · 비용 $0.7500")
+
+    def test_control_lists_one_sided_runs(self):
+        self.control()
+        done = self.score_both([result(finding()), result()], [result(finding("P0")), "leak"])
+        self.assert_scored(done, "control 게시한 P0·P1 2, 0 · 확인 실패 0/1 · 한쪽만 1/2 · 비용 $1.0000")
+
+    def test_commit_without_security_does_not_call_it(self):
+        self.case()
+        done = self.score(reviews=[result(finding())], judges=[same("C-1", "R1-1")])
+        self.assert_scored(done, "확인 실패 0/1 · 비용 $0.5000")
+        self.assertEqual(self.recorded("security"), [])
 
 
 class LeftoverTests(EvalTestCase):
