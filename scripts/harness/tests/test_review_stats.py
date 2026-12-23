@@ -12,12 +12,13 @@ import pr_review
 import review_stats
 
 AUTHOR = "author"
+HEAD = "a" * 40
 EMPTY_P0 = "P0: 게시 0 · 해결 0 · 소명 0 · 남음 0 · 반영률 -"
 EMPTY_P1 = "P1: 게시 0 · 해결 0 · 소명 0 · 남음 0 · 반영률 -"
 
 
 def finding(number, status, grade="P1"):
-    left = {} if status == "해결됨" else {"title": "제목", "when": "조건", "why": "원인", "by": ["bug"], "open_at": "a" * 40}
+    left = {} if status == "해결됨" else {"title": "제목", "when": "조건", "why": "원인", "by": ["bug"], "open_at": HEAD}
     return {"id": number, "grade": grade, "path": "src/A.kt", "line": 1, "status": status, **left}
 
 
@@ -27,14 +28,16 @@ def comment(body, login=AUTHOR):
 
 def summary(*findings, login=pr_review.BOT_LOGIN, **extra):
     state = {
-        "round": 1, "version": "0" * 16, "sha": "a" * 40, "verdict": "통과", "seen": 0, "findings": list(findings),
+        "round": 1, "version": "0" * 16, "sha": HEAD, "verdict": "통과", "seen": 0, "findings": list(findings),
         "pre_existing": [], "counts": {}, "rejected": [], "stage1": {"unreviewed": [], "failed": ""}, **extra,
     }
     return comment(f"{pr_review.MARKER}\n{pr_review.hidden_state(state)}\n", login)
 
 
-def pull(number, merged_at="2026-12-10T00:00:00Z", base="main", head="feature"):
-    return {"number": number, "merged_at": merged_at, "base": {"ref": base}, "head": {"ref": head}, "user": {"login": AUTHOR}}
+def pull(number, merged_at="2026-12-10T00:00:00Z", base="main", head="feature", sha=HEAD):
+    return {
+        "number": number, "merged_at": merged_at, "base": {"ref": base}, "head": {"ref": head, "sha": sha}, "user": {"login": AUTHOR},
+    }
 
 
 class FakeGh:
@@ -80,7 +83,7 @@ class TotalTests(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertEqual(lines, [
             "2026-12-01(UTC)부터 병합된 PR 2개 · 집계 2개",
-            "세지 않은 PR: 실험 0 · 상태를 읽지 못함 0 · 미완료 0",
+            "세지 않은 PR: 실험 0 · 상태를 읽지 못함 0 · 미완료 0 · 요청 실패 0",
             "P0: 게시 2 · 해결 1 · 소명 0 · 남음 1 · 반영률 1/2(50%)",
             "P1: 게시 8 · 해결 6(고쳤으나 결함 아님 1) · 소명 2(의도 1 · 틀림 1) · 남음 0 · 반영률 5/8(63%)",
         ])
@@ -103,16 +106,16 @@ class SkippedPullTests(unittest.TestCase):
         fixed = finding("R1-1", "해결됨")
         old_shape = summary(fixed, version=None)
         unfinished = summary(finding("R1-1", "남음"), incomplete={"sha": "b" * 40, "reason": "까닭"})
-        pulls = [pull(1, base="exp/base"), pull(2, head="exp/head"), pull(3), pull(4), pull(5), pull(6)]
+        pulls = [pull(1, base="exp/base"), pull(2, head="exp/head"), pull(3), pull(4), pull(5), pull(6), pull(7, sha="b" * 40)]
         comments = {
             1: [summary(fixed)], 2: [summary(fixed)], 3: [comment("요약 없음")], 4: [old_shape], 5: [summary(fixed, login="someone")],
-            6: [unfinished],
+            6: [unfinished], 7: [summary(finding("R1-1", "남음"))],
         }
         code, lines, _ = run([pulls], comments)
         self.assertEqual(code, 0)
         self.assertEqual(lines, [
-            "2026-12-01(UTC)부터 병합된 PR 6개 · 집계 0개",
-            "세지 않은 PR: 실험 2 · 상태를 읽지 못함 3 · 미완료 1",
+            "2026-12-01(UTC)부터 병합된 PR 7개 · 집계 0개",
+            "세지 않은 PR: 실험 2 · 상태를 읽지 못함 3 · 미완료 2 · 요청 실패 0",
             EMPTY_P0,
             EMPTY_P1,
         ])
@@ -137,7 +140,10 @@ class FailureTests(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertIn("PR #7", err)
         self.assertIn("gh api 실패: 코멘트", err)
-        self.assertEqual(lines[0], "2026-12-01(UTC)부터 병합된 PR 2개 · 집계 1개")
+        self.assertEqual(lines[:2], [
+            "2026-12-01(UTC)부터 병합된 PR 2개 · 집계 1개",
+            "세지 않은 PR: 실험 0 · 상태를 읽지 못함 0 · 미완료 0 · 요청 실패 1",
+        ])
         self.assertEqual(lines[3], "P1: 게시 1 · 해결 1 · 소명 0 · 남음 0 · 반영률 1/1(100%)")
 
 

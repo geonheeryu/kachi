@@ -3,12 +3,13 @@
 
 반영률은 해결됨에서 "고쳤으나 결함 아님"을 뺀 수를 게시한 수로 나눈 값이다.
 "고쳤으나 결함 아님"과 소명 사유(틀림, 의도, 무관)는 PR 작성자의 일반 코멘트에서 `<지적 번호>: <값>`으로 시작하는 줄로 읽는다.
-형식은 .agents/skills/pr-review/SKILL.md의 "소명 사유" 절에 있다. 형식에 맞는 줄이 없는 소명은 `사유 없음`이다.
+형식은 .agents/skills/pr-review/SKILL.md의 "소명 사유" 절과 "pr <번호>" 절의 소명 단계에 있다. 형식에 맞는 줄이 없는 소명은 `사유 없음`이다.
 
-세지 않는 PR은 셋이고 건수를 따로 적는다.
+세지 않는 PR은 까닭마다 건수를 따로 적는다.
   실험                base나 head 브랜치가 exp/로 시작한다
   상태를 읽지 못함    봇 요약이 없거나 숨은 상태가 pr_review.py가 읽는 모양이 아니다
-  미완료              마지막 head의 검토를 마치지 못했다. 지적의 상태가 앞 회차의 것이다
+  미완료              병합된 커밋의 검토를 마치지 못했다. 지적의 상태가 앞 회차의 것이다
+  요청 실패           코멘트를 받지 못했다. 번호와 까닭을 로그에 적고 1로 끝난다
 
 Usage: python3 scripts/harness/review_stats.py --repo O/R --since YYYY-MM-DD
 exit 0 완료, 1 PR 목록을 받지 못했거나(합계를 내지 않는다) 읽지 못한 PR이 있다(나머지의 합계를 낸다), 2 인자가 틀렸다
@@ -25,7 +26,7 @@ from datetime import date
 import pr_review
 from pr_review import EXPLAINED, OPEN, RESOLVED
 
-EXPERIMENT, UNREADABLE, INCOMPLETE = "실험", "상태를 읽지 못함", "미완료"
+SKIPPED = EXPERIMENT, UNREADABLE, INCOMPLETE, FAILED = "실험", "상태를 읽지 못함", "미완료", "요청 실패"
 NOT_DEFECT = "고쳤으나 결함 아님"
 NO_REASON = "사유 없음"
 REASONS = ("의도", "틀림", "무관", NO_REASON)
@@ -64,7 +65,7 @@ def read_pull(repo: str, pull: dict) -> tuple[str, Counter]:
     state = pr_review.parse_state(summary["body"]) if summary else None
     if state is None:
         return UNREADABLE, Counter()
-    if state.get("incomplete"):
+    if not pr_review.shows_verdict(state, pull["head"]["sha"]):
         return INCOMPLETE, Counter()
     written = pr_review.author_comments(comments, pull["user"]["login"])
     return "", count_findings(state["findings"], "\n".join(c["body"] for c in written))
@@ -95,21 +96,20 @@ def main(argv: list[str] | None = None) -> int:
     except (RuntimeError, ValueError) as exc:
         print(f"PR 목록을 받지 못했다: {exc}", file=sys.stderr)
         return 1
-    results, counts, failed = Counter(), Counter(), False
+    results, counts = Counter(), Counter()
     for pull in pulls:
         try:
             skipped, found = read_pull(args.repo, pull)
         except (RuntimeError, ValueError) as exc:
             print(f"PR #{pull['number']}을 읽지 못했다: {exc}", file=sys.stderr)
-            failed = True
-            continue
+            skipped, found = FAILED, Counter()
         results[skipped] += 1
         counts += found
     print(f"{args.since}(UTC)부터 병합된 PR {len(pulls)}개 · 집계 {results['']}개")
-    print("세지 않은 PR: " + " · ".join(f"{name} {results[name]}" for name in (EXPERIMENT, UNREADABLE, INCOMPLETE)))
+    print("세지 않은 PR: " + " · ".join(f"{name} {results[name]}" for name in SKIPPED))
     for grade in ("P0", "P1"):
         print(grade_line(grade, counts))
-    return 1 if failed else 0
+    return 1 if results[FAILED] else 0
 
 
 if __name__ == "__main__":
