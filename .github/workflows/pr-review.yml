@@ -87,8 +87,9 @@ jobs:
   # 신뢰할 수 없는 입력(PR 내용)을 읽는 job. 쓰기 권한과 셸이 없다.
   review:
     needs: prepare
+    # 비밀 값을 쓰는 job이라 fork 조건을 prepare에 맡기지 않고 함께 둔다(ADR 037).
     # 올린 artifact가 없으면 돌지 않는다. id가 비면 받는 액션이 실행의 artifact를 모두 받는다.
-    if: needs.prepare.outputs.skip != 'true' && needs.prepare.outputs.artifact != ''
+    if: github.event.pull_request.head.repo.full_name == github.repository && needs.prepare.outputs.skip != 'true' && needs.prepare.outputs.artifact != ''
     runs-on: ubuntu-latest
     # 모든 단계의 상한을 더한 값보다 크다. job이 시간을 넘기면 결과가 cancelled라 post가 미완료 요약을 쓰지 못한다. 그래서 단계가 먼저 끝나게 한다.
     timeout-minutes: 30
