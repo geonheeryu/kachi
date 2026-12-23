@@ -719,10 +719,10 @@ def build_review(
         status, note = update["status"], plain(update.get("note", ""), NOTE_LIMIT)
         if not accepts(finding, status, head, explanations):
             continue
-        if status == OPEN:
-            finding["open_at"] = head
         if finding["grade"] == "P0" and status == EXPLAINED:
             status, note = OPEN, "P0은 소명으로 내려가지 않는다"
+        if status == OPEN:
+            finding["open_at"] = head
         finding["status"], finding["note"] = status, note
 
     new, rejected = [], []

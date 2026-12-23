@@ -2266,6 +2266,17 @@ class VersionTests(unittest.TestCase):
         self.post(gh, result(previous=resolved), self.read(gh, head), head=head)
         self.assertEqual(self.finding(gh)["status"], "해결됨")
 
+    def test_explained_p0_stays_open_and_moves_the_commit(self):
+        """소명이 받아들여지지 않은 커밋에서 코드가 그대로인데 해결됨으로 닫히지 않는다."""
+        gh = FakeGh()
+        self.post(gh, result([finding("P0")]), self.read(gh))
+        gh.comments.append(comment(50, AUTHOR, "R1-1은 의도다"))
+        head = push(gh)
+        self.post(gh, result(previous=[{"id": "R1-1", "status": "소명됨", "note": "의도"}]), self.read(gh, head), head=head, seen="50")
+        self.assertEqual((self.finding(gh)["status"], self.finding(gh)["open_at"]), ("남음", head))
+        self.post(gh, result(previous=[{"id": "R1-1", "status": "해결됨"}]), self.read(gh, head), head=head, seen="50")
+        self.assertEqual(self.finding(gh)["status"], "남음")
+
     def test_run_without_an_accepted_open_answer_does_not_move_the_commit(self):
         answers = {
             "답이 빠짐": [],
