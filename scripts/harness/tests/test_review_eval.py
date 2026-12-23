@@ -356,12 +356,25 @@ class ConfigCommitTests(EvalTestCase):
 
     def test_unknown_expression_in_the_workflow(self):
         self.case()
-        for expression in ("vars.TURNS", "inputs.turns || env.REVIEW_MAX_TURNS", "inputs.turns || '40'"):
+        written = "${{ env.REVIEW_MAX_TURNS }}"
+        cases = {
+            "${{ vars.TURNS }}": "vars.TURNS",
+            "${{ inputs.turns || env.REVIEW_MAX_TURNS }}": "inputs.turns || env.REVIEW_MAX_TURNS",
+            "${{ inputs.turns || '40' }}": "inputs.turns || '40'",
+            "${{ inputs.turns ||\n              '40' }}": "inputs.turns || '40'",
+            "${{ env.REVIEW_MAX_TURNS": "${{ env.REVIEW_MAX_TURNS",
+            "${{env.REVIEW_MAX_TURNS}}": "${{env.REVIEW_MAX_TURNS}}",
+        }
+        for expression, said in cases.items():
             with self.subTest(expression=expression):
-                changed = history.config_with(
-                    WORKFLOW_PATH, WORKFLOW.replace("--max-turns ${{ env.REVIEW_MAX_TURNS }}", "--max-turns ${{ " + expression + " }}")
-                )
-                self.assert_fails_without_calls(self.score("--config-ref", changed), expression)
+                changed = history.config_with(WORKFLOW_PATH, WORKFLOW.replace(f"--max-turns {written}", f"--max-turns {expression}"))
+                self.assert_fails_without_calls(self.score("--config-ref", changed), said)
+
+    def test_env_whose_value_is_another_expression(self):
+        self.case()
+        workflow = re.sub(r"^  REVIEW_MAX_TURNS: .*$", "  REVIEW_MAX_TURNS: ${{ vars.TURNS }}", WORKFLOW, flags=re.M)
+        self.assertNotEqual(workflow, WORKFLOW)
+        self.assert_fails_without_calls(self.score("--config-ref", history.config_with(WORKFLOW_PATH, workflow)), "env.REVIEW_MAX_TURNS")
 
     def test_workflow_without_the_model_step(self):
         self.case()

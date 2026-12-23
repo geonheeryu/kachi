@@ -72,7 +72,6 @@ PASSED = ("PATH", "HOME", "TMPDIR", "LANG", "LC_ALL")
 DEFECT, CONTROL = "defect", "control"
 FIELDS = {"id", "kind", "source_pr", "base_commit", "review_commit", "answer", "locations", "rule"}
 SHA = re.compile(r"[0-9a-f]{40}")
-EXPRESSION = re.compile(r"\$\{\{\s*(.*?)\s*\}\}")
 HUNK = re.compile(r"^@@ -\S+ \+(\d+)(?:,(\d+))? @@", re.M)
 REASON_LIMIT = 500
 JUDGE_SCHEMA = {
@@ -297,22 +296,29 @@ def option_index(arguments: list[str], name: str) -> int:
     return arguments.index(name) + 1
 
 
-def fill(text: str, values: Mapping[str, str]) -> str:
-    """워크플로의 ${{ }} 표현식을 값으로 바꾼다."""
-    def written(expression: re.Match[str]) -> str:
-        if expression[1] not in values:
-            raise EvalError(f"워크플로에 값을 모르는 표현식이 있다: {expression[1]}")
-        return values[expression[1]]
+def mark(text: str, values: Mapping[str, str]) -> str:
+    """값을 아는 `${{ 이름 }}`을 표지로 바꾼다. 표현식을 해석하지 않고, 다른 꼴의 표현식이 하나라도 남으면 실패한다."""
+    for number, name in enumerate(values):
+        text = text.replace("${{ " + name + " }}", f"\0{number}\0")  # NUL은 YAML에 쓸 수 없어 워크플로의 글과 겹치지 않는다
+    _, unknown, rest = text.partition("${{")
+    if unknown:
+        raise EvalError(f"워크플로에 값을 모르는 표현식이 있다: {' '.join((unknown + rest[:REASON_LIMIT]).split())}")
+    return text
 
-    return EXPRESSION.sub(written, text)
+
+def unmark(text: str, values: Mapping[str, str]) -> str:
+    known = list(values.values())
+    return re.sub(r"\0(\d+)\0", lambda found: known[int(found[1])], text)
+
+
+def fill(text: str, values: Mapping[str, str]) -> str:
+    """워크플로의 표현식을 값으로 바꾼 글."""
+    return unmark(mark(text, values), values)
 
 
 def split_arguments(text: str, values: Mapping[str, str]) -> list[str]:
     """claude_args를 셸 규칙으로 나눈 인자. 나눈 뒤에 값을 넣어, 값에 든 빈칸이나 따옴표가 인자를 가르지 않는다."""
-    # 모르는 표현식은 안에 빈칸이나 따옴표가 들 수 있어, 나누면 표현식으로 읽히지 않는다. 나누기 전에 찾아 실패한다
-    fill(text, values)
-    joined = EXPRESSION.sub(lambda expression: "${{" + expression[1] + "}}", text)
-    return [fill(argument, values) for argument in shlex.split(joined)]
+    return [unmark(argument, values) for argument in shlex.split(mark(text, values))]
 
 
 @dataclass(frozen=True)
@@ -463,10 +469,10 @@ class Config:
         return workflow_steps.step(workflow_steps.job(self.workflow, JOBS[stage]), "claude")
 
     def values(self, temp: Path, outputs: Mapping[str, str]) -> dict[str, str]:
-        """워크플로의 표현식과 그 값. outputs는 stage step의 output이다."""
+        """워크플로의 표현식과 그 값. outputs는 stage step의 output이다. 값에 다른 표현식이 든 env는 값을 모르는 것으로 둔다."""
         env = workflow_steps.mapping(self.workflow, "env", depth=0)
         return {
-            **{f"env.{name}": value for name, value in env.items()},
+            **{f"env.{name}": value for name, value in env.items() if "${{" not in value},
             **{f"steps.stage.outputs.{name}": value for name, value in outputs.items()},
             "runner.temp": str(temp),
         }
