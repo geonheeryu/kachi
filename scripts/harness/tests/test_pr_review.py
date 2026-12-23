@@ -2130,8 +2130,6 @@ class MergedReviewTests(unittest.TestCase):
             ("P0", UNFOUNDED, "P1", REJECT): ("P0", "버그 글", UNFOUNDED, ""),
             ("P0", REJECT, "P1", KEEP): ("P0", "버그 글", "", "까닭 1"),
             ("P1", REJECT, "P1", KEEP): ("P1", "보안 글", "", ""),
-            ("P0", REJECT, "P0", KEEP): ("P0", "보안 글", "", ""),
-            ("P0", UNFOUNDED, "P0", REJECT): ("P0", "버그 글", UNFOUNDED, ""),
             ("P1", KEEP, "P1", KEEP): ("P1", "버그 글", "", ""),
             ("P1", REJECT, "P1", REJECT): None,
             ("P1", UNFOUNDED, "P1", REJECT): None,
@@ -2144,7 +2142,7 @@ class MergedReviewTests(unittest.TestCase):
                 self.assertEqual([r["note"] for r in state_of(gh)["rejected"]], [] if expected else ["까닭 1", "까닭 2"])
 
     def test_p0_is_published_for_every_pair_of_answers(self):
-        """P0이 후보에 있으면 어떤 답과 어떤 묶음에서도 요약에 P0이 남는다."""
+        """P0은 어떤 답을 받아도, 같은 결함이라는 답을 받아도 하나마다 지적으로 남는다."""
         answers = (KEEP, REJECT, UNFOUNDED, None)
         for grades in (("P0", "P0"), ("P0", "P1"), ("P1", "P0")):
             for first in answers:
@@ -2155,14 +2153,27 @@ class MergedReviewTests(unittest.TestCase):
                             given += [decision(2, second, same_as=same_as)] if second else []
                             gh = self.post(*self.pair(*grades), *given)
                             self.assertEqual(state_of(gh)["verdict"], "차단")
-                            kept = [f["grade"] for f in state_of(gh)["findings"]].count("P0")
-                            grouped = sum("[P0]" in line and "묶음" in line for line in record_of(gh))
-                            self.assertEqual(kept + grouped, grades.count("P0"))
+                            self.assertEqual([f["grade"] for f in state_of(gh)["findings"]].count("P0"), grades.count("P0"))
+
+    def test_p0_pointing_at_another_p0_stays_a_finding_of_its_own(self):
+        """확인이 서로 다른 P0을 잘못 묶어도 둘 다 게시된다. 그 P0을 가리킨 P1은 그 P0에 묶인다."""
+        bug, security = self.pair("P0", "P0")
+        bug["findings"].append(finding(path="src/A.kt", line=3, title="P1 글"))
+        gh = self.post(bug, security, decision(1, KEEP), decision(2, KEEP, same_as="C1"), decision(3, KEEP, same_as="C2"))
+        kept = [(f["id"], f["grade"], f["title"], f["by"]) for f in state_of(gh)["findings"]]
+        self.assertEqual(kept, [("R1-1", "P0", "버그 글", ["bug"]), ("R1-2", "P0", "보안 글", ["bug", "security"])])
+        self.assertEqual([line for line in record_of(gh) if "묶음" in line], ["  - [P1] `src/A.kt:3` · R1-2에 묶음"])
 
     def test_candidate_without_an_answer_can_be_pointed_at(self):
         gh = self.post(*self.pair("P0"), decision(2, same_as="C1"))
         [kept] = state_of(gh)["findings"]
         self.assertEqual((kept["title"], kept["confirm_mark"], kept["by"]), ("버그 글", UNCONFIRMED, ["bug", "security"]))
+
+    def test_group_takes_the_text_of_the_kept_candidate_among_the_same_grade(self):
+        """앞 번호가 답이 없어 게시되는 P1이어도, 확인이 유지로 답한 뒤 번호의 글을 쓴다."""
+        gh = self.post(*self.pair(), decision(2, KEEP, same_as="C1"))
+        [kept] = state_of(gh)["findings"]
+        self.assertEqual((kept["title"], kept["confirm_mark"], kept["by"]), ("보안 글", "", ["bug", "security"]))
 
     def test_number_that_is_unknown_its_own_or_later_does_not_group(self):
         for first, second in (("C2", ""), ("C1", "C2"), ("C9", "R1-1"), ("", "C3"), ("C2", "c1")):
@@ -2194,12 +2205,12 @@ class MergedReviewTests(unittest.TestCase):
 
     def test_places_of_grouped_candidates_stay_when_the_record_is_cut(self):
         confirm = {"decisions": [decision(1, KEEP), decision(2, KEEP, same_as="C1")]}
-        bug, security = self.pair("P0", "P0")
+        bug, security = self.pair()
         review = pr_review.build_review(bug, None, HEAD, {"src/A.kt"}, confirm=confirm, security=security)
         for cut in pr_review.CUTS:
             with self.subTest(cut=cut):
                 visible = pr_review.summary_text(review, cut).split(pr_review.STATE_OPEN)[0]
-                self.assertIn("  - [P0] `other/B.kt:2` · R1-1에 묶음\n", visible)
+                self.assertIn("  - [P1] `other/B.kt:2` · R1-1에 묶음\n", visible)
                 self.assertEqual("보안 글" in visible, not cut.record)
 
     def test_candidates_of_both_reviewers_share_the_order_the_limit_and_the_numbers(self):
@@ -2426,12 +2437,13 @@ class MergedReviewTests(unittest.TestCase):
                     **result(found, still, [question(long, long)] * 30, [long] * 30), "reviewed": long,
                     "pre_existing": [old_defect(path=path, line=1000 + start + i, title=long, when=long) for i in range(30)],
                 })
-            # P0은 `기각` 답을 받아 확인 의견을 달고 게시된다. 묶는 실행은 짝수 번호를 앞 번호에 묶는다
-            answers = [decision(i, note=long, same_as=f"C{i - 1}" if grouped and i % 2 == 0 else "") for i in range(1, 17)]
+            # P0(C16까지)은 `기각` 답을 받아 확인 의견을 달고 게시된다. 묶는 실행은 P1의 짝수 번호를 앞 번호에 묶는다
+            answers = [decision(i, note=long) for i in range(1, 17)]
+            answers += [decision(i, KEEP, note=long, same_as=f"C{i - 1}") for i in range(18, 31, 2)] if grouped else []
             self.post(*raws, *answers, gh=gh, head=head)
             state = state_of(gh)
             self.assertLessEqual(len(gh.summary()), pr_review.COMMENT_LIMIT)
-            count = 22 if grouped else 30
+            count = 23 if grouped else 30
             self.assertEqual((state["round"], len(state["findings"]), len(state["stage1"]["unreviewed"])), (round_no, count * round_no, 250))
             still += [{"id": f"R{round_no}-{i}", "status": OPEN, "note": long} for i in range(1, count + 1)]
             ConfirmTests.with_rejected(self, gh, path, letter)
@@ -2843,11 +2855,11 @@ class VersionTests(unittest.TestCase):
         gh = FakeGh()
         read = self.read(gh)
         self.post(gh, result(), read)
-        bug, security = (result([finding("P0", line=line, title=title)]) for line, title in ((1, "버그 글"), (2, "보안 글")))
+        bug, security = (result([finding(grade, line=line, title=title)]) for grade, line, title in (("P0", 1, "버그 글"), ("P1", 2, "보안 글")))
         found = {**bug, "findings": [*bug["findings"], finding(line=3, title="따로 낸 것")]}
-        same = reviewing(security, decision(1, KEEP), decision(2, KEEP, same_as="C1"), decision(3, KEEP))
+        same = reviewing(security, decision(1, KEEP), decision(2, KEEP), decision(3, KEEP, same_as="C1"))
         self.assertEqual(self.post(gh, found, read, **same), 1)
-        self.assertEqual(self.log.splitlines()[1:], ["- [P0] `src/A.kt:1` 버그 글", "- [P0] `src/A.kt:2` 보안 글", "- [P1] `src/A.kt:3` 따로 낸 것"])
+        self.assertEqual(self.log.splitlines()[1:], ["- [P0] `src/A.kt:1` 버그 글", "- [P1] `src/A.kt:3` 따로 낸 것", "- [P1] `src/A.kt:2` 보안 글"])
 
     def test_resolved_is_accepted_only_after_the_commit_it_was_open_at(self):
         gh = FakeGh()
