@@ -219,6 +219,7 @@ Closes #<이슈 번호> | Refs #<부모 이슈 번호> <스펙 코멘트 URL> | 
 
 - 채점은 사용자가 돌린다. 절차는 `docs/user-intervention.md` 9번이다.
 - 점수를 소스에 넣지 않는다.
+- `python3 scripts/harness/review_stats.py --repo <repo> --since <2단을 바꾼 직전 PR의 병합일>`의 출력도 "테스트" 절에 적는다. 이 출력은 바꾸기 전 구성의 반영률이고, 바꾸기 전과 뒤의 비교는 채점 세트가 한다.
 
 ### REVIEW.md 규칙을 바꾸는 PR
 
