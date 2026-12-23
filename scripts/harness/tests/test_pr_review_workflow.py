@@ -95,10 +95,11 @@ def runs(lines: list[str], context: dict[str, str], succeeded: bool = True) -> b
     return bool(evaluate(condition, context, succeeded))
 
 
-def job_runs(name: str, results: dict[str, str], outputs: dict[str, str] | None = None) -> bool:
-    """앞 job의 결과가 results이고 output이 outputs(예: `prepare.outputs.skip`)일 때 job이 도는가."""
+def job_runs(name: str, results: dict[str, str], outputs: dict[str, str] | None = None, source: str = "o/r") -> bool:
+    """앞 job의 결과가 results이고 output이 outputs(예: `prepare.outputs.skip`)일 때 job이 도는가. source는 PR 브랜치의 저장소다."""
     needed = re.findall(r"\w+", field(job(name), "needs"))
-    context = {**{f"needs.{key}.result": results[key] for key in needed}, **under("needs", outputs or {})}
+    repository = {"github.repository": "o/r", "github.event.pull_request.head.repo.full_name": source}
+    context = {**repository, **{f"needs.{key}.result": results[key] for key in needed}, **under("needs", outputs or {})}
     return runs(job(name), context, all(results[key] == "success" for key in needed))
 
 
@@ -1069,6 +1070,10 @@ class ConfirmJobTests(WorkflowRunner):
         self.assertFalse(runs(job("prepare"), context))
         results = {"prepare": "skipped", "review": "skipped", "confirm": "skipped"}
         self.assertEqual([name for name in ("review", "confirm", "post") if job_runs(name, results)], [])
+        ready = {"prepare.outputs.skip": "false", "prepare.outputs.artifact": self.ARTIFACT}
+        for source in ("o/r", "fork/r"):
+            with self.subTest(source=source):
+                self.assertEqual(job_runs("review", {"prepare": "success"}, ready, source), source == "o/r")
 
     def test_prepared_outputs_reach_the_other_jobs(self):
         written = {
