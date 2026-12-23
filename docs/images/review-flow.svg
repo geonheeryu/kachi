@@ -90,8 +90,8 @@
   <text x="862" y="246" font-size="10.5" font-weight="700" fill="#a34a0c">사람</text>
   <rect x="770" y="373" width="265" height="322" rx="10" fill="#eceff5" stroke="#8a97ab"/>
   <text x="902.5" y="393" font-weight="700">PR 자동 검사</text>
-  <rect x="780" y="403" width="245" height="214" rx="10" fill="#f7f8fb" stroke="#8a97ab"/>
-  <text x="902.5" y="423" font-weight="700">2단 리뷰</text>
+  <rect x="780" y="400" width="245" height="217" rx="10" fill="#f7f8fb" stroke="#8a97ab"/>
+  <text x="902.5" y="420" font-weight="700">2단 리뷰</text>
   <rect x="790" y="437" width="108" height="42" rx="8" fill="#ffffff" stroke="#8a97ab" stroke-width="1"/>
   <text x="844" y="457" font-weight="700" fill="#101c30">버그 리뷰</text>
   <text x="844" y="473" font-size="11" fill="#44546b">터질 결함</text>
