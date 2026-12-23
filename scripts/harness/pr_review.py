@@ -9,7 +9,7 @@
            이전 회차가 검토한 커밋과 head가 같고 그 뒤 작성자 코멘트가 없으면 skip=true를 쓴다.
            요약에 1단 미확인 커밋이나 1단 대조 실패가 있으면 skip=true를 쓰지 않는다.
   post     환경 변수의 봇 결과(JSON)를 검증해 인라인 코멘트와 요약 1개를 쓴다.
-           PR_REVIEW_SEEN과 PR_REVIEW_SECURITY_SEEN(security를 기대할 때만 읽는다) 가운데 작은 값을 상태에 적는다.
+           PR_REVIEW_SEEN(collect가 낸 seen)은 상태에 적는다.
            결과는 PR_REVIEW_RESULT(bug), PR_REVIEW_RESULT_SECURITY, PR_REVIEW_RESULT_CONFIRM에서 읽는다.
            PR_REVIEW_EXPECTED(쉼표로 나눈 bug, security, confirm)에 적힌 결과만 읽고, bug는 적히지 않아도 읽는다.
            security가 적혀 있으면 두 리뷰어의 결과를 지적 목록 하나로 합친다. 하나만 있으면 그 결과를 게시하고 미완료로 끝낸다.
@@ -22,7 +22,8 @@
            PR의 커밋을 1단 결과 코멘트와 대조해 1단 미확인 커밋이나 대조 실패를 요약에 적는다. 판정과 exit code는 바꾸지 않는다.
            봇 결과가 하나도 없으면 미완료 요약을 쓰고 앞 회차의 요약은 그 안에 접는다. 요약이 이미 이 커밋의 판정을 담고 있으면 고치지 않는다.
            PR_REVIEW_VERSION(collect가 낸 version)이 지금 요약의 판과 다르면 쓰지 않는다. 이미 게시한 결과면 요약이 이 커밋의 판정을 보여 줄 때만 exit 0이고,
-           다른 결과가 먼저 게시됐으면 게시하지 못한 새 P0·P1을 로그에 적고 exit 1이다. 값이 없으면 견주지 않는다.
+           다른 결과가 먼저 게시됐으면 게시하지 못한 새 P0·P1을 로그에 적고 exit 1이다.
+           결과가 하나라도 있는데 이 값이 없거나 꼴이 맞지 않으면 쓰지 않고 exit 1이다. 결과가 없으면 지금 요약의 판을 읽은 것으로 본다.
            실행의 커밋이 PR의 head가 아니면 쓰지 않는다.
   stage    모델 단계 하나의 시스템 프롬프트를 --ref 커밋의 파일로 만들어 --out에 쓴다. --input은 collect가 쓴 디렉터리다.
            그 안의 changed-paths.json에 적힌 경로마다 상위 디렉터리의 REVIEW.md를 시스템 프롬프트의 끝에 붙인다.
@@ -42,7 +43,7 @@ Usage: python3 scripts/harness/pr_review.py collect --repo O/R --pr N --head SHA
        python3 scripts/harness/pr_review.py candidates --out DIR
        python3 scripts/harness/pr_review.py usage
 exit 0 완료
-     1 post: 기대한 리뷰어의 결과가 하나라도 없거나 스키마와 맞지 않는다. 또는 리뷰가 읽은 요약이 바뀌었다
+     1 post: 기대한 리뷰어의 결과가 하나라도 없거나 스키마와 맞지 않는다. 또는 리뷰가 읽은 요약이 바뀌었거나 그 판을 받지 못했다
        candidates: PR_REVIEW_EXPECTED가 없거나, 쓸 수 있는 리뷰어의 결과가 없거나, candidates.json을 쓰지 못했다
        stage: 시스템 프롬프트를 만들지 못했다
      2 인자가 틀렸다
@@ -1403,12 +1404,20 @@ def latest_author_comment(comments: list[dict], author: str) -> int:
     return max((int(c.get("id") or 0) for c in author_comments(comments, author)), default=0)
 
 
+# 결과를 게시하지 않는 까닭마다 로그의 첫 줄. pr-review 스킬은 "실행 전체를 다시 돌린다"가 있을 때만 다시 돌린다
+UNPUBLISHED = {
+    "changed": "리뷰가 읽은 요약이 바뀌어 게시하지 않는다. 실행 전체를 다시 돌린다",
+    "unversioned": "PR_REVIEW_VERSION이 없거나 꼴이 맞지 않아 게시하지 않는다. 워크플로가 collect의 version을 넘기는지 확인한다",
+}
+
+
 def decide_post(
     info: dict, head: str, results: dict[str, dict] | None, judged: bool, current: str = NO_SUMMARY, read: str = NO_SUMMARY, made: str = "",
 ) -> tuple[str, dict | None]:
     """post가 할 일을 정한다. 낡은 실행이면 "stale", 리뷰어의 결과가 하나라도 있으면 "review"와 그 결과들이다.
 
-    current는 지금 요약의 판, read는 리뷰가 읽은 판, made는 이 결과로 만들 판이다.
+    current는 지금 요약의 판, read는 리뷰가 읽은 판(받지 못했으면 빈 문자열), made는 이 결과로 만들 판이다.
+    결과가 있는데 read가 비어 있으면 "unversioned"다. collect가 실패한 실행에는 결과와 read가 모두 없고, 그때는 견주지 않는다.
     current가 made면 이미 게시한 결과라 "posted", read도 made도 아니면 다른 결과가 먼저 게시된 것이라 "changed"다.
     결과가 없을 때 요약이 이 커밋의 판정을 보여 주고 있거나(judged) read에서 바뀌었으면 "keep", 아니면 "incomplete"다.
     결과 없는 실행이 유효한 판정을 지우지 않는다.
@@ -1416,7 +1425,9 @@ def decide_post(
     if is_stale(info, head):
         return "stale", None
     if results is None:
-        return ("keep" if judged or current != read else "incomplete"), None
+        return ("keep" if judged or read not in ("", current) else "incomplete"), None
+    if not read:
+        return "unversioned", results
     if current == made:
         return "posted", None
     return ("review" if current == read else "changed"), results
@@ -1426,7 +1437,9 @@ def unpublished_lines(results: Mapping[str, dict], head: str) -> list[str]:
     """게시하지 못한 새 P0·P1을 로그에 적을 줄. diff를 요청하지 않으므로 봇이 낸 경로를 diff의 경로로 본다."""
     paths = {f["path"] for name in REVIEWERS if name in results for f in results[name]["findings"]}
     review = build_review(results.get("bug"), None, head, paths, confirm=results.get("confirm"), security=results.get("security"))
-    lines = [f"- [{f['grade']}] {location(f['path'], f['line'])} {f['title']}" for f in review["new"]]
+    # 묶인 후보도 적는다. 다른 결함을 잘못 묶었으면 이 로그에만 남는다
+    found = sorted(review["new"] + review["merged"], key=lambda f: GRADES.index(f["grade"]))
+    lines = [f"- [{f['grade']}] {location(f['path'], f['line'])} {f['title']}" for f in found]
     if review["dropped"]:
         lines.append(dropped_line(review["dropped"]))
     # Actions 러너는 줄 가운데의 ##[도 명령으로 읽는다
@@ -1440,23 +1453,6 @@ def inline_url(response: str) -> str:
     except (ValueError, KeyError, TypeError):
         return ""
     return url if isinstance(url, str) and re.fullmatch(r"https://[^\s<>()]+", url) else ""
-
-
-def read_seen(env: Mapping[str, str], expected: Set[str]) -> int:
-    """상태에 적을 작성자 코멘트의 ID. 두 리뷰 job이 읽은 값 가운데 작은 것이다. 큰 값은 한쪽이 읽지 못한 소명을 읽은 것으로 만든다."""
-    def read(variable: str) -> int | None:
-        raw = env.get(variable, "")
-        return int(raw) if re.fullmatch(r"[0-9]+", raw) else None
-
-    seen = read("PR_REVIEW_SEEN") or 0
-    if "security" not in expected:
-        return seen
-    security_seen = read("PR_REVIEW_SECURITY_SEEN")
-    if security_seen is None:
-        # 0으로 읽으면 작성자 코멘트가 있는 PR은 같은 커밋을 늘 다시 검토한다
-        print("PR_REVIEW_SECURITY_SEEN을 읽지 못했다. 버그 리뷰 job의 값을 쓴다.", file=sys.stderr)
-        return seen
-    return min(seen, security_seen)
 
 
 def write_summary(repo: str, pr: int, summary: dict | None, body: str) -> None:
@@ -1552,8 +1548,8 @@ def post(repo: str, pr: int, head: str) -> int:
     current = summary_version(summary["body"] if summary else None)
     read = os.environ.get("PR_REVIEW_VERSION", "")
     if not VERSION.fullmatch(read):
-        print("PR_REVIEW_VERSION이 없거나 꼴이 맞지 않는다. 리뷰가 읽은 요약이 바뀌었는지 견주지 않는다.", file=sys.stderr)
-        read = current
+        print("PR_REVIEW_VERSION이 없거나 꼴이 맞지 않는다.", file=sys.stderr)
+        read = ""
     made = result_version(read, head, os.environ)
     action, results = decide_post(info, head, results, judged, current, read, made)
     if action == "stale":
@@ -1565,8 +1561,8 @@ def post(repo: str, pr: int, head: str) -> int:
     if action == "posted":
         print(f"이 결과는 이미 게시했다. 요약이 이 커밋의 판정을 {'보여 준다' if judged else '보여 주지 않는다'}.")
         return 0 if judged else 1
-    if action == "changed":
-        print("::error::리뷰가 읽은 요약이 바뀌어 게시하지 않는다. 실행 전체를 다시 돌린다")
+    if action in UNPUBLISHED:
+        print(f"::error::{UNPUBLISHED[action]}")
         print(*unpublished_lines(results, head), sep="\n")
         return 1
     if action == "incomplete":
@@ -1576,7 +1572,8 @@ def post(repo: str, pr: int, head: str) -> int:
         return 1
     failed = next((name for name in REVIEWERS if name in expected and name not in results), None)
     incomplete = no_result_reason(f"{STAGE_LABELS[failed]}가", info, usage[failed]) if failed else ""
-    seen = read_seen(os.environ, expected)
+    raw_seen = os.environ.get("PR_REVIEW_SEEN", "")
+    seen = int(raw_seen) if re.fullmatch(r"[0-9]+", raw_seen) else 0
     full = Patch.parse(pr_diff(repo, pr))
     since = since_patch(repo, state, head, full.paths)
     # 인라인 코멘트를 달기 전에 끝낸다. 인라인만 달리고 요약이 빠진 채 실행 전체를 다시 돌리면 판이 달라 다시 단다.
