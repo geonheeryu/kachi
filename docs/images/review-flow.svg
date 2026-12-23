@@ -1,94 +1,153 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1060 570" width="1200" font-family="Apple SD Gothic Neo, Pretendard, Noto Sans KR, Malgun Gothic, sans-serif" font-size="13">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1060 715" width="1200" font-family="Apple SD Gothic Neo, Pretendard, Noto Sans KR, Malgun Gothic, sans-serif" font-size="13">
 <title>커밋부터 병합까지의 리뷰 흐름</title>
-<rect width="1060" height="570" fill="#ffffff"/>
+<rect width="1060" height="715" fill="#ffffff"/>
 <defs>
   <marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#44546b"/></marker>
   <marker id="ahb" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#2b55e0"/></marker>
 </defs>
 <g fill="#f7f8fb">
-  <rect x="15" y="10" width="1030" height="315" rx="10"/>
-  <rect x="15" y="340" width="1030" height="220" rx="10"/>
+  <rect x="15" y="10" width="1030" height="325" rx="10"/>
+  <rect x="15" y="350" width="1030" height="355" rx="10"/>
 </g>
 <g font-size="12" font-weight="700" fill="#8a97ab">
   <text x="30" y="32">로컬</text>
-  <text x="30" y="362">GitHub</text>
+  <text x="30" y="372">GitHub</text>
 </g>
 <g stroke="#44546b" stroke-width="1.6" fill="none" marker-end="url(#ah)">
-  <path d="M130 120 H168"/>
-  <path d="M330 120 H368"/>
-  <path d="M530 120 H568"/>
-  <path d="M730 120 H858"/>
-  <path d="M935 150 V361"/>
-  <path d="M850 454 H732"/>
-  <path d="M570 454 H517"/>
-  <path d="M385 454 H337"/>
-  <path d="M730 265 H763"/>
+  <path d="M130 125 H168"/>
+  <path d="M330 125 H368"/>
+  <path d="M530 125 H568"/>
+  <path d="M730 125 H838"/>
+  <path d="M905 155 V371"/>
+  <path d="M770 520 H732"/>
+  <path d="M570 520 H517"/>
+  <path d="M385 520 H337"/>
+  <path d="M730 275 H763"/>
 </g>
 <g stroke="#2b55e0" stroke-width="2" fill="none" marker-end="url(#ahb)">
-  <path d="M650 164 V219"/>
-  <path d="M650 410 V311"/>
-  <path d="M570 265 H518"/>
-  <path d="M385 265 H80 V153"/>
+  <path d="M650 169 V229"/>
+  <path d="M650 476 V321"/>
+  <path d="M570 275 H518"/>
+  <path d="M385 275 H80 V158"/>
 </g>
 <g font-size="12" fill="#44546b" text-anchor="middle">
-  <text x="794" y="112">없음</text>
-  <text x="543" y="446">없음</text>
-  <text x="745" y="257">예</text>
+  <text x="784" y="117">없음</text>
+  <text x="543" y="512">없음</text>
+  <text x="745" y="267">예</text>
   <g fill="#2b55e0">
-    <text x="672" y="196">있음</text>
-    <text x="672" y="358">있음</text>
-    <text x="545" y="257">아니요</text>
-    <text x="232" y="257">새 커밋으로 다시</text>
+    <text x="672" y="204">있음</text>
+    <text x="672" y="410">있음</text>
+    <text x="545" y="267">아니요</text>
+    <text x="232" y="267">새 커밋으로 다시</text>
   </g>
 </g>
 <g text-anchor="middle" fill="#101c30">
-  <rect x="30" y="90" width="100" height="60" rx="8" fill="#e8edfd" stroke="#2b55e0" stroke-width="1.6"/>
-  <text x="80" y="124.5" font-weight="700" fill="#1b3aa8">커밋</text>
-  <rect x="170" y="54" width="160" height="132" rx="10" fill="#eceff5" stroke="#8a97ab"/>
+  <rect x="30" y="95" width="100" height="60" rx="8" fill="#e8edfd" stroke="#2b55e0" stroke-width="1.6"/>
+  <text x="80" y="129.5" font-weight="700" fill="#1b3aa8">커밋</text>
+  <rect x="90" y="84" width="34" height="16" rx="8" fill="#efe7fb" stroke="#6b3fc0" stroke-width="1"/>
+  <text x="107" y="96" font-size="10.5" font-weight="700" fill="#6b3fc0">AI</text>
+  <rect x="170" y="54" width="160" height="144" rx="10" fill="#eceff5" stroke="#8a97ab"/>
   <text x="250" y="74" font-weight="700">실행 검증</text>
-  <rect x="180" y="84" width="140" height="42" rx="8" fill="#ffffff" stroke="#8a97ab" stroke-width="1"/>
-  <text x="250" y="102" font-weight="700" fill="#101c30">테스트 코드</text>
-  <text x="250" y="118" font-size="11" fill="#44546b">단위 · 통합 · e2e</text>
-  <rect x="180" y="134" width="140" height="42" rx="8" fill="#ffffff" stroke="#8a97ab" stroke-width="1"/>
-  <text x="250" y="152" font-weight="700" fill="#101c30">동작 확인</text>
-  <text x="250" y="168" font-size="11" fill="#44546b">AI가 앱 실행</text>
-  <rect x="370" y="54" width="160" height="132" rx="10" fill="#eceff5" stroke="#8a97ab"/>
+  <rect x="180" y="88" width="140" height="42" rx="8" fill="#ffffff" stroke="#8a97ab" stroke-width="1"/>
+  <text x="250" y="108" font-weight="700" fill="#101c30">테스트 코드</text>
+  <text x="250" y="124" font-size="11" fill="#44546b">단위 · 통합 · e2e</text>
+  <rect x="280" y="77" width="34" height="16" rx="8" fill="#e4e9f1" stroke="#44546b" stroke-width="1"/>
+  <text x="297" y="89" font-size="10.5" font-weight="700" fill="#44546b">코드</text>
+  <rect x="180" y="146" width="140" height="42" rx="8" fill="#ffffff" stroke="#8a97ab" stroke-width="1"/>
+  <text x="250" y="166" font-weight="700" fill="#101c30">동작 확인</text>
+  <text x="250" y="182" font-size="11" fill="#44546b">앱을 띄워 써 봄</text>
+  <rect x="280" y="135" width="34" height="16" rx="8" fill="#efe7fb" stroke="#6b3fc0" stroke-width="1"/>
+  <text x="297" y="147" font-size="10.5" font-weight="700" fill="#6b3fc0">AI</text>
+  <rect x="370" y="54" width="160" height="144" rx="10" fill="#eceff5" stroke="#8a97ab"/>
   <text x="450" y="74" font-weight="700">1단 리뷰</text>
-  <rect x="380" y="84" width="140" height="42" rx="8" fill="#ffffff" stroke="#8a97ab" stroke-width="1"/>
-  <text x="450" y="102" font-weight="700" fill="#101c30">지침 리뷰어</text>
-  <text x="450" y="118" font-size="11" fill="#44546b">kachi 규칙</text>
-  <rect x="380" y="134" width="140" height="42" rx="8" fill="#ffffff" stroke="#8a97ab" stroke-width="1"/>
-  <text x="450" y="152" font-weight="700" fill="#101c30">결함 리뷰어</text>
-  <text x="450" y="168" font-size="11" fill="#44546b">운영 중 터질 결함</text>
-  <path d="M650 76 L730 120 L650 164 L570 120 Z" fill="#ffffff" stroke="#2b55e0" stroke-width="1.6"/>
-  <text x="650" y="124.5" font-weight="700">P0·P1?</text>
-  <rect x="860" y="90" width="150" height="60" rx="8" fill="#ffffff" stroke="#8a97ab" stroke-width="1"/>
-  <text x="935" y="117" font-weight="700" fill="#101c30">push</text>
-  <text x="935" y="133" font-size="11" fill="#44546b">draft PR</text>
-  <path d="M650 221 L730 265 L650 309 L570 265 Z" fill="#ffffff" stroke="#2b55e0" stroke-width="1.6"/>
-  <text x="650" y="262" font-weight="700">같은 지적 재발?</text>
-  <text x="650" y="280" font-size="11" fill="#44546b">또는 새 지적 3회 연속</text>
-  <rect x="385" y="235" width="130" height="60" rx="8" fill="#e8edfd" stroke="#2b55e0" stroke-width="1.6"/>
-  <text x="450" y="269.5" font-weight="700" fill="#1b3aa8">에이전트가 고침</text>
-  <rect x="765" y="235" width="120" height="60" rx="8" fill="#fbe9e6" stroke="#c0392b" stroke-width="1.6"/>
-  <text x="825" y="269.5" font-weight="700" fill="#8e271c">사용자가 결정</text>
-  <rect x="850" y="363" width="170" height="182" rx="10" fill="#eceff5" stroke="#8a97ab"/>
-  <text x="935" y="383" font-weight="700">PR 자동 검사</text>
-  <rect x="860" y="393" width="150" height="42" rx="8" fill="#ffffff" stroke="#8a97ab" stroke-width="1"/>
-  <text x="935" y="411" font-weight="700" fill="#101c30">2단 리뷰</text>
-  <text x="935" y="427" font-size="11" fill="#44546b">검토 봇 · 결함</text>
-  <rect x="860" y="443" width="150" height="42" rx="8" fill="#ffffff" stroke="#8a97ab" stroke-width="1"/>
-  <text x="935" y="461" font-weight="700" fill="#101c30">CI</text>
-  <text x="935" y="477" font-size="11" fill="#44546b">테스트 · e2e</text>
-  <rect x="860" y="493" width="150" height="42" rx="8" fill="#ffffff" stroke="#8a97ab" stroke-width="1"/>
-  <text x="935" y="511" font-weight="700" fill="#101c30">위험 등급</text>
-  <text x="935" y="527" font-size="11" fill="#44546b">사람이 읽을 범위</text>
-  <path d="M650 410 L730 454 L650 498 L570 454 Z" fill="#ffffff" stroke="#2b55e0" stroke-width="1.6"/>
-  <text x="650" y="458.5" font-weight="700">P0·P1?</text>
-  <rect x="385" y="424" width="130" height="60" rx="8" fill="#ffffff" stroke="#8a97ab" stroke-width="1"/>
-  <text x="450" y="451" font-weight="700" fill="#101c30">ready</text>
-  <text x="450" y="467" font-size="11" fill="#44546b">test · e2e 통과 뒤</text>
-  <rect x="205" y="424" width="130" height="60" rx="8" fill="#e3f4ed" stroke="#14805a" stroke-width="1.6"/>
-  <text x="270" y="458.5" font-weight="700" fill="#0c5a3e">사용자가 병합</text>
+  <rect x="380" y="88" width="140" height="42" rx="8" fill="#ffffff" stroke="#8a97ab" stroke-width="1"/>
+  <text x="450" y="108" font-weight="700" fill="#101c30">지침 리뷰어</text>
+  <text x="450" y="124" font-size="11" fill="#44546b">kachi 규칙</text>
+  <rect x="480" y="77" width="34" height="16" rx="8" fill="#efe7fb" stroke="#6b3fc0" stroke-width="1"/>
+  <text x="497" y="89" font-size="10.5" font-weight="700" fill="#6b3fc0">AI</text>
+  <rect x="380" y="146" width="140" height="42" rx="8" fill="#ffffff" stroke="#8a97ab" stroke-width="1"/>
+  <text x="450" y="166" font-weight="700" fill="#101c30">결함 리뷰어</text>
+  <text x="450" y="182" font-size="11" fill="#44546b">운영 중 터질 결함</text>
+  <rect x="480" y="135" width="34" height="16" rx="8" fill="#efe7fb" stroke="#6b3fc0" stroke-width="1"/>
+  <text x="497" y="147" font-size="10.5" font-weight="700" fill="#6b3fc0">AI</text>
+  <path d="M650 81 L730 125 L650 169 L570 125 Z" fill="#ffffff" stroke="#2b55e0" stroke-width="1.6"/>
+  <text x="650" y="129.5" font-weight="700">P0·P1?</text>
+  <rect x="840" y="95" width="130" height="60" rx="8" fill="#e8edfd" stroke="#2b55e0" stroke-width="1.6"/>
+  <text x="905" y="124" font-weight="700" fill="#1b3aa8">push</text>
+  <text x="905" y="140" font-size="11" fill="#44546b">draft PR</text>
+  <rect x="930" y="84" width="34" height="16" rx="8" fill="#efe7fb" stroke="#6b3fc0" stroke-width="1"/>
+  <text x="947" y="96" font-size="10.5" font-weight="700" fill="#6b3fc0">AI</text>
+  <path d="M650 231 L730 275 L650 319 L570 275 Z" fill="#ffffff" stroke="#2b55e0" stroke-width="1.6"/>
+  <text x="650" y="272" font-weight="700">같은 지적 재발?</text>
+  <text x="650" y="290" font-size="11" fill="#44546b">또는 새 지적 3회 연속</text>
+  <rect x="385" y="245" width="130" height="60" rx="8" fill="#e8edfd" stroke="#2b55e0" stroke-width="1.6"/>
+  <text x="450" y="279.5" font-weight="700" fill="#1b3aa8">에이전트가 고침</text>
+  <rect x="475" y="234" width="34" height="16" rx="8" fill="#efe7fb" stroke="#6b3fc0" stroke-width="1"/>
+  <text x="492" y="246" font-size="10.5" font-weight="700" fill="#6b3fc0">AI</text>
+  <rect x="765" y="245" width="120" height="60" rx="8" fill="#fbe9e6" stroke="#c0392b" stroke-width="1.6"/>
+  <text x="825" y="279.5" font-weight="700" fill="#8e271c">사용자가 결정</text>
+  <rect x="845" y="234" width="34" height="16" rx="8" fill="#fde9d9" stroke="#a34a0c" stroke-width="1"/>
+  <text x="862" y="246" font-size="10.5" font-weight="700" fill="#a34a0c">사람</text>
+  <rect x="770" y="373" width="265" height="322" rx="10" fill="#eceff5" stroke="#8a97ab"/>
+  <text x="902.5" y="393" font-weight="700">PR 자동 검사</text>
+  <rect x="780" y="403" width="245" height="214" rx="10" fill="#f7f8fb" stroke="#8a97ab"/>
+  <text x="902.5" y="423" font-weight="700">2단 리뷰</text>
+  <rect x="790" y="437" width="108" height="42" rx="8" fill="#ffffff" stroke="#8a97ab" stroke-width="1"/>
+  <text x="844" y="457" font-weight="700" fill="#101c30">버그 리뷰</text>
+  <text x="844" y="473" font-size="11" fill="#44546b">터질 결함</text>
+  <rect x="858" y="426" width="34" height="16" rx="8" fill="#efe7fb" stroke="#6b3fc0" stroke-width="1"/>
+  <text x="875" y="438" font-size="10.5" font-weight="700" fill="#6b3fc0">AI</text>
+  <rect x="907" y="437" width="108" height="42" rx="8" fill="#ffffff" stroke="#8a97ab" stroke-width="1"/>
+  <text x="961" y="457" font-weight="700" fill="#101c30">보안 리뷰</text>
+  <text x="961" y="473" font-size="11" fill="#44546b">공격 · 노출</text>
+  <rect x="975" y="426" width="34" height="16" rx="8" fill="#efe7fb" stroke="#6b3fc0" stroke-width="1"/>
+  <text x="992" y="438" font-size="10.5" font-weight="700" fill="#6b3fc0">AI</text>
+  <g stroke="#44546b" stroke-width="1.4" fill="none" marker-end="url(#ah)">
+    <path d="M844 479 V499"/>
+    <path d="M961 479 V499"/>
+    <path d="M902 543 V563"/>
+  </g>
+  <rect x="790" y="501" width="225" height="42" rx="8" fill="#ffffff" stroke="#8a97ab" stroke-width="1"/>
+  <text x="902.5" y="521" font-weight="700" fill="#101c30">확인</text>
+  <text x="902.5" y="537" font-size="11" fill="#44546b">새 P0·P1을 코드에 대조</text>
+  <rect x="975" y="490" width="34" height="16" rx="8" fill="#efe7fb" stroke="#6b3fc0" stroke-width="1"/>
+  <text x="992" y="502" font-size="10.5" font-weight="700" fill="#6b3fc0">AI</text>
+  <rect x="790" y="565" width="225" height="42" rx="8" fill="#ffffff" stroke="#8a97ab" stroke-width="1"/>
+  <text x="902.5" y="585" font-weight="700" fill="#101c30">게시</text>
+  <text x="902.5" y="601" font-size="11" fill="#44546b">판정 · 인라인 코멘트 · 요약</text>
+  <rect x="975" y="554" width="34" height="16" rx="8" fill="#e4e9f1" stroke="#44546b" stroke-width="1"/>
+  <text x="992" y="566" font-size="10.5" font-weight="700" fill="#44546b">코드</text>
+  <rect x="780" y="641" width="117" height="42" rx="8" fill="#ffffff" stroke="#8a97ab" stroke-width="1"/>
+  <text x="838.5" y="661" font-weight="700" fill="#101c30">CI</text>
+  <text x="838.5" y="677" font-size="11" fill="#44546b">테스트 · e2e</text>
+  <rect x="857" y="630" width="34" height="16" rx="8" fill="#e4e9f1" stroke="#44546b" stroke-width="1"/>
+  <text x="874" y="642" font-size="10.5" font-weight="700" fill="#44546b">코드</text>
+  <rect x="908" y="641" width="117" height="42" rx="8" fill="#ffffff" stroke="#8a97ab" stroke-width="1"/>
+  <text x="966.5" y="661" font-weight="700" fill="#101c30">위험 등급</text>
+  <text x="966.5" y="677" font-size="11" fill="#44546b">사람이 읽을 범위</text>
+  <rect x="985" y="630" width="34" height="16" rx="8" fill="#e4e9f1" stroke="#44546b" stroke-width="1"/>
+  <text x="1002" y="642" font-size="10.5" font-weight="700" fill="#44546b">코드</text>
+  <path d="M650 476 L730 520 L650 564 L570 520 Z" fill="#ffffff" stroke="#2b55e0" stroke-width="1.6"/>
+  <text x="650" y="524.5" font-weight="700">P0·P1?</text>
+  <rect x="385" y="490" width="130" height="60" rx="8" fill="#e8edfd" stroke="#2b55e0" stroke-width="1.6"/>
+  <text x="450" y="519" font-weight="700" fill="#1b3aa8">ready</text>
+  <text x="450" y="535" font-size="11" fill="#44546b">test · e2e 통과 뒤</text>
+  <rect x="475" y="479" width="34" height="16" rx="8" fill="#efe7fb" stroke="#6b3fc0" stroke-width="1"/>
+  <text x="492" y="491" font-size="10.5" font-weight="700" fill="#6b3fc0">AI</text>
+  <rect x="205" y="490" width="130" height="60" rx="8" fill="#e3f4ed" stroke="#14805a" stroke-width="1.6"/>
+  <text x="270" y="524.5" font-weight="700" fill="#0c5a3e">사용자가 병합</text>
+  <rect x="295" y="479" width="34" height="16" rx="8" fill="#fde9d9" stroke="#a34a0c" stroke-width="1"/>
+  <text x="312" y="491" font-size="10.5" font-weight="700" fill="#a34a0c">사람</text>
+</g>
+<g font-size="11" fill="#44546b" text-anchor="middle">
+  <rect x="40" y="670" width="34" height="16" rx="8" fill="#efe7fb" stroke="#6b3fc0" stroke-width="1"/>
+  <text x="57" y="682" font-size="10.5" font-weight="700" fill="#6b3fc0">AI</text>
+  <text x="82" y="682" text-anchor="start">읽고 판단한다</text>
+  <rect x="165" y="670" width="34" height="16" rx="8" fill="#e4e9f1" stroke="#44546b" stroke-width="1"/>
+  <text x="182" y="682" font-size="10.5" font-weight="700" fill="#44546b">코드</text>
+  <text x="207" y="682" text-anchor="start">정해진 대로 한다</text>
+  <rect x="305" y="670" width="34" height="16" rx="8" fill="#fde9d9" stroke="#a34a0c" stroke-width="1"/>
+  <text x="322" y="682" font-size="10.5" font-weight="700" fill="#a34a0c">사람</text>
+  <text x="347" y="682" text-anchor="start">정하고 병합한다</text>
 </g>
 </svg>
