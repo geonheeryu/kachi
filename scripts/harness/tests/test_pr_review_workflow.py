@@ -1,5 +1,5 @@
 """2단 검토 워크플로의 측정 값 step, main 커밋을 정하고 꺼내는 step, stage step, job 사이의 값 연결을 검사한다.
-스크립트의 stage 명령이 내는 결과 스키마와 시스템 프롬프트, 명령마다 필요한 인자만 받는지도 본다.
+스크립트의 stage 명령이 내는 결과 스키마와 시스템 프롬프트, usage 명령이 내는 측정 값, 명령마다 필요한 인자만 받는지도 본다.
 
 워크플로는 workflow_steps로 읽는다. step은 id로 찾고, run 블록은 GitHub처럼 셸에 넘겨 실행한다.
 """
@@ -185,6 +185,66 @@ class UsageStepTests(StepRunner):
             self.usage("success", "skipped"),
             {"model": self.PRIMARY, "turns": "", "subtype": "", "cost": ""},
         )
+
+
+class UsageCommandTests(StepRunner):
+    """usage 명령이 실행 기록과 모델 단계의 outcome으로 측정 값을 GITHUB_OUTPUT에 쓴다. 워크플로의 step도 같은 글을 쓴다."""
+
+    def check(self, written: str, record: str | None = "[]", claude: str = "success", fallback: str = "skipped") -> None:
+        if record is not None:
+            (self.runner_temp / EXECUTION_FILE).write_text(record, encoding="utf-8")
+        env = {"CLAUDE_OUTCOME": claude, "FALLBACK_OUTCOME": fallback, "REVIEW_MODEL": "primary-model", "REVIEW_FALLBACK_MODEL": "fallback-model"}
+        runner = {"PATH": os.environ["PATH"], "RUNNER_TEMP": str(self.runner_temp), "GITHUB_OUTPUT": str(self.output)}
+        self.output.write_text("")
+        done = subprocess.run([sys.executable, str(SCRIPTS_DIR / "pr_review.py"), "usage"], env={**runner, **env}, capture_output=True, text=True)
+        self.assertEqual((done.returncode, done.stderr), (0, ""))
+        self.assertEqual(self.output.read_text(encoding="utf-8"), written)
+        self.output.write_text("")
+        step_done = self.run_step("usage", [sys.executable], env)
+        self.assertEqual(step_done.returncode, 0, step_done.stderr)
+        self.assertEqual(self.output.read_text(encoding="utf-8"), written)
+
+    def test_values_come_from_the_last_result(self):
+        messages = [
+            {"type": "result", "subtype": "error_during_execution", "num_turns": 1, "total_cost_usd": 0.01},
+            {"type": "result", "subtype": "success", "num_turns": 12, "total_cost_usd": 0.5123},
+            {"type": "assistant", "num_turns": 99},
+            "글",
+        ]
+        self.check("model=primary-model\nturns=12\nsubtype=success\ncost=0.5123\n", json.dumps(messages))
+
+    def test_record_that_is_missing_or_cannot_be_read_leaves_only_the_model(self):
+        for record in (None, "", "{", "{}", "null", "[]", '[{"type": "assistant"}]'):
+            with self.subTest(record=record):
+                self.check("model=primary-model\nturns=\nsubtype=\ncost=\n", record)
+
+    def test_model_is_the_one_whose_step_ran_last(self):
+        models = {
+            ("success", "skipped"): "primary-model",
+            ("failure", "skipped"): "primary-model",
+            ("cancelled", "skipped"): "primary-model",
+            ("success", "success"): "fallback-model",
+            ("failure", "success"): "fallback-model",
+            ("failure", "failure"): "fallback-model",
+            ("skipped", "skipped"): "",
+        }
+        for (claude, fallback), model in models.items():
+            with self.subTest(claude=claude, fallback=fallback):
+                self.check(f"model={model}\nturns=\nsubtype=\ncost=\n", claude=claude, fallback=fallback)
+
+    def test_value_with_a_line_break_does_not_add_an_output(self):
+        messages = [{"type": "result", "subtype": "success\nmodel=other", "num_turns": "3\n", "total_cost_usd": "1\ncost=2"}]
+        self.check("model=primary-model\nturns=\nsubtype=\ncost=\n", json.dumps(messages))
+
+    def test_cost_has_four_decimals_or_is_empty(self):
+        # 키는 실행 기록에 적히는 JSON 글이다
+        costs = {
+            "1.1494840000000002": "1.1495", "5e-05": "0.0001", "1.2e-03": "0.0012", "3": "3.0000",
+            "true": "", "NaN": "", "Infinity": "", "null": "", '"0.5"': "", "1" + "0" * 400: "",
+        }
+        for raw, cost in costs.items():
+            with self.subTest(raw=raw[:20]):
+                self.check(f"model=primary-model\nturns=\nsubtype=\ncost={cost}\n", f'[{{"type": "result", "total_cost_usd": {raw}}}]')
 
 
 class WiringTests(unittest.TestCase):
@@ -572,6 +632,43 @@ class StageDirectoryReviewTests(StageRunner):
         done = self.run_stage(self.repo, self.main)
         self.assert_fails_without_output(done)
         self.assertIn("ls-tree", done.stderr)
+
+
+class ConfirmStageTests(StageRunner):
+    """stage --name confirm이 공통 지침, 루트 REVIEW.md, 확인 지침, 하위 REVIEW.md의 순서로 잇고 확인 결과의 스키마를 낸다."""
+
+    def test_prompt_order_and_schema(self):
+        repo = self.temp / "repo"
+        repo.mkdir()
+        git(repo, "init", "-q", "-b", "main")
+        ref = commit_files(repo, {
+            ".agents/pr-review-common.md": "공통 지침", "REVIEW.md": "루트 규칙", ".agents/pr-review-confirm.md": "확인 지침", "core/REVIEW.md": "core 규칙",
+        }, "main")
+        self.write_changed("core/src/X.kt")
+        done = self.run_stage(repo, ref, name="confirm")
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(self.out.read_text(encoding="utf-8"), "공통 지침\n\n루트 규칙\n\n확인 지침\n\n# core/REVIEW.md\n\ncore 규칙")
+        omitted, schema = self.output.read_text(encoding="utf-8").splitlines()
+        self.assertEqual(omitted, "omitted=[]")
+        self.assertEqual(json.loads(schema.removeprefix("schema=")), {
+            "type": "object",
+            "properties": {"decisions": {"type": "array", "items": {
+                "type": "object",
+                "properties": {
+                    "id": {"type": "string"},
+                    "decision": {"type": "string", "enum": ["유지", "기각", "근거 없음"]},
+                    "note": {"type": "string"},
+                },
+                "required": ["id", "decision", "note"],
+            }}},
+            "required": ["decisions"],
+        })
+
+    def test_every_prompt_file_is_in_the_repository(self):
+        for name, stage in pr_review.STAGES.items():
+            for path in stage.prompt_files:
+                with self.subTest(stage=name, path=path):
+                    self.assertTrue((ROOT / path).is_file())
 
 
 class StageStepTests(PickedCommitRunner):

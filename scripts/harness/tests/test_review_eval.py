@@ -13,6 +13,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
+import pr_review
 import workflow_steps
 from helpers import SCRIPTS_DIR, Repo, git
 from review_eval import run
@@ -333,12 +334,23 @@ class ConfigCommitTests(EvalTestCase):
         changed = history.config_with(WORKFLOW_PATH, WORKFLOW.replace("id: claude\n", "id: other\n"))
         self.assert_fails_without_calls(self.score("--config-ref", changed), "id: claude")
 
-    def test_another_stage(self):
+    def test_workflow_that_expects_another_stage(self):
         self.case()
-        stages = re.sub(r"^STAGES = \{", 'STAGES = {"security": Stage(RESULT_SCHEMA, ()), ', SCRIPT, flags=re.M)
-        self.assertNotEqual(stages, SCRIPT)
-        changed = history.config_with("scripts/harness/pr_review.py", stages)
-        self.assert_fails_without_calls(self.score("--config-ref", changed), "security")
+        for expected in ("bug,confirm", "security", ""):
+            with self.subTest(expected=expected):
+                changed = history.config_with(
+                    WORKFLOW_PATH, WORKFLOW.replace("PR_REVIEW_EXPECTED: bug\n", f"PR_REVIEW_EXPECTED: {expected}\n")
+                )
+                self.assertNotEqual(changed, history.config)
+                self.assert_fails_without_calls(self.score("--config-ref", changed), f"bug 하나가 아니다: {expected or '없음'}")
+
+    def test_stage_that_the_workflow_does_not_expect_is_not_scored(self):
+        self.case()
+        self.assertIn("confirm", pr_review.STAGES)
+        self.assertIn("PR_REVIEW_EXPECTED: bug\n", WORKFLOW)
+        done = self.score(reviews=[result(finding())], judges=[same("C-1", "R1-1")])
+        self.assert_scored(done, "후보 1/1 · 게시 1/1")
+        self.assertEqual(len(self.recorded("review")), 1)
 
     def test_missing_function(self):
         self.case()

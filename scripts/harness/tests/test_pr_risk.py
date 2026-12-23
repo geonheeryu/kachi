@@ -72,6 +72,11 @@ class RuleFileTests(unittest.TestCase):
             with self.subTest(path=path):
                 self.assertEqual(tier_of(changed(path)), "review-guard")
 
+    def test_confirm_instructions_are_protected_and_review_guard(self):
+        path = ".agents/pr-review-confirm.md"
+        self.assertEqual(pr_review.protecting_glob(path), path)
+        self.assertEqual(tier_of(changed(path)), "review-guard")
+
     def test_architecture_test_is_review_guard(self):
         path = "ai-service/src/test/kotlin/me/rgunny/kachi/ai/architecture/ArchitectureTest.kt"
         self.assertIn("arch-test", rules_of(changed(path)))
