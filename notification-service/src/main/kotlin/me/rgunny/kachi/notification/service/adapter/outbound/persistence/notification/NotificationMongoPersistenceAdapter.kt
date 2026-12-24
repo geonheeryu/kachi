@@ -1,6 +1,5 @@
 package me.rgunny.kachi.notification.service.adapter.outbound.persistence.notification
 
-import com.mongodb.MongoCommandException
 import java.time.Instant
 import kotlinx.coroutines.reactor.awaitSingle
 import kotlinx.coroutines.reactor.awaitSingleOrNull
@@ -9,6 +8,7 @@ import me.rgunny.kachi.notification.domain.Notification
 import me.rgunny.kachi.notification.domain.NotificationHistory
 import me.rgunny.kachi.notification.domain.NotificationId
 import me.rgunny.kachi.notification.domain.NotificationStatus
+import me.rgunny.kachi.notification.service.adapter.outbound.persistence.isMongoWriteConflict
 import me.rgunny.kachi.notification.service.adapter.outbound.persistence.notification.NotificationDocument
 import me.rgunny.kachi.notification.service.adapter.outbound.persistence.notification.NotificationDocumentMapper
 import me.rgunny.kachi.notification.service.adapter.outbound.persistence.notification.NotificationHistoryDocument
@@ -185,15 +185,4 @@ class NotificationMongoPersistenceAdapter(
         const val FIELD_CLAIMED_BY = "claimedBy"
         const val FIELD_REQUEST_ID = "requestId"
     }
-}
-
-private fun Throwable.isMongoWriteConflict(): Boolean {
-    var current: Throwable? = this
-    while (current != null) {
-        if (current is MongoCommandException && current.code == 112) {
-            return true
-        }
-        current = current.cause
-    }
-    return false
 }

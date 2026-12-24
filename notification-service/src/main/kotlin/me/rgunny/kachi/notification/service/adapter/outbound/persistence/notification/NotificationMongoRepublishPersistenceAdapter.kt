@@ -11,8 +11,10 @@ import me.rgunny.kachi.notification.domain.NotificationId
 import me.rgunny.kachi.notification.domain.NotificationOutbox
 import me.rgunny.kachi.notification.domain.NotificationOutboxStatus
 import me.rgunny.kachi.notification.domain.NotificationStatus
+import me.rgunny.kachi.notification.service.adapter.outbound.persistence.isMongoWriteConflict
 import me.rgunny.kachi.notification.service.adapter.outbound.persistence.outbox.NotificationOutboxDocument
 import me.rgunny.kachi.notification.service.adapter.outbound.persistence.outbox.NotificationOutboxDocumentMapper
+import org.springframework.dao.DataAccessException
 import org.springframework.data.domain.Sort
 import org.springframework.data.mongodb.core.ReactiveMongoTemplate
 import org.springframework.data.mongodb.core.query.Criteria
@@ -24,8 +26,6 @@ import org.springframework.transaction.reactive.executeAndAwait
 
 /**
  * 멈춘 알림의 조회와 재발행·종료 저장의 MongoDB 구현.
- *
- * 같은 알림을 두 트랜잭션이 함께 바꾸면 하나는 false가 아니라 write conflict 예외로 끝난다.
  */
 @Repository
 class NotificationMongoRepublishPersistenceAdapter(
@@ -72,17 +72,17 @@ class NotificationMongoRepublishPersistenceAdapter(
         previous: Notification,
         outbox: NotificationOutbox,
     ): Boolean {
-        return transactionalOperator.executeAndAwait {
+        return saveInTransaction {
             // 1. 메시지를 만들 outbox가 이미 있거나 되살릴 행이 다른 것이면 아무것도 바꾸지 않는다.
             val unpublished = findUnpublishedOutboxes(listOf(previous.id.id.toString()))
             val revivable = unpublished.any { it.id == outbox.id.id.toString() }
             if (unpublished.any { !it.isDead() } || (unpublished.isNotEmpty() && !revivable)) {
-                return@executeAndAwait false
+                return@saveInTransaction false
             }
 
             // 2. 알림이 조회한 때와 같을 때만 상태를 바꾼다.
             if (!updateIfUnchanged(notification, previous)) {
-                return@executeAndAwait false
+                return@saveInTransaction false
             }
             insertUncommittedHistories(notification)
 
@@ -97,13 +97,29 @@ class NotificationMongoRepublishPersistenceAdapter(
     }
 
     override suspend fun saveExpired(notification: Notification, previous: Notification): Boolean {
-        return transactionalOperator.executeAndAwait {
+        return saveInTransaction {
             val unpublished = findUnpublishedOutboxes(listOf(previous.id.id.toString()))
             if (unpublished.any { !it.isDead() } || !updateIfUnchanged(notification, previous)) {
-                return@executeAndAwait false
+                return@saveInTransaction false
             }
             insertUncommittedHistories(notification)
             true
+        }
+    }
+
+    /**
+     * 저장을 한 트랜잭션으로 묶고 write conflict를 false로 바꾸는 함수.
+     *
+     * write conflict는 조회한 뒤 다른 트랜잭션이 같은 알림이나 outbox를 바꿨다는 뜻이다.
+     */
+    private suspend fun saveInTransaction(save: suspend () -> Boolean): Boolean {
+        return try {
+            transactionalOperator.executeAndAwait { save() }
+        } catch (exception: DataAccessException) {
+            if (!exception.isMongoWriteConflict()) {
+                throw exception
+            }
+            false
         }
     }
 
