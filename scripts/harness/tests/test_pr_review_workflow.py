@@ -1151,7 +1151,7 @@ class ConfirmJobTests(WorkflowRunner):
         passed = {name for name in mapping(job("post"), "env") if name.startswith("PR_REVIEW_")}
         read = ReadNames({
             **os.environ, "PR_REVIEW_RESULT": bug_result("P1"), "PR_REVIEW_RESULT_SECURITY": bug_result("P1"),
-            "PR_REVIEW_EXPECTED": "bug,security,confirm", "PR_REVIEW_VERSION": "none",
+            "PR_REVIEW_EXPECTED": "bug,security,confirm", "PR_REVIEW_VERSION": "none", "PR_REVIEW_SEEN": "0",
         })
         with mock.patch.object(pr_review, "gh", FakeGh()), mock.patch.object(os, "environ", read), contextlib.redirect_stdout(io.StringIO()):
             self.assertEqual(pr_review.post("o/r", 1, FakeGh().info["head"]["sha"]), 0)

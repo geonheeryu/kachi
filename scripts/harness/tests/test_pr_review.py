@@ -517,6 +517,18 @@ class RenderTests(unittest.TestCase):
         self.assertNotIn("sk-ant-oat01", body)
         self.assertNotIn("ghs_abcdefghij", body)
 
+    def test_installation_token_with_a_jwt_is_redacted_whole(self):
+        token = "ghs_1234567_eyJhbGciOiJSUzI1NiJ9.eyJpc3MiOiIxMjM0NTY3In0.c2lnbmF0-dXJl_x"
+        review = pr_review.build_review(result([finding(title="토큰", why=f"로그에 {token} 이 남는다")]), None, "abc", {"src/A.kt"})
+        body = pr_review.render_summary(review)
+        self.assertIn("로그에 [가림] 이 남는다".replace("[", "&#91;").replace("]", "&#93;"), body)
+        for part in token.split("."):
+            self.assertNotIn(part, body)
+        for prefix in ("ghs_", "ghs_123_456_", "ghs_12-34."):
+            with self.subTest(prefix=prefix):
+                self.assertEqual(pr_review.redact(f"앞 {prefix}eyJhbGciOiJSUzI1NiJ9.eyJpc3Mi.c2lnbmF0-dXJl_x 뒤"), "앞 [가림] 뒤")
+        self.assertEqual(pr_review.redact("src/weighs_notification_dedupe_window.py"), "src/weighs_notification_dedupe_window.py")
+
 
 class FindingPathTests(unittest.TestCase):
     """지적의 경로는 diff의 경로 그대로 남고, 요약에는 한 줄 표기로 적힌다."""
@@ -650,7 +662,7 @@ class FakeGh:
                 self.inline_paths.append(payload["path"])
                 self.inline_bodies.append(KEY_LINE.sub("", body))
                 if not self.inline:
-                    return ""
+                    raise RuntimeError("gh api 실패: 인라인\n::error::둘째 ##[error]줄")
                 self.inlines.append({**comment(len(self.inline_paths), pr_review.BOT_LOGIN, body), "html_url": f"{INLINE}{len(self.inline_paths)}"})
                 return json.dumps(self.inlines[-1])
             if self.summary_fails:
@@ -682,7 +694,7 @@ class FakeGh:
         return pr_review.find_previous_summary(self.comments)["body"]
 
 
-def run_post(gh, raw, seen="", head=HEAD, log=None, **extra):
+def run_post(gh, raw, seen="0", head=HEAD, log=None, **extra):
     """판을 주지 않으면 리뷰가 지금 요약을 읽은 것이다."""
     if "PR_REVIEW_VERSION" not in extra:
         summary = pr_review.find_previous_summary(gh.comments)
@@ -739,13 +751,6 @@ class PostTests(unittest.TestCase):
         self.assertEqual(run_post(gh, passing(), seen="41"), 0)
         self.assertIn("### 봇 판정: 수정 필요", gh.summary())
         self.assertEqual(pr_review.parse_state(gh.summary())["seen"], 41)
-
-    def test_missing_or_malformed_seen_is_zero(self):
-        for raw in ("", "x", "4.5"):
-            with self.subTest(seen=raw):
-                gh = FakeGh()
-                run_post(gh, passing(), seen=raw)
-                self.assertEqual(pr_review.parse_state(gh.summary())["seen"], 0)
 
     def test_missing_or_malformed_result_writes_incomplete_summary(self):
         for raw in ("", "결과 아님", "[1]"):
@@ -813,8 +818,9 @@ class InlineTests(unittest.TestCase):
         self.assertEqual(len(gh.inline_paths), 1)
 
     def test_failed_inline_comment_is_written_in_place_of_the_link(self):
-        gh = FakeGh(inline=False)
-        self.assertEqual(run_post(gh, passing()), 0)
+        gh, log = FakeGh(inline=False), io.StringIO()
+        self.assertEqual(run_post(gh, passing(), log=log), 0)
+        self.assertIn("R1-1의 인라인 코멘트를 달지 못했다: gh api 실패: 인라인 : :error: :둘째 ## [error]줄\n", log.getvalue())
         self.assertIn("- [P1] R1-1 `src/A.kt:3` · 인라인 없음\n  - 결함\n", gh.summary())
         self.assertEqual(pr_review.parse_state(gh.summary())["findings"][0]["url"], "")
 
@@ -2279,6 +2285,18 @@ class MergedReviewTests(unittest.TestCase):
             with self.subTest(answers=answers):
                 self.assertEqual(self.after(self.carried(["bug", "security"]), *answers), expected)
 
+    def test_heaviest_of_several_answers_to_one_finding_counts(self):
+        """순서로 고르면 남음 뒤에 해결됨을 낸 P0이 통과한다."""
+        for grade, before in (("P0", OPEN), ("P1", OPEN), ("P1", EXPLAINED)):
+            for given, expected in (((OPEN, RESOLVED), OPEN), ((EXPLAINED, OPEN), OPEN), ((RESOLVED, RESOLVED), RESOLVED)):
+                for statuses in (given, given[::-1]):
+                    with self.subTest(grade=grade, before=before, statuses=statuses):
+                        gh = self.carried(["bug"], before, grade=grade)
+                        several = result(previous=[{"id": "R1-1", "status": status, "note": f"{status} 글"} for status in statuses])
+                        self.post(several, result(), gh=gh, head=push(gh), seen="50")
+                        [item] = state_of(gh)["findings"]
+                        self.assertEqual(item["status"], expected)
+
     def test_p0_of_both_reviewers_is_not_explained(self):
         for answers in ((EXPLAINED, EXPLAINED), (RESOLVED, EXPLAINED), (EXPLAINED, RESOLVED)):
             with self.subTest(answers=answers):
@@ -2296,7 +2314,7 @@ class MergedReviewTests(unittest.TestCase):
             with self.subTest(before=before, answers=answers):
                 self.assertEqual(self.after(self.carried(["bug", "security"], before), *answers), expected)
 
-    def answers(self, gh, bug, security, head, seen=""):
+    def answers(self, gh, bug, security, head, seen="0"):
         """두 리뷰어가 head에서 R1-1에 답한 뒤의 상태와 open_at. 답이 None이면 답을 빠뜨린 것이다."""
         raws = [result(previous=[{"id": "R1-1", "status": status, "note": "답"}] if status else []) for status in (bug, security)]
         self.post(*raws, gh=gh, head=push(gh, head), seen=seen)
@@ -2786,10 +2804,23 @@ class VersionTests(unittest.TestCase):
                     gh = FakeGh()
                     self.assertEqual(self.post(gh, passing(), read, **extra), 1)
                     self.assertEqual((gh.writes, gh.inlines), (0, []))
-                    self.assertIn("::error::PR_REVIEW_VERSION이 없거나 꼴이 맞지 않아 게시하지 않는다.", self.log)
+                    self.assertIn("::error::PR_REVIEW_VERSION이나 PR_REVIEW_SEEN이 없거나 꼴이 맞지 않아 게시하지 않는다.", self.log)
                     self.assertIn("- [P1] `src/A.kt:3` 결함", self.log.splitlines())
                     # 전체를 다시 돌려도 값이 생기지 않는다
                     self.assertNotIn("실행 전체를 다시 돌린다", self.log)
+
+    def test_result_without_a_readable_seen_is_not_posted(self):
+        """0으로 읽으면 봇이 받아들인 소명을 모두 버린다."""
+        gh = FakeGh(comments=[comment(50, AUTHOR, "R1-1: 의도")])
+        self.post(gh, passing(), self.read(gh), seen="50")
+        before = self.written(gh)
+        head = push(gh)
+        explained = result(previous=[{"id": "R1-1", "status": "소명됨", "note": "의도"}])
+        for seen in ("", "abc", "-1", "50\n"):
+            with self.subTest(seen=seen):
+                self.assertEqual(self.post(gh, explained, self.read(gh, head), head=head, seen=seen), 1)
+                self.assertEqual(self.written(gh), before)
+                self.assertIn("PR_REVIEW_SEEN이 없거나 꼴이 맞지 않아 게시하지 않는다.", self.log)
 
     def test_run_without_a_version_and_a_result_writes_the_incomplete_summary(self):
         """collect가 실패한 실행에는 판이 없다."""
@@ -2896,7 +2927,7 @@ class VersionTests(unittest.TestCase):
     def test_finding_already_explained_needs_no_comment_again(self):
         gh = FakeGh(comments=[comment(50, AUTHOR, "R1-1: 의도")])
         self.post(gh, passing(), self.read(gh))
-        for seen, note in (("50", "첫 글"), ("", "다음 글")):
+        for seen, note in (("50", "첫 글"), ("0", "다음 글")):
             self.post(gh, result(previous=[{"id": "R1-1", "status": "소명됨", "note": note}]), self.read(gh), seen=seen)
             self.assertEqual((self.finding(gh)["status"], self.finding(gh)["note"]), ("소명됨", note))
 
