@@ -107,7 +107,7 @@ def is_unchanged_merge(sha: str) -> bool:
     """1단 리뷰를 면제하는 병합 커밋인지 본다. 앞 PR이 squash로 병합된 main을, 앞 PR의 커밋이 이미 든 브랜치에 병합한 것이다.
 
     결과의 내용이 첫 부모와 같고, 둘째 부모인 main 커밋의 내용이 첫 부모의 이력에서 1단이 본 커밋의 내용과 같아야 한다.
-    2단의 대조(review_bot/stage1.py의 unchanged_merges)가 같은 조건을 쓴다.
+    2단의 대조(review_bot/stage1.py의 unchanged_merges)는 base가 main인 PR에서만 이 커밋을 면제한다.
     """
     parents = git("rev-list", "--parents", "-n", "1", sha).split()[1:]
     if len(parents) != 2 or tree_of(sha) != tree_of(parents[0]) or not on_main(parents[1]):

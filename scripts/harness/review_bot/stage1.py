@@ -73,9 +73,11 @@ def tree_of(repo: str, sha: str) -> str:
 
 
 def unchanged_merges(repo: str, commits: dict[str, dict], covered: set[str]) -> set[str]:
-    """1단 리뷰를 면제하는 병합 커밋. 조건과 까닭은 push gate(githooks/review_gate.py의 is_unchanged_merge)와 같다.
+    """1단 리뷰를 면제하는 병합 커밋. 앞 PR이 squash로 병합된 main을, 앞 PR의 커밋이 이미 든 브랜치에 병합한 것이다.
 
+    결과의 내용이 첫 부모와 같고, 둘째 부모인 main 커밋의 내용이 첫 부모까지의 커밋 가운데 covered에 든 것의 내용과 같아야 한다.
     base가 main인 PR의 커밋 목록 전체를 받아야 한다. 그래야 목록에 없는 둘째 부모가 main에 있는 커밋이다.
+    push gate(githooks/review_gate.py의 is_unchanged_merge)도 이 커밋을 면제한다.
     """
     found = set()
     for sha, commit in commits.items():
