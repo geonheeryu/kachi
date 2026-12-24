@@ -18,7 +18,7 @@ notification-routing과 notification-worker는 같은 internal API로 키워드�
 - 내 채널 바인딩 등록(Slack·Discord webhook, Telegram 연결 링크), 조회, 해지 API
 - 활성 키워드, 키워드·역할별 수신자, 구독 수신자 페이지, 수신 주소, Telegram 연결 internal API
 - Spring Security 기반 JWT 인증 필터
-- Actuator health endpoint
+- Actuator `health`, `prometheus` endpoint. 둘 다 인증 없이 열린다
 
 ## API
 
@@ -390,6 +390,13 @@ Health check:
 ```sh
 curl "http://localhost:8080/actuator/health"
 ```
+
+`/actuator/prometheus`는 Prometheus가 scrape한다.
+
+- security chain은 actuator 경로 가운데 `health`와 `prometheus`만 permitAll로 두고, 나머지에는 토큰을 요구한다.
+- 서비스는 모든 네트워크 인터페이스에서 듣는다. user-service를 외부에 공개하는 배포에서는 이 경로를 네트워크에서 막아야 한다.
+- 지표의 tag에는 사용자 id와 채널 주소가 없다. 요청 지표의 `uri`는 값이 아니라 경로 틀이다.
+  - 예: `/api/{version}/internal/users/{userId}/channel-bindings/{channel}`
 
 테스트:
 

@@ -92,7 +92,7 @@ docker compose -f infra/docker-compose.yml -f infra/docker-compose.mysql.yml -f 
 `docker compose -p kachi ps`로 전체 상태를 한 번에 확인하고, 조합한 파일에 `down`을 주면 함께 정리된다.
 
 Grafana는 `http://localhost:3000`, Prometheus는 `http://localhost:9094`에서 확인한다.
-Prometheus는 `notification-routing`, `notification-service`, `notification-worker`, `story-service`의 `/actuator/prometheus`를 scrape한다.
+Prometheus는 서비스 7개의 `/actuator/prometheus`를 scrape한다. 포트는 [포트 구성](./docs/포트-구성.md)에 있다.
 
 설정은 두 층으로 나뉜다. `application.yaml`은 환경과 무관한 동작 정의와 함께
 secret·서비스 간 URL·인스턴스 식별자를 `${ENV}` 형태로 요구하고, `application-local.yaml`은

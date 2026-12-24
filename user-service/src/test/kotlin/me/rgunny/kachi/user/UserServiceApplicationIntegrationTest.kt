@@ -38,4 +38,14 @@ class UserServiceApplicationIntegrationTest @Autowired constructor(
 
         assertContains(result.response.contentAsString, "\"status\":\"UP\"")
     }
+
+    @Test
+    @DisplayName("Prometheus endpoint는 인증 없이 지표를 반환한다")
+    fun getPrometheusWithoutAuthentication() {
+        val result = mockMvc.get("/actuator/prometheus").andExpect {
+            status { isOk() }
+        }.andReturn()
+
+        assertContains(result.response.contentAsString, "jvm_memory_used_bytes")
+    }
 }

@@ -73,7 +73,7 @@ Prometheus에서는 Micrometer 이름의 점(`.`)이 underscore(`_`)로 변환�
 
 ## 수집과 표시
 
-> 미구현. 이슈 #62. 지금 동작은 README.md
+> 현행: docs/포트-구성.md
 
 Prometheus는 15초마다 아래 endpoint를 scrape한다.
 
