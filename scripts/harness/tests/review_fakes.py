@@ -12,6 +12,7 @@ from review_bot.state import find_previous_summary
 
 AUTHOR = "writer"
 HEAD = "abc1234def".ljust(40, "0")
+BASE = "ba5e".ljust(40, "0")  # 1단 회차의 base
 INLINE = "https://github.com/o/r/pull/1#discussion_r"
 KEY_LINE = re.compile(r"\n\n<!-- pr-review-finding [0-9a-f]{16}-R[0-9]+-[0-9]+ -->\Z")
 PATCH = (
@@ -41,7 +42,7 @@ def comment(comment_id, login, body):
 
 def stage1_comment(*ends, login=AUTHOR, comment_id=800, newline="\n"):
     """검토 끝 커밋마다 회차 줄이 하나씩 있는 1단 결과 코멘트."""
-    rounds = [f"- round={i} end={end} verdict=통과" for i, end in enumerate(ends, 1)]
+    rounds = [f"- round={i} base={BASE} end={end} verdict=통과" for i, end in enumerate(ends, 1)]
     return comment(comment_id, login, newline.join([STAGE1_MARKER, "남은 P2 0건", *rounds, ""]))
 
 
@@ -51,6 +52,7 @@ class FakeGh:
     단 인라인 코멘트는 inlines에 남는다. inline_bodies는 끝의 키를 뺀 글이다. summary_fails를 켜면 요약 쓰기가 실패한다.
     inline_response를 주면 인라인 코멘트를 단 요청에 그 글로 답한다.
     trees는 커밋의 내용 해시이고, 적지 않은 커밋은 자기 SHA를 내용 해시로 쓴다.
+    ranges는 1단 대조가 견주는 범위(`<BASE나 PR의 base>...<끝>`)의 diff다. 적지 않은 범위의 diff는 끝 커밋마다 다르다.
     history는 PR의 커밋과 부모다. 주지 않으면 PR의 커밋은 head 하나이고 1단 결과 코멘트가 그 커밋을 덮는다.
     """
 
@@ -63,6 +65,8 @@ class FakeGh:
         self.commits_fail = False
         self.trees = {}
         self.tree_fails = False
+        self.ranges = {}
+        self.ranges_fail = False
         self.comments = list(comments)
         self.diff = diff
         self.compared = diff if compared is None else compared
@@ -101,7 +105,14 @@ class FakeGh:
             return "{}"
         if "Accept: application/vnd.github.diff" in args:
             self.diff_requests += 1
-            return self.compared if "/compare/" in path else self.diff
+            if "/compare/" not in path:
+                return self.diff
+            commits = path.split("/compare/")[1]
+            if commits.split("...")[0] not in (BASE, self.info["base"]["ref"]):
+                return self.compared
+            if self.ranges_fail:
+                raise RuntimeError("gh api 실패: 비밀 응답")
+            return self.ranges.get(commits) or PATCH.replace("+b", f"+{commits.split('...')[1]}")
         if path.endswith("/commits"):
             if self.commits_fail:
                 raise RuntimeError("gh api 실패: 비밀 응답")
