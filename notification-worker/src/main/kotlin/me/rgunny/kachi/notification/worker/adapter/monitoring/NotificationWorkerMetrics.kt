@@ -184,7 +184,7 @@ class NotificationWorkerMetrics(
     }
 
     fun recordProcessingRecovery(result: RecoverStaleProcessingDispatchResult, elapsed: Duration) {
-        // Timer count는 회수 tick 횟수, Counter는 회수한 알림 수
+        // Timer count는 회수 tick 횟수, Counter는 결과별 알림 수
         registry.timer(
             NotificationWorkerMetricContract.Names.PROCESSING_RECOVERY_DURATION,
             NotificationWorkerMetricContract.Tags.RESULT,
