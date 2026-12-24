@@ -12,6 +12,7 @@ import me.rgunny.kachi.notification.domain.NotificationOutboxStatus
 import me.rgunny.kachi.notification.domain.retry.RetryPolicy
 import me.rgunny.kachi.notification.service.adapter.outbound.persistence.PersistenceAdapterIntegrationTest
 import me.rgunny.kachi.notification.service.adapter.outbound.persistence.outbox.NotificationOutboxDocument
+import me.rgunny.kachi.notification.service.support.putOutbox
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Nested
@@ -37,18 +38,16 @@ class NotificationMongoOutboxPersistenceAdapterIntegrationTest : PersistenceAdap
     }
 
     @Nested
-    @DisplayName("save/find")
-    inner class SaveFind {
+    @DisplayName("findById()")
+    inner class FindById {
 
         @Test
-        @DisplayName("NotificationOutbox aggregate를 저장하고 조회한다")
-        fun saveAndFind() = runBlocking {
-            val outbox = outbox()
+        @DisplayName("저장된 outbox를 식별자로 조회한다")
+        fun findOutbox() = runBlocking {
+            val outbox = mongoTemplate.putOutbox(outbox())
 
-            val saved = mongoTemplate.putOutbox(outbox)
             val found = adapter.findById(outbox.id)
 
-            assertEquals(outbox.id, saved.id)
             assertNotNull(found)
             assertEquals(outbox.id, found.id)
             assertEquals(NotificationOutboxStatus.PENDING, found.outboxStatus)

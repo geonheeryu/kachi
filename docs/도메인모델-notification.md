@@ -48,7 +48,7 @@ _Aggregate Root_
 - `markDead(now, reason)`: 자동 재시도 종료. `FAILED -> DEAD` (멱등)
 - `markSuppressed(now, reason)`: 발송하지 않고 종료(스킵). `PROCESSING -> SUPPRESSED`, 시도 횟수는 그대로, claim 해제. 사유는 `recipient unavailable: {reason}`(바인딩 없음·PENDING·REVOKED·주소 없음·채널 불일치)과 `already sent`(발송 직전 중복 가드) 두 종류
 - `recoverDeadToRequested(now, reason)`: 운영자 수동 복구. `DEAD -> REQUESTED`
-- `republishToRequested(now, reason)`: 멈춘 알림의 재발행. `PUBLISHED | PUBLISH_FAILED | RETRY_WAIT -> REQUESTED`, 시도 횟수 유지. `failureReason`을 비우고 사유는 이력에 남긴다
+- `republishToRequested(now, reason)`: 멈춘 알림의 재발행과 운영자의 outbox 복구. `PUBLISHED | PUBLISH_FAILED | RETRY_WAIT -> REQUESTED`, 시도 횟수 유지. `failureReason`을 비우고 사유는 이력에 남긴다
 - `expireToDead(now, reason)`: 재발행 기한을 넘긴 알림의 종료. `PUBLISHED | PUBLISH_FAILED | RETRY_WAIT -> DEAD`. 사유를 `failureReason`에 남긴다
 - `canRetry(maxAttempts)`: 시도 횟수가 한도 미만인지 판단한다
 
@@ -64,6 +64,7 @@ _Aggregate Root_
 - claim 정보는 `PROCESSING`일 때만 존재한다. `claimedAt`/`claimedBy`는 함께 있거나 함께 없다.
 - 수동 복구는 이전 실패 사유를 history에 남기고 현재 snapshot의 `failureReason`,
   `dispatchAttempts`, claim 정보를 초기화한다. `DEAD` outbox가 있으면 되살리고, 없을 때만 새로 만든다.
+- 재발행 횟수는 마지막 `DEAD` 복구 뒤에 `REQUESTED`로 돌아간 전이를 모두 센다. 운영자의 outbox 복구도 든다.
 - `PENDING`이나 `PUBLISHING` outbox가 있는 알림은 재발행하지 않고 기한 초과로도 끝내지 않는다.
 - 재발행, 기한 초과의 종료, 운영자의 두 복구는 알림의 조건부 갱신과 outbox 변경을 같은 트랜잭션에 저장한다.
 - adapter는 상태를 직접 조작하지 않고 core use case를 통해 변경한다.
@@ -84,7 +85,7 @@ _Enum_
                                      └─▶ DEAD ─▶ (운영자 수동 복구) REQUESTED
 
 멈춘 알림 (service, 계획, 미구현):
-  PUBLISHED | PUBLISH_FAILED | RETRY_WAIT ─┬─▶ REQUESTED (재발행)
+  PUBLISHED | PUBLISH_FAILED | RETRY_WAIT ─┬─▶ REQUESTED (재발행, 운영자의 outbox 복구)
                                            └─▶ DEAD      (기한 초과)
 ```
 

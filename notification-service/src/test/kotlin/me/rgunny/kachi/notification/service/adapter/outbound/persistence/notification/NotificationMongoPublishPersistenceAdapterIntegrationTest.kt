@@ -22,7 +22,7 @@ import me.rgunny.kachi.notification.service.adapter.outbound.persistence.Persist
 import me.rgunny.kachi.notification.service.adapter.outbound.persistence.notification.NotificationDocument
 import me.rgunny.kachi.notification.service.adapter.outbound.persistence.outbox.NotificationMongoOutboxPersistenceAdapter
 import me.rgunny.kachi.notification.service.adapter.outbound.persistence.outbox.NotificationOutboxDocument
-import me.rgunny.kachi.notification.service.adapter.outbound.persistence.outbox.putOutbox
+import me.rgunny.kachi.notification.service.support.putOutbox
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test

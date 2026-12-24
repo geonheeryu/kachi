@@ -19,7 +19,7 @@ import me.rgunny.kachi.notification.exception.NotificationOutboxNotFoundExceptio
 /**
  * Outbox DEAD 운영 복구 application service.
  *
- * 복구는 Kafka publish를 직접 수행하지 않고 outbox를 PENDING으로, 그 알림을 REQUESTED로 되돌린다.
+ * 복구는 Kafka publish를 직접 수행하지 않는다.
  * 실제 발행은 기존 PublishNotificationDispatchUseCase/scheduler가 담당해야
  * claim, retry, stale publishing 회수 규칙을 동일하게 적용할 수 있다.
  */

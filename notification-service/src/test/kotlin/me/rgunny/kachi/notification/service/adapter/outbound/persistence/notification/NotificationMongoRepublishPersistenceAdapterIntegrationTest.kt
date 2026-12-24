@@ -26,8 +26,8 @@ import me.rgunny.kachi.notification.domain.retry.RetryPolicy
 import me.rgunny.kachi.notification.service.adapter.outbound.persistence.PersistenceAdapterIntegrationTest
 import me.rgunny.kachi.notification.service.adapter.outbound.persistence.outbox.NotificationMongoOutboxPersistenceAdapter
 import me.rgunny.kachi.notification.service.adapter.outbound.persistence.outbox.NotificationOutboxDocument
-import me.rgunny.kachi.notification.service.adapter.outbound.persistence.outbox.putOutbox
 import me.rgunny.kachi.notification.service.fixture.NotificationServiceTestFixture.NOW
+import me.rgunny.kachi.notification.service.support.putOutbox
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test

@@ -1,7 +1,8 @@
-package me.rgunny.kachi.notification.service.adapter.outbound.persistence.outbox
+package me.rgunny.kachi.notification.service.support
 
 import kotlinx.coroutines.reactor.awaitSingle
 import me.rgunny.kachi.notification.domain.NotificationOutbox
+import me.rgunny.kachi.notification.service.adapter.outbound.persistence.outbox.NotificationOutboxDocumentMapper
 import org.springframework.data.mongodb.core.ReactiveMongoTemplate
 
 /**

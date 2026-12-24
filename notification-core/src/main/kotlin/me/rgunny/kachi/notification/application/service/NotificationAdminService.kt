@@ -24,7 +24,7 @@ import me.rgunny.kachi.notification.exception.NotificationNotFoundException
 /**
  * Notification 현재 상태 document 운영 기능을 담당하는 application service.
  *
- * DEAD notification 복구는 Kafka를 직접 발행하지 않고 outbox를 PENDING으로 두어 기존 publish scheduler 흐름을 재사용한다.
+ * DEAD notification 복구는 Kafka를 직접 발행하지 않고 기존 publish scheduler 흐름을 재사용한다.
  */
 class NotificationAdminService(
     private val notificationPersistencePort: NotificationPersistencePort,
