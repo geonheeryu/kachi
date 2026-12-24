@@ -14,8 +14,8 @@ import github_api
 
 STAGE1_MARKER = "<!-- stage1-review -->"
 # 1단 결과 코멘트에서 회차마다 하나인 줄. 형식의 원본은 pr-review 스킬의 "1단 결과 코멘트" 절이다
-STAGE1_ROUND = re.compile(r"- round=([0-9]+) base=([0-9a-f]{40}) end=([0-9a-f]{40}) verdict=(?:통과|수정 필요|차단)")
-ROUND_NUMBER = re.compile(r"- round=([0-9]+)\b")  # 형식이 틀린 회차 줄에서도 읽는 번호
+STAGE1_ROUND = re.compile(r"- round=([0-9]{1,4}) base=([0-9a-f]{40}) end=([0-9a-f]{40}) verdict=(?:통과|수정 필요|차단)")
+ROUND_NUMBER = re.compile(r"- round=([0-9]{1,4})\b")  # 형식이 틀린 회차 줄에서도 읽는 번호
 SHA = re.compile(r"[0-9a-f]{40}")
 NOT_COMPARED = "대조하지 않았다."  # 1단 대조를 하지 않은 실행의 failed
 
@@ -131,7 +131,6 @@ def carries_last_round(repo: str, last: Round, base: str, head: str) -> bool:
 
     앞 회차와는 견주지 않는다. 앞 회차와 같은 diff는 뒤 회차의 수정이 rebase에서 빠진 것이다.
     PR의 diff는 PR 번호가 아니라 검토 커밋(head)으로 받는다. 실행 중에 새 커밋이 올라와도 대조한 커밋 목록의 diff다.
-    push gate(githooks/review_gate.py의 carried_commits)는 로컬의 diff로 견준다.
     """
     ranges = (f"{last.base}...{last.end}", f"{quote(base)}...{head}")
     reviewed, current = (

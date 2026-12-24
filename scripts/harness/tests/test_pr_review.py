@@ -1474,6 +1474,7 @@ class StageOneCoverageTests(unittest.TestCase):
             f"- round=1 base={BASE} end={self.D} verdict=보류",
             f"  - round=1 base={BASE} end={self.D} verdict=통과",
             f"- round= base={BASE} end={self.D} verdict=통과",
+            f"- round={'1' * 5000} base={BASE} end={self.D} verdict=통과",
         )
         for line in lines:
             with self.subTest(line=line):

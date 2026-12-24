@@ -158,12 +158,11 @@ def passed_patch_ids() -> set[str]:
 
 
 def carried_commits(shas: list[str]) -> set[str]:
-    """1단 리뷰의 기록을 이어받는 커밋. rebase로 번호만 바뀐 범위의 커밋이다.
+    """1단 리뷰의 기록을 이어받는 커밋. rebase로 sha만 바뀐 범위의 커밋이다.
 
     shas의 커밋에서 끝나는 범위 가운데, diff 전체의 지문이 통과한 회차의 것과 같은 범위에 든 커밋을 찾는다.
     커밋 하나씩 견주지 않는다. 뒤 회차의 수정 커밋이 rebase에서 빠져도 남은 커밋의 지문은 그대로다.
     범위의 시작은 끝 커밋의 조상에서 찾는다. 앞 단계 위에 쌓인 브랜치의 base를 모르기 때문이다.
-    2단의 대조(review_bot/stage1.py의 carries_last_round)는 마지막 회차의 범위하고만 견준다.
     """
     if not shas or not (passed := passed_patch_ids()):
         return set()

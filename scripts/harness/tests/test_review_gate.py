@@ -231,6 +231,13 @@ class CarriedReviewTests(GateTest):
         self.move(self.first, self.fix)
         self.assert_passed(self.repo.gate())
 
+    def test_merge_of_main_that_keeps_the_diff_needs_no_note(self):
+        self.review(1, "통과", self.first, self.fix)
+        self.advance_main()
+        git("switch", "-q", "feat/x", cwd=self.repo.root)
+        git("merge", "-q", "--no-edit", "main", cwd=self.repo.root)
+        self.assert_passed(self.repo.gate())
+
     def test_lines_added_above_the_change_do_not_matter(self):
         # 2번 줄의 문맥은 파일의 첫 줄부터라 위에 줄이 더해지면 달라진다. 11번 줄만 바꾼 범위로 본다
         only_fix = self.move(self.fix)[0]
