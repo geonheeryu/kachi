@@ -56,26 +56,29 @@ class DispatchNotificationService(
         val dedupeKey = dispatchDedupeKey(command.notificationId)
 
         // 2. 멱등 마커를 1차 가드로 선점하고, 최종 중복 방어는 DB CAS claim에 맡긴다.
-        val isDuplicateDispatch = !deduplicationPort.acquire(dedupeKey, policy.dedupeTtl)
+        val markerAcquired = deduplicationPort.acquire(dedupeKey, policy.dedupeTtl)
 
         // 3. 이미 선점된 메시지는 현재 상태로 가른다. 처리 중이거나 종착이면 중복 결과를 반환한다.
-        // 아직 발송되지 않은 상태면 앞선 시도가 마커를 남기고 끝난 것일 수 있으므로 claim으로 넘긴다.
-        if (isDuplicateDispatch) {
+        // 아직 발송되지 않은 상태면 앞선 시도가 마커를 남기고 끝난 것일 수 있으므로 마커를 풀고 재시도 신호를 낸다.
+        // 바로 claim하지 않는다. 앞선 시도가 RETRY_WAIT를 저장하고 sent 마커를 풀기 전이면 already sent로 잘못 끝난다.
+        if (!markerAcquired) {
             val notification = notificationPersistencePort.findById(command.notificationId)
                 ?: throw NotificationNotFoundException(command.notificationId)
-            if (notification.status !in AWAITING_DISPATCH) {
-                return DispatchNotificationResult(
-                    notificationId = notification.id,
-                    status = notification.status,
-                    duplicated = true,
-                    dispatchAttempted = false,
-                    dispatchCompletedAt = now,
-                )
+            if (notification.status in AWAITING_DISPATCH) {
+                deduplicationPort.release(dedupeKey)
+                throw DispatchNotReadyException(command.notificationId, notification.status)
             }
+            return DispatchNotificationResult(
+                notificationId = notification.id,
+                status = notification.status,
+                duplicated = true,
+                dispatchAttempted = false,
+                dispatchCompletedAt = now,
+            )
         }
 
         // 4. 발송 진입은 PUBLISHED -> PROCESSING claim을 먼저 시도하고, 실패하면 RETRY_WAIT -> PROCESSING claim을 시도한다.
-        val claimedNotification =
+        val claimedNotification = try {
             notificationPersistencePort.claimFromPublished(
                 notificationId = command.notificationId,
                 workerId = policy.workerId,
@@ -85,6 +88,10 @@ class DispatchNotificationService(
                 workerId = policy.workerId,
                 now = now,
             )
+        } catch (e: Exception) {
+            deduplicationPort.release(dedupeKey)
+            throw e
+        }
 
         // 5. 두 claim 모두 실패하면 현재 상태를 다시 조회한다.
         // REQUESTED·PUBLISH_FAILED면 아직 dispatch 발행 완료 반영 전이다. PUBLISHED·RETRY_WAIT면 claim 가능한 상태인데 claim이 실패한 것이므로

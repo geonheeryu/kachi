@@ -4,6 +4,7 @@ import kotlinx.coroutines.runBlocking
 import me.rgunny.kachi.notification.domain.Notification
 import me.rgunny.kachi.notification.domain.NotificationChannel
 import me.rgunny.kachi.notification.domain.NotificationStatus
+import me.rgunny.kachi.notification.exception.dispatch.DispatchNotReadyException
 import me.rgunny.kachi.notification.worker.adapter.inbound.messaging.exception.RetryableDispatchMessageException
 import me.rgunny.kachi.notification.worker.adapter.monitoring.NotificationWorkerMetricContract
 import me.rgunny.kachi.notification.worker.fake.FakeAcknowledgment
@@ -301,7 +302,7 @@ class NotificationWorkerDispatchIntegrationTest {
     }
 
     @Test
-    @DisplayName("앞선 시도가 dedupe 마커를 남긴 알림도 발송되지 않았으면 다시 발송하고 ack한다")
+    @DisplayName("앞선 시도가 dedupe 마커를 남긴 발송 전 알림은 ack하지 않고 다음 시도에서 발송한다")
     fun dispatchUnsentNotificationHeldByMarker() = runBlocking {
         TestVendorServer().use { vendorServer ->
             val fixture = NotificationWorkerDispatchFixture(vendorServer, clock)
@@ -313,6 +314,11 @@ class NotificationWorkerDispatchIntegrationTest {
                 fixture.deduplication.acquire("notification:dispatch:${notification.id.id}", Duration.ofMinutes(5))
                 fixture.binding(notification.recipientId, NotificationChannel.SLACK, "ACTIVE", "${vendorServer.baseUrl}/slack")
                 val acknowledgment = FakeAcknowledgment()
+
+                assertFailsWith<DispatchNotReadyException> {
+                    fixture.listener.consume(fixture.payload(notification), acknowledgment)
+                }
+                assertFalse(acknowledgment.acked)
                 fixture.listener.consume(fixture.payload(notification), acknowledgment)
 
                 assertTrue(acknowledgment.acked)

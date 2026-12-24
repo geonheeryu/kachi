@@ -79,22 +79,39 @@ class DispatchNotificationServiceTest {
     }
 
     @Test
-    @DisplayName("마커가 있어도 발송되지 않은 알림의 dispatch는 다시 claim해 발송한다")
+    @DisplayName("마커가 남은 발송 전 알림은 마커를 풀고 재시도 신호를 낸 뒤 다음 시도가 발송한다")
     fun dispatchUnsentNotificationHeldByMarker() = runSuspend {
         listOf(publishedNotification(), retryWaitNotification()).forEach { notification ->
             val persistence = FakeNotificationPersistencePort().also { it.put(notification) }
-            val deduplication = FakeDeduplicationPort(
-                acquireResults = mapOf("notification:dispatch:${notification.id.id}" to false),
-            )
+            val deduplication = FakeDeduplicationPort()
+            deduplication.acquire("notification:dispatch:${notification.id.id}", DEDUPE_TTL)
             val sender = FakeSender()
             val service = service(persistence, deduplication, FakeIdempotencyKeyPort(), sender)
 
+            assertFailsWith<DispatchNotReadyException>("from ${notification.status}") {
+                service.dispatch(command(notification.id))
+            }
             val result = service.dispatch(command(notification.id))
 
             assertEquals(NotificationStatus.SENT, result.status, "from ${notification.status}")
-            assertFalse(result.duplicated)
             assertEquals(1, sender.sendCount)
         }
+    }
+
+    @Test
+    @DisplayName("앞선 시도가 RETRY_WAIT를 저장하고 마커를 풀기 전이면 claim하지 않고 재시도 신호를 낸다")
+    fun doNotClaimWhilePreviousAttemptReleasesMarkers() = runSuspend {
+        val notification = retryWaitNotification()
+        val persistence = FakeNotificationPersistencePort().also { it.put(notification) }
+        val deduplication = FakeDeduplicationPort()
+        deduplication.acquire("notification:dispatch:${notification.id.id}", DEDUPE_TTL)
+        deduplication.acquire(SENT_GUARD_KEY, IDEMPOTENCY_KEY_TTL)
+        val service = service(persistence, deduplication, FakeIdempotencyKeyPort(), FakeSender())
+
+        assertFailsWith<DispatchNotReadyException> { service.dispatch(command(notification.id)) }
+
+        assertEquals(NotificationStatus.RETRY_WAIT, persistence.findById(notification.id)?.status)
+        assertEquals(0, persistence.retryWaitClaimCount)
     }
 
     @Test
@@ -129,7 +146,9 @@ class DispatchNotificationServiceTest {
         assertFailsWith<IllegalStateException> {
             service(persistence, deduplication, FakeIdempotencyKeyPort(), rateLimited).dispatch(command(notification.id))
         }
-        val result = service(persistence, deduplication, FakeIdempotencyKeyPort(), sender).dispatch(command(notification.id))
+        val service = service(persistence, deduplication, FakeIdempotencyKeyPort(), sender)
+        assertFailsWith<DispatchNotReadyException> { service.dispatch(command(notification.id)) }
+        val result = service.dispatch(command(notification.id))
 
         assertEquals(NotificationStatus.SENT, result.status)
         assertEquals(1, sender.sendCount)
@@ -147,6 +166,7 @@ class DispatchNotificationServiceTest {
         val service = service(persistence, deduplication, FakeIdempotencyKeyPort(), sender)
 
         assertFailsWith<IllegalStateException> { service.dispatch(command(notification.id)) }
+        assertFailsWith<DispatchNotReadyException> { service.dispatch(command(notification.id)) }
         val result = service.dispatch(command(notification.id))
 
         assertEquals(NotificationStatus.SUPPRESSED, result.status)
