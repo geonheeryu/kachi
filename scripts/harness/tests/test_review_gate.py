@@ -306,6 +306,15 @@ class CarriedReviewTests(GateTest):
         self.assert_passed(self.repo.gate())
 
     def test_rebase_that_dropped_the_fix_is_refused(self):
+        self.review(1, "수정 필요", self.first)
+        self.review(2, "통과", self.fix)
+        self.advance_main()
+        moved = self.move(self.first)[0]
+        self.assert_refused(self.carry(self.fix), "변경 내용이 같은 범위가 없음")
+        self.assert_refused(self.carry(self.first), "수정 필요")
+        self.assert_blocked(self.repo.gate(), moved, "stage1:")
+
+    def test_rebase_that_dropped_a_fix_made_after_a_pass_is_refused(self):
         self.review(1, "통과", self.first)
         self.review(2, "통과", self.fix)
         self.advance_main()
@@ -378,6 +387,13 @@ class CarriedReviewTests(GateTest):
         self.assert_blocked(result, below)
         self.assertNotIn(above, result.stderr)
 
+    def test_later_round_of_a_branch_stacked_above_does_not_block_the_branch_below(self):
+        self.review(1, "통과", self.first)
+        self.review(2, "통과", self.fix, base=self.first)
+        self.advance_main()
+        below = self.move(self.first)[0]
+        self.assert_carried(self.carry(self.first), below)
+
     def test_verify_lines_are_not_carried_and_written_ones_are_kept(self):
         script = self.repo.change("scripts/x.py")
         for sha in (self.first, self.fix, script):
@@ -389,6 +405,7 @@ class CarriedReviewTests(GateTest):
         self.repo.note(moved, "verify: harness pass")
         self.assert_carried(self.carry(script), moved)
         self.assert_passed(self.repo.gate())
+
 
 class NoteTests(GateTest):
     def test_docs_commit_needs_no_verify_line(self):

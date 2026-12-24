@@ -162,14 +162,18 @@ def recorded_rounds() -> list[re.Match]:
 
 
 def last_passed_round(end: str) -> re.Match:
-    """end에서 끝난 회차. 통과가 아니거나 그 위에서 돈 뒤 회차가 있으면 CarryError다."""
+    """end에서 끝난 회차. 통과가 아니거나 그 위에서 돈 뒤 회차가 있으면 CarryError다.
+
+    base가 end이거나 그 뒤인 회차는 이 브랜치 위에 쌓은 PR의 것이라 뒤 회차로 세지 않는다.
+    """
     found = [match for line in note_lines(end) if (match := STAGE1.fullmatch(line)) and match["end"] == end]
     if not found:
         raise CarryError(f"{end}에서 끝난 회차의 note가 없음")
     if found[0]["verdict"] != "통과":
         raise CarryError(f"{end}에서 끝난 회차의 판정이 {found[0]['verdict']}")
     number = int(found[0]["number"])
-    if any(int(later["number"]) > number and is_ancestor(end, later["end"]) for later in recorded_rounds()):
+    later = {(match["base"], match["end"]) for match in recorded_rounds() if int(match["number"]) > number}
+    if any(is_ancestor(end, later_end) and not is_ancestor(end, later_base) for later_base, later_end in later):
         raise CarryError(f"{end} 뒤에 돈 회차가 있음. 마지막 회차의 검토 끝 커밋을 준다")
     return found[0]
 
