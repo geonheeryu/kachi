@@ -301,26 +301,24 @@ class NotificationWorkerDispatchIntegrationTest {
     }
 
     @Test
-    @DisplayName("발송되지 않은 알림의 메시지를 중복으로 보고 ack하면 WARN으로 남긴다")
-    fun warnUnsentNotificationSkippedAsDuplicate(output: CapturedOutput) = runBlocking {
+    @DisplayName("앞선 시도가 dedupe 마커를 남긴 알림도 발송되지 않았으면 다시 발송하고 ack한다")
+    fun dispatchUnsentNotificationHeldByMarker() = runBlocking {
         TestVendorServer().use { vendorServer ->
             val fixture = NotificationWorkerDispatchFixture(vendorServer, clock)
-            val address = "${vendorServer.baseUrl}/slack"
             val published = fixture.publishedNotification(NotificationChannel.SLACK)
             val waiting = fixture.publishedNotification(NotificationChannel.SLACK)
-            fixture.persistence.put(
-                fixture.retryWaitCopy(waiting, failureReason = "failed. recipientId=${waiting.recipientId}, uri=$address"),
-            )
+            fixture.persistence.put(fixture.retryWaitCopy(waiting))
 
             listOf(published, waiting).forEach { notification ->
                 fixture.deduplication.acquire("notification:dispatch:${notification.id.id}", Duration.ofMinutes(5))
+                fixture.binding(notification.recipientId, NotificationChannel.SLACK, "ACTIVE", "${vendorServer.baseUrl}/slack")
                 val acknowledgment = FakeAcknowledgment()
                 fixture.listener.consume(fixture.payload(notification), acknowledgment)
-                assertTrue(acknowledgment.acked)
-            }
 
-            assertWarnedOnce(output, published, address, "channel=SLACK status=PUBLISHED")
-            assertWarnedOnce(output, waiting, address, "channel=SLACK status=RETRY_WAIT")
+                assertTrue(acknowledgment.acked)
+                assertEquals(NotificationStatus.SENT, fixture.persistence.require(notification.id).status)
+            }
+            assertEquals(2, vendorServer.paths.count { it == "/slack" })
         }
     }
 

@@ -14,6 +14,9 @@ class FakeNotificationPersistencePort : NotificationPersistencePort {
         get() = notificationsById.values.toList()
     var saveFailure: RuntimeException? = null
     var claimPublishedEnabled = true
+
+    /** 다음 PUBLISHED claim 한 번이 던질 예외. */
+    var claimFailure: RuntimeException? = null
     var retryWaitClaimCount = 0
 
     fun put(notification: Notification) {
@@ -50,6 +53,10 @@ class FakeNotificationPersistencePort : NotificationPersistencePort {
         workerId: String,
         now: Instant,
     ): Notification? {
+        claimFailure?.let {
+            claimFailure = null
+            throw it
+        }
         if (!claimPublishedEnabled) {
             return null
         }

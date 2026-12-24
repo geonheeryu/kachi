@@ -48,9 +48,9 @@ class DispatchNotificationServiceTest {
     private val clock = CLOCK
 
     @Test
-    @DisplayName("중복 dispatch는 현재 상태를 반환하고 sender를 호출하지 않는다")
+    @DisplayName("마커가 있고 처리 중인 알림의 dispatch는 현재 상태를 반환하고 sender를 호출하지 않는다")
     fun duplicatedDispatch() = runSuspend {
-        val notification = publishedNotification()
+        val notification = processingNotification()
         val persistence = FakeNotificationPersistencePort().also { it.put(notification) }
         val deduplication = FakeDeduplicationPort(acquireResult = false)
         val sender = FakeSender()
@@ -58,7 +58,7 @@ class DispatchNotificationServiceTest {
 
         val result = service.dispatch(command(notification.id))
 
-        assertEquals(NotificationStatus.PUBLISHED, result.status)
+        assertEquals(NotificationStatus.PROCESSING, result.status)
         assertTrue(result.duplicated)
         assertFalse(result.dispatchAttempted)
         assertEquals(DispatchFailureClassification.NONE, result.failureClassification)
@@ -68,7 +68,7 @@ class DispatchNotificationServiceTest {
     @Test
     @DisplayName("중복 dispatch는 수신 주소를 조회하지 않는다")
     fun duplicatedDispatchDoesNotResolveRecipient() = runSuspend {
-        val notification = publishedNotification()
+        val notification = processingNotification()
         val persistence = FakeNotificationPersistencePort().also { it.put(notification) }
         val resolver = FakeRecipientResolverPort()
         val service = service(persistence, FakeDeduplicationPort(acquireResult = false), FakeIdempotencyKeyPort(), FakeSender(), resolver = resolver)
@@ -76,6 +76,121 @@ class DispatchNotificationServiceTest {
         service.dispatch(command(notification.id))
 
         assertEquals(emptyList(), resolver.calls)
+    }
+
+    @Test
+    @DisplayName("마커가 있어도 발송되지 않은 알림의 dispatch는 다시 claim해 발송한다")
+    fun dispatchUnsentNotificationHeldByMarker() = runSuspend {
+        listOf(publishedNotification(), retryWaitNotification()).forEach { notification ->
+            val persistence = FakeNotificationPersistencePort().also { it.put(notification) }
+            val deduplication = FakeDeduplicationPort(
+                acquireResults = mapOf("notification:dispatch:${notification.id.id}" to false),
+            )
+            val sender = FakeSender()
+            val service = service(persistence, deduplication, FakeIdempotencyKeyPort(), sender)
+
+            val result = service.dispatch(command(notification.id))
+
+            assertEquals(NotificationStatus.SENT, result.status, "from ${notification.status}")
+            assertFalse(result.duplicated)
+            assertEquals(1, sender.sendCount)
+        }
+    }
+
+    @Test
+    @DisplayName("claim이 저장소 오류로 실패한 알림은 다음 시도가 발송한다")
+    fun dispatchAfterClaimFailure() = runSuspend {
+        val notification = publishedNotification()
+        val persistence = FakeNotificationPersistencePort().also {
+            it.put(notification)
+            it.claimFailure = IllegalStateException("mongo-down")
+        }
+        val sender = FakeSender()
+        val service = service(persistence, FakeDeduplicationPort(), FakeIdempotencyKeyPort(), sender)
+
+        assertFailsWith<IllegalStateException> { service.dispatch(command(notification.id)) }
+        val result = service.dispatch(command(notification.id))
+
+        assertEquals(NotificationStatus.SENT, result.status)
+        assertEquals(1, sender.sendCount)
+    }
+
+    @Test
+    @DisplayName("RETRY_WAIT 저장 뒤 dedupe 해제에 실패한 알림은 다음 시도가 발송한다")
+    fun dispatchAfterDedupeReleaseFailure() = runSuspend {
+        val notification = publishedNotification()
+        val persistence = FakeNotificationPersistencePort().also { it.put(notification) }
+        val deduplication = FakeDeduplicationPort().also {
+            it.releaseFailures["notification:dispatch:${notification.id.id}"] = IllegalStateException("redis-down")
+        }
+        val sender = FakeSender()
+        val rateLimited = FakeSender(result = SendNotificationResult.RateLimited(rateLimitedFailure()))
+
+        assertFailsWith<IllegalStateException> {
+            service(persistence, deduplication, FakeIdempotencyKeyPort(), rateLimited).dispatch(command(notification.id))
+        }
+        val result = service(persistence, deduplication, FakeIdempotencyKeyPort(), sender).dispatch(command(notification.id))
+
+        assertEquals(NotificationStatus.SENT, result.status)
+        assertEquals(1, sender.sendCount)
+    }
+
+    @Test
+    @DisplayName("RETRY_WAIT 저장 뒤 sent 마커 해제에 실패한 알림은 다시 발송하지 않고 SUPPRESSED로 끝낸다")
+    fun suppressAfterSentGuardReleaseFailure() = runSuspend {
+        val notification = publishedNotification()
+        val persistence = FakeNotificationPersistencePort().also { it.put(notification) }
+        val deduplication = FakeDeduplicationPort().also {
+            it.releaseFailures[SENT_GUARD_KEY] = IllegalStateException("redis-down")
+        }
+        val sender = FakeSender(result = SendNotificationResult.RateLimited(rateLimitedFailure()))
+        val service = service(persistence, deduplication, FakeIdempotencyKeyPort(), sender)
+
+        assertFailsWith<IllegalStateException> { service.dispatch(command(notification.id)) }
+        val result = service.dispatch(command(notification.id))
+
+        assertEquals(NotificationStatus.SUPPRESSED, result.status)
+        assertEquals(1, sender.sendCount)
+    }
+
+    @Test
+    @DisplayName("발행 완료 반영 전인 알림의 dispatch는 마커와 관계없이 재시도 신호를 낸다")
+    fun notificationBeforePublishedIsNotReady() {
+        val notifications = listOf(
+            requestedNotification(),
+            requestedNotification().markPublishFailed(now.minusSeconds(5), "broker-down"),
+        )
+        notifications.forEach { notification ->
+            listOf(true, false).forEach { acquired ->
+                val persistence = FakeNotificationPersistencePort().also { it.put(notification) }
+                val service = service(persistence, FakeDeduplicationPort(acquireResult = acquired), FakeIdempotencyKeyPort(), FakeSender())
+
+                assertFailsWith<DispatchNotReadyException>("from ${notification.status} acquired=$acquired") {
+                    runSuspend { service.dispatch(command(notification.id)) }
+                }
+            }
+        }
+    }
+
+    @Test
+    @DisplayName("마커가 있고 종착 상태인 알림의 dispatch는 sender를 호출하지 않는다")
+    fun terminalNotificationHeldByMarkerIsSkipped() = runSuspend {
+        val processing = processingNotification()
+        listOf(
+            processing.markSent(now),
+            processing.markSuppressed(now, "already sent"),
+            processing.markFailed(now, "invalid").markDead(now, "invalid"),
+        ).forEach { notification ->
+            val persistence = FakeNotificationPersistencePort().also { it.put(notification) }
+            val sender = FakeSender()
+            val service = service(persistence, FakeDeduplicationPort(acquireResult = false), FakeIdempotencyKeyPort(), sender)
+
+            val result = service.dispatch(command(notification.id))
+
+            assertEquals(notification.status, result.status)
+            assertTrue(result.duplicated)
+            assertEquals(0, sender.sendCount)
+        }
     }
 
     @Test
@@ -676,6 +791,10 @@ class DispatchNotificationServiceTest {
 
     private fun publishedNotification(): Notification {
         return requestedNotification().markPublished(now.minusSeconds(5))
+    }
+
+    private fun processingNotification(): Notification {
+        return publishedNotification().markProcessing(now.minusSeconds(4), "worker-1")
     }
 
     private fun retryWaitNotification(): Notification {
