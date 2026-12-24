@@ -1,0 +1,15 @@
+--run-id r0001 --round 1 --variant jdbc-platform --scenario dispatch --caller listener --concurrency 1 --connections 10 --hikari-auto-commit true
+--run-id r0002 --round 1 --variant jdbc-platform --scenario read --concurrency 64 --connections 10 --warmup-seconds 5 --measure-seconds 15 --hikari-auto-commit true
+--run-id r0003 --round 1 --variant jdbc-platform --scenario dispatch --caller listener --concurrency 10 --connections 10 --hikari-auto-commit true
+--run-id r0004 --round 2 --variant jdbc-platform --scenario dispatch --caller listener --concurrency 1 --connections 10 --hikari-auto-commit true
+--run-id r0005 --round 2 --variant jdbc-platform --scenario read --concurrency 64 --connections 10 --warmup-seconds 5 --measure-seconds 15 --hikari-auto-commit true
+--run-id r0006 --round 2 --variant jdbc-platform --scenario dispatch --caller listener --concurrency 10 --connections 10 --hikari-auto-commit true
+--run-id r0007 --round 3 --variant jdbc-platform --scenario dispatch --caller listener --concurrency 1 --connections 10 --hikari-auto-commit true
+--run-id r0008 --round 3 --variant jdbc-platform --scenario dispatch --caller listener --concurrency 10 --connections 10 --hikari-auto-commit true
+--run-id r0009 --round 3 --variant jdbc-platform --scenario read --concurrency 64 --connections 10 --warmup-seconds 5 --measure-seconds 15 --hikari-auto-commit true
+--run-id r0010 --round 4 --variant jdbc-platform --scenario read --concurrency 64 --connections 10 --warmup-seconds 5 --measure-seconds 15 --hikari-auto-commit true
+--run-id r0011 --round 4 --variant jdbc-platform --scenario dispatch --caller listener --concurrency 1 --connections 10 --hikari-auto-commit true
+--run-id r0012 --round 4 --variant jdbc-platform --scenario dispatch --caller listener --concurrency 10 --connections 10 --hikari-auto-commit true
+--run-id r0013 --round 5 --variant jdbc-platform --scenario read --concurrency 64 --connections 10 --warmup-seconds 5 --measure-seconds 15 --hikari-auto-commit true
+--run-id r0014 --round 5 --variant jdbc-platform --scenario dispatch --caller listener --concurrency 1 --connections 10 --hikari-auto-commit true
+--run-id r0015 --round 5 --variant jdbc-platform --scenario dispatch --caller listener --concurrency 10 --connections 10 --hikari-auto-commit true

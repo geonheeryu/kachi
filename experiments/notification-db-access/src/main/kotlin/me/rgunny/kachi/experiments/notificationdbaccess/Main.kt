@@ -31,9 +31,8 @@ private fun run(settings: Settings) {
         "cancelKind" to settings.cancelKind?.label,
         "parameters" to parametersOf(settings),
     )
-    startDeadline(settings, writer, base)
     try {
-        val record = base + measure(settings)
+        val record = base + measure(settings) { startDeadline(settings, writer, base) }
         writer.writeOnce(record)
         println("${settings.runId} ${settings.variant.label} ${settings.scenario.label} ${settings.cancelKind?.label ?: ""} ${record["status"]}")
     } catch (e: Exception) {
@@ -42,12 +41,13 @@ private fun run(settings: Settings) {
     }
 }
 
-private fun measure(settings: Settings): Map<String, Any?> {
+private fun measure(settings: Settings, onPrepared: () -> Unit): Map<String, Any?> {
     val target = DatabaseTarget.fromEnvironment()
     return AdminDatabase(target).use { admin ->
         admin.prepare(settings.scenario, settings.rows)
         admin.primeAuthenticationCache()
         val environment = environmentOf(admin)
+        onPrepared()
 
         val store = when (settings.variant) {
             Variant.R2DBC -> R2dbcNotificationStore(target, settings)
@@ -85,6 +85,7 @@ private fun startDeadline(settings: Settings, writer: ResultWriter, base: Map<St
 }
 
 private fun parametersOf(settings: Settings): Map<String, Any?> = mapOf(
+    "caller" to settings.caller.label,
     "concurrency" to settings.concurrency,
     "connections" to settings.connections,
     "warmupSeconds" to settings.warmupSeconds,

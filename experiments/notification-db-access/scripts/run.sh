@@ -9,7 +9,7 @@ APP="$EXP_DIR/build/install/notification-db-access/bin/notification-db-access"
 STATE_DIR="$HOME/.local/state/experiments/notification-db-access"
 CONTAINER="kachi-experiment-notification-db-access"
 IMAGE="mysql:8.0"
-VARIANTS="r2dbc jdbc-platform jdbc-virtual"
+VARIANTS="${VARIANTS:-r2dbc jdbc-platform jdbc-virtual}"
 
 usage() {
   cat <<'USAGE'
@@ -18,8 +18,9 @@ Usage: ./scripts/run.sh <up|build|smoke|bench|run|report|down>
   build               실행 파일을 만든다. R2DBC_MYSQL_VERSION을 주면 BOM 대신 그 버전을 쓴다
   smoke               모든 조건을 작은 값으로 한 번씩 돌린다. 측정이 아니다
   bench [RESULT_DIR]  섞은 순서로 되풀이해 잰다. RESULT_DIR을 주면 끝난 실행을 건너뛰고 이어서 잰다
-                      REPEATS(기본 5), SCENARIOS(기본 "dispatch hold batch cancel"), SEED, EXTRA(모든 실행에 붙일 옵션)
-  run OPTIONS         실행 한 번. 예: run --run-id x --variant r2dbc --scenario dispatch --output /tmp/x.jsonl
+                      REPEATS(기본 5), SCENARIOS(기본 "dispatch hold batch cancel". listener, read도 고를 수 있다),
+                      VARIANTS(기본 셋 모두), SEED, EXTRA(모든 실행에 붙일 옵션)
+  run OPTIONS         실행 한 번. 예: run --run-id x --variant r2dbc --scenario dispatch --output "$HOME/.local/state/experiments/notification-db-access/x.jsonl"
   report JSONL        조건마다 중앙값과 범위를 표로 낸다
   down                실험용 MySQL을 멈춘다. 데이터도 함께 사라진다
 USAGE
@@ -78,6 +79,13 @@ conditions_of() {
     hold)
       echo "--scenario hold --concurrency 64 --connections 10"
       echo "--scenario hold --concurrency 512 --connections 10"
+      ;;
+    listener)
+      echo "--scenario dispatch --caller listener --concurrency 1 --connections 10"
+      echo "--scenario dispatch --caller listener --concurrency 10 --connections 10"
+      ;;
+    read)
+      echo "--scenario read --concurrency 64 --connections 10 --warmup-seconds 5 --measure-seconds 15"
       ;;
     batch)
       echo "--scenario batch --concurrency 4 --connections 10 --batch-size 50 --warmup-seconds 5 --measure-seconds 15"

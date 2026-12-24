@@ -11,6 +11,9 @@ enum class Scenario(val label: String) {
     /** outbox를 `SKIP LOCKED`로 가져와 한 트랜잭션에 확정하는 묶음 처리. */
     BATCH("batch"),
 
+    /** 트랜잭션 없는 조회 하나. */
+    READ("read"),
+
     /** 쿼리와 트랜잭션 도중의 코루틴 취소. */
     CANCEL("cancel"),
 }

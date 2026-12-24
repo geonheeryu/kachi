@@ -9,6 +9,7 @@ data class Settings(
     val variant: Variant,
     val scenario: Scenario,
     val cancelKind: CancelKind?,
+    val caller: Caller,
     val concurrency: Int,
     val connections: Int,
     val warmupSeconds: Int,
@@ -30,6 +31,8 @@ data class Settings(
         require(batchSize > 0 && rows > 0) { "batch-size and rows must be positive" }
         require(holdMillis >= 0 && cancelWindowMicros > 0) { "hold-millis must not be negative and cancel-window-micros must be positive" }
         require((scenario == Scenario.CANCEL) == (cancelKind != null)) { "cancel-kind is required only for the cancel scenario" }
+        require(scenario != Scenario.CANCEL || rows > CancelRun.RESERVED_ROWS) { "the cancel scenario needs more than ${CancelRun.RESERVED_ROWS} rows" }
+        require(scenario != Scenario.CANCEL || caller == Caller.COROUTINE) { "the cancel scenario runs only with the coroutine caller" }
     }
 
     companion object {
@@ -53,6 +56,7 @@ data class Settings(
                 variant = options.getValue("variant").let { label -> Variant.entries.first { it.label == label } },
                 scenario = scenario,
                 cancelKind = cancelKind,
+                caller = options["caller"]?.let { label -> Caller.entries.first { it.label == label } } ?: Caller.COROUTINE,
                 concurrency = options["concurrency"]?.toInt() ?: 32,
                 connections = options["connections"]?.toInt() ?: 10,
                 warmupSeconds = warmupSeconds,
@@ -72,11 +76,12 @@ data class Settings(
             Scenario.DISPATCH -> 8_000
             Scenario.HOLD -> 4_000
             Scenario.BATCH -> 45_000
+            Scenario.READ -> 4_000
             Scenario.CANCEL -> 10_000
         }
 
         private val NAMES = setOf(
-            "run-id", "round", "variant", "scenario", "cancel-kind", "concurrency", "connections",
+            "run-id", "round", "variant", "scenario", "cancel-kind", "caller", "concurrency", "connections",
             "warmup-seconds", "measure-seconds", "hold-millis", "batch-size", "cancel-window-micros", "rows",
             "hikari-auto-commit", "acquire-timeout-millis", "deadline-seconds", "output",
         )

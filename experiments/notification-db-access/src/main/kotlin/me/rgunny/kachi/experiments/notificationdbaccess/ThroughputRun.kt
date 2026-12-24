@@ -1,10 +1,12 @@
 package me.rgunny.kachi.experiments.notificationdbaccess
 
+import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
@@ -22,6 +24,7 @@ class ThroughputRun(
         val workload = when (settings.scenario) {
             Scenario.DISPATCH, Scenario.HOLD -> DispatchWorkload(store, settings.rows, settings.holdMillis)
             Scenario.BATCH -> BatchWorkload(store, settings.batchSize)
+            Scenario.READ -> ReadWorkload(store, settings.rows)
             Scenario.CANCEL -> error("cancel scenario runs in CancelRun")
         }
         val errors = ErrorCounter()
@@ -29,13 +32,22 @@ class ThroughputRun(
         val window = MeasureWindow(settings.warmupSeconds, settings.measureSeconds)
         val recorders = List(settings.concurrency) { WorkerRecorder(window) }
 
-        // 1. 부하 코루틴은 모든 방식에서 Dispatchers.Default에서 돈다.
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        // 1. 저장소를 부르는 쪽은 모든 방식에서 같다.
+        val listenerThreads = Thread.ofPlatform().daemon().name("listener-", 0).factory()
+        val callers = when (settings.caller) {
+            Caller.COROUTINE -> Dispatchers.Default
+            Caller.LISTENER -> Executors.newFixedThreadPool(settings.concurrency, listenerThreads).asCoroutineDispatcher()
+        }
+        val scope = CoroutineScope(SupervisorJob() + callers)
         val workers = recorders.map { recorder ->
             scope.launch {
                 while (window.isOpen()) {
                     try {
-                        if (!workload.executeOnce(recorder)) {
+                        val worked = when (settings.caller) {
+                            Caller.COROUTINE -> workload.executeOnce(recorder)
+                            Caller.LISTENER -> runBlocking { workload.executeOnce(recorder) }
+                        }
+                        if (!worked) {
                             exhausted.compareAndSet(false, window.isOpen())
                             break
                         }

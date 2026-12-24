@@ -4,6 +4,7 @@ import java.util.concurrent.Executors
 import java.util.concurrent.ScheduledExecutorService
 import java.util.concurrent.ThreadLocalRandom
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.LongAdder
@@ -31,6 +32,7 @@ class CancelRun(
     private val kind = settings.cancelKind!!
     private val usableRows = settings.rows - RESERVED_ROWS
     private val nextSequence = AtomicInteger()
+    private val exhausted = AtomicBoolean()
     private val requested = LongAdder()
     private val cancelled = LongAdder()
     private val finishedBeforeCancel = LongAdder()
@@ -52,8 +54,13 @@ class CancelRun(
         val meter = UsageMeter()
         val workers = recorders.map { recorder ->
             scope.launch {
-                while (window.isOpen() && (kind.repeatable || nextSequence.get() < usableRows)) {
-                    cancelOnce(scope, canceller, recorder, errors)
+                while (window.isOpen()) {
+                    val sequence = nextSequence.getAndIncrement()
+                    if (!kind.repeatable && sequence >= usableRows) {
+                        exhausted.set(true)
+                        break
+                    }
+                    cancelOnce(sequence % usableRows, scope, canceller, recorder, errors)
                 }
             }
         }
@@ -86,8 +93,13 @@ class CancelRun(
         val clean = drained && leaked == 0 && openInnodb == 0L && activeTransactions == 0L &&
             probe["completed"] == settings.connections && errors.toMap().isEmpty() && consistency.violations.isEmpty()
         return mapOf(
-            "status" to if (clean) "ok" else "symptom",
+            "status" to when {
+                !clean -> "symptom"
+                exhausted.get() || cancelled.sum() == 0L -> "invalid"
+                else -> "ok"
+            },
             "drained" to drained,
+            "exhausted" to exhausted.get(),
             "cancelRequested" to requested.sum(),
             "cancelled" to cancelled.sum(),
             "finishedBeforeCancel" to finishedBeforeCancel.sum(),
@@ -110,12 +122,12 @@ class CancelRun(
     }
 
     private suspend fun cancelOnce(
+        sequence: Int,
         scope: CoroutineScope,
         canceller: ScheduledExecutorService,
         recorder: WorkerRecorder,
         errors: ErrorCounter,
     ) {
-        val sequence = nextSequence.getAndIncrement() % usableRows
         val cancelledAt = AtomicLong(NOT_CANCELLED)
         val finished = CompletableDeferred<Long>()
 
@@ -178,7 +190,6 @@ class CancelRun(
         return (System.nanoTime() - started) / 1_000_000
     }
 
-    /** 커넥션 수만큼의 정상 트랜잭션이 제한 시간 안에 끝난 수를 세는 함수. */
     private fun probe(scope: CoroutineScope): Map<String, Any> = runBlocking {
         val started = System.nanoTime()
         val probeErrors = ErrorCounter()
@@ -203,14 +214,16 @@ class CancelRun(
         )
     }
 
-    private companion object {
-        const val NOT_CANCELLED = 0L
-        const val CANCELLER_THREADS = 4
+    companion object {
+        /** 확인 쿼리가 쓰도록 취소 작업에서 빼 둔 행 수. */
         const val RESERVED_ROWS = 1_000
-        const val DRAIN_TIMEOUT_MILLIS = 5_000L
-        const val SETTLE_TIMEOUT_MILLIS = 5_000L
-        const val PROBE_TIMEOUT_MILLIS = 5_000L
-        const val PROBE_SLEEP_SECONDS = 0.2
-        const val NESTED_SLEEP_SECONDS = 0.05
+
+        private const val NOT_CANCELLED = 0L
+        private const val CANCELLER_THREADS = 4
+        private const val DRAIN_TIMEOUT_MILLIS = 5_000L
+        private const val SETTLE_TIMEOUT_MILLIS = 5_000L
+        private const val PROBE_TIMEOUT_MILLIS = 5_000L
+        private const val PROBE_SLEEP_SECONDS = 0.2
+        private const val NESTED_SLEEP_SECONDS = 0.05
     }
 }
