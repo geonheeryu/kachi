@@ -23,8 +23,8 @@ class FakeNotificationRepublishPersistencePort(
     /** 조회한 뒤 다른 처리가 먼저 바꾼 알림. */
     val conflicting = mutableSetOf<NotificationId>()
 
-    /** 저장하면 예외가 나는 알림. */
-    val failing = mutableSetOf<NotificationId>()
+    /** 저장할 때 던질 예외. */
+    val failing = mutableMapOf<NotificationId, Exception>()
 
     private val ordered = stalled.sortedWith(
         compareBy({ it.notification.lastTransitionAt }, { it.notification.id.id }),
@@ -69,7 +69,7 @@ class FakeNotificationRepublishPersistencePort(
     }
 
     private fun matches(notification: Notification, previous: Notification): Boolean {
-        check(notification.id !in failing) { "save failed. notificationId=${notification.id}" }
+        failing[notification.id]?.let { throw it }
         return notification.id !in conflicting && ordered.any { it.notification === previous }
     }
 }

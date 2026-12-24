@@ -9,7 +9,6 @@ import kotlin.test.assertNull
 import me.rgunny.kachi.notification.application.port.inbound.dispatch.model.RepublishStalledNotificationResult
 import me.rgunny.kachi.notification.application.port.outbound.notification.NotificationRepublishPersistencePort
 import me.rgunny.kachi.notification.application.port.outbound.notification.model.StalledNotification
-import me.rgunny.kachi.notification.application.port.outbound.notification.model.StalledNotificationCursor
 import me.rgunny.kachi.notification.domain.Notification
 import me.rgunny.kachi.notification.domain.NotificationChannel
 import me.rgunny.kachi.notification.domain.NotificationId
@@ -174,7 +173,7 @@ class RepublishStalledNotificationServiceTest {
         val failing = stalled(stalledFor = Duration.ofMinutes(30))
         val next = stalled(stalledFor = Duration.ofMinutes(20))
         val persistence = FakeNotificationRepublishPersistencePort(listOf(failing, next)).also {
-            it.failing += failing.notification.id
+            it.failing[failing.notification.id] = IllegalStateException("save failed")
         }
 
         val result = service(persistence).republishStalled()
@@ -186,22 +185,9 @@ class RepublishStalledNotificationServiceTest {
     @Test
     @DisplayName("취소는 실패로 세지 않고 그대로 던진다")
     fun propagateCancellation() {
-        val persistence = object : NotificationRepublishPersistencePort {
-            override suspend fun findStalled(
-                enteredBefore: Instant,
-                after: StalledNotificationCursor?,
-                limit: Int,
-            ): List<StalledNotification> = listOf(stalled())
-
-            override suspend fun findUnpublishedOutbox(notificationId: NotificationId): NotificationOutbox? = null
-
-            override suspend fun saveRequested(
-                notification: Notification,
-                previous: Notification,
-                outbox: NotificationOutbox,
-            ): Boolean = throw CancellationException("shutdown")
-
-            override suspend fun saveExpired(notification: Notification, previous: Notification): Boolean = false
+        val stalled = stalled()
+        val persistence = FakeNotificationRepublishPersistencePort(listOf(stalled)).also {
+            it.failing[stalled.notification.id] = CancellationException("shutdown")
         }
 
         assertFailsWith<CancellationException> {

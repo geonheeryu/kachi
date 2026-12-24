@@ -15,7 +15,8 @@ data class RepublishStalledNotificationPolicy(
     /**
      * 접수 시각부터 재발행을 멈추고 끝낼 때까지의 시간.
      *
-     * worker의 `idempotency-key-ttl`보다 짧아야 한다. 길면 이미 나간 알림이 가드가 풀린 뒤 다시 발송된다(ADR 050).
+     * worker의 `idempotency-key-ttl`보다 짧아야 한다.
+     * 길면 이미 나간 알림이 가드가 풀린 뒤 다시 발송된다(ADR 050).
      */
     val expiresAfter: Duration,
     /**
