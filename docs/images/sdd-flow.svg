@@ -51,7 +51,7 @@
   <rect x="130" y="59" width="34" height="16" rx="8" fill="#fde9d9" stroke="#a34a0c" stroke-width="1"/>
   <text x="147" y="71" font-size="10.5" font-weight="700" fill="#a34a0c">사람</text>
   <rect x="210" y="70" width="150" height="60" rx="8" fill="#e8edfd" stroke="#2b55e0" stroke-width="1.6"/>
-  <text x="285" y="99" font-weight="700" fill="#1b3aa8">캐묻기</text>
+  <text x="285" y="99" font-weight="700" fill="#1b3aa8">요구사항 확인</text>
   <text x="285" y="115" font-size="11" fill="#44546b">모호한 점을 묻고 답함</text>
   <rect x="320" y="59" width="34" height="16" rx="8" fill="#fde9d9" stroke="#a34a0c" stroke-width="1"/>
   <text x="337" y="71" font-size="10.5" font-weight="700" fill="#a34a0c">사람</text>

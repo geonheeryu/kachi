@@ -163,7 +163,7 @@ class WorkflowTests(unittest.TestCase):
     def test_fork_pull_requests_are_skipped(self):
         self.assertEqual(value(self.check, "if"), "github.event.pull_request.head.repo.full_name == github.repository")
 
-    def test_recheck_takes_only_trusted_stage_comments_of_a_parent(self):
+    def test_recheck_takes_changes_of_a_parent_and_its_trusted_stage_comments(self):
         text = "\n".join(self.recheck)
         condition = " ".join(text.split("if: >-\n", 1)[1].split("runs-on:", 1)[0].split())
         trusted = json.dumps(issue_check.load_rules(issue_check.DEFAULT_RULES)["trustedAuthorAssociations"], separators=(",", ":"))
