@@ -1,6 +1,7 @@
 package me.rgunny.kachi.notification.worker.fixture
 
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry
+import me.rgunny.kachi.notification.application.port.inbound.dispatch.RecoverStaleProcessingDispatchUseCase
 import me.rgunny.kachi.notification.application.service.DispatchNotificationService
 import me.rgunny.kachi.notification.application.service.NotificationSenderRouter
 import me.rgunny.kachi.notification.contract.NotificationDispatchEvent
@@ -50,6 +51,7 @@ class NotificationWorkerDispatchFixture(
     val recipientCache = InMemoryRecipientAddressCache()
     val meterRegistry = SimpleMeterRegistry()
     val listener: NotificationDispatchKafkaListener
+    val recoverUseCase: RecoverStaleProcessingDispatchUseCase
     private val metrics = NotificationWorkerMetrics(meterRegistry)
     private val jsonMapper = JsonMapper.builder().findAndAddModules().build()
 
@@ -101,6 +103,13 @@ class NotificationWorkerDispatchFixture(
             jsonMapper = jsonMapper,
             metrics = metrics,
         )
+        recoverUseCase = coreConfig.recoverStaleProcessingDispatchUseCase(
+            notificationPersistencePort = persistence,
+            dispatchPersistencePort = FakeNotificationDispatchPersistencePort(persistence),
+            deduplicationPort = deduplication,
+            dispatchNotificationPolicy = dispatchPolicy,
+            clock = clock,
+        )
     }
 
     /**
@@ -150,7 +159,10 @@ class NotificationWorkerDispatchFixture(
     }
 
     /** 같은 id·requestId를 가진 알림을 RETRY_WAIT 상태로 다시 만든다. stale 회수 뒤의 재전달을 흉내 낼 때 쓴다. */
-    fun retryWaitCopy(notification: Notification): Notification {
+    fun retryWaitCopy(
+        notification: Notification,
+        failureReason: String = "stale processing recovered",
+    ): Notification {
         return Notification.restore(
             id = notification.id,
             requestId = notification.requestId,
@@ -161,13 +173,35 @@ class NotificationWorkerDispatchFixture(
             origin = notification.origin,
             requestedAt = notification.requestedAt,
             status = NotificationStatus.RETRY_WAIT,
-            failureReason = "stale processing recovered",
+            failureReason = failureReason,
             updatedAt = clock.instant(),
             lastTransitionAt = clock.instant(),
             dispatchAttempts = notification.dispatchAttempts,
             claimedAt = null,
             claimedBy = null,
         )
+    }
+
+    /** visibility timeout을 넘긴 PROCESSING 알림을 저장하는 함수. */
+    fun staleProcessingNotification(channel: NotificationChannel, dispatchAttempts: Int): Notification {
+        val published = publishedNotification(channel)
+        return Notification.restore(
+            id = published.id,
+            requestId = published.requestId,
+            requester = published.requester,
+            channel = published.channel,
+            recipientId = published.recipientId,
+            message = published.message,
+            origin = published.origin,
+            requestedAt = published.requestedAt,
+            status = NotificationStatus.PROCESSING,
+            failureReason = null,
+            updatedAt = clock.instant().minusSeconds(60),
+            lastTransitionAt = clock.instant().minusSeconds(60),
+            dispatchAttempts = dispatchAttempts,
+            claimedAt = clock.instant().minusSeconds(60),
+            claimedBy = "stopped-worker",
+        ).also(persistence::put)
     }
 
     fun payload(notification: Notification): String {

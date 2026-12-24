@@ -11,6 +11,7 @@ import me.rgunny.kachi.notification.domain.Notification
 import me.rgunny.kachi.notification.domain.retry.RetryDecision
 import me.rgunny.kachi.notification.domain.retry.RetryFailure
 import me.rgunny.kachi.notification.domain.retry.RetryFailureCode
+import org.slf4j.LoggerFactory
 
 /**
  * PROCESSING 상태로 멈춘 dispatch 회수 application service.
@@ -94,6 +95,7 @@ class RecoverStaleProcessingDispatchService(
             expectedClaimedAt = notification.claimedAt!!,
             expectedClaimedBy = notification.claimedBy!!,
         ) ?: return RecoveredStatus.SKIPPED
+        warnRecovered(savedNotification)
 
         if (status == RecoveredStatus.RETRY_WAIT) {
             // 5. RETRY_WAIT 저장 후 marker를 해제해야 다음 dispatch 메시지가 다시 claim을 시도할 수 있다.
@@ -105,6 +107,26 @@ class RecoverStaleProcessingDispatchService(
 
     private fun dispatchDedupeKey(notification: Notification): String {
         return "notification:dispatch:${notification.id.id}"
+    }
+
+    /**
+     * 회수한 알림을 남기는 함수.
+     *
+     * 유실의 확정이 아니다.
+     * RETRY_WAIT로 회수한 알림 가운데 sent 마커를 잡기 전에 멈춘 것은 dispatch 메시지가 다시 전달되면 발송된다.
+     */
+    private fun warnRecovered(notification: Notification) {
+        log.warn(
+            "stale processing notification recovered notificationId={} channel={} status={} reason={}",
+            notification.id.id,
+            notification.channel,
+            notification.status,
+            notification.failureReason,
+        )
+    }
+
+    private companion object {
+        val log = LoggerFactory.getLogger(RecoverStaleProcessingDispatchService::class.java)
     }
 
     private enum class RecoveredStatus {
