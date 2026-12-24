@@ -56,19 +56,17 @@ push할 커밋은 두 리뷰어를 거친다. 예외는 "쌓인 PR" 절의 면�
 
 ### rebase 뒤 이어받기
 
-마지막 회차의 판정이 `통과`이고 그 `base`부터 `end`까지의 diff 전체가 그대로 옮겨졌으면 옮긴 커밋은 1단의 기록을 이어받는다. 아래 명령이 출력하는 커밋이 옮긴 검토 끝 커밋이다. 출력이 없으면 이어받지 않는다.
+마지막 회차의 판정이 `통과`이고 그 `base`부터 `end`까지의 diff 전체가 그대로 옮겨졌으면 옮긴 커밋은 1단의 기록을 이어받는다. 아래 명령이 확인하고, 옮긴 커밋의 note에 그 회차의 `stage1:` 줄을 옮겨 적고, 옮긴 검토 끝 커밋을 출력한다. exit 1이면 이어받지 않는다.
 
 ```sh
-patch_id() { git diff-tree -p --full-index "$1" "$2" | git patch-id --verbatim | cut -d ' ' -f 1; }
-SEEN="$(patch_id <마지막 회차의 base> <마지막 회차의 end>)"
-for c in $(git rev-list --reverse <base>..HEAD); do
-  [ -n "$SEEN" ] && [ "$(patch_id "$(git merge-base <base> "$c")" "$c")" = "$SEEN" ] && echo "$c" && break
-done
+"$(git rev-parse --git-path hooks)/review_gate.py" carry <마지막 회차의 end> <base>
 ```
 
-- 앞 회차의 범위와는 견주지 않는다. 뒤 회차의 수정 커밋이 rebase에서 빠져도 앞 회차의 범위는 같게 나온다.
+- 새 커밋을 더하기 전에 부른다.
+- `main`을 병합해 PR의 diff가 그대로인 때도 부른다. 병합 커밋이 옮긴 검토 끝 커밋이 된다.
+- 앞 회차의 `end`를 주지 않는다. 뒤 회차의 수정 커밋이 rebase에서 빠져도 앞 회차의 범위는 같게 나온다.
 - 옮긴 검토 끝 커밋은 다음 회차의 직전 검토 끝 커밋이다. 회차 번호는 이어서 센다.
-- `verify` 결과는 이어받지 않는다. `local` 3단계의 `verify` 스킬을 `<base>..HEAD`로 부르고, 이어받은 커밋의 note에는 `verify:` 줄만 쓴다.
+- `verify` 결과는 이어받지 않는다. `local` 3단계의 `verify` 스킬을 `<base>..HEAD`로 부르고, 이어받은 커밋의 note에는 `git notes --ref=kachi-review append -m '<verify 줄>' <sha>`로 더한다.
 - 옮긴 검토 끝 커밋이 HEAD면 볼 것이 없으므로 회차를 돌리지 않는다.
 - 마지막 회차의 `end`를 push한 적이 없으면 1단 결과 코멘트의 그 회차 줄에 `base`와 `end`를 옮긴 커밋의 값으로 적는다. GitHub에 없는 커밋을 적으면 봇이 diff를 받지 못해 `1단 대조 실패`가 된다.
 

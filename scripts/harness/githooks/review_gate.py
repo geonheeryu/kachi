@@ -4,7 +4,7 @@
 
 pre-push 훅이 옆에 설치된 사본을 부르고 stdin의 ref 줄을 넘긴다. 설치된 뒤 혼자 돌므로 표준 라이브러리만 쓴다.
 note(refs/notes/kachi-review)의 형식은 pr-review 스킬의 "git notes" 절에 있다. 판정 값으로는 막지 않는다.
-내용이 바뀌지 않는 병합 커밋과, 변경 내용이 통과한 회차와 같은 범위의 커밋에는 1단 리뷰의 note를 요구하지 않는다.
+내용이 바뀌지 않는 병합 커밋에는 1단 리뷰의 note를 요구하지 않는다.
 
 모드는 이 clone의 `git config --local kachi.reviewGate`다. 없거나 모르는 값이면 enforce다.
   enforce  note가 없거나 모자란 커밋이 있으면 push를 막는다
@@ -14,6 +14,8 @@ note(refs/notes/kachi-review)의 형식은 pr-review 스킬의 "git notes" 절�
 Usage:
   review_gate.py                        pre-push의 stdin을 읽어 판정한다
   review_gate.py requirements <범위>    범위의 커밋이 요구하는 실행 검증을 한 줄에 하나씩 쓴다
+  review_gate.py carry <검토 끝 커밋> <base>
+                                        rebase로 옮긴 커밋에 1단의 기록을 옮겨 적고, 옮긴 검토 끝 커밋을 쓴다
 """
 
 from __future__ import annotations
@@ -21,7 +23,6 @@ from __future__ import annotations
 import re
 import subprocess
 import sys
-from collections.abc import Iterable
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -31,11 +32,15 @@ SERVICE, HARNESS, NONE = "service", "harness", "none"
 HARNESS_DIRS = (".agents/", ".claude/", ".github/", "scripts/", "prompts/")
 HARNESS_FILES = ("harness.json",)
 # note에서 1단 리뷰의 회차를 적은 줄. 형식의 원본은 pr-review 스킬의 "git notes" 절이다
-STAGE1 = re.compile(r"stage1: (?P<verdict>통과|수정 필요|차단) round=[0-9]+ base=(?P<base>[0-9a-f]{40}) end=(?P<end>[0-9a-f]{40})")
+STAGE1 = re.compile(r"stage1: (?P<verdict>통과|수정 필요|차단) round=(?P<number>[0-9]+) base=(?P<base>[0-9a-f]{40}) end=(?P<end>[0-9a-f]{40})")
 
 
 class GateError(Exception):
     """git이 실패해 판정하지 못한 경우"""
+
+
+class CarryError(Exception):
+    """1단의 기록을 옮겨 적을 수 없는 경우"""
 
 
 def git(*args: str, check: bool = True, stdin: str | None = None) -> str:
@@ -105,10 +110,9 @@ def tree_of(sha: str) -> str:
     return git("rev-parse", f"{sha}^{{tree}}").strip()
 
 
-def on_main(sha: str) -> bool:
-    """origin/main이 없으면 git이 실패하고 False다."""
-    done = subprocess.run(["git", "merge-base", "--is-ancestor", sha, "origin/main"], capture_output=True)
-    return done.returncode == 0
+def is_ancestor(sha: str, of: str) -> bool:
+    """둘 가운데 하나라도 이 저장소에 없으면 git이 실패하고 False다."""
+    return subprocess.run(["git", "merge-base", "--is-ancestor", sha, of], capture_output=True).returncode == 0
 
 
 def is_unchanged_merge(sha: str) -> bool:
@@ -118,93 +122,81 @@ def is_unchanged_merge(sha: str) -> bool:
     2단의 대조(review_bot/stage1.py의 unchanged_merges)는 base가 main인 PR에서만 이 커밋을 면제한다.
     """
     parents = git("rev-list", "--parents", "-n", "1", sha).split()[1:]
-    if len(parents) != 2 or tree_of(sha) != tree_of(parents[0]) or not on_main(parents[1]):
+    if len(parents) != 2 or tree_of(sha) != tree_of(parents[0]) or not is_ancestor(parents[1], "origin/main"):
         return False
     merged = tree_of(parents[1])
     own = git("rev-list", "--no-commit-header", "--format=%H %T", parents[0], "--not", "origin/main").splitlines()
     return any(tree == merged and has_stage1(note_lines(commit)) for commit, tree in (line.split() for line in own))
 
 
-def trees_of(shas: Iterable[str]) -> dict[str, str]:
-    """커밋마다 내용의 해시(tree). 이 저장소에 없는 커밋은 뺀다."""
-    shas = list(shas)
-    asked = "".join(f"{sha}^{{tree}}\n" for sha in shas)
-    found = git("cat-file", "--batch-check=%(objectname)", stdin=asked).splitlines()
-    return {sha: tree for sha, tree in zip(shas, found) if not tree.endswith(" missing")}
-
-
-def patch_ids(pairs: Iterable[tuple[str, str]]) -> list[tuple[str, str]]:
-    """tree 쌍(시작, 끝)마다 diff의 지문. (시작 tree, 지문)으로 돌려주고, 두 tree가 같으면 지문이 없어 뺀다.
-
-    diff는 바이트로 넘긴다. 글자로 읽으면 CRLF가 LF로 바뀌어 다른 변경의 지문이 같아진다.
-    """
-    asked = "".join(f"{start} {end}\n" for start, end in pairs).encode()
-    diff = subprocess.run(["git", "diff-tree", "--stdin", "-p", "--full-index"], input=asked, capture_output=True)
-    ids = subprocess.run(["git", "patch-id", "--verbatim"], input=diff.stdout, capture_output=True)
-    if diff.returncode != 0 or ids.returncode != 0:
-        raise GateError(f"diff의 지문을 만들지 못함: {(diff.stderr + ids.stderr).decode(errors='replace').strip()}")
-    # patch-id는 diff 앞에 적힌 첫 해시를 지문 뒤에 붙인다. 여기서는 시작 tree다
-    return [(start, patch_id) for patch_id, start in (line.split() for line in ids.stdout.decode().splitlines())]
-
-
-def passed_patch_ids() -> set[str]:
-    """이어받을 수 있는 회차마다, PR의 base부터 검토 끝 커밋까지의 지문.
-
-    판정이 통과이고 뒤 회차에 덮이지 않은 회차만 든다. 다른 회차가 본 범위의 중간까지와 지문이 같으면 덮인 회차다.
-    덮인 회차를 이어받으면 뒤 회차의 수정 커밋이 rebase에서 빠져도 통과한다. 커밋이 이 저장소에 남아 있지 않은 회차는 뺀다.
-    """
-    notes = git("notes", f"--ref={NOTES_REF}", "list", check=False).splitlines()
-    text = git("cat-file", "--batch", stdin="".join(f"{line.split()[0]}\n" for line in notes))
-    rounds = {match.group("verdict", "base", "end") for line in lines_of(text) if (match := STAGE1.fullmatch(line))}
-    present = trees_of({sha for _, base, end in rounds for sha in (base, end)})
-    passed: set[str] = set()
-    replaced: set[str] = set()
-    for verdict, base, end in rounds:
-        if base not in present or end not in present:
-            continue
-        whole = {patch_id for _, patch_id in patch_ids([(present[base], present[end])])}
-        if verdict == "통과":
-            passed |= whole
-        starts = {sha: git("merge-base", base, sha).strip() for sha in git("rev-list", f"{base}..{end}").split() if sha != end}
-        trees = trees_of({*starts, *starts.values()})
-        replaced |= {patch_id for _, patch_id in patch_ids((trees[start], trees[sha]) for sha, start in starts.items())} - whole
-    return passed - replaced
-
-
-def carried_commits(shas: list[str]) -> set[str]:
-    """1단 리뷰의 기록을 이어받는 커밋. rebase로 sha만 바뀐 범위의 커밋이다.
-
-    shas의 커밋에서 끝나는 범위 가운데, diff 전체의 지문이 통과한 회차의 것과 같은 범위에 든 커밋을 찾는다.
-    커밋 하나씩 견주지 않는다. 뒤 회차의 수정 커밋이 rebase에서 빠져도 남은 커밋의 지문은 그대로다.
-    범위의 시작은 끝 커밋의 조상에서 찾는다. 앞 단계 위에 쌓인 브랜치의 base를 모르기 때문이다.
-    """
-    if not shas or not (passed := passed_patch_ids()):
-        return set()
-    carried: set[str] = set()
-    for end in shas:
-        fork = git("merge-base", end, "origin/main", check=False).strip()
-        if end in carried or not fork:
-            continue
-        trees = trees_of([*commits_in(end), fork])
-        matched = {tree for tree, patch_id in patch_ids((tree, trees[end]) for tree in set(trees.values())) if patch_id in passed}
-        for start in (sha for sha, tree in trees.items() if tree in matched):
-            carried.update(commits_in(f"{start}..{end}"))
-    return carried
-
-
-def missing_lines(sha: str, needs_stage1: bool) -> list[str]:
+def missing_lines(sha: str) -> list[str]:
     """커밋의 note에 빠진 줄"""
     note = note_lines(sha)
-    missing = ["stage1:"] if needs_stage1 else []
+    missing = [] if has_stage1(note) or is_unchanged_merge(sha) else ["stage1:"]
     wanted = [f"verify: {name} pass" for name in requirements([sha]) if name != NONE]
     return missing + [line for line in wanted if line not in note]
 
 
 def commits_with_gaps(shas: list[str]) -> list[tuple[str, list[str]]]:
     """note가 모자란 커밋과 빠진 줄"""
-    unreviewed = [sha for sha in shas if not has_stage1(note_lines(sha)) and not is_unchanged_merge(sha)]
-    needs_stage1 = set(unreviewed) - carried_commits(unreviewed)
-    return [(sha, missing) for sha in shas if (missing := missing_lines(sha, sha in needs_stage1))]
+    return [(sha, missing) for sha in shas if (missing := missing_lines(sha))]
+
+
+def patch_id(start: str, end: str) -> str:
+    """두 커밋 사이 diff의 지문. 바뀐 것이 없으면 빈 문자열이다.
+
+    diff는 바이트로 넘긴다. 글자로 읽으면 CRLF가 LF로 바뀌어 다른 변경의 지문이 같아진다.
+    """
+    diff = subprocess.run(["git", "diff-tree", "-p", "--full-index", start, end], capture_output=True)
+    ids = subprocess.run(["git", "patch-id", "--verbatim"], input=diff.stdout, capture_output=True)
+    if diff.returncode != 0 or ids.returncode != 0:
+        raise GateError(f"diff의 지문을 만들지 못함: {(diff.stderr + ids.stderr).decode(errors='replace').strip()}")
+    return ids.stdout.decode().partition(" ")[0]
+
+
+def recorded_rounds() -> list[re.Match]:
+    """이 clone의 note에 적힌 모든 회차"""
+    notes = git("notes", f"--ref={NOTES_REF}", "list", check=False).splitlines()
+    text = git("cat-file", "--batch", stdin="".join(f"{line.split()[0]}\n" for line in notes))
+    return [match for line in lines_of(text) if (match := STAGE1.fullmatch(line))]
+
+
+def last_passed_round(end: str) -> re.Match:
+    """end에서 끝난 회차. 통과가 아니거나 그 위에서 돈 뒤 회차가 있으면 CarryError다."""
+    found = [match for line in note_lines(end) if (match := STAGE1.fullmatch(line)) and match["end"] == end]
+    if not found:
+        raise CarryError(f"{end}에서 끝난 회차의 note가 없음")
+    if found[0]["verdict"] != "통과":
+        raise CarryError(f"{end}에서 끝난 회차의 판정이 {found[0]['verdict']}")
+    number = int(found[0]["number"])
+    if any(int(later["number"]) > number and is_ancestor(end, later["end"]) for later in recorded_rounds()):
+        raise CarryError(f"{end} 뒤에 돈 회차가 있음. 마지막 회차의 검토 끝 커밋을 준다")
+    return found[0]
+
+
+def carry(end: str, base: str) -> str:
+    """마지막 회차가 본 범위와 diff 전체의 지문이 같은 범위를 base와 HEAD 사이에서 찾아 기록을 옮겨 적고, 그 끝 커밋을 돌려준다.
+
+    커밋 하나씩 견주지 않는다. 수정 커밋이 rebase에서 빠져도 남은 커밋의 지문은 그대로다.
+    같은 범위가 여럿이면 가장 뒤의 것이다. 되돌린 커밋과 main의 병합 커밋까지 든다.
+    """
+    end = git("rev-parse", "--verify", f"{end}^{{commit}}").strip()
+    seen = last_passed_round(end)
+    wanted = patch_id(seen["base"], end)
+    if not wanted:
+        raise CarryError("회차가 본 범위에 바뀐 것이 없음")
+    for moved in git("rev-list", "--topo-order", f"{base}..HEAD").split():
+        start = git("merge-base", base, moved).strip()
+        if patch_id(start, moved) == wanted:
+            break
+    else:
+        raise CarryError("변경 내용이 같은 범위가 없음")
+    line = f"stage1: 통과 round={seen['number']} base={start} end={moved}"
+    for sha in git("rev-list", moved, "--not", "origin/main", base).split():
+        note = note_lines(sha)
+        if not has_stage1(note):
+            git("notes", f"--ref={NOTES_REF}", "add", "-f", "-F", "-", sha, stdin="\n".join([line, *filter(None, note)]) + "\n")
+    return moved
 
 
 def write_log(gate_mode: str, count: int) -> None:
@@ -235,10 +227,16 @@ def main(argv: list[str]) -> int:
         if len(argv) == 2 and argv[0] == "requirements":
             print("\n".join(requirements(commits_in(argv[1]))))
             return 0
+        if len(argv) == 3 and argv[0] == "carry":
+            print(carry(argv[1], argv[2]))
+            return 0
         if argv:
-            print("Usage: review_gate.py [requirements <커밋 범위>]", file=sys.stderr)
+            print("Usage: review_gate.py [requirements <커밋 범위> | carry <검토 끝 커밋> <base>]", file=sys.stderr)
             return 2
         return gate(sys.stdin.read().splitlines())
+    except CarryError as exc:
+        print(f"review-gate: 이어받지 않습니다. {exc}", file=sys.stderr)
+        return 1
     except GateError as exc:
         print(f"review-gate: 판정하지 못해 멈춥니다. {exc}", file=sys.stderr)
         return 1

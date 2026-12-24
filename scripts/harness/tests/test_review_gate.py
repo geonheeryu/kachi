@@ -228,18 +228,72 @@ class CarriedReviewTests(GateTest):
             moved.append(head(self.repo))
         return moved
 
-    def test_moved_range_with_the_same_diff_needs_no_note(self):
+    def merge_main(self) -> str:
+        git("switch", "-q", "feat/x", cwd=self.repo.root)
+        git("merge", "-q", "--no-edit", "main", cwd=self.repo.root)
+        return head(self.repo)
+
+    def carry(self, end: str, base: str = "origin/main") -> subprocess.CompletedProcess:
+        return subprocess.run(
+            [sys.executable, str(GATE), "carry", end, base], cwd=str(self.repo.root), capture_output=True, encoding="utf-8"
+        )
+
+    def assert_carried(self, result, moved: str):
+        self.assertEqual((result.returncode, result.stdout), (0, f"{moved}\n"), result.stderr)
+
+    def assert_refused(self, result, reason: str):
+        self.assertEqual((result.returncode, result.stdout), (1, ""), result.stderr)
+        self.assertIn(reason, result.stderr)
+
+    def note_of(self, sha: str) -> list[str]:
+        return git("notes", "--ref=kachi-review", "show", sha, cwd=self.repo.root).split("\n")
+
+    def test_moved_range_with_the_same_diff_is_carried(self):
         self.review(1, "수정 필요", self.first)
         self.review(2, "통과", self.fix)
         self.advance_main()
-        self.move(self.first, self.fix)
+        first, fix = self.move(self.first, self.fix)
+        self.assert_blocked(self.repo.gate(), first, fix, "stage1:")
+        self.assert_carried(self.carry(self.fix), fix)
+        self.assertIn(stage1("통과", 2, head_of_main(self.repo), fix), self.note_of(first))
         self.assert_passed(self.repo.gate())
 
-    def test_merge_of_main_that_keeps_the_diff_needs_no_note(self):
+    def test_round_added_on_top_of_carried_commits_passes(self):
         self.review(1, "통과", self.first, self.fix)
         self.advance_main()
-        git("switch", "-q", "feat/x", cwd=self.repo.root)
-        git("merge", "-q", "--no-edit", "main", cwd=self.repo.root)
+        fix = self.move(self.first, self.fix)[-1]
+        self.assert_carried(self.carry(self.fix), fix)
+        last = self.edit(6, "last\n")
+        self.assert_blocked(self.repo.gate(), last)
+        self.review(2, "통과", last, base=head_of_main(self.repo))
+        self.assert_passed(self.repo.gate())
+
+    def test_carried_round_is_carried_again(self):
+        self.review(1, "통과", self.first, self.fix)
+        self.advance_main()
+        moved = self.move(self.first, self.fix)
+        self.assert_carried(self.carry(self.fix), moved[-1])
+        self.advance_main(text="y\n")
+        again = self.move(*moved)
+        self.assert_carried(self.carry(moved[-1]), again[-1])
+        self.assert_passed(self.repo.gate())
+
+    def test_round_that_reverted_an_earlier_commit_is_carried(self):
+        self.review(1, "수정 필요", self.first, self.fix)
+        reverted = self.edit(11, "11\n")
+        self.review(2, "통과", reverted)
+        self.advance_main()
+        moved = self.move(self.first, self.fix, reverted)
+        self.assert_carried(self.carry(reverted), moved[-1])
+        self.assert_passed(self.repo.gate())
+
+    def test_merge_of_main_that_keeps_the_diff_is_carried(self):
+        self.review(1, "통과", self.first, self.fix)
+        before = self.note_of(self.first)
+        self.advance_main()
+        merge = self.merge_main()
+        self.assert_carried(self.carry(self.fix), merge)
+        self.assertEqual(self.note_of(self.first), before)
         self.assert_passed(self.repo.gate())
 
     def test_lines_added_above_the_change_do_not_matter(self):
@@ -247,131 +301,94 @@ class CarriedReviewTests(GateTest):
         only_fix = self.move(self.fix)[0]
         self.review(1, "통과", only_fix)
         self.advance_main(self.DOC, "0\n" + "".join(self.LINES))
-        self.move(only_fix)
+        moved = self.move(only_fix)[0]
+        self.assert_carried(self.carry(only_fix), moved)
         self.assert_passed(self.repo.gate())
 
-    def test_rebase_that_dropped_the_fix_needs_a_note(self):
-        self.review(1, "수정 필요", self.first)
-        self.review(2, "통과", self.fix)
-        self.advance_main()
-        moved = self.move(self.first)[0]
-        self.assert_blocked(self.repo.gate(), moved, "stage1:")
-
-    def test_rebase_that_dropped_a_fix_made_after_a_pass_needs_a_note(self):
+    def test_rebase_that_dropped_the_fix_is_refused(self):
         self.review(1, "통과", self.first)
         self.review(2, "통과", self.fix)
         self.advance_main()
         moved = self.move(self.first)[0]
-        added = self.repo.change("docs/new.md")
-        self.repo.note(added, stage1("통과", 3, head_of_main(self.repo), added))
-        self.assert_blocked(self.repo.gate((moved, "refs/heads/feat/x", ZERO)), moved, "stage1:")
+        self.assert_refused(self.carry(self.fix), "변경 내용이 같은 범위가 없음")
+        self.assert_refused(self.carry(self.first), "뒤에 돈 회차가 있음")
+        self.assert_blocked(self.repo.gate(), moved, "stage1:")
 
     def test_fix_is_not_forgotten_after_the_branch_moved_once(self):
-        """2회차는 옮긴 커밋을 봤다. 1회차의 검토 끝 커밋은 2회차의 조상이 아니다."""
         self.review(1, "통과", self.first)
         self.advance_main()
         first = self.move(self.first)[0]
-        fix = self.edit(11, "fix\n")
-        self.review(2, "통과", fix, base=head_of_main(self.repo))
+        self.assert_carried(self.carry(self.first), first)
+        self.review(2, "통과", self.edit(11, "fix\n"), base=head_of_main(self.repo))
         self.advance_main(text="y\n")
-        self.assert_blocked(self.repo.gate((self.move(first)[0], "refs/heads/feat/x", ZERO)), "stage1:")
+        self.move(first)
+        self.assert_refused(self.carry(first), "뒤에 돈 회차가 있음")
 
-    def test_fix_is_not_forgotten_after_main_was_merged(self):
-        self.review(1, "통과", self.first, self.fix)
-        self.advance_main()
-        git("switch", "-q", "feat/x", cwd=self.repo.root)
-        git("merge", "-q", "--no-edit", "main", cwd=self.repo.root)
-        last = self.edit(6, "last\n")
-        self.review(2, "통과", last, base=head_of_main(self.repo))
-        self.advance_main(text="y\n")
-        self.assert_blocked(self.repo.gate((self.move(self.first, self.fix)[-1], "refs/heads/feat/x", ZERO)), "stage1:")
-
-    def test_round_that_ends_with_an_unchanged_diff_does_not_replace_itself(self):
-        self.advance_main()
-        git("switch", "-q", "feat/x", cwd=self.repo.root)
-        git("merge", "-q", "--no-edit", "main", cwd=self.repo.root)
-        self.review(1, "통과", self.first, self.fix, head(self.repo), base=head_of_main(self.repo))
-        self.advance_main(text="y\n")
-        self.move(self.first, self.fix)
-        self.assert_passed(self.repo.gate())
-
-    def test_branch_below_a_reviewed_branch_is_still_carried(self):
-        self.review(1, "통과", self.first)
-        self.review(1, "통과", self.fix, base=self.first)
-        self.advance_main()
-        self.assert_passed(self.repo.gate((self.move(self.first)[0], "refs/heads/feat/x", ZERO)))
-
-    def test_round_that_did_not_pass_is_not_carried(self):
+    def test_round_that_did_not_pass_is_refused(self):
         for verdict in ("수정 필요", "차단"):
             with self.subTest(verdict=verdict):
                 self.review(1, verdict, self.first, self.fix)
                 self.advance_main(text=verdict)
-                self.assert_blocked(self.repo.gate((self.move(self.first, self.fix)[-1], "refs/heads/feat/x", ZERO)), "stage1:")
+                self.move(self.first, self.fix)
+                self.assert_refused(self.carry(self.fix), verdict)
 
-    def test_changed_context_needs_a_note(self):
+    def test_commit_where_no_round_ended_is_refused(self):
+        self.review(1, "통과", self.first, self.fix)
+        self.advance_main()
+        self.move(self.first, self.fix)
+        self.assert_refused(self.carry(self.first), "끝난 회차의 note가 없음")
+
+    def test_round_without_a_diff_is_refused(self):
+        self.edit(11, "11\n")
+        empty = self.edit(2, "2\n")
+        self.review(1, "통과", empty)
+        self.assert_refused(self.carry(empty), "바뀐 것이 없음")
+
+    def test_changed_context_is_refused(self):
         self.review(1, "통과", self.first, self.fix)
         self.advance_main(self.DOC, "".join(self.LINES).replace("4\n", "four\n"))
-        moved = self.move(self.first, self.fix)
-        self.assert_blocked(self.repo.gate(), *moved)
+        self.move(self.first, self.fix)
+        self.assert_refused(self.carry(self.fix), "변경 내용이 같은 범위가 없음")
 
     def test_line_ending_is_part_of_the_diff(self):
         self.review(1, "통과", self.first, self.fix)
         self.advance_main(self.DOC, "".join(self.LINES).replace("\n", "\r\n"))
         git("switch", "-q", "-C", "feat/x", cwd=self.repo.root)
         crlf = "".join(self.LINES).replace("2\n", "bug\n", 1).replace("11\n", "fix\n").replace("\n", "\r\n")
-        self.assert_blocked(self.repo.gate((self.repo.change(self.DOC, crlf), "refs/heads/feat/x", ZERO)), "stage1:")
+        self.repo.change(self.DOC, crlf)
+        self.assert_refused(self.carry(self.fix), "변경 내용이 같은 범위가 없음")
 
     def test_commit_added_to_the_moved_range_needs_a_note(self):
         self.review(1, "통과", self.first, self.fix)
         self.advance_main()
         moved = self.move(self.first, self.fix)
         added = self.repo.change("docs/new.md")
+        self.assert_carried(self.carry(self.fix), moved[-1])
         result = self.repo.gate()
         self.assert_blocked(result, added)
         for sha in moved:
             self.assertNotIn(sha, result.stderr)
 
-    def test_range_above_another_branch_is_found_and_the_branch_below_is_not_covered(self):
+    def test_range_above_another_branch_does_not_cover_the_branch_below(self):
         self.review(1, "통과", self.fix, base=self.first)
         self.advance_main()
         below, above = self.move(self.first, self.fix)
+        self.assert_carried(self.carry(self.fix, below), above)
         result = self.repo.gate()
         self.assert_blocked(result, below)
         self.assertNotIn(above, result.stderr)
 
-    def test_verify_lines_are_not_carried(self):
+    def test_verify_lines_are_not_carried_and_written_ones_are_kept(self):
         script = self.repo.change("scripts/x.py")
-        self.review(1, "통과", self.first, self.fix, script)
+        for sha in (self.first, self.fix, script):
+            self.repo.note(sha, stage1("통과", 1, self.base, script), "verify: harness pass")
         self.advance_main()
         moved = self.move(self.first, self.fix, script)[-1]
-        result = self.repo.gate()
-        self.assert_blocked(result, moved, "verify: harness pass")
-        self.assertNotIn("stage1:", result.stderr)
+        self.assert_carried(self.carry(script), moved)
+        self.assert_blocked(self.repo.gate(), moved, "verify: harness pass")
         self.repo.note(moved, "verify: harness pass")
+        self.assert_carried(self.carry(script), moved)
         self.assert_passed(self.repo.gate())
-
-    def test_empty_ranges_are_not_the_same_range(self):
-        git("switch", "-q", "-C", "feat/x", "main", cwd=self.repo.root)
-        git("commit", "-q", "--allow-empty", "-m", "empty", cwd=self.repo.root)
-        empty = head(self.repo)
-        self.review(1, "통과", empty)
-        self.advance_main()
-        self.assert_blocked(self.repo.gate((self.move(empty)[0], "refs/heads/feat/x", ZERO)), "stage1:")
-
-    def test_round_whose_commits_are_gone_is_skipped(self):
-        self.repo.note(self.first, STAGE1)
-        self.review(2, "통과", self.fix)
-        self.advance_main()
-        self.move(self.first, self.fix)
-        self.assert_passed(self.repo.gate())
-
-    def test_repository_without_origin_main_carries_nothing(self):
-        self.review(1, "통과", self.first, self.fix)
-        self.advance_main()
-        moved = self.move(self.first, self.fix)
-        git("update-ref", "-d", "refs/remotes/origin/main", cwd=self.repo.root)
-        self.assert_blocked(self.repo.gate(), *moved)
-
 
 class NoteTests(GateTest):
     def test_docs_commit_needs_no_verify_line(self):
