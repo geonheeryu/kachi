@@ -260,25 +260,23 @@ class NotificationMongoRepublishPersistenceAdapterIntegrationTest : PersistenceA
     }
 
     @Test
-    @DisplayName("같은 알림의 재발행과 종료가 겹치면 하나만 저장된다")
+    @DisplayName("같은 알림의 재발행과 종료가 겹치면 하나만 저장되고 나머지는 false다")
     fun saveOnlyOneOfConcurrentChanges() = runBlocking {
-        repeat(10) {
+        repeat(20) {
             val previous = saved(NotificationStatus.PUBLISH_FAILED)
 
             val stored = coroutineScope {
                 (1..6).map { index ->
                     async(Dispatchers.IO) {
-                        runCatching {
-                            if (index % 2 == 0) {
-                                adapter.saveExpired(previous.expireToDead(NOW, "expired"), previous)
-                            } else {
-                                adapter.saveRequested(
-                                    previous.republishToRequested(NOW, "republish"),
-                                    previous,
-                                    newOutbox(previous.id),
-                                )
-                            }
-                        }.getOrDefault(false)
+                        if (index % 2 == 0) {
+                            adapter.saveExpired(previous.expireToDead(NOW, "expired"), previous)
+                        } else {
+                            adapter.saveRequested(
+                                previous.republishToRequested(NOW, "republish"),
+                                previous,
+                                newOutbox(previous.id),
+                            )
+                        }
                     }
                 }.awaitAll()
             }
