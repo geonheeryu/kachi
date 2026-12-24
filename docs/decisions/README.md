@@ -15,7 +15,7 @@ ADR 번호의 원장이다. `docs/decisions/`에 있는 ADR과 `geonheeryu/kachi
 | [009. 외부 뉴스 provider 연동 기준](009-외부-뉴스-provider-연동-기준.md) | Google RSS, Naver, Finnhub provider 설정과 credential 기본 정책 |
 | [010. ai-service 초기 설계](010-ai-service-초기-설계.md) | AI 처리 단위, 실행 모델, 저장 정책, LLM provider 연동 기준 |
 | [011. ai-service newsHash 요약 중복 방지](https://github.com/geonheeryu/kachi-adr-archive/blob/main/011-ai-service-newsHash-요약-중복-방지.md) | 요약 입력 묶음 식별 hash와 중복 저장 방지 결정(일부 ADR 035로 대체) |
-| [012. notification-service 초기 모듈 설계](012-notification-service-초기-모듈-설계.md) | notification contract/core/service/worker 모듈 경계와 런타임 분리 기준 |
+| [012. notification-service 초기 모듈 설계](012-notification-service-초기-모듈-설계.md) | notification contract/core/service/worker 모듈 경계와 런타임 분리 기준(일부 ADR 050으로 대체) |
 | [013. notification 요청 접수와 dispatch 발행 흐름](013-notification-request-service-outbox-dispatch-flow.md) | notification.requested 접수, outbox 저장, notification.dispatch 발행 흐름 |
 | [014. notification dispatch 실패 분류와 Kafka retry 연결](014-notification-dispatch-retry-classification.md) | vendor 실패 분류, Kafka retry/DLT 연결, dispatch finalize CAS 기준 |
 | [015. notification outbox 발행 보장과 recovery 정책](015-notification-outbox-publish-runtime.md) | outbox publish claim, stale PUBLISHING 회수, DEAD 복구 정책(일부 ADR 050으로 대체) |
