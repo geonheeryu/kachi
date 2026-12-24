@@ -109,6 +109,12 @@ class RecoverStaleProcessingDispatchService(
         return "notification:dispatch:${notification.id.id}"
     }
 
+    /**
+     * 회수한 알림을 남기는 함수.
+     *
+     * 유실의 확정이 아니다.
+     * sent 마커를 잡기 전에 멈춘 알림은 dispatch 메시지가 다시 전달되면 발송된다.
+     */
     private fun warnRecovered(notification: Notification) {
         log.warn(
             "stale processing notification recovered notificationId={} channel={} status={} reason={}",

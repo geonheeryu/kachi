@@ -347,6 +347,11 @@ class DispatchNotificationService(
         )
     }
 
+    /**
+     * sent 마커에 걸려 종결한 알림을 남기는 함수.
+     *
+     * 앞선 시도가 send 직전까지 갔다는 뜻이고 vendor에 나갔는지는 알 수 없다.
+     */
     private fun warnUnknownOutcome(notification: Notification) {
         log.warn(
             "notification dispatch outcome unknown. closed without resend notificationId={} channel={} status={} reason={}",
