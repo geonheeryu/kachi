@@ -143,7 +143,7 @@ class TelegramNotificationSenderTest {
     }
 
     @Test
-    @DisplayName("요청 예외를 실패로 바꿀 때 실패 메시지와 로그에 bot token을 남기지 않는다")
+    @DisplayName("예외를 실패로 바꿀 때 실패 메시지와 로그에 bot token을 남기지 않는다")
     fun failureWithoutRequestUri(output: CapturedOutput) = runBlocking {
         val requestFailure = senderOf(ExchangeFunction { request ->
             Mono.error(
@@ -155,18 +155,17 @@ class TelegramNotificationSenderTest {
                 )
             )
         }).send(command())
-        val unexpectedFailure = senderOf(ExchangeFunction {
-            Mono.error(IllegalStateException("unexpected"))
+        val unexpectedFailure = senderOf(ExchangeFunction { request ->
+            Mono.error(IllegalStateException("unexpected response from ${request.url()}"))
         }).send(command())
 
         assertEquals(
             "telegram sendMessage request failed. exception=WebClientRequestException<-SocketException",
             assertIs<SendNotificationResult.TransientFailure>(requestFailure).failure.message,
         )
-        assertContains(
-            assertIs<SendNotificationResult.TransientFailure>(unexpectedFailure).failure.message,
-            "telegram sendMessage unknown error. exception=IllegalStateException",
-        )
+        val unexpectedMessage = assertIs<SendNotificationResult.TransientFailure>(unexpectedFailure).failure.message
+        assertContains(unexpectedMessage, "telegram sendMessage unknown error. exception=IllegalStateException")
+        assertFalse(unexpectedMessage.contains("telegram-bot-token"))
         assertContains(output.out, "exception=IllegalStateException")
         assertFalse(output.out.contains("telegram-bot-token"))
     }

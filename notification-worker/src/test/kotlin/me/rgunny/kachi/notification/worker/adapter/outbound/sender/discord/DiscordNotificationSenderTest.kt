@@ -146,7 +146,7 @@ class DiscordNotificationSenderTest {
     }
 
     @Test
-    @DisplayName("요청 예외를 실패로 바꿀 때 실패 메시지와 로그에 webhook URL을 남기지 않는다")
+    @DisplayName("예외를 실패로 바꿀 때 실패 메시지와 로그에 webhook URL을 남기지 않는다")
     fun failureWithoutRequestUri(output: CapturedOutput) = runBlocking {
         val requestFailure = senderOf(ExchangeFunction { request ->
             Mono.error(
@@ -158,18 +158,17 @@ class DiscordNotificationSenderTest {
                 )
             )
         }).send(command())
-        val unexpectedFailure = senderOf(ExchangeFunction {
-            Mono.error(IllegalStateException("unexpected"))
+        val unexpectedFailure = senderOf(ExchangeFunction { request ->
+            Mono.error(IllegalStateException("unexpected response from ${request.url()}"))
         }).send(command())
 
         assertEquals(
             "discord webhook request failed. exception=WebClientRequestException<-SocketException",
             assertIs<SendNotificationResult.TransientFailure>(requestFailure).failure.message,
         )
-        assertContains(
-            assertIs<SendNotificationResult.TransientFailure>(unexpectedFailure).failure.message,
-            "discord webhook unknown error. exception=IllegalStateException",
-        )
+        val unexpectedMessage = assertIs<SendNotificationResult.TransientFailure>(unexpectedFailure).failure.message
+        assertContains(unexpectedMessage, "discord webhook unknown error. exception=IllegalStateException")
+        assertFalse(unexpectedMessage.contains("https://discord.test/api/webhooks/test"))
         assertContains(output.out, "exception=IllegalStateException")
         assertFalse(output.out.contains("https://discord.test/api/webhooks/test"))
     }

@@ -9,7 +9,7 @@ import java.util.IdentityHashMap
 import java.util.concurrent.TimeoutException
 
 /**
- * vendor HTTP 호출 중 발생한 요청 예외의 공통 분류기.
+ * vendor HTTP 호출 중 발생한 예외의 공통 분류기이자 이름 표기.
  */
 object VendorHttpExceptionClassifier {
 
