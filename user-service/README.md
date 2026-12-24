@@ -395,7 +395,7 @@ curl "http://localhost:8080/actuator/health"
 
 - security chain은 actuator 경로 가운데 `health`와 `prometheus`만 permitAll로 두고, 나머지에는 토큰을 요구한다.
 - 서비스는 모든 네트워크 인터페이스에서 듣는다. user-service를 외부에 공개하는 배포에서는 이 경로를 네트워크에서 막아야 한다.
-- 지표의 tag에는 사용자 id와 채널 주소가 없다. 요청 지표의 `uri`는 값이 아니라 경로 틀이다.
+- 지표의 tag에는 사용자 id와 채널 주소가 없다. 요청 지표의 `uri`는 실제 경로가 아니라 URI template이다.
   - 예: `/api/{version}/internal/users/{userId}/channel-bindings/{channel}`
 
 테스트:
