@@ -1,0 +1,359 @@
+package me.rgunny.kachi.notification.application.service
+
+import java.time.Duration
+import java.time.Instant
+import kotlin.coroutines.cancellation.CancellationException
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertNull
+import me.rgunny.kachi.notification.application.port.inbound.dispatch.model.RepublishStalledNotificationResult
+import me.rgunny.kachi.notification.application.port.outbound.notification.NotificationRepublishPersistencePort
+import me.rgunny.kachi.notification.application.port.outbound.notification.model.StalledNotification
+import me.rgunny.kachi.notification.application.port.outbound.notification.model.StalledNotificationCursor
+import me.rgunny.kachi.notification.domain.Notification
+import me.rgunny.kachi.notification.domain.NotificationChannel
+import me.rgunny.kachi.notification.domain.NotificationId
+import me.rgunny.kachi.notification.domain.NotificationOutbox
+import me.rgunny.kachi.notification.domain.NotificationOutboxStatus
+import me.rgunny.kachi.notification.domain.NotificationStatus
+import me.rgunny.kachi.notification.domain.retry.ExponentialBackoffPolicy
+import me.rgunny.kachi.notification.domain.retry.RetryPolicy
+import me.rgunny.kachi.notification.fake.FakeEventSerializer
+import me.rgunny.kachi.notification.fake.FakeNotificationRepublishPersistencePort
+import me.rgunny.kachi.notification.fixture.NotificationTestFixture.CLOCK
+import me.rgunny.kachi.notification.fixture.NotificationTestFixture.DISPATCH_TOPIC
+import me.rgunny.kachi.notification.fixture.NotificationTestFixture.MESSAGE
+import me.rgunny.kachi.notification.fixture.NotificationTestFixture.NOW
+import me.rgunny.kachi.notification.fixture.NotificationTestFixture.ORIGIN
+import me.rgunny.kachi.notification.fixture.NotificationTestFixture.RECIPIENT_ID
+import me.rgunny.kachi.notification.fixture.NotificationTestFixture.REQUESTER
+import me.rgunny.kachi.notification.fixture.NotificationTestFixture.REQUEST_ID
+import org.junit.jupiter.api.DisplayName
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.EnumSource
+
+@DisplayName("RepublishStalledNotificationService")
+class RepublishStalledNotificationServiceTest {
+
+    private val serializer = FakeEventSerializer()
+
+    @ParameterizedTest
+    @EnumSource(NotificationStatus::class, names = ["PUBLISHED", "PUBLISH_FAILED", "RETRY_WAIT"])
+    @DisplayName("멈춘 알림을 REQUESTED로 되돌리고 새 outbox와 함께 저장한다")
+    fun republishWithNewOutbox(status: NotificationStatus) = runSuspend {
+        val stalled = stalled(status = status, stalledFor = Duration.ofMinutes(11), dispatchAttempts = 1)
+        val persistence = FakeNotificationRepublishPersistencePort(listOf(stalled))
+
+        val result = service(persistence).republishStalled()
+
+        assertEquals(result(republished = 1), result)
+        val requested = persistence.requested.single()
+        assertEquals(NotificationStatus.REQUESTED, requested.status)
+        assertEquals(1, requested.dispatchAttempts)
+        val outbox = persistence.outboxes.single()
+        assertEquals(stalled.notification.id, outbox.notificationId)
+        assertEquals(NotificationOutboxStatus.PENDING, outbox.outboxStatus)
+        assertEquals(DISPATCH_TOPIC, outbox.topic)
+        assertEquals(RECIPIENT_ID, outbox.partitionKey)
+        assertEquals(stalled.notification.id, serializer.messages.single().notificationId)
+        assertEquals(MESSAGE, serializer.messages.single().message)
+    }
+
+    @Test
+    @DisplayName("DEAD outbox가 있으면 그 outbox를 되살린다")
+    fun reviveDeadOutbox() = runSuspend {
+        val dead = deadOutbox()
+        val stalled = stalled(status = NotificationStatus.PUBLISH_FAILED, unpublishedOutbox = dead)
+        val persistence = FakeNotificationRepublishPersistencePort(listOf(stalled))
+
+        val result = service(persistence).republishStalled()
+
+        assertEquals(result(republished = 1), result)
+        val outbox = persistence.outboxes.single()
+        assertEquals(dead.id, outbox.id)
+        assertEquals(NotificationOutboxStatus.PENDING, outbox.outboxStatus)
+        assertEquals(emptyList(), serializer.messages)
+    }
+
+    @Test
+    @DisplayName("PENDING이나 PUBLISHING outbox가 있는 알림은 기한을 넘겨도 바꾸지 않는다")
+    fun leaveNotificationWithLiveOutbox() = runSuspend {
+        val pending = newOutbox()
+        val persistence = FakeNotificationRepublishPersistencePort(
+            listOf(
+                stalled(status = NotificationStatus.PUBLISH_FAILED, unpublishedOutbox = pending),
+                stalled(
+                    status = NotificationStatus.PUBLISH_FAILED,
+                    requestedAt = NOW.minus(EXPIRES_AFTER),
+                    unpublishedOutbox = pending.markPublishing(NOW, "publisher-1"),
+                ),
+            ),
+        )
+
+        val result = service(persistence).republishStalled()
+
+        assertEquals(result(), result)
+        assertEquals(emptyList(), persistence.requested)
+        assertEquals(emptyList(), persistence.expired)
+    }
+
+    @Test
+    @DisplayName("재발행한 횟수만큼 늘어난 간격이 지나야 다시 발행한다")
+    fun waitLongerAfterEachRepublish() = runSuspend {
+        val waiting = stalled(republishCount = 1, stalledFor = Duration.ofMinutes(19))
+        val due = stalled(republishCount = 1, stalledFor = Duration.ofMinutes(20))
+        val persistence = FakeNotificationRepublishPersistencePort(listOf(waiting, due))
+
+        val result = service(persistence).republishStalled()
+
+        assertEquals(result(republished = 1), result)
+        assertEquals(due.notification.id, persistence.requested.single().id)
+    }
+
+    @Test
+    @DisplayName("기한에 닿은 알림은 재발행 간격을 기다리지 않고 사유와 함께 DEAD로 끝낸다")
+    fun expireAtDeadline() = runSuspend {
+        val stalled = stalled(
+            requestedAt = NOW.minus(EXPIRES_AFTER),
+            republishCount = 5,
+            stalledFor = Duration.ofMinutes(11),
+        )
+        val persistence = FakeNotificationRepublishPersistencePort(listOf(stalled))
+
+        val result = service(persistence).republishStalled()
+
+        assertEquals(result(expired = 1), result)
+        assertEquals(NotificationStatus.DEAD, persistence.expired.single().status)
+        assertEquals("republish-expired", persistence.expired.single().failureReason)
+        assertEquals(emptyList(), persistence.outboxes)
+    }
+
+    @Test
+    @DisplayName("기한 직전의 알림은 끝내지 않고 다시 발행한다")
+    fun republishJustBeforeDeadline() = runSuspend {
+        val stalled = stalled(requestedAt = NOW.minus(EXPIRES_AFTER).plusMillis(1))
+        val persistence = FakeNotificationRepublishPersistencePort(listOf(stalled))
+
+        val result = service(persistence).republishStalled()
+
+        assertEquals(result(republished = 1), result)
+    }
+
+    @Test
+    @DisplayName("기한을 넘겼어도 현재 상태에 머문 시간이 첫 간격보다 짧은 알림은 조회 대상이 아니다")
+    fun leaveRecentlyEnteredNotification() = runSuspend {
+        val recovered = stalled(
+            requestedAt = NOW.minus(EXPIRES_AFTER.multipliedBy(2)),
+            stalledFor = Duration.ofMinutes(9),
+        )
+        val persistence = FakeNotificationRepublishPersistencePort(listOf(recovered))
+
+        val result = service(persistence).republishStalled()
+
+        assertEquals(result(), result)
+    }
+
+    @Test
+    @DisplayName("조회한 뒤 바뀐 알림은 conflicted로 센다")
+    fun countConflicted() = runSuspend {
+        val republishing = stalled()
+        val expiring = stalled(requestedAt = NOW.minus(EXPIRES_AFTER))
+        val persistence = FakeNotificationRepublishPersistencePort(listOf(republishing, expiring)).also {
+            it.conflicting += listOf(republishing.notification.id, expiring.notification.id)
+        }
+
+        val result = service(persistence).republishStalled()
+
+        assertEquals(result(conflicted = 2), result)
+    }
+
+    @Test
+    @DisplayName("알림 하나의 저장이 실패해도 나머지를 처리한다")
+    fun continueAfterFailure() = runSuspend {
+        val failing = stalled(stalledFor = Duration.ofMinutes(30))
+        val next = stalled(stalledFor = Duration.ofMinutes(20))
+        val persistence = FakeNotificationRepublishPersistencePort(listOf(failing, next)).also {
+            it.failing += failing.notification.id
+        }
+
+        val result = service(persistence).republishStalled()
+
+        assertEquals(result(republished = 1, failed = 1), result)
+        assertEquals(next.notification.id, persistence.requested.single().id)
+    }
+
+    @Test
+    @DisplayName("취소는 실패로 세지 않고 그대로 던진다")
+    fun propagateCancellation() {
+        val persistence = object : NotificationRepublishPersistencePort {
+            override suspend fun findStalled(
+                enteredBefore: Instant,
+                after: StalledNotificationCursor?,
+                limit: Int,
+            ): List<StalledNotification> = listOf(stalled())
+
+            override suspend fun saveRequested(
+                notification: Notification,
+                previous: Notification,
+                outbox: NotificationOutbox,
+            ): Boolean = throw CancellationException("shutdown")
+
+            override suspend fun saveExpired(notification: Notification, previous: Notification): Boolean = false
+        }
+
+        assertFailsWith<CancellationException> {
+            runSuspend { service(persistence).republishStalled() }
+        }
+    }
+
+    @Test
+    @DisplayName("아직 때가 되지 않은 알림이 한 쪽을 다 채워도 뒤의 알림을 처리한다")
+    fun reachNotificationBehindWaitingOnes() = runSuspend {
+        val waiting = (1..3).map { stalled(republishCount = 3, stalledFor = Duration.ofMinutes(60)) }
+        val due = stalled(stalledFor = Duration.ofMinutes(11))
+        val persistence = FakeNotificationRepublishPersistencePort(waiting + due)
+
+        val result = service(persistence, batchSize = 2, scanLimit = 10).republishStalled()
+
+        assertEquals(result(republished = 1), result)
+        assertEquals(due.notification.id, persistence.requested.single().id)
+    }
+
+    @Test
+    @DisplayName("한 주기에 바꾸는 알림은 batchSize까지다")
+    fun stopAtBatchSize() = runSuspend {
+        val persistence = FakeNotificationRepublishPersistencePort((1..5).map { stalled() })
+
+        val result = service(persistence, batchSize = 2, scanLimit = 10).republishStalled()
+
+        assertEquals(result(republished = 2), result)
+        assertEquals(listOf(2), persistence.limits)
+    }
+
+    @Test
+    @DisplayName("한 주기에 조회하는 알림은 scanLimit까지다")
+    fun stopAtScanLimit() = runSuspend {
+        val waiting = (1..5).map { stalled(republishCount = 3) }
+        val persistence = FakeNotificationRepublishPersistencePort(waiting)
+
+        val result = service(persistence, batchSize = 2, scanLimit = 3).republishStalled()
+
+        assertEquals(result(), result)
+        assertEquals(listOf(2, 1), persistence.limits)
+    }
+
+    @Test
+    @DisplayName("첫 재발행 간격보다 길지 않은 기한은 받지 않는다")
+    fun rejectDeadlineWithinFirstDelay() {
+        assertFailsWith<IllegalArgumentException> {
+            policy(expiresAfter = BASE_DELAY)
+        }
+    }
+
+    private fun service(
+        persistence: NotificationRepublishPersistencePort,
+        batchSize: Int = 10,
+        scanLimit: Int = 100,
+    ): RepublishStalledNotificationService {
+        return RepublishStalledNotificationService(
+            republishPersistencePort = persistence,
+            eventSerializer = serializer,
+            policy = policy(batchSize = batchSize, scanLimit = scanLimit),
+            clock = CLOCK,
+        )
+    }
+
+    private fun policy(
+        expiresAfter: Duration = EXPIRES_AFTER,
+        batchSize: Int = 10,
+        scanLimit: Int = 100,
+    ): RepublishStalledNotificationPolicy {
+        return RepublishStalledNotificationPolicy(
+            dispatchTopic = DISPATCH_TOPIC,
+            backoff = ExponentialBackoffPolicy(baseDelay = BASE_DELAY, maxDelay = Duration.ofHours(2)),
+            expiresAfter = expiresAfter,
+            batchSize = batchSize,
+            scanLimit = scanLimit,
+        )
+    }
+
+    private fun result(
+        republished: Int = 0,
+        expired: Int = 0,
+        conflicted: Int = 0,
+        failed: Int = 0,
+    ): RepublishStalledNotificationResult {
+        return RepublishStalledNotificationResult(
+            republished = republished,
+            expired = expired,
+            conflicted = conflicted,
+            failed = failed,
+            tickedAt = NOW,
+        )
+    }
+
+    private fun stalled(
+        status: NotificationStatus = NotificationStatus.PUBLISHED,
+        requestedAt: Instant = NOW.minus(Duration.ofHours(3)),
+        stalledFor: Duration = Duration.ofMinutes(11),
+        dispatchAttempts: Int = 0,
+        republishCount: Int = 0,
+        unpublishedOutbox: NotificationOutbox? = null,
+    ): StalledNotification {
+        val enteredAt = NOW.minus(stalledFor)
+        return StalledNotification(
+            notification = Notification.restore(
+                id = NotificationId.newId(),
+                requestId = REQUEST_ID,
+                requester = REQUESTER,
+                channel = NotificationChannel.SLACK,
+                recipientId = RECIPIENT_ID,
+                message = MESSAGE,
+                origin = ORIGIN,
+                requestedAt = requestedAt,
+                status = status,
+                failureReason = null,
+                updatedAt = enteredAt,
+                lastTransitionAt = enteredAt,
+                dispatchAttempts = dispatchAttempts,
+                claimedAt = null,
+                claimedBy = null,
+            ),
+            republishCount = republishCount,
+            unpublishedOutbox = unpublishedOutbox,
+        )
+    }
+
+    private fun newOutbox(): NotificationOutbox {
+        return NotificationOutbox.create(
+            notificationId = NotificationId.newId(),
+            topic = DISPATCH_TOPIC,
+            partitionKey = RECIPIENT_ID,
+            eventPayload = "payload",
+            now = NOW.minus(Duration.ofHours(1)),
+        )
+    }
+
+    private fun deadOutbox(): NotificationOutbox {
+        val dead = newOutbox()
+            .markPublishing(NOW.minus(Duration.ofMinutes(50)), "publisher-1")
+            .recordFailure(
+                reason = "broker down",
+                retryPolicy = RetryPolicy(
+                    maxAttempts = 1,
+                    baseDelay = Duration.ofSeconds(1),
+                    maxDelay = Duration.ofSeconds(1),
+                ),
+                now = NOW.minus(Duration.ofMinutes(50)),
+            )
+        assertEquals(NotificationOutboxStatus.DEAD, dead.outboxStatus)
+        assertNull(dead.claimedAt)
+        return dead
+    }
+
+    private companion object {
+        val BASE_DELAY: Duration = Duration.ofMinutes(10)
+        val EXPIRES_AFTER: Duration = Duration.ofHours(23)
+    }
+}

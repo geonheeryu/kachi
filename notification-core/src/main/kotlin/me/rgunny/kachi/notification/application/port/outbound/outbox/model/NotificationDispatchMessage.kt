@@ -1,5 +1,6 @@
 package me.rgunny.kachi.notification.application.port.outbound.outbox.model
 
+import me.rgunny.kachi.notification.domain.Notification
 import me.rgunny.kachi.notification.domain.NotificationChannel
 import me.rgunny.kachi.notification.domain.NotificationId
 
@@ -14,4 +15,17 @@ data class NotificationDispatchMessage(
     val channel: NotificationChannel,
     val recipientId: String,
     val message: String,
-)
+) {
+    companion object {
+
+        fun from(notification: Notification): NotificationDispatchMessage {
+            return NotificationDispatchMessage(
+                notificationId = notification.id,
+                requestId = notification.requestId,
+                channel = notification.channel,
+                recipientId = notification.recipientId,
+                message = notification.message.orEmpty(),
+            )
+        }
+    }
+}
