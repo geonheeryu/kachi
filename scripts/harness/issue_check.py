@@ -1,13 +1,15 @@
 #!/usr/bin/env python3
-"""이슈 본문이 prompts/issue-create.md의 형식을 지키는지 검사한다. 형식만 보고 내용의 사실 여부는 보지 않는다.
+"""이슈 본문과 단계 스펙이 prompts/issue-create.md의 형식을 지키는지 검사한다. 형식만 보고 내용의 사실 여부는 보지 않는다.
 
 규칙 값은 .agents/issue-rules.json에 있다. 본문은 `### 항목 이름` 제목으로 항목을 나눈다.
 --repo/--issue는 API로 이슈를 읽고, --apply면 format:ok 또는 format:invalid 레이블 하나와 검사 코멘트 하나를 쓴다.
 --title/--body-file/--kind는 이슈를 만들기 전에 같은 검사를 로컬에서 돌린다. 이때는 작성자를 보지 않는다.
+--stage-spec/--body-file은 단계 스펙을 부모 이슈의 코멘트로 달기 전에 로컬에서 검사한다.
 
 Usage:
   python3 scripts/harness/issue_check.py --repo O/R --issue N [--apply]
   python3 scripts/harness/issue_check.py --title T --body-file F --kind kind:change
+  python3 scripts/harness/issue_check.py --stage-spec --body-file F
 exit 0 형식 통과(--apply면 결과와 무관하게 쓰기 완료), 1 형식 위반이나 쓰기 실패, 2 규칙 파일을 읽지 못함
 """
 from __future__ import annotations
@@ -23,6 +25,7 @@ import github_api
 from _utils import git_paths
 
 MARKER = "<!-- issue-check -->"
+STAGE_SPEC_MARKER = "<!-- stage-spec -->"
 FORMAT_LABELS = ("format:ok", "format:invalid")
 ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_RULES = ROOT / ".agents" / "issue-rules.json"
@@ -38,7 +41,7 @@ SIGNAL_TITLE = re.compile(r"^\[signal:([a-z0-9-]+)\] \S")
 
 def load_rules(path: Path) -> dict:
     rules = json.loads(Path(path).read_text(encoding="utf-8"))
-    for key in ("titleMax", "needsConfirmationMax", "placeholders", "acceptancePrefixes", "literalOnlyPrefixes", "pathSections", "kinds", "signalClasses", "trustedAuthorAssociations", "trustedBots"):
+    for key in ("titleMax", "needsConfirmationMax", "placeholders", "acceptancePrefixes", "literalOnlyPrefixes", "pathSections", "kinds", "stageSpec", "signalClasses", "trustedAuthorAssociations", "trustedBots"):
         if key not in rules:
             raise ValueError(f"규칙 파일에 `{key}` 키가 없다")
     return rules
@@ -167,6 +170,69 @@ def stage_errors(name: str, text: str, minimum: int) -> list[str]:
     return errors
 
 
+def section_errors(found: dict[str, str], fields: dict, owner: str, rules: dict) -> list[str]:
+    """필수 항목이 있고 비지 않았는지, 정한 항목 말고 다른 항목이 없는지 본다. fields는 `required`와 `optional`이 있는 규칙, owner는 메시지에 쓸 글의 이름이다."""
+    errors = []
+    allowed = set(fields["required"]) | set(fields["optional"])
+    for name in found:
+        if name not in allowed:
+            errors.append(f"{name}: {owner}의 항목이 아니다")
+    for name in fields["required"]:
+        if name not in found or is_placeholder(found[name], rules):
+            errors.append(f"{name}: 필수 항목이 없거나 비었다")
+    for name in fields["optional"]:
+        if name in found and is_placeholder(found[name], rules):
+            errors.append(f"{name}: 선택 항목이 비었다. 쓸 내용이 없으면 항목을 뺀다")
+    return errors
+
+
+def confirmation_errors(found: dict[str, str], rules: dict) -> list[str]:
+    errors = []
+    written = [line.strip() for line in found.get("확인 필요", "").splitlines() if line.strip()]
+    entries = [line for line in written if line.startswith("- ")]
+    if len(entries) != len(written):
+        errors.append("확인 필요: 줄마다 `- `로 시작한다")
+    if len(entries) > rules["needsConfirmationMax"]:
+        errors.append(f"확인 필요: {len(entries)}개로 상한 {rules['needsConfirmationMax']}개를 넘는다")
+    if written:
+        errors.append("확인 필요: 사용자의 답을 받기 전에는 착수할 수 없다. 답을 반영한 뒤 항목을 지운다")
+    return errors
+
+
+def stage_name_errors(name: str, text: str) -> list[str]:
+    """스펙의 `단계`. 부모의 단계 줄에서 앞의 `- `와 끝의 PR 번호를 뗀 한 줄이다."""
+    lines = [line.strip() for line in text.splitlines() if line.strip()]
+    if len(lines) != 1:
+        return [f"{name}: 한 줄이어야 한다(지금 {len(lines)}줄)"]
+    if lines[0].startswith("- "):
+        return [f"{name}: 앞의 `- `를 뗀다"]
+    matched = STAGE_LINE.match(f"- {lines[0]}")
+    if not matched or any(ANGLE_PLACEHOLDER.match(matched.group(key)) for key in ("layer", "title")):
+        return [f"{name}: `{lines[0]}` 줄이 `<계층>: <단계 제목>` 꼴이 아니다"]
+    if matched.group("number"):
+        return [f"{name}: 줄 끝의 ` #{matched.group('number')}`을 뗀다. 단계와 PR의 대응은 부모 이슈에만 둔다"]
+    return []
+
+
+def check_stage_spec(body: str, rules: dict, tracked: list[str], ledger: set[str]) -> list[str]:
+    """단계 스펙 하나의 형식 위반 목록. 빠지거나 모르는 항목이 있으면 항목 안의 내용은 보지 않는다."""
+    fields = rules["stageSpec"]
+    text = body.strip()
+    errors = []
+    if text.split("\n", 1)[0].strip() != STAGE_SPEC_MARKER:
+        errors.append(f"표지: 첫 줄이 `{STAGE_SPEC_MARKER}`가 아니다")
+    if len(text) > fields["bodyMax"]:
+        errors.append(f"길이: {len(text)}자로 상한 {fields['bodyMax']}자를 넘는다. 단계를 나누거나, 문서에 있는 내용을 경로로 바꾼다")
+    found = sections(text)
+    if missing := section_errors(found, fields, "단계 스펙", rules):
+        return errors + missing
+    errors.extend(stage_name_errors("단계", found["단계"]))
+    errors.extend(path_errors("수정 범위", found["수정 범위"], tracked, ledger))
+    errors.extend(acceptance_errors("완료 조건", found["완료 조건"], rules))
+    errors.extend(confirmation_errors(found, rules))
+    return errors
+
+
 def signal_errors(title: str, found: dict[str, str], kind: dict, rules: dict) -> list[str]:
     errors = []
     matched = SIGNAL_TITLE.match(title)
@@ -204,16 +270,7 @@ def check(title: str, body: str, labels: list[str], rules: dict, tracked: list[s
     if len(title) > rules["titleMax"]:
         errors.append(f"제목: {len(title)}자로 상한 {rules['titleMax']}자를 넘는다")
     found = sections(body)
-    allowed = set(kind["required"]) | set(kind["optional"])
-    for name in found:
-        if name not in allowed:
-            errors.append(f"{name}: {kind_name}의 항목이 아니다")
-    for name in kind["required"]:
-        if name not in found or is_placeholder(found[name], rules):
-            errors.append(f"{name}: 필수 항목이 없거나 비었다")
-    for name in kind["optional"]:
-        if name in found and is_placeholder(found[name], rules):
-            errors.append(f"{name}: 선택 항목이 비었다. 쓸 내용이 없으면 항목을 뺀다")
+    errors.extend(section_errors(found, kind, kind_name, rules))
     if errors:
         return kind_name, errors
     for name in rules["pathSections"]:
@@ -229,14 +286,7 @@ def check(title: str, body: str, labels: list[str], rules: dict, tracked: list[s
         errors.append("재현: 실패하는 명령의 코드 블록이나 `재현 수단 없음: <까닭>` 한 줄이 있어야 한다")
     if kind_name == "kind:signal":
         errors.extend(signal_errors(title, found, kind, rules))
-    written = [line.strip() for line in found.get("확인 필요", "").splitlines() if line.strip()]
-    entries = [line for line in written if line.startswith("- ")]
-    if len(entries) != len(written):
-        errors.append("확인 필요: 줄마다 `- `로 시작한다")
-    if len(entries) > rules["needsConfirmationMax"]:
-        errors.append(f"확인 필요: {len(entries)}개로 상한 {rules['needsConfirmationMax']}개를 넘는다")
-    if written:
-        errors.append("확인 필요: 사용자의 답을 받기 전에는 착수할 수 없다. 답을 반영한 뒤 항목을 지운다")
+    errors.extend(confirmation_errors(found, rules))
     return kind_name, errors
 
 
@@ -250,6 +300,13 @@ def render(kind: str | None, errors: list[str]) -> str:
         lines.append(f"- 그 밖에 {len(errors) - COMMENT_ERRORS_MAX}건")
     lines.append("")
     lines.append("형식은 `prompts/issue-create.md`, 규칙 값은 `.agents/issue-rules.json`에 있다. 이 코멘트는 이슈 이벤트마다 `main`의 검사기로 다시 계산한다.")
+    return "\n".join(lines) + "\n"
+
+
+def render_stage_spec(errors: list[str]) -> str:
+    lines = [f"단계 스펙의 형식 검사: {'통과' if not errors else '위반'}"]
+    lines.extend(f"- {error}" for error in errors)
+    lines.append("형식은 `prompts/issue-create.md` 5절, 규칙 값은 `.agents/issue-rules.json`의 `stageSpec`에 있다.")
     return "\n".join(lines) + "\n"
 
 
@@ -300,6 +357,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--title")
     parser.add_argument("--body-file", type=Path)
     parser.add_argument("--kind")
+    parser.add_argument("--stage-spec", action="store_true")
     parser.add_argument("--rules", type=Path, default=DEFAULT_RULES)
     args = parser.parse_args(argv)
     try:
@@ -309,6 +367,12 @@ def main(argv: list[str] | None = None) -> int:
         return 2
     tracked = git_paths("ls-files", cwd=ROOT)
     ledger = ledger_numbers(ROOT)
+    if args.stage_spec:
+        if not args.body_file or args.repo or args.issue or args.apply or args.title is not None or args.kind:
+            parser.error("--stage-spec은 --body-file만 함께 준다")
+        errors = check_stage_spec(args.body_file.read_text(encoding="utf-8"), rules, tracked, ledger)
+        print(render_stage_spec(errors), end="")
+        return 0 if not errors else 1
     if args.repo and args.issue:
         try:
             issue = fetch_issue(args.repo, args.issue)
@@ -334,7 +398,7 @@ def main(argv: list[str] | None = None) -> int:
     elif args.title is not None and args.body_file and args.kind:
         kind, errors = check(args.title, args.body_file.read_text(encoding="utf-8"), [args.kind], rules, tracked, ledger)
     else:
-        parser.error("--repo와 --issue, 또는 --title·--body-file·--kind를 준다")
+        parser.error("--repo와 --issue, --title·--body-file·--kind, --stage-spec·--body-file 가운데 하나를 준다")
         return 2
     print(render(kind, errors), end="")
     return 0 if not errors else 1
