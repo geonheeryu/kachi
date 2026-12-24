@@ -29,6 +29,22 @@ database.notifications.createIndex(
   }
 );
 
+database.notifications.createIndex(
+  { status: 1, lastTransitionAt: 1, _id: 1 },
+  {
+    name: "idx_notifications_stalled",
+    background: true
+  }
+);
+
+database.notification_histories.createIndex(
+  { notificationId: 1, createdAt: 1 },
+  {
+    name: "idx_notification_histories_notification_id_created_at",
+    background: true
+  }
+);
+
 database.notification_outboxes.createIndex(
   { outboxStatus: 1, nextRetryAt: 1, createdAt: 1 },
   {
