@@ -1,5 +1,7 @@
 package me.rgunny.kachi.notification.worker.adapter.inbound.messaging
 
+import kotlinx.coroutines.runBlocking
+import me.rgunny.kachi.notification.domain.Notification
 import me.rgunny.kachi.notification.domain.NotificationChannel
 import me.rgunny.kachi.notification.domain.NotificationStatus
 import me.rgunny.kachi.notification.worker.adapter.inbound.messaging.exception.RetryableDispatchMessageException
@@ -10,7 +12,11 @@ import me.rgunny.kachi.notification.worker.support.TestVendorResponse
 import me.rgunny.kachi.notification.worker.support.TestVendorServer
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.extension.ExtendWith
+import org.springframework.boot.test.system.CapturedOutput
+import org.springframework.boot.test.system.OutputCaptureExtension
 import java.time.Clock
+import java.time.Duration
 import java.time.Instant
 import java.time.ZoneOffset
 import kotlin.test.assertContains
@@ -20,6 +26,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 @DisplayName("NotificationWorker dispatch integration")
+@ExtendWith(OutputCaptureExtension::class)
 class NotificationWorkerDispatchIntegrationTest {
 
     private val clock: Clock = Clock.fixed(Instant.parse("2026-06-17T00:00:00Z"), ZoneOffset.UTC)
@@ -239,6 +246,98 @@ class NotificationWorkerDispatchIntegrationTest {
 
             assertTrue(acknowledgment.acked)
             assertEquals(NotificationStatus.DEAD, fixture.persistence.require(notification.id).status)
+        }
+    }
+
+    @Test
+    @DisplayName("sent 마커에 걸려 SUPPRESSED로 끝낸 알림을 WARN으로 남긴다")
+    fun warnAlreadySentSuppression(output: CapturedOutput) {
+        TestVendorServer().use { vendorServer ->
+            val fixture = NotificationWorkerDispatchFixture(vendorServer, clock)
+            val notification = fixture.publishedNotification(NotificationChannel.SLACK)
+            val address = "${vendorServer.baseUrl}/slack"
+            fixture.binding(notification.recipientId, NotificationChannel.SLACK, "ACTIVE", address)
+            fixture.listener.consume(fixture.payload(notification), FakeAcknowledgment())
+            assertTrue(warnings(output, notification).isEmpty())
+            fixture.persistence.put(fixture.retryWaitCopy(notification))
+            fixture.deduplication.expire("notification:dispatch:${notification.id.id}")
+
+            fixture.listener.consume(fixture.payload(notification), FakeAcknowledgment())
+
+            assertWarnedOnce(output, notification, address, "channel=SLACK status=SUPPRESSED reason=already sent")
+        }
+    }
+
+    @Test
+    @DisplayName("바인딩이 해지되어 SUPPRESSED로 끝낸 알림은 WARN으로 남기지 않는다")
+    fun doNotWarnUnavailableRecipient(output: CapturedOutput) {
+        TestVendorServer().use { vendorServer ->
+            val fixture = NotificationWorkerDispatchFixture(vendorServer, clock)
+            val notification = fixture.publishedNotification(NotificationChannel.SLACK)
+            fixture.binding(notification.recipientId, NotificationChannel.SLACK, "REVOKED", null)
+
+            fixture.listener.consume(fixture.payload(notification), FakeAcknowledgment())
+
+            assertEquals(NotificationStatus.SUPPRESSED, fixture.persistence.require(notification.id).status)
+            assertTrue(warnings(output, notification).isEmpty())
+        }
+    }
+
+    @Test
+    @DisplayName("멈춘 PROCESSING을 회수하면 회수한 상태를 WARN으로 남긴다")
+    fun warnRecoveredNotifications(output: CapturedOutput) = runBlocking {
+        TestVendorServer().use { vendorServer ->
+            val fixture = NotificationWorkerDispatchFixture(vendorServer, clock)
+            val retried = fixture.staleProcessingNotification(NotificationChannel.SLACK, dispatchAttempts = 0)
+            val exhausted = fixture.staleProcessingNotification(NotificationChannel.DISCORD, dispatchAttempts = 2)
+
+            fixture.recoverUseCase.recoverStaleProcessing()
+
+            assertEquals(NotificationStatus.RETRY_WAIT, fixture.persistence.require(retried.id).status)
+            assertEquals(NotificationStatus.DEAD, fixture.persistence.require(exhausted.id).status)
+            assertWarnedOnce(output, retried, vendorServer.baseUrl, "channel=SLACK status=RETRY_WAIT")
+            assertWarnedOnce(output, exhausted, vendorServer.baseUrl, "channel=DISCORD status=DEAD")
+        }
+    }
+
+    @Test
+    @DisplayName("발송되지 않은 알림의 메시지를 중복으로 보고 ack하면 WARN으로 남긴다")
+    fun warnUnsentNotificationSkippedAsDuplicate(output: CapturedOutput) = runBlocking {
+        TestVendorServer().use { vendorServer ->
+            val fixture = NotificationWorkerDispatchFixture(vendorServer, clock)
+            val address = "${vendorServer.baseUrl}/slack"
+            val published = fixture.publishedNotification(NotificationChannel.SLACK)
+            val waiting = fixture.publishedNotification(NotificationChannel.SLACK)
+            fixture.persistence.put(
+                fixture.retryWaitCopy(waiting, failureReason = "failed. recipientId=${waiting.recipientId}, uri=$address"),
+            )
+
+            listOf(published, waiting).forEach { notification ->
+                fixture.deduplication.acquire("notification:dispatch:${notification.id.id}", Duration.ofMinutes(5))
+                val acknowledgment = FakeAcknowledgment()
+                fixture.listener.consume(fixture.payload(notification), acknowledgment)
+                assertTrue(acknowledgment.acked)
+            }
+
+            assertWarnedOnce(output, published, address, "channel=SLACK status=PUBLISHED")
+            assertWarnedOnce(output, waiting, address, "channel=SLACK status=RETRY_WAIT")
+        }
+    }
+
+    private fun warnings(output: CapturedOutput, notification: Notification): List<String> {
+        return output.out.lines().filter { "WARN" in it && "notificationId=${notification.id.id}" in it }
+    }
+
+    private fun assertWarnedOnce(
+        output: CapturedOutput,
+        notification: Notification,
+        address: String,
+        expected: String,
+    ) {
+        val warning = warnings(output, notification).single()
+        assertContains(warning, expected)
+        listOf(notification.recipientId, notification.requestId, address).forEach { hidden ->
+            assertFalse(hidden in warning)
         }
     }
 }

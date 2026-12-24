@@ -26,6 +26,7 @@ import me.rgunny.kachi.notification.exception.sender.RetryableSendException
 import me.rgunny.kachi.notification.domain.retry.FailureCategory
 import me.rgunny.kachi.notification.domain.retry.RetryDecision
 import me.rgunny.kachi.notification.domain.retry.RetryFailure
+import org.slf4j.LoggerFactory
 
 /**
  * notification.dispatch 발송 실행 application service.
@@ -61,6 +62,7 @@ class DispatchNotificationService(
         if (isDuplicateDispatch) {
             val notification = notificationPersistencePort.findById(command.notificationId)
                 ?: throw NotificationNotFoundException(command.notificationId)
+            warnIfLeftUnsent(notification)
             return DispatchNotificationResult(
                 notificationId = notification.id,
                 status = notification.status,
@@ -246,6 +248,9 @@ class DispatchNotificationService(
         // 2. 다른 종착과 같은 claim fencing 저장 경계를 탄다.
         val savedNotification = saveFinalizedIfClaimMatches(claimed, suppressed)
             ?: return staleFinalizeResult(claimed, now, dispatchAttempted = false)
+        if (reason == ALREADY_SENT_REASON) {
+            warnUnknownOutcome(savedNotification)
+        }
 
         // 3. terminal이므로 listener는 ack한다. dispatch dedupe 마커는 TTL로 사라진다.
         return DispatchNotificationResult(
@@ -342,10 +347,45 @@ class DispatchNotificationService(
         )
     }
 
+    private fun warnUnknownOutcome(notification: Notification) {
+        log.warn(
+            "notification dispatch outcome unknown. closed without resend notificationId={} channel={} status={} reason={}",
+            notification.id.id,
+            notification.channel,
+            notification.status,
+            notification.failureReason,
+        )
+    }
+
+    /**
+     * 발송되지 않은 알림의 메시지를 중복으로 넘길 때 남기는 함수.
+     *
+     * failureReason에는 수신 주소와 recipientId가 들어 있을 수 있다.
+     */
+    private fun warnIfLeftUnsent(notification: Notification) {
+        if (notification.status !in LEFT_UNSENT) {
+            return
+        }
+        log.warn(
+            "notification dispatch message skipped as duplicate before being sent notificationId={} channel={} status={}",
+            notification.id.id,
+            notification.channel,
+            notification.status,
+        )
+    }
+
     private companion object {
+        val log = LoggerFactory.getLogger(DispatchNotificationService::class.java)
+
         /** claim이 실패했어도 이 상태면 다음 시도가 다시 claim할 수 있다. */
         val RETRY_ON_CLAIM_MISS = setOf(
             NotificationStatus.REQUESTED,
+            NotificationStatus.PUBLISHED,
+            NotificationStatus.RETRY_WAIT,
+        )
+
+        /** 중복으로 보고 ack하면 다시 발송할 메시지가 남지 않는 상태. */
+        val LEFT_UNSENT = setOf(
             NotificationStatus.PUBLISHED,
             NotificationStatus.RETRY_WAIT,
         )
