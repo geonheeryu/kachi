@@ -56,13 +56,18 @@ class DispatchNotificationService(
         val dedupeKey = dispatchDedupeKey(command.notificationId)
 
         // 2. 멱등 마커를 1차 가드로 선점하고, 최종 중복 방어는 DB CAS claim에 맡긴다.
-        val isDuplicateDispatch = !deduplicationPort.acquire(dedupeKey, policy.dedupeTtl)
+        val markerAcquired = deduplicationPort.acquire(dedupeKey, policy.dedupeTtl)
 
-        // 3. 이미 선점된 메시지는 처리 중이거나 처리된 것으로 보고 현재 상태를 조회해 중복 결과를 반환한다.
-        if (isDuplicateDispatch) {
+        // 3. 이미 선점된 메시지는 현재 상태로 가른다. 처리 중이거나 종착이면 중복 결과를 반환한다.
+        // 아직 발송되지 않은 상태면 앞선 시도가 마커를 남기고 끝난 것일 수 있으므로 마커를 풀고 재시도 신호를 낸다.
+        // 바로 claim하지 않는다. 앞선 시도가 RETRY_WAIT를 저장하고 sent 마커를 풀기 전이면 already sent로 잘못 끝난다.
+        if (!markerAcquired) {
             val notification = notificationPersistencePort.findById(command.notificationId)
                 ?: throw NotificationNotFoundException(command.notificationId)
-            warnIfLeftUnsent(notification)
+            if (notification.status in AWAITING_DISPATCH) {
+                deduplicationPort.release(dedupeKey)
+                throw DispatchNotReadyException(command.notificationId, notification.status)
+            }
             return DispatchNotificationResult(
                 notificationId = notification.id,
                 status = notification.status,
@@ -73,7 +78,7 @@ class DispatchNotificationService(
         }
 
         // 4. 발송 진입은 PUBLISHED -> PROCESSING claim을 먼저 시도하고, 실패하면 RETRY_WAIT -> PROCESSING claim을 시도한다.
-        val claimedNotification =
+        val claimedNotification = try {
             notificationPersistencePort.claimFromPublished(
                 notificationId = command.notificationId,
                 workerId = policy.workerId,
@@ -83,16 +88,20 @@ class DispatchNotificationService(
                 workerId = policy.workerId,
                 now = now,
             )
+        } catch (e: Exception) {
+            deduplicationPort.release(dedupeKey)
+            throw e
+        }
 
         // 5. 두 claim 모두 실패하면 현재 상태를 다시 조회한다.
-        // REQUESTED면 아직 dispatch 발행 완료 반영 전이다. PUBLISHED·RETRY_WAIT면 claim 가능한 상태인데 claim이 실패한 것이므로
+        // REQUESTED·PUBLISH_FAILED면 아직 dispatch 발행 완료 반영 전이다. PUBLISHED·RETRY_WAIT면 claim 가능한 상태인데 claim이 실패한 것이므로
         // 발행 완료 반영 transaction이나 같은 행의 다른 claim과 경합한 것이다. 어느 쪽이든 재시도 신호를 내고 다음 시도의 CAS가 가른다.
         // 종착/처리 중 상태면 skip한다. 경합을 중복으로 보고 ack하면 알림이 발행 완료 상태에 영구히 남는다.
         if (claimedNotification == null) {
             val notification = notificationPersistencePort.findById(command.notificationId)
                 ?: throw NotificationNotFoundException(command.notificationId)
 
-            if (notification.status in RETRY_ON_CLAIM_MISS) {
+            if (notification.status in AWAITING_DISPATCH) {
                 deduplicationPort.release(dedupeKey)
                 throw DispatchNotReadyException(command.notificationId, notification.status)
             }
@@ -362,38 +371,17 @@ class DispatchNotificationService(
         )
     }
 
-    /**
-     * 발송되지 않은 알림의 메시지를 중복으로 넘길 때 남기는 함수.
-     *
-     * failureReason에는 수신 주소와 recipientId가 들어 있을 수 있다.
-     */
-    private fun warnIfLeftUnsent(notification: Notification) {
-        if (notification.status !in LEFT_UNSENT) {
-            return
-        }
-        log.warn(
-            "notification dispatch message skipped as duplicate before being sent notificationId={} channel={} status={}",
-            notification.id.id,
-            notification.channel,
-            notification.status,
-        )
-    }
-
     private companion object {
         val log = LoggerFactory.getLogger(DispatchNotificationService::class.java)
 
-        /** claim이 실패했어도 이 상태면 다음 시도가 다시 claim할 수 있다. */
-        val RETRY_ON_CLAIM_MISS = setOf(
+        /** 아직 발송되지 않아 메시지를 ack하면 유실되는 상태. */
+        val AWAITING_DISPATCH = setOf(
             NotificationStatus.REQUESTED,
+            NotificationStatus.PUBLISH_FAILED,
             NotificationStatus.PUBLISHED,
             NotificationStatus.RETRY_WAIT,
         )
 
-        /** 중복으로 보고 ack하면 다시 발송할 메시지가 남지 않는 상태. */
-        val LEFT_UNSENT = setOf(
-            NotificationStatus.PUBLISHED,
-            NotificationStatus.RETRY_WAIT,
-        )
         const val ALREADY_SENT_REASON = "already sent"
     }
 

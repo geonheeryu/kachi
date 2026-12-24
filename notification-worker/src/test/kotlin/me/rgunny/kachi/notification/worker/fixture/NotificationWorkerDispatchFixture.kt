@@ -159,10 +159,7 @@ class NotificationWorkerDispatchFixture(
     }
 
     /** 같은 id·requestId를 가진 알림을 RETRY_WAIT 상태로 다시 만든다. stale 회수 뒤의 재전달을 흉내 낼 때 쓴다. */
-    fun retryWaitCopy(
-        notification: Notification,
-        failureReason: String = "stale processing recovered",
-    ): Notification {
+    fun retryWaitCopy(notification: Notification): Notification {
         return Notification.restore(
             id = notification.id,
             requestId = notification.requestId,
@@ -173,7 +170,7 @@ class NotificationWorkerDispatchFixture(
             origin = notification.origin,
             requestedAt = notification.requestedAt,
             status = NotificationStatus.RETRY_WAIT,
-            failureReason = failureReason,
+            failureReason = "stale processing recovered",
             updatedAt = clock.instant(),
             lastTransitionAt = clock.instant(),
             dispatchAttempts = notification.dispatchAttempts,

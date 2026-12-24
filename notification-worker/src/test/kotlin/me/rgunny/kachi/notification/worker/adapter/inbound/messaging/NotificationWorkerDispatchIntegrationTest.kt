@@ -4,6 +4,7 @@ import kotlinx.coroutines.runBlocking
 import me.rgunny.kachi.notification.domain.Notification
 import me.rgunny.kachi.notification.domain.NotificationChannel
 import me.rgunny.kachi.notification.domain.NotificationStatus
+import me.rgunny.kachi.notification.exception.dispatch.DispatchNotReadyException
 import me.rgunny.kachi.notification.worker.adapter.inbound.messaging.exception.RetryableDispatchMessageException
 import me.rgunny.kachi.notification.worker.adapter.monitoring.NotificationWorkerMetricContract
 import me.rgunny.kachi.notification.worker.fake.FakeAcknowledgment
@@ -301,26 +302,29 @@ class NotificationWorkerDispatchIntegrationTest {
     }
 
     @Test
-    @DisplayName("발송되지 않은 알림의 메시지를 중복으로 보고 ack하면 WARN으로 남긴다")
-    fun warnUnsentNotificationSkippedAsDuplicate(output: CapturedOutput) = runBlocking {
+    @DisplayName("앞선 시도가 dedupe 마커를 남긴 발송 전 알림은 ack하지 않고 다음 시도에서 발송한다")
+    fun dispatchUnsentNotificationHeldByMarker() = runBlocking {
         TestVendorServer().use { vendorServer ->
             val fixture = NotificationWorkerDispatchFixture(vendorServer, clock)
-            val address = "${vendorServer.baseUrl}/slack"
             val published = fixture.publishedNotification(NotificationChannel.SLACK)
             val waiting = fixture.publishedNotification(NotificationChannel.SLACK)
-            fixture.persistence.put(
-                fixture.retryWaitCopy(waiting, failureReason = "failed. recipientId=${waiting.recipientId}, uri=$address"),
-            )
+            fixture.persistence.put(fixture.retryWaitCopy(waiting))
 
             listOf(published, waiting).forEach { notification ->
                 fixture.deduplication.acquire("notification:dispatch:${notification.id.id}", Duration.ofMinutes(5))
+                fixture.binding(notification.recipientId, NotificationChannel.SLACK, "ACTIVE", "${vendorServer.baseUrl}/slack")
                 val acknowledgment = FakeAcknowledgment()
-                fixture.listener.consume(fixture.payload(notification), acknowledgment)
-                assertTrue(acknowledgment.acked)
-            }
 
-            assertWarnedOnce(output, published, address, "channel=SLACK status=PUBLISHED")
-            assertWarnedOnce(output, waiting, address, "channel=SLACK status=RETRY_WAIT")
+                assertFailsWith<DispatchNotReadyException> {
+                    fixture.listener.consume(fixture.payload(notification), acknowledgment)
+                }
+                assertFalse(acknowledgment.acked)
+                fixture.listener.consume(fixture.payload(notification), acknowledgment)
+
+                assertTrue(acknowledgment.acked)
+                assertEquals(NotificationStatus.SENT, fixture.persistence.require(notification.id).status)
+            }
+            assertEquals(2, vendorServer.paths.count { it == "/slack" })
         }
     }
 
