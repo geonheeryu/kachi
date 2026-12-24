@@ -148,13 +148,27 @@ def patch_ids(pairs: Iterable[tuple[str, str]]) -> list[tuple[str, str]]:
 
 
 def passed_patch_ids() -> set[str]:
-    """판정이 통과인 회차마다, PR의 base부터 검토 끝 커밋까지의 지문. 커밋이 이 저장소에 남아 있지 않은 회차는 뺀다."""
+    """이어받을 수 있는 회차마다, PR의 base부터 검토 끝 커밋까지의 지문.
+
+    판정이 통과이고 뒤 회차에 덮이지 않은 회차만 든다. 다른 회차가 본 범위의 중간까지와 지문이 같으면 덮인 회차다.
+    덮인 회차를 이어받으면 뒤 회차의 수정 커밋이 rebase에서 빠져도 통과한다. 커밋이 이 저장소에 남아 있지 않은 회차는 뺀다.
+    """
     notes = git("notes", f"--ref={NOTES_REF}", "list", check=False).splitlines()
     text = git("cat-file", "--batch", stdin="".join(f"{line.split()[0]}\n" for line in notes))
-    rounds = [match for line in lines_of(text) if (match := STAGE1.fullmatch(line)) and match["verdict"] == "통과"]
-    ranges = {(match["base"], match["end"]) for match in rounds}
-    trees = trees_of({sha for pair in ranges for sha in pair})
-    return {patch_id for _, patch_id in patch_ids((trees[base], trees[end]) for base, end in ranges if base in trees and end in trees)}
+    rounds = {match.group("verdict", "base", "end") for line in lines_of(text) if (match := STAGE1.fullmatch(line))}
+    present = trees_of({sha for _, base, end in rounds for sha in (base, end)})
+    passed: set[str] = set()
+    replaced: set[str] = set()
+    for verdict, base, end in rounds:
+        if base not in present or end not in present:
+            continue
+        whole = {patch_id for _, patch_id in patch_ids([(present[base], present[end])])}
+        if verdict == "통과":
+            passed |= whole
+        starts = {sha: git("merge-base", base, sha).strip() for sha in git("rev-list", f"{base}..{end}").split() if sha != end}
+        trees = trees_of({*starts, *starts.values()})
+        replaced |= {patch_id for _, patch_id in patch_ids((trees[start], trees[sha]) for sha, start in starts.items())} - whole
+    return passed - replaced
 
 
 def carried_commits(shas: list[str]) -> set[str]:

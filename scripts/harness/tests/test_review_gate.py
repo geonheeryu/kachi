@@ -22,6 +22,10 @@ def stage1(verdict: str = "통과", number: int = 1, base: str = "a" * 40, end: 
 STAGE1 = stage1()  # 저장소에 없는 커밋을 적은 기록
 
 
+def head_of_main(repo) -> str:
+    return git("rev-parse", "main", cwd=repo.root).strip()
+
+
 def load_gate():
     spec = importlib.util.spec_from_file_location("review_gate", GATE)
     module = importlib.util.module_from_spec(spec)
@@ -252,6 +256,50 @@ class CarriedReviewTests(GateTest):
         self.advance_main()
         moved = self.move(self.first)[0]
         self.assert_blocked(self.repo.gate(), moved, "stage1:")
+
+    def test_rebase_that_dropped_a_fix_made_after_a_pass_needs_a_note(self):
+        self.review(1, "통과", self.first)
+        self.review(2, "통과", self.fix)
+        self.advance_main()
+        moved = self.move(self.first)[0]
+        added = self.repo.change("docs/new.md")
+        self.repo.note(added, stage1("통과", 3, head_of_main(self.repo), added))
+        self.assert_blocked(self.repo.gate((moved, "refs/heads/feat/x", ZERO)), moved, "stage1:")
+
+    def test_fix_is_not_forgotten_after_the_branch_moved_once(self):
+        """2회차는 옮긴 커밋을 봤다. 1회차의 검토 끝 커밋은 2회차의 조상이 아니다."""
+        self.review(1, "통과", self.first)
+        self.advance_main()
+        first = self.move(self.first)[0]
+        fix = self.edit(11, "fix\n")
+        self.review(2, "통과", fix, base=head_of_main(self.repo))
+        self.advance_main(text="y\n")
+        self.assert_blocked(self.repo.gate((self.move(first)[0], "refs/heads/feat/x", ZERO)), "stage1:")
+
+    def test_fix_is_not_forgotten_after_main_was_merged(self):
+        self.review(1, "통과", self.first, self.fix)
+        self.advance_main()
+        git("switch", "-q", "feat/x", cwd=self.repo.root)
+        git("merge", "-q", "--no-edit", "main", cwd=self.repo.root)
+        last = self.edit(6, "last\n")
+        self.review(2, "통과", last, base=head_of_main(self.repo))
+        self.advance_main(text="y\n")
+        self.assert_blocked(self.repo.gate((self.move(self.first, self.fix)[-1], "refs/heads/feat/x", ZERO)), "stage1:")
+
+    def test_round_that_ends_with_an_unchanged_diff_does_not_replace_itself(self):
+        self.advance_main()
+        git("switch", "-q", "feat/x", cwd=self.repo.root)
+        git("merge", "-q", "--no-edit", "main", cwd=self.repo.root)
+        self.review(1, "통과", self.first, self.fix, head(self.repo), base=head_of_main(self.repo))
+        self.advance_main(text="y\n")
+        self.move(self.first, self.fix)
+        self.assert_passed(self.repo.gate())
+
+    def test_branch_below_a_reviewed_branch_is_still_carried(self):
+        self.review(1, "통과", self.first)
+        self.review(1, "통과", self.fix, base=self.first)
+        self.advance_main()
+        self.assert_passed(self.repo.gate((self.move(self.first)[0], "refs/heads/feat/x", ZERO)))
 
     def test_round_that_did_not_pass_is_not_carried(self):
         for verdict in ("수정 필요", "차단"):
