@@ -58,7 +58,7 @@ SEGMENT = re.compile(r"[;&|\n]+")
 MAIN_REFS = {"main", "heads/main", "refs/heads/main"}
 # 허용하는 강제 push의 꼴. 덮을 원격 커밋을 글자로 적는다.
 # sha가 없으면 git은 원격 추적 브랜치를 기준으로 삼고, 그 값은 clone을 함께 쓰는 다른 세션의 fetch로 바뀐다.
-LEASE = re.compile(r"--force-with-lease=(?:(?:refs/)?heads/)?([\w./-]+):[0-9a-f]{40}")
+LEASE = re.compile(r"--force-with-lease=(?:(?:refs/)?heads/)?(?!refs/|tags/)([\w./-]+):[0-9a-f]{40}")
 HUMAN_ONLY = [
     (re.compile(r"\bgh\b[^;&|\n]*\bpr\s+merge\b"), "gh pr merge: 병합은 사용자만 합니다"),
     (re.compile(r"\bgh\b[^;&|\n]*\bstack\s+merge\b"), "gh stack merge: 병합은 사용자만 합니다"),
@@ -113,7 +113,7 @@ def check_push(args: str) -> str | None:
         if lease and lease[1] not in MAIN_REFS:
             continue
         if token.startswith("--force-with-lease"):
-            return f"git push {token}: 작업 브랜치와 덮을 원격 커밋을 적은 --force-with-lease=<브랜치>:<40자 sha>만 됩니다"
+            return f"git push {token}: 기능 브랜치와 덮을 원격 커밋을 적은 --force-with-lease=<브랜치>:<40자 sha>만 됩니다"
         if token.startswith("--force") or token in ("--mirror", "--all"):
             return f"git push {token}: 원격 이력이나 다른 브랜치를 덮어씁니다"
         if token.startswith("+") or (re.fullmatch(r"-[a-zA-Z]+", token) and "f" in token):

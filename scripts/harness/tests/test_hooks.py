@@ -157,6 +157,8 @@ class PreToolUseBashTest(unittest.TestCase):
             ("git push --force-with-lease=feat/x:$OLD origin feat/x", "40자 sha"),
             ("git push --force-with-lease=feat/x:$(git rev-parse origin/feat/x) origin feat/x", "40자 sha"),
             (f"git push --force-with-lease=$B:{SHA} origin feat/x", "40자 sha"),
+            (f"git push --force-with-lease=refs/tags/v1:{SHA} origin refs/tags/v1", "40자 sha"),
+            (f"git push --force-with-lease=tags/v1:{SHA} origin tags/v1", "40자 sha"),
             (f"git push --force-with-lease=ma''in:{SHA} origin feat/x", "40자 sha"),
             (f"git push --force-with-lease=feat/x:{SHA} --force-with-lease origin feat/x", "40자 sha"),
             (f"git push --force-with-lease=main:{SHA} origin feat/x", "40자 sha"),
