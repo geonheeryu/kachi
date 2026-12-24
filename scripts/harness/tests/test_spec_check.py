@@ -143,6 +143,17 @@ class TargetTests(SpecCheckCase):
         self.gh.body = f"Refs #{PARENT} {URL}\nCloses #7\n"
         self.only_error("이슈 줄 2개, URL 1개")
 
+    def test_other_closing_words_are_not_missed(self):
+        for word in ("Fixes", "closes", "- Closes", "Resolved:"):
+            with self.subTest(word):
+                self.gh.body = f"{word} #{PARENT} {URL}\n"
+                self.only_error("줄 첫머리에 `Refs #N`이나 `Closes #N`으로 적는다")
+
+    def test_many_issue_lines_fail_without_reading_the_issues(self):
+        self.gh.body = "".join(f"Refs #{number}\n" for number in range(1, 12))
+        self.only_error("11개로 상한 10개를 넘는다")
+        self.assertEqual(len(self.gh.calls), 1)
+
     def test_spec_url_on_an_issue_that_is_not_a_parent_fails(self):
         self.gh.labels = {PARENT: ["kind:change"]}
         self.only_error("`kind:parent` 레이블이 없다")
@@ -206,6 +217,15 @@ class ScopeTests(SpecCheckCase):
     def test_single_star_does_not_cross_directories(self):
         self.gh.files.append(changed("docs/decisions/a.md"))
         self.only_error("`docs/decisions/a.md`이 스펙의 범위 밖이다")
+
+    def test_adr_line_covers_the_file_of_that_number(self):
+        spec = SPEC.replace("- `scripts/a.py`\n", "- `scripts/a.py`\n- ADR 043\n")
+        self.use_spec(spec)
+        self.gh.trees["base"][issue_check.LEDGER] = "| [043. 제목](043-a.md) | 요약 |\n"
+        self.gh.files.append(changed("docs/decisions/043-a.md"))
+        self.assertEqual(self.compare(), (spec_check.PASS, []))
+        self.gh.files.append(changed("docs/decisions/044-b.md"))
+        self.only_error("`docs/decisions/044-b.md`이 스펙의 범위 밖이다")
 
     def test_old_path_of_a_renamed_file_is_checked(self):
         self.gh.files.append(changed("docs/b.md", "renamed", "scripts/b.md"))
@@ -291,10 +311,24 @@ class CommandTests(SpecCheckCase):
         self.gh.truncated, self.gh.changed_files = False, 9
         self.assertEqual(self.run_main()[0], 2)
 
-    def test_newline_in_a_path_stays_on_one_line(self):
-        self.gh.files.append(changed("x\n::error::y"))
+    def test_path_is_not_read_as_a_log_command(self):
+        self.gh.files.append(changed("x\n::error::y##[error]z"))
         _, out, _ = self.run_main()
         self.assertEqual(len(out.splitlines()), 2, out)
+        self.assertNotIn("##[", out)
+
+    def test_too_many_adr_files_are_unreadable(self):
+        self.gh.body = self.gh.body.replace("Refs", "Closes")
+        self.gh.trees["head"] = {f"docs/decisions/{number:03}-a.md": "" for number in range(spec_check.ADR_FILES_MAX + 1)}
+        self.assertEqual(self.run_main()[0], 2)
+        self.assertFalse([call for call in self.gh.calls if "?ref=head" in call[0]])
+
+    def test_unreadable_files_are_not_a_mismatch(self):
+        self.assertEqual(self.run_main("--fingerprint", "--body-file", "/nonexistent/spec.md")[0], 2)
+        saved = issue_check.DEFAULT_RULES
+        self.addCleanup(setattr, issue_check, "DEFAULT_RULES", saved)
+        issue_check.DEFAULT_RULES = Path("/nonexistent/rules.json")
+        self.assertEqual(self.run_main()[0], 2)
 
     def test_calls_never_write(self):
         self.gh.body = self.gh.body.replace("Refs", "Closes")

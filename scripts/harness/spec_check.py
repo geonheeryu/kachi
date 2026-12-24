@@ -12,7 +12,7 @@
 Usage:
   python3 scripts/harness/spec_check.py --repo O/R --pr N
   python3 scripts/harness/spec_check.py --fingerprint --body-file F
-exit 0 통과나 대상 아님, 1 어긋남, 2 PR이나 이슈나 파일 목록을 읽지 못함
+exit 0 통과나 대상 아님, 1 어긋남, 2 PR, 이슈, 파일 목록, 규칙 파일을 읽지 못함
 """
 from __future__ import annotations
 
@@ -30,15 +30,20 @@ import issue_check
 import pr_risk
 from adr_gate import unimplemented_lines
 from check_docs import glob_to_regex
-from review_bot.text import plain
+from review_bot.text import log_line, plain
 
 PARENT_KIND = "kind:parent"
 ISSUE_LINE = re.compile(r"^(?P<verb>Refs|Closes) #(?P<issue>\d+)\b")
+# GitHub이 닫는 줄로 읽는 다른 낱말과 꼴. 이슈 줄이 없는 PR로 지나치지 않으려고 찾는다.
+OTHER_ISSUE_LINE = re.compile(r"^\s*(?:[-*+]\s+)?(?:refs|close[sd]?|fix(?:e[sd])?|resolve[sd]?):?\s+#(?P<issue>\d+)\b", re.I)
 SPEC_URL = re.compile(r"https://github\.com/(?P<repo>[^/\s]+/[^/\s]+)/issues/(?P<issue>\d+)#issuecomment-(?P<comment>\d+)")
 VERDICT = re.compile(r"^<!-- stage-verdict ([0-9a-f]{12}) -->\s*$")
 ADR_PATH = re.compile(r"^docs/decisions/\d{3}-[^/]+\.md$")
 PASS, SKIP, FAIL = "통과", "대상 아님", "어긋남"
 MESSAGE_MAX = 400
+# PR이 정하는 수만큼 API를 부르지 않게 하는 상한
+ISSUE_LINES_MAX = 10
+ADR_FILES_MAX = 300
 
 
 class Unreadable(Exception):
@@ -85,18 +90,23 @@ def fingerprint(spec: str) -> str:
 
 
 def issue_lines(body: str) -> list[dict]:
-    """본문의 이슈 줄. 줄마다 동사, 이슈 번호, 스펙 코멘트의 URL 목록을 갖는다."""
+    """본문의 이슈 줄. 줄마다 동사, 이슈 번호, 스펙 코멘트의 URL 목록을 갖는다. 정한 꼴이 아닌 줄의 동사는 빈 글이다."""
     found = []
     for line in body.splitlines():
-        if matched := ISSUE_LINE.match(line):
+        exact = ISSUE_LINE.match(line)
+        if matched := exact or OTHER_ISSUE_LINE.match(line):
             urls = [url.groupdict() for url in SPEC_URL.finditer(line)]
-            found.append({"verb": matched.group("verb"), "issue": int(matched.group("issue")), "urls": urls})
+            found.append({"verb": exact.group("verb") if exact else "", "issue": int(matched.group("issue")), "urls": urls})
     return found
 
 
 def in_scope(path: str, scope: str) -> bool:
-    """issue_check.path_errors가 읽는 것과 같은 뜻으로 `수정 범위`의 줄을 읽는다."""
+    """경로가 `수정 범위`의 한 줄에 드는지 본다. 줄은 파일, 디렉터리(그 아래 모두), glob(`*`는 디렉터리를 넘지 않는다), `ADR NNN`(그 번호의 파일)이다."""
     for line in scope.splitlines():
+        if adr := issue_check.ADR_REF.match(line.strip().lstrip("-").strip()):
+            if path.startswith(f"docs/decisions/{adr.group(1)}-"):
+                return True
+            continue
         token = issue_check.path_token(line) if line.strip() else ""
         if token and (path == token or path.startswith(token.rstrip("/") + "/") or glob_to_regex(token).match(path)):
             return True
@@ -136,6 +146,8 @@ def verdict_errors(spec: str, comments: list[dict], rules: dict) -> list[str]:
 def unimplemented_errors(repo: str, sha: str, parent: int) -> list[str]:
     mark = re.compile(rf"^\s*> 미구현\. 이슈 #{parent}\.")
     paths = [path for path in tree_paths(repo, sha) if ADR_PATH.match(path)]
+    if len(paths) > ADR_FILES_MAX:
+        raise Unreadable(f"ADR 파일이 {len(paths)}개로 상한 {ADR_FILES_MAX}개를 넘는다")
     with ThreadPoolExecutor(8) as pool:
         texts = list(pool.map(lambda path: file_text(repo, sha, path), paths))
     errors = []
@@ -170,6 +182,8 @@ def compare(repo: str, pr: int, rules: dict) -> tuple[str, list[str]]:
     lines = issue_lines(info.get("body") or "")
     if not lines:
         return SKIP, ["본문에 이슈 줄이 없다"]
+    if len(lines) > ISSUE_LINES_MAX:
+        return FAIL, [f"이슈 줄: {len(lines)}개로 상한 {ISSUE_LINES_MAX}개를 넘는다"]
     issues = {number: read_json(f"repos/{repo}/issues/{number}") for number in sorted({line["issue"] for line in lines})}
     parents = [number for number, issue in issues.items() if PARENT_KIND in [label["name"] for label in issue.get("labels", [])]]
     urls = [url for line in lines for url in line["urls"]]
@@ -178,6 +192,8 @@ def compare(repo: str, pr: int, rules: dict) -> tuple[str, list[str]]:
     if len(lines) != 1 or len(urls) != 1:
         return FAIL, [f"이슈 줄: 이슈 줄 하나에 스펙 코멘트의 URL 하나를 적는다(지금 이슈 줄 {len(lines)}개, URL {len(urls)}개)"]
     line, url = lines[0], urls[0]
+    if not line["verb"]:
+        return FAIL, ["이슈 줄: 줄 첫머리에 `Refs #N`이나 `Closes #N`으로 적는다"]
     if not parents:
         return FAIL, [f"이슈 줄: #{line['issue']}에 `{PARENT_KIND}` 레이블이 없다"]
     comments = parent_comments(repo, line["issue"])
@@ -200,10 +216,10 @@ def parent_comments(repo: str, issue: int) -> list[dict]:
 
 
 def render(outcome: str, reasons: list[str]) -> str:
-    """경로와 단계 이름은 PR과 이슈가 정하는 값이라 한 줄로 줄여 적는다."""
+    """경로와 단계 이름은 PR과 이슈가 정하는 값이라 한 줄로 줄이고 Actions 로그의 명령으로 읽히지 않게 적는다."""
     if outcome == SKIP:
         return f"스펙 대조: {SKIP}({reasons[0]})\n"
-    return "\n".join([f"스펙 대조: {outcome}", *(f"- {plain(reason, MESSAGE_MAX)}" for reason in reasons)]) + "\n"
+    return "\n".join([f"스펙 대조: {outcome}", *(f"- {log_line(plain(reason, MESSAGE_MAX))}" for reason in reasons)]) + "\n"
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -216,12 +232,21 @@ def main(argv: list[str] | None = None) -> int:
     if args.fingerprint:
         if not args.body_file or args.repo or args.pr:
             parser.error("--fingerprint는 --body-file만 함께 준다")
-        print(fingerprint(args.body_file.read_text(encoding="utf-8")))
+        try:
+            print(fingerprint(args.body_file.read_text(encoding="utf-8")))
+        except (OSError, ValueError) as exc:
+            print(f"스펙 파일을 읽지 못했다: {exc}", file=sys.stderr)
+            return 2
         return 0
     if not args.repo or not args.pr or args.body_file:
         parser.error("--repo와 --pr, 또는 --fingerprint와 --body-file을 준다")
     try:
-        outcome, reasons = compare(args.repo, args.pr, issue_check.load_rules(issue_check.DEFAULT_RULES))
+        rules = issue_check.load_rules(issue_check.DEFAULT_RULES)
+    except (OSError, ValueError) as exc:
+        print(f"규칙 파일을 읽지 못했다: {exc}", file=sys.stderr)
+        return 2
+    try:
+        outcome, reasons = compare(args.repo, args.pr, rules)
     except Unreadable as exc:
         print(f"스펙 대조: 읽지 못함\n{exc}", file=sys.stderr)
         return 2
