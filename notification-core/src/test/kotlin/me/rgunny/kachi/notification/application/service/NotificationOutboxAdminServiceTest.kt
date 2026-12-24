@@ -68,7 +68,7 @@ class NotificationOutboxAdminServiceTest {
     }
 
     @ParameterizedTest
-    @EnumSource(NotificationStatus::class, names = ["PUBLISH_FAILED", "PROCESSING"], mode = EnumSource.Mode.EXCLUDE)
+    @EnumSource(NotificationStatus::class, names = ["PUBLISH_FAILED"], mode = EnumSource.Mode.EXCLUDE)
     @DisplayName("발행에 실패해 멈춘 알림이 아니면 DEAD outbox를 복구하지 않는다")
     fun rejectWhenNotificationIsNotPublishFailed(status: NotificationStatus) {
         val notification = notification(status)
@@ -136,6 +136,7 @@ class NotificationOutboxAdminServiceTest {
     }
 
     private fun notification(status: NotificationStatus): Notification {
+        val processing = status == NotificationStatus.PROCESSING
         return Notification.restore(
             id = NotificationId.newId(),
             requestId = REQUEST_ID,
@@ -150,8 +151,8 @@ class NotificationOutboxAdminServiceTest {
             updatedAt = NOW.minusSeconds(30),
             lastTransitionAt = NOW.minusSeconds(30),
             dispatchAttempts = 0,
-            claimedAt = null,
-            claimedBy = null,
+            claimedAt = if (processing) NOW.minusSeconds(30) else null,
+            claimedBy = if (processing) "worker-1" else null,
         )
     }
 

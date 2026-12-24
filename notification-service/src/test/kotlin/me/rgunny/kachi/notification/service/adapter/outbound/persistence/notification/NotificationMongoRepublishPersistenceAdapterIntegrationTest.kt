@@ -173,6 +173,24 @@ class NotificationMongoRepublishPersistenceAdapterIntegrationTest : PersistenceA
     }
 
     @Test
+    @DisplayName("DEAD 알림을 복구하면 시도 횟수와 실패 사유를 비우고 이력과 outbox를 함께 저장한다")
+    fun saveRecoveredDeadNotification() = runBlocking {
+        val previous = saved(NotificationStatus.DEAD)
+        val outbox = newOutbox(previous.id)
+
+        val stored = adapter.saveRequested(previous.recoverDeadToRequested(NOW, "manual"), previous, outbox)
+
+        assertTrue(stored)
+        val requested = found(previous.id)
+        assertEquals(3, previous.dispatchAttempts)
+        assertEquals(NotificationStatus.REQUESTED, requested.status)
+        assertEquals(0, requested.dispatchAttempts)
+        assertNull(requested.failureReason)
+        assertEquals(1, historyCount(previous.id))
+        assertEquals(outbox.id.id.toString(), outboxes(previous.id).single().id)
+    }
+
+    @Test
     @DisplayName("발행을 기다리거나 발행 중인 outbox가 있으면 재발행도 종료도 저장하지 않는다")
     fun rejectWhenLiveOutboxExists() = runBlocking {
         listOf(NotificationOutboxStatus.PENDING, NotificationOutboxStatus.PUBLISHING).forEach { status ->
@@ -325,6 +343,11 @@ class NotificationMongoRepublishPersistenceAdapterIntegrationTest : PersistenceA
         id: NotificationId = NotificationId.newId(),
     ): Notification {
         val processing = status == NotificationStatus.PROCESSING
+        val attempts = when (status) {
+            NotificationStatus.RETRY_WAIT -> 1
+            NotificationStatus.DEAD -> 3
+            else -> 0
+        }
         return Notification.restore(
             id = id,
             requestId = "request-${id.id}",
@@ -335,10 +358,10 @@ class NotificationMongoRepublishPersistenceAdapterIntegrationTest : PersistenceA
             origin = NotificationOrigin.NONE,
             requestedAt = ENTERED_AT.minus(Duration.ofHours(1)),
             status = status,
-            failureReason = if (status == NotificationStatus.RETRY_WAIT) "timeout" else null,
+            failureReason = if (attempts > 0) "timeout" else null,
             updatedAt = enteredAt,
             lastTransitionAt = enteredAt,
-            dispatchAttempts = if (status == NotificationStatus.RETRY_WAIT) 1 else 0,
+            dispatchAttempts = attempts,
             claimedAt = if (processing) enteredAt else null,
             claimedBy = if (processing) "worker-1" else null,
         )

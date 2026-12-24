@@ -17,7 +17,7 @@
   <text x="549" y="169" text-anchor="middle" fill="#2b55e0">소진 · 영구 실패</text>
   <text x="444" y="208" fill="#2b55e0">재시도 가능</text>
   <text x="353" y="165" text-anchor="end" fill="#2b55e0" font-weight="700">claim</text>
-  <text x="340" y="250" text-anchor="middle">운영 API 수동 복구 (새 outbox 생성)</text>
+  <text x="340" y="250" text-anchor="middle">운영 API 수동 복구 (outbox 재발행)</text>
 </g>
 <g stroke="#44546b" stroke-width="1.1" fill="none" marker-end="url(#ah)">
   <line x1="102" y1="105" x2="158" y2="105"/>
