@@ -43,6 +43,10 @@ class FakeNotificationRepublishPersistencePort(
             .take(limit)
     }
 
+    override suspend fun findUnpublishedOutbox(notificationId: NotificationId): NotificationOutbox? {
+        return ordered.firstOrNull { it.notification.id == notificationId }?.unpublishedOutbox
+    }
+
     override suspend fun saveRequested(
         notification: Notification,
         previous: Notification,

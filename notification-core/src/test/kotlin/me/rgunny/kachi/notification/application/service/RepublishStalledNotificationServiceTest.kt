@@ -93,7 +93,7 @@ class RepublishStalledNotificationServiceTest {
 
         val result = service(persistence).republishStalled()
 
-        assertEquals(result(), result)
+        assertEquals(result(waiting = 2), result)
         assertEquals(emptyList(), persistence.requested)
         assertEquals(emptyList(), persistence.expired)
     }
@@ -107,7 +107,7 @@ class RepublishStalledNotificationServiceTest {
 
         val result = service(persistence).republishStalled()
 
-        assertEquals(result(republished = 1), result)
+        assertEquals(result(republished = 1, waiting = 1), result)
         assertEquals(due.notification.id, persistence.requested.single().id)
     }
 
@@ -193,6 +193,8 @@ class RepublishStalledNotificationServiceTest {
                 limit: Int,
             ): List<StalledNotification> = listOf(stalled())
 
+            override suspend fun findUnpublishedOutbox(notificationId: NotificationId): NotificationOutbox? = null
+
             override suspend fun saveRequested(
                 notification: Notification,
                 previous: Notification,
@@ -216,7 +218,7 @@ class RepublishStalledNotificationServiceTest {
 
         val result = service(persistence, batchSize = 2, scanLimit = 10).republishStalled()
 
-        assertEquals(result(republished = 1), result)
+        assertEquals(result(republished = 1, waiting = 3), result)
         assertEquals(due.notification.id, persistence.requested.single().id)
     }
 
@@ -232,14 +234,14 @@ class RepublishStalledNotificationServiceTest {
     }
 
     @Test
-    @DisplayName("한 주기에 조회하는 알림은 scanLimit까지다")
+    @DisplayName("한 주기에 조회하는 알림은 scanLimit까지이고 닿았음을 결과에 남긴다")
     fun stopAtScanLimit() = runSuspend {
         val waiting = (1..5).map { stalled(republishCount = 3) }
         val persistence = FakeNotificationRepublishPersistencePort(waiting)
 
         val result = service(persistence, batchSize = 2, scanLimit = 3).republishStalled()
 
-        assertEquals(result(), result)
+        assertEquals(result(waiting = 3, scanLimitReached = true), result)
         assertEquals(listOf(2, 1), persistence.limits)
     }
 
@@ -281,14 +283,18 @@ class RepublishStalledNotificationServiceTest {
     private fun result(
         republished: Int = 0,
         expired: Int = 0,
+        waiting: Int = 0,
         conflicted: Int = 0,
         failed: Int = 0,
+        scanLimitReached: Boolean = false,
     ): RepublishStalledNotificationResult {
         return RepublishStalledNotificationResult(
             republished = republished,
             expired = expired,
+            waiting = waiting,
             conflicted = conflicted,
             failed = failed,
+            scanLimitReached = scanLimitReached,
             tickedAt = NOW,
         )
     }

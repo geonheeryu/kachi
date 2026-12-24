@@ -46,18 +46,18 @@ class RepublishStalledNotificationService(
                     changed += 1
                 }
                 if (changed == policy.batchSize) {
-                    return resultOf(outcomes, now)
+                    return resultOf(outcomes, scanLimitReached = false, now)
                 }
             }
 
             if (page.size < limit) {
-                break
+                return resultOf(outcomes, scanLimitReached = false, now)
             }
             scanned += page.size
             cursor = StalledNotificationCursor.after(page.last().notification)
         }
 
-        return resultOf(outcomes, now)
+        return resultOf(outcomes, scanLimitReached = true, now)
     }
 
     /**
@@ -151,12 +151,18 @@ class RepublishStalledNotificationService(
         )
     }
 
-    private fun resultOf(outcomes: List<RepublishOutcome>, now: Instant): RepublishStalledNotificationResult {
+    private fun resultOf(
+        outcomes: List<RepublishOutcome>,
+        scanLimitReached: Boolean,
+        now: Instant,
+    ): RepublishStalledNotificationResult {
         return RepublishStalledNotificationResult(
             republished = outcomes.count { it == RepublishOutcome.REPUBLISHED },
             expired = outcomes.count { it == RepublishOutcome.EXPIRED },
+            waiting = outcomes.count { it == RepublishOutcome.WAITING },
             conflicted = outcomes.count { it == RepublishOutcome.CONFLICTED },
             failed = outcomes.count { it == RepublishOutcome.FAILED },
+            scanLimitReached = scanLimitReached,
             tickedAt = now,
         )
     }
