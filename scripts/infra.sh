@@ -18,7 +18,7 @@ usage() {
 Usage: ./scripts/infra.sh <target> <start|stop|restart|status|logs|reset>
 
 Targets:
-  mysql, redis, mongo, kafka, tei, qdrant, observability
+  mysql, redis, mongo, kafka, tei, qdrant, prometheus, grafana, observability
   user, collector, ai, notification, story, core, all
 
   reset은 컨테이너와 데이터 volume을 지운다. tei는 모델 가중치라 reset 대상에서 뺀다.
@@ -56,7 +56,7 @@ reset_services() {
 
 services() {
   case "$1" in
-    mysql|redis|mongo|kafka|qdrant) echo "$1" ;;
+    mysql|redis|mongo|kafka|qdrant|prometheus|grafana) echo "$1" ;;
     tei) echo "tei-embedding tei-reranker" ;;
     observability) echo "prometheus grafana" ;;
     user) echo "mysql redis" ;;
