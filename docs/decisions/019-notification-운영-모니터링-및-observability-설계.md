@@ -112,8 +112,6 @@ ai-service의 story 요약은 backlog와 oldest age gauge, 소비 그룹 lag, �
 
 ## 로컬 파일
 
-> 미구현. 이슈 #62. 지금 동작은 README.md
-
 | 파일 | 역할 |
 | --- | --- |
 | `infra/docker-compose.observability.yml` | Prometheus와 Grafana local 실행 |

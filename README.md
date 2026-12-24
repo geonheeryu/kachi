@@ -85,14 +85,16 @@ docker compose -f infra/docker-compose.yml -f infra/docker-compose.mysql.yml -f 
 observability stack까지 함께 실행:
 
 ```sh
-docker compose -f infra/docker-compose.yml -f infra/docker-compose.mysql.yml -f infra/docker-compose.redis.yml -f infra/docker-compose.mongo.yml -f infra/docker-compose.kafka.yml -f infra/docker-compose.observability.yml up -d
+./scripts/infra.sh core start
+./scripts/infra.sh observability start
 ```
+
+Grafana의 필수 키는 [docs/user-intervention.md](./docs/user-intervention.md) 1번에 있다.
 
 모든 compose 파일은 `infra/docker-compose.yml`의 `kachi` project로 묶인다.
 `docker compose -p kachi ps`로 전체 상태를 한 번에 확인하고, 조합한 파일에 `down`을 주면 함께 정리된다.
 
 Grafana는 `http://localhost:3000`, Prometheus는 `http://localhost:9094`에서 확인한다.
-Prometheus는 서비스 7개의 `/actuator/prometheus`를 scrape한다. 포트는 [포트 구성](./docs/포트-구성.md)에 있다.
 
 설정은 두 층으로 나뉜다. `application.yaml`은 환경과 무관한 동작 정의와 함께
 secret·서비스 간 URL·인스턴스 식별자를 `${ENV}` 형태로 요구하고, `application-local.yaml`은
@@ -139,7 +141,7 @@ SPRING_PROFILES_ACTIVE=dev ./scripts/app.sh user-service start   # dev, .env.dev
 
 전체 사이클을 한 번에 띄워 실제 LLM·채널로 확인할 때는 `cycle.sh`를 쓴다.
 
-- TEI -> 인프라 -> observability stack(Prometheus·Grafana) -> Mongo index -> user-service -> 나머지 순으로 기동한다.
+- TEI -> 인프라 -> Mongo index -> Prometheus -> user-service -> 나머지 -> Grafana 순으로 기동한다.
 - ai-service의 LLM 후보는 local 프로파일의 Ollama 하나라 먼저 준비됐는지 본다.
 - 확인 절차는 [docs/전체-사이클-스모크.md](./docs/전체-사이클-스모크.md)에 있다.
 

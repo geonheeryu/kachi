@@ -3,8 +3,8 @@
 # 전체 사이클 스모크용 기동 스크립트.
 # 기동 순서: TEI -> 인프라(core, qdrant) -> Mongo index -> prometheus -> user-service -> 나머지 서비스 -> grafana.
 # prometheus 기동 시점: 서비스보다 먼저(notification-worker가 기동 때 값 0으로 등록하는 counter 시리즈를 첫 기록보다 먼저 scrape).
-# grafana 기동 시점: 서비스의 health 확인이 끝난 뒤(서비스가 없는 동안의 "서비스 down" 경보 방지).
-# 정지 순서: grafana·prometheus가 맨 먼저(같은 경보 방지).
+# grafana 기동 시점: 서비스의 health 확인이 끝난 뒤(서비스가 없는 동안의 "서비스 down" 장애 알람 방지).
+# 정지 순서: grafana·prometheus가 맨 먼저(같은 장애 알람 방지).
 # story-service는 TEI 두 서버(임베딩, 판정기)와 Qdrant가 떠 있어야 기동한다.
 # ai-service의 LLM 후보는 local 프로파일이 같은 머신의 Ollama 하나로 둔다. 그 서버와 모델이 준비됐는지 먼저 본다.
 # 절차와 확인 항목은 docs/전체-사이클-스모크.md에 있다.
@@ -66,7 +66,7 @@ Usage: ./scripts/cycle.sh <start|stop|status|reset>
 
   Grafana는 http://localhost:3000, Prometheus는 http://localhost:9094에서 본다.
   stop 뒤에 시계열을 보려면 './scripts/infra.sh prometheus start'로 prometheus만 띄운다.
-  서비스 없이 grafana까지 띄우면 2분 뒤 "서비스 down" 경보가 Slack으로 간다.
+  서비스 없이 grafana까지 띄우면 2분 뒤 "서비스 down" 장애 알람이 Slack으로 간다.
 
   ai-service의 LLM 후보는 local 프로파일(application-local.yaml)이 Ollama 하나로 둔다. env로 덮는 값은 없다.
   Ollama 서버(localhost:11434)와 모델 qwen3.5:9b는 미리 준비한다. 다른 주소는 KACHI_AI_LLM_PROVIDERS_OLLAMA_BASEURL로 준다.
@@ -223,7 +223,7 @@ start() {
   [[ -n "$(docker ps -q --filter "name=^${GRAFANA_CONTAINER}$" --filter status=running 2>/dev/null)" ]] && grafana_was_running=true
   start_in_order
   exit_code=$?
-  # 기동 실패 전에 떠 있던 grafana의 재기동(서비스가 도는 동안의 경보 평가 유지)
+  # 기동 실패 전에 떠 있던 grafana의 재기동(서비스가 도는 동안의 장애 알람 평가 유지)
   if ((exit_code != 0)) && [[ "$grafana_was_running" == true ]]; then
     "$INFRA" grafana start >/dev/null 2>&1
   fi
