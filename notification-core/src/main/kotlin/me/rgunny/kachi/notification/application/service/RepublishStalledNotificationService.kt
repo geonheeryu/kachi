@@ -38,9 +38,9 @@ class RepublishStalledNotificationService(
             val limit = minOf(policy.batchSize, policy.scanLimit - scanned)
             val page = republishPersistencePort.findStalled(enteredBefore, cursor, limit)
 
-            // 2. 알림마다 따로 저장한다.
+            // 2. 알림마다 따로 저장한다. 주기가 길어져도 기한을 어기지 않게 시각을 알림마다 읽는다.
             for (stalled in page) {
-                val outcome = handle(stalled, now)
+                val outcome = handle(stalled, Instant.now(clock))
                 outcomes += outcome
                 if (outcome.changed) {
                     changed += 1

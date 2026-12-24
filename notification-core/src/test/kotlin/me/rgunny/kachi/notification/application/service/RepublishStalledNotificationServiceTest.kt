@@ -1,5 +1,6 @@
 package me.rgunny.kachi.notification.application.service
 
+import java.time.Clock
 import java.time.Duration
 import java.time.Instant
 import kotlin.coroutines.cancellation.CancellationException
@@ -19,6 +20,7 @@ import me.rgunny.kachi.notification.domain.retry.ExponentialBackoffPolicy
 import me.rgunny.kachi.notification.domain.retry.RetryPolicy
 import me.rgunny.kachi.notification.fake.FakeEventSerializer
 import me.rgunny.kachi.notification.fake.FakeNotificationRepublishPersistencePort
+import me.rgunny.kachi.notification.fixture.AdvancingClock
 import me.rgunny.kachi.notification.fixture.NotificationTestFixture.CLOCK
 import me.rgunny.kachi.notification.fixture.NotificationTestFixture.DISPATCH_TOPIC
 import me.rgunny.kachi.notification.fixture.NotificationTestFixture.MESSAGE
@@ -232,6 +234,18 @@ class RepublishStalledNotificationServiceTest {
     }
 
     @Test
+    @DisplayName("주기가 도는 사이 기한을 넘긴 알림은 재발행하지 않고 끝낸다")
+    fun expireDuringLongTick() = runSuspend {
+        val stalled = stalled(requestedAt = NOW.minus(EXPIRES_AFTER).plusSeconds(60))
+        val persistence = FakeNotificationRepublishPersistencePort(listOf(stalled))
+
+        val result = service(persistence, clock = AdvancingClock(step = Duration.ofMinutes(5))).republishStalled()
+
+        assertEquals(result(expired = 1), result)
+        assertEquals(NOW.plus(Duration.ofMinutes(5)), persistence.expired.single().lastTransitionAt)
+    }
+
+    @Test
     @DisplayName("첫 재발행 간격보다 길지 않은 기한은 받지 않는다")
     fun rejectDeadlineWithinFirstDelay() {
         assertFailsWith<IllegalArgumentException> {
@@ -243,12 +257,13 @@ class RepublishStalledNotificationServiceTest {
         persistence: NotificationRepublishPersistencePort,
         batchSize: Int = 10,
         scanLimit: Int = 100,
+        clock: Clock = CLOCK,
     ): RepublishStalledNotificationService {
         return RepublishStalledNotificationService(
             republishPersistencePort = persistence,
             eventSerializer = serializer,
             policy = policy(batchSize = batchSize, scanLimit = scanLimit),
-            clock = CLOCK,
+            clock = clock,
         )
     }
 
