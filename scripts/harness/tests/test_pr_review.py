@@ -1591,7 +1591,7 @@ class StageOneCoverageTests(unittest.TestCase):
 
 
 class CarriedReviewCoverageTests(unittest.TestCase):
-    """rebase로 번호가 바뀐 PR의 커밋을 1단의 마지막 회차가 본 diff와 견준다. A와 FIX는 옛 커밋, NEW_A와 NEW_FIX는 옮긴 커밋이다."""
+    """rebase로 sha가 바뀐 PR의 커밋을 1단의 마지막 회차가 본 diff와 견준다. A와 FIX는 옛 커밋, NEW_A와 NEW_FIX는 옮긴 커밋이다."""
 
     A, FIX, NEW_A, NEW_FIX = (sha(number) for number in (0xA, 0xB, 0xC, 0xD))
     MOVED = chain(NEW_A, NEW_FIX)
@@ -1648,7 +1648,12 @@ class CarriedReviewCoverageTests(unittest.TestCase):
 
     def test_earlier_round_is_not_the_last_when_the_last_line_is_unreadable(self):
         """앞 회차를 마지막으로 보면 뒤 회차의 수정이 빠진 rebase가 통과한다."""
-        for line in (f"- round=2 end={self.FIX} verdict=통과", f"- round=1 base={BASE} end={self.FIX} verdict=통과"):
+        lines = (
+            f"- round=2 end={self.FIX} verdict=통과",
+            f"- round=1 base={BASE} end={self.FIX} verdict=통과",
+            f"- round=10000 base={BASE} end={self.FIX} verdict=통과",
+        )
+        for line in lines:
             with self.subTest(line=line):
                 written = self.rounds((1, self.A, "통과"))
                 written["body"] += f"\n{line}"

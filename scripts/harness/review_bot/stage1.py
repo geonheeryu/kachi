@@ -15,7 +15,7 @@ import github_api
 STAGE1_MARKER = "<!-- stage1-review -->"
 # 1단 결과 코멘트에서 회차마다 하나인 줄. 형식의 원본은 pr-review 스킬의 "1단 결과 코멘트" 절이다
 STAGE1_ROUND = re.compile(r"- round=([0-9]{1,4}) base=([0-9a-f]{40}) end=([0-9a-f]{40}) verdict=(?:통과|수정 필요|차단)")
-ROUND_NUMBER = re.compile(r"- round=([0-9]{1,4})\b")  # 형식이 틀린 회차 줄에서도 읽는 번호
+ROUND_NUMBER = re.compile(r"- round=([0-9]{1,4})")  # 형식이 틀린 회차 줄에서도 읽는 번호. 다섯 자리부터는 앞의 네 자리다
 SHA = re.compile(r"[0-9a-f]{40}")
 NOT_COMPARED = "대조하지 않았다."  # 1단 대조를 하지 않은 실행의 failed
 
