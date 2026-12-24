@@ -43,6 +43,13 @@ def latest_run(repo: str, sha: str) -> dict | None:
     return max(found["workflow_runs"], key=lambda run: run["id"], default=None)
 
 
+def rerun(repo: str, run_id: int) -> None:
+    try:
+        github_api.gh(f"repos/{repo}/actions/runs/{run_id}/rerun", "-X", "POST")
+    except (OSError, RuntimeError) as exc:
+        raise Unreadable(str(exc)) from exc
+
+
 def recheck(repo: str, pull: dict) -> str | None:
     """실행을 다시 돌렸거나 실행이 없으면 그 결과를, 아직 돌고 있으면 None을 돌려준다."""
     run = latest_run(repo, pull["sha"])
@@ -50,7 +57,7 @@ def recheck(repo: str, pull: dict) -> str | None:
         return "spec-check 실행이 없어 지나친다"
     if run["status"] != "completed":
         return None
-    read(f"repos/{repo}/actions/runs/{run['id']}/rerun", "-X", "POST")
+    rerun(repo, run["id"])
     return f"실행 {run['id']}을 다시 돌린다"
 
 

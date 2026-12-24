@@ -111,7 +111,7 @@ class RecheckTests(unittest.TestCase):
         self.assertEqual((code, gh.writes), (1, self.rerun(20)))
         self.assertIn("PR #1: 다시 돌리지 못했다. PR 본문을 고치거나 push하면 새 실행이 생긴다", out)
 
-    def test_unreadable_pull_list(self):
+    def test_unreadable_pull_list_ends_with_exit_2(self):
         gh = FakeGh([], {})
         gh.fails = ("pulls?",)
         self.assertEqual(self.recheck(gh)[0], 2)
@@ -125,12 +125,12 @@ class WorkflowTests(unittest.TestCase):
             (WORKFLOWS / name).read_text(encoding="utf-8").split("\n") for name in ("spec-check.yml", "spec-recheck.yml")
         )
 
-    def test_events(self):
+    def test_runs_when_the_pull_request_or_the_parent_changes(self):
         self.assertEqual(mapping(self.check, "pull_request"), {"types": "[opened, synchronize, reopened, edited]"})
-        self.assertEqual(mapping(self.recheck, "issues", depth=2), {"types": "[edited]"})
+        self.assertEqual(mapping(self.recheck, "issues", depth=2), {"types": "[edited, labeled, unlabeled]"})
         self.assertEqual(mapping(self.recheck, "issue_comment"), {"types": "[created, edited, deleted]"})
 
-    def test_permissions(self):
+    def test_only_the_recheck_job_can_write_and_only_actions(self):
         for lines, name, expected in (
             (self.check, "spec-check", {"contents": "read", "issues": "read", "pull-requests": "read"}),
             (self.recheck, "recheck", {"contents": "read", "pull-requests": "read", "actions": "write"}),
@@ -139,7 +139,7 @@ class WorkflowTests(unittest.TestCase):
                 self.assertEqual(value(lines, "permissions"), "{}")
                 self.assertEqual(mapping(job(lines, name), "permissions"), expected)
 
-    def test_concurrency(self):
+    def test_newer_run_cancels_only_the_same_head_or_the_same_parent(self):
         event = "github.event.pull_request"
         self.assertEqual(
             mapping(job(self.check, "spec-check"), "concurrency"),
@@ -163,16 +163,17 @@ class WorkflowTests(unittest.TestCase):
     def test_fork_pull_requests_are_skipped(self):
         self.assertEqual(value(self.check, "if"), "github.event.pull_request.head.repo.full_name == github.repository")
 
-    def test_recheck_condition(self):
+    def test_recheck_takes_only_trusted_stage_comments_of_a_parent(self):
         text = "\n".join(self.recheck)
         condition = " ".join(text.split("if: >-\n", 1)[1].split("runs-on:", 1)[0].split())
         trusted = json.dumps(issue_check.load_rules(issue_check.DEFAULT_RULES)["trustedAuthorAssociations"], separators=(",", ":"))
         self.assertEqual(
             condition,
-            "github.event.issue.pull_request == null && contains(github.event.issue.labels.*.name, 'kind:parent')"
-            " && (github.event_name == 'issues'"
+            "github.event.issue.pull_request == null && (github.event.label.name == 'kind:parent'"
+            " || (contains(github.event.issue.labels.*.name, 'kind:parent')"
+            " && ((github.event_name == 'issues' && github.event.action == 'edited')"
             f" || (contains(fromJSON('{trusted}'), github.event.comment.author_association)"
-            " && (startsWith(github.event.comment.body, '<!-- stage-') || startsWith(github.event.changes.body.from, '<!-- stage-'))))",
+            " && (startsWith(github.event.comment.body, '<!-- stage-') || startsWith(github.event.changes.body.from, '<!-- stage-'))))))",
         )
         self.assertTrue(issue_check.STAGE_SPEC_MARKER.startswith("<!-- stage-"))
 
