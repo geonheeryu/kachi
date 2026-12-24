@@ -18,8 +18,6 @@ import java.time.Duration
 /**
  * notification-worker runtime metric recorder.
  *
- * worker adapter가 core dispatch/DLT 결과를 metric으로 변환한다.
- *
  * 값 1로 처음 생긴 counter 시리즈의 첫 건은 Prometheus `increase()`가 세지 못한다.
  */
 @Component
@@ -42,10 +40,6 @@ class NotificationWorkerMetrics(
         dltPersistCounter(NotificationWorkerMetricContract.Results.Dlt.PERSIST_FAILED)
     }
 
-    /**
-     * core dispatch 결과를 고정된 metric 이름과
-     * 제한된 tag 집합(channel, status, classification, result)으로 변환해 기록한다.
-     */
     fun recordDispatch(
         command: DispatchNotificationCommand,
         result: DispatchNotificationResult,
@@ -85,8 +79,7 @@ class NotificationWorkerMetrics(
         result: String,
         elapsed: Duration,
     ) {
-        // core 결과가 없으므로 상태와 분류를 추정하지 않는다.
-        // 확인할 수 없는 tag는 고정값으로 채워 시계열 schema를 유지한다.
+        // 시계열 schema 유지용 고정 tag 값 (core 결과가 없어 상태와 분류를 알 수 없음)
         dispatchCounter(
             channel = command?.channel?.name ?: NotificationWorkerMetricContract.TagValues.UNKNOWN,
             status = NotificationWorkerMetricContract.TagValues.UNKNOWN,
@@ -191,7 +184,7 @@ class NotificationWorkerMetrics(
     }
 
     fun recordProcessingRecovery(result: RecoverStaleProcessingDispatchResult, elapsed: Duration) {
-        // Timer count로 tick 횟수를 표현하고 Counter는 실제 회수 결과의 단건 수량만 누적한다.
+        // Timer count는 회수 tick 횟수, Counter는 회수한 알림 수
         registry.timer(
             NotificationWorkerMetricContract.Names.PROCESSING_RECOVERY_DURATION,
             NotificationWorkerMetricContract.Tags.RESULT,
