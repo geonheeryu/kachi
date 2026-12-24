@@ -244,23 +244,7 @@ class NotificationTest {
     @EnumSource(value = NotificationStatus::class, mode = EnumSource.Mode.EXCLUDE, names = ["PROCESSING"])
     @DisplayName("PROCESSING이 아니면 SUPPRESSED로 전이할 수 없다")
     fun rejectSuppressedFromOtherStatus(status: NotificationStatus) {
-        val notification = Notification.restore(
-            id = NotificationId.newId(),
-            requestId = REQUEST_ID,
-            requester = REQUESTER,
-            channel = NotificationChannel.SLACK,
-            recipientId = "user-1",
-            message = MESSAGE,
-            origin = NotificationOrigin.NONE,
-            requestedAt = now,
-            status = status,
-            failureReason = null,
-            updatedAt = now,
-            lastTransitionAt = now,
-            dispatchAttempts = 0,
-            claimedAt = null,
-            claimedBy = null,
-        )
+        val notification = restored(status)
 
         assertFailsWith<IllegalStateException> { notification.markSuppressed(now.plusSeconds(1), "binding revoked") }
     }
@@ -302,6 +286,7 @@ class NotificationTest {
         assertEquals(status, history.fromStatus)
         assertEquals(NotificationStatus.DEAD, history.toStatus)
         assertEquals("republish deadline exceeded", history.reason)
+        assertEquals(status, stalled.status)
     }
 
     @ParameterizedTest
