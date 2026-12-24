@@ -1,0 +1,48 @@
+# 부모 이슈의 본문, `kind:parent` 레이블, 단계 스펙, 판정 코멘트가 바뀌면 그 부모를 가리키는 열린 PR의 spec-check 실행을 다시 돌린다.
+# 이슈와 코멘트 이벤트에서는 기본 브랜치의 워크플로 파일이 돈다. PR이 이 파일을 고쳐도 병합 전에는 효력이 없다.
+# 이슈 번호만 스크립트에 넘긴다. 본문과 코멘트의 글을 셸이나 프롬프트에 넣지 않는다. secret과 모델을 쓰지 않는다.
+# 이렇게 짠 이유는 docs/SDD.md에 있다.
+name: spec-recheck
+on:
+  issues:
+    types: [edited, labeled, unlabeled]
+  issue_comment:
+    types: [created, edited, deleted]
+permissions: {}
+jobs:
+  recheck:
+    # 레이블을 뗀 이벤트의 issue.labels에는 그 레이블이 없어 label.name으로 본다.
+    # changes.body.from은 고치기 전의 글이다. 표지를 뗀 코멘트도 받는다.
+    # 쓰기 권한이 없는 계정의 코멘트는 대조 결과를 바꾸지 못하므로 받지 않는다.
+    if: >-
+      github.event.issue.pull_request == null
+      && (github.event.label.name == 'kind:parent'
+      || (contains(github.event.issue.labels.*.name, 'kind:parent')
+      && ((github.event_name == 'issues' && github.event.action == 'edited')
+      || (contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association)
+      && (startsWith(github.event.comment.body, '<!-- stage-') || startsWith(github.event.changes.body.from, '<!-- stage-'))))))
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # 마지막 이벤트의 실행이 지금 스펙으로 다시 돌리므로 앞선 실행은 취소한다.
+    concurrency:
+      group: spec-recheck-${{ github.event.issue.number }}
+      cancel-in-progress: true
+    permissions:
+      contents: read
+      pull-requests: read
+      actions: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: main
+          fetch-depth: 1
+          persist-credentials: false
+          sparse-checkout: |
+            scripts/harness
+            .agents
+      - name: 열린 PR의 대조를 다시 돌리기
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          ISSUE: ${{ github.event.issue.number }}
+        run: python3 scripts/harness/spec_recheck.py --repo "$REPO" --issue "$ISSUE"
