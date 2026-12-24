@@ -5,6 +5,6 @@ enum class Caller(val label: String) {
     /** `Dispatchers.Default`의 코루틴. */
     COROUTINE("coroutine"),
 
-    /** 작업마다 `runBlocking`을 여는 전용 platform thread(worker의 Kafka listener와 같은 방식). */
+    /** 작업마다 `runBlocking`을 여는 전용 platform thread. */
     LISTENER("listener"),
 }

@@ -8,6 +8,7 @@ import kotlin.system.exitProcess
 import kotlinx.coroutines.runBlocking
 
 private const val POOL_CLOSE_TIMEOUT_SECONDS = 5L
+private const val PREPARE_TIMEOUT_SECONDS = 120
 
 fun main(args: Array<String>) {
     when (args.firstOrNull()) {
@@ -30,9 +31,11 @@ private fun run(settings: Settings) {
         "scenario" to settings.scenario.label,
         "cancelKind" to settings.cancelKind?.label,
         "parameters" to parametersOf(settings),
+        "environment" to clientEnvironment(),
     )
+    startDeadline(PREPARE_TIMEOUT_SECONDS + settings.deadlineSeconds, settings, writer, base)
     try {
-        val record = base + measure(settings) { startDeadline(settings, writer, base) }
+        val record = base + measure(settings) { startDeadline(settings.deadlineSeconds, settings, writer, base) }
         writer.writeOnce(record)
         println("${settings.runId} ${settings.variant.label} ${settings.scenario.label} ${settings.cancelKind?.label ?: ""} ${record["status"]}")
     } catch (e: Exception) {
@@ -75,11 +78,11 @@ private fun measure(settings: Settings, onPrepared: () -> Unit): Map<String, Any
  *
  * 돌아오지 않는 커넥션을 기다리다 다음 실행까지 막히는 것을 막는다.
  */
-private fun startDeadline(settings: Settings, writer: ResultWriter, base: Map<String, Any?>) {
+private fun startDeadline(seconds: Int, settings: Settings, writer: ResultWriter, base: Map<String, Any?>) {
     Thread.ofPlatform().daemon().name("deadline").start {
-        Thread.sleep(settings.deadlineSeconds * 1_000L)
+        Thread.sleep(seconds * 1_000L)
         writer.writeOnce(base + mapOf("status" to "deadline"))
-        System.err.println("${settings.runId} exceeded ${settings.deadlineSeconds}s")
+        System.err.println("${settings.runId} exceeded ${seconds}s")
         Runtime.getRuntime().halt(3)
     }
 }
@@ -98,12 +101,15 @@ private fun parametersOf(settings: Settings): Map<String, Any?> = mapOf(
     "acquireTimeoutMillis" to settings.acquireTimeoutMillis,
 )
 
-private fun environmentOf(admin: AdminDatabase): Map<String, Any?> = mapOf(
+private fun environmentOf(admin: AdminDatabase): Map<String, Any?> = clientEnvironment() + mapOf(
+    "loadAverage" to UsageMeter.findLoadAverage(),
+    "mysql" to admin.findServerVersion(),
+)
+
+private fun clientEnvironment(): Map<String, Any?> = mapOf(
     "java" to System.getProperty("java.vm.version"),
     "os" to "${System.getProperty("os.name")} ${System.getProperty("os.arch")}",
     "processors" to Runtime.getRuntime().availableProcessors(),
-    "loadAverage" to UsageMeter.findLoadAverage(),
-    "mysql" to admin.findServerVersion(),
     "mysqlStorage" to System.getenv("DB_ACCESS_STORAGE"),
     "r2dbcMysql" to r2dbcMysqlVersion(),
     "connectorJ" to DriverManager.getDriver("jdbc:mysql://localhost/").let { "${it.majorVersion}.${it.minorVersion}" },
