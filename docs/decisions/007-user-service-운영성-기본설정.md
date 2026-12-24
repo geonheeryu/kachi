@@ -8,6 +8,8 @@
 
 ## 결정
 
+> ADR 052로 대체
+
 `user-service`는 Spring Boot Actuator health endpoint를 노출한다.
 
 ```text
@@ -59,6 +61,8 @@ Graceful shutdown은 종료 신호를 받은 뒤 새 요청을 더 받지 않고
 - `user-service`의 현재 API는 장시간 처리 요청이 없으므로 30초면 충분한 초기값이다.
 
 ## 제외한 것
+
+> ADR 052로 대체
 
 현재는 `/actuator/prometheus`, custom health indicator, readiness/liveness group을 추가하지 않는다.
 
