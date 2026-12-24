@@ -396,6 +396,7 @@ class StageSpecTests(unittest.TestCase):
     def test_spec_without_marker_on_first_line_fails(self):
         self.only_error(STAGE_SPEC.replace("<!-- stage-spec -->\n", ""), "표지: 첫 줄이")
         self.only_error("설명\n" + STAGE_SPEC, "표지: 첫 줄이")
+        self.only_error("\n" + STAGE_SPEC, "표지: 첫 줄이")
 
     def test_each_required_section_is_needed(self):
         for name in ("단계", "수정 범위", "설계", "완료 조건"):
@@ -448,6 +449,11 @@ class StageSpecTests(unittest.TestCase):
         filled = STAGE_SPEC.replace("줄만 더한다", "줄만 더한다" + "가" * room)
         self.assertEqual(self.errors(filled), [])
         self.only_error(filled.replace("줄만 더한다", "줄만 더한다가"), f"길이: {limit + 1}자로 상한 {limit}자를 넘는다")
+
+    def test_length_is_the_same_with_crlf_line_ends(self):
+        limit = RULES["stageSpec"]["bodyMax"]
+        filled = STAGE_SPEC.replace("줄만 더한다", "줄만 더한다" + "가" * (limit - len(STAGE_SPEC.strip())))
+        self.assertEqual(self.errors(filled.replace("\n", "\r\n")), [])
 
     def test_command_exit_code_and_output(self):
         import tempfile

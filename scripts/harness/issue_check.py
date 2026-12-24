@@ -217,9 +217,10 @@ def stage_name_errors(name: str, text: str) -> list[str]:
 def check_stage_spec(body: str, rules: dict, tracked: list[str], ledger: set[str]) -> list[str]:
     """단계 스펙 하나의 형식 위반 목록. 빠지거나 모르는 항목이 있으면 항목 안의 내용은 보지 않는다."""
     fields = rules["stageSpec"]
-    text = body.strip()
+    # 줄 끝이 \r\n인 본문도 \n인 본문과 같은 길이로 센다.
+    text = body.replace("\r\n", "\n").rstrip()
     errors = []
-    if text.split("\n", 1)[0].strip() != STAGE_SPEC_MARKER:
+    if text.split("\n", 1)[0].rstrip() != STAGE_SPEC_MARKER:
         errors.append(f"표지: 첫 줄이 `{STAGE_SPEC_MARKER}`가 아니다")
     if len(text) > fields["bodyMax"]:
         errors.append(f"길이: {len(text)}자로 상한 {fields['bodyMax']}자를 넘는다. 단계를 나누거나, 문서에 있는 내용을 경로로 바꾼다")
