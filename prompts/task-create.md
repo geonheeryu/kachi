@@ -1,10 +1,10 @@
 # Task 생성 규격
 
-구현 계획이 정해진 뒤, phase 단위로 실행할 task 파일을 만드는 규격이다.
+러너(`harness.json`의 `mode: "runner"`)가 phase 단위로 실행할 task 파일을 만드는 규격이다. 감독 실행(`mode: "supervised"`)은 task 파일을 만들지 않고 `prompts/issue-create.md`의 이슈와 단계 스펙을 쓴다. 이슈와 단계 스펙은 이 문서의 "phase 파일 작성 원칙"만 가져다 쓴다.
 
 phase마다 새 세션에서 실행되므로 앞 phase의 대화는 남지 않는다. 따라서 phase 파일에는 그 파일만 읽고 작업을 끝낼 수 있을 만큼의 정보를 적는다. "앞에서 논의한 대로" 같은 표현은 새 세션에서 의미가 없다.
 
-무인 실행(`harness.json`의 `mode: "runner"`)에서는 도구 호출이 아니라 phase 파일 단위로 승인한다. 세션은 저장소 전체를 수정할 수 있으므로, 러너가 세션의 보고와 별개로 scope 밖 변경, 동결 경로 변경, verify 실패를 검사한다. 감독 실행(`mode: "supervised"`)에서는 사람이 같은 파일을 대화 세션에 전달한다.
+무인 실행(`harness.json`의 `mode: "runner"`)에서는 도구 호출이 아니라 phase 파일 단위로 승인한다. 세션은 저장소 전체를 수정할 수 있으므로, 러너가 세션의 보고와 별개로 scope 밖 변경, 동결 경로 변경, verify 실패를 검사한다.
 
 ## 0. task id와 이름
 
@@ -49,7 +49,7 @@ phase마다 새 세션에서 실행되므로 앞 phase의 대화는 남지 않�
 
 ## 3. `tasks/{id}-{name}/docs-diff.md`
 
-phase 0이 끝나면 러너가 `scripts/harness/gen_docs_diff.py`로 생성한다. 사람이나 세션이 직접 작성하지 않는다. 이후 phase의 "사전 준비"에 이 파일을 읽도록 적는다. 감독 실행에서는 phase 0이 끝난 뒤 사람이 같은 명령을 실행한다.
+phase 0이 끝나면 러너가 `scripts/harness/gen_docs_diff.py`로 생성한다. 사람이나 세션이 직접 작성하지 않는다. 이후 phase의 "사전 준비"에 이 파일을 읽도록 적는다.
 
 ## 4. `tasks/{id}-{name}/phase{N}.md`
 
