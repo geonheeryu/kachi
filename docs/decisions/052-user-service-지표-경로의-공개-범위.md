@@ -8,9 +8,9 @@ user-service는 외부 사용자의 요청을 받는 공개 API 서비스다. �
 
 ## 결정
 
-user-service는 `/actuator/prometheus` 하나를 인증 없이 연다. 다른 actuator 경로는 지금처럼 토큰을 요구한다. 외부에 공개하는 배포에서는 이 경로를 앞단의 네트워크가 막는다.
+user-service는 인증 없이 여는 actuator 경로에 `/actuator/prometheus`를 더한다. `/actuator/health`는 ADR 007대로 열어 두고, 나머지 actuator 경로는 토큰을 요구한다. 외부에 공개하는 배포에서는 이 경로를 앞단의 네트워크가 막는다.
 
-지표의 tag에는 사용자 id와 채널 주소를 넣지 않는다. 요청 지표의 `uri`는 값이 아니라 경로 틀이다.
+지표의 tag에는 사용자 id와 채널 주소를 넣지 않는다. 요청 지표의 `uri`는 실제 경로가 아니라 URI template이다.
 
 ## 견준 안
 
@@ -22,6 +22,6 @@ user-service는 `/actuator/prometheus` 하나를 인증 없이 연다. 다른 ac
 
 ## 결과
 
-- 요청 수, 응답 시간, 경로 틀, JVM과 connection pool의 상태가 인증 없이 읽힌다. DB 서버의 주소가 tag로 나올 수 있다.
+- 요청 수, 응답 시간, URI template, JVM과 connection pool의 상태가 인증 없이 읽힌다. DB 서버의 주소가 tag로 나올 수 있다.
 - 앞단에서 막지 않고 외부에 공개하면 이 값이 인터넷에 열린다.
 - ADR 007의 "노출 범위는 `health`로 제한한다"와 "제외한 것"의 `/actuator/prometheus`는 이 결정이 대신한다.
