@@ -35,6 +35,7 @@ def edit(path: str, repo: Repo, tool: str = "Edit") -> dict:
 
 
 SHA = "0123456789abcdef0123456789abcdef01234567"
+LEASED = f"refs/heads/feat/x:{SHA}"
 RUNNER_ENV = {"HARNESS_TASK": "1-demo", "HARNESS_PHASE": "1", "HARNESS_HEADLESS": "1"}
 
 
@@ -141,9 +142,9 @@ class PreToolUseBashTest(unittest.TestCase):
     def test_lease_with_the_expected_commit_is_allowed(self):
         sh(["git", "checkout", "-q", "-b", "feat/x"], self.repo.root)
         for command in (
-            f"git push origin feat/x --force-with-lease=feat/x:{SHA}",
-            f"git push --force-with-lease=refs/heads/feat/x:{SHA} origin feat/x",
-            f"git push '--force-with-lease=feat/main-cleanup:{SHA}' origin feat/main-cleanup",
+            f"git push origin feat/x --force-with-lease={LEASED}",
+            f"git push --force-with-lease={LEASED} origin feat/x",
+            f"git push '--force-with-lease=refs/heads/feat/main-cleanup:{SHA}' origin feat/main-cleanup",
         ):
             with self.subTest(command=command):
                 self.assert_allowed(command)
@@ -151,27 +152,26 @@ class PreToolUseBashTest(unittest.TestCase):
     def test_other_leases_are_blocked(self):
         sh(["git", "checkout", "-q", "-b", "feat/x"], self.repo.root)
         for command, fragment in (
-            ("git push --force-with-lease=feat/x origin feat/x", "40자 sha"),
-            ("git push --force-with-lease=feat/x: origin feat/x", "40자 sha"),
-            ("git push --force-with-lease=feat/x:abc1234 origin feat/x", "40자 sha"),
-            ("git push --force-with-lease=feat/x:$OLD origin feat/x", "40자 sha"),
-            ("git push --force-with-lease=feat/x:$(git rev-parse origin/feat/x) origin feat/x", "40자 sha"),
-            (f"git push --force-with-lease=$B:{SHA} origin feat/x", "40자 sha"),
-            (f"git push --force-with-lease=refs/tags/v1:{SHA} origin refs/tags/v1", "40자 sha"),
-            (f"git push --force-with-lease=tags/v1:{SHA} origin tags/v1", "40자 sha"),
-            (f"git push --force-with-lease=ma''in:{SHA} origin feat/x", "40자 sha"),
-            (f"git push --force-with-lease=feat/x:{SHA} --force-with-lease origin feat/x", "40자 sha"),
-            (f"git push --force-with-lease=main:{SHA} origin feat/x", "40자 sha"),
-            (f"git push --force-with-lease=heads/main:{SHA} origin feat/x", "40자 sha"),
+            ("git push --force-with-lease=refs/heads/feat/x origin feat/x", "40자 sha"),
+            ("git push --force-with-lease=refs/heads/feat/x: origin feat/x", "40자 sha"),
+            ("git push --force-with-lease=refs/heads/feat/x:abc1234 origin feat/x", "40자 sha"),
+            ("git push --force-with-lease=refs/heads/feat/x:$OLD origin feat/x", "40자 sha"),
+            ("git push --force-with-lease=refs/heads/feat/x:$(git rev-parse origin/feat/x) origin feat/x", "40자 sha"),
+            (f"git push --force-with-lease=refs/heads/$B:{SHA} origin feat/x", "40자 sha"),
+            (f"git push --force-with-lease=refs/heads/ma''in:{SHA} origin feat/x", "40자 sha"),
             (f"git push --force-with-lease=refs/heads/main:{SHA} origin feat/x", "40자 sha"),
-            (f"git push --force-with-lease=feat/x:{SHA} origin feat/x:main", "main"),
-            (f"git push --force-with-lease=feat/x:{SHA} origin +feat/x", "강제"),
-            (f"git push --force-with-lease=feat/x:{SHA} --force origin feat/x", "--force"),
-            (f"git push --force-with-lease=feat/x:{SHA} --no-verify origin feat/x", "--no-verify"),
+            (f"git push --force-with-lease=feat/x:{SHA} origin feat/x", "40자 sha"),
+            (f"git push --force-with-lease=v1:{SHA} origin v1", "40자 sha"),
+            (f"git push --force-with-lease=refs/tags/v1:{SHA} origin refs/tags/v1", "40자 sha"),
+            (f"git push --force-with-lease={LEASED} --force-with-lease origin feat/x", "40자 sha"),
+            (f"git push --force-with-lease={LEASED} origin feat/x:main", "main"),
+            (f"git push --force-with-lease={LEASED} origin +feat/x", "강제"),
+            (f"git push --force-with-lease={LEASED} --force origin feat/x", "--force"),
+            (f"git push --force-with-lease={LEASED} --no-verify origin feat/x", "--no-verify"),
         ):
             with self.subTest(command=command):
                 self.assert_blocked(command, fragment)
-        self.assert_blocked(f"git push origin feat/x --force-with-lease=feat/x:{SHA}", "러너", RUNNER_ENV)
+        self.assert_blocked(f"git push origin feat/x --force-with-lease={LEASED}", "러너", RUNNER_ENV)
 
     def test_push_without_refspec_is_blocked_on_main(self):
         self.assert_blocked("git push", "현재 브랜치가 main")
