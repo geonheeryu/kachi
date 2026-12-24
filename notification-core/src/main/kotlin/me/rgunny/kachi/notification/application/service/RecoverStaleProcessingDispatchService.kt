@@ -113,7 +113,7 @@ class RecoverStaleProcessingDispatchService(
      * 회수한 알림을 남기는 함수.
      *
      * 유실의 확정이 아니다.
-     * sent 마커를 잡기 전에 멈춘 알림은 dispatch 메시지가 다시 전달되면 발송된다.
+     * RETRY_WAIT로 회수한 알림 가운데 sent 마커를 잡기 전에 멈춘 것은 dispatch 메시지가 다시 전달되면 발송된다.
      */
     private fun warnRecovered(notification: Notification) {
         log.warn(
