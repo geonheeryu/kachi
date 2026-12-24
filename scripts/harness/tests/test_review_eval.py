@@ -15,16 +15,16 @@ import unittest
 from pathlib import Path
 
 import workflow_steps
-from helpers import SCRIPTS_DIR, Repo, git
+from helpers import PR_REVIEW_MODULES, SCRIPTS_DIR, Repo, git
 from review_eval import run
 
 ROOT = SCRIPTS_DIR.parent.parent
 RUN = SCRIPTS_DIR / "review_eval" / "run.py"
 WORKFLOW_PATH = ".github/workflows/pr-review.yml"
 WORKFLOW = (ROOT / WORKFLOW_PATH).read_text(encoding="utf-8")
-SCRIPT = (SCRIPTS_DIR / "pr_review.py").read_text(encoding="utf-8")
-# pr_review.py가 import하는 모듈
-MODULES = ("check_docs.py", "_utils.py")
+SCRIPT_PATH = "scripts/harness/pr_review.py"
+SCRIPT = (ROOT / SCRIPT_PATH).read_text(encoding="utf-8")
+FINDINGS_PATH = "scripts/harness/review_bot/findings.py"
 TOKEN = "oauth-token-for-test"
 CASE_ID = "case-id-not-for-the-bot"
 ANSWER = "봇에게 보이면 안 되는 정답이다."
@@ -128,15 +128,20 @@ class History:
         self.repo.write("REVIEW.md", "루트 규칙\n")
         self.repo.write(WORKFLOW_PATH, WORKFLOW)
         self.repo.write("scripts/harness/review_eval/cases/a.json", ANSWER)
-        self.repo.write("scripts/harness/pr_review.py", SCRIPT)
-        for name in MODULES:
-            self.repo.write(f"scripts/harness/{name}", (SCRIPTS_DIR / name).read_text(encoding="utf-8"))
+        self.repo.write(SCRIPT_PATH, SCRIPT)
+        for path, text in PR_REVIEW_MODULES.items():
+            self.repo.write(path, text)
         self.config = self.repo.commit("기준")
 
     def config_with(self, path: str, text: str) -> str:
-        """기준 커밋에서 파일 하나만 다른 커밋. HEAD는 기준 커밋으로 되돌린다."""
-        self.repo.write(path, text)
-        changed = self.repo.commit(f"{path} 변경")
+        """기준 커밋에서 파일 하나만 다른 커밋."""
+        return self.config_with_files({path: text})
+
+    def config_with_files(self, files: dict[str, str]) -> str:
+        """기준 커밋에서 files만 다른 커밋. HEAD는 기준 커밋으로 되돌린다."""
+        for path, text in files.items():
+            self.repo.write(path, text)
+        changed = self.repo.commit(f"{', '.join(files)} 변경")
         git("reset", "-q", "--hard", self.config, cwd=self.root)
         return changed
 
@@ -417,28 +422,34 @@ class ConfigCommitTests(EvalTestCase):
 
     def test_missing_function(self):
         self.case()
-        for name in ("write_input", "candidates"):
+        # 채점 실행기는 pr_review.py가 다른 모듈에서 가져온 이름도 pr_review에서 찾는다
+        for name, old, new in (("write_input", ", write_input\n", "\n"), ("candidates", "def candidates(", "def renamed(")):
             with self.subTest(name=name):
-                changed = history.config_with("scripts/harness/pr_review.py", SCRIPT.replace(f"def {name}(", "def renamed("))
+                script = SCRIPT.replace(old, new)
+                self.assertNotEqual(script, SCRIPT)
+                changed = history.config_with(SCRIPT_PATH, script)
                 self.assert_fails_without_calls(self.score("--config-ref", changed), f"없다: {name}")
 
     def test_script_whose_build_review_does_not_take_the_results(self):
         self.case()
-        script = SCRIPT.replace("def build_review(\n    results: ", "def build_review(\n    bug: ")
-        self.assertNotEqual(script, SCRIPT)
-        changed = history.config_with("scripts/harness/pr_review.py", script)
+        findings = PR_REVIEW_MODULES[FINDINGS_PATH]
+        script = findings.replace("def build_review(\n    results: ", "def build_review(\n    bug: ")
+        self.assertNotEqual(script, findings)
+        changed = history.config_with(FINDINGS_PATH, script)
         self.assert_fails_without_calls(self.score("--config-ref", changed), "없다: build_review의 results 인자")
 
     def test_script_that_prints_something_else(self):
         self.case()
-        changed = history.config_with("scripts/harness/pr_review.py", SCRIPT.replace("import argparse\n", "import argparse\nprint('다른 글')\n", 1))
+        changed = history.config_with(SCRIPT_PATH, SCRIPT.replace("import argparse\n", "import argparse\nprint('다른 글')\n", 1))
         self.assert_fails_without_calls(self.score("--config-ref", changed), "JSON이 아닌 글")
 
     def test_each_commit_scores_with_its_own_schema_and_rules(self):
         self.case()
         # 제목 필드의 이름이 다르고 새 지적을 게시하지 않는 스크립트
-        script = SCRIPT.replace('"title"', '"headline"').replace("NEW_LIMIT = 30", "NEW_LIMIT = 0")
-        other = history.config_with("scripts/harness/pr_review.py", script)
+        other = history.config_with_files({
+            path: text.replace('"title"', '"headline"').replace("NEW_LIMIT = 30", "NEW_LIMIT = 0")
+            for path, text in {SCRIPT_PATH: SCRIPT, **PR_REVIEW_MODULES}.items()
+        })
         replies = {
             history.config: ("title", [result(finding()), result(finding(title="headline"))], "후보 1/2 · 확인 뒤 1/2 · 게시 1/2 · 위치 1/2"),
             other: ("headline", [result(finding(title="headline")), result(finding())], "후보 1/2 · 확인 뒤 0/2 · 게시 0/2 · 위치 1/2"),

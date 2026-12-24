@@ -13,12 +13,29 @@ from pathlib import Path
 SCRIPTS_DIR = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(SCRIPTS_DIR))
 
+import github_api  # noqa: E402
+
 FAKE_CLAUDE = Path(__file__).resolve().parent / "fake_claude.py"
 
 # 테스트의 git은 개발자 PC의 설정을 읽지 않는다. core.quotePath, diff.renames 같은 설정에 따라 결과가 달라지면 CI에서만 실패한다.
 os.environ.update(GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_SYSTEM=os.devnull)
 # 스크립트가 git의 경로를 줄로 나눠 읽거나 따옴표 표기를 그대로 쓰면 이 이름에서 틀린다. 모든 임시 저장소에 둔다.
 UNUSUAL_DOC = "docs/한글 문서.md"
+# pr_review.py가 import하는 파일. 스크립트를 꺼내 돌리는 테스트가 임시 저장소에 푼다
+PR_REVIEW_MODULES = {
+    f"scripts/harness/{path.relative_to(SCRIPTS_DIR).as_posix()}": path.read_text(encoding="utf-8")
+    for path in (SCRIPTS_DIR / "_utils.py", SCRIPTS_DIR / "check_docs.py", SCRIPTS_DIR / "github_api.py", *sorted((SCRIPTS_DIR / "review_bot").glob("*.py")))
+}
+
+
+def refuse_gh(*args, **_) -> str:
+    """가짜를 끼우지 않은 테스트의 gh 자리. 스크립트가 잡아 넘기는 RuntimeError가 아니어서 부른 테스트가 실패한다."""
+    raise AssertionError(f"테스트가 가짜를 끼우지 않고 gh를 불렀다: {args}")
+
+
+# 테스트는 실제 GitHub을 부르지 않는다. gh 자체의 테스트만 REAL_GH를 가짜 실행 파일로 돌린다
+REAL_GH = github_api.gh
+github_api.gh = refuse_gh
 
 BASE_CONFIG = {
     "project": "fixture",
