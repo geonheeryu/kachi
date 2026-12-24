@@ -22,6 +22,7 @@ import me.rgunny.kachi.notification.service.adapter.outbound.persistence.Persist
 import me.rgunny.kachi.notification.service.adapter.outbound.persistence.notification.NotificationDocument
 import me.rgunny.kachi.notification.service.adapter.outbound.persistence.outbox.NotificationMongoOutboxPersistenceAdapter
 import me.rgunny.kachi.notification.service.adapter.outbound.persistence.outbox.NotificationOutboxDocument
+import me.rgunny.kachi.notification.service.adapter.outbound.persistence.outbox.putOutbox
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
@@ -177,7 +178,7 @@ class NotificationMongoPublishPersistenceAdapterIntegrationTest : PersistenceAda
         notificationPersistenceAdapter.save(notification)
         val claimed = claimedOutbox(notification.id)
         // 발행이 길어지는 사이 다음 tick이 timeout으로 회수해 PENDING으로 되돌린 상태
-        outboxPersistenceAdapter.save(
+        mongoTemplate.putOutbox(
             claimed.recordFailure(
                 reason = "publishing-timeout",
                 retryPolicy = RetryPolicy(
@@ -242,7 +243,7 @@ class NotificationMongoPublishPersistenceAdapterIntegrationTest : PersistenceAda
             eventPayload = """{"notificationId":"${notificationId.id}"}""",
             now = requestedAt,
         )
-        outboxPersistenceAdapter.save(outbox)
+        mongoTemplate.putOutbox(outbox)
 
         return outboxPersistenceAdapter.claimPublishing(outbox.id, PUBLISHER, claimedAt)!!
     }

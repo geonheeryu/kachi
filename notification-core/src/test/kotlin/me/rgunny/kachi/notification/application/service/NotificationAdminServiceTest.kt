@@ -3,14 +3,17 @@ package me.rgunny.kachi.notification.application.service
 import me.rgunny.kachi.notification.application.port.inbound.admin.model.DeadNotificationQuery
 import me.rgunny.kachi.notification.application.port.inbound.admin.model.NotificationHistoryQuery
 import me.rgunny.kachi.notification.application.port.inbound.admin.model.RecoverDeadNotificationCommand
+import me.rgunny.kachi.notification.application.port.outbound.notification.model.StalledNotification
 import me.rgunny.kachi.notification.domain.Notification
 import me.rgunny.kachi.notification.domain.NotificationChannel
+import me.rgunny.kachi.notification.domain.NotificationOutbox
+import me.rgunny.kachi.notification.domain.NotificationOutboxStatus
 import me.rgunny.kachi.notification.domain.NotificationStatus
 import me.rgunny.kachi.notification.exception.InvalidNotificationStateException
 import me.rgunny.kachi.notification.fake.FakeEventSerializer
 import me.rgunny.kachi.notification.fake.FakeNotificationAdminPersistencePort
 import me.rgunny.kachi.notification.fake.FakeNotificationPersistencePort
-import me.rgunny.kachi.notification.fake.FakeOutboxPersistencePort
+import me.rgunny.kachi.notification.fake.FakeNotificationRepublishPersistencePort
 import me.rgunny.kachi.notification.fixture.NotificationTestFixture.CLOCK
 import me.rgunny.kachi.notification.fixture.NotificationTestFixture.MESSAGE
 import me.rgunny.kachi.notification.fixture.NotificationTestFixture.NOW
@@ -33,11 +36,7 @@ class NotificationAdminServiceTest {
             it.put(dead)
             it.put(requested)
         }
-        val adminPersistence = FakeNotificationAdminPersistencePort(
-            notificationPersistence,
-            FakeOutboxPersistencePort(),
-        )
-        val service = service(notificationPersistence, adminPersistence, FakeEventSerializer())
+        val service = service(notificationPersistence)
 
         val result = service.findDead(DeadNotificationQuery(batchSize = 10))
 
@@ -51,13 +50,10 @@ class NotificationAdminServiceTest {
     fun findHistories() = runSuspend {
         val notification = deadNotification()
         val notificationPersistence = FakeNotificationPersistencePort().also { it.put(notification) }
-        val adminPersistence = FakeNotificationAdminPersistencePort(
-            notificationPersistence,
-            FakeOutboxPersistencePort(),
-        ).also {
+        val adminPersistence = FakeNotificationAdminPersistencePort(notificationPersistence).also {
             it.histories[notification.id] = notification.uncommittedHistories.toMutableList()
         }
-        val service = service(notificationPersistence, adminPersistence, FakeEventSerializer())
+        val service = service(notificationPersistence, adminPersistence = adminPersistence)
 
         val result = service.findHistories(NotificationHistoryQuery(notification.id, batchSize = 10))
 
@@ -67,40 +63,63 @@ class NotificationAdminServiceTest {
     }
 
     @Test
-    @DisplayName("DEAD notification을 REQUESTED로 되살리고 새 outbox를 생성한다")
+    @DisplayName("끝나지 않은 outbox가 없는 DEAD notification은 REQUESTED로 되돌리고 새 outbox를 만든다")
     fun recoverDead() = runSuspend {
         val notification = deadNotification()
         val notificationPersistence = FakeNotificationPersistencePort().also { it.put(notification) }
-        val outboxPersistence = FakeOutboxPersistencePort()
-        val adminPersistence = FakeNotificationAdminPersistencePort(notificationPersistence, outboxPersistence)
+        val republishPersistence = republishPersistence(notification)
         val serializer = FakeEventSerializer()
-        val service = service(notificationPersistence, adminPersistence, serializer)
+        val service = service(notificationPersistence, republishPersistence, serializer = serializer)
 
         val result = service.recoverDead(
             RecoverDeadNotificationCommand(notification.id, "operator retry")
         )
 
         assertEquals(NotificationStatus.REQUESTED, result.status)
-        assertEquals(NotificationStatus.REQUESTED, notificationPersistence.saved.single().status)
-        assertEquals(null, notificationPersistence.saved.single().failureReason)
-        assertEquals(0, notificationPersistence.saved.single().dispatchAttempts)
-        assertEquals(1, outboxPersistence.saved.size)
-        assertEquals(notification.id, outboxPersistence.saved.single().notificationId)
-        assertEquals("notification.dispatch", outboxPersistence.saved.single().topic)
-        assertEquals("payload-${notification.requestId}", outboxPersistence.saved.single().eventPayload)
+        val requested = republishPersistence.requested.single()
+        assertEquals(NotificationStatus.REQUESTED, requested.status)
+        assertEquals(null, requested.failureReason)
+        assertEquals(0, requested.dispatchAttempts)
+        val outbox = republishPersistence.outboxes.single()
+        assertEquals(result.outboxId, outbox.id)
+        assertEquals(notification.id, outbox.notificationId)
+        assertEquals("notification.dispatch", outbox.topic)
+        assertEquals("payload-${notification.requestId}", outbox.eventPayload)
         assertEquals(notification.id, serializer.messages.single().notificationId)
     }
 
     @Test
-    @DisplayName("저장 시점에 DEAD 조건이 불일치하면 실패한다")
+    @DisplayName("DEAD outbox가 남은 notification은 새 outbox를 만들지 않고 그 outbox를 되살린다")
+    fun recoverDeadWithDeadOutbox() = runSuspend {
+        val notification = deadNotification()
+        val deadOutbox = outbox(notification)
+            .markPublishing(NOW, "publisher-1")
+            .markDead("broker down")
+        val notificationPersistence = FakeNotificationPersistencePort().also { it.put(notification) }
+        val republishPersistence = republishPersistence(notification, deadOutbox)
+        val serializer = FakeEventSerializer()
+        val service = service(notificationPersistence, republishPersistence, serializer = serializer)
+
+        val result = service.recoverDead(
+            RecoverDeadNotificationCommand(notification.id, "operator retry")
+        )
+
+        assertEquals(deadOutbox.id, result.outboxId)
+        val revived = republishPersistence.outboxes.single()
+        assertEquals(deadOutbox.id, revived.id)
+        assertEquals(NotificationOutboxStatus.PENDING, revived.outboxStatus)
+        assertEquals(emptyList(), serializer.messages)
+    }
+
+    @Test
+    @DisplayName("조회한 뒤 notification이 바뀌었으면 실패한다")
     fun recoverDeadMismatch() {
         val notification = deadNotification()
         val notificationPersistence = FakeNotificationPersistencePort().also { it.put(notification) }
-        val outboxPersistence = FakeOutboxPersistencePort()
-        val adminPersistence = FakeNotificationAdminPersistencePort(notificationPersistence, outboxPersistence).also {
-            it.forceMismatch = true
+        val republishPersistence = republishPersistence(notification).also {
+            it.conflicting += notification.id
         }
-        val service = service(notificationPersistence, adminPersistence, FakeEventSerializer())
+        val service = service(notificationPersistence, republishPersistence)
 
         assertFailsWith<InvalidNotificationStateException> {
             runSuspend {
@@ -110,24 +129,47 @@ class NotificationAdminServiceTest {
             }
         }
 
-        assertEquals(emptyList(), notificationPersistence.saved)
-        assertEquals(emptyList(), outboxPersistence.saved)
+        assertEquals(emptyList(), republishPersistence.requested)
+        assertEquals(emptyList(), republishPersistence.outboxes)
     }
 
     private fun service(
         notificationPersistence: FakeNotificationPersistencePort,
-        adminPersistence: FakeNotificationAdminPersistencePort,
-        serializer: FakeEventSerializer,
+        republishPersistence: FakeNotificationRepublishPersistencePort =
+            FakeNotificationRepublishPersistencePort(emptyList()),
+        adminPersistence: FakeNotificationAdminPersistencePort =
+            FakeNotificationAdminPersistencePort(notificationPersistence),
+        serializer: FakeEventSerializer = FakeEventSerializer(),
     ): NotificationAdminService {
         return NotificationAdminService(
             notificationPersistencePort = notificationPersistence,
             adminPersistencePort = adminPersistence,
+            republishPersistencePort = republishPersistence,
             eventSerializer = serializer,
             policy = RequestNotificationPolicy(
                 dedupeTtl = java.time.Duration.ofMinutes(10),
                 dispatchTopic = "notification.dispatch",
             ),
             clock = CLOCK,
+        )
+    }
+
+    private fun republishPersistence(
+        notification: Notification,
+        unpublishedOutbox: NotificationOutbox? = null,
+    ): FakeNotificationRepublishPersistencePort {
+        return FakeNotificationRepublishPersistencePort(
+            listOf(StalledNotification(notification, republishCount = 0, unpublishedOutbox = unpublishedOutbox)),
+        )
+    }
+
+    private fun outbox(notification: Notification): NotificationOutbox {
+        return NotificationOutbox.create(
+            notificationId = notification.id,
+            topic = "notification.dispatch",
+            partitionKey = notification.recipientId,
+            eventPayload = "payload",
+            now = NOW,
         )
     }
 

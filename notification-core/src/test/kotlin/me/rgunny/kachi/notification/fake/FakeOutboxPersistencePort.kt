@@ -25,10 +25,9 @@ class FakeOutboxPersistencePort(
         storedById[outbox.id] = outbox
     }
 
-    override suspend fun save(outbox: NotificationOutbox): NotificationOutbox {
+    fun save(outbox: NotificationOutbox) {
         saved += outbox
         storedById[outbox.id] = outbox
-        return outbox
     }
 
     override suspend fun findById(outboxId: NotificationOutboxId): NotificationOutbox? {

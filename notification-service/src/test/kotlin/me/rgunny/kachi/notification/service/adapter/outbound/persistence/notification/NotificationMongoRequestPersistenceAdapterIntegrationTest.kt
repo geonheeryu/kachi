@@ -14,6 +14,7 @@ import me.rgunny.kachi.notification.service.adapter.outbound.persistence.Persist
 import me.rgunny.kachi.notification.service.adapter.outbound.persistence.notification.NotificationDocument
 import me.rgunny.kachi.notification.service.adapter.outbound.persistence.outbox.NotificationMongoOutboxPersistenceAdapter
 import me.rgunny.kachi.notification.service.adapter.outbound.persistence.outbox.NotificationOutboxDocument
+import me.rgunny.kachi.notification.service.adapter.outbound.persistence.outbox.putOutbox
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
@@ -63,7 +64,7 @@ class NotificationMongoRequestPersistenceAdapterIntegrationTest : PersistenceAda
     fun rollbackWhenOutboxSaveFails() = runBlocking {
         val duplicatedNotificationId = NotificationId.newId()
         val existingOutbox = outbox(duplicatedNotificationId)
-        outboxPersistenceAdapter.save(existingOutbox)
+        mongoTemplate.putOutbox(existingOutbox)
 
         val notification = notification("request-rollback")
         val duplicatedOutbox = NotificationOutbox.restore(

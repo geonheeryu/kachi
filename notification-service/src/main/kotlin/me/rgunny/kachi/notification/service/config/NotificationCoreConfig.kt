@@ -13,6 +13,7 @@ import me.rgunny.kachi.notification.application.port.outbound.outbox.Notificatio
 import me.rgunny.kachi.notification.application.port.outbound.notification.NotificationAdminPersistencePort
 import me.rgunny.kachi.notification.application.port.outbound.notification.NotificationPersistencePort
 import me.rgunny.kachi.notification.application.port.outbound.notification.NotificationPublishPersistencePort
+import me.rgunny.kachi.notification.application.port.outbound.notification.NotificationRepublishPersistencePort
 import me.rgunny.kachi.notification.application.port.outbound.notification.NotificationRequestPersistencePort
 import me.rgunny.kachi.notification.application.port.outbound.outbox.NotificationOutboxPersistencePort
 import me.rgunny.kachi.notification.application.service.NotificationAdminService
@@ -109,10 +110,14 @@ class NotificationCoreConfig {
     @Bean
     fun notificationOutboxAdminUseCase(
         outboxPersistencePort: NotificationOutboxPersistencePort,
+        notificationPersistencePort: NotificationPersistencePort,
+        republishPersistencePort: NotificationRepublishPersistencePort,
         clock: Clock,
     ): NotificationOutboxAdminUseCase {
         return NotificationOutboxAdminService(
             outboxPersistencePort = outboxPersistencePort,
+            notificationPersistencePort = notificationPersistencePort,
+            republishPersistencePort = republishPersistencePort,
             clock = clock,
         )
     }
@@ -121,6 +126,7 @@ class NotificationCoreConfig {
     fun notificationAdminUseCase(
         notificationPersistencePort: NotificationPersistencePort,
         adminPersistencePort: NotificationAdminPersistencePort,
+        republishPersistencePort: NotificationRepublishPersistencePort,
         eventSerializer: NotificationEventSerializer,
         requestNotificationPolicy: RequestNotificationPolicy,
         clock: Clock,
@@ -128,6 +134,7 @@ class NotificationCoreConfig {
         return NotificationAdminService(
             notificationPersistencePort = notificationPersistencePort,
             adminPersistencePort = adminPersistencePort,
+            republishPersistencePort = republishPersistencePort,
             eventSerializer = eventSerializer,
             policy = requestNotificationPolicy,
             clock = clock,

@@ -26,6 +26,7 @@ import me.rgunny.kachi.notification.domain.retry.RetryPolicy
 import me.rgunny.kachi.notification.service.adapter.outbound.persistence.PersistenceAdapterIntegrationTest
 import me.rgunny.kachi.notification.service.adapter.outbound.persistence.outbox.NotificationMongoOutboxPersistenceAdapter
 import me.rgunny.kachi.notification.service.adapter.outbound.persistence.outbox.NotificationOutboxDocument
+import me.rgunny.kachi.notification.service.adapter.outbound.persistence.outbox.putOutbox
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
@@ -374,7 +375,7 @@ class NotificationMongoRepublishPersistenceAdapterIntegrationTest : PersistenceA
             NotificationOutboxStatus.DEAD -> pending.markPublishing(NOW, "publisher-1")
                 .recordFailure("broker down", NO_RETRY, NOW)
         }
-        return outboxPersistenceAdapter.save(outbox)
+        return mongoTemplate.putOutbox(outbox)
     }
 
     private fun outboxes(notificationId: NotificationId): List<NotificationOutboxDocument> {

@@ -45,7 +45,7 @@ class NotificationMongoOutboxPersistenceAdapterIntegrationTest : PersistenceAdap
         fun saveAndFind() = runBlocking {
             val outbox = outbox()
 
-            val saved = adapter.save(outbox)
+            val saved = mongoTemplate.putOutbox(outbox)
             val found = adapter.findById(outbox.id)
 
             assertEquals(outbox.id, saved.id)
@@ -65,8 +65,8 @@ class NotificationMongoOutboxPersistenceAdapterIntegrationTest : PersistenceAdap
             val due = outbox(partitionKey = "due")
             val publishing = outbox(partitionKey = "publishing")
                 .markPublishing(Instant.parse("2026-06-16T00:00:01Z"), "publisher-1")
-            adapter.save(due)
-            adapter.save(publishing)
+            mongoTemplate.putOutbox(due)
+            mongoTemplate.putOutbox(publishing)
 
             val result = adapter.findPublishable(Instant.parse("2026-06-16T00:00:10Z"), 10)
 
@@ -93,8 +93,8 @@ class NotificationMongoOutboxPersistenceAdapterIntegrationTest : PersistenceAdap
                     now = Instant.parse("2026-06-16T00:00:02Z"),
                 )
             val pending = outbox(partitionKey = "pending")
-            adapter.save(dead)
-            adapter.save(pending)
+            mongoTemplate.putOutbox(dead)
+            mongoTemplate.putOutbox(pending)
 
             val result = adapter.findDead(batchSize = 10)
 
@@ -111,7 +111,7 @@ class NotificationMongoOutboxPersistenceAdapterIntegrationTest : PersistenceAdap
         fun claimPublishing() = runBlocking {
             val outbox = outbox()
             val claimedAt = Instant.parse("2026-06-16T00:00:10Z")
-            adapter.save(outbox)
+            mongoTemplate.putOutbox(outbox)
 
             val claimed = adapter.claimPublishing(outbox.id, "publisher-1", claimedAt)
             val secondClaim = adapter.claimPublishing(outbox.id, "publisher-2", claimedAt)
@@ -138,7 +138,7 @@ class NotificationMongoOutboxPersistenceAdapterIntegrationTest : PersistenceAdap
                     ),
                     now = createdAt,
                 )
-            adapter.save(outbox)
+            mongoTemplate.putOutbox(outbox)
 
             val claimed = adapter.claimPublishing(outbox.id, "publisher-2", claimAt)
 
@@ -158,8 +158,8 @@ class NotificationMongoOutboxPersistenceAdapterIntegrationTest : PersistenceAdap
                 .markPublishing(Instant.parse("2026-06-16T00:00:10Z"), "publisher-1")
             val fresh = outbox(partitionKey = "fresh")
                 .markPublishing(Instant.parse("2026-06-16T00:00:50Z"), "publisher-1")
-            adapter.save(stale)
-            adapter.save(fresh)
+            mongoTemplate.putOutbox(stale)
+            mongoTemplate.putOutbox(fresh)
 
             val result = adapter.findStalePublishing(
                 threshold = Instant.parse("2026-06-16T00:00:30Z"),

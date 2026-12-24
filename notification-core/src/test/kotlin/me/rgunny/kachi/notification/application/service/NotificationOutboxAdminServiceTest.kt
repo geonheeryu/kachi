@@ -2,18 +2,31 @@ package me.rgunny.kachi.notification.application.service
 
 import me.rgunny.kachi.notification.application.port.inbound.outbox.model.DeadNotificationOutboxQuery
 import me.rgunny.kachi.notification.application.port.inbound.outbox.model.RecoverNotificationOutboxCommand
+import me.rgunny.kachi.notification.application.port.outbound.notification.model.StalledNotification
+import me.rgunny.kachi.notification.domain.Notification
+import me.rgunny.kachi.notification.domain.NotificationChannel
 import me.rgunny.kachi.notification.domain.NotificationId
 import me.rgunny.kachi.notification.domain.NotificationOutbox
 import me.rgunny.kachi.notification.domain.NotificationOutboxStatus
+import me.rgunny.kachi.notification.domain.NotificationStatus
+import me.rgunny.kachi.notification.exception.InvalidNotificationStateException
 import me.rgunny.kachi.notification.exception.NotificationOutboxNotFoundException
+import me.rgunny.kachi.notification.fake.FakeNotificationPersistencePort
+import me.rgunny.kachi.notification.fake.FakeNotificationRepublishPersistencePort
 import me.rgunny.kachi.notification.fake.FakeOutboxPersistencePort
 import me.rgunny.kachi.notification.fixture.NotificationTestFixture.CLOCK
 import me.rgunny.kachi.notification.fixture.NotificationTestFixture.DISPATCH_TOPIC
+import me.rgunny.kachi.notification.fixture.NotificationTestFixture.MESSAGE
 import me.rgunny.kachi.notification.fixture.NotificationTestFixture.NOW
+import me.rgunny.kachi.notification.fixture.NotificationTestFixture.ORIGIN
 import me.rgunny.kachi.notification.fixture.NotificationTestFixture.RECIPIENT_ID
+import me.rgunny.kachi.notification.fixture.NotificationTestFixture.REQUESTER
+import me.rgunny.kachi.notification.fixture.NotificationTestFixture.REQUEST_ID
 import me.rgunny.kachi.notification.domain.retry.RetryPolicy
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.EnumSource
 import java.time.Duration
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -25,10 +38,7 @@ class NotificationOutboxAdminServiceTest {
     @DisplayName("DEAD outbox 목록을 조회한다")
     fun findDead() = runSuspend {
         val deadOutbox = deadOutbox()
-        val service = NotificationOutboxAdminService(
-            outboxPersistencePort = FakeOutboxPersistencePort(dead = listOf(deadOutbox)),
-            clock = CLOCK,
-        )
+        val service = service(FakeOutboxPersistencePort(dead = listOf(deadOutbox)))
 
         val result = service.findDead(DeadNotificationOutboxQuery(batchSize = 10))
 
@@ -38,11 +48,12 @@ class NotificationOutboxAdminServiceTest {
     }
 
     @Test
-    @DisplayName("DEAD outbox를 PENDING으로 복구한다")
+    @DisplayName("발행에 실패해 멈춘 알림을 REQUESTED로 되돌리고 그 DEAD outbox를 PENDING으로 복구한다")
     fun recover() = runSuspend {
-        val deadOutbox = deadOutbox()
-        val persistence = FakeOutboxPersistencePort(dead = listOf(deadOutbox))
-        val service = NotificationOutboxAdminService(persistence, CLOCK)
+        val notification = notification(NotificationStatus.PUBLISH_FAILED)
+        val deadOutbox = deadOutbox(notification.id)
+        val republishPersistence = republishPersistence(notification, deadOutbox)
+        val service = service(FakeOutboxPersistencePort(dead = listOf(deadOutbox)), notification, republishPersistence)
 
         val result = service.recover(RecoverNotificationOutboxCommand(deadOutbox.id))
 
@@ -51,13 +62,47 @@ class NotificationOutboxAdminServiceTest {
         assertEquals(0, result.outbox.retryCount)
         assertEquals(NOW, result.outbox.nextRetryAt)
         assertEquals(null, result.outbox.lastError)
-        assertEquals(NotificationOutboxStatus.PENDING, persistence.saved.last().outboxStatus)
+        assertEquals(deadOutbox.id, republishPersistence.outboxes.single().id)
+        assertEquals(NotificationOutboxStatus.PENDING, republishPersistence.outboxes.single().outboxStatus)
+        assertEquals(NotificationStatus.REQUESTED, republishPersistence.requested.single().status)
+    }
+
+    @ParameterizedTest
+    @EnumSource(NotificationStatus::class, names = ["PUBLISH_FAILED", "PROCESSING"], mode = EnumSource.Mode.EXCLUDE)
+    @DisplayName("발행에 실패해 멈춘 알림이 아니면 DEAD outbox를 복구하지 않는다")
+    fun rejectWhenNotificationIsNotPublishFailed(status: NotificationStatus) {
+        val notification = notification(status)
+        val deadOutbox = deadOutbox(notification.id)
+        val republishPersistence = republishPersistence(notification, deadOutbox)
+        val service = service(FakeOutboxPersistencePort(dead = listOf(deadOutbox)), notification, republishPersistence)
+
+        val failure = assertFailsWith<InvalidNotificationStateException> {
+            runSuspend { service.recover(RecoverNotificationOutboxCommand(deadOutbox.id)) }
+        }
+
+        assertEquals(status, failure.currentStatus)
+        assertEquals(emptyList(), republishPersistence.outboxes)
+    }
+
+    @Test
+    @DisplayName("조회한 뒤 알림이나 outbox가 바뀌었으면 실패한다")
+    fun rejectConflict() {
+        val notification = notification(NotificationStatus.PUBLISH_FAILED)
+        val deadOutbox = deadOutbox(notification.id)
+        val republishPersistence = republishPersistence(notification, deadOutbox).also {
+            it.conflicting += notification.id
+        }
+        val service = service(FakeOutboxPersistencePort(dead = listOf(deadOutbox)), notification, republishPersistence)
+
+        assertFailsWith<InvalidNotificationStateException> {
+            runSuspend { service.recover(RecoverNotificationOutboxCommand(deadOutbox.id)) }
+        }
     }
 
     @Test
     @DisplayName("존재하지 않는 outbox 복구 요청은 실패한다")
     fun recoverNotFound() = runSuspend {
-        val service = NotificationOutboxAdminService(FakeOutboxPersistencePort(), CLOCK)
+        val service = service(FakeOutboxPersistencePort())
 
         assertFailsWith<NotificationOutboxNotFoundException> {
             service.recover(RecoverNotificationOutboxCommand(deadOutbox().id))
@@ -65,9 +110,54 @@ class NotificationOutboxAdminServiceTest {
         Unit
     }
 
-    private fun deadOutbox(): NotificationOutbox {
+    private fun service(
+        outboxPersistence: FakeOutboxPersistencePort,
+        notification: Notification? = null,
+        republishPersistence: FakeNotificationRepublishPersistencePort =
+            FakeNotificationRepublishPersistencePort(emptyList()),
+    ): NotificationOutboxAdminService {
+        return NotificationOutboxAdminService(
+            outboxPersistencePort = outboxPersistence,
+            notificationPersistencePort = FakeNotificationPersistencePort().also { port ->
+                notification?.let(port::put)
+            },
+            republishPersistencePort = republishPersistence,
+            clock = CLOCK,
+        )
+    }
+
+    private fun republishPersistence(
+        notification: Notification,
+        outbox: NotificationOutbox,
+    ): FakeNotificationRepublishPersistencePort {
+        return FakeNotificationRepublishPersistencePort(
+            listOf(StalledNotification(notification, republishCount = 0, unpublishedOutbox = outbox)),
+        )
+    }
+
+    private fun notification(status: NotificationStatus): Notification {
+        return Notification.restore(
+            id = NotificationId.newId(),
+            requestId = REQUEST_ID,
+            requester = REQUESTER,
+            channel = NotificationChannel.SLACK,
+            recipientId = RECIPIENT_ID,
+            message = MESSAGE,
+            origin = ORIGIN,
+            requestedAt = NOW.minusSeconds(60),
+            status = status,
+            failureReason = null,
+            updatedAt = NOW.minusSeconds(30),
+            lastTransitionAt = NOW.minusSeconds(30),
+            dispatchAttempts = 0,
+            claimedAt = null,
+            claimedBy = null,
+        )
+    }
+
+    private fun deadOutbox(notificationId: NotificationId = NotificationId.newId()): NotificationOutbox {
         return NotificationOutbox.create(
-            notificationId = NotificationId.newId(),
+            notificationId = notificationId,
             topic = DISPATCH_TOPIC,
             partitionKey = RECIPIENT_ID,
             eventPayload = "{}",
