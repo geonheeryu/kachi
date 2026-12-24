@@ -60,6 +60,7 @@ story-service의 `realTest`와 전체 사이클 스모크가 이 컨테이너를
 - [ ] CI의 `e2e` job이 PR 몇 개에서 흔들림 없이 통과하면 같은 규칙의 필수 status check에 `e2e`를 더한다.
 - [ ] 저장소 Settings > Advanced Security에서 Secret Protection과 Push protection을 켠다.
 - [ ] squash 병합 커밋이 PR의 제목과 본문을 쓰게 한다: `gh api -X PATCH repos/{owner}/{repo} -f squash_merge_commit_title=PR_TITLE -f squash_merge_commit_message=PR_BODY`.
+- [ ] 병합한 브랜치를 자동으로 지우게 한다: `gh api -X PATCH repos/{owner}/{repo} -F delete_branch_on_merge=true`. 앞 단계의 브랜치가 지워지면 GitHub가 그 위에 쌓인 PR의 base를 `main`으로 바꾼다.
 - [ ] `claude setup-token`으로 OAuth 토큰을 만들고 `gh secret set CLAUDE_CODE_OAUTH_TOKEN`으로 저장소 secret에 넣는다.
 - [ ] 이 워크플로가 병합된 뒤의 첫 PR에서 `review`, `security`, `confirm`, `post` job이 성공하고, `github-actions[bot]`이 요약 코멘트 1개와 P0·P1 인라인 코멘트를 남기는지 확인한다. 워크플로를 들이는 PR에서는 base 브랜치에 검토 지침과 스크립트가 없어 실패한다.
 - [ ] 같은 PR에 한 번 더 push해 요약이 새로 생기지 않고 갱신되는지, 회차가 2가 되는지, `review` job 로그에 hook 실행이 없는지 확인한다.

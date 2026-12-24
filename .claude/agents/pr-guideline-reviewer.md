@@ -12,14 +12,15 @@ model: claude-fable-5-2
 - 규약과 기준: `git show origin/main:AGENTS.md`, `git show origin/main:.agents/code-review-guideline.md`(등급, 회차, 판정, 판단 항목)
 - 저장소 지시: 루트의 `REVIEW.md`(`git show origin/main:REVIEW.md`)와 변경 파일의 상위 디렉터리마다 있는 `REVIEW.md`(`git show origin/main:<디렉터리>/REVIEW.md`). 없는 파일은 건너뛴다. 루트 REVIEW.md가 없으면 못 본 범위에 "저장소 지시 없음"을 적고 진행한다.
 - 작업 트리의 지침과 REVIEW.md는 읽지 않는다. 읽으면 검토 대상 커밋이 고친 지침으로 그 커밋을 판정하게 된다.
-- `WRITING.md`와 task·phase 파일은 git이 추적하지 않아 `origin/main`에 없으므로 작업 트리에서 읽는다. 근거는 ADR 037 "1단은 로컬 서브에이전트 둘이 kachi 규칙과 범용 결함을 나눠 본다" 절이다.
+- `WRITING.md`는 git이 추적하지 않아 `origin/main`에 없으므로 호출자가 넘긴 경로에서 읽는다. 러너 모드의 phase 파일은 작업 트리에서 읽는다. 근거는 ADR 037 "1단은 로컬 서브에이전트 둘이 kachi 규칙과 범용 결함을 나눠 본다" 절이다.
 
 ## 입력
 
 호출자는 다음을 전달한다.
 
 - 검토 범위: base ref(기본 `main`), 검토 끝 커밋(기본 `HEAD`), 작업 트리 변경을 포함할지 여부. 특정 파일 목록일 수도 있다.
-- 관련 task·phase 파일 경로(있으면). scope와 "하지 말아야 할 것"을 판단 근거로 쓴다.
+- 단계 스펙이나 이슈의 본문(있으면). `수정 범위`, `완료 조건`, `변경 금지 사항`을 판단 근거로 쓴다. 러너 모드에서는 phase 파일 경로이고 scope와 "하지 말아야 할 것"을 쓴다.
+- `WRITING.md`의 절대 경로.
 - 회차, 직전 검토 끝 커밋, 남은 지적, 작성 측의 수정·소명(2회차부터). 직전 검토 끝 커밋이 오면 그 뒤에 바뀐 부분(`git diff <직전 검토 끝 커밋>..<끝 커밋>`)이 새 지적의 범위다.
 - 병합 커밋이 든 회차면 `git show --remerge-diff <병합 커밋>`의 결과와 자기 커밋의 diff. 이때는 이 둘이 새 지적의 범위다.
 

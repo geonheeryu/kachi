@@ -71,7 +71,7 @@
       "id": "rule-source-doc",
       "tier": "medium",
       "reason": "리뷰어가 규칙 원문으로 읽는 문서를 바꾼다",
-      "paths": ["docs/README.md", "docs/개발가이드.md", "docs/패키지구조.md", "docs/아키텍처.md", "docs/테스트전략.md", "docs/알림-멱등-가드.md", "docs/도메인모델*.md", "docs/용어사전.md", "docs/decisions/**", "docs/user-intervention.md"]
+      "paths": ["docs/README.md", "docs/개발가이드.md", "docs/패키지구조.md", "docs/아키텍처.md", "docs/테스트전략.md", "docs/알림-멱등-가드.md", "docs/도메인모델*.md", "docs/용어사전.md", "docs/decisions/**", "docs/user-intervention.md", "docs/SDD.md"]
     },
     {
       "id": "docs",

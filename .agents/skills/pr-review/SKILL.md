@@ -15,26 +15,29 @@ $ARGUMENTS
 
 push할 커밋은 예외 없이 두 리뷰어를 거친다. 순서는 커밋, `verify.fast`, `verify` 스킬, 1단 리뷰, push이고, 고친 것이 있으면 커밋부터 다시 한다.
 
+아래에서 `<base>`는 PR의 base다. `origin/main`이고, 앞 단계 위에 쌓은 PR은 `origin/<앞 단계의 브랜치>`다.
+
 로컬 회차는 PR(브랜치) 하나에 누적으로 센다. push하거나 봇 지적을 고친 뒤에도 1로 돌아가지 않는다.
 
 - 회차와 직전 검토 끝 커밋은 PR의 1단 결과 코멘트("1단 결과 코멘트" 절)의 마지막 `- round=` 줄에서 읽는다.
-- 열린 PR이 없으면 `origin/main..HEAD` 커밋의 git note(`git notes --ref=kachi-review show <sha>`)에서 `round=`가 가장 큰 `stage1:` 줄을 읽는다.
+- 열린 PR이 없으면 `<base>..HEAD` 커밋의 git note(`git notes --ref=kachi-review show <sha>`)에서 `round=`가 가장 큰 `stage1:` 줄을 읽는다.
 - 코멘트와 note가 다르면 코멘트를 따른다. 둘 다 없으면 1회차다.
 
 이번 회차의 범위는 아래로 정한다. `verify` 스킬, 리뷰어, git notes가 모두 이 범위를 쓴다.
 
-- 1회차는 `origin/main..HEAD`다.
+- 1회차는 `<base>..HEAD`다.
 - 2회차부터는 `<직전 검토 끝 커밋>..HEAD`다.
-- 직전 검토 끝 커밋이 HEAD의 조상이 아니거나(`git merge-base --is-ancestor`가 실패, rebase) 로컬 저장소에 없으면 다시 `origin/main..HEAD`다.
+- 직전 검토 끝 커밋이 HEAD의 조상이 아니거나(`git merge-base --is-ancestor`가 실패, rebase) 로컬 저장소에 없으면 다시 `<base>..HEAD`다.
 
 1. 현재 브랜치가 `main`이면 새 브랜치를 만든다. `git fetch origin` 뒤 "훅 설치 확인" 절을 한다.
 2. 이 작업이 바꾼 파일만 하나씩 지정해 스테이징하고 로컬 커밋한다. push하지 않는다. 작업 트리에 다른 작업의 변경이 섞여 있으면 그 파일은 스테이징하지 않는다.
 3. `git fetch origin` 뒤 `harness.json`의 `verify.fast`를 돌리고, 통과하면 `verify` 스킬을 이번 회차의 범위로 부른다.
    - 실패하면 고친 것을 새 커밋으로 더하고 이 단계를 다시 한다.
    - 같은 검사가 연속 3회 실패하면 멈추고 실패한 명령과 출력을 사용자에게 올린다.
-4. `pr-guideline-reviewer`와 `pr-defect-reviewer`를 한 메시지에서 서브에이전트로 함께 부른다. 회차마다 둘 다 부르고, 앞 회차에 통과한 리뷰어도 부른다. 둘 다 검토 범위와 회차를 전달하고, 지침 리뷰어에는 관련 task·phase 파일도 전달한다.
+4. `pr-guideline-reviewer`와 `pr-defect-reviewer`를 한 메시지에서 서브에이전트로 함께 부른다. 회차마다 둘 다 부르고, 앞 회차에 통과한 리뷰어도 부른다. 둘 다 검토 범위와 회차를 전달하고, 지침 리뷰어에는 단계 스펙이나 이슈의 본문(러너 모드는 phase 파일)과 `WRITING.md`의 절대 경로도 전달한다.
+   - `WRITING.md`는 git이 추적하지 않아 원래 작업 폴더에만 있다. 그 폴더는 `git rev-parse --path-format=absolute --git-common-dir`이 가리키는 `.git`의 상위 디렉터리다.
    - 검토 끝 커밋(`git rev-parse HEAD`)을 전달하고 기억해 둔다. 작업 트리 변경은 포함하지 않는다.
-   - 범위가 `origin/main`에서 시작하면 `origin/main...<검토 끝 커밋>` 전체를 넘긴다.
+   - 범위가 `<base>`에서 시작하면 `<base>...<검토 끝 커밋>` 전체를 넘긴다.
    - 범위가 직전 검토 끝 커밋에서 시작하면 그 커밋, 그 뒤의 변경(`git diff <직전 검토 끝 커밋>..<검토 끝 커밋>`), 남은 지적, 소명만 넘긴다. 이미 낸 지적을 다시 내지 않게 한다.
    - 병합 커밋이 든 회차는 `git show --remerge-diff <병합 커밋>`과 직전 검토 끝 커밋 뒤의 자기 커밋 diff를 넘긴다.
    - 리뷰어가 사용 한도 같은 오류로 끝나면 같은 회차를 `model: opus`로 다시 부른다.
@@ -73,8 +76,8 @@ python3 "$T/scripts/harness/install_hooks.py" --root "$(git rev-parse --show-top
 
 회차가 끝나면 그 회차가 검토한 커밋마다 note를 쓴다. 커밋 목록은 아래 명령으로 얻는다.
 
-- 범위가 `origin/main`에서 시작한 회차: `git rev-list origin/main..<검토 끝 커밋>`
-- 범위가 직전 검토 끝 커밋에서 시작한 회차: `git rev-list <검토 끝 커밋> --not origin/main <직전 검토 끝 커밋>`
+- 범위가 `<base>`에서 시작한 회차: `git rev-list <검토 끝 커밋> --not origin/main <base>`
+- 범위가 직전 검토 끝 커밋에서 시작한 회차: `git rev-list <검토 끝 커밋> --not origin/main <base> <직전 검토 끝 커밋>`
 - 코드를 고치지 않고 소명만 한 회차는 목록이 비어 있다. 검토 끝 커밋의 note에서 `stage1:` 줄만 이번 회차의 것으로 바꾸고 `verify:` 줄은 그대로 둔다.
 
 ```sh
@@ -119,6 +122,8 @@ push할 커밋이 모두 1단을 거쳤고 마지막 회차의 판정이 통과�
    - 같은 커밋이 gate에 두 번 막히면 더 시도하지 않고 멈춘다. 보고에 gate의 메시지를 고치지 않고 그대로 붙인다.
    - 그 밖의 실패(`check_docs.py`, `verify.fast`)는 고친 것을 새 커밋으로 더하고 `local` 3단계부터 같은 PR의 다음 회차로 다시 한다. 고칠 수 없으면 멈추고 사용자에게 올린다.
 2. 열린 PR이 없으면 `gh pr create --draft --assignee @me --body-file`로 만들고, 바로 다음 명령으로 1단 결과 코멘트를 단다. 리뷰 절은 `pr` 8단계에서 쓴다.
+   - 앞 단계 위에 쌓은 PR은 `--base <앞 단계의 브랜치>`를 더한다.
+   - 부모 이슈의 단계면 부모의 그 단계 줄 끝에 PR 번호를 붙인다(`prompts/issue-create.md` 5절).
    - 열린 PR이 있으면 `gh pr view <번호> --json body -q .body`로 읽은 본문에서 이번 push로 달라진 절만 고쳐 `gh pr edit <번호> --body-file`로 올린다.
 3. 확인 필요 코멘트를 아래 "확인 필요 코멘트" 절에 따라 쓰거나 고치고, 소명한 P1 가운데 PR에 `[소명]` 항목이 없는 지적을 단다. 세션은 이 둘과 1단 결과, 봇 지적의 소명(`pr` 4단계), 닫는 사유 말고는 PR에 코멘트를 달지 않는다.
    - 소명한 P1: 첫 줄은 `[소명] <지적 한 문장> (<경로:줄>)`, 다음 줄은 소명 사유와 근거다.
@@ -280,6 +285,7 @@ Closes #<이슈 번호> | Refs #<부모 이슈 번호> <스펙 코멘트 URL> | 
 7. 코드를 고치지 않았고 봇이 읽지 않은 코멘트가 있으면 현재 head의 가장 최근 `pr-review` 실행을 `gh run rerun <실행 id>`로 다시 실행한다. 그 뒤 1단계로 돌아간다.
    - 봇이 읽지 않은 코멘트는 1단 결과 코멘트 말고 세션이 단 일반 코멘트 가운데 ID가 봇 요약의 숨은 상태에 적힌 `seen`보다 큰 것이다.
 8. 왕복이 끝나면 CI의 `test`와 `e2e`가 끝나기를 50분까지 기다린다. 그 안에 끝나지 않으면 실패로 본다. 남은 P0이 없고 봇 요약에 head의 판정이 있고 숨은 상태에 `stage1`이 있으며 그 `unreviewed`와 `failed`가 비어 있고 `test`와 `e2e`가 모두 통과했으면 본문의 리뷰 절을 쓰고 `gh pr ready <번호>`로 바꾼 뒤 보고한다. 남은 P1은 보고의 결정할 것에 적는다. 남은 P0이 있거나, head의 판정이 없거나, 둘 중 하나가 실패했으면 draft로 둔 채 사용자에게 올린다.
+   - base가 `main`이 아닌 PR은 위 조건을 채워도 ready로 바꾸지 않는다. 아래 "쌓인 PR" 절을 따른다.
    - `stage1`이 없으면 ready로 바꾸지 않고 draft로 둔 채 사용자에게 올린다.
    - `unreviewed`에 커밋이 있으면 ready로 바꾸지 않는다. 1단을 거치지 않은 커밋은 `local` 3단계부터 1단을 돌리고, 거쳤는데 회차가 빠졌으면 그 회차를 1단 결과 코멘트에 채운다. 그 뒤 `pr-review` 실행을 7단계의 명령으로 다시 돌리고 1단계로 돌아간다. 1단을 돌리지 않은 커밋을 코멘트에 적지 않는다.
    - `failed`가 비어 있지 않으면 `pr-review` 실행을 한 번 다시 돌리고 1단계로 돌아간다. 다시 돌린 실행도 대조에 실패하면 draft로 둔 채 사용자에게 올린다.
@@ -296,6 +302,23 @@ Closes #<이슈 번호> | Refs #<부모 이슈 번호> <스펙 코멘트 URL> | 
 2. 고친 것을 push했으면 새 실행이 돌므로 1단계로 돌아간다.
 3. push하지 않았으면 `gh run rerun <실행 id>`로 실행 전체를 한 번만 다시 돌리고 1단계로 돌아간다. `gh run rerun --failed`를 쓰지 않는다. 한 리뷰어의 지적을 게시하면서 요약의 판이 바뀌어, 다시 얻은 결과가 게시되지 않는다.
 4. 3단계의 재실행과 로그의 `실행 전체를 다시 돌린다`에 따른 재실행(1단계)은 합쳐서 한 번이다. 이미 한 번 다시 돌렸거나 다음 실행도 하나만 결과를 내면 draft로 둔 채 사용자에게 올린다.
+
+### 쌓인 PR
+
+앞 단계의 브랜치를 base로 둔 PR이다.
+
+- 8단계의 조건을 채우면 본문의 리뷰 절을 쓰고 draft로 둔 채 다음 단계를 시작한다. 앞 PR의 병합을 기다리지 않는다.
+- 앞 단계의 브랜치에 커밋이 더해지면 그 브랜치를 병합하고 `local` 3단계부터 다음 회차를 돌린다.
+- 쌓인 PR의 커밋 목록에는 앞 단계의 커밋이 병합 뒤에도 남는다. 250개를 넘으면 봇이 목록을 다 받지 못해 `stage1`의 `failed`가 찬다. 이때는 앞 PR이 모두 병합된 뒤 `origin/main`에서 만든 브랜치로 PR을 새로 연다.
+
+앞 PR이 병합되면 바로 위 PR부터 아래 순서로 맞춘다.
+
+1. `gh pr view <번호> --json state,baseRefName`으로 base가 `main`인지 본다. 아니면 `gh pr edit <번호> --base main`으로 바꾼다.
+2. `git fetch origin` 뒤 `origin/main`을 병합한다. 앞 PR은 squash로 병합되어 내용이 같아도 충돌이 난다.
+   - 이 브랜치에 든 앞 단계의 마지막 커밋과 `origin/main`의 내용이 같으면(`git diff --quiet <커밋> origin/main`) `git merge -s ours --no-ff origin/main`으로 병합한다. 병합 뒤 `git diff --quiet HEAD^1 HEAD`로 내용이 그대로인지 본다.
+   - 다르면 `-s ours`를 쓰지 않고 보통 병합으로 충돌을 푼다. `-s ours`는 `main`에만 있는 변경을 버린다.
+3. 스펙의 완료 조건을 `origin/main` 기준으로 다시 돌리고, `local` 3단계부터 다음 회차를 돌린다.
+4. push하고 `pr` 1단계부터 한다.
 
 ### 원래 있던 결함
 

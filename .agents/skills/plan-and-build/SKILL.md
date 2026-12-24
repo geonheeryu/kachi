@@ -1,24 +1,40 @@
 ---
 name: plan-and-build
-description: 요구사항을 받아 문서 확인, 기술 검토, phase 분해, task 파일 생성, 러너 실행 또는 사용자 제출까지 진행한다. 새 기능이나 작업 단계를 phase 단위로 맡길 때 쓴다.
+description: 요구사항을 받아 문서 확인, 캐묻기, 설계와 판정, 부모 이슈 확정을 거쳐 단계마다 스펙, 구현, PR까지 이어서 진행한다. 새 기능이나 PR이 둘 이상인 일을 맡길 때 쓴다.
 ---
 
 $ARGUMENTS
 
-위 요구사항을 아래 순서로 진행한다. 새 브랜치를 만들지 않고 현재 브랜치에서 작업한다. 실행 모드는 `harness.json`의 `mode`를 따른다. `runner`면 6단계에서 러너를 실행하고, `supervised`면 6단계에서 phase 파일을 사용자에게 제출한다.
+위 요구사항을 진행한다. `harness.json`의 `mode`가 `supervised`면 "감독 모드"를, `runner`면 "러너 모드"를 따른다.
 
-1. 현재 상태를 파악한다. `AGENTS.md`, `docs/README.md`(문서 지도), 기획 문서, 요구사항이 닿는 현행 문서와 코드를 읽는다. 결정의 이유나 버린 대안이 필요하면 ADR 목록(`docs/decisions/README.md`)에서 골라 ADR을 연다. ADR과 현행 문서가 다르면 현행 문서가 지금 동작이고, ADR 안의 `> 미구현`·`> 현행`·대체 표시로 어긋남의 종류를 가린다. 이미 있는 것을 모르고 계획하면 같은 기능을 두 번 만들게 된다.
-2. tech-critic-lead에게 제안을 보낸다. 요구사항, 기획 근거 조항, 구현 개요, 수정할 계층을 함께 보낸다. 거부되면 지적을 반영해 다시 보낸다. 같은 사유로 두 번 거부되면 다른 방안으로 바꾸거나 사용자에게 보고한다. 승인 없이 다음 단계로 가지 않는다.
-3. phase 분해 초안을 만든다. `prompts/task-create.md`를 먼저 읽는다. phase 0은 항상 문서 수정이고, 나머지는 계층 하나씩 나누며, phase마다 `scope`(수정 가능한 경로)를 정한다. 초안과 논의할 점을 tech-critic-lead에게 다시 보낸다.
-4. 테스트 전략을 정한다. 어떤 규칙을 단위 테스트로, 어떤 것을 통합 테스트로 검증할지, 마지막에 무엇을 일부러 망가뜨려 테스트가 잡아내는지 확인할지 적는다. 이것도 tech-critic-lead에게 보낸다.
-5. task 파일을 만든다. `prompts/task-create.md`의 형식대로 `tasks/{id}-{name}/`을 만든다. AC는 `harness.json`의 verify 명령과 실행 가능한 명령으로만 쓴다. 승인 조건은 해당 phase의 AC나 "하지 말아야 할 것"에 옮겨 적는다. `python3 scripts/harness/run_phases.py {id}-{name} --dry-run`으로 스펙을 검증한다.
-6. 실행한다.
-   - `runner`: `python3 scripts/harness/run_phases.py {id}-{name}`. 실패하면 `tasks/{id}-{name}/state.json`의 `error_message`와 `phase{N}-output.json`으로 원인을 확인하고, phase 파일을 고친 뒤 `--resume`한다.
-   - `supervised`: task 디렉터리 경로와 phase 목록, critic 판정문을 사용자에게 제출하고 기다린다. 사용자가 phase를 지정하면 그 phase 파일을 읽고 같은 세션에서 수행한 뒤 AC를 실행한다. 지정한 phase의 AC가 모두 통과하면 `pr-review` 스킬을 인자 없이 따르고(커밋, 리뷰, draft PR, 검토 봇과의 왕복), PR이 ready가 된 뒤 AC 결과와 스킬의 보고를 함께 올린다.
+두 모드 모두 현재 상태부터 파악한다. `AGENTS.md`, `docs/README.md`(문서 지도), 기획 문서, 요구사항이 닿는 현행 문서와 코드를 읽는다. 결정의 이유나 버린 대안이 필요하면 ADR 목록(`docs/decisions/README.md`)에서 골라 ADR을 연다. ADR과 현행 문서가 다르면 현행 문서가 지금 동작이고, ADR 안의 `> 미구현`·`> 현행`·대체 표시로 어긋남의 종류를 가린다. 이미 있는 것을 모르고 계획하면 같은 기능을 두 번 만들게 된다.
+
+## 감독 모드
+
+흐름과 사용자가 멈추는 곳은 `docs/SDD.md`에 있고, 아래 단계의 절차와 항목은 `prompts/issue-create.md`가 원본이다.
+
+인자가 부모 이슈 번호면 "이어받기" 절로 남은 단계를 찾아 4단계부터 한다.
+
+1. 요구사항에서 모호한 점을 사용자에게 묻는다. PR 하나로 끝나는 일이면 `kind:change`나 `kind:defect` 이슈로 쓰고 아래를 하지 않는다.
+2. 설계하고 부모 이슈의 초안을 쓴다. 어떤 규칙을 단위 테스트로, 어떤 것을 통합 테스트로 검증할지도 정한다. `tech-critic-lead`의 판정을 받는다. 거부되면 지적을 반영해 다시 보낸다. 같은 사유로 두 번 거부되면 다른 방안으로 바꾸거나 사용자에게 보고한다.
+3. 6절 "부모의 확정"대로 다섯 줄 설명, 정할 것, 감수할 점을 보이고 확정받는다. 확정 없이 다음 단계로 가지 않는다.
+4. 단계마다 5절 "단계의 순서"를 되풀이한다. 스펙을 달고, 구현하고, 완료 조건이 모두 통과하면 `pr-review` 스킬을 인자 없이 따른다. 앞 PR의 병합을 기다리지 않고 다음 단계를 쌓는다.
+5. 모든 단계의 PR이 열렸거나 `확인 필요`로 멈추면 PR 목록, 병합할 순서, 사용자가 정할 것을 보고한다.
+
+## 러너 모드
+
+새 브랜치를 만들지 않고 현재 브랜치에서 작업한다.
+
+1. tech-critic-lead에게 제안을 보낸다. 요구사항, 기획 근거 조항, 구현 개요, 수정할 계층을 함께 보낸다. 거부되면 지적을 반영해 다시 보낸다. 같은 사유로 두 번 거부되면 다른 방안으로 바꾸거나 사용자에게 보고한다. 승인 없이 다음 단계로 가지 않는다.
+2. phase 분해 초안을 만든다. `prompts/task-create.md`를 먼저 읽는다. phase 0은 항상 문서 수정이고, 나머지는 계층 하나씩 나누며, phase마다 `scope`(수정 가능한 경로)를 정한다. 초안과 논의할 점을 tech-critic-lead에게 다시 보낸다.
+3. 테스트 전략을 정한다. 어떤 규칙을 단위 테스트로, 어떤 것을 통합 테스트로 검증할지, 마지막에 무엇을 일부러 망가뜨려 테스트가 잡아내는지 확인할지 적는다. 이것도 tech-critic-lead에게 보낸다.
+4. task 파일을 만든다. `prompts/task-create.md`의 형식대로 `tasks/{id}-{name}/`을 만든다. AC는 `harness.json`의 verify 명령과 실행 가능한 명령으로만 쓴다. 승인 조건은 해당 phase의 AC나 "하지 말아야 할 것"에 옮겨 적는다. `python3 scripts/harness/run_phases.py {id}-{name} --dry-run`으로 스펙을 검증한다.
+5. `python3 scripts/harness/run_phases.py {id}-{name}`을 실행한다. 실패하면 `tasks/{id}-{name}/state.json`의 `error_message`와 `phase{N}-output.json`으로 원인을 확인하고, phase 파일을 고친 뒤 `--resume`한다.
 
 ## 규칙
 
-- `runner` 모드에서는 사용자에게 질문하지 않는다. 판단이 필요하면 tech-critic-lead와 결정한다. `supervised` 모드에서는 task 생성까지 질문 없이 진행하고, 실행 전에 한 번 멈춘다.
+- `runner` 모드에서는 사용자에게 질문하지 않는다. 판단이 필요하면 tech-critic-lead와 결정한다.
+- `supervised` 모드에서 확정한 뒤에는 모순, 보안, 되돌릴 수 없는 일과 `pr-review` 스킬이 멈추라고 한 때에만 사용자에게 올린다. 그 밖의 선택은 세션이 정하고 까닭을 PR 본문의 "변경"에 적는다.
 - 모든 구현은 로컬 CLI로 완료할 수 있어야 한다. 웹 UI에서 해야 하는 일이 있으면 CLI로 대체할 방법을 먼저 찾는다.
 - 사람이 직접 해야 하는 일이 남으면 멈추지 않고 `docs/user-intervention.md`에 적고 넘어간다.
-- `frozen_paths`에 있는 경로를 수정해야 하면 그 이유를 phase 파일에 적고 `unfreeze`를 선언하며, tech-critic-lead의 승인을 따로 받는다.
+- `frozen_paths`에 있는 경로를 수정해야 하면 그 이유를 단계 스펙의 `설계`에 적는다. 러너 모드는 phase 파일에 적고 `unfreeze`를 선언한다. 둘 다 tech-critic-lead의 승인을 따로 받는다.
