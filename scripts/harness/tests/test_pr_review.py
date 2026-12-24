@@ -26,7 +26,7 @@ from review_bot.stage1 import STAGE1_MARKER, author_comments, latest_author_comm
 from review_bot.state import MARKER, STATE_OPEN, find_previous_summary, hidden_state, parse_state, summary_version
 from review_bot.summary import COMMENT_LIMIT, render_incomplete, render_summary
 from review_bot.text import clean, markdown, plain, redact, shorten
-from review_fakes import AUTHOR, HEAD, INLINE, KEY_LINE, PATCH, FakeGh, comment, finding, result, stage1_comment
+from review_fakes import AUTHOR, BASE, HEAD, INLINE, KEY_LINE, PATCH, FakeGh, comment, finding, result, stage1_comment
 
 # GitHub의 diff는 비ASCII 경로를 따옴표와 8진수로 적는다. 경로는 docs/코드.md다.
 QUOTED_PATCH = (
@@ -1378,7 +1378,7 @@ class ExpectedResultsTests(unittest.TestCase):
 
 
 class Stage1CommentTests(unittest.TestCase):
-    BODY = STAGE1_MARKER + "\r\n- round=1 end=abc verdict=통과\n"
+    BODY = STAGE1_MARKER + f"\r\n- round=1 base={BASE} end={HEAD} verdict=통과\n"
 
     def test_marker_comment_is_not_an_author_comment(self):
         comments = [comment(12, AUTHOR, "소명"), comment(40, AUTHOR, self.BODY), comment(41, AUTHOR, "본문\n" + self.BODY)]
@@ -1440,7 +1440,7 @@ class StageOneCoverageTests(unittest.TestCase):
     def test_verdict_of_the_round_does_not_matter(self):
         for verdict in ("통과", "수정 필요", "차단"):
             with self.subTest(verdict=verdict):
-                body = f"{STAGE1_MARKER}\n- round=1 end={self.D} verdict={verdict}"
+                body = f"{STAGE1_MARKER}\n- round=1 base={BASE} end={self.D} verdict={verdict}"
                 self.check(self.post(self.LINE, comment(800, AUTHOR, body)))
 
     def test_side_branch_listed_before_the_reviewed_end_is_not_covered(self):
@@ -1455,7 +1455,7 @@ class StageOneCoverageTests(unittest.TestCase):
         self.check(self.post(self.LINE, stage1_comment(sha(0xE))), *self.LINE)
 
     def test_nothing_is_covered_without_a_stage1_comment(self):
-        self.check(self.post(self.LINE, comment(12, AUTHOR, f"- round=1 end={self.D} verdict=통과")), *self.LINE)
+        self.check(self.post(self.LINE, comment(12, AUTHOR, f"- round=1 base={BASE} end={self.D} verdict=통과")), *self.LINE)
 
     def test_carriage_returns_and_several_comments_are_read(self):
         merged = {self.A: [sha(1)], self.B: [sha(1)], self.C: [self.A, self.B]}
@@ -1467,11 +1467,13 @@ class StageOneCoverageTests(unittest.TestCase):
 
     def test_line_in_another_form_is_not_read(self):
         lines = (
-            f"- round=1 end={self.D[:7]} verdict=통과",
-            f"- round=1 end={self.D} verdict=통과 verify=pass",
-            f"- round=1 end={self.D} verdict=보류",
-            f"  - round=1 end={self.D} verdict=통과",
-            f"- round= end={self.D} verdict=통과",
+            f"- round=1 end={self.D} verdict=통과",
+            f"- round=1 base={BASE[:7]} end={self.D} verdict=통과",
+            f"- round=1 base={BASE} end={self.D[:7]} verdict=통과",
+            f"- round=1 base={BASE} end={self.D} verdict=통과 verify=pass",
+            f"- round=1 base={BASE} end={self.D} verdict=보류",
+            f"  - round=1 base={BASE} end={self.D} verdict=통과",
+            f"- round= base={BASE} end={self.D} verdict=통과",
         )
         for line in lines:
             with self.subTest(line=line):
@@ -1585,6 +1587,102 @@ class StageOneCoverageTests(unittest.TestCase):
                 self.assertEqual(listed[:20], [f"- {commit[:7]}" for commit in shas[:20]])
                 self.assertEqual(listed[-1], last)
                 self.check(gh, *shas)
+
+
+class CarriedReviewCoverageTests(unittest.TestCase):
+    """rebase로 번호가 바뀐 PR의 커밋을 1단의 마지막 회차가 본 diff와 견준다. A와 FIX는 옛 커밋, NEW_A와 NEW_FIX는 옮긴 커밋이다."""
+
+    A, FIX, NEW_A, NEW_FIX = (sha(number) for number in (0xA, 0xB, 0xC, 0xD))
+    MOVED = chain(NEW_A, NEW_FIX)
+    WHOLE = PATCH  # A와 FIX를 더한 diff
+    ONLY_A = PATCH[:PATCH.index("diff --git a/other/B.kt")]
+    FAILED = "1단이 본 범위의 diff를 확인하지 못했다."
+
+    def rounds(self, *rounds, base=BASE):
+        """(번호, 검토 끝 커밋, 판정)마다 회차 줄이 하나씩 있는 1단 결과 코멘트."""
+        lines = [f"- round={number} base={base} end={end} verdict={verdict}" for number, end, verdict in rounds]
+        return comment(800, AUTHOR, "\n".join([STAGE1_MARKER, *lines]))
+
+    def post(self, *comments, current=WHOLE, reviewed=WHOLE, history=None, base="main", fails=False):
+        """current는 PR 전체의 diff, reviewed는 FIX에서 끝난 회차까지 본 diff다. A에서 끝난 회차는 ONLY_A를 봤다."""
+        history = history or self.MOVED
+        self.head = list(history)[-1]
+        gh = FakeGh(head=self.head, history=history, comments=comments)
+        gh.info["base"] = {"ref": base}
+        gh.ranges = {f"{BASE}...{self.A}": self.ONLY_A, f"{BASE}...{self.FIX}": reviewed, f"{base}...{self.head}": current}
+        gh.ranges_fail = fails
+        self.assertEqual(run_post(gh, json.dumps(result()), head=self.head), 0)
+        return gh
+
+    def check(self, gh, *unreviewed, failed=""):
+        self.assertEqual(parse_state(gh.summary())["stage1"], {"unreviewed": [commit[:7] for commit in unreviewed], "failed": failed})
+
+    def test_rebased_commits_with_the_same_diff_are_covered(self):
+        gh = self.post(self.rounds((1, self.A, "수정 필요"), (2, self.FIX, "통과")))
+        self.check(gh)
+        self.assertIn("- 1단 결과 코멘트와 대조한 커밋 2개", gh.summary())
+
+    def test_line_numbers_may_differ_but_context_may_not(self):
+        reviewed = "diff --git a/a b/a\n--- a/a\n+++ b/a\n@@ -1,2 +1,2 @@\n 앞\n-a\n+b\n"
+        for current, unreviewed in ((reviewed.replace("-1,2 +1,2", "-7,2 +7,2"), ()), (reviewed.replace("앞", "뒤"), self.MOVED)):
+            with self.subTest(current=current):
+                self.check(self.post(self.rounds((1, self.FIX, "통과")), current=current, reviewed=reviewed), *unreviewed)
+
+    def test_whitespace_change_is_not_covered(self):
+        self.check(self.post(self.rounds((1, self.FIX, "통과")), current=self.WHOLE.replace("+b", "+ b")), *self.MOVED)
+
+    def test_rebase_that_dropped_the_fix_of_the_last_round_is_not_covered(self):
+        gh = self.post(self.rounds((1, self.A, "수정 필요"), (2, self.FIX, "통과")), current=self.ONLY_A, history=chain(self.NEW_A))
+        self.check(gh, self.NEW_A)
+
+    def test_rebase_that_dropped_a_fix_made_after_a_pass_is_not_covered(self):
+        rounds = [(1, self.A, "통과"), (2, self.FIX, "통과")]
+        for listed in (rounds, rounds[::-1]):
+            with self.subTest(listed=listed):
+                gh = self.post(self.rounds(*listed), current=self.ONLY_A, history=chain(self.NEW_A))
+                self.check(gh, self.NEW_A)
+
+    def test_last_round_is_the_largest_number_and_not_the_largest_text(self):
+        self.check(self.post(self.rounds((9, self.A, "수정 필요"), (10, self.FIX, "통과"))))
+
+    def test_earlier_round_is_not_the_last_when_the_last_line_is_unreadable(self):
+        """앞 회차를 마지막으로 보면 뒤 회차의 수정이 빠진 rebase가 통과한다."""
+        for line in (f"- round=2 end={self.FIX} verdict=통과", f"- round=1 base={BASE} end={self.FIX} verdict=통과"):
+            with self.subTest(line=line):
+                written = self.rounds((1, self.A, "통과"))
+                written["body"] += f"\n{line}"
+                self.check(self.post(written, current=self.ONLY_A, history=chain(self.NEW_A)), self.NEW_A)
+
+    def test_diff_is_requested_for_the_commit_of_the_run_and_the_base_of_the_pr(self):
+        gh = self.post(self.rounds((1, self.FIX, "통과")), base="feat/front")
+        self.check(gh)
+        self.assertEqual(
+            [path for path in gh.paths if "/compare/" in path],
+            [f"repos/o/r/compare/{BASE}...{self.FIX}", f"repos/o/r/compare/feat/front...{self.head}"],
+        )
+
+    def test_diff_is_not_requested_when_every_commit_is_covered_or_no_round_is_recorded(self):
+        for comments, unreviewed in (((self.rounds((1, self.NEW_FIX, "통과")),), ()), ((), self.MOVED)):
+            with self.subTest(comments=len(comments)):
+                gh = self.post(*comments, fails=True)
+                self.check(gh, *unreviewed)
+                self.assertFalse([path for path in gh.paths if "/compare/" in path])
+
+    def test_diff_that_cannot_be_read_is_a_failure(self):
+        gh = self.post(self.rounds((1, self.FIX, "통과")), fails=True)
+        self.check(gh, failed=self.FAILED)
+        self.assertNotIn("비밀 응답", gh.summary())
+
+    def test_empty_diffs_are_not_the_same_diff(self):
+        gh = FakeGh(head=self.NEW_FIX, history=self.MOVED, comments=[self.rounds((1, self.FIX, "통과"))])
+        answer = lambda *args, **options: "" if "/compare/" in args[0] else gh(*args, **options)
+        run_post(answer, json.dumps(result()), head=self.NEW_FIX, PR_REVIEW_VERSION="none")
+        self.check(gh, *self.MOVED)
+
+    def test_diff_with_replaced_bytes_is_not_covered(self):
+        """gh는 UTF-8이 아닌 바이트를 모두 같은 글자로 바꾼다. 다른 변경이 같은 글이 될 수 있다."""
+        unreadable = self.WHOLE.replace("+b", "+\ufffd")
+        self.check(self.post(self.rounds((1, self.FIX, "통과")), current=unreadable, reviewed=unreadable), *self.MOVED)
 
 
 KEEP, REJECT, UNFOUNDED = "유지", "기각", "근거 없음"

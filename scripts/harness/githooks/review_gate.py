@@ -4,7 +4,7 @@
 
 pre-push 훅이 옆에 설치된 사본을 부르고 stdin의 ref 줄을 넘긴다. 설치된 뒤 혼자 돌므로 표준 라이브러리만 쓴다.
 note(refs/notes/kachi-review)의 형식은 pr-review 스킬의 "git notes" 절에 있다. 판정 값으로는 막지 않는다.
-내용이 바뀌지 않는 병합 커밋에는 1단 리뷰의 note를 요구하지 않는다.
+내용이 바뀌지 않는 병합 커밋과, 변경 내용이 통과한 회차와 같은 범위의 커밋에는 1단 리뷰의 note를 요구하지 않는다.
 
 모드는 이 clone의 `git config --local kachi.reviewGate`다. 없거나 모르는 값이면 enforce다.
   enforce  note가 없거나 모자란 커밋이 있으면 push를 막는다
@@ -18,8 +18,10 @@ Usage:
 
 from __future__ import annotations
 
+import re
 import subprocess
 import sys
+from collections.abc import Iterable
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -28,6 +30,8 @@ MODES = ("enforce", "observe", "off")
 SERVICE, HARNESS, NONE = "service", "harness", "none"
 HARNESS_DIRS = (".agents/", ".claude/", ".github/", "scripts/", "prompts/")
 HARNESS_FILES = ("harness.json",)
+# note에서 1단 리뷰의 회차를 적은 줄. 형식의 원본은 pr-review 스킬의 "git notes" 절이다
+STAGE1 = re.compile(r"stage1: (?P<verdict>통과|수정 필요|차단) round=[0-9]+ base=(?P<base>[0-9a-f]{40}) end=(?P<end>[0-9a-f]{40})")
 
 
 class GateError(Exception):
@@ -85,12 +89,16 @@ def pushed_commits(lines: list[str]) -> list[str]:
     return list(commits)
 
 
+def lines_of(text: str) -> list[str]:
+    return [" ".join(line.split()) for line in text.splitlines()]
+
+
 def note_lines(sha: str) -> list[str]:
-    return [" ".join(line.split()) for line in git("notes", f"--ref={NOTES_REF}", "show", sha, check=False).splitlines()]
+    return lines_of(git("notes", f"--ref={NOTES_REF}", "show", sha, check=False))
 
 
 def has_stage1(note: list[str]) -> bool:
-    return any(line.startswith("stage1: ") for line in note)
+    return any(STAGE1.fullmatch(line) for line in note)
 
 
 def tree_of(sha: str) -> str:
@@ -117,12 +125,73 @@ def is_unchanged_merge(sha: str) -> bool:
     return any(tree == merged and has_stage1(note_lines(commit)) for commit, tree in (line.split() for line in own))
 
 
-def missing_lines(sha: str) -> list[str]:
+def trees_of(shas: Iterable[str]) -> dict[str, str]:
+    """커밋마다 내용의 해시(tree). 이 저장소에 없는 커밋은 뺀다."""
+    shas = list(shas)
+    asked = "".join(f"{sha}^{{tree}}\n" for sha in shas)
+    found = git("cat-file", "--batch-check=%(objectname)", stdin=asked).splitlines()
+    return {sha: tree for sha, tree in zip(shas, found) if not tree.endswith(" missing")}
+
+
+def patch_ids(pairs: Iterable[tuple[str, str]]) -> list[tuple[str, str]]:
+    """tree 쌍(시작, 끝)마다 diff의 지문. (시작 tree, 지문)으로 돌려주고, 두 tree가 같으면 지문이 없어 뺀다.
+
+    diff는 바이트로 넘긴다. 글자로 읽으면 CRLF가 LF로 바뀌어 다른 변경의 지문이 같아진다.
+    """
+    asked = "".join(f"{start} {end}\n" for start, end in pairs).encode()
+    diff = subprocess.run(["git", "diff-tree", "--stdin", "-p", "--full-index"], input=asked, capture_output=True)
+    ids = subprocess.run(["git", "patch-id", "--verbatim"], input=diff.stdout, capture_output=True)
+    if diff.returncode != 0 or ids.returncode != 0:
+        raise GateError(f"diff의 지문을 만들지 못함: {(diff.stderr + ids.stderr).decode(errors='replace').strip()}")
+    # patch-id는 diff 앞에 적힌 첫 해시를 지문 뒤에 붙인다. 여기서는 시작 tree다
+    return [(start, patch_id) for patch_id, start in (line.split() for line in ids.stdout.decode().splitlines())]
+
+
+def passed_patch_ids() -> set[str]:
+    """판정이 통과인 회차마다, PR의 base부터 검토 끝 커밋까지의 지문. 커밋이 이 저장소에 남아 있지 않은 회차는 뺀다."""
+    notes = git("notes", f"--ref={NOTES_REF}", "list", check=False).splitlines()
+    text = git("cat-file", "--batch", stdin="".join(f"{line.split()[0]}\n" for line in notes))
+    rounds = [match for line in lines_of(text) if (match := STAGE1.fullmatch(line)) and match["verdict"] == "통과"]
+    ranges = {(match["base"], match["end"]) for match in rounds}
+    trees = trees_of({sha for pair in ranges for sha in pair})
+    return {patch_id for _, patch_id in patch_ids((trees[base], trees[end]) for base, end in ranges if base in trees and end in trees)}
+
+
+def carried_commits(shas: list[str]) -> set[str]:
+    """1단 리뷰의 기록을 이어받는 커밋. rebase로 번호만 바뀐 범위의 커밋이다.
+
+    shas의 커밋에서 끝나는 범위 가운데, diff 전체의 지문이 통과한 회차의 것과 같은 범위에 든 커밋을 찾는다.
+    커밋 하나씩 견주지 않는다. 뒤 회차의 수정 커밋이 rebase에서 빠져도 남은 커밋의 지문은 그대로다.
+    범위의 시작은 끝 커밋의 조상에서 찾는다. 앞 단계 위에 쌓인 브랜치의 base를 모르기 때문이다.
+    2단의 대조(review_bot/stage1.py의 carries_last_round)는 마지막 회차의 범위하고만 견준다.
+    """
+    if not shas or not (passed := passed_patch_ids()):
+        return set()
+    carried: set[str] = set()
+    for end in shas:
+        fork = git("merge-base", end, "origin/main", check=False).strip()
+        if end in carried or not fork:
+            continue
+        trees = trees_of([*commits_in(end), fork])
+        matched = {tree for tree, patch_id in patch_ids((tree, trees[end]) for tree in set(trees.values())) if patch_id in passed}
+        for start in (sha for sha, tree in trees.items() if tree in matched):
+            carried.update(commits_in(f"{start}..{end}"))
+    return carried
+
+
+def missing_lines(sha: str, needs_stage1: bool) -> list[str]:
     """커밋의 note에 빠진 줄"""
     note = note_lines(sha)
-    missing = [] if has_stage1(note) or is_unchanged_merge(sha) else ["stage1:"]
+    missing = ["stage1:"] if needs_stage1 else []
     wanted = [f"verify: {name} pass" for name in requirements([sha]) if name != NONE]
     return missing + [line for line in wanted if line not in note]
+
+
+def commits_with_gaps(shas: list[str]) -> list[tuple[str, list[str]]]:
+    """note가 모자란 커밋과 빠진 줄"""
+    unreviewed = [sha for sha in shas if not has_stage1(note_lines(sha)) and not is_unchanged_merge(sha)]
+    needs_stage1 = set(unreviewed) - carried_commits(unreviewed)
+    return [(sha, missing) for sha in shas if (missing := missing_lines(sha, sha in needs_stage1))]
 
 
 def write_log(gate_mode: str, count: int) -> None:
@@ -137,7 +206,7 @@ def gate(lines: list[str]) -> int:
     gate_mode = mode()
     if gate_mode == "off":
         return 0
-    found = [(sha, missing) for sha in pushed_commits(lines) if (missing := missing_lines(sha))]
+    found = commits_with_gaps(pushed_commits(lines))
     if not found:
         return 0
     write_log(gate_mode, len(found))
