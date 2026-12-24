@@ -346,5 +346,139 @@ class ApplyTests(unittest.TestCase):
         self.assertIn("- 그 밖에 10건", text)
 
 
+STAGE_SPEC = """<!-- stage-spec -->
+### 단계
+문서: ADR 049(봇 요약의 모양, 결과 필드, 확인 단계의 세부)
+
+### 수정 범위
+- `docs/decisions/049-봇-요약.md` (신규)
+- `docs/README.md`
+
+### 설계
+- 049가 바꾸는 절에 `> ADR 049로 대체` 줄만 더한다
+
+### 완료 조건
+```sh
+python3 scripts/harness/check_docs.py
+cd scripts/harness/tests && PYTHONPATH=.. python3 -m unittest -q
+git diff --quiet "$(git merge-base origin/main HEAD)" -- scripts/ .github/
+```
+
+### 변경 금지 사항
+- 동작을 바꾸지 않는다.
+"""
+
+
+class StageSpecTests(unittest.TestCase):
+    def errors(self, body: str) -> list[str]:
+        return issue_check.check_stage_spec(body, RULES, TRACKED, LEDGER)
+
+    def only_error(self, body: str, expected: str) -> None:
+        errors = self.errors(body)
+        self.assertEqual(len(errors), 1, errors)
+        self.assertIn(expected, errors[0])
+
+    def with_stage(self, line: str) -> str:
+        return STAGE_SPEC.replace("문서: ADR 049(봇 요약의 모양, 결과 필드, 확인 단계의 세부)", line)
+
+    def command(self, path: str) -> tuple[int, str]:
+        import contextlib
+        import io
+
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            code = issue_check.main(["--stage-spec", "--body-file", path])
+        return code, out.getvalue()
+
+    def test_well_formed_spec_passes(self):
+        self.assertEqual(self.errors(STAGE_SPEC), [])
+
+    def test_spec_without_marker_on_first_line_fails(self):
+        self.only_error(STAGE_SPEC.replace("<!-- stage-spec -->\n", ""), "표지: 첫 줄이")
+        self.only_error("설명\n" + STAGE_SPEC, "표지: 첫 줄이")
+        self.only_error("\n" + STAGE_SPEC, "표지: 첫 줄이")
+
+    def test_each_required_section_is_needed(self):
+        for name in ("단계", "수정 범위", "설계", "완료 조건"):
+            with self.subTest(name):
+                errors = self.errors(STAGE_SPEC.replace(f"### {name}\n", f"### {name} 메모\n"))
+                self.assertEqual(errors, [f"{name} 메모: 단계 스펙의 항목이 아니다", f"{name}: 필수 항목이 없거나 비었다"])
+
+    def test_empty_required_section_fails(self):
+        self.only_error(STAGE_SPEC.replace("- 049가 바꾸는 절에 `> ADR 049로 대체` 줄만 더한다", "TBD"), "설계: 필수 항목이 없거나 비었다")
+
+    def test_issue_section_is_not_a_spec_section(self):
+        self.only_error(STAGE_SPEC + "\n### 근거\n- `docs/README.md`\n", "근거: 단계 스펙의 항목이 아니다")
+
+    def test_every_optional_section_is_allowed(self):
+        body = STAGE_SPEC + "\n### 실행 조건\n- docker\n\n### 병합 전 확인\n- 실행 기록\n\n### 병합 뒤 확인\n- 다음 PR의 실행\n"
+        self.assertEqual(self.errors(body), [])
+
+    def test_empty_optional_section_fails(self):
+        self.only_error(STAGE_SPEC + "\n### 실행 조건\n없음\n", "실행 조건: 선택 항목이 비었다")
+
+    def test_stage_copied_from_parent_with_dash_fails(self):
+        self.only_error(self.with_stage("- 문서: ADR 049"), "단계: 앞의 `- `를 뗀다")
+
+    def test_stage_with_pull_request_number_fails(self):
+        self.only_error(self.with_stage("문서: ADR 049 #126"), "단계: 줄 끝의 ` #126`을 뗀다")
+
+    def test_stage_without_layer_or_with_two_lines_fails(self):
+        self.only_error(self.with_stage("ADR 049를 쓴다"), "꼴이 아니다")
+        self.only_error(self.with_stage("문서: <단계 제목>"), "꼴이 아니다")
+        self.only_error(self.with_stage("문서: ADR 049\n문서: ADR 050"), "한 줄이어야 한다(지금 2줄)")
+
+    def test_untracked_path_needs_new_mark(self):
+        self.only_error(STAGE_SPEC.replace(" (신규)", ""), "수정 범위: `docs/decisions/049-봇-요약.md`에 맞는 추적 파일이 없다")
+
+    def test_acceptance_rules_apply(self):
+        command = "python3 scripts/harness/check_docs.py"
+        self.only_error(STAGE_SPEC.replace(command, "make test"), "허용 접두어로 시작하지 않는 명령 `make test`")
+        self.only_error(STAGE_SPEC.replace("\n### 변경 금지 사항", "\n```sh\nls\n```\n\n### 변경 금지 사항"), "정확히 하나여야 한다(지금 2개)")
+
+    def test_literal_only_acceptance_fails(self):
+        start, end = STAGE_SPEC.index("```sh\n") + 6, STAGE_SPEC.index("```\n\n### 변경")
+        self.only_error(STAGE_SPEC[:start] + "rg -q 049 docs/README.md\n" + STAGE_SPEC[end:], "리터럴 확인")
+
+    def test_needs_confirmation_is_the_only_error_of_a_question(self):
+        self.only_error(STAGE_SPEC + "\n### 확인 필요\n- 옛 줄을 지울지\n", "사용자의 답을 받기 전에는")
+
+    def test_length_limit_counts_the_whole_spec(self):
+        limit = RULES["stageSpec"]["bodyMax"]
+        room = limit - len(STAGE_SPEC.strip())
+        filled = STAGE_SPEC.replace("줄만 더한다", "줄만 더한다" + "가" * room)
+        self.assertEqual(self.errors(filled), [])
+        self.only_error(filled.replace("줄만 더한다", "줄만 더한다가"), f"길이: {limit + 1}자로 상한 {limit}자를 넘는다")
+
+    def test_length_is_the_same_with_crlf_line_ends(self):
+        limit = RULES["stageSpec"]["bodyMax"]
+        filled = STAGE_SPEC.replace("줄만 더한다", "줄만 더한다" + "가" * (limit - len(STAGE_SPEC.strip())))
+        self.assertEqual(self.errors(filled.replace("\n", "\r\n")), [])
+
+    def test_command_exit_code_and_output(self):
+        import tempfile
+        from pathlib import Path
+
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "spec.md"
+            path.write_text(STAGE_SPEC, encoding="utf-8")
+            code, text = self.command(str(path))
+            self.assertEqual(code, 0, text)
+            self.assertIn("통과", text)
+            self.assertNotIn("이슈 이벤트마다", text)
+            path.write_text(STAGE_SPEC.replace("문서: ADR", "- 문서: ADR"), encoding="utf-8")
+            code, text = self.command(str(path))
+            self.assertEqual(code, 1)
+            self.assertIn("- 단계: 앞의 `- `를 뗀다", text)
+
+    def test_command_rejects_other_modes(self):
+        import contextlib
+        import io
+
+        for extra in ([], ["--body-file", "x", "--repo", "o/r"], ["--body-file", "x", "--kind", "kind:change"]):
+            with self.subTest(extra), contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+                issue_check.main(["--stage-spec", *extra])
+
+
 if __name__ == "__main__":
     unittest.main()

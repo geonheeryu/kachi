@@ -39,6 +39,11 @@
       "signalKeys": ["class", "signature", "run_url", "commit", "job", "step"]
     }
   },
+  "stageSpec": {
+    "bodyMax": 5000,
+    "required": ["단계", "수정 범위", "설계", "완료 조건"],
+    "optional": ["변경 금지 사항", "실행 조건", "병합 전 확인", "병합 뒤 확인", "확인 필요"]
+  },
   "signalClasses": {
     "main-ci-failure": { "start": "manual" }
   },
