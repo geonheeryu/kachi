@@ -27,6 +27,7 @@ import me.rgunny.kachi.notification.service.adapter.outbound.persistence.Persist
 import me.rgunny.kachi.notification.service.adapter.outbound.persistence.outbox.NotificationMongoOutboxPersistenceAdapter
 import me.rgunny.kachi.notification.service.adapter.outbound.persistence.outbox.NotificationOutboxDocument
 import me.rgunny.kachi.notification.service.adapter.outbound.persistence.outbox.putOutbox
+import me.rgunny.kachi.notification.service.fixture.NotificationServiceTestFixture.NOW
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
@@ -418,9 +419,8 @@ class NotificationMongoRepublishPersistenceAdapterIntegrationTest : PersistenceA
     }
 
     private companion object {
-        val ENTERED_AT: Instant = Instant.parse("2026-07-13T00:00:00Z")
+        val ENTERED_AT: Instant = NOW.minus(Duration.ofMinutes(20))
         val THRESHOLD: Instant = ENTERED_AT.plus(Duration.ofMinutes(5))
-        val NOW: Instant = ENTERED_AT.plus(Duration.ofMinutes(20))
         val STALLED = listOf(
             NotificationStatus.PUBLISHED,
             NotificationStatus.PUBLISH_FAILED,

@@ -1,13 +1,16 @@
-package me.rgunny.kachi.notification.fixture
+package me.rgunny.kachi.notification.support
 
 import java.time.Clock
 import java.time.Duration
 import java.time.Instant
 import java.time.ZoneId
 import java.time.ZoneOffset
+import me.rgunny.kachi.notification.fixture.NotificationTestFixture
 
 /**
- * 읽을 때마다 [step]만큼 전진하는 테스트용 clock. 첫 값은 [start]다.
+ * 읽을 때마다 [step]만큼 전진하는 테스트용 clock.
+ *
+ * 처음 읽는 값은 [start]다.
  */
 class AdvancingClock(
     start: Instant = NotificationTestFixture.NOW,

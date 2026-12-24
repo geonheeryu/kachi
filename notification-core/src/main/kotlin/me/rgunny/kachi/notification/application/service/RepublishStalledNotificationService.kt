@@ -26,8 +26,8 @@ class RepublishStalledNotificationService(
 ) : RepublishStalledNotificationUseCase {
 
     override suspend fun republishStalled(): RepublishStalledNotificationResult {
-        val now = Instant.now(clock)
-        val enteredBefore = now.minus(policy.backoff.baseDelay)
+        val tickStartedAt = Instant.now(clock)
+        val enteredBefore = tickStartedAt.minus(policy.backoff.baseDelay)
         val outcomes = mutableListOf<RepublishOutcome>()
         var cursor: StalledNotificationCursor? = null
         var scanned = 0
@@ -46,18 +46,18 @@ class RepublishStalledNotificationService(
                     changed += 1
                 }
                 if (changed == policy.batchSize) {
-                    return resultOf(outcomes, scanLimitReached = false, now)
+                    return resultOf(outcomes, scanLimitReached = false, tickStartedAt)
                 }
             }
 
             if (page.size < limit) {
-                return resultOf(outcomes, scanLimitReached = false, now)
+                return resultOf(outcomes, scanLimitReached = false, tickStartedAt)
             }
             scanned += page.size
             cursor = StalledNotificationCursor.after(page.last().notification)
         }
 
-        return resultOf(outcomes, scanLimitReached = true, now)
+        return resultOf(outcomes, scanLimitReached = true, tickStartedAt)
     }
 
     /**
@@ -154,7 +154,7 @@ class RepublishStalledNotificationService(
     private fun resultOf(
         outcomes: List<RepublishOutcome>,
         scanLimitReached: Boolean,
-        now: Instant,
+        tickStartedAt: Instant,
     ): RepublishStalledNotificationResult {
         return RepublishStalledNotificationResult(
             republished = outcomes.count { it == RepublishOutcome.REPUBLISHED },
@@ -163,7 +163,7 @@ class RepublishStalledNotificationService(
             conflicted = outcomes.count { it == RepublishOutcome.CONFLICTED },
             failed = outcomes.count { it == RepublishOutcome.FAILED },
             scanLimitReached = scanLimitReached,
-            tickedAt = now,
+            tickedAt = tickStartedAt,
         )
     }
 

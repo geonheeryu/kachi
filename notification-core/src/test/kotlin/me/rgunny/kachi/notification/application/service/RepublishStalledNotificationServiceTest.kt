@@ -20,7 +20,6 @@ import me.rgunny.kachi.notification.domain.retry.ExponentialBackoffPolicy
 import me.rgunny.kachi.notification.domain.retry.RetryPolicy
 import me.rgunny.kachi.notification.fake.FakeEventSerializer
 import me.rgunny.kachi.notification.fake.FakeNotificationRepublishPersistencePort
-import me.rgunny.kachi.notification.fixture.AdvancingClock
 import me.rgunny.kachi.notification.fixture.NotificationTestFixture.CLOCK
 import me.rgunny.kachi.notification.fixture.NotificationTestFixture.DISPATCH_TOPIC
 import me.rgunny.kachi.notification.fixture.NotificationTestFixture.MESSAGE
@@ -29,6 +28,7 @@ import me.rgunny.kachi.notification.fixture.NotificationTestFixture.ORIGIN
 import me.rgunny.kachi.notification.fixture.NotificationTestFixture.RECIPIENT_ID
 import me.rgunny.kachi.notification.fixture.NotificationTestFixture.REQUESTER
 import me.rgunny.kachi.notification.fixture.NotificationTestFixture.REQUEST_ID
+import me.rgunny.kachi.notification.support.AdvancingClock
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest

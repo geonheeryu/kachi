@@ -123,9 +123,6 @@ class NotificationMongoRepublishPersistenceAdapter(
         }
     }
 
-    /**
-     * 알림마다 마지막 `DEAD -> REQUESTED` 뒤에 `REQUESTED`로 돌아간 횟수를 세는 함수.
-     */
     private suspend fun findRepublishCounts(notificationIds: List<String>): Map<String, Int> {
         val histories = mongoTemplate.find(
             Query.query(

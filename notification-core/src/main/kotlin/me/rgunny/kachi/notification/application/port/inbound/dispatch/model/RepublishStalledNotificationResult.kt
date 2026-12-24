@@ -33,7 +33,7 @@ data class RepublishStalledNotificationResult(
      */
     val scanLimitReached: Boolean,
     /**
-     * 이 주기의 기준 시각.
+     * 이 주기가 시작한 시각.
      */
     val tickedAt: Instant,
 )
