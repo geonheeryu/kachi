@@ -11,10 +11,6 @@ internal enum class RepublishOutcome(
 ) {
     REPUBLISHED(changed = true),
     EXPIRED(changed = true),
-
-    /**
-     * 재발행 간격이나 outbox의 발행을 기다리는 알림.
-     */
     WAITING(changed = false),
     CONFLICTED(changed = false),
     FAILED(changed = false),
