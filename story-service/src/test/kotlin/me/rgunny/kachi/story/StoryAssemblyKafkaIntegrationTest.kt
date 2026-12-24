@@ -114,7 +114,7 @@ class StoryAssemblyKafkaIntegrationTest {
         assertEquals(1, payload.storyArticleCount)
         assertEquals("${story.id}:${event.newsId}", outbox.eventKey)
 
-        assertEquals(1, pointCount())
+        awaitPoints(1)
     }
 
     @Test
@@ -132,7 +132,7 @@ class StoryAssemblyKafkaIntegrationTest {
         assertEquals(2, story.articleCount)
         assertEquals(1, story.version)
         assertEquals(2, outboxCollection.findAll().size)
-        assertEquals(2, pointCount())
+        awaitPoints(2)
         val hits = runBlocking {
             candidateIndexPort.search(
                 CandidateQuery(
@@ -157,6 +157,7 @@ class StoryAssemblyKafkaIntegrationTest {
 
         assertEquals(2, mongoTemplate.count(Query(), StoryMongoDocument::class.java).block())
         assertEquals(2, outboxCollection.findAll().size)
+        awaitPoints(2)
     }
 
     @Test
@@ -172,7 +173,7 @@ class StoryAssemblyKafkaIntegrationTest {
 
         assertEquals(2, outboxCollection.findAll().size)
         assertEquals(1, mongoTemplate.count(Query(), StoryMongoDocument::class.java).block())
-        assertEquals(2, pointCount())
+        awaitPoints(2)
     }
 
     @Test
@@ -196,20 +197,24 @@ class StoryAssemblyKafkaIntegrationTest {
     }
 
     private fun awaitArticles(expected: Long) {
-        val deadline = Instant.now().plus(POLL_TIMEOUT)
-        while (Instant.now().isBefore(deadline)) {
-            val count = mongoTemplate.count(Query(), StoryArticleMongoDocument::class.java).block()!!
-            if (count >= expected) {
-                assertEquals(expected, count)
-                return
-            }
-            Thread.sleep(200)
-        }
-        assertEquals(expected, mongoTemplate.count(Query(), StoryArticleMongoDocument::class.java).block())
+        awaitCount(expected) { mongoTemplate.count(Query(), StoryArticleMongoDocument::class.java).block()!! }
     }
 
-    private fun pointCount(): Long {
-        return runBlocking { qdrantClient.countAsync(collection.name).await() }
+    /**
+     * 색인 점이 기대한 수가 될 때까지 기다리는 함수.
+     *
+     * 색인은 MongoDB 커밋 뒤에 끝나므로, 기다리지 않은 점은 다음 테스트의 초기화 뒤에 남을 수 있다.
+     */
+    private fun awaitPoints(expected: Long) {
+        awaitCount(expected) { runBlocking { qdrantClient.countAsync(collection.name).await() } }
+    }
+
+    private fun awaitCount(expected: Long, count: () -> Long) {
+        val deadline = Instant.now().plus(POLL_TIMEOUT)
+        while (count() < expected && Instant.now().isBefore(deadline)) {
+            Thread.sleep(200)
+        }
+        assertEquals(expected, count())
     }
 
     private fun recordsOf(
