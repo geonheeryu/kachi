@@ -1,6 +1,6 @@
 # 이슈 작성 규격
 
-변경 하나의 스펙은 GitHub Issue다. 위험 등급 `low`인 PR은 이슈 없이 연다(7절). 흐름과 역할, 확정과 쌓기를 고른 까닭은 `docs/SDD.md`에, 형식을 정한 이유는 ADR 043, ADR 044, ADR 048에 있다. 이슈는 사용자가 쓰지 않는다. 사용자의 지시("검토해서 올려")를 받은 에이전트가 쓴다. 신호 이슈를 쓰는 스크립트는 미구현이다(이슈 #56). 규칙 값은 `.agents/issue-rules.json`에 있고, `.github/workflows/issue-check.yml`이 이슈 이벤트마다 `main`의 `scripts/harness/issue_check.py`로 형식을 다시 검사한다.
+변경 하나의 스펙은 GitHub Issue다. 위험 등급 `low`인 PR은 이슈 없이 연다(7절). 흐름과 역할, 확정을 고른 까닭은 `docs/SDD.md`에, 분기와 쌓기의 규칙과 까닭은 `docs/브랜치전략.md`에, 형식을 정한 이유는 ADR 043, ADR 044, ADR 048에 있다. 이슈는 사용자가 쓰지 않는다. 사용자의 지시("검토해서 올려")를 받은 에이전트가 쓴다. 신호 이슈를 쓰는 스크립트는 미구현이다(이슈 #56). 규칙 값은 `.agents/issue-rules.json`에 있고, `.github/workflows/issue-check.yml`이 이슈 이벤트마다 `main`의 `scripts/harness/issue_check.py`로 형식을 다시 검사한다.
 
 ## 1. 종류
 
@@ -160,8 +160,8 @@
 
 ### 쌓기
 
-- 앞 단계 PR의 병합을 기다리지 않는다. 다음 단계의 브랜치를 앞 단계의 브랜치 끝에서 만들고, PR의 base를 앞 단계의 브랜치로 둔다.
-- base가 `main`이 아닌 PR은 draft로 둔다. 리뷰의 범위와 앞 PR이 병합된 뒤의 순서는 `pr-review` 스킬의 "쌓인 PR" 절에 있다.
+- 단계의 브랜치를 어디서 만들고 언제 쌓는지는 `docs/브랜치전략.md` "분기" 절을 따른다.
+- 쌓은 PR의 리뷰 범위와 앞 PR이 병합된 뒤의 순서는 `pr-review` 스킬의 "쌓인 PR" 절에 있다.
 
 ### 스펙이 틀렸을 때
 
