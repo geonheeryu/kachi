@@ -1,0 +1,40 @@
+# 단계 PR이 부모 이슈의 스펙 코멘트와 맞는지 대조한다. job의 성패가 PR에 보이는 check다. 까닭은 job 로그에 있다.
+# 병합을 막지 않는 표시다. ruleset의 필수 check에 넣지 않는다.
+# 이 워크플로는 PR의 파일을 checkout하지 않는다. main의 스크립트를 받아 PR과 이슈를 API로 읽는다. secret과 모델을 쓰지 않는다.
+# 워크플로 파일은 PR의 병합 커밋의 것이 돈다. 이 파일을 고친 PR은 자기 대조를 바꿀 수 있다.
+# 스펙이 바뀌면 spec-recheck.yml이 이 워크플로의 실행을 다시 돌린다.
+# 이렇게 짠 이유는 docs/SDD.md에 있다.
+name: spec-check
+on:
+  pull_request:
+    # edited는 PR 본문의 이슈 줄이나 base 브랜치가 바뀐 경우를 받는다.
+    types: [opened, synchronize, reopened, edited]
+permissions: {}
+jobs:
+  spec-check:
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    # PR 번호만으로 묶으면 옛 커밋의 실행을 다시 돌릴 때 새 커밋의 실행이 취소된다.
+    concurrency:
+      group: spec-check-${{ github.event.pull_request.number }}-${{ github.event.pull_request.head.sha }}
+      cancel-in-progress: true
+    permissions:
+      contents: read
+      issues: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: main
+          fetch-depth: 1
+          persist-credentials: false
+          sparse-checkout: |
+            scripts/harness
+            .agents
+      - name: 스펙과 대조
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+        run: python3 scripts/harness/spec_check.py --repo "$REPO" --pr "$PR"
