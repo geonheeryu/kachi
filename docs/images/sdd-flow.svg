@@ -94,7 +94,7 @@
   <text x="757" y="291" font-size="10.5" font-weight="700" fill="#6b3fc0">AI</text>
   <rect x="820" y="290" width="150" height="60" rx="8" fill="#ffffff" stroke="#8a97ab" stroke-width="1"/>
   <text x="895" y="319" font-weight="700" fill="#101c30">PR</text>
-  <text x="895" y="335" font-size="11" fill="#44546b">검토 봇 · CI</text>
+  <text x="895" y="335" font-size="11" fill="#44546b">스펙 대조 · 검토 봇 · CI</text>
   <rect x="930" y="279" width="34" height="16" rx="8" fill="#e4e9f1" stroke="#44546b" stroke-width="1"/>
   <text x="947" y="291" font-size="10.5" font-weight="700" fill="#44546b">코드</text>
   <rect x="892" y="279" width="34" height="16" rx="8" fill="#efe7fb" stroke="#6b3fc0" stroke-width="1"/>
