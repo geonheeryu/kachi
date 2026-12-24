@@ -64,7 +64,7 @@ _Aggregate Root_
 - claim 정보는 `PROCESSING`일 때만 존재한다. `claimedAt`/`claimedBy`는 함께 있거나 함께 없다.
 - 수동 복구는 이전 실패 사유를 history에 남기고 현재 snapshot의 `failureReason`,
   `dispatchAttempts`, claim 정보를 초기화하며 새 dispatch outbox를 생성한다.
-- `PENDING`이나 `PUBLISHING` outbox가 있는 알림은 재발행하지 않고 기한 초과로도 끝내지 않는다 (계획, 미구현).
+- `PENDING`이나 `PUBLISHING` outbox가 있는 알림은 재발행하지 않고 기한 초과로도 끝내지 않는다.
 - 재발행과 기한 초과의 종료는 알림의 조건부 갱신과 outbox 변경을 같은 트랜잭션에 저장한다 (계획, 미구현).
 - adapter는 상태를 직접 조작하지 않고 core use case를 통해 변경한다.
 
@@ -142,7 +142,7 @@ _Aggregate Root_
 - `recordFailure(reason, retryPolicy, now)`: 발행 실패 기록. retry 한도 안이면
   `PUBLISHING -> PENDING` + `nextRetryAt` 계산, 한도 도달이면 `PUBLISHING -> DEAD`
 - `markDead(reason)`: 즉시 자동 재시도 종료. `PUBLISHING -> DEAD`
-- `recoverToPending(now)`: 운영자 복구. `DEAD -> PENDING`, 카운터·실패 정보 초기화. 멈춘 알림의 재발행도 이 전이를 쓴다 (계획, 미구현)
+- `recoverToPending(now)`: 운영자 복구. `DEAD -> PENDING`, 카운터·실패 정보 초기화. 멈춘 알림의 재발행도 이 전이를 쓴다
 
 #### 규칙(Rules)
 
