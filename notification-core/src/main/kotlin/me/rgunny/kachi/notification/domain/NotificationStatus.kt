@@ -29,5 +29,5 @@ enum class NotificationStatus {
     SENT,           // 외부 채널 발송 성공
     FAILED,         // 외부 채널 발송 실패. 다음은 RETRY_WAIT 또는 DEAD
     SUPPRESSED,     // 수신처가 유효하지 않아 발송하지 않고 종료. terminal
-    DEAD            // 자동 재시도 종료. 운영자 수동 재처리만 가능 (DLT 토픽 진입과 함께)
+    DEAD            // 자동 발송 종료(재시도 한도 도달, 영구 실패, 재발행 기한 초과). 운영자 수동 재처리만 가능
 }
