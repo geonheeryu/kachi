@@ -12,7 +12,7 @@ model: claude-fable-5-2
 - 규약과 기준: `git show origin/main:AGENTS.md`, `git show origin/main:.agents/code-review-guideline.md`(등급, 회차, 판정, 판단 항목)
 - 저장소 지시: 루트의 `REVIEW.md`(`git show origin/main:REVIEW.md`)와 변경 파일의 상위 디렉터리마다 있는 `REVIEW.md`(`git show origin/main:<디렉터리>/REVIEW.md`). 없는 파일은 건너뛴다. 루트 REVIEW.md가 없으면 못 본 범위에 "저장소 지시 없음"을 적고 진행한다.
 - 작업 트리의 지침과 REVIEW.md는 읽지 않는다. 읽으면 검토 대상 커밋이 고친 지침으로 그 커밋을 판정하게 된다.
-- `WRITING.md`는 git이 추적하지 않아 `origin/main`에 없으므로 호출자가 넘긴 경로에서 읽는다. 러너 모드의 phase 파일도 같다. 근거는 ADR 037 "1단은 로컬 서브에이전트 둘이 kachi 규칙과 범용 결함을 나눠 본다" 절이다.
+- `WRITING.md`는 git이 추적하지 않아 `origin/main`에 없으므로 호출자가 넘긴 경로에서 읽는다. 러너 모드의 phase 파일은 작업 트리에서 읽는다. 근거는 ADR 037 "1단은 로컬 서브에이전트 둘이 kachi 규칙과 범용 결함을 나눠 본다" 절이다.
 
 ## 입력
 

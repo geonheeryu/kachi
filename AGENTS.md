@@ -35,7 +35,7 @@
 ## 하네스
 
 - 이 저장소는 감독 모드(`harness.json`의 `mode: supervised`)라 러너를 쓰지 않는다.
-- PR이 둘 이상인 일은 `docs/SDD.md`의 흐름을 따른다. `plan-and-build`는 부모 이슈를 사용자에게 한 번 확정받고, 단계마다 스펙을 달고 `pr-review` 스킬을 거쳐 다음 단계로 이어서 한다.
+- PR이 둘 이상인 일은 `docs/SDD.md`의 흐름을 따른다. 그 순서는 `plan-and-build` 스킬이 밟는다.
 - 리뷰, PR 생성, 검토 봇과의 왕복은 `pr-review` 스킬을 따른다. 등급과 소명 규칙은 `.agents/code-review-guideline.md`(kachi 규칙)와 `.agents/pr-review-common.md`(범용 결함)에 있다.
 - ADR 초안, 부모 이슈, 단계 스펙에는 `tech-critic-lead`(판단 기준은 `.agents/tech-critic-beliefs.md`)의 판정문을 붙인다. 판정은 참고 의견이다. ADR과 부모 이슈는 사용자가 정하고, 확정된 목표 안의 단계 스펙은 세션이 정한다.
 
