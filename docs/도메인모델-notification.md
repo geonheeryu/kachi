@@ -84,8 +84,11 @@ _Enum_
                          └─▶ FAILED ─┬─▶ RETRY_WAIT ─▶ PROCESSING ...
                                      └─▶ DEAD ─▶ (운영자 수동 복구) REQUESTED
 
+운영자의 outbox 복구 (service):
+  PUBLISH_FAILED ─▶ REQUESTED
+
 멈춘 알림 (service, 계획, 미구현):
-  PUBLISHED | PUBLISH_FAILED | RETRY_WAIT ─┬─▶ REQUESTED (재발행, 운영자의 outbox 복구)
+  PUBLISHED | PUBLISH_FAILED | RETRY_WAIT ─┬─▶ REQUESTED (재발행)
                                            └─▶ DEAD      (기한 초과)
 ```
 
