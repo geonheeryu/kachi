@@ -6,7 +6,7 @@ stdin으로 Claude Code 훅 JSON(tool_name, tool_input, cwd)을 받는다.
 훅 자체의 설정 오류는 exit 1(비차단, 메시지만 표시).
 
 항상 차단:
-  - check_human_only의 명령                   PR 병합, LEASE 꼴이 아닌 강제 push, main으로의 push, --no-verify. 병합은 사람만 한다
+  - check_human_only의 명령                   PR 병합, LEASE에 맞지 않는 강제 push, main으로의 push, --no-verify. 병합은 사람만 한다
   - harness.json frozen_paths 안의 파일 편집   러너 세션이면 phase의 unfreeze는 허용
 감독 세션에서는 권한 모드와 무관하게 사용자 확인, 러너 세션에서는 차단:
   - DESTRUCTIVE_GIT의 명령                    미커밋 작업을 지우는 명령
@@ -56,7 +56,7 @@ GIT_TO_MAIN = re.compile(GIT + r"(?:checkout|switch)\s+(?!(?:\S+\s+)*?-[bBcC]\b)
 TOKEN_EDGE = "'\"(){}`"
 SEGMENT = re.compile(r"[;&|\n]+")
 MAIN_REFS = {"main", "heads/main", "refs/heads/main"}
-# 허용하는 강제 push의 꼴. 덮을 브랜치의 전체 이름과 원격 커밋을 글자로 적는다.
+# 허용하는 강제 push의 형식. 덮을 브랜치의 전체 이름과 원격 커밋을 글자로 적는다.
 # refs/heads/를 뺀 이름은 같은 이름의 태그에도 맞는다.
 # sha가 없으면 git은 원격 추적 브랜치를 기준으로 삼고, 그 값은 clone을 함께 쓰는 다른 세션의 fetch로 바뀐다.
 LEASE = re.compile(r"--force-with-lease=(refs/heads/[\w./-]+):[0-9a-f]{40}")
