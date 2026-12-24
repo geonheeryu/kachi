@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
 """단계 PR을 부모 이슈의 스펙 코멘트와 대조한다. 읽기만 하고 GitHub에 쓰지 않는다.
 
-대상은 본문의 이슈 줄(`Refs #N`, `Closes #N`)이 kind:parent 이슈를 가리키거나 스펙 코멘트의 URL을 가진 PR이다. 보는 것은 아래와 같다.
-  - 이슈 줄과 스펙 코멘트의 URL이 하나씩이고, 그 코멘트가 부모에 있고 쓰기 권한자가 쓴 것이다.
+이슈 줄은 `Refs`나 GitHub이 이슈를 닫는 낱말(`Closes`, `Fixes`, `Resolves`와 그 변형)과 `#N`으로 시작하는 줄이다. 대소문자, 앞의 불렛, 뒤의 콜론을 가리지 않는다.
+대상은 본문의 이슈 줄이 kind:parent 이슈를 가리키거나 스펙 코멘트의 URL을 가진 PR이다. 보는 것은 아래와 같다.
+  - 이슈 줄과 스펙 코멘트의 URL이 하나씩이고, 이슈 줄은 `Refs #N`이나 `Closes #N`으로 시작한다.
+  - 이슈 줄이 가리키는 이슈가 kind:parent이고, 스펙 코멘트가 그 이슈에 있고 쓰기 권한자가 쓴 것이다.
   - 스펙이 형식을 지키고(issue_check.check_stage_spec), `단계`가 부모의 단계 줄 하나와 같다.
-  - 바뀐 경로가 모두 `수정 범위` 안이다.
+  - 바뀐 경로가 모두 `수정 범위` 안이다. `ADR NNN` 줄은 그 번호의 ADR 파일을 뜻한다.
   - 부모에 이 스펙의 지문을 적은 판정 코멘트가 있다. 판정이 승인인지는 보지 않는다.
   - 부모를 닫는 PR이면 ADR에 그 부모를 가리키는 `> 미구현` 줄이 남아 있지 않다.
 파일은 작업 트리가 아니라 PR의 base와 head 커밋에서 읽는다. 완료 조건의 명령은 실행하지 않는다.
@@ -12,7 +14,8 @@
 Usage:
   python3 scripts/harness/spec_check.py --repo O/R --pr N
   python3 scripts/harness/spec_check.py --fingerprint --body-file F
-exit 0 통과나 대상 아님, 1 어긋남, 2 PR, 이슈, 파일 목록, 규칙 파일을 읽지 못함
+exit 0 통과나 대상 아님, 1 어긋남
+exit 2 PR, 이슈, 파일 목록, 규칙 파일, --body-file의 파일을 읽지 못했거나 읽을 ADR 파일이 상한을 넘음
 """
 from __future__ import annotations
 
@@ -34,15 +37,14 @@ from review_bot.text import log_line, plain
 
 PARENT_KIND = "kind:parent"
 ISSUE_LINE = re.compile(r"^(?P<verb>Refs|Closes) #(?P<issue>\d+)\b")
-# GitHub이 닫는 줄로 읽는 다른 낱말과 꼴. 이슈 줄이 없는 PR로 지나치지 않으려고 찾는다.
+# 정한 꼴이 아닌 이슈 줄. 이슈 줄이 없는 PR로 지나치지 않으려고 찾는다.
 OTHER_ISSUE_LINE = re.compile(r"^\s*(?:[-*+]\s+)?(?:refs|close[sd]?|fix(?:e[sd])?|resolve[sd]?):?\s+#(?P<issue>\d+)\b", re.I)
 SPEC_URL = re.compile(r"https://github\.com/(?P<repo>[^/\s]+/[^/\s]+)/issues/(?P<issue>\d+)#issuecomment-(?P<comment>\d+)")
 VERDICT = re.compile(r"^<!-- stage-verdict ([0-9a-f]{12}) -->\s*$")
 ADR_PATH = re.compile(r"^docs/decisions/\d{3}-[^/]+\.md$")
 PASS, SKIP, FAIL = "통과", "대상 아님", "어긋남"
 MESSAGE_MAX = 400
-# PR이 정하는 수만큼 API를 부르지 않게 하는 상한
-ISSUE_LINES_MAX = 10
+# 파일마다 API를 한 번 부르므로 두는 상한
 ADR_FILES_MAX = 300
 
 
@@ -53,7 +55,7 @@ class Unreadable(Exception):
 def read(*args: str) -> str:
     try:
         return github_api.gh(*args)
-    except RuntimeError as exc:
+    except (OSError, RuntimeError) as exc:
         raise Unreadable(str(exc)) from exc
 
 
@@ -157,7 +159,7 @@ def unimplemented_errors(repo: str, sha: str, parent: int) -> list[str]:
     return errors
 
 
-def spec_errors(repo: str, info: dict, spec: str, parent: dict, comments: list[dict], rules: dict) -> list[str]:
+def spec_errors(repo: str, info: dict, spec: str, parent_body: str, comments: list[dict], rules: dict) -> list[str]:
     number, base = info["number"], info["base"]["sha"]
     tracked = tree_paths(repo, base)
     ledger = set()
@@ -167,7 +169,7 @@ def spec_errors(repo: str, info: dict, spec: str, parent: dict, comments: list[d
     errors = [f"형식: {error}" for error in issue_check.check_stage_spec(spec, rules, tracked, ledger)]
     found = issue_check.sections(spec)
     if stage := found.get("단계"):
-        errors += stage_errors(stage, parent.get("body") or "", number)
+        errors += stage_errors(stage, parent_body, number)
     if scope := found.get("수정 범위"):
         files = pr_risk.fetch_files(repo, number)
         if files is None:
@@ -176,25 +178,32 @@ def spec_errors(repo: str, info: dict, spec: str, parent: dict, comments: list[d
     return errors + verdict_errors(spec, comments, rules)
 
 
+def parent_bodies(repo: str) -> dict[int, str]:
+    """부모 이슈의 번호와 본문. 한 번에 읽어 PR 본문의 이슈 줄 수만큼 API를 부르지 않는다."""
+    path = f"repos/{repo}/issues?labels={PARENT_KIND}&state=all&per_page=100"
+    try:
+        items = github_api.json_lines(read(path, "--paginate", "--jq", ".[] | {number, body} | @json"))
+    except ValueError as exc:
+        raise Unreadable(f"부모 이슈 목록의 응답을 읽지 못했다: {exc}") from exc
+    return {item["number"]: item["body"] or "" for item in items}
+
+
 def compare(repo: str, pr: int, rules: dict) -> tuple[str, list[str]]:
     """대조 결과와 까닭. 결과가 `대상 아님`이면 까닭 하나, `어긋남`이면 어긋난 것의 목록이다."""
     info = read_json(f"repos/{repo}/pulls/{pr}")
     lines = issue_lines(info.get("body") or "")
     if not lines:
         return SKIP, ["본문에 이슈 줄이 없다"]
-    if len(lines) > ISSUE_LINES_MAX:
-        return FAIL, [f"이슈 줄: {len(lines)}개로 상한 {ISSUE_LINES_MAX}개를 넘는다"]
-    issues = {number: read_json(f"repos/{repo}/issues/{number}") for number in sorted({line["issue"] for line in lines})}
-    parents = [number for number, issue in issues.items() if PARENT_KIND in [label["name"] for label in issue.get("labels", [])]]
+    parents = parent_bodies(repo)
     urls = [url for line in lines for url in line["urls"]]
-    if not parents and not urls:
+    if not urls and not any(line["issue"] in parents for line in lines):
         return SKIP, ["부모 이슈의 단계가 아니다"]
     if len(lines) != 1 or len(urls) != 1:
         return FAIL, [f"이슈 줄: 이슈 줄 하나에 스펙 코멘트의 URL 하나를 적는다(지금 이슈 줄 {len(lines)}개, URL {len(urls)}개)"]
     line, url = lines[0], urls[0]
     if not line["verb"]:
         return FAIL, ["이슈 줄: 줄 첫머리에 `Refs #N`이나 `Closes #N`으로 적는다"]
-    if not parents:
+    if line["issue"] not in parents:
         return FAIL, [f"이슈 줄: #{line['issue']}에 `{PARENT_KIND}` 레이블이 없다"]
     comments = parent_comments(repo, line["issue"])
     spec = next((comment for comment in comments if comment["id"] == int(url["comment"])), None)
@@ -202,7 +211,7 @@ def compare(repo: str, pr: int, rules: dict) -> tuple[str, list[str]]:
         return FAIL, [f"이슈 줄: URL의 코멘트가 #{line['issue']}의 코멘트가 아니다"]
     if not trusted(spec, rules):
         return FAIL, ["스펙: 쓰기 권한자가 쓴 코멘트가 아니다. 스펙으로 읽지 않는다"]
-    errors = spec_errors(repo, info, spec["body"], issues[line["issue"]], comments, rules)
+    errors = spec_errors(repo, info, spec["body"], parents[line["issue"]], comments, rules)
     if line["verb"] == "Closes":
         errors += unimplemented_errors(repo, info["head"]["sha"], line["issue"])
     return (FAIL, errors) if errors else (PASS, [])
@@ -211,7 +220,7 @@ def compare(repo: str, pr: int, rules: dict) -> tuple[str, list[str]]:
 def parent_comments(repo: str, issue: int) -> list[dict]:
     try:
         return github_api.issue_comments(repo, issue)
-    except (RuntimeError, ValueError) as exc:
+    except (OSError, RuntimeError, ValueError) as exc:
         raise Unreadable(str(exc)) from exc
 
 

@@ -57,7 +57,7 @@ class FakeGh:
         self.calls: list[tuple[str, ...]] = []
         self.fails = ""
         self.body = f"## 개요\n바꿈\nRefs #{PARENT} {URL}\n"
-        self.labels = {PARENT: ["kind:parent", "format:ok"]}
+        self.parents = [PARENT]
         self.parent_body = PARENT_BODY
         self.comments = [comment(SPEC_ID, SPEC), verdict()]
         self.files = [changed("scripts/a.py"), changed("docs/SDD.md"), changed("scripts/new.py", "added")]
@@ -77,9 +77,8 @@ class FakeGh:
             return json.dumps({"number": PR, "body": self.body, "base": {"sha": "base"}, "head": {"sha": "head"}})
         if path.endswith("/comments"):
             return "\n".join(json.dumps(item) for item in self.comments)
-        if path.startswith(f"repos/{REPO}/issues/"):
-            number = int(path.rsplit("/", 1)[1])
-            return json.dumps({"number": number, "body": self.parent_body, "labels": [{"name": name} for name in self.labels.get(number, [])]})
+        if path.startswith(f"repos/{REPO}/issues?labels=kind:parent&state=all"):
+            return "\n".join(json.dumps({"number": number, "body": self.parent_body}) for number in self.parents)
         if path.startswith(f"repos/{REPO}/git/trees/"):
             sha = path.rsplit("/", 1)[1].split("?")[0]
             return json.dumps({"truncated": self.truncated, "tree": [{"path": name, "type": "blob"} for name in self.trees[sha]]})
@@ -127,8 +126,7 @@ class TargetTests(SpecCheckCase):
         self.assertEqual(self.compare(), (spec_check.SKIP, ["본문에 이슈 줄이 없다"]))
 
     def test_pull_request_of_a_single_issue_is_not_a_target(self):
-        self.gh.labels = {PARENT: ["kind:defect"]}
-        self.gh.body = f"Closes #{PARENT}\n"
+        self.gh.body = "Closes #7\n"
         self.assertEqual(self.compare(), (spec_check.SKIP, ["부모 이슈의 단계가 아니다"]))
 
     def test_parent_without_spec_url_fails(self):
@@ -149,13 +147,15 @@ class TargetTests(SpecCheckCase):
                 self.gh.body = f"{word} #{PARENT} {URL}\n"
                 self.only_error("줄 첫머리에 `Refs #N`이나 `Closes #N`으로 적는다")
 
-    def test_many_issue_lines_fail_without_reading_the_issues(self):
-        self.gh.body = "".join(f"Refs #{number}\n" for number in range(1, 12))
-        self.only_error("11개로 상한 10개를 넘는다")
-        self.assertEqual(len(self.gh.calls), 1)
+    def test_many_issue_lines_do_not_change_the_target_or_the_number_of_calls(self):
+        self.gh.body = "".join(f"- Closes #{number}\n" for number in range(1, 31))
+        self.assertEqual(self.compare(), (spec_check.SKIP, ["부모 이슈의 단계가 아니다"]))
+        self.assertEqual(len(self.gh.calls), 2)
+        self.gh.body += f"Refs #{PARENT}\n"
+        self.only_error("이슈 줄 31개, URL 0개")
 
     def test_spec_url_on_an_issue_that_is_not_a_parent_fails(self):
-        self.gh.labels = {PARENT: ["kind:change"]}
+        self.gh.parents = [56]
         self.only_error("`kind:parent` 레이블이 없다")
 
     def test_deleted_comment_and_comment_of_another_issue_fail(self):
@@ -298,7 +298,7 @@ class CommandTests(SpecCheckCase):
         self.assertTrue(out.startswith("스펙 대조: 어긋남\n- 이슈 줄: "), out)
 
     def test_unreadable_input_is_neither_pass_nor_mismatch(self):
-        for part in (f"pulls/{PR}", f"issues/{PARENT}", "/comments", "git/trees/", "/files"):
+        for part in (f"pulls/{PR}", "issues?labels", "/comments", "git/trees/", "/files"):
             with self.subTest(part):
                 self.gh.fails = part
                 code, out, err = self.run_main()
@@ -320,8 +320,17 @@ class CommandTests(SpecCheckCase):
     def test_too_many_adr_files_are_unreadable(self):
         self.gh.body = self.gh.body.replace("Refs", "Closes")
         self.gh.trees["head"] = {f"docs/decisions/{number:03}-a.md": "" for number in range(spec_check.ADR_FILES_MAX + 1)}
-        self.assertEqual(self.run_main()[0], 2)
+        code, _, err = self.run_main()
+        self.assertEqual(code, 2)
+        self.assertIn("ADR 파일이 301개로 상한 300개를 넘는다", err)
         self.assertFalse([call for call in self.gh.calls if "?ref=head" in call[0]])
+
+    def test_missing_gh_is_unreadable(self):
+        def missing(*args, **kwargs):
+            raise FileNotFoundError("gh")
+
+        spec_check.github_api.gh = missing
+        self.assertEqual(self.run_main()[0], 2)
 
     def test_unreadable_files_are_not_a_mismatch(self):
         self.assertEqual(self.run_main("--fingerprint", "--body-file", "/nonexistent/spec.md")[0], 2)
