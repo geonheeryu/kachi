@@ -50,16 +50,19 @@ class FakeGh:
 
     단 인라인 코멘트는 inlines에 남는다. inline_bodies는 끝의 키를 뺀 글이다. summary_fails를 켜면 요약 쓰기가 실패한다.
     inline_response를 주면 인라인 코멘트를 단 요청에 그 글로 답한다.
+    trees는 커밋의 내용 해시이고, 적지 않은 커밋은 자기 SHA를 내용 해시로 쓴다.
     history는 PR의 커밋과 부모다. 주지 않으면 PR의 커밋은 head 하나이고 1단 결과 코멘트가 그 커밋을 덮는다.
     """
 
     def __init__(self, head=HEAD, comments=(), diff=PATCH, compared=None, inline=True, history=None):
         self.info = {
             "head": {"sha": head}, "user": {"login": AUTHOR}, "title": "제목", "body": "본문",
-            "changed_files": 3, "additions": 10, "deletions": 5, "commits": 1 if history is None else len(history),
+            "base": {"ref": "main"}, "changed_files": 3, "additions": 10, "deletions": 5, "commits": 1 if history is None else len(history),
         }
         self.history = history
         self.commits_fail = False
+        self.trees = {}
+        self.tree_fails = False
         self.comments = list(comments)
         self.diff = diff
         self.compared = diff if compared is None else compared
@@ -103,7 +106,12 @@ class FakeGh:
             if self.commits_fail:
                 raise RuntimeError("gh api 실패: 비밀 응답")
             history = {self.info["head"]["sha"]: []} if self.history is None else self.history
-            return "\n".join(json.dumps({"sha": sha, "parents": parents}) for sha, parents in history.items())
+            return "\n".join(json.dumps({"sha": sha, "parents": parents, "tree": self.trees.get(sha, sha)}) for sha, parents in history.items())
+        if "/git/commits/" in path:
+            if self.tree_fails:
+                raise RuntimeError("gh api 실패: 비밀 응답")
+            sha = path.rsplit("/", 1)[1]
+            return self.trees.get(sha, sha) + "\n"
         if path.endswith("/comments") and "/pulls/" in path:
             return "\n".join(json.dumps(c) for c in self.inlines)
         if path.endswith("/comments"):

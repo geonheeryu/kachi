@@ -1546,8 +1546,9 @@ class StageOneCoverageTests(unittest.TestCase):
         self.assertNotIn("비밀 응답", gh.summary())
 
     def test_list_that_cannot_be_read_is_a_failure(self):
-        lines = ("글", "[]", "3", "{}", '{"sha": null, "parents": []}', '{"sha": "abc", "parents": []}',
-                 f'{{"sha": "{HEAD}", "parents": null}}', f'{{"sha": "{HEAD}", "parents": [[]]}}')
+        good = {"sha": HEAD, "parents": [], "tree": HEAD}
+        broken = ({"sha": None}, {"sha": "abc"}, {"parents": None}, {"parents": [[]]}, {"tree": None}, {"tree": "abc"})
+        lines = ("글", "[]", "3", "{}", *(json.dumps({**good, **change}) for change in broken))
         for line in lines:
             with self.subTest(line=line):
                 gh = FakeGh()
@@ -1597,6 +1598,51 @@ def decision(number, answer=REJECT, note="`src/A.kt:3`이 막는다", same_as=""
 def confirming(*decisions):
     """확인을 기대하는 실행의 환경 변수."""
     return {"PR_REVIEW_EXPECTED": "bug,confirm", "PR_REVIEW_RESULT_CONFIRM": json.dumps({"decisions": list(decisions)})}
+
+
+
+class UnchangedMergeCoverageTests(unittest.TestCase):
+    """앞 PR이 squash로 병합된 main을 위 PR에 병합한다. A는 앞 PR의 커밋, B는 이 PR의 커밋, MERGE는 병합 커밋이다."""
+
+    A, B, MERGE, MAIN = (sha(number) for number in (0xA, 0xB, 0xC, 0xD))
+    HISTORY = {A: [sha(1)], B: [A], MERGE: [B, MAIN]}
+    TREES = {MERGE: B, MAIN: A}
+
+    def post(self, history=None, trees=None, end=B, base="main", tree_fails=False):
+        gh = FakeGh(head=self.MERGE, history=history or self.HISTORY, comments=[stage1_comment(end)])
+        gh.trees, gh.tree_fails = trees or self.TREES, tree_fails
+        gh.info["base"] = {"ref": base}
+        self.assertEqual(run_post(gh, json.dumps(result()), head=self.MERGE), 0)
+        return gh, parse_state(gh.summary())["stage1"]
+
+    def test_merge_that_changes_nothing_is_not_listed(self):
+        gh, stage1 = self.post()
+        self.assertEqual(stage1, {"unreviewed": [], "failed": ""})
+        self.assertIn("- 1단 결과 코멘트와 대조한 커밋 3개", gh.summary())
+
+    def test_merge_that_breaks_one_condition_is_listed(self):
+        side = sha(0xE)
+        cases = {
+            "부모가 하나": ({"history": {**self.HISTORY, self.MERGE: [self.B]}}, [self.MERGE]),
+            "둘째 부모가 PR의 커밋": (
+                {"history": {self.A: [sha(1)], self.B: [self.A], side: [self.A], self.MERGE: [self.B, side]}, "trees": {self.MERGE: self.B, side: self.A}},
+                [side, self.MERGE],
+            ),
+            "결과가 첫 부모와 다름": ({"trees": {self.MAIN: self.A}}, [self.MERGE]),
+            "main의 내용이 이력에 없음": ({"trees": {self.MERGE: self.B}}, [self.MERGE]),
+            "main의 내용과 같은 커밋이 1단 미확인": ({"trees": {self.MERGE: self.B, self.MAIN: self.B}, "end": self.A}, [self.B, self.MERGE]),
+            "base가 main이 아님": ({"base": "feat/front"}, [self.MERGE]),
+        }
+        for name, (change, unreviewed) in cases.items():
+            with self.subTest(name):
+                self.assertEqual(self.post(**change)[1], {"unreviewed": [commit[:7] for commit in unreviewed], "failed": ""})
+
+    def test_content_that_cannot_be_read_is_a_failure(self):
+        for change in ({"tree_fails": True}, {"trees": {self.MERGE: self.B, self.MAIN: "abc"}}):
+            with self.subTest(change=change):
+                gh, stage1 = self.post(**change)
+                self.assertEqual(stage1, {"unreviewed": [], "failed": "병합 커밋의 내용을 확인하지 못했다."})
+                self.assertNotIn("비밀 응답", gh.summary())
 
 
 class CandidatesTests(unittest.TestCase):

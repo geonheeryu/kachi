@@ -113,6 +113,71 @@ class PushRangeTests(GateTest):
         self.assert_passed(self.repo.gate())
 
 
+class UnchangedMergeTests(GateTest):
+    """앞 PR이 squash로 병합된 main을 위 PR의 브랜치에 병합한다. 커밋은 병합 커밋 말고 모두 1단 기록이 있다."""
+
+    def setUp(self):
+        super().setUp()
+        self.front = self.repo.change("docs/a.md")
+        self.repo.note(self.front, STAGE1)
+        self.repo.note(self.repo.change("docs/b.md"), STAGE1)
+
+    def squash_front(self, publish: bool = True) -> None:
+        """main에 앞 PR의 내용을 커밋 하나로 넣는다."""
+        git("switch", "-q", "main", cwd=self.repo.root)
+        git("merge", "-q", "--squash", self.front, cwd=self.repo.root)
+        self.repo.commit("squash")
+        if publish:
+            self.repo.publish("main")
+        git("switch", "-q", "feat/x", cwd=self.repo.root)
+
+    def merge_main(self, *options: str) -> str:
+        git("merge", "-q", "-s", "ours", "--no-ff", "-m", "merge main", *options, "main", cwd=self.repo.root)
+        return head(self.repo)
+
+    def test_merge_that_changes_nothing_needs_no_note(self):
+        self.squash_front()
+        self.merge_main()
+        self.assert_passed(self.repo.gate())
+
+    def test_commit_with_one_parent_needs_a_note(self):
+        self.squash_front()
+        git("commit", "-q", "--allow-empty", "-m", "empty", cwd=self.repo.root)
+        self.assert_blocked(self.repo.gate(), head(self.repo), "stage1:")
+
+    def test_merge_of_a_commit_outside_origin_main_needs_a_note(self):
+        self.squash_front(publish=False)
+        self.repo.note(git("rev-parse", "main", cwd=self.repo.root).strip(), STAGE1)
+        self.assert_blocked(self.repo.gate((self.merge_main(), "refs/heads/feat/x", ZERO)), head(self.repo), "stage1:")
+
+    def test_merge_that_changes_the_branch_needs_a_note(self):
+        self.squash_front()
+        git("merge", "-q", "-s", "ours", "--no-ff", "--no-commit", "main", cwd=self.repo.root)
+        merge = self.repo.change("docs/c.md")
+        self.assert_blocked(self.repo.gate(), merge, "stage1:")
+
+    def test_main_with_another_change_needs_a_note(self):
+        self.squash_front()
+        git("switch", "-q", "main", cwd=self.repo.root)
+        self.repo.change("docs/other.md")
+        self.repo.publish("main")
+        git("switch", "-q", "feat/x", cwd=self.repo.root)
+        self.assert_blocked(self.repo.gate((self.merge_main(), "refs/heads/feat/x", ZERO)), head(self.repo), "stage1:")
+
+    def test_front_commit_without_a_review_does_not_exempt_the_merge(self):
+        git("notes", "--ref=kachi-review", "remove", self.front, cwd=self.repo.root)
+        self.repo.publish("feat/x")
+        self.squash_front()
+        self.assert_blocked(self.repo.gate((self.merge_main(), "refs/heads/feat/x", ZERO)), head(self.repo), "stage1:")
+
+    def test_repository_without_origin_main_exempts_nothing(self):
+        self.repo.publish("feat/x")
+        self.squash_front()
+        merge = self.merge_main()
+        git("update-ref", "-d", "refs/remotes/origin/main", cwd=self.repo.root)
+        self.assert_blocked(self.repo.gate(), merge, "stage1:")
+
+
 class NoteTests(GateTest):
     def test_docs_commit_needs_no_verify_line(self):
         self.repo.note(self.repo.change("docs/a.md"), STAGE1)
