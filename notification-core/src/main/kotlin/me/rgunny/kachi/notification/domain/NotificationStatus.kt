@@ -14,6 +14,10 @@ package me.rgunny.kachi.notification.domain
  *                          └─▶ FAILED ─┬─ 재시도 가능 → RETRY_WAIT ─▶ PROCESSING ...
  *                                      └─ 한도 도달   → DEAD ─▶ DLT 토픽 진입 (운영자 수동 재처리 큐)
  *
+ * 멈춘 알림의 재발행과 종료 흐름:
+ *   PUBLISHED | PUBLISH_FAILED | RETRY_WAIT ─┬─▶ REQUESTED (재발행)
+ *                                            └─▶ DEAD      (재발행 기한 초과)
+ *
  */
 enum class NotificationStatus {
 

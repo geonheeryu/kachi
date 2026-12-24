@@ -265,6 +265,93 @@ class NotificationTest {
         assertFailsWith<IllegalStateException> { notification.markSuppressed(now.plusSeconds(1), "binding revoked") }
     }
 
+    @ParameterizedTest
+    @EnumSource(value = NotificationStatus::class, names = ["PUBLISHED", "PUBLISH_FAILED", "RETRY_WAIT"])
+    @DisplayName("멈춘 알림은 시도 횟수를 유지한 채 REQUESTED로 되돌린다")
+    fun republishStalled(status: NotificationStatus) {
+        val stalled = restored(status, failureReason = "broker-down", dispatchAttempts = 2)
+        val republishedAt = now.plusSeconds(600)
+
+        val republished = stalled.republishToRequested(republishedAt, "stalled")
+
+        assertEquals(NotificationStatus.REQUESTED, republished.status)
+        assertEquals(2, republished.dispatchAttempts)
+        assertNull(republished.failureReason)
+        assertEquals(republishedAt, republished.lastTransitionAt)
+        val history = republished.uncommittedHistories.single()
+        assertEquals(status, history.fromStatus)
+        assertEquals(NotificationStatus.REQUESTED, history.toStatus)
+        assertEquals("stalled", history.reason)
+        assertEquals(status, stalled.status)
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = NotificationStatus::class, names = ["PUBLISHED", "PUBLISH_FAILED", "RETRY_WAIT"])
+    @DisplayName("재발행 기한을 넘긴 알림은 시도 횟수를 유지한 채 DEAD로 끝난다")
+    fun expireStalled(status: NotificationStatus) {
+        val stalled = restored(status, dispatchAttempts = 1)
+        val expiredAt = now.plusSeconds(600)
+
+        val expired = stalled.expireToDead(expiredAt, "republish deadline exceeded")
+
+        assertEquals(NotificationStatus.DEAD, expired.status)
+        assertEquals(1, expired.dispatchAttempts)
+        assertEquals("republish deadline exceeded", expired.failureReason)
+        assertEquals(expiredAt, expired.lastTransitionAt)
+        val history = expired.uncommittedHistories.single()
+        assertEquals(status, history.fromStatus)
+        assertEquals(NotificationStatus.DEAD, history.toStatus)
+        assertEquals("republish deadline exceeded", history.reason)
+    }
+
+    @ParameterizedTest
+    @EnumSource(
+        value = NotificationStatus::class,
+        mode = EnumSource.Mode.EXCLUDE,
+        names = ["PUBLISHED", "PUBLISH_FAILED", "RETRY_WAIT"],
+    )
+    @DisplayName("멈춘 상태가 아니면 재발행하거나 기한으로 끝낼 수 없다")
+    fun rejectRepublishAndExpireFromOtherStatus(status: NotificationStatus) {
+        val notification = restored(status)
+
+        assertFailsWith<IllegalStateException> { notification.republishToRequested(now.plusSeconds(1), "stalled") }
+        assertFailsWith<IllegalStateException> { notification.expireToDead(now.plusSeconds(1), "deadline") }
+    }
+
+    @Test
+    @DisplayName("재발행과 기한 종료는 빈 사유를 받지 않는다")
+    fun rejectBlankReasonOfRepublishAndExpire() {
+        val stalled = restored(NotificationStatus.PUBLISHED)
+
+        assertFailsWith<IllegalArgumentException> { stalled.republishToRequested(now.plusSeconds(1), " ") }
+        assertFailsWith<IllegalArgumentException> { stalled.expireToDead(now.plusSeconds(1), " ") }
+    }
+
+    private fun restored(
+        status: NotificationStatus,
+        failureReason: String? = null,
+        dispatchAttempts: Int = 0,
+    ): Notification {
+        val processing = status == NotificationStatus.PROCESSING
+        return Notification.restore(
+            id = NotificationId.newId(),
+            requestId = REQUEST_ID,
+            requester = REQUESTER,
+            channel = NotificationChannel.SLACK,
+            recipientId = "user-1",
+            message = MESSAGE,
+            origin = NotificationOrigin.NONE,
+            requestedAt = now,
+            status = status,
+            failureReason = failureReason,
+            updatedAt = now,
+            lastTransitionAt = now,
+            dispatchAttempts = dispatchAttempts,
+            claimedAt = now.takeIf { processing },
+            claimedBy = "worker-1".takeIf { processing },
+        )
+    }
+
     private fun publishedNotification(): Notification {
         return notification().markPublished(now.plusSeconds(1))
     }

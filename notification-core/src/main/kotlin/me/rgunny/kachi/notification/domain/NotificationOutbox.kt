@@ -17,7 +17,7 @@ import java.time.Instant
  * PENDING ─▶ PUBLISHING ─┬─▶ PUBLISHED
  *                        ├─▶ PENDING    (실패 시 retry 가능)
  *                        └─▶ DEAD       (재시도 한도 초과 또는 즉시 DEAD)
- * DEAD ─▶ PENDING (운영자 수동 복구)
+ * DEAD ─▶ PENDING (운영자 수동 복구, 멈춘 알림의 재발행)
  */
 class NotificationOutbox private constructor(
     val id: NotificationOutboxId,
@@ -214,7 +214,7 @@ class NotificationOutbox private constructor(
     }
 
     /**
-     * 운영자 복구.
+     * 운영자 복구와 멈춘 알림의 재발행.
      * NotificationOutboxStatus: [DEAD --> PENDING]
      */
     fun recoverToPending(now: Instant): NotificationOutbox {
