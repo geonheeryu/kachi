@@ -35,7 +35,9 @@ class NotificationRoutingKafkaConfig {
     }
 
     /**
-     * FixedBackOff의 maxAttempts는 재시도 횟수라서, 설정의 maxAttempts가 전체 처리 시도 횟수가 되도록 1을 뺀다.
+     * 재시도를 다 쓴 레코드를 DLT로 보내는 error handler를 만드는 함수.
+     *
+     * [FixedBackOff]의 maxAttempts는 첫 시도를 뺀 재시도 횟수다.
      */
     @Bean
     fun notificationRoutingErrorHandler(
