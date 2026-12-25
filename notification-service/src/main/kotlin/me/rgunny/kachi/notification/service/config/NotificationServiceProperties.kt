@@ -40,6 +40,7 @@ data class NotificationServiceProperties(
         val publishingVisibilityTimeout: Duration,
         val retry: Retry,
         val scheduler: Scheduler,
+        val backlog: Backlog,
     ) {
 
         data class Retry(
@@ -50,6 +51,12 @@ data class NotificationServiceProperties(
 
         data class Scheduler(
             val enabled: Boolean,
+        )
+
+        /** outbox 밀림을 측정하는 주기 작업 설정. */
+        data class Backlog(
+            val fixedDelay: Duration,
+            val initialDelay: Duration,
         )
 
     }
