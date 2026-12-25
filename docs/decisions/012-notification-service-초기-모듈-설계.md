@@ -82,6 +82,8 @@ notification-worker  -> notification-core -> notification-contract
 
 ### notification-core
 
+> ADR 050으로 대체
+
 헥사고날 아키텍처의 안쪽 도메인+애플리케이션 레이어다. 알림 도메인 규칙과 유스케이스를 담는다.
 
 ```text

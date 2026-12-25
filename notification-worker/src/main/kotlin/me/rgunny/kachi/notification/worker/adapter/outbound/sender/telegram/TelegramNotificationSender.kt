@@ -77,17 +77,18 @@ class TelegramNotificationSender internal constructor(
             SendNotificationResult.TransientFailure(
                 RetryFailure.external(
                     code = "TELEGRAM_SEND_MESSAGE_REQUEST_FAILED",
-                    message = exception.message ?: "telegram sendMessage request failed",
+                    message = "telegram sendMessage request failed. exception=${VendorHttpExceptionClassifier.exceptionNames(exception)}",
                     source = FailureSource.NETWORK,
                     category = FailureCategory.TRANSIENT_ERROR,
                 )
             )
         } catch (exception: Exception) {
-            log.warn("telegram sendMessage failed by unexpected exception", exception)
+            val exceptionNames = VendorHttpExceptionClassifier.exceptionNames(exception)
+            log.warn("telegram sendMessage failed by unexpected exception. exception={}", exceptionNames)
             SendNotificationResult.TransientFailure(
                 RetryFailure.external(
                     code = "TELEGRAM_SEND_MESSAGE_UNKNOWN_ERROR",
-                    message = exception.message ?: "telegram sendMessage unknown error",
+                    message = "telegram sendMessage unknown error. exception=$exceptionNames",
                     source = FailureSource.VENDOR,
                     category = FailureCategory.UNKNOWN,
                 )
