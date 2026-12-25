@@ -115,8 +115,6 @@ aggregate는 불변이고 전이 메서드가 새 인스턴스를 돌려준다. 
 
 sender는 vendor 응답을 `RetryFailure(source, category)`로 바꿔 돌려준다. 429는 rate limit, 5xx와 timeout은 일시 실패, 401·403과 그 밖의 4xx는 영구 실패다. 재시도할지는 core의 `RetryPolicy`가 정하고, listener는 분류 결과만 보고 ack 여부를 정한다. 그래서 알림 상태와 Kafka 재시도 시점이 어긋나지 않는다.
 
-실패 사유(`failureReason`)와 sender 로그에는 예외 클래스 이름만 남기고 예외 메시지와 stack trace를 싣지 않는다. WebClient의 stack trace에는 요청 URI가 찍히고, 그 URI에 webhook 주소나 bot token이 들어 있다.
-
 한도를 다 쓴 알림은 `DEAD`로 저장하고 ack한다. DLT는 깨진 payload나 예상 밖 예외처럼 처리 자체가 불가능한 메시지를 받는 곳이다. DLT 메시지는 원본 위치(topic·partition·offset)를 unique 키로 저장한다.
 
 상세문서: [ADR 014](decisions/014-notification-dispatch-retry-classification.md) · [ADR 018](decisions/018-재시도-폭주-방지와-복구-트래픽-제어.md)
