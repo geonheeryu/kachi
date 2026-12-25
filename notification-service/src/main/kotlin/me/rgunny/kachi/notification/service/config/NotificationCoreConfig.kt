@@ -4,6 +4,7 @@ import java.time.Clock
 import me.rgunny.kachi.notification.application.port.inbound.admin.NotificationAdminUseCase
 import me.rgunny.kachi.notification.application.port.inbound.dispatch.PublishNotificationDispatchUseCase
 import me.rgunny.kachi.notification.application.port.inbound.dlt.NotificationDltMessageAdminUseCase
+import me.rgunny.kachi.notification.application.port.inbound.outbox.MeasureNotificationOutboxBacklogUseCase
 import me.rgunny.kachi.notification.application.port.inbound.outbox.NotificationOutboxAdminUseCase
 import me.rgunny.kachi.notification.application.port.inbound.request.RequestNotificationUseCase
 import me.rgunny.kachi.notification.application.port.outbound.dlt.NotificationDltMessageAdminPersistencePort
@@ -15,6 +16,7 @@ import me.rgunny.kachi.notification.application.port.outbound.notification.Notif
 import me.rgunny.kachi.notification.application.port.outbound.notification.NotificationRepublishPersistencePort
 import me.rgunny.kachi.notification.application.port.outbound.notification.NotificationRequestPersistencePort
 import me.rgunny.kachi.notification.application.port.outbound.outbox.NotificationOutboxPersistencePort
+import me.rgunny.kachi.notification.application.service.MeasureNotificationOutboxBacklogService
 import me.rgunny.kachi.notification.application.service.NotificationAdminService
 import me.rgunny.kachi.notification.application.service.NotificationDltMessageAdminService
 import me.rgunny.kachi.notification.application.service.NotificationOutboxAdminService
@@ -100,6 +102,17 @@ class NotificationCoreConfig {
             outboxPersistencePort = outboxPersistencePort,
             dispatchPublisher = dispatchPublisher,
             policy = outboxPublishPolicy,
+            clock = clock,
+        )
+    }
+
+    @Bean
+    fun measureNotificationOutboxBacklogUseCase(
+        outboxPersistencePort: NotificationOutboxPersistencePort,
+        clock: Clock,
+    ): MeasureNotificationOutboxBacklogUseCase {
+        return MeasureNotificationOutboxBacklogService(
+            outboxPersistencePort = outboxPersistencePort,
             clock = clock,
         )
     }

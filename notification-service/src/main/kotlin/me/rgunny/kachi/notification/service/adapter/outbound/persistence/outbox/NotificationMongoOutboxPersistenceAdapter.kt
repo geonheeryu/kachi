@@ -49,6 +49,17 @@ class NotificationMongoOutboxPersistenceAdapter(
             .awaitSingle()
     }
 
+    override suspend fun findOldestCreatedAt(statuses: Set<NotificationOutboxStatus>): Instant? {
+        return mongoTemplate.findOne(oldestCreatedQuery(statuses), NotificationOutboxDocument::class.java)
+            .awaitSingleOrNull()
+            ?.createdAt
+    }
+
+    override suspend fun countByStatus(status: NotificationOutboxStatus): Long {
+        return mongoTemplate.count(outboxStatusQuery(status), NotificationOutboxDocument::class.java)
+            .awaitSingle()
+    }
+
     override suspend fun findPublishable(now: Instant, batchSize: Int): List<NotificationOutbox> {
         val query = Query.query(
             Criteria.where(FIELD_OUTBOX_STATUS).`is`(NotificationOutboxStatus.PENDING.name)
@@ -145,13 +156,26 @@ class NotificationMongoOutboxPersistenceAdapter(
 
     private companion object {
         const val FIELD_ID = "_id"
-        const val FIELD_OUTBOX_STATUS = "outboxStatus"
         const val FIELD_RETRY_COUNT = "retryCount"
         const val FIELD_NEXT_RETRY_AT = "nextRetryAt"
         const val FIELD_LAST_ERROR = "lastError"
         const val FIELD_PUBLISHED_AT = "publishedAt"
-        const val FIELD_CREATED_AT = "createdAt"
         const val FIELD_CLAIMED_AT = "claimedAt"
         const val FIELD_CLAIMED_BY = "claimedBy"
     }
+}
+
+private const val FIELD_OUTBOX_STATUS = "outboxStatus"
+private const val FIELD_CREATED_AT = "createdAt"
+
+/** 주어진 상태의 행 가운데 가장 먼저 만들어진 하나를 찾는 조회문을 만드는 함수. */
+internal fun oldestCreatedQuery(statuses: Set<NotificationOutboxStatus>): Query {
+    return Query(Criteria.where(FIELD_OUTBOX_STATUS).`in`(statuses.map { it.name }))
+        .with(Sort.by(Sort.Order.asc(FIELD_CREATED_AT)))
+        .limit(1)
+}
+
+/** 한 상태의 행을 모두 고르는 조회문을 만드는 함수. */
+internal fun outboxStatusQuery(status: NotificationOutboxStatus): Query {
+    return Query(Criteria.where(FIELD_OUTBOX_STATUS).`is`(status.name))
 }
