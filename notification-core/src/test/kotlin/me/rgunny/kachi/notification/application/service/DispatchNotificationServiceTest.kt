@@ -20,7 +20,6 @@ import me.rgunny.kachi.notification.fake.FakeNotificationDispatchPersistencePort
 import me.rgunny.kachi.notification.fake.FakeNotificationPersistencePort
 import me.rgunny.kachi.notification.fake.FakeRecipientResolverPort
 import me.rgunny.kachi.notification.fake.FakeSender
-import me.rgunny.kachi.notification.fake.MutableClock
 import me.rgunny.kachi.notification.fixture.NotificationTestFixture.CLOCK
 import me.rgunny.kachi.notification.fixture.NotificationTestFixture.DEDUPE_TTL
 import me.rgunny.kachi.notification.fixture.NotificationTestFixture.IDEMPOTENCY_KEY_TTL
@@ -34,6 +33,7 @@ import me.rgunny.kachi.notification.domain.retry.FailureCategory
 import me.rgunny.kachi.notification.domain.retry.RetryFailure
 import me.rgunny.kachi.notification.domain.retry.RetryFailureCode
 import me.rgunny.kachi.notification.domain.retry.RetryPolicy
+import me.rgunny.kachi.notification.support.MutableClock
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
