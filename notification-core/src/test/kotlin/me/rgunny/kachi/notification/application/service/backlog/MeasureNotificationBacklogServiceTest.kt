@@ -1,7 +1,7 @@
-package me.rgunny.kachi.notification.application.service.monitoring
+package me.rgunny.kachi.notification.application.service.backlog
 
 import kotlin.test.assertEquals
-import me.rgunny.kachi.notification.application.port.inbound.monitoring.model.NotificationStatusBacklog
+import me.rgunny.kachi.notification.application.port.inbound.backlog.model.NotificationStatusBacklog
 import me.rgunny.kachi.notification.application.service.runSuspend
 import me.rgunny.kachi.notification.domain.NotificationStatus
 import me.rgunny.kachi.notification.fake.FakeNotificationBacklogPersistencePort
