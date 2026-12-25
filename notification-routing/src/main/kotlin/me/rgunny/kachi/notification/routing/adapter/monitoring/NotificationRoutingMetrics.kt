@@ -50,7 +50,7 @@ class NotificationRoutingMetrics(
     /**
      * 요약 생성부터 라우팅 완료까지 걸린 시간을 기록하는 함수.
      *
-     * 두 시각은 다른 프로세스의 시계에서 오므로 음수일 수 있고, Micrometer는 음수를 세지 않고 버린다.
+     * 두 시각은 다른 프로세스의 시계에서 오므로 [delay]가 음수일 수 있다.
      */
     fun recordRoutingDelay(delay: Duration) {
         registry.timer(NotificationRoutingMetricContract.Names.ROUTING_DELAY).record(delay.coerceAtLeast(Duration.ZERO))

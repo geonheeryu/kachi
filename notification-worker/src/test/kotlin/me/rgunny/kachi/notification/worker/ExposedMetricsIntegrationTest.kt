@@ -27,7 +27,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 /**
- * worker가 HTTP로 밖을 부른 뒤 `/actuator/prometheus`가 내는 지표를 본다.
+ * worker가 밖을 부른 뒤 `/actuator/prometheus`가 내는 지표의 통합 테스트.
  *
  * vendor와 user-service는 테스트 JVM 안의 [TestVendorServer]가 받는다.
  */
