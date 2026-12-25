@@ -20,5 +20,3 @@ fun counter(increaseAt: (Int) -> Int): String {
     val values = (0 until MINUTES).runningFold(0) { total, minute -> total + increaseAt(minute) }
     return gauge { values[it] }
 }
-
-fun constant(value: Number): String = gauge { value }
