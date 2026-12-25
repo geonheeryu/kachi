@@ -157,6 +157,7 @@ story 요약 저장과 outbox 행 기록은 항상 한 트랜잭션이다.
 
 ### 재시도에는 상한이 없다
 
+> ADR 059로 대체
 > 미구현. 이슈 #62. 지금 동작은 docs/README-notification.md
 
 - 재시도할 수 있는 실패는 같은 offset을 상한 없는 exponential backoff로 다시 처리한다. user-service와 broker의 장애, `RoutingJob` 조건부 저장의 어긋남이 해당한다.
