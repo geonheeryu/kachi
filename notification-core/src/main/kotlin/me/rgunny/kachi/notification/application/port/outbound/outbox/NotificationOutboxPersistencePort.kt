@@ -3,6 +3,7 @@ package me.rgunny.kachi.notification.application.port.outbound.outbox
 import java.time.Instant
 import me.rgunny.kachi.notification.domain.NotificationOutbox
 import me.rgunny.kachi.notification.domain.NotificationOutboxId
+import me.rgunny.kachi.notification.domain.NotificationOutboxStatus
 
 /**
  * 알림 outbox 영속화 port.
@@ -20,6 +21,12 @@ interface NotificationOutboxPersistencePort {
      * 자동 publish retry가 종료된 운영자 복구 대상 outbox 조회.
      */
     suspend fun findDead(batchSize: Int): List<NotificationOutbox>
+
+    /** [statuses]의 행 가운데 가장 이른 생성 시각(그런 행이 없으면 null)을 찾는 함수. */
+    suspend fun findOldestCreatedAt(statuses: Set<NotificationOutboxStatus>): Instant?
+
+    /** 한 상태의 행을 모두 세는 함수. */
+    suspend fun countByStatus(status: NotificationOutboxStatus): Long
 
     suspend fun findPublishable(now: Instant, batchSize: Int): List<NotificationOutbox>
 
