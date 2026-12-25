@@ -55,7 +55,7 @@ _Aggregate Root_
 - requestId/requester/recipientId는 빈 값일 수 없다.
 - 허용되지 않은 상태에서의 전이는 예외로 차단한다. 
   멱등 마커와 저장소 unique 제약을 통과해도 같은 알림 row의 잘못된 상태 변경은 이 가드가 막는다 (최종 방어선).
-- 이미 `PROCESSING`인 알림의 `markProcessing`과 이미 `DEAD`인 알림의 `markDead`는 아무것도 바꾸지 않는다 (중복 메시지 대비).
+- 같은 메시지가 다시 와도 이미 `PROCESSING`인 알림의 `markProcessing`과 이미 `DEAD`인 알림의 `markDead`는 아무것도 바꾸지 않는다.
 - `SENT`·`DEAD`·`SUPPRESSED`는 자동 처리의 종착 상태다.
 - 알림은 접수부터 worker의 claim까지 `REQUESTED`다. 발행 대기, 발행 재시도 중, 발행 완료를 알림 상태로 가르지 않고, 발행 여부의 원본은 outbox(`outboxStatus`, `publishedAt`, `lastError`)다.
 - 모든 상태 전이는 `uncommittedHistories`에 `NotificationHistory`로 쌓이고, 
@@ -219,7 +219,7 @@ Kafka retry가 끝나 DLT에 도달한 `notification.dispatch` record의 운영�
 
 #### 속성(Attributes)
 
-- `id`: 원본 record의 topic/partition/offset에서 결정적으로 생성한 `NotificationDltMessageId` (멱등 키)
+- `id`: `NotificationDltMessageId` 원본 record의 topic/partition/offset에서 결정적으로 생성하는 멱등 키
 - `originalTopic` / `originalPartition` / `originalOffset` / `originalTimestamp`: 원본 record 위치와 시각
 - `dltTopic` / `dltPartition` / `dltOffset` / `deadLetteredAt`: DLT record 위치와 시각
 - `consumerGroup` / `messageKey` / `payload`: 소비 맥락과 원본 payload
