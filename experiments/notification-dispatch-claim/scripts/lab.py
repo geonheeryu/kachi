@@ -157,10 +157,15 @@ def db_counters():
 
 
 def dead_letters(topic, prefix):
-    """DLT에 있는 메시지 가운데 요청 id가 prefix로 시작하는 것의 수."""
-    out = sh("docker", "exec", KAFKA, "/opt/kafka/bin/kafka-console-consumer.sh", "--bootstrap-server", BROKER,
-             "--topic", f"{TOPIC}.{topic}.dlt", "--from-beginning", "--timeout-ms", "5000", check=False)
-    return sum(1 for line in out.splitlines() if f'"{prefix}' in line)
+    """DLT에 있는 메시지 가운데 요청 id가 prefix로 시작하는 것의 수. topic의 메시지를 다 읽지 못했으면 회차를 버린다."""
+    name = f"{TOPIC}.{topic}.dlt"
+    offsets = sh("docker", "exec", KAFKA, "/opt/kafka/bin/kafka-get-offsets.sh", "--bootstrap-server", BROKER, "--topic", name)
+    total = sum(int(line.rsplit(":", 1)[1]) for line in offsets.splitlines())
+    lines = sh("docker", "exec", KAFKA, "/opt/kafka/bin/kafka-console-consumer.sh", "--bootstrap-server", BROKER,
+               "--topic", name, "--from-beginning", "--timeout-ms", "5000").splitlines()
+    if len(lines) != total:
+        raise RuntimeError(f"{name} {len(lines)}/{total}")
+    return sum(1 for line in lines if f'"{prefix}' in line)
 
 
 def percentile(values, q):
@@ -257,7 +262,7 @@ def publish_failures():
 
 
 def freeze(rounds=10):
-    """접수를 시작하고 0~2초 사이에 service 프로세스를 5초 멈췄다가 잇는다(긴 GC나 VM 정지).
+    """첫 저장을 확인하고 0~2초 사이에 service 프로세스를 5초 멈췄다가 잇는다(긴 GC나 VM 정지).
 
     멈추는 때는 첫 발송이 아니라 첫 저장에서 잰다. 첫 발송까지의 시간은 버전마다 다르다.
     """

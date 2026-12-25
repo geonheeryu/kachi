@@ -7,7 +7,7 @@ build() {
   sha="$(git rev-parse "$2^{commit}")"
   local src="$state/src/$sha"
   mkdir -p "$src" "$state/jars/$name"
-  git archive "$sha" | tar -x -C "$src"
+  git -C "$(git rev-parse --show-toplevel)" archive "$sha" | tar -x -C "$src"
   (cd "$src" && ./gradlew -q :notification-service:bootJar :notification-worker:bootJar)
   cp "$(ls "$src"/notification-service/build/libs/*.jar | grep -v plain)" "$state/jars/$name/service.jar"
   cp "$(ls "$src"/notification-worker/build/libs/*.jar | grep -v plain)" "$state/jars/$name/worker.jar"

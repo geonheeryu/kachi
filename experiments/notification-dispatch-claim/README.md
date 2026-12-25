@@ -1,8 +1,6 @@
 # 발행 상태를 바꾸기 전과 후의 재시도와 지연 비교
 
-worker가 메시지를 받자마자 발송하게 바꾼 것(ADR 054, #181)의 효과를 재는 실험이다.
-바꾸기 전에는 relay가 메시지를 보낸 뒤 알림을 `PUBLISHED`로 고쳤고, worker는 그 표시가 없으면 1초 뒤 다시 받았다.
-바꾼 뒤에는 발행했는지를 outbox에만 적고 worker는 `REQUESTED`인 알림을 바로 발송한다.
+worker가 메시지를 받자마자 발송하게 바꾼 것(ADR 054, #181)의 효과를 재는 실험이다. 바꾸기 전에는 relay가 메시지를 보낸 뒤 알림을 `PUBLISHED`로 고쳤고, worker는 그 표시가 없으면 1초 뒤 다시 받았다. 바꾼 뒤에는 발행했는지를 outbox에만 적고 worker는 `REQUESTED`인 알림을 바로 발송한다.
 
 | 이름 | 커밋 |
 | --- | --- |
@@ -20,7 +18,8 @@ notification-service 1대, notification-worker 5대, topic마다 partition 5개�
 | 멈춤 | 100건을 넣고 첫 저장 뒤 0~2초 사이에 service를 5초 멈춤. 10번 되풀이해 1,000건 | 3회 |
 | 강제 종료 | 200건이 모두 저장된 직후 service를 SIGKILL로 끝내고 다시 띄움. 4번 되풀이해 800건 | 3회 |
 
-- 전과 후를 번갈아 쟀고 회차마다 전이 먼저다. 회차마다 DB와 topic을 새로 만들고 200건으로 예열한다.
+- 전과 후를 번갈아 쟀고 회차마다 전이 먼저다.
+- 회차마다 DB와 topic을 새로 만들고 200건으로 예열한다.
 - 멈추는 때는 회차 번호를 시드로 쓰는 난수라 전과 후가 같다.
 - 지연은 접수 시각(`requestedAt`)부터 stub이 받은 때까지다. service가 요청을 받기 전에 기다린 시간은 들지 않는다. 분포는 나간 알림만 센다.
 - `not_ready`는 worker가 표시를 기다리느라 메시지를 되돌린 횟수다. 강제 종료의 값에는 다시 뜬 service를 확인하려고 넣은 20건의 시도도 들어 있다.
@@ -31,35 +30,37 @@ notification-service 1대, notification-worker 5대, topic마다 partition 5개�
 docker compose up -d
 docker exec dispatch-claim-lab-mongo-1 mongosh --quiet --port 28017 --eval 'rs.initiate({_id:"rs0",members:[{_id:0,host:"localhost:28017"}]})'
 ./scripts/prepare.sh c6165f20 93e7da6e                 # 두 커밋의 jar
-python3 scripts/lab.py before 1                        # 네 시나리오. 시나리오 이름을 더하면 그것만 돈다
+# before 1, after 1, before 2, ... after 3의 순서로 여섯 번
+python3 scripts/lab.py before 1 trickle burst
 python3 scripts/collect.py - <회차 폴더 여섯>            # results/summary.json
+# 같은 순서로 여섯 번
+python3 scripts/lab.py before 1 freeze kill
 python3 scripts/collect.py interrupt- <회차 폴더 여섯>   # results/interrupt-summary.json
 docker compose down -v
 ```
 
-원본 출력은 `$HOME/.local/state/experiments/notification-dispatch-claim/runs/`에 쌓인다. Java 21이 필요하고 `LAB_JAVA`로 경로를 준다.
+원본 출력은 `$HOME/.local/state/experiments/notification-dispatch-claim/runs/`에 쌓인다. Java 21이 필요하고 `LAB_JAVA`로 경로를 준다. 첫 측정은 시나리오 이름 없이 네 시나리오를 함께 돌렸다.
 
 ## 결과 (2026-12-26)
 
-값은 세 회차의 중간값이다. 회차별 값은 `results/summary.json`과 `results/interrupt-summary.json`에 있다.
-MacBook Pro(M1 Pro, 32GB), Docker 서버 29.9.3(CPU 10, 메모리 11.7GiB), JDK 21.0.12, MongoDB 7.0, Kafka 3.9.1이다.
+값은 세 회차의 중간값이다. 회차별 값은 `results/summary.json`과 `results/interrupt-summary.json`에 있다. 측정 환경은 MacBook Pro(M1 Pro, 32GB), Docker 서버 29.9.3(CPU 10, 메모리 11.7GiB), JDK 21.0.12, MongoDB 7.0, Kafka 3.9.1이다.
 
 | 시나리오 | 값 | 전 | 후 |
 | --- | --- | --- | --- |
 | 이어지는 알림 240건 | `not_ready` | 90 | 0 |
+| | 나가지 않은 알림, 발송 메시지의 DLT | 0, 0 | 0, 0 |
 | | 지연 p50 | 1.46초 | 0.76초 |
 | | 지연 p99 | 2.33초 | 1.23초 |
 | 한꺼번에 1,000건 | `not_ready` | 52 | 0 |
+| | 나가지 않은 알림, 발송 메시지의 DLT | 0, 0 | 0, 0 |
 | | 지연 p50 | 12.18초 | 9.35초 |
 | | 지연 p99 | 22.03초 | 16.99초 |
 | | 마지막 발송까지 | 27.05초 | 23.04초 |
 | | 알림마다 `findAndModify` | 4.1 | 4.0 |
-| 멈춤 1,000건 | 나가지 않은 알림 | 2 | 0 |
-| | 발송 메시지의 DLT | 2 | 0 |
+| 멈춤 1,000건 | 나가지 않은 알림(모두 `PUBLISHED`), 발송 메시지의 DLT | 2, 2 | 0, 0 |
 | | `not_ready` | 120 | 0 |
 | | 지연 p99 | 8.41초 | 7.00초 |
-| 강제 종료 800건 | 나가지 않은 알림 | 0 | 0 |
-| | 발송 메시지의 DLT | 1 | 0 |
+| 강제 종료 800건 | 나가지 않은 알림, 발송 메시지의 DLT | 0, 1 | 0, 0 |
 | | `not_ready` | 95 | 0 |
 | | 지연 p99 | 9.19초 | 7.64초 |
 
@@ -76,14 +77,29 @@ MacBook Pro(M1 Pro, 32GB), Docker 서버 29.9.3(CPU 10, 메모리 11.7GiB), JDK 
 
 - 전에서 나가지 않은 알림은 회차마다 2, 2, 3건이다. 모두 발행 도중에 멈춘 때에 한 건씩 생겼다. 메시지는 이미 나갔는데 `PUBLISHED` 표시가 5초 동안 저장되지 않아, worker가 재시도를 다 쓰고 메시지를 `notification.dispatch.dlt`로 보냈다. 알림은 `PUBLISHED`에 남고 다시 발송되지 않는다.
 - 후에서는 발행 도중에 멈춘 9번 모두 알림이 나갔다.
-- 강제 종료에서는 전에도 나가지 않은 알림이 없다. 전의 DLT 메시지 두 건은 발행 도중에 죽은 것이고, 다시 뜬 service가 그 outbox를 다시 발행해 알림은 나갔다.
-- 첫 측정의 전 두 회차에서 발행 주기가 MongoDB `WriteConflict`로 56번(`before2-1226002529`), 92번(`before3-1226003832`) 실패했다. relay와 worker가 같은 알림을 함께 고치다 부딪힌 것으로 추정한다. 후의 모든 회차와 전의 나머지 회차에서는 0번이다.
+- 강제 종료에서는 전에도 나가지 않은 알림이 없다.
+- 전의 강제 종료에서 DLT로 간 메시지 두 건은 발행 도중에 죽은 때의 것이다. 다시 뜬 service가 그 outbox를 다시 발행해 알림은 나갔다.
+
+### 강제 종료 뒤 발행이 멈추는 경우
+
+첫 측정의 전에서 강제 종료 뒤 발행이 멈춘 구간이 세 번 있다. 전은 발행 결과를 outbox와 알림에 함께 적으려고 MongoDB 트랜잭션을 썼다. 트랜잭션이 열린 채 service가 죽으면 그 행이 잠겨 있고, 다시 뜬 service가 30초 뒤 그 outbox를 회수할 때마다 `WriteConflict`로 발행 주기가 통째로 실패한다. MongoDB가 60초를 넘긴 트랜잭션을 끊으면 풀린다.
+
+| 회차 | 실패한 발행 주기 | 실패한 구간 | MongoDB가 트랜잭션을 끊은 때 |
+| --- | --- | --- | --- |
+| `before2-1226002529` | 56번 | 00:31:28~00:32:25 | 00:32:26 |
+| `before3-1226003832` | 35번 | 00:43:48~00:44:26 | 00:44:26 |
+| `before3-1226003832` | 57번 | 00:44:58~00:45:56 | 00:45:56 |
+
+- 두 회차의 강제 종료 p99는 44.5초와 67.9초다.
+- 다시 잰 전의 강제 종료 12번은 이 순간에 걸리지 않아 위 결과 표에 이 경우가 없다.
+- 후는 발행 결과를 outbox 행 하나에만 적고 트랜잭션을 쓰지 않는다. 같은 순간에 맞춰 죽여 보지는 않았다.
 
 ## 판정
 
 - worker가 표시를 기다리는 재시도가 네 시나리오에서 모두 없어졌다.
 - 이어지는 알림의 지연 중간값이 절반쯤으로 줄었다. 한꺼번에 들어오는 1,000건의 마지막 발송은 4초 빨라졌다.
 - 발행 도중 service가 멈출 때의 유실이 없어졌다.
+- 강제 종료 뒤 발행이 멈추게 하던 트랜잭션이 없어졌다.
 
 ## 회차
 
@@ -103,7 +119,7 @@ MacBook Pro(M1 Pro, 32GB), Docker 서버 29.9.3(CPU 10, 메모리 11.7GiB), JDK 
 - `after1-1225211050`, `before1-1225211305`: 발송이 0건이다. 측정 스크립트를 만들던 때의 회차이고 결과 파일이 없다.
 - `before0-1225210851`, `after1-1225211527`, `before1-1225212148`, `before2-1225212939`, `after2-1225213752`: #181이 병합되기 전의 코드로 쟀다.
 
-## 재지 않은 것
+## 측정 범위 밖
 
 - 접수 도중의 종료: 접수는 Redis에 표시를 남기고 DB에 저장한다. 그 사이에 service가 죽으면 다시 받은 요청은 표시만 있고 알림이 없어 예외로 끝나고, 재시도를 다 쓴 뒤 `notification.requested.dlt`로 간다. #181이 바꾸지 않은 동작이라 후에서도 생긴다. 첫 측정의 `after3-1226004608`에서 강제 종료한 알림 하나(`kill-02-00010`)가 이렇게 빠졌고, 그 회차의 `requested.dlt`에서 찾았다.
 - 실제 vendor의 지연과 요청 한도: stub은 늘 20ms 뒤에 성공으로 응답한다.
