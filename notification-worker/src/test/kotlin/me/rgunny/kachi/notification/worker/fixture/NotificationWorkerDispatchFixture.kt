@@ -141,7 +141,7 @@ class NotificationWorkerDispatchFixture(
         return "/api/v1/internal/users/$recipientId/channel-bindings/${channel.name}"
     }
 
-    fun publishedNotification(
+    fun requestedNotification(
         channel: NotificationChannel,
         recipientId: String = UUID.randomUUID().toString(),
     ): Notification {
@@ -154,7 +154,6 @@ class NotificationWorkerDispatchFixture(
             origin = NotificationOrigin.NONE,
             now = clock.instant().minusSeconds(10),
         )
-            .markPublished(clock.instant().minusSeconds(5))
             .also(persistence::put)
     }
 
@@ -181,16 +180,16 @@ class NotificationWorkerDispatchFixture(
 
     /** visibility timeout을 넘긴 PROCESSING 알림을 저장하는 함수. */
     fun staleProcessingNotification(channel: NotificationChannel, dispatchAttempts: Int): Notification {
-        val published = publishedNotification(channel)
+        val requested = requestedNotification(channel)
         return Notification.restore(
-            id = published.id,
-            requestId = published.requestId,
-            requester = published.requester,
-            channel = published.channel,
-            recipientId = published.recipientId,
-            message = published.message,
-            origin = published.origin,
-            requestedAt = published.requestedAt,
+            id = requested.id,
+            requestId = requested.requestId,
+            requester = requested.requester,
+            channel = requested.channel,
+            recipientId = requested.recipientId,
+            message = requested.message,
+            origin = requested.origin,
+            requestedAt = requested.requestedAt,
             status = NotificationStatus.PROCESSING,
             failureReason = null,
             updatedAt = clock.instant().minusSeconds(60),

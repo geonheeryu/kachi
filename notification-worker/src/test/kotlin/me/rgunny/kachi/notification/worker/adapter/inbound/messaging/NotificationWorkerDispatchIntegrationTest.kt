@@ -38,10 +38,10 @@ class NotificationWorkerDispatchIntegrationTest {
         TestVendorServer().use { vendorServer ->
             val fixture = NotificationWorkerDispatchFixture(vendorServer, clock)
 
-            val slack = fixture.publishedNotification(NotificationChannel.SLACK)
-            val discord = fixture.publishedNotification(NotificationChannel.DISCORD)
-            val telegram = fixture.publishedNotification(NotificationChannel.TELEGRAM)
-            val email = fixture.publishedNotification(NotificationChannel.EMAIL)
+            val slack = fixture.requestedNotification(NotificationChannel.SLACK)
+            val discord = fixture.requestedNotification(NotificationChannel.DISCORD)
+            val telegram = fixture.requestedNotification(NotificationChannel.TELEGRAM)
+            val email = fixture.requestedNotification(NotificationChannel.EMAIL)
             fixture.binding(slack.recipientId, NotificationChannel.SLACK, "ACTIVE", "${vendorServer.baseUrl}/slack")
             fixture.binding(discord.recipientId, NotificationChannel.DISCORD, "ACTIVE", "${vendorServer.baseUrl}/discord")
             fixture.binding(telegram.recipientId, NotificationChannel.TELEGRAM, "ACTIVE", "123456789")
@@ -79,7 +79,7 @@ class NotificationWorkerDispatchIntegrationTest {
     fun suppressRevokedRecipient() {
         TestVendorServer().use { vendorServer ->
             val fixture = NotificationWorkerDispatchFixture(vendorServer, clock)
-            val notification = fixture.publishedNotification(NotificationChannel.SLACK)
+            val notification = fixture.requestedNotification(NotificationChannel.SLACK)
             fixture.binding(notification.recipientId, NotificationChannel.SLACK, "REVOKED", null)
             val acknowledgment = FakeAcknowledgment()
 
@@ -114,7 +114,7 @@ class NotificationWorkerDispatchIntegrationTest {
     fun suppressUnknownRecipient() {
         TestVendorServer().use { vendorServer ->
             val fixture = NotificationWorkerDispatchFixture(vendorServer, clock)
-            val notification = fixture.publishedNotification(NotificationChannel.SLACK)
+            val notification = fixture.requestedNotification(NotificationChannel.SLACK)
             fixture.bindingResponse(
                 notification.recipientId,
                 NotificationChannel.SLACK,
@@ -133,7 +133,7 @@ class NotificationWorkerDispatchIntegrationTest {
     fun retryWhenUserServiceFails() {
         TestVendorServer().use { vendorServer ->
             val fixture = NotificationWorkerDispatchFixture(vendorServer, clock)
-            val notification = fixture.publishedNotification(NotificationChannel.SLACK)
+            val notification = fixture.requestedNotification(NotificationChannel.SLACK)
             fixture.bindingResponse(
                 notification.recipientId,
                 NotificationChannel.SLACK,
@@ -159,8 +159,8 @@ class NotificationWorkerDispatchIntegrationTest {
     fun reuseCachedAddress() {
         TestVendorServer().use { vendorServer ->
             val fixture = NotificationWorkerDispatchFixture(vendorServer, clock)
-            val first = fixture.publishedNotification(NotificationChannel.SLACK)
-            val second = fixture.publishedNotification(NotificationChannel.SLACK, recipientId = first.recipientId)
+            val first = fixture.requestedNotification(NotificationChannel.SLACK)
+            val second = fixture.requestedNotification(NotificationChannel.SLACK, recipientId = first.recipientId)
             fixture.binding(first.recipientId, NotificationChannel.SLACK, "ACTIVE", "${vendorServer.baseUrl}/slack")
 
             fixture.listener.consume(fixture.payload(first), FakeAcknowledgment())
@@ -177,7 +177,7 @@ class NotificationWorkerDispatchIntegrationTest {
     fun suppressResendOfAlreadySentRequest() {
         TestVendorServer().use { vendorServer ->
             val fixture = NotificationWorkerDispatchFixture(vendorServer, clock)
-            val notification = fixture.publishedNotification(NotificationChannel.SLACK)
+            val notification = fixture.requestedNotification(NotificationChannel.SLACK)
             fixture.binding(notification.recipientId, NotificationChannel.SLACK, "ACTIVE", "${vendorServer.baseUrl}/slack")
 
             fixture.listener.consume(fixture.payload(notification), FakeAcknowledgment())
@@ -213,7 +213,7 @@ class NotificationWorkerDispatchIntegrationTest {
             )
         ).use { vendorServer ->
             val fixture = NotificationWorkerDispatchFixture(vendorServer, clock)
-            val notification = fixture.publishedNotification(NotificationChannel.SLACK)
+            val notification = fixture.requestedNotification(NotificationChannel.SLACK)
             fixture.binding(notification.recipientId, NotificationChannel.SLACK, "ACTIVE", "${vendorServer.baseUrl}/slack")
             val acknowledgment = FakeAcknowledgment()
 
@@ -239,7 +239,7 @@ class NotificationWorkerDispatchIntegrationTest {
             )
         ).use { vendorServer ->
             val fixture = NotificationWorkerDispatchFixture(vendorServer, clock)
-            val notification = fixture.publishedNotification(NotificationChannel.DISCORD)
+            val notification = fixture.requestedNotification(NotificationChannel.DISCORD)
             fixture.binding(notification.recipientId, NotificationChannel.DISCORD, "ACTIVE", "${vendorServer.baseUrl}/discord")
             val acknowledgment = FakeAcknowledgment()
 
@@ -255,7 +255,7 @@ class NotificationWorkerDispatchIntegrationTest {
     fun warnAlreadySentSuppression(output: CapturedOutput) {
         TestVendorServer().use { vendorServer ->
             val fixture = NotificationWorkerDispatchFixture(vendorServer, clock)
-            val notification = fixture.publishedNotification(NotificationChannel.SLACK)
+            val notification = fixture.requestedNotification(NotificationChannel.SLACK)
             val address = "${vendorServer.baseUrl}/slack"
             fixture.binding(notification.recipientId, NotificationChannel.SLACK, "ACTIVE", address)
             fixture.listener.consume(fixture.payload(notification), FakeAcknowledgment())
@@ -274,7 +274,7 @@ class NotificationWorkerDispatchIntegrationTest {
     fun doNotWarnUnavailableRecipient(output: CapturedOutput) {
         TestVendorServer().use { vendorServer ->
             val fixture = NotificationWorkerDispatchFixture(vendorServer, clock)
-            val notification = fixture.publishedNotification(NotificationChannel.SLACK)
+            val notification = fixture.requestedNotification(NotificationChannel.SLACK)
             fixture.binding(notification.recipientId, NotificationChannel.SLACK, "REVOKED", null)
 
             fixture.listener.consume(fixture.payload(notification), FakeAcknowledgment())
@@ -306,11 +306,11 @@ class NotificationWorkerDispatchIntegrationTest {
     fun dispatchUnsentNotificationHeldByMarker() = runBlocking {
         TestVendorServer().use { vendorServer ->
             val fixture = NotificationWorkerDispatchFixture(vendorServer, clock)
-            val published = fixture.publishedNotification(NotificationChannel.SLACK)
-            val waiting = fixture.publishedNotification(NotificationChannel.SLACK)
+            val requested = fixture.requestedNotification(NotificationChannel.SLACK)
+            val waiting = fixture.requestedNotification(NotificationChannel.SLACK)
             fixture.persistence.put(fixture.retryWaitCopy(waiting))
 
-            listOf(published, waiting).forEach { notification ->
+            listOf(requested, waiting).forEach { notification ->
                 fixture.deduplication.acquire("notification:dispatch:${notification.id.id}", Duration.ofMinutes(5))
                 fixture.binding(notification.recipientId, NotificationChannel.SLACK, "ACTIVE", "${vendorServer.baseUrl}/slack")
                 val acknowledgment = FakeAcknowledgment()

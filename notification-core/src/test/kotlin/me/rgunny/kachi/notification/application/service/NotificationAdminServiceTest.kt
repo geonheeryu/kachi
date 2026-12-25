@@ -61,7 +61,7 @@ class NotificationAdminServiceTest {
 
         val result = service.findHistories(NotificationHistoryQuery(notification.id, batchSize = 10))
 
-        assertEquals(4, result.histories.size)
+        assertEquals(3, result.histories.size)
         assertEquals(NotificationStatus.REQUESTED, result.histories.first().fromStatus)
         assertEquals(NotificationStatus.DEAD, result.histories.last().toStatus)
     }
@@ -133,7 +133,6 @@ class NotificationAdminServiceTest {
 
     private fun deadNotification(): Notification {
         return requestedNotification("request-dead")
-            .markPublished(NOW.plusSeconds(1))
             .markProcessing(NOW.plusSeconds(2), "worker-1")
             .markFailed(NOW.plusSeconds(3), "invalid recipient")
             .markDead(NOW.plusSeconds(4), "invalid recipient")

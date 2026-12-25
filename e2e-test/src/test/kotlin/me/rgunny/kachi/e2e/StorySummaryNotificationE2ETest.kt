@@ -40,6 +40,8 @@ class StorySummaryNotificationE2ETest : KachiCycleE2ETestBase() {
         cluster.llm.respondSummary(marker, title = "NVIDIA 실적 요약", content = "실적 호조")
         publishArticles(marker, listOf(keyword), count = MIN_NEW_ARTICLES)
         val resolvedBefore = resolvedFromUserService()
+        val notReadyBefore = dispatched("not_ready")
+        val sentBefore = dispatched("sent")
 
         assertEquals(MIN_NEW_ARTICLES, collectNews())
 
@@ -76,14 +78,18 @@ class StorySummaryNotificationE2ETest : KachiCycleE2ETestBase() {
         // D. worker가 주소를 받아 세 건 모두 발송을 끝낸다.
         requestIds.forEach { notifications.awaitStatus(it, NotificationStore.STATUS_SENT) }
 
-        // E. 발송 직전 가드와 주소 캐시가 Redis에 남는다.
+        // E. worker는 not_ready 재전달 없이 발송한다.
+        assertEquals(0.0, dispatched("not_ready") - notReadyBefore)
+        assertTrue(dispatched("sent") - sentBefore >= 1.0, "sent 지표가 늘어야 한다")
+
+        // F. 발송 직전 가드와 주소 캐시가 Redis에 남는다.
         requestIds.forEach { assertEquals(listOf("notification:sent:$it"), cluster.infrastructure.redisKeys("notification:sent:$it")) }
         assertEquals(3, cluster.infrastructure.redisKeys("notification:recipient:${user.userId}:*").size)
 
-        // F. 주소는 user-service에서 세 번 받았다.
+        // G. 주소는 user-service에서 세 번 받았다.
         assertEquals(3.0, resolvedFromUserService() - resolvedBefore)
 
-        // G. 관리자에게는 이 story의 요약 알림이 가지 않는다.
+        // H. 관리자에게는 이 story의 요약 알림이 가지 않는다.
         val admins = users.admins()
         assertTrue(admins.isNotEmpty(), "local seed 관리자가 있어야 한다")
         admins.keys.forEach { adminId ->
@@ -180,5 +186,9 @@ class StorySummaryNotificationE2ETest : KachiCycleE2ETestBase() {
             PrometheusMetrics.RECIPIENT_RESOLVE_TOTAL,
             mapOf("result" to "available", "source" to "user_service")
         )
+    }
+
+    private fun dispatched(result: String): Double {
+        return workerMetrics.counter(PrometheusMetrics.DISPATCH_TOTAL, mapOf("result" to result))
     }
 }

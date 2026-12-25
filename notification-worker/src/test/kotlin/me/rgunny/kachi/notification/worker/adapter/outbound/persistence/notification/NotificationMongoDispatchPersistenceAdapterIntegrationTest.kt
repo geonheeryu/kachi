@@ -58,7 +58,7 @@ class NotificationMongoDispatchPersistenceAdapterIntegrationTest : PersistenceAd
         assertNotNull(found)
         assertEquals(NotificationStatus.SENT, found.status)
         assertEquals(1, found.dispatchAttempts)
-        assertEquals(3, historyCount(notification))
+        assertEquals(2, historyCount(notification))
     }
 
     @Test
@@ -82,7 +82,7 @@ class NotificationMongoDispatchPersistenceAdapterIntegrationTest : PersistenceAd
         assertEquals(NotificationStatus.RETRY_WAIT, found.status)
         assertEquals("vendor timeout", found.failureReason)
         assertEquals(1, found.dispatchAttempts)
-        assertEquals(4, historyCount(notification))
+        assertEquals(3, historyCount(notification))
     }
 
     @Test
@@ -106,7 +106,7 @@ class NotificationMongoDispatchPersistenceAdapterIntegrationTest : PersistenceAd
         assertEquals(NotificationStatus.DEAD, found.status)
         assertEquals("invalid recipient", found.failureReason)
         assertEquals(1, found.dispatchAttempts)
-        assertEquals(4, historyCount(notification))
+        assertEquals(3, historyCount(notification))
     }
 
     @Test
@@ -129,7 +129,7 @@ class NotificationMongoDispatchPersistenceAdapterIntegrationTest : PersistenceAd
         assertEquals(NotificationStatus.PROCESSING, found.status)
         assertEquals(expectedClaimedAt, found.claimedAt)
         assertEquals(expectedClaimedBy, found.claimedBy)
-        assertEquals(2, historyCount(notification))
+        assertEquals(1, historyCount(notification))
     }
 
     private fun historyCount(notification: Notification): Int {
@@ -153,7 +153,6 @@ class NotificationMongoDispatchPersistenceAdapterIntegrationTest : PersistenceAd
             origin = NotificationOrigin.NONE,
             now = requestedAt,
         )
-            .markPublished(requestedAt.plusSeconds(10))
             .markProcessing(requestedAt.plusSeconds(20), "worker-1")
     }
 }

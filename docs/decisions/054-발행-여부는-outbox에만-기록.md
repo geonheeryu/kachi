@@ -19,14 +19,10 @@ ADR 012, 013, 014, 017, 024, 029에 적힌 흐름 가운데 relay가 알림을 `
 
 ### 발행 결과는 outbox에만 확정한다
 
-> 미구현. 이슈 #178. 지금 동작은 docs/README-notification.md
-
 - relay는 알림을 읽지도 쓰지도 않는다. outbox가 `PUBLISHING`이고 claim 시각과 소유자가 발행을 시작할 때와 같을 때만 그 outbox 문서 하나를 확정한다.
 - 알림의 상태에서 `PUBLISHED`와 `PUBLISH_FAILED`를 없앤다. 발행했는지, 몇 번 실패했는지는 outbox를 본다.
 
 ### worker는 `REQUESTED`와 `RETRY_WAIT`에서 claim한다
-
-> 미구현. 이슈 #178. 지금 동작은 docs/README-notification.md
 
 메시지가 worker에 왔다는 것이 발행됐다는 사실이다. worker는 relay의 확정을 기다리지 않는다.
 

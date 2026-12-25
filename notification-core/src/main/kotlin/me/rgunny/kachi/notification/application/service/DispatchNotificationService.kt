@@ -77,9 +77,9 @@ class DispatchNotificationService(
             )
         }
 
-        // 4. 발송 진입은 PUBLISHED -> PROCESSING claim을 먼저 시도하고, 실패하면 RETRY_WAIT -> PROCESSING claim을 시도한다.
+        // 4. 발송 진입은 REQUESTED -> PROCESSING claim을 먼저 시도하고, 실패하면 RETRY_WAIT -> PROCESSING claim을 시도한다.
         val claimedNotification = try {
-            notificationPersistencePort.claimFromPublished(
+            notificationPersistencePort.claimFromRequested(
                 notificationId = command.notificationId,
                 workerId = policy.workerId,
                 now = now,
@@ -94,9 +94,8 @@ class DispatchNotificationService(
         }
 
         // 5. 두 claim 모두 실패하면 현재 상태를 다시 조회한다.
-        // REQUESTED·PUBLISH_FAILED면 아직 dispatch 발행 완료 반영 전이다. PUBLISHED·RETRY_WAIT면 claim 가능한 상태인데 claim이 실패한 것이므로
-        // 발행 완료 반영 transaction이나 같은 행의 다른 claim과 경합한 것이다. 어느 쪽이든 재시도 신호를 내고 다음 시도의 CAS가 가른다.
-        // 종착/처리 중 상태면 skip한다. 경합을 중복으로 보고 ack하면 알림이 발행 완료 상태에 영구히 남는다.
+        // REQUESTED·RETRY_WAIT면 같은 문서의 다른 claim과 경합한 것이므로 dedupe를 풀고 재시도 신호를 내며, 다음 시도의 CAS가 가른다.
+        // 종착 상태나 PROCESSING이면 중복으로 보고 끝낸다.
         if (claimedNotification == null) {
             val notification = notificationPersistencePort.findById(command.notificationId)
                 ?: throw NotificationNotFoundException(command.notificationId)
@@ -377,8 +376,6 @@ class DispatchNotificationService(
         /** 아직 발송되지 않아 메시지를 ack하면 유실되는 상태. */
         val AWAITING_DISPATCH = setOf(
             NotificationStatus.REQUESTED,
-            NotificationStatus.PUBLISH_FAILED,
-            NotificationStatus.PUBLISHED,
             NotificationStatus.RETRY_WAIT,
         )
 

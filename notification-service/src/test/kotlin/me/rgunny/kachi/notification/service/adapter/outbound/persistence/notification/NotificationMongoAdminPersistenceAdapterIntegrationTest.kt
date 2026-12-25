@@ -64,7 +64,7 @@ class NotificationMongoAdminPersistenceAdapterIntegrationTest : PersistenceAdapt
 
         val result = adapter.findHistories(notification.id, batchSize = 10)
 
-        assertEquals(4, result.size)
+        assertEquals(3, result.size)
         assertEquals(NotificationStatus.REQUESTED, result.first().fromStatus)
         assertEquals(NotificationStatus.DEAD, result.last().toStatus)
     }
@@ -85,7 +85,7 @@ class NotificationMongoAdminPersistenceAdapterIntegrationTest : PersistenceAdapt
         assertEquals(null, found.failureReason)
         assertEquals(0, found.dispatchAttempts)
         assertNotNull(outboxPersistenceAdapter.findById(outbox.id))
-        assertEquals(5, historyCount(notification.id))
+        assertEquals(4, historyCount(notification.id))
     }
 
     @Test
@@ -115,7 +115,6 @@ class NotificationMongoAdminPersistenceAdapterIntegrationTest : PersistenceAdapt
 
     private fun deadNotification(requestId: String, deadAt: java.time.Instant): Notification {
         return requestedNotification(requestId)
-            .markPublished(deadAt.minusSeconds(3))
             .markProcessing(deadAt.minusSeconds(2), "worker-1")
             .markFailed(deadAt.minusSeconds(1), "invalid recipient")
             .markDead(deadAt, "invalid recipient")

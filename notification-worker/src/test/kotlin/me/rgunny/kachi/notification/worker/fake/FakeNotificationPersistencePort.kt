@@ -43,12 +43,12 @@ class FakeNotificationPersistencePort : NotificationPersistencePort {
             .take(batchSize)
     }
 
-    override suspend fun claimFromPublished(
+    override suspend fun claimFromRequested(
         notificationId: NotificationId,
         workerId: String,
         now: Instant,
     ): Notification? {
-        return claim(notificationId, NotificationStatus.PUBLISHED, workerId, now)
+        return claim(notificationId, NotificationStatus.REQUESTED, workerId, now)
     }
 
     override suspend fun claimFromRetryWait(
