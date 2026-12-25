@@ -64,6 +64,17 @@ class CollectorOutboxPersistenceAdapter(
         return findAll(query)
     }
 
+    override suspend fun findOldestCreatedAt(statuses: Set<CollectorOutboxStatus>): Instant? {
+        return mongoTemplate.findOne(oldestCreatedQuery(statuses), CollectorOutboxMongoDocument::class.java)
+            .awaitSingleOrNull()
+            ?.createdAt
+    }
+
+    override suspend fun countByStatus(status: CollectorOutboxStatus): Long {
+        return mongoTemplate.count(statusQuery(status), CollectorOutboxMongoDocument::class.java)
+            .awaitSingle()
+    }
+
     override suspend fun claimPublishing(id: CollectorOutboxId, claimedBy: String, now: Instant): CollectorOutbox? {
         val query = Query.query(
             Criteria.where(FIELD_ID).`is`(id.value)
@@ -155,4 +166,20 @@ class CollectorOutboxPersistenceAdapter(
         // 오래 기다린 행이 먼저 나간다. 같은 시각이면 먼저 만들어진 행이 앞선다.
         val PUBLISH_ORDER: Sort = Sort.by(Sort.Direction.ASC, FIELD_NEXT_RETRY_AT, FIELD_CREATED_AT)
     }
+}
+
+/**
+ * 상태별로 가장 먼저 만들어진 행 하나를 찾는 조회문을 만드는 함수.
+ */
+internal fun oldestCreatedQuery(statuses: Set<CollectorOutboxStatus>): Query {
+    return Query(Criteria.where("status").`in`(statuses.map { it.name }))
+        .with(Sort.by(Sort.Direction.ASC, "createdAt"))
+        .limit(1)
+}
+
+/**
+ * 한 상태의 행을 모두 고르는 조회문을 만드는 함수.
+ */
+internal fun statusQuery(status: CollectorOutboxStatus): Query {
+    return Query(Criteria.where("status").`is`(status.name))
 }

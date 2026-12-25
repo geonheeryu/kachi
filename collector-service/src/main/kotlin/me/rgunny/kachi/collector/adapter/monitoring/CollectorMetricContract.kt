@@ -11,6 +11,9 @@ object CollectorMetricContract {
     const val PROVIDER_CALL = "kachi.collector.provider.call"
     const val PROVIDER_CALL_DURATION = "kachi.collector.provider.call.duration"
     const val PROVIDER_ITEMS_DROPPED = "kachi.collector.provider.items.dropped"
+    const val OUTBOX_PENDING_OLDEST_AGE = "kachi.collector.outbox.pending.oldest.age"
+    const val OUTBOX_DEAD_COUNT = "kachi.collector.outbox.dead.count"
+    const val OUTBOX_BACKLOG_LAST_SUCCESS_TIMESTAMP = "kachi.collector.outbox.backlog.last.success.timestamp"
 
     const val TAG_RESULT = "result"
     const val TAG_PROVIDER = "provider"
