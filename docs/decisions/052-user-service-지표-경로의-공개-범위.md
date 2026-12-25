@@ -1,7 +1,5 @@
 # 052. user-service 지표 경로의 공개 범위
 
-> 미구현. 이슈 #174. 지금 동작은 user-service/README.md
-
 ## 배경
 
 "서비스 down" 장애 알람은 Prometheus의 `up`을 읽는다. scrape하지 않는 서비스는 꺼져도 알 수 없다. ADR 007은 user-service의 노출을 `/actuator/health`로 제한하고, Prometheus가 들어오면 필요한 endpoint와 보안 정책을 따로 정하기로 했다.
