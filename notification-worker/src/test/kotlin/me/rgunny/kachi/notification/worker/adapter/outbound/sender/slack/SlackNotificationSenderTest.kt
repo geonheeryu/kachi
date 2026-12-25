@@ -9,19 +9,26 @@ import me.rgunny.kachi.notification.domain.retry.FailureCategory
 import me.rgunny.kachi.notification.domain.retry.RetryFailureCode
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.extension.ExtendWith
+import org.springframework.boot.test.system.CapturedOutput
+import org.springframework.boot.test.system.OutputCaptureExtension
 import org.springframework.http.HttpHeaders
 import org.springframework.http.HttpStatus
 import org.springframework.web.reactive.function.client.ClientRequest
 import org.springframework.web.reactive.function.client.ClientResponse
 import org.springframework.web.reactive.function.client.ExchangeFunction
 import org.springframework.web.reactive.function.client.WebClient
+import org.springframework.web.reactive.function.client.WebClientRequestException
 import reactor.core.publisher.Mono
+import java.net.SocketException
+import kotlin.test.assertContains
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
 
 @DisplayName("SlackNotificationSender")
+@ExtendWith(OutputCaptureExtension::class)
 class SlackNotificationSenderTest {
 
     @Test
@@ -99,6 +106,34 @@ class SlackNotificationSenderTest {
         assertEquals("SLACK_WEBHOOK_PERMANENT_ERROR", failure.code)
         assertEquals(403, failure.statusCode)
         assertEquals(FailureCategory.AUTHORIZATION_ERROR, failure.category)
+    }
+
+    @Test
+    @DisplayName("예외를 실패로 바꿀 때 실패 메시지와 로그에 webhook URL을 남기지 않는다")
+    fun failureWithoutRequestUri(output: CapturedOutput) = runBlocking {
+        val requestFailure = senderOf(ExchangeFunction { request ->
+            Mono.error(
+                WebClientRequestException(
+                    SocketException("Connection reset: ${request.url()}"),
+                    request.method(),
+                    request.url(),
+                    request.headers(),
+                )
+            )
+        }).send(command())
+        val unexpectedFailure = senderOf(ExchangeFunction { request ->
+            Mono.error(IllegalStateException("unexpected response from ${request.url()}"))
+        }).send(command())
+
+        assertEquals(
+            "slack webhook request failed. exception=WebClientRequestException<-SocketException",
+            assertIs<SendNotificationResult.TransientFailure>(requestFailure).failure.message,
+        )
+        val unexpectedMessage = assertIs<SendNotificationResult.TransientFailure>(unexpectedFailure).failure.message
+        assertContains(unexpectedMessage, "slack webhook unknown error. exception=IllegalStateException")
+        assertFalse(unexpectedMessage.contains("https://hooks.slack.test/services/test"))
+        assertContains(output.out, "exception=IllegalStateException")
+        assertFalse(output.out.contains("https://hooks.slack.test/services/test"))
     }
 
     private fun senderOf(status: HttpStatus): SlackNotificationSender {
