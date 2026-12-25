@@ -15,6 +15,7 @@ import me.rgunny.kachi.ai.domain.keyword.AiKeyword
 import me.rgunny.kachi.ai.domain.story.AiStory
 import me.rgunny.kachi.ai.domain.story.StoryId
 import me.rgunny.kachi.ai.fixture.AiTestFixture
+import me.rgunny.kachi.ai.support.MongoIndexes
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Nested
@@ -186,6 +187,60 @@ class AiStoryPersistenceAdapterIntegrationTest : PersistenceAdapterIntegrationTe
             val due = storyAdapter.findSummaryDue(threshold = threshold, limit = quarantined.size)
 
             assertEquals(listOf(trackingId, releasedId), due.map { it.storyId })
+        }
+    }
+
+    @Nested
+    @DisplayName("findOldestPendingAt()")
+    inner class OldestPending {
+
+        @Test
+        @DisplayName("미요약 기사를 기다리는 story에서 가장 이른 시각을 돌려준다")
+        fun findOldest() = runBlocking {
+            storyAdapter.save(AiTestFixture.aiStory(attachedAt = now.minus(Duration.ofMinutes(30))))
+            storyAdapter.save(
+                AiTestFixture.aiStory(storyId = AiTestFixture.OTHER_STORY_ID, attachedAt = now.minus(Duration.ofMinutes(90)))
+            )
+
+            assertEquals(now.minus(Duration.ofMinutes(90)), storyAdapter.findOldestPendingAt(excluded = emptySet()))
+        }
+
+        @Test
+        @DisplayName("제외한 story는 가장 오래 기다렸어도 보지 않는다")
+        fun skipExcludedStory() = runBlocking {
+            storyAdapter.save(AiTestFixture.aiStory(attachedAt = now.minus(Duration.ofMinutes(30))))
+            storyAdapter.save(
+                AiTestFixture.aiStory(storyId = AiTestFixture.OTHER_STORY_ID, attachedAt = now.minus(Duration.ofMinutes(90)))
+            )
+
+            val oldest = storyAdapter.findOldestPendingAt(excluded = setOf(AiTestFixture.OTHER_STORY_ID))
+
+            assertEquals(now.minus(Duration.ofMinutes(30)), oldest)
+        }
+
+        @Test
+        @DisplayName("요약이 끝난 story와 흡수된 story만 있으면 null이다")
+        fun returnNullWithoutPending() = runBlocking {
+            storyAdapter.save(AiTestFixture.aiStory().summarized(1, null, now))
+            storyAdapter.save(AiStory.trackMerged(AiTestFixture.OTHER_STORY_ID, AiTestFixture.STORY_ID, now))
+
+            assertNull(storyAdapter.findOldestPendingAt(excluded = emptySet()))
+        }
+
+        @Test
+        @DisplayName("oldestPendingAt index를 쓴다")
+        fun useOldestPendingIndex() = runBlocking {
+            storyAdapter.save(AiTestFixture.aiStory())
+
+            val indexes = MongoIndexes(mongoTemplate)
+            indexes.createDeclared(AiStoryMongoDocument::class)
+
+            val chosen = indexes.chosenFor(
+                AiStoryMongoDocument::class,
+                oldestPendingQuery(excluded = setOf(AiTestFixture.OTHER_STORY_ID))
+            )
+
+            assertEquals(listOf("ix_stories_oldest_pending_at"), chosen)
         }
     }
 
