@@ -10,9 +10,6 @@ import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
 import kotlin.test.assertEquals
 
-/**
- * 끝난 수집 실행에서 provider별 결과를 옮기는 [CollectionRunResult.from] 단위 테스트.
- */
 @DisplayName("CollectionRunResult")
 class CollectionRunResultTest {
 

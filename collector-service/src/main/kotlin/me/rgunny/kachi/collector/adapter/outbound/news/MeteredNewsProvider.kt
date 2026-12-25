@@ -12,8 +12,6 @@ import java.time.Duration
 
 /**
  * provider 호출의 결과와 시간을 [CollectorMetrics]로 기록하는 [NewsProviderPort] Decorator.
- *
- * coroutine 취소는 provider 실패가 아니므로 기록하지 않는다.
  */
 class MeteredNewsProvider(
     private val delegate: NewsProviderPort,

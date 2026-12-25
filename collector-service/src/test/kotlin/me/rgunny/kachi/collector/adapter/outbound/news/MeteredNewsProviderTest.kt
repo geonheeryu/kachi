@@ -7,7 +7,6 @@ import me.rgunny.kachi.collector.adapter.monitoring.CollectorMetricContract
 import me.rgunny.kachi.collector.adapter.monitoring.CollectorMetrics
 import me.rgunny.kachi.collector.application.exception.NewsProviderErrorCode
 import me.rgunny.kachi.collector.application.exception.NewsProviderException
-import me.rgunny.kachi.collector.application.port.outbound.news.model.CollectedArticle
 import me.rgunny.kachi.collector.domain.CollectedKeyword
 import me.rgunny.kachi.collector.domain.NewsSource
 import me.rgunny.kachi.collector.fake.RecordingNewsProviderPort
@@ -37,7 +36,7 @@ class MeteredNewsProviderTest {
     @Test
     @DisplayName("정상 반환한 호출을 성공으로 기록하고 같은 기사 목록을 돌려준다")
     fun recordSuccessfulCall() = runBlocking {
-        val articles = listOf(article())
+        val articles = listOf(CollectorTestFixture.collectedArticle(source = NewsSource.GOOGLE))
         delegate.articles = articles
 
         val collected = provider.collect(keyword)
@@ -105,17 +104,6 @@ class MeteredNewsProviderTest {
 
             assertEquals(source, provider.source)
         }
-    }
-
-    private fun article(): CollectedArticle {
-        return CollectedArticle(
-            source = NewsSource.GOOGLE,
-            title = "NVIDIA 실적 발표",
-            excerpt = "엔비디아가 2분기 실적을 발표했다",
-            url = "https://kachi.com/news/1",
-            language = "ko",
-            publishedAt = CollectorTestFixture.NOW
-        )
     }
 
     private fun assertCallCount(expected: Double, result: String, failureReason: String) {

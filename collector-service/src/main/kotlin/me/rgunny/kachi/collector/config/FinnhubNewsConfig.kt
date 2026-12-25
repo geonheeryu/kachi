@@ -47,7 +47,7 @@ class FinnhubNewsConfig {
     }
 
     /**
-     * Finnhub News provider를 호출 지표 Decorator로 감싸 application 출력 포트 구현체로 등록한다.
+     * 호출 결과를 지표로 기록하는 Finnhub News provider를 만드는 함수.
      */
     @Bean
     @ConditionalOnProperty(
