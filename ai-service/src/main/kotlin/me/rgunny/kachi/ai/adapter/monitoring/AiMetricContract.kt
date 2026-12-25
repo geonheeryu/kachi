@@ -16,6 +16,10 @@ object AiMetricContract {
     const val STORY_SUMMARY_VERSIONS = "kachi.ai.story.summary.versions"
     const val STORY_SUMMARY_RUN = "kachi.ai.story.summary.run"
     const val STORY_SUMMARY_DELAY = "kachi.ai.story.summary.delay"
+    const val STORY_PENDING_OLDEST_AGE = "kachi.ai.story.pending.oldest.age"
+    const val STORY_QUARANTINE_COUNT = "kachi.ai.story.quarantine.count"
+    const val STORY_QUARANTINE_OLDEST_AGE = "kachi.ai.story.quarantine.oldest.age"
+    const val STORY_BACKLOG_LAST_SUCCESS_TIMESTAMP = "kachi.ai.story.backlog.last.success.timestamp"
 
     const val TAG_MODEL = "model"
     const val TAG_USE = "use"

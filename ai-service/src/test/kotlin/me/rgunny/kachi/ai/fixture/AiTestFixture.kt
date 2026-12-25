@@ -45,6 +45,7 @@ import me.rgunny.kachi.ai.domain.summary.NewsSummarySentiment
 import me.rgunny.kachi.ai.domain.summary.StoryDevelopmentKind
 import me.rgunny.kachi.ai.domain.summary.StorySummary
 import me.rgunny.kachi.ai.domain.quarantine.StoryQuarantine
+import me.rgunny.kachi.ai.application.port.inbound.backlog.model.StoryBacklog
 import me.rgunny.kachi.ai.application.port.inbound.story.model.CreatedStorySummaryResult
 import me.rgunny.kachi.ai.application.service.story.StoryQuarantinePolicy
 import me.rgunny.kachi.ai.application.service.story.StorySummaryPolicy
@@ -603,5 +604,22 @@ object AiTestFixture {
                 updatedAt = updatedAt
             )
         }
+    }
+
+    /**
+     * 기다리는 기사도 격리된 story도 없는 측정값을 만드는 함수.
+     */
+    fun storyBacklog(
+        measuredAt: Instant = NOW,
+        oldestPendingAt: Instant? = null,
+        quarantinedCount: Int = 0,
+        oldestQuarantinedAt: Instant? = null
+    ): StoryBacklog {
+        return StoryBacklog(
+            measuredAt = measuredAt,
+            oldestPendingAt = oldestPendingAt,
+            quarantinedCount = quarantinedCount,
+            oldestQuarantinedAt = oldestQuarantinedAt
+        )
     }
 }
