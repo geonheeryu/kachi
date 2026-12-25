@@ -59,8 +59,7 @@ outbox를 쓰는 다른 곳도 발행 여부를 outbox나 이벤트 테이블에
 
 ## 결과
 
-- 전과 후의 측정은 이슈 #178의 실험 단계가 남긴다.
 - notification-service와 notification-worker를 함께 배포한다. 옛 worker는 `REQUESTED`를 claim하지 못하고, 새 worker는 `PUBLISHED`를 읽지 못한다.
-- 접수했지만 발행하지 못한 알림은 `REQUESTED`에 머문다. 발행 실패의 횟수와 사유는 outbox에서 조회한다.
+- 접수했지만 발행하지 못한 알림은 `REQUESTED`에 머문다.
 - 다른 까닭으로 DLT에 간 알림은 `REQUESTED`나 `RETRY_WAIT`에 남는다. 자동 재발행(이슈 #166)이 이 알림을 다시 보낸다.
 - broker가 받은 메시지를 relay가 끝까지 실패로 보면 outbox는 `DEAD`로 남는다. 알림이 이미 끝났으면 이 outbox는 복구할 수 없고, 복구할 것도 없다.
