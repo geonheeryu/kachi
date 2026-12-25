@@ -17,7 +17,10 @@
 - `KachiCycleE2ETestBase`: 공유 클러스터 연결, 기사 게시, 수집 API 호출, story와 요약 레코드 대기.
 - `StorySummaryNotificationE2ETest`: 3채널 발송, 수신자당 한 통, 요약 이벤트 재전달 멱등, 바인딩 없는 수신자 스킵.
 - `StoryQuarantineNotificationE2ETest`: story 격리 알림의 관리자 채널 발송.
+- `DashboardE2ETest`: 알림이 도착한 뒤 Grafana 화면의 조회식, 지표의 tag, 장애 알람 규칙의 평가.
+- `AlertRuleE2ETest`: 장애 알람 규칙마다 울리는 경우와 조용한 경우.
 - `support/KachiCluster`, `KachiInfrastructure`, `KachiServiceContainer`: 인프라 컨테이너(MySQL, Redis, MongoDB, Kafka, Qdrant)와 서비스 컨테이너. 클러스터는 JVM 하나에 한 번 뜨고 모든 테스트 클래스가 공유한다.
+- `support/KachiObservability`: 저장소의 설정 파일로 띄우는 Prometheus와 Grafana. 이 둘을 쓰는 테스트 클래스가 띄우고 내린다.
 - `support/TestGoogleNewsServer`, `TestLlmServer`, `TestTeiServer`, `TestStubServer`: 외부 vendor stub. 실제 vendor 호출은 각 서비스의 `realTest`에서 검증한다.
 - `support/StoryMarker`, `TestKeyword`: 테스트마다 새로 만드는 story 표지와 키워드.
 - `support/NotificationStore`, `PrometheusMetrics`, `UserServiceClient`, `JwtSupport`, `KafkaSupport`, `JsonHttp`, `ServiceLogsOnFailure`: 단언과 호출 도우미.

@@ -62,6 +62,7 @@ tasks.register<Test>("e2eTest") {
     classpath = sourceSets.test.get().runtimeClasspath
     useJUnitPlatform()
     outputs.upToDateWhen { false }
+    systemProperty("kachi.e2e.infra", rootProject.file("infra").absolutePath)
 
     serviceModules.forEach { module ->
         dependsOn(":$module:bootJar")
