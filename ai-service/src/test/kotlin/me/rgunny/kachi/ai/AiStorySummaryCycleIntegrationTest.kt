@@ -443,7 +443,7 @@ class AiStorySummaryCycleIntegrationTest {
         private val MODEL = LlmModel.OLLAMA_QWEN3_9B
         private val POLL_TIMEOUT: Duration = Duration.ofSeconds(20)
         private const val DLT_TOPIC = "ai.story.dlt"
-        private const val AGE_TOLERANCE_SECONDS = 360.0
+        private const val AGE_TOLERANCE_SECONDS = 60.0
 
         private val llm = TestLlmServer()
 
