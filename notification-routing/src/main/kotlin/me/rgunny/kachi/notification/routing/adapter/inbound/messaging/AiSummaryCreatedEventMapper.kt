@@ -26,6 +26,7 @@ object AiSummaryCreatedEventMapper {
             content = event.content,
             sentiment = toSentiment(event.sentiment),
             sourceNewsCount = event.sourceNewsCount,
+            earliestCollectedAt = event.earliestCollectedAt,
             createdAt = event.createdAt,
         )
     }
