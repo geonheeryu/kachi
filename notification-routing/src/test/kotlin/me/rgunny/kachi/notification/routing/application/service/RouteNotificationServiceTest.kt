@@ -89,7 +89,14 @@ class RouteNotificationServiceTest {
         assertEquals(NotificationChannel.SLACK, request.channel)
         assertEquals("user-1", request.recipientId)
         assertEquals(
-            NotificationRequestOrigin(summaryId = "summary-1", storyId = "story-1", version = 1, keywords = listOf("tsmc"), userId = "user-1"),
+            NotificationRequestOrigin(
+                summaryId = "summary-1",
+                storyId = "story-1",
+                version = 1,
+                keywords = listOf("tsmc"),
+                userId = "user-1",
+                earliestCollectedAt = now.minusSeconds(600),
+            ),
             request.origin,
         )
     }
@@ -326,7 +333,14 @@ class RouteNotificationServiceTest {
         val first = publisher.published.first()
         assertEquals("[story 격리] 'story-1' — 연속 실패 3회, 사유 INVALID_RESPONSE, 2026-06-13T00:00:00Z", first.message)
         assertEquals(
-            NotificationRequestOrigin(summaryId = null, storyId = "story-1", version = null, keywords = emptyList(), userId = "user-9"),
+            NotificationRequestOrigin(
+                summaryId = null,
+                storyId = "story-1",
+                version = null,
+                keywords = emptyList(),
+                userId = "user-9",
+                earliestCollectedAt = null,
+            ),
             first.origin,
         )
         val job = jobs.saved.single()
@@ -396,6 +410,7 @@ class RouteNotificationServiceTest {
             content = "NVIDIA and TSMC announced a new plant.",
             sentiment = SummarySentiment.POSITIVE,
             sourceNewsCount = 3,
+            earliestCollectedAt = now.minusSeconds(600),
             createdAt = now,
         )
     }
