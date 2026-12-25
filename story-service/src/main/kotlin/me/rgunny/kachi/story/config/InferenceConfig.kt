@@ -40,7 +40,7 @@ import org.springframework.context.annotation.Configuration
 class InferenceConfig {
 
     /**
-     * 서버마다 자기 회로를 가진 가드를 씌우고 서킷 상태 gauge를 등록하는 함수.
+     * 서버마다 자기 서킷 브레이커를 가진 가드를 씌우고 그 상태 gauge를 등록하는 함수.
      *
      * judge 서버는 원격 judge를 골랐을 때만 있다.
      */

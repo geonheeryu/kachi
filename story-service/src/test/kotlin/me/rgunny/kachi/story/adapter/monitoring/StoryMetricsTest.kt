@@ -26,9 +26,6 @@ import me.rgunny.kachi.story.fixture.StoryTestFixture.STORY_ID
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
 
-/**
- * [StoryMetrics]가 계약의 이름, tag, 값대로 기록하는지 보는 단위 테스트.
- */
 @DisplayName("StoryMetrics")
 class StoryMetricsTest {
 

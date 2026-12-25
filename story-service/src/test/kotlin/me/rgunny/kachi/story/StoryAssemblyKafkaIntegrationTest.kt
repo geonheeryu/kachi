@@ -187,12 +187,10 @@ class StoryAssemblyKafkaIntegrationTest {
     @Test
     @DisplayName("기사를 조립하면 새 story, 임베딩 호출 성공, 수집에서 조립까지의 시간을 기록하고 시간의 bucket 경계는 설정의 여덟이다")
     fun recordAssemblyMetrics() {
-        // 컨텍스트를 공유하는 다른 테스트의 기사와 구별되는 시간
-        val delayHours = 2L
+        // 방금 수집한 기사를 쓰는 다른 테스트의 기록과 지연으로 구별되는 옛 수집 시각
+        publish(event(collectedAt = StoryTestFixture.NOW))
 
-        publish(event(collectedAt = Instant.now().minus(Duration.ofHours(delayHours))))
-
-        awaitCount(1) { if (assemblyDelay().max(TimeUnit.HOURS) >= delayHours) 1 else 0 }
+        awaitCount(1) { if (assemblyDelay().max(TimeUnit.DAYS) >= 1) 1 else 0 }
         assertTrue(newStoryCount() >= 1.0)
         assertTrue(successfulEmbeddingCount() >= 1.0)
         assertEquals(8, assemblyDelay().takeSnapshot().histogramCounts().size)

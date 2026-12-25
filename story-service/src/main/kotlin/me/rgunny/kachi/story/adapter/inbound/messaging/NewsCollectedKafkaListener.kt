@@ -22,7 +22,6 @@ import tools.jackson.databind.json.JsonMapper
  *
  * 계약을 읽어 붙일 기사 명령으로 바꾸고 조립은 유스케이스에 맡긴다.
  * 기사 자체의 결함만 [InvalidNewsCollectedMessageException]으로 바꿔 던지고, 그 밖의 실패는 그대로 던져 같은 레코드를 다시 처리하게 한다.
- * 소비 결과는 시도 단위로 세므로 재시도한 기사는 여러 번 세어진다.
  */
 @Component
 class NewsCollectedKafkaListener(
