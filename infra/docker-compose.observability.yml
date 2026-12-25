@@ -30,7 +30,7 @@ services:
         [ -n "$$GRAFANA_ALERT_SLACK_WEBHOOK_URL" ] || { echo "GRAFANA_ALERT_SLACK_WEBHOOK_URL is required" >&2; exit 1; }
         # 로그의 webhook 경로 가림(발송 실패 로그에 주소 전체가 실림)
         [ -p /tmp/log ] || mkfifo /tmp/log || exit 1
-        awk '{ gsub(/hooks\.slack[^\/]*\/[^"\\ ]*/, "hooks.slack.com/***"); print; fflush() }' </tmp/log &
+        awk '{ gsub(/hooks\.slack[^\/]*\/[^"\\ ]*/, "hooks.slack/***"); print; fflush() }' </tmp/log &
         exec /run.sh "$$@" >/tmp/log 2>&1
       - /run.sh
     environment:

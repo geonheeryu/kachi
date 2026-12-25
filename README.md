@@ -94,7 +94,7 @@ Grafana는 아래 `cycle.sh`가 서비스와 함께 띄운다. 필수 키는 [do
 모든 compose 파일은 `infra/docker-compose.yml`의 `kachi` project로 묶인다.
 `docker compose -p kachi ps`로 전체 상태를 한 번에 확인하고, 조합한 파일에 `down`을 주면 함께 정리된다.
 
-Grafana는 `http://localhost:3000`(계정 `admin`), Prometheus는 `http://localhost:9094`에서 확인한다.
+Grafana는 `http://localhost:3000`, Prometheus는 `http://localhost:9094`에서 확인한다.
 
 설정은 두 층으로 나뉜다. `application.yaml`은 환경과 무관한 동작 정의와 함께
 secret·서비스 간 URL·인스턴스 식별자를 `${ENV}` 형태로 요구하고, `application-local.yaml`은
