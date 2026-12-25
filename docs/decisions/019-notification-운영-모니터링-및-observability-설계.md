@@ -77,6 +77,8 @@ Prometheus에서는 Micrometer 이름의 점(`.`)이 underscore(`_`)로 변환�
 
 > 현행: docs/포트-구성.md
 
+> 현행: docs/모니터링.md
+
 Prometheus는 15초마다 아래 endpoint를 scrape한다.
 
 | job | target | endpoint |
@@ -115,6 +117,8 @@ ai-service의 story 요약은 backlog와 oldest age gauge, 소비 그룹 lag, �
 상태별 backlog gauge를 추가할 때는 Prometheus scrape마다 MongoDB를 조회하지 않는다. scheduler 또는 별도 refresh 작업이 상태 count와 oldest age를 주기적으로 계산하고, Prometheus는 마지막 계산값만 읽는다.
 
 ## 로컬 파일
+
+> 현행: docs/모니터링.md
 
 | 파일 | 역할 |
 | --- | --- |
