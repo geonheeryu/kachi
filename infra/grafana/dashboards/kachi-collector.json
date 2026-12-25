@@ -42,7 +42,7 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
-      "description": "지표 요청에 응답하면 정상이다. 응답이 없으면 이 줄의 다른 숫자는 죽기 전의 값이다.",
+      "description": "지표 요청에 응답하면 정상이다. 응답이 없으면 이 줄의 다른 숫자는 비거나 죽기 전 구간의 값이다.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -267,7 +267,7 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
-      "description": "최근 1시간에 키워드 하나로 부른 호출 가운데 실패한 비율. 까닭은 아래 \"provider 호출 실패\"에 있다.",
+      "description": "provider마다 최근 30분의 호출 가운데 실패한 비율을 내고 가장 높은 것을 보인다. 50%를 넘으면 그 provider의 기사를 거의 받지 못한다. 어느 provider인지와 까닭은 아래 \"provider 호출 실패\"에 있다.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -330,14 +330,14 @@
             "uid": "prometheus"
           },
           "editorMode": "code",
-          "expr": "sum(increase(kachi_collector_provider_call_total{result=\"failed\"}[1h])) / sum(increase(kachi_collector_provider_call_total[1h]))",
+          "expr": "max(sum by (provider) (increase(kachi_collector_provider_call_total{result=\"failed\"}[30m])) / (sum by (provider) (increase(kachi_collector_provider_call_total[30m])) > 0))",
           "legendFormat": "__auto",
           "refId": "A",
           "instant": true,
           "range": false
         }
       ],
-      "title": "provider 호출 실패율",
+      "title": "가장 많이 실패한 provider",
       "type": "stat"
     },
     {
@@ -509,7 +509,7 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
-      "description": "최근 30분에 결과별로 끝난 실행의 수. already_running은 수집이 도는 동안 내부 API로 다시 요청해 거절한 것이고, lock_unavailable은 실행 lock을 확인하지 못한 것이다. error는 예외로 끝난 실행이라 로그를 본다.",
+      "description": "최근 30분에 결과별로 끝난 실행의 수. already_running은 수집이 도는 동안 다시 시작하려다 거절된 것이고, lock_unavailable은 실행 lock을 확인하지 못한 것이다. error는 예외로 끝난 실행이라 로그를 본다.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -563,37 +563,7 @@
           {
             "matcher": {
               "id": "byName",
-              "options": "completed"
-            },
-            "properties": [
-              {
-                "id": "color",
-                "value": {
-                  "mode": "fixed",
-                  "fixedColor": "#338ced"
-                }
-              }
-            ]
-          },
-          {
-            "matcher": {
-              "id": "byName",
               "options": "partially_failed"
-            },
-            "properties": [
-              {
-                "id": "color",
-                "value": {
-                  "mode": "fixed",
-                  "fixedColor": "#fbb315"
-                }
-              }
-            ]
-          },
-          {
-            "matcher": {
-              "id": "byName",
-              "options": "aborted"
             },
             "properties": [
               {
@@ -852,7 +822,7 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
-      "description": "최근 30분에 provider별로 새로 저장한 기사 수.",
+      "description": "최근 30분에 provider별로 새로 저장한 기사 수. 한 provider만 0이면 오른쪽의 조회 수와 아래의 호출 실패를 본다.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -980,7 +950,7 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
-      "description": "provider가 준 기사와 그 가운데 이미 있던 기사의 수. 둘이 같으면 새 기사가 없다. 조회가 0이면 그 provider의 호출을 본다.",
+      "description": "provider가 준 기사와 그 가운데 이미 있던 기사의 수. 둘이 같으면 새 기사가 없다. 조회가 0이면 아래 \"provider 호출 실패\"를 본다.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -1329,7 +1299,7 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
-      "description": "호출 100건 가운데 95건이 이 시간 안에 끝났다. 실패한 호출도 든다. 응답 제한이 5초라 그보다 오래 걸린 호출은 5초로 보인다. bucket 경계 사이를 어림한 값이다.",
+      "description": "호출 100건 가운데 95건이 이 시간 안에 끝났다. 실패한 호출도 든다. 응답 제한이 5초라 그보다 오래 걸린 호출은 5초로 보인다. bucket 경계 사이를 어림한 값이다. 5초에 붙어 있으면 \"provider 호출 실패\"의 TIMEOUT을 본다.",
       "fieldConfig": {
         "defaults": {
           "color": {
