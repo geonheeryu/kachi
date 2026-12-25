@@ -134,7 +134,7 @@ Docker와 Java 21이 필요하다. 독립 Gradle 빌드라 루트 `./gradlew tes
 - **취소 안전성(기준 2).** `query`, `dispatch`, `multi`에서 JDBC 두 방식은 30회 모두 증상이 없다. `r2dbc`는 15회 가운데 13회에서 증상이 나왔고, 후보로 되돌리는 재측정은 하지 않았다. 아래 성능 차이가 남아 결론을 바꾸지 않기 때문이다.
 - **성능(기준 4).** `jdbc-platform`의 작업당 CPU는 `r2dbc`의 43~53%다. `dispatch`와 `batch`의 처리량도 더 높지만, `dispatch`의 차이는 대부분 `autoCommit=false`로 줄어든 문장 수에서 온다. `hold` 코루틴 512의 처리량 차이는 8%라 차이로 보지 않는다.
 - **worker의 호출 방식.** Kafka listener처럼 `runBlocking`으로 불러도 순서가 같다. listener thread 10에서 `jdbc-platform`의 처리량은 `r2dbc`의 1.6배이고 작업당 CPU는 43%다.
-- **`autoCommit=false`의 비용.** 트랜잭션 없는 조회는 커넥션을 돌려줄 때 ROLLBACK이 붙어 문장이 2개가 되고 처리량이 `autoCommit=true`의 53%로 준다. 알림 경로는 알림마다 쓰기 트랜잭션이 둘이라 `false`를 고른다. 조회가 대부분인 서비스에는 이 판정을 옮기지 않는다.
+- **`autoCommit=false`의 비용.** 트랜잭션 없는 조회는 커넥션을 돌려줄 때 ROLLBACK이 붙어 문장이 2개가 되고 처리량이 `autoCommit=true`의 53%로 준다. worker가 알림 한 건을 발송할 때 쓰기 트랜잭션이 둘(선점, 확정)이라 `false`를 고른다. 조회가 대부분인 서비스에는 이 판정을 옮기지 않는다.
 - **platform thread와 virtual thread.** 처리량은 차이가 없다. `jdbc-virtual`은 작업당 CPU가 11~81% 더 들고, 취소 지연의 p99가 1.4~2.0배다.
 
 ### 처리량, 지연, CPU
