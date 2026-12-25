@@ -2,7 +2,7 @@
   "annotations": {
     "list": []
   },
-  "description": "서비스와 인프라가 살아 있는지, 메시지 소비와 자원이 버티는지 본다. 업무의 상태는 각 서비스의 화면에서 본다.",
+  "description": "서비스, 추론 서버, Qdrant가 응답하는지, 메시지 소비와 자원이 버티는지 본다. 업무의 상태는 각 서비스의 화면에서 본다.",
   "editable": false,
   "fiscalYearStartMonth": 0,
   "graphTooltip": 1,
@@ -42,7 +42,7 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
-      "description": "지표 요청에 응답하지 않는 서비스, 추론 서버, Qdrant의 수. 어느 것인지는 아래 \"응답 상태\"에 있다. Kafka, MongoDB, MySQL, Redis는 아직 세지 않는다.",
+      "description": "지표 요청에 응답하지 않는 서비스, 추론 서버, Qdrant, Prometheus의 수. 어느 것인지는 아래 \"응답 상태\"에 있다. Kafka, MongoDB, MySQL, Redis는 세지 않는다.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -193,7 +193,7 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
-      "description": "모든 서비스가 남긴 error 로그의 수.",
+      "description": "모든 서비스가 남긴 error 로그의 수. 어느 서비스인지는 아래 \"경고와 오류 로그\"에 있다.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -349,7 +349,7 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
-      "description": "MongoDB나 MySQL의 연결을 얻으려고 기다리는 요청의 수. 0이 아니면 pool이 모자라거나 DB가 느리다.",
+      "description": "MongoDB나 MySQL의 연결을 얻으려고 기다리는 요청의 수. 0이 아니면 pool이 모자라거나 DB가 느리다. MongoDB가 아예 죽으면 연결을 기다리기 전에 실패해 0으로 남으므로 오류 로그를 함께 본다.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -422,7 +422,7 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
-      "description": "최근 10분의 요청 가운데 서버 오류로 끝난 비율. 지표와 상태를 읽는 요청은 뺀다.",
+      "description": "최근 10분의 요청 가운데 서버 오류로 끝난 비율. 지표와 상태를 읽는 요청은 뺀다. 지표 수집이 10분 넘게 끊겼다가 이어지면 그동안 쌓인 값이 한 번에 보인다.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -513,7 +513,7 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
-      "description": "빨간 구간은 지표 요청에 응답하지 않은 때다. 서비스가 죽었거나 지표 포트에 닿지 못한 것이다.",
+      "description": "빨간 구간은 지표 요청에 응답하지 않은 때다. 서비스가 죽었거나 지표 포트에 연결하지 못한 것이다.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -783,7 +783,7 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
-      "description": "최근 10분에 서비스가 남긴 warn과 error 로그 수.",
+      "description": "최근 10분에 서비스가 남긴 warn과 error 로그 수. 늘어난 서비스의 로그를 본다.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -966,7 +966,7 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
-      "description": "프로세스 하나가 쓴 CPU를 전체 코어로 나눈 비율.",
+      "description": "프로세스 하나가 쓴 CPU를 전체 코어로 나눈 비율. 100%에 머물면 처리 시간과 GC를 함께 본다.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -2455,7 +2455,7 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
-      "description": "서비스가 잰 명령 하나의 평균 시간.",
+      "description": "서비스가 잰 명령 하나의 평균 시간. 모든 서비스가 함께 오르면 MongoDB를, 하나만 오르면 그 서비스의 조회를 본다.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -2831,7 +2831,7 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
-      "description": "서비스가 잰 명령 하나의 평균 시간. 발송 중복 확인, 수신 주소 cache, 로그인 token이 Redis를 쓴다.",
+      "description": "서비스가 잰 명령 하나의 평균 시간. 발송 중복 확인, 수신 주소 cache, 로그인 token이 Redis를 쓴다. 오르면 발송과 로그인이 함께 느려진다.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -3134,7 +3134,7 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
-      "description": "상태 코드의 앞자리로 나눈 초당 요청 수. 지표를 읽는 요청은 뺀다.",
+      "description": "상태 코드의 앞자리로 나눈 초당 요청 수. 지표를 읽는 요청은 뺀다. SERVER_ERROR가 보이면 user-service 로그를 본다.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -3276,7 +3276,7 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
-      "description": "경로마다 요청 하나의 평균 시간 가운데 긴 것 다섯. 시점마다 다시 고르므로 선은 다섯보다 많을 수 있다.",
+      "description": "경로마다 요청 하나의 평균 시간 가운데 긴 것 다섯. 시점마다 다시 고르므로 선은 다섯보다 많을 수 있다. 오른 경로가 있으면 위의 \"DB 연결 대기\"를 함께 본다.",
       "fieldConfig": {
         "defaults": {
           "color": {
