@@ -111,10 +111,9 @@ class AiStoryPersistenceAdapterIntegrationTest : PersistenceAdapterIntegrationTe
             val saved = storyAdapter.findByStoryId(AiTestFixture.STORY_ID)
             assertEquals(2, saved?.pendingCount)
             assertEquals(listOf(AiKeyword.of("NVIDIA"), AiKeyword.of("GPU")), saved?.keywords)
-            assertEquals(
-                listOf(now, now.plusSeconds(60)),
-                articleAdapter.findPendingByStory(AiTestFixture.STORY_ID, 10).map { it.attachedAt }
-            )
+            val pending = articleAdapter.findPendingByStory(AiTestFixture.STORY_ID, 10)
+            assertEquals(listOf(now, now.plusSeconds(60)), pending.map { it.attachedAt })
+            assertEquals(listOf(now.minusSeconds(60), now), pending.map { it.collectedAt })
         }
     }
 
