@@ -6,8 +6,6 @@ import me.rgunny.kachi.collector.fixture.CollectorTestFixture
 
 /**
  * 지정한 측정값을 돌려주는 fake.
- *
- * [failure]가 있으면 던진다.
  */
 class StubMeasureCollectorOutboxBacklogUseCase : MeasureCollectorOutboxBacklogUseCase {
 

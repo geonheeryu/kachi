@@ -24,17 +24,19 @@ import org.springframework.data.mongodb.core.ReactiveMongoTemplate
 import org.springframework.scheduling.concurrent.ThreadPoolTaskScheduler
 import org.springframework.scheduling.config.ScheduledTaskHolder
 import org.springframework.test.context.ActiveProfiles
+import org.springframework.test.context.bean.override.convention.TestBean
+import java.time.Clock
 import java.time.Duration
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
 /**
- * relay를 켠 컨텍스트가 실제로 조립되는지 확인한다.
+ * relay를 켠 컨텍스트의 조립 테스트.
  *
  * test 프로파일의 기본값은 relay와 events 둘 다 꺼짐이고, 이 테스트는 properties로 relay만 켠다.
  * events는 꺼진 채라 Kafka 발행 어댑터가 없으므로 발행 포트 자리에 fake를 넣고 한 tick을 끝까지 돌린다.
- * 검증 대상은 relay 빈의 조립과 tick의 완주이지 broker 발행이 아니다. 발행 어댑터 자체는 단위 테스트가, 실 broker 발행은 단계 G의 통합 테스트가 본다.
+ * 검증 대상은 relay와 밀림 측정 작업의 조립과 완주이지 broker 발행이 아니다. 발행 어댑터 자체는 단위 테스트가 본다.
  */
 @ActiveProfiles("test")
 // scheduler는 컨텍스트가 캐시에 남는 동안 계속 돌 수 있다. 다른 테스트가 넣은 행을 집어가지 않도록 첫 실행을 멀리 미룬다.
@@ -46,6 +48,9 @@ import kotlin.test.assertTrue
 )
 @Import(CollectorServiceTestContainersConfig::class, FakeCollectorOutboxPublisherConfig::class)
 class CollectorOutboxRelayWiringTest {
+
+    @TestBean(methodName = "fixedClock")
+    private lateinit var clock: Clock
 
     @Autowired
     private lateinit var relayUseCase: RelayCollectorOutboxUseCase
@@ -160,19 +165,16 @@ class CollectorOutboxRelayWiringTest {
         backlogScheduler.measure()
 
         assertEquals(1.0, gauge(CollectorMetricContract.OUTBOX_DEAD_COUNT))
-        // 나이를 측정한 시각에서 빼서 구한 생성 시각(측정과 조회 사이의 차이는 허용 오차)
-        assertEquals(
-            now.minus(Duration.ofHours(2)).epochSecond.toDouble(),
-            gauge(CollectorMetricContract.OUTBOX_BACKLOG_LAST_SUCCESS_TIMESTAMP) - gauge(CollectorMetricContract.OUTBOX_PENDING_OLDEST_AGE),
-            AGE_TOLERANCE_SECONDS
-        )
+        assertEquals(Duration.ofHours(2).toSeconds().toDouble(), gauge(CollectorMetricContract.OUTBOX_PENDING_OLDEST_AGE))
+        assertEquals(now.epochSecond.toDouble(), gauge(CollectorMetricContract.OUTBOX_BACKLOG_LAST_SUCCESS_TIMESTAMP))
     }
 
     private fun gauge(name: String): Double {
         return meterRegistry.get(name).gauge().value()
     }
 
-    private companion object {
-        const val AGE_TOLERANCE_SECONDS = 60.0
+    companion object {
+        @JvmStatic
+        fun fixedClock(): Clock = CollectorTestFixture.CLOCK
     }
 }
