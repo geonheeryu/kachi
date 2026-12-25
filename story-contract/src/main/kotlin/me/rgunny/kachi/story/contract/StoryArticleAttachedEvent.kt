@@ -17,6 +17,7 @@ data class StoryArticleAttachedEvent(
     val url: String,
     val source: StoryArticleSource,
     val publishedAt: Instant,
+    val collectedAt: Instant,
     val storyVersion: Long,
     val storyKeywords: List<String>,
     val storyArticleCount: Int,
