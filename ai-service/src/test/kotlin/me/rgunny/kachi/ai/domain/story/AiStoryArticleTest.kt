@@ -41,18 +41,24 @@ class AiStoryArticleTest {
     @Test
     @DisplayName("요약 버전에 실리면 미요약이 아니고 두 번 실릴 수 없다")
     fun summarizedInVersionOnce() {
-        val summarized = AiTestFixture.storyArticle().summarizedIn(1)
+        val article = AiTestFixture.storyArticle()
+
+        val summarized = article.summarizedIn(1)
 
         assertEquals(1L, summarized.summarizedInVersion)
+        assertEquals(article.collectedAt, summarized.collectedAt)
         assertFailsWith<IllegalArgumentException> { summarized.summarizedIn(2) }
     }
 
     @Test
     @DisplayName("미요약 기사만 소속을 옮길 수 있다")
     fun reassignOnlyPending() {
-        val reassigned = AiTestFixture.storyArticle().reassign(AiTestFixture.OTHER_STORY_ID)
+        val article = AiTestFixture.storyArticle()
+
+        val reassigned = article.reassign(AiTestFixture.OTHER_STORY_ID)
 
         assertEquals(AiTestFixture.OTHER_STORY_ID, reassigned.storyId)
+        assertEquals(article.collectedAt, reassigned.collectedAt)
         assertTrue(reassigned.pending)
         assertFailsWith<IllegalArgumentException> {
             AiTestFixture.storyArticle().summarizedIn(1).reassign(AiTestFixture.OTHER_STORY_ID)
