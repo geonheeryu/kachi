@@ -8,6 +8,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
+import me.rgunny.kachi.ai.adapter.inbound.scheduler.AiStoryBacklogScheduler
 import me.rgunny.kachi.ai.adapter.monitoring.AiMetricContract
 import me.rgunny.kachi.ai.adapter.outbound.persistence.outbox.AiOutboxMongoDocument
 import me.rgunny.kachi.ai.adapter.outbound.persistence.quarantine.StoryQuarantineMongoDocument
@@ -24,6 +25,7 @@ import me.rgunny.kachi.ai.domain.llm.LlmModel
 import me.rgunny.kachi.ai.domain.outbox.AiOutboxClaim
 import me.rgunny.kachi.ai.domain.outbox.AiOutboxStatus
 import me.rgunny.kachi.ai.domain.quarantine.StoryQuarantineStatus
+import me.rgunny.kachi.ai.domain.story.StoryId
 import me.rgunny.kachi.ai.fixture.AiTestFixture
 import me.rgunny.kachi.ai.support.AiOutboxCollection
 import me.rgunny.kachi.ai.support.TestLlmServer
@@ -88,6 +90,9 @@ class AiStorySummaryCycleIntegrationTest {
 
     @Autowired
     private lateinit var meterRegistry: MeterRegistry
+
+    @Autowired
+    private lateinit var backlogScheduler: AiStoryBacklogScheduler
 
     private val outboxCollection by lazy { AiOutboxCollection(mongoTemplate) }
 
@@ -167,6 +172,44 @@ class AiStorySummaryCycleIntegrationTest {
 
         assertEquals(1, llm.requests.size)
         assertTrue(meterRegistry.meters.none { it.id.name.startsWith("http.client") })
+    }
+
+    @Test
+    @DisplayName("측정 작업은 격리된 story의 수를 내고 요약 대기에서는 그 story를 뺀다")
+    fun measureStoryBacklog() = runBlocking {
+        val quarantinedId = StoryId.of(UUID.randomUUID())
+        val quarantinedAt = AiTestFixture.NOW.minus(Duration.ofHours(2))
+        val oldestPendingAt = AiTestFixture.NOW.minus(Duration.ofHours(1))
+        mongoTemplate.save(
+            StoryQuarantineMongoDocument.fromDomain(
+                AiTestFixture.storyQuarantine(
+                    storyId = quarantinedId,
+                    consecutiveFailures = 3,
+                    updatedAt = quarantinedAt
+                )
+            )
+        ).block()
+        listOf(quarantinedId to AiTestFixture.NOW.minus(Duration.ofHours(5)), StoryId.of(UUID.randomUUID()) to oldestPendingAt)
+            .forEach { (storyId, attachedAt) ->
+                val story = AiTestFixture.aiStory(storyId = storyId, attachedAt = attachedAt, now = AiTestFixture.NOW)
+                mongoTemplate.save(AiStoryMongoDocument.fromDomain(story)).block()
+            }
+
+        backlogScheduler.measure()
+
+        assertEquals(1.0, gauge(AiMetricContract.STORY_QUARANTINE_COUNT))
+        // 나이를 측정한 시각에서 빼서 구한 원래 시각(측정과 조회 사이의 차이는 허용 오차)
+        val measuredAt = gauge(AiMetricContract.STORY_BACKLOG_LAST_SUCCESS_TIMESTAMP)
+        assertEquals(
+            quarantinedAt.epochSecond.toDouble(),
+            measuredAt - gauge(AiMetricContract.STORY_QUARANTINE_OLDEST_AGE),
+            AGE_TOLERANCE_SECONDS
+        )
+        assertEquals(
+            oldestPendingAt.epochSecond.toDouble(),
+            measuredAt - gauge(AiMetricContract.STORY_PENDING_OLDEST_AGE),
+            AGE_TOLERANCE_SECONDS
+        )
     }
 
     @Test
@@ -344,6 +387,10 @@ class AiStorySummaryCycleIntegrationTest {
         return meterRegistry.get(AiMetricContract.STORY_SUMMARY_DELAY).timer().count()
     }
 
+    private fun gauge(name: String): Double {
+        return meterRegistry.get(name).gauge().value()
+    }
+
     private fun quarantineOf(storyId: UUID): StoryQuarantineMongoDocument? {
         return mongoTemplate.findAll(StoryQuarantineMongoDocument::class.java).collectList().block()!!
             .singleOrNull { it.storyId == storyId }
@@ -396,6 +443,7 @@ class AiStorySummaryCycleIntegrationTest {
         private val MODEL = LlmModel.OLLAMA_QWEN3_9B
         private val POLL_TIMEOUT: Duration = Duration.ofSeconds(20)
         private const val DLT_TOPIC = "ai.story.dlt"
+        private const val AGE_TOLERANCE_SECONDS = 360.0
 
         private val llm = TestLlmServer()
 

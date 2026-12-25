@@ -11,6 +11,9 @@ kachi:
     scheduler:
       story-summary:
         enabled: false
+      # 측정하는 테스트가 scheduler를 직접 부름
+      story-backlog:
+        initial-delay: 1h
     consumer:
       # 테스트용 짧은 재시도 간격
       retry:

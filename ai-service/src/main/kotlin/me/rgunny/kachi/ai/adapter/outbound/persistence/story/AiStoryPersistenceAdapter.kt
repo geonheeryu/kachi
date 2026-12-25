@@ -65,6 +65,12 @@ class AiStoryPersistenceAdapter(
             .map { it.toDomain() }
     }
 
+    override suspend fun findOldestPendingAt(excluded: Set<StoryId>): Instant? {
+        return mongoTemplate.findOne(oldestPendingQuery(excluded), AiStoryMongoDocument::class.java)
+            .awaitSingleOrNull()
+            ?.oldestPendingAt
+    }
+
     /**
      * 두 story의 CAS 교체와 미요약 기사의 소속 이동을 한 트랜잭션으로 쓴다.
      *
@@ -110,4 +116,18 @@ class AiStoryPersistenceAdapter(
                 .and("version").`is`(expectedVersion)
         )
     }
+}
+
+/**
+ * 가장 오래 기다린 미요약 기사를 가진 story 하나를 찾는 조회문.
+ *
+ * 미요약 기사가 없거나 흡수된 story의 oldestPendingAt은 null이다.
+ */
+internal fun oldestPendingQuery(excluded: Set<StoryId>): Query {
+    return Query(
+        Criteria.where("oldestPendingAt").ne(null)
+            .and("_id").nin(excluded.map { it.value })
+    )
+        .with(Sort.by(Sort.Direction.ASC, "oldestPendingAt"))
+        .limit(1)
 }

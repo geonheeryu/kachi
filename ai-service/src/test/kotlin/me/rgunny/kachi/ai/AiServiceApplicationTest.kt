@@ -42,6 +42,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 @ActiveProfiles("test")
@@ -248,5 +249,11 @@ class AiServiceApplicationTest {
     @DisplayName("요약 유스케이스를 주입받으면 결과를 기록하는 데코레이터가 온다")
     fun injectMeteredSummarizeStoryUseCase() {
         assertIs<MeteredSummarizeStoryUseCase>(applicationContext.getBean(SummarizeStoryUseCase::class.java))
+    }
+
+    @Test
+    @DisplayName("story 밀림 gauge는 첫 측정 전에 없다")
+    fun exposeNoBacklogBeforeFirstMeasurement() {
+        assertNull(meterRegistry.find(AiMetricContract.STORY_BACKLOG_LAST_SUCCESS_TIMESTAMP).gauge())
     }
 }
