@@ -19,7 +19,6 @@ import me.rgunny.kachi.ai.domain.llm.LlmUse
  * 후보 모델 호출의 결과와 시간을 [LlmMetrics]로 기록하는 데코레이터.
  *
  * 차단 장치의 바깥을 감싸야 막힌 호출도 기록된다.
- * 취소는 기록하지 않는다.
  */
 class MeteredLlmModel(
     private val delegate: LlmProviderCandidate,
