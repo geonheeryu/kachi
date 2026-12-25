@@ -78,8 +78,10 @@ class OpenAiChatClient(
      * 응답을 [LlmCompletion]으로 옮기고 응답이 주지 않은 값을 채운다.
      */
     private fun completionOf(response: OpenAiChatResponse): LlmCompletion {
-        val inputTokens = response.usage?.prompt_tokens ?: 0
-        val outputTokens = response.usage?.completion_tokens ?: 0
+        val promptTokens = response.usage?.prompt_tokens
+        val completionTokens = response.usage?.completion_tokens
+        val inputTokens = promptTokens ?: 0
+        val outputTokens = completionTokens ?: 0
 
         if (inputTokens < 0 || outputTokens < 0) {
             throw LlmProviderException(
@@ -93,7 +95,8 @@ class OpenAiChatClient(
         return LlmCompletion(
             text = response.choices.firstOrNull()?.message?.content.orEmpty(),
             servedModel = response.model?.takeIf { it.isNotBlank() } ?: model.code,
-            usage = TokenUsage(inputTokens = inputTokens, outputTokens = outputTokens)
+            usage = TokenUsage(inputTokens = inputTokens, outputTokens = outputTokens),
+            usageReported = promptTokens != null && completionTokens != null
         )
     }
 

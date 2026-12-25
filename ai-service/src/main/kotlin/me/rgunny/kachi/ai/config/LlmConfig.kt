@@ -1,10 +1,13 @@
 package me.rgunny.kachi.ai.config
 
 import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry
+import me.rgunny.kachi.ai.adapter.monitoring.LlmMetrics
 import me.rgunny.kachi.ai.adapter.outbound.llm.GuardedLlmModel
 import me.rgunny.kachi.ai.adapter.outbound.llm.GuardedLlmModelAdmin
 import me.rgunny.kachi.ai.adapter.outbound.llm.LlmCompletionClient
 import me.rgunny.kachi.ai.adapter.outbound.llm.LlmConnectionSettings
+import me.rgunny.kachi.ai.adapter.outbound.llm.MeteredLlmCompletionClient
+import me.rgunny.kachi.ai.adapter.outbound.llm.MeteredLlmModel
 import me.rgunny.kachi.ai.adapter.outbound.llm.PromptingLlmModel
 import me.rgunny.kachi.ai.adapter.outbound.llm.ProviderHoldRegistry
 import me.rgunny.kachi.ai.adapter.outbound.llm.RoutingLlmProvider
@@ -20,6 +23,7 @@ import org.springframework.context.annotation.Configuration
 import tools.jackson.databind.json.JsonMapper
 import java.time.Clock
 import java.time.Duration
+import java.time.Instant
 
 /**
  * LLM 호출 층을 조립하는 설정.
@@ -27,6 +31,7 @@ import java.time.Duration
  * - 전략 패턴: 후보 모델마다 그 제공자의 API 규격에 맞는 [LlmCompletionClient]를 만들어 [PromptingLlmModel]에 넣는다.
  *   전송은 규격마다 구현이 하나이고 프롬프트·파싱·검증은 규격을 모른다. 규격이 늘면 [clientSource]의 분기와 client가 하나씩 는다.
  * - 데코레이터 패턴: [PromptingLlmModel]을 같은 포트로 감싸는 [GuardedLlmModel]을 씌운다. 차단 정책이 바뀌어도 감싸인 쪽은 그대로다.
+ *   호출 결과와 시간은 가드의 바깥에서 [MeteredLlmModel]이, token은 전송 client의 바깥에서 [MeteredLlmCompletionClient]가 기록한다.
  * - 컴포지트 패턴: 같은 포트의 후보 여럿을 묶는 [RoutingLlmProvider]를 호출 포트로 등록한다. 후보를 어떻게 쓰는지는
  *   용도마다 설정 순서대로 시도하는 순차 failover 정책이다. application 서비스는 후보가 몇 개인지, 어느 순서인지 모른다.
  *
@@ -46,6 +51,7 @@ class LlmConfig {
      *
      * 회로를 모델 단위로 두어야 한 모델의 장애가 나머지 모델의 호출을 막지 않고, slow call duration threshold도 그 모델의 값이 된다.
      * 연결 자원은 후보 제공자마다 한 번 만들고, 모델마다 응답 timeout만 따로 준다.
+     * 모델마다 차단 상태 gauge를 등록한다.
      */
     @Bean
     fun guardedLlmModels(
@@ -53,6 +59,7 @@ class LlmConfig {
         circuitBreakerRegistry: CircuitBreakerRegistry,
         providerHoldRegistry: ProviderHoldRegistry,
         jsonMapper: JsonMapper,
+        metrics: LlmMetrics,
         clock: Clock
     ): List<GuardedLlmModel> {
         val clientSources = properties.candidateModels
@@ -64,10 +71,14 @@ class LlmConfig {
         // PromptingLlmModel을 같은 포트 LlmProviderPort로 감싼다. GuardedLlmModel은 호출을 받으면 서킷·cooldown·hold를 검사하고
         // 통과하면 delegate에 그대로 넘긴다. 감싸인 쪽은 그 사실을 모르고, 라우터는 감싼 것을 같은 포트로 본다.
         // 그래서 차단 장치를 더하거나 빼도 PromptingLlmModel과 라우터는 바뀌지 않는다.
-        return properties.candidateModels.map { model ->
+        val guardedModels = properties.candidateModels.map { model ->
             GuardedLlmModel(
                 delegate = PromptingLlmModel(
-                    client = clientSources.getValue(model.provider)(model, properties.modelOf(model).timeout),
+                    client = MeteredLlmCompletionClient(
+                        delegate = clientSources.getValue(model.provider)(model, properties.modelOf(model).timeout),
+                        model = model,
+                        metrics = metrics
+                    ),
                     jsonMapper = jsonMapper,
                     model = model
                 ),
@@ -80,27 +91,43 @@ class LlmConfig {
                 clock = clock
             )
         }
+        guardedModels.forEach { guarded ->
+            metrics.registerModelBlocked(guarded.model) { guarded.blockReasons(Instant.now(clock)) }
+        }
+
+        return guardedModels
     }
 
     /**
      * 용도마다 설정된 후보 순서대로 가드를 늘어놓아 라우터에 준다.
+     *
+     * 라우터에 주는 가드는 [MeteredLlmModel]로 감싸고, 용도마다 호출 결과와 token의 counter, 호출할 수 있는 후보 수 gauge를 등록한다.
      */
     @Bean
     fun llmProviderPort(
         properties: LlmProperties,
         guardedLlmModels: List<GuardedLlmModel>,
+        metrics: LlmMetrics,
         clock: Clock
     ): LlmProviderPort {
-        val guardByModel = guardedLlmModels.associateBy { it.model }
+        val meteredByModel = guardedLlmModels.associate { it.model to MeteredLlmModel(delegate = it, metrics = metrics) }
+        val candidates = LlmUse.entries.associateWith { use -> properties.candidates(use).map(meteredByModel::getValue) }
+        candidates.forEach { (use, models) ->
+            models.forEach {
+                metrics.registerCalls(it.model, use)
+                metrics.registerUsage(it.model, use)
+            }
+            metrics.registerCandidatesAvailable(use) {
+                val now = Instant.now(clock)
+                models.count { it.isLikelyAvailable(now) }
+            }
+        }
 
         // Composite Pattern
         // 같은 포트 LlmProviderPort를 구현하는 가드 여럿을 RoutingLlmProvider 하나로 묶고, 그 하나를 다시 같은 포트로 내보낸다.
         // application 서비스는 포트 하나를 부를 뿐 뒤에 후보가 몇 개인지 모른다.
         // 묶은 후보를 설정 순서대로 시도하는 failover는 RoutingLlmProvider의 정책이지 패턴의 일부가 아니다.
-        return RoutingLlmProvider(
-            candidates = LlmUse.entries.associateWith { use -> properties.candidates(use).map(guardByModel::getValue) },
-            clock = clock
-        )
+        return RoutingLlmProvider(candidates = candidates, clock = clock)
     }
 
     @Bean

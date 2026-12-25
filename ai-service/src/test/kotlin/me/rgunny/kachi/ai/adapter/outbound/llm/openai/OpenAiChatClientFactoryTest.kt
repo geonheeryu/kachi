@@ -6,6 +6,7 @@ import me.rgunny.kachi.ai.adapter.outbound.llm.LlmConnectionSettings
 import me.rgunny.kachi.ai.application.exception.LlmProviderException
 import me.rgunny.kachi.ai.domain.llm.LlmFailureCode
 import me.rgunny.kachi.ai.domain.llm.LlmModel
+import me.rgunny.kachi.ai.domain.llm.LlmUse
 import me.rgunny.kachi.ai.support.TestStubResponse
 import me.rgunny.kachi.ai.support.TestStubServer
 import org.junit.jupiter.api.AfterEach
@@ -83,6 +84,6 @@ class OpenAiChatClientFactoryTest {
     private companion object {
         const val PATH = OpenAiChatClient.CHAT_COMPLETIONS_PATH
         val TIMEOUT: Duration = Duration.ofSeconds(5)
-        val REQUEST = LlmCompletionRequest(system = "system", user = "{}", maxOutputTokens = 16)
+        val REQUEST = LlmCompletionRequest(use = LlmUse.STORY_SUMMARY, system = "system", user = "{}", maxOutputTokens = 16)
     }
 }

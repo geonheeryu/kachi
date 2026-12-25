@@ -1,9 +1,11 @@
 package me.rgunny.kachi.ai
 
 import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry
+import io.micrometer.core.instrument.MeterRegistry
 import me.rgunny.kachi.ai.adapter.inbound.outbox.AiOutboxRelayExecutor
 import me.rgunny.kachi.ai.adapter.inbound.scheduler.AiOutboxRelayScheduler
-import me.rgunny.kachi.ai.adapter.outbound.llm.GuardedLlmModel
+import me.rgunny.kachi.ai.adapter.monitoring.AiMetricContract
+import me.rgunny.kachi.ai.adapter.outbound.llm.MeteredLlmModel
 import me.rgunny.kachi.ai.adapter.outbound.llm.ProviderHoldRegistry
 import me.rgunny.kachi.ai.adapter.outbound.llm.RoutingLlmProvider
 import me.rgunny.kachi.ai.application.port.inbound.outbox.FindAiOutboxesUseCase
@@ -74,6 +76,9 @@ class AiServiceApplicationTest {
 
     @Autowired
     private lateinit var applicationContext: ApplicationContext
+
+    @Autowired
+    private lateinit var meterRegistry: MeterRegistry
 
     @Test
     fun contextLoads() {
@@ -179,7 +184,7 @@ class AiServiceApplicationTest {
         val router = assertIs<RoutingLlmProvider>(llmProviderPort)
 
         assertEquals(
-            router.candidates.values.flatten().map { assertIs<GuardedLlmModel>(it).model }.toSet(),
+            router.candidates.values.flatten().map { assertIs<MeteredLlmModel>(it).model }.toSet(),
             llmProviderAdminPort.statuses().map { it.model }.toSet()
         )
     }
@@ -212,14 +217,34 @@ class AiServiceApplicationTest {
     }
 
     @Test
-    @DisplayName("LLM 호출 포트는 회로로 감싼 모델을 용도별로 순회하는 router다")
-    fun llmProviderPortRoutesGuardedModels() {
+    @DisplayName("LLM 호출 포트는 기록 데코레이터로 감싼 모델을 용도별로 순회하는 router다")
+    fun llmProviderPortRoutesMeteredModels() {
         val router = assertIs<RoutingLlmProvider>(llmProviderPort)
 
         assertEquals(LlmUse.entries.toSet(), router.candidates.keys)
         router.candidates.values.forEach { candidates ->
             assertTrue(candidates.isNotEmpty())
-            candidates.forEach { assertIs<GuardedLlmModel>(it) }
+            candidates.forEach { assertIs<MeteredLlmModel>(it) }
         }
+    }
+
+    @Test
+    @DisplayName("기동하면 후보의 LLM 호출 counter가 0으로 있고 용도마다 호출할 수 있는 후보가 하나다")
+    fun registerLlmMetricsAtStartup() {
+        LlmUse.entries.forEach { use ->
+            val success = meterRegistry.get(AiMetricContract.LLM_CALL)
+                .tags("model", LlmModel.OLLAMA_QWEN3_9B.name, "use", use.name, "result", "success")
+                .counter()
+            val candidates = meterRegistry.get(AiMetricContract.LLM_CANDIDATES_AVAILABLE).tags("use", use.name).gauge()
+
+            assertEquals(0.0, success.count())
+            assertEquals(1.0, candidates.value())
+        }
+    }
+
+    @Test
+    @DisplayName("HTTP client 지표를 내지 않는다")
+    fun exposeNoHttpClientMetrics() {
+        assertTrue(meterRegistry.meters.none { it.id.name.startsWith("http.client") })
     }
 }
