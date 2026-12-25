@@ -25,6 +25,8 @@ data class StorySummaryCreatedEvent(
     val provider: String,
     val model: String,
     val promptVersion: String,
+    /** 이 버전에 새로 들어간 기사 가운데 가장 이른 수집 시각. */
+    val earliestCollectedAt: Instant,
     val createdAt: Instant,
     override val schemaVersion: Int = SCHEMA_VERSION
 ) : AiOutboxEvent {
@@ -41,7 +43,7 @@ data class StorySummaryCreatedEvent(
     companion object {
         const val SCHEMA_VERSION = 2
 
-        fun from(summary: StorySummary): StorySummaryCreatedEvent {
+        fun from(summary: StorySummary, earliestCollectedAt: Instant): StorySummaryCreatedEvent {
             return StorySummaryCreatedEvent(
                 summaryId = summary.id.value,
                 storyId = summary.storyId.value,
@@ -55,6 +57,7 @@ data class StorySummaryCreatedEvent(
                 provider = summary.provider.code,
                 model = summary.model,
                 promptVersion = summary.promptVersion.value,
+                earliestCollectedAt = earliestCollectedAt,
                 createdAt = summary.createdAt
             )
         }

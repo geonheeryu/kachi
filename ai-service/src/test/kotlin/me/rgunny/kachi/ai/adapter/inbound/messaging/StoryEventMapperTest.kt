@@ -47,6 +47,7 @@ class StoryEventMapperTest {
         assertEquals("NAVER", command.source)
         assertEquals(listOf(AiKeyword.of("NVIDIA"), AiKeyword.of("GPU")), command.storyKeywords)
         assertEquals(2, command.storyArticleCount)
+        assertEquals(AiTestFixture.NOW.minusSeconds(60), command.collectedAt)
         assertEquals(AiTestFixture.NOW, command.attachedAt)
     }
 

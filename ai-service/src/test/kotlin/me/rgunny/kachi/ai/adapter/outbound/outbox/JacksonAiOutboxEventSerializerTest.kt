@@ -26,12 +26,13 @@ class JacksonAiOutboxEventSerializerTest {
     @DisplayName("story 요약 생성 이벤트를 schemaVersion 2 계약대로 직렬화한다")
     fun serializeStorySummaryCreated() {
         val summary = AiTestFixture.storySummary(version = 2, keywords = listOf("NVIDIA", "GPU"), sourceNewsCount = 4)
-        val event = StorySummaryCreatedEvent.from(summary)
+        val event = StorySummaryCreatedEvent.from(summary, earliestCollectedAt = AiTestFixture.NOW.minusSeconds(60))
 
         val payload = parse(serializer.serialize(event))
 
         assertEquals(setOf("schemaVersion", "summaryId", "storyId", "version", "keywords", "developmentKind",
-            "title", "content", "sentiment", "sourceNewsCount", "provider", "model", "promptVersion", "createdAt"), payload.keys)
+            "title", "content", "sentiment", "sourceNewsCount", "provider", "model", "promptVersion",
+            "earliestCollectedAt", "createdAt"), payload.keys)
         assertEquals(StorySummaryCreatedEvent.SCHEMA_VERSION, payload["schemaVersion"])
         assertEquals(summary.id.value.toString(), payload["summaryId"])
         assertEquals(AiTestFixture.STORY_ID.value.toString(), payload["storyId"])
@@ -45,6 +46,7 @@ class JacksonAiOutboxEventSerializerTest {
         assertEquals(AiTestFixture.PROVIDER.code, payload["provider"])
         assertEquals(AiTestFixture.MODEL, payload["model"])
         assertEquals(AiTestFixture.STORY_SUMMARY_PROMPT_VERSION.value, payload["promptVersion"])
+        assertEquals("2026-06-02T23:59:00Z", payload["earliestCollectedAt"])
         assertEquals("2026-06-03T00:00:00Z", payload["createdAt"])
     }
 

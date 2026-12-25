@@ -520,7 +520,8 @@ object AiTestFixture {
         newsId: UUID = NEWS_ID,
         storyId: StoryId = STORY_ID,
         title: String = "NVIDIA news",
-        attachedAt: Instant = NOW
+        attachedAt: Instant = NOW,
+        collectedAt: Instant = attachedAt.minusSeconds(60)
     ): AiStoryArticle {
         return AiStoryArticle.create(
             newsId = newsId,
@@ -530,6 +531,7 @@ object AiTestFixture {
             excerpt = "$title excerpt",
             url = "https://news.example.com/nvidia",
             publishedAt = attachedAt.minusSeconds(600),
+            collectedAt = collectedAt,
             attachedAt = attachedAt
         )
     }

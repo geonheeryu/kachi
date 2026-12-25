@@ -22,6 +22,7 @@ class AiStoryArticleTest {
             excerpt = " excerpt ",
             url = "https://news.example.com/1",
             publishedAt = AiTestFixture.NOW,
+            collectedAt = AiTestFixture.NOW,
             attachedAt = AiTestFixture.NOW
         )
 

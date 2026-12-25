@@ -90,7 +90,7 @@ class SummarizeStoryService(
 
         // 4. 버전·마킹·상태 CAS·outbox를 한 트랜잭션으로 저장한다. 경합에서 지면 이번 결과를 버린다.
         val summary = buildSummary(story, previous, latestDevelopment, target, llmResult)
-        val outboxes = outboxesFor(summary)
+        val outboxes = outboxesFor(summary, target)
         val saved = storySummaryPersistencePort.saveVersion(
             summary = summary,
             story = story.summarized(
@@ -186,9 +186,12 @@ class SummarizeStoryService(
      *
      * NO_CHANGE는 빈 목록이다.
      */
-    private fun outboxesFor(summary: StorySummary): List<AiOutbox> {
+    private fun outboxesFor(summary: StorySummary, target: List<AiStoryArticle>): List<AiOutbox> {
         return when (summary.developmentKind) {
-            StoryDevelopmentKind.DEVELOPMENT -> listOf(toOutbox(StorySummaryCreatedEvent.from(summary), summary.createdAt))
+            StoryDevelopmentKind.DEVELOPMENT -> {
+                val event = StorySummaryCreatedEvent.from(summary, earliestCollectedAt = target.minOf { it.collectedAt })
+                listOf(toOutbox(event, summary.createdAt))
+            }
             StoryDevelopmentKind.NEW_STORY -> listOf(toOutbox(StorySplitRequestedEvent.from(summary), summary.createdAt))
             StoryDevelopmentKind.NO_CHANGE -> emptyList()
         }
