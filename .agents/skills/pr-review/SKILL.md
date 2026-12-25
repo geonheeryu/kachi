@@ -67,7 +67,7 @@ push할 커밋은 두 리뷰어를 거친다. 예외는 면제된 병합 커밋(
 - `<base>`를 병합해 PR의 diff가 그대로인 때도 부른다. 병합 커밋이 옮긴 검토 끝 커밋이 된다.
 - 앞 회차의 `end`를 주지 않는다. 뒤 회차의 수정 커밋이 rebase에서 빠져도 앞 회차의 범위는 같게 나온다.
 - 옮긴 검토 끝 커밋은 다음 회차의 직전 검토 끝 커밋이다. 회차 번호는 이어서 센다.
-- `verify` 결과는 이어받지 않는다. `local` 3단계의 `verify` 스킬을 `<base>..HEAD`로 부르고, 이어받은 커밋의 note에는 `git notes --ref=kachi-review append -m '<verify 줄>' <sha>`로 더한다.
+- GitHub가 옮긴 커밋은 아래 "GitHub가 옮긴 뒤" 절을 따르고, 그 밖에는 `verify` 결과를 이어받지 않는다. `local` 3단계의 `verify` 스킬을 `<base>..HEAD`로 부르고, 이어받은 커밋의 note에는 `git notes --ref=kachi-review append -m '<verify 줄>' <sha>`로 더한다.
 - 옮긴 검토 끝 커밋이 HEAD면 볼 것이 없으므로 회차를 돌리지 않는다.
 - 마지막 회차의 `end`를 push한 적이 없으면 1단 결과 코멘트의 그 회차 줄에 `base`와 `end`를 옮긴 커밋의 값으로 적는다. GitHub에 없는 커밋을 적으면 봇이 diff를 받지 못해 `1단 대조 실패`가 된다.
 
