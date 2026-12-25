@@ -38,7 +38,8 @@ interface NotificationRepublishPersistencePort {
     /**
      * `REQUESTED`로 되돌린 알림, 전이 이력, `PENDING` outbox를 한 트랜잭션에 저장하는 함수.
      *
-     * [outbox]와 식별자가 같은 `DEAD` 행이 있으면 그 행을 되살리고, 발행이 끝나지 않은 행이 하나도 없으면 새로 넣는다.
+     * [outbox]와 식별자가 같은 `DEAD` 행이 있으면 그 행을 되살린다.
+     * 식별자가 같은 행도 발행이 끝나지 않은 행도 없으면 새로 넣는다.
      * 둘 다 아니거나, 이 알림의 `PENDING`이나 `PUBLISHING` outbox가 있거나, 알림이 [previous]와 다르면 아무것도 바꾸지 않고 false를 반환한다.
      */
     suspend fun saveRequested(
