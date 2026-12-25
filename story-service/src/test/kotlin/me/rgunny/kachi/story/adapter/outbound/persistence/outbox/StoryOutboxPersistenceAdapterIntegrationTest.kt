@@ -20,6 +20,7 @@ import me.rgunny.kachi.story.domain.outbox.StoryOutboxEventType
 import me.rgunny.kachi.story.domain.outbox.StoryOutboxId
 import me.rgunny.kachi.story.domain.outbox.StoryOutboxStatus
 import me.rgunny.kachi.story.fixture.StoryTestFixture
+import me.rgunny.kachi.story.support.MongoIndexes
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Nested
@@ -294,6 +295,73 @@ class StoryOutboxPersistenceAdapterIntegrationTest : PersistenceAdapterIntegrati
     }
 
     @Nested
+    @DisplayName("findOldestCreatedAt()")
+    inner class FindOldestCreatedAt {
+
+        @Test
+        @DisplayName("다시 시도할 때와 claim 여부에 상관없이 가장 먼저 만든 행의 생성 시각을 찾는다")
+        fun findOldestAmongStatuses() = runBlocking {
+            save(eventKey = "waiting", nextRetryAt = now.plusSeconds(60), createdAt = now.minusSeconds(100))
+            save(
+                eventKey = "stuck",
+                status = StoryOutboxStatus.PUBLISHING,
+                createdAt = now.minusSeconds(300),
+                claim = claim()
+            )
+
+            assertEquals(now.minusSeconds(300), adapter.findOldestCreatedAt(UNPUBLISHED))
+        }
+
+        @Test
+        @DisplayName("고른 상태의 행이 없으면 null이다")
+        fun returnNullWithoutMatchingStatus() = runBlocking {
+            saveWith(StoryOutboxStatus.PUBLISHED)
+            saveWith(StoryOutboxStatus.DEAD)
+
+            assertNull(adapter.findOldestCreatedAt(UNPUBLISHED))
+        }
+
+        @Test
+        @DisplayName("상태와 생성 시각 index로 정렬 없이 찾는다")
+        fun useStatusCreatedAtIndex() = runBlocking {
+            StoryOutboxStatus.entries.forEach { saveWith(it) }
+            val indexes = MongoIndexes(mongoTemplate)
+            val query = oldestCreatedQuery(UNPUBLISHED)
+
+            assertEquals(
+                setOf("ix_story_outboxes_status_created_at"),
+                indexes.chosenFor(StoryOutboxMongoDocument::class, query).toSet()
+            )
+            assertFalse("SORT" in indexes.stagesFor(StoryOutboxMongoDocument::class, query))
+        }
+    }
+
+    @Nested
+    @DisplayName("countByStatus()")
+    inner class CountByStatus {
+
+        @Test
+        @DisplayName("요청한 상태의 행만 센다")
+        fun countOnlyRequestedStatus() = runBlocking {
+            StoryOutboxStatus.entries.forEach { saveWith(it) }
+            save(eventKey = "dead-2", status = StoryOutboxStatus.DEAD, lastError = "broker down")
+
+            assertEquals(2, adapter.countByStatus(StoryOutboxStatus.DEAD))
+        }
+
+        @Test
+        @DisplayName("상태로 시작하는 index를 쓴다")
+        fun useStatusIndex() = runBlocking {
+            StoryOutboxStatus.entries.forEach { saveWith(it) }
+            val indexes = MongoIndexes(mongoTemplate)
+
+            val chosen = indexes.chosenFor(StoryOutboxMongoDocument::class, statusQuery(StoryOutboxStatus.DEAD))
+
+            assertTrue(chosen.single().startsWith("ix_story_outboxes_status_"), "고른 index: $chosen")
+        }
+    }
+
+    @Nested
     @DisplayName("recoverDead()")
     inner class RecoverDead {
 
@@ -349,7 +417,7 @@ class StoryOutboxPersistenceAdapterIntegrationTest : PersistenceAdapterIntegrati
     inner class Indexes {
 
         @Test
-        @DisplayName("collection에 outbox index 3개가 만들어진다")
+        @DisplayName("collection에 outbox index 4개가 만들어진다")
         fun createDeclaredIndexes() {
             val indexNames = mongoTemplate.indexOps(StoryOutboxMongoDocument::class.java)
                 .indexInfo
@@ -363,7 +431,8 @@ class StoryOutboxPersistenceAdapterIntegrationTest : PersistenceAdapterIntegrati
                     listOf(
                         "ux_story_outboxes_event_key",
                         "ix_story_outboxes_status_next_retry_at",
-                        "ix_story_outboxes_status_claimed_at"
+                        "ix_story_outboxes_status_claimed_at",
+                        "ix_story_outboxes_status_created_at"
                     )
                 ),
                 "생성된 index: $indexNames"
@@ -432,5 +501,6 @@ class StoryOutboxPersistenceAdapterIntegrationTest : PersistenceAdapterIntegrati
 
     private companion object {
         const val PUBLISHER = "publisher-1"
+        val UNPUBLISHED = setOf(StoryOutboxStatus.PENDING, StoryOutboxStatus.PUBLISHING)
     }
 }

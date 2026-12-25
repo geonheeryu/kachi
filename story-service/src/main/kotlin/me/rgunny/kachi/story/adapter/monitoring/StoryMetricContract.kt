@@ -14,6 +14,9 @@ object StoryMetricContract {
     const val INFERENCE_CALL_DURATION = "kachi.story.inference.call.duration"
     const val INFERENCE_CIRCUIT_OPEN = "kachi.story.inference.circuit.open"
     const val SPLIT_AUTO = "kachi.story.split.auto"
+    const val OUTBOX_PENDING_OLDEST_AGE = "kachi.story.outbox.pending.oldest.age"
+    const val OUTBOX_DEAD_COUNT = "kachi.story.outbox.dead.count"
+    const val OUTBOX_BACKLOG_LAST_SUCCESS_TIMESTAMP = "kachi.story.outbox.backlog.last.success.timestamp"
 
     const val TAG_RESULT = "result"
     const val TAG_TARGET = "target"

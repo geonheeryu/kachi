@@ -3,6 +3,11 @@ spring:
     name: story-service
   lifecycle:
     timeout-per-shutdown-phase: 30s
+  task:
+    scheduling:
+      pool:
+        # @Scheduled 작업 수(닫기, 병합, 색인 정리, outbox relay, outbox 밀림 측정)
+        size: 5
   mongodb:
     representation:
       uuid: standard
@@ -53,6 +58,9 @@ kachi:
           base-delay: 1s
           max-delay: 1m
           multiplier: 2.0
+      backlog:
+        fixed-delay: 30s
+        initial-delay: 15s
     inference:
       embedding:
         model: BGE_M3
