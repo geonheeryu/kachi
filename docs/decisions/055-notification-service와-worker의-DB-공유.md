@@ -25,4 +25,3 @@ notification-service와 notification-worker는 따로 배포하는 프로세스�
 ## 결과
 
 - 두 프로세스가 함께 쓰는 상태와 저장 형식은 `notification-core`의 도메인 모델이 정한다.
-- 저장 형식을 바꾸면 두 프로세스의 코드를 함께 고치고 함께 배포한다.
