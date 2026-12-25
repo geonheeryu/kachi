@@ -6,8 +6,8 @@ import java.time.Clock
 import java.time.Duration
 import java.time.Instant
 import java.util.concurrent.atomic.AtomicReference
-import me.rgunny.kachi.notification.application.port.inbound.monitoring.model.NotificationBacklog
-import me.rgunny.kachi.notification.application.port.inbound.monitoring.model.NotificationStatusBacklog
+import me.rgunny.kachi.notification.application.port.inbound.backlog.model.NotificationBacklog
+import me.rgunny.kachi.notification.application.port.inbound.backlog.model.NotificationStatusBacklog
 import me.rgunny.kachi.notification.domain.NotificationStatus
 import org.springframework.stereotype.Component
 

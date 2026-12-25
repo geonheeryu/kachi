@@ -6,7 +6,7 @@ import io.micrometer.prometheusmetrics.PrometheusMeterRegistry
 import java.time.Duration
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
-import me.rgunny.kachi.notification.application.port.inbound.monitoring.model.NotificationStatusBacklog
+import me.rgunny.kachi.notification.application.port.inbound.backlog.model.NotificationStatusBacklog
 import me.rgunny.kachi.notification.service.adapter.monitoring.NotificationServiceMetricContract.Names
 import me.rgunny.kachi.notification.service.fixture.NotificationServiceTestFixture
 import me.rgunny.kachi.notification.service.fixture.NotificationServiceTestFixture.NOW
@@ -53,6 +53,18 @@ class NotificationBacklogMetricsTest {
         )
 
         assertEquals(0.0, gauge(Names.IN_PROGRESS_OLDEST_AGE, "REQUESTED"))
+    }
+
+    @Test
+    @DisplayName("마지막으로 측정에 성공한 시각을 epoch 초로 낸다")
+    fun exposeLastSuccessTimestamp() {
+        metrics.record(NotificationServiceTestFixture.notificationBacklog(measuredAt = NOW))
+        metrics.record(NotificationServiceTestFixture.notificationBacklog(measuredAt = NOW.plusSeconds(30)))
+
+        assertEquals(
+            NOW.plusSeconds(30).epochSecond.toDouble(),
+            registry.get(Names.BACKLOG_LAST_SUCCESS_TIMESTAMP).gauge().value(),
+        )
     }
 
     @Test

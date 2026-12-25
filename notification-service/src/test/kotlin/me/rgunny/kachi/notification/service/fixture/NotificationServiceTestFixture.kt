@@ -1,8 +1,8 @@
 package me.rgunny.kachi.notification.service.fixture
 
 import java.time.Instant
-import me.rgunny.kachi.notification.application.port.inbound.monitoring.model.NotificationBacklog
-import me.rgunny.kachi.notification.application.port.inbound.monitoring.model.NotificationStatusBacklog
+import me.rgunny.kachi.notification.application.port.inbound.backlog.model.NotificationBacklog
+import me.rgunny.kachi.notification.application.port.inbound.backlog.model.NotificationStatusBacklog
 import me.rgunny.kachi.notification.application.port.inbound.outbox.model.NotificationOutboxBacklog
 import me.rgunny.kachi.notification.domain.NotificationStatus
 

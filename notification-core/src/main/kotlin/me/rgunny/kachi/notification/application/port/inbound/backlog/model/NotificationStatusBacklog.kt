@@ -1,4 +1,4 @@
-package me.rgunny.kachi.notification.application.port.inbound.monitoring.model
+package me.rgunny.kachi.notification.application.port.inbound.backlog.model
 
 import java.time.Instant
 
