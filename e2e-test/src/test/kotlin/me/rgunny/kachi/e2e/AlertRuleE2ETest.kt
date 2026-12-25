@@ -51,16 +51,19 @@ class AlertRuleE2ETest : KachiObservabilityE2ETestBase() {
             AlertRuleCase("kachi-service-down", "2분째 응답하지 않음", AI_SERVICE_DOWN, 22, listOf(mapOf("job" to "ai-service", "instance" to "ai-service"))),
             AlertRuleCase("kachi-service-down", "응답하지 않은 지 1분", AI_SERVICE_DOWN, 21, QUIET),
 
+            AlertRuleCase("kachi-dispatch-dead", "DEAD로 끝난 뒤 첫 scrape", mapOf(DISPATCH_DEAD to onceAt(20)), 21, listOf(mapOf("channel" to "SLACK"))),
             AlertRuleCase("kachi-dispatch-dead", "DEAD로 끝난 지 5분 안", mapOf(DISPATCH_DEAD to onceAt(20)), 25, listOf(mapOf("channel" to "SLACK"))),
             AlertRuleCase("kachi-dispatch-dead", "DEAD로 끝난 지 5분이 지남", mapOf(DISPATCH_DEAD to onceAt(20)), 26, QUIET),
             AlertRuleCase("kachi-dispatch-dead", "기동 5분 안, 첫 scrape 전의 DEAD", raisedBeforeFirstScrape(DISPATCH_DEAD), 43, listOf(mapOf("channel" to "SLACK"))),
             AlertRuleCase("kachi-dispatch-dead", "기동 5분 뒤, 첫 scrape 전의 DEAD", raisedBeforeFirstScrape(DISPATCH_DEAD), 44, QUIET),
 
+            AlertRuleCase("kachi-recovery-dead", "회수가 DEAD로 끝난 뒤 첫 scrape", mapOf(RECOVERY_DEAD to onceAt(20)), 21, ONE_ALERT),
             AlertRuleCase("kachi-recovery-dead", "회수가 DEAD로 끝난 지 5분 안", mapOf(RECOVERY_DEAD to onceAt(20)), 25, ONE_ALERT),
             AlertRuleCase("kachi-recovery-dead", "회수가 DEAD로 끝난 지 5분이 지남", mapOf(RECOVERY_DEAD to onceAt(20)), 26, QUIET),
             AlertRuleCase("kachi-recovery-dead", "기동 5분 안, 첫 scrape 전의 DEAD", raisedBeforeFirstScrape(RECOVERY_DEAD), 43, ONE_ALERT),
             AlertRuleCase("kachi-recovery-dead", "기동 5분 뒤, 첫 scrape 전의 DEAD", raisedBeforeFirstScrape(RECOVERY_DEAD), 44, QUIET),
 
+            AlertRuleCase("kachi-dispatch-dlt", "도착한 뒤 첫 scrape", mapOf(DLT_PERSISTED to onceAt(20)), 21, ONE_ALERT),
             AlertRuleCase("kachi-dispatch-dlt", "도착한 지 5분 안", mapOf(DLT_PERSISTED to onceAt(20)), 25, ONE_ALERT),
             AlertRuleCase("kachi-dispatch-dlt", "도착한 지 5분이 지남", mapOf(DLT_PERSISTED to onceAt(20)), 26, QUIET),
             AlertRuleCase("kachi-dispatch-dlt", "기동 5분 안, 첫 scrape 전의 도착", raisedBeforeFirstScrape(DLT_PERSISTED), 43, ONE_ALERT),
