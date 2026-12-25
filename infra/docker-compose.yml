@@ -5,6 +5,10 @@ networks:
     driver: bridge
   obs-network:
     driver: bridge
+  # Prometheus가 추론 서버와 Qdrant의 지표를 읽는 network(바깥 경로 없음, DB·Redis·Kafka 미연결)
+  metrics-network:
+    driver: bridge
+    internal: true
 
 volumes:
   redis-data:
