@@ -1986,7 +1986,7 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
-      "description": "컬렉션마다 저장된 벡터 수. 72시간보다 오래된 기사는 한 시간마다 지운다. 계속 늘기만 하면 \"Kachi 플랫폼\"의 드물게 도는 작업에서 색인 정리를 본다.",
+      "description": "컬렉션마다 저장된 벡터 수. 72시간보다 오래된 기사는 한 시간마다 지운다. 계속 늘기만 하면 story-service 로그에서 색인 정리의 실패를 본다.",
       "fieldConfig": {
         "defaults": {
           "color": {
