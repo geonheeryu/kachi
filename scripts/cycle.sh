@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
 #
 # 전체 사이클 스모크용 기동 스크립트.
-# 기동 순서: TEI -> 인프라(core, qdrant) -> Mongo index -> prometheus -> user-service -> 나머지 서비스 -> grafana.
 # prometheus 기동 시점: 서비스보다 먼저(notification-worker가 기동 때 값 0으로 등록하는 counter 시리즈를 첫 기록보다 먼저 scrape).
 # grafana 기동 시점: 서비스의 health 확인이 끝난 뒤(서비스가 없는 동안의 "서비스 down" 장애 알람 방지).
 # 정지 순서: grafana·prometheus가 맨 먼저(같은 장애 알람 방지).

@@ -154,7 +154,7 @@ core에는 `NotificationSender` 포트(`supports(channel)`, `send`)만 둔다. v
 
 ### 지표와 장애 알람
 
-Grafana가 Prometheus를 조회해 아래 넷을 Slack 채널로 보낸다. 감시 대상인 kachi의 발송 경로는 거치지 않는다.
+Grafana가 Prometheus를 조회해 아래 넷을 Slack 채널로 보낸다.
 
 | 장애 알람 | 울리는 조건 | 먼저 볼 곳 |
 | --- | --- | --- |
@@ -163,9 +163,9 @@ Grafana가 Prometheus를 조회해 아래 넷을 Slack 채널로 보낸다. 감�
 | 회수 DEAD | `PROCESSING`에 멈춘 알림의 회수가 `DEAD`로 끝났다 | `GET /admin/notifications` |
 | DLT 도착 | worker가 `notification.dispatch.dlt`의 메시지를 받았다 | `GET /admin/notification-dlt-messages` |
 
-`RESOLVED`는 5분 동안 새 건이 없었다는 뜻이다. `DEAD`와 DLT의 복구는 운영 API로 한다.
+`DEAD`와 DLT의 `RESOLVED`는 5분 동안 새 건이 없었다는 뜻이다. 알림의 복구는 운영 API로 한다.
 
-상세문서: [ADR 019](decisions/019-notification-운영-모니터링-및-observability-설계.md)
+상세문서: ADR 019
 
 ---
 
