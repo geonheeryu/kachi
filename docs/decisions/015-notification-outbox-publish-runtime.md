@@ -9,6 +9,8 @@ producer 설정의 `acks`나 `retries`는 publish 호출이 실제로 일어난 
 
 ## 결정
 
+> ADR 054로 대체
+
 `RequestNotificationUseCase`는 `Notification`과 `NotificationOutbox`를 같은 저장 경계에서 만든다.
 
 `PublishNotificationDispatchUseCase`는 발행 가능한 outbox를 claim한 뒤 `notification.dispatch` topic으로 발행하고, 발행 결과를 `NotificationOutbox`와 `Notification` 상태에 반영한다.
@@ -55,6 +57,8 @@ scheduler는 `PENDING` 전체가 아니라 `nextRetryAt <= now`인 row만 publis
 
 > ADR 050으로 대체
 
+> ADR 054로 대체
+
 outbox 발행 결과는 notification 상태에도 반영한다.
 
 | Outbox 결과 | Notification 상태 |
@@ -84,6 +88,8 @@ claim에 실패한 후보는 다른 인스턴스가 처리 중인 것으로 보�
 claim 정보는 stale publishing 회수와 운영자 상세 조회의 기준이다.
 
 ## Stale PUBLISHING 회수
+
+> ADR 054로 대체
 
 publisher가 `PUBLISHING` claim 후 publish 결과를 저장하기 전에 종료되면 outbox가 계속 `PUBLISHING`에 머무를 수 있다.
 
