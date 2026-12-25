@@ -102,6 +102,8 @@ class SummarizeStoryServiceTest {
             assertEquals(1, result.version)
             assertEquals(3, result.newArticleCount)
             assertTrue(result.published)
+            assertEquals(AiTestFixture.NOW.plusSeconds(1), result.earliestAttachedAt)
+            assertEquals(AiTestFixture.NOW, result.createdAt)
             val summary = store.summaries.single()
             assertEquals(3, summary.sourceNewsCount)
             assertEquals(StoryDevelopmentKind.DEVELOPMENT, summary.developmentKind)
@@ -119,6 +121,7 @@ class SummarizeStoryServiceTest {
             val result = summarize() as CreatedStorySummaryResult
 
             assertEquals(StoryDevelopmentKind.DEVELOPMENT, result.developmentKind)
+            assertEquals(StoryDevelopmentKind.NO_CHANGE, result.judgedKind)
         }
 
         @Test

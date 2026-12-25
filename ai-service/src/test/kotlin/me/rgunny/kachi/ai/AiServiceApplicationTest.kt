@@ -5,6 +5,7 @@ import io.micrometer.core.instrument.MeterRegistry
 import me.rgunny.kachi.ai.adapter.inbound.outbox.AiOutboxRelayExecutor
 import me.rgunny.kachi.ai.adapter.inbound.scheduler.AiOutboxRelayScheduler
 import me.rgunny.kachi.ai.adapter.monitoring.AiMetricContract
+import me.rgunny.kachi.ai.adapter.monitoring.MeteredSummarizeStoryUseCase
 import me.rgunny.kachi.ai.adapter.outbound.llm.MeteredLlmModel
 import me.rgunny.kachi.ai.adapter.outbound.llm.ProviderHoldRegistry
 import me.rgunny.kachi.ai.adapter.outbound.llm.RoutingLlmProvider
@@ -13,6 +14,7 @@ import me.rgunny.kachi.ai.application.port.inbound.outbox.RecoverAiOutboxUseCase
 import me.rgunny.kachi.ai.application.port.inbound.quarantine.FindStoryQuarantinesUseCase
 import me.rgunny.kachi.ai.application.port.inbound.quarantine.ReleaseStoryQuarantineUseCase
 import me.rgunny.kachi.ai.application.port.inbound.story.FindStorySummariesUseCase
+import me.rgunny.kachi.ai.application.port.inbound.story.SummarizeStoryUseCase
 import me.rgunny.kachi.ai.application.port.outbound.llm.LlmProviderAdminPort
 import me.rgunny.kachi.ai.application.port.outbound.llm.LlmProviderPort
 import me.rgunny.kachi.ai.application.port.outbound.outbox.AiOutboxEventSerializer
@@ -240,5 +242,11 @@ class AiServiceApplicationTest {
             assertEquals(0.0, success.count())
             assertEquals(1.0, candidates.value())
         }
+    }
+
+    @Test
+    @DisplayName("요약 유스케이스를 주입받으면 결과를 기록하는 데코레이터가 온다")
+    fun injectMeteredSummarizeStoryUseCase() {
+        assertIs<MeteredSummarizeStoryUseCase>(applicationContext.getBean(SummarizeStoryUseCase::class.java))
     }
 }

@@ -25,7 +25,6 @@ import me.rgunny.kachi.ai.application.port.outbound.quarantine.StoryQuarantinePe
 import me.rgunny.kachi.ai.application.port.outbound.story.AiStoryArticlePersistencePort
 import me.rgunny.kachi.ai.application.port.outbound.story.AiStoryPersistencePort
 import me.rgunny.kachi.ai.application.port.outbound.summary.StorySummaryPersistencePort
-import me.rgunny.kachi.ai.domain.llm.LlmFailureCode
 import me.rgunny.kachi.ai.domain.outbox.AiOutbox
 import me.rgunny.kachi.ai.domain.quarantine.StoryQuarantine
 import me.rgunny.kachi.ai.domain.run.AiFailureReason
@@ -127,8 +126,11 @@ class SummarizeStoryService(
             storyId = summary.storyId,
             version = summary.version,
             developmentKind = summary.developmentKind,
+            judgedKind = llmResult.developmentKind,
             newArticleCount = target.size,
-            published = outboxes.isNotEmpty()
+            published = outboxes.isNotEmpty(),
+            earliestAttachedAt = target.minOf { it.attachedAt },
+            createdAt = summary.createdAt
         )
     }
 
@@ -273,29 +275,9 @@ class SummarizeStoryService(
 
         fun failureReasonOf(error: Throwable): AiFailureReason {
             return when (error) {
-                is LlmProviderException -> failureReasonOf(error.failure.code)
+                is LlmProviderException -> AiFailureReason.of(error.failure.code)
                 // 도메인 불변식 위반(story 입력·응답 탓)
                 else -> AiFailureReason.INVALID_RESPONSE
-            }
-        }
-
-        /** LLM 실패 코드에 대응하는 실행 기록의 실패 원인(when 완전 열거, else 없음). */
-        fun failureReasonOf(code: LlmFailureCode): AiFailureReason {
-            return when (code) {
-                LlmFailureCode.LLM_TIMEOUT -> AiFailureReason.TIMEOUT
-                LlmFailureCode.LLM_RATE_LIMITED -> AiFailureReason.RATE_LIMITED
-                LlmFailureCode.LLM_REQUEST_REJECTED -> AiFailureReason.CLIENT_ERROR
-                LlmFailureCode.LLM_SERVER_ERROR -> AiFailureReason.SERVER_ERROR
-                LlmFailureCode.LLM_NETWORK_ERROR -> AiFailureReason.NETWORK_ERROR
-                LlmFailureCode.LLM_INVALID_RESPONSE -> AiFailureReason.INVALID_RESPONSE
-                LlmFailureCode.LLM_NOT_PERMITTED -> AiFailureReason.PROVIDER_UNAVAILABLE
-                LlmFailureCode.LLM_MODEL_NOT_FOUND -> AiFailureReason.MODEL_NOT_FOUND
-
-                LlmFailureCode.LLM_UNAUTHORIZED,
-                LlmFailureCode.LLM_PAYMENT_REQUIRED,
-                LlmFailureCode.LLM_FORBIDDEN -> AiFailureReason.ACCOUNT_ERROR
-
-                LlmFailureCode.LLM_UNKNOWN_ERROR -> AiFailureReason.UNKNOWN
             }
         }
     }

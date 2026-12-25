@@ -565,15 +565,21 @@ object AiTestFixture {
         storyId: StoryId = STORY_ID,
         version: Long = 1,
         developmentKind: StoryDevelopmentKind = StoryDevelopmentKind.DEVELOPMENT,
-        published: Boolean = true
+        judgedKind: StoryDevelopmentKind = developmentKind,
+        published: Boolean = true,
+        earliestAttachedAt: Instant = NOW,
+        createdAt: Instant = NOW
     ): CreatedStorySummaryResult {
         return CreatedStorySummaryResult(
             summaryId = StorySummaryId.newId(),
             storyId = storyId,
             version = version,
             developmentKind = developmentKind,
+            judgedKind = judgedKind,
             newArticleCount = 1,
-            published = published
+            published = published,
+            earliestAttachedAt = earliestAttachedAt,
+            createdAt = createdAt
         )
     }
 
