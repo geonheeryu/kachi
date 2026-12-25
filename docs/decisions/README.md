@@ -10,7 +10,7 @@ ADR 번호의 원장이다. `docs/decisions/`에 있는 ADR과 `geonheeryu/kachi
 | [004. JWT Access/Refresh Token 정책](004-jwt-access-refresh-token-정책.md) | 토큰 분리, TTL, secret 관리, claim 범위 결정 |
 | [005. 로컬 인프라 Docker Compose 구성](005-로컬-인프라-docker-compose-구성.md) | 로컬 MySQL/Redis/MongoDB 실행 구성과 Docker Compose 분리 기준 |
 | [006. OAuth2 로그인 흐름](006-oauth2-로그인-흐름.md) | OAuth2 provider 응답 정규화, 사용자 식별, token 발급 흐름 |
-| [007. user-service 운영성 기본 설정](007-user-service-운영성-기본설정.md) | health endpoint, graceful shutdown 기본 설정 |
+| [007. user-service 운영성 기본 설정](007-user-service-운영성-기본설정.md) | health endpoint, graceful shutdown 기본 설정(일부 ADR 052로 대체) |
 | [008. collector-service 뉴스 수집 실행 모델](008-collector-service-뉴스-수집-실행-모델.md) | scheduler/internal API 진입점과 단일 인스턴스 lock 결정 |
 | [009. 외부 뉴스 provider 연동 기준](009-외부-뉴스-provider-연동-기준.md) | Google RSS, Naver, Finnhub provider 설정과 credential 기본 정책 |
 | [010. ai-service 초기 설계](010-ai-service-초기-설계.md) | AI 처리 단위, 실행 모델, 저장 정책, LLM provider 연동 기준 |
@@ -51,3 +51,4 @@ ADR 번호의 원장이다. `docs/decisions/`에 있는 ADR과 `geonheeryu/kachi
 | [048. 부모 이슈의 단계 목록과 이슈 없는 PR](048-부모-이슈의-단계-목록과-이슈-없는-PR.md) | 부모 이슈 본문의 `단계` 항목과 줄 끝의 PR·하위 이슈 번호, 세션 단계의 스펙을 담는 부모 이슈 코멘트, 루프에 맡기는 단계에만 만드는 하위 이슈, 마지막 단계 PR이 닫는 부모, 위험 등급 `low` PR의 이슈 면제 |
 | [049. 봇 요약의 모양과 결과 필드, 확인 단계의 세부](049-봇-요약-모양과-결과-필드와-확인-단계.md) | 병합하는 사용자가 정할 것부터 보이는 2단 요약과 접는 검토 기록, 지적의 제목·조건·원인 필드, `main`의 스크립트가 내는 결과 스키마와 시스템 프롬프트, 새 P0·P1만 보는 확인 단계, 재발과 연속으로 정하는 회차 상한 |
 | [050. 멈춘 알림의 자동 재발행과 종료](050-멈춘-알림의-자동-재발행과-종료.md) | 멈춘 알림을 `REQUESTED`로 되돌려 outbox로 다시 발행, sent 가드가 풀리기 전에 `DEAD`로 종료, 알림마다 발행이 끝나지 않은 outbox 하나 |
+| [052. user-service 지표 경로의 공개 범위](052-user-service-지표-경로의-공개-범위.md) | `/actuator/prometheus`를 같은 포트에서 인증 없이 열고 외부 공개는 앞단의 네트워크가 막음, 관리용 포트 분리와 scrape 토큰을 고르지 않은 까닭 |
