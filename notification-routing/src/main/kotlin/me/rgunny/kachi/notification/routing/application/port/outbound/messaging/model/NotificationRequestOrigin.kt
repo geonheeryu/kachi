@@ -6,7 +6,7 @@ import java.time.Instant
  * 알림 요청의 출처.
  *
  * 요약 알림은 모든 값을, 격리 알림은 storyId와 userId만 가진다.
- * summaryId, version, earliestCollectedAt은 함께 있거나 함께 없고, keywords는 수신자가 구독한 canonicalKey다.
+ * keywords는 수신자가 구독한 canonicalKey다.
  */
 data class NotificationRequestOrigin(
     val summaryId: String?,
