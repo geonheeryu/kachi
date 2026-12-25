@@ -36,6 +36,8 @@ management:
       slo:
         # 8s, 10s 경계의 근거(원격 후보의 slow-after 8s, timeout 10s)
         "[kachi.ai.llm.call.duration]": 500ms,1s,2s,5s,8s,10s
+        # 5m, 1h 경계의 근거(story-summary의 fixed-delay 5m, max-wait 60m)
+        "[kachi.ai.story.summary.delay]": 1m,5m,10m,30m,1h,90m,2h,3h,6h
 
 kachi:
   ai:

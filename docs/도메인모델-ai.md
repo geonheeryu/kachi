@@ -239,7 +239,7 @@ _Enum_
 
 _Enum_
 
-AI 처리 실패 사유 분류다. 실행 기록과 격리 기록에 남는다.
+AI 처리 실패 사유 분류다. 실행 기록과 격리 기록에 남고, 요약 결과 지표의 이유로도 쓰인다.
 
 - `TIMEOUT`, `RATE_LIMITED`, `CLIENT_ERROR`, `SERVER_ERROR`, `NETWORK_ERROR`,
   `INVALID_RESPONSE`, `UNKNOWN`
