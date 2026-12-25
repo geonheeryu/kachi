@@ -134,3 +134,441 @@ groups:
         for: 0s
         annotations:
           summary: '{{ if $values.C }}최근 5분 안에 발송 메시지가 DLT에 도착했다.{{ else }}Prometheus에서 DLT 도착 값을 읽지 못했다.{{ end }}'
+
+      - uid: kachi-collection-stopped
+        title: 수집 정지
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 600
+              to: 0
+            datasourceUid: prometheus
+            model:
+              refId: A
+              # 45분: 앞 실행이 끝나고 10분 뒤에 다시 도는 수집의 네 주기
+              # 기동 45분 안은 결과가 비어 울리지 않음
+              expr: 'sum(increase(kachi_collector_run_total{result=~"succeeded|partially_failed"}[45m])) and on () (max(process_uptime_seconds{job="collector-service"}) > 2700)'
+              instant: true
+              range: false
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator:
+                    type: lt
+                    params: [0.5]
+        noDataState: OK
+        execErrState: Error
+        for: 1m
+        annotations:
+          summary: '{{ if $values.C }}최근 45분 동안 성공한 수집이 없다.{{ else }}Prometheus에서 수집 결과를 읽지 못했다.{{ end }}'
+
+      - uid: kachi-provider-failing
+        title: 뉴스 provider 실패
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 600
+              to: 0
+            datasourceUid: prometheus
+            model:
+              refId: A
+              # 비율의 분모: 최근 1시간에 부른 횟수(부르지 않은 provider는 결과가 빔)
+              expr: 'sum by (provider) (increase(kachi_collector_provider_call_total{result="failed"}[1h])) / (sum by (provider) (increase(kachi_collector_provider_call_total[1h])) > 0)'
+              instant: true
+              range: false
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator:
+                    type: gt
+                    params: [0.9]
+        noDataState: OK
+        execErrState: Error
+        for: 10m
+        annotations:
+          summary: '{{ if $values.C }}{{ $labels.provider }}: 뉴스 호출이 최근 1시간 동안 열에 아홉 넘게 실패했다.{{ else }}Prometheus에서 provider 호출 결과를 읽지 못했다.{{ end }}'
+
+      - uid: kachi-inference-blocked
+        title: 추론 호출 차단
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 600
+              to: 0
+            datasourceUid: prometheus
+            model:
+              refId: A
+              # 서킷은 wait duration이 지나도 다음 호출이 들어올 때까지 열린 값(수집 두 주기 동안 기다림)
+              expr: 'max by (target) (kachi_story_inference_circuit_open)'
+              instant: true
+              range: false
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator:
+                    type: gt
+                    params: [0]
+        noDataState: OK
+        execErrState: Error
+        for: 20m
+        annotations:
+          summary: '{{ if $values.C }}{{ $labels.target }}: 추론 서버의 호출이 20분 넘게 막혀 있다.{{ else }}Prometheus에서 추론 서킷 상태를 읽지 못했다.{{ end }}'
+
+      - uid: kachi-summary-late
+        title: 요약 밀림
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 600
+              to: 0
+            datasourceUid: prometheus
+            model:
+              refId: A
+              # 130분: 합쳐진 story가 정상으로 기다릴 수 있는 두 시간(max-wait 60분의 두 배)과 주기 실행의 여유
+              expr: 'max(kachi_ai_story_pending_oldest_age_seconds)'
+              instant: true
+              range: false
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator:
+                    type: gt
+                    params: [7800]
+        noDataState: OK
+        execErrState: Error
+        for: 5m
+        annotations:
+          summary: '{{ if $values.C }}요약되지 않은 기사가 130분 넘게 기다리고 있다.{{ else }}Prometheus에서 요약 대기 시간을 읽지 못했다.{{ end }}'
+
+      - uid: kachi-summary-model-unavailable
+        title: 요약 모델 없음
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 600
+              to: 0
+            datasourceUid: prometheus
+            model:
+              refId: A
+              # 인스턴스마다 따로 세는 값이라 한 곳이라도 부를 수 있으면 정상
+              expr: 'max(kachi_ai_llm_candidates_available{use="STORY_SUMMARY"})'
+              instant: true
+              range: false
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator:
+                    type: lt
+                    params: [1]
+        noDataState: OK
+        execErrState: Error
+        for: 10m
+        annotations:
+          summary: '{{ if $values.C }}요약에 쓸 수 있는 LLM 모델이 10분 넘게 하나도 없다.{{ else }}Prometheus에서 요약 모델의 수를 읽지 못했다.{{ end }}'
+
+      - uid: kachi-quarantine-unattended
+        title: 격리 방치
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 600
+              to: 0
+            datasourceUid: prometheus
+            model:
+              refId: A
+              # 24시간: 새 기사가 없는 story가 닫히는 48시간의 절반(격리한 때의 알림은 kachi의 발송 경로로 감)
+              expr: 'max(kachi_ai_story_quarantine_oldest_age_seconds)'
+              instant: true
+              range: false
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator:
+                    type: gt
+                    params: [86400]
+        noDataState: OK
+        execErrState: Error
+        for: 0s
+        annotations:
+          summary: '{{ if $values.C }}격리된 story가 하루 넘게 풀리지 않았다.{{ else }}Prometheus에서 격리된 story의 나이를 읽지 못했다.{{ end }}'
+
+      - uid: kachi-outbox-late
+        title: 이벤트 발행 밀림
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 600
+              to: 0
+            datasourceUid: prometheus
+            model:
+              refId: A
+              # 5분: relay 주기 5초로 보내지 못한 행이 재시도를 되풀이하는 시간
+              # 행을 만든 때가 처리 시작 시각이라 병합이나 LLM 호출이 길면 나이가 먼저 자람(for가 덮음)
+              expr: 'max by (job) ({__name__=~"kachi_(collector|story|ai|notification)_outbox_pending_oldest_age_seconds"})'
+              instant: true
+              range: false
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator:
+                    type: gt
+                    params: [300]
+        noDataState: OK
+        execErrState: Error
+        for: 5m
+        annotations:
+          summary: '{{ if $values.C }}{{ $labels.job }}: Kafka로 내보내지 못한 이벤트가 5분 넘게 기다리고 있다.{{ else }}Prometheus에서 발행을 기다린 시간을 읽지 못했다.{{ end }}'
+
+      - uid: kachi-outbox-dead
+        title: 이벤트 발행 포기
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 600
+              to: 0
+            datasourceUid: prometheus
+            model:
+              refId: A
+              # 15분: 복구한 행이 다시 발행될 때까지의 여유
+              expr: 'max by (job) ({__name__=~"kachi_(collector|story|ai|notification)_outbox_dead_count"})'
+              instant: true
+              range: false
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator:
+                    type: gt
+                    params: [0]
+        noDataState: OK
+        execErrState: Error
+        for: 15m
+        annotations:
+          summary: '{{ if $values.C }}{{ $labels.job }}: 발행을 포기한 이벤트가 남아 있다.{{ else }}Prometheus에서 발행을 포기한 이벤트의 수를 읽지 못했다.{{ end }}'
+
+      - uid: kachi-routing-dlt
+        title: 라우팅 포기
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 600
+              to: 0
+            datasourceUid: prometheus
+            model:
+              refId: A
+              # 기동 5분 안: counter의 지금 값(첫 scrape 전에 오른 값은 increase가 세지 못함)
+              # 그 밖: 5분 증가분(재기동한 프로세스의 0이 직전 프로세스의 증가분을 가리지 않게 0은 지금 값에서 제외)
+              expr: 'sum(((kachi_notification_routing_dlt_total and on (job, instance) (process_uptime_seconds < 300)) > 0) or increase(kachi_notification_routing_dlt_total[5m]))'
+              instant: true
+              range: false
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator:
+                    type: gt
+                    params: [0]
+        noDataState: OK
+        execErrState: Error
+        for: 0s
+        annotations:
+          summary: '{{ if $values.C }}최근 5분 안에 라우팅을 포기한 이벤트가 있다. 그 이벤트의 알림 가운데 만들어지지 않은 것이 있다.{{ else }}Prometheus에서 라우팅 DLT 값을 읽지 못했다.{{ end }}'
+
+      - uid: kachi-request-failed
+        title: 접수 실패
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 600
+              to: 0
+            datasourceUid: prometheus
+            model:
+              refId: A
+              # 뜰 때 0으로 등록하지 않는 결과라 처음 생긴 시계열은 지금 값을 셈(docs/모니터링.md의 지표 추가 규칙)
+              expr: 'sum((kachi_notification_request_total{source="kafka", result=~"failed|invalid"} unless last_over_time(kachi_notification_request_total{source="kafka", result=~"failed|invalid"}[2m] offset 5m)) or increase(kachi_notification_request_total{source="kafka", result=~"failed|invalid"}[5m]))'
+              instant: true
+              range: false
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator:
+                    type: gt
+                    params: [0]
+        noDataState: OK
+        execErrState: Error
+        for: 0s
+        annotations:
+          summary: '{{ if $values.C }}최근 5분 안에 알림 요청의 접수가 실패했다. 세 번 이어 실패하면 그 알림은 만들어지지 않는다.{{ else }}Prometheus에서 접수 결과를 읽지 못했다.{{ end }}'
+
+      - uid: kachi-notification-stuck
+        title: 멈춘 알림
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 600
+              to: 0
+            datasourceUid: prometheus
+            model:
+              refId: A
+              # 5분: 회수 기준 30초보다 길고 첫 재발행 간격 10분보다 짧음(재발행마다 나이가 0으로 돌아감)
+              expr: 'max by (status) (kachi_notification_in_progress_oldest_age_seconds)'
+              instant: true
+              range: false
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator:
+                    type: gt
+                    params: [300]
+        noDataState: OK
+        execErrState: Error
+        for: 2m
+        annotations:
+          summary: '{{ if $values.C }}{{ $labels.status }}: 이 상태에 5분 넘게 머문 알림이 있다.{{ else }}Prometheus에서 알림이 머문 시간을 읽지 못했다.{{ end }}'
+
+      - uid: kachi-consumer-late
+        title: 소비 밀림
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 600
+              to: 0
+            datasourceUid: prometheus
+            model:
+              refId: A
+              # 최근 10분 동안 한 번도 다 읽지 못한 topic(순간의 수는 한 번의 수집으로도 커짐)
+              expr: 'sum by (job, topic) (max by (job, topic, partition) (min_over_time(kafka_consumer_fetch_manager_records_lag{topic=~".+[.].+"}[10m])))'
+              instant: true
+              range: false
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator:
+                    type: gt
+                    params: [0]
+        noDataState: OK
+        execErrState: Error
+        for: 20m
+        annotations:
+          summary: '{{ if $values.C }}{{ $labels.job }}: {{ $labels.topic }}의 메시지를 30분 넘게 다 읽지 못하고 있다.{{ else }}Prometheus에서 소비하지 못한 메시지의 수를 읽지 못했다.{{ end }}'
+
+      - uid: kachi-consumer-missing
+        title: 소비자 없음
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 600
+              to: 0
+            datasourceUid: prometheus
+            model:
+              refId: A
+              # 살아 있는 서비스가 맡은 파티션의 수(소비자가 멈추면 지표가 사라지므로 0으로 채움)
+              expr: 'sum by (job) (kafka_consumer_coordinator_assigned_partitions{job=~"story-service|ai-service|notification-routing|notification-service|notification-worker"}) or sum by (job) (up{job=~"story-service|ai-service|notification-routing|notification-service|notification-worker"} == 1) * 0'
+              instant: true
+              range: false
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator:
+                    type: lt
+                    params: [1]
+        noDataState: OK
+        execErrState: Error
+        for: 5m
+        annotations:
+          summary: '{{ if $values.C }}{{ $labels.job }}: 5분 넘게 Kafka의 파티션을 하나도 맡지 못했다.{{ else }}Prometheus에서 소비자의 파티션 수를 읽지 못했다.{{ end }}'
+
+      - uid: kachi-backlog-unmeasured
+        title: 밀림 측정 정지
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 600
+              to: 0
+            datasourceUid: prometheus
+            model:
+              refId: A
+              # 측정 주기 30초의 열 배
+              # 한 번도 읽지 못한 서비스는 지표가 없어 기동한 뒤 지난 시간으로 대신함
+              expr: '(time() - min by (job) ({__name__=~"kachi_.+_backlog_last_success_timestamp_seconds"})) or (max by (job) (process_uptime_seconds{job=~"collector-service|story-service|ai-service|notification-service"}) unless on (job) {__name__=~"kachi_.+_backlog_last_success_timestamp_seconds"})'
+              instant: true
+              range: false
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator:
+                    type: gt
+                    params: [300]
+        noDataState: OK
+        execErrState: Error
+        for: 1m
+        annotations:
+          summary: '{{ if $values.C }}{{ $labels.job }}: 밀림을 5분 넘게 DB에서 읽지 못했다. 그 서비스의 발행 밀림과 멈춘 알림 알람은 믿을 수 없다.{{ else }}Prometheus에서 측정 시각을 읽지 못했다.{{ end }}'
