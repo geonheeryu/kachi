@@ -6,8 +6,8 @@ spring:
   task:
     scheduling:
       pool:
-        # @Scheduled 작업 수(outbox 발행, outbox 밀림 측정)
-        size: 2
+        # @Scheduled 작업 수(outbox 발행, outbox 밀림 측정, 알림 밀림 측정)
+        size: 3
   mongodb:
     representation:
       uuid: standard
@@ -60,3 +60,6 @@ kachi:
       backlog:
         fixed-delay: PT30S
         initial-delay: PT15S
+    backlog:
+      fixed-delay: PT30S
+      initial-delay: PT15S
