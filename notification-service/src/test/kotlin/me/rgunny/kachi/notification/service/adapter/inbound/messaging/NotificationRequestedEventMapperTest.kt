@@ -1,10 +1,10 @@
 package me.rgunny.kachi.notification.service.adapter.inbound.messaging
 
-import java.time.Instant
 import me.rgunny.kachi.notification.contract.NotificationRequestedEvent
 import me.rgunny.kachi.notification.contract.NotificationRequestedOrigin
 import me.rgunny.kachi.notification.domain.NotificationChannel
 import me.rgunny.kachi.notification.domain.NotificationOrigin
+import me.rgunny.kachi.notification.service.fixture.NotificationServiceTestFixture
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
 import kotlin.test.assertEquals
@@ -49,7 +49,7 @@ class NotificationRequestedEventMapperTest {
                 version = 2,
                 keywords = listOf("tesla", "nvidia"),
                 userId = "user-1",
-                earliestCollectedAt = NOW,
+                earliestCollectedAt = NotificationServiceTestFixture.NOW,
             ),
         )
 
@@ -62,7 +62,7 @@ class NotificationRequestedEventMapperTest {
                 version = 2,
                 keywords = listOf("tesla", "nvidia"),
                 userId = "user-1",
-                earliestCollectedAt = NOW,
+                earliestCollectedAt = NotificationServiceTestFixture.NOW,
             ),
             command.origin,
         )
@@ -83,9 +83,5 @@ class NotificationRequestedEventMapperTest {
         assertFailsWith<IllegalArgumentException> {
             NotificationRequestedEventMapper.toCommand(event)
         }
-    }
-
-    private companion object {
-        val NOW: Instant = Instant.parse("2026-07-13T00:00:00Z")
     }
 }
