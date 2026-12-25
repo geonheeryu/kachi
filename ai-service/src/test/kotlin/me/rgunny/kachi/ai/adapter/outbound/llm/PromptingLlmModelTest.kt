@@ -12,6 +12,7 @@ import me.rgunny.kachi.ai.domain.llm.LlmFailureAttribution
 import me.rgunny.kachi.ai.domain.llm.LlmFailureCode
 import me.rgunny.kachi.ai.domain.llm.LlmModel
 import me.rgunny.kachi.ai.domain.llm.LlmProvider
+import me.rgunny.kachi.ai.domain.llm.LlmUse
 import me.rgunny.kachi.ai.domain.llm.StorySummaryPrompt
 import me.rgunny.kachi.ai.domain.llm.TokenUsage
 import me.rgunny.kachi.ai.domain.summary.NewsSummarySentiment
@@ -57,6 +58,7 @@ class PromptingLlmModelTest {
         assertEquals(8, result.metadata.tokenUsage.outputTokens)
 
         val request = client.requests.single()
+        assertEquals(LlmUse.KEYWORD_EXPANSION, request.use)
         assertEquals(KeywordExpansionPrompt.system, request.system)
         assertEquals(KeywordExpansionPrompt.maxTokens, request.maxOutputTokens)
         val userInput = JSON.readTree(request.user)
@@ -143,6 +145,7 @@ class PromptingLlmModelTest {
         val userInput = JSON.readTree(request.user)
         assertEquals(hostile, userInput.path("articles").get(0).path("title").asString())
         assertEquals(1, userInput.path("articles").size())
+        assertEquals(LlmUse.STORY_SUMMARY, request.use)
         assertEquals(StorySummaryPrompt.system, request.system)
     }
 
@@ -302,6 +305,7 @@ class PromptingLlmModelTest {
         assertEquals(StorySummaryPrompt.version, result.metadata.promptVersion)
 
         val request = client.requests.single()
+        assertEquals(LlmUse.STORY_SUMMARY, request.use)
         assertEquals(StorySummaryPrompt.system, request.system)
         val userInput = JSON.readTree(request.user)
         val storyKeywords = userInput.path("storyKeywords")
