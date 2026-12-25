@@ -98,7 +98,7 @@
 - `grep`, `rg`, `test`로 리터럴만 확인하는 명령으로는 부족하다. 동작을 확인하는 명령(`./gradlew`, 하네스 테스트)을 하나 이상 넣는다.
 - 명령은 `harness.json`의 `verify`에서 가져온다.
 - 변경 금지 사항과 완료 조건의 `git diff` 기준 커밋은 `git merge-base origin/<PR의 base> HEAD`다. PR의 base는 `main`이고, 쌓은 PR(5절)은 앞 단계의 브랜치다.
-  - 앞 단계의 PR이 병합되어 base가 `main`으로 바뀌면 `main`을 병합한 뒤 `origin/main`을 기준으로 돌린다.
+  - 앞 단계의 PR이 병합되어 base가 `main`으로 바뀌면 브랜치를 `main` 위로 옮긴 뒤 `origin/main`을 기준으로 돌린다.
 - 러너만 넣는 `$HARNESS_BASELINE`은 쓰지 않는다.
 - 동결을 풀어 작업 트리의 `harness.json`이 바뀐 작업은 그 파일을 `git diff --quiet "$(git merge-base origin/main HEAD)" HEAD -- harness.json`으로 커밋끼리만 비교한다.
 

@@ -17,7 +17,7 @@ PR이 둘 이상 필요한 일은 스펙을 먼저 쓰고 그 스펙으로 구�
 3. 다섯 줄 설명(AI): 세션이 설계를 의도, 지금, 끝나면, 안 함, 짐작의 다섯 줄로 다시 설명한다.
 4. 확정(사람): 사용자가 다섯 줄, 정할 것(3개까지), 감수할 점만 읽고 확정한다. 이 확정이 모든 단계의 착수를 승인한다.
 5. 단계 되풀이(AI): 단계마다 스펙을 쓰고, 판정을 받고, 구현하고, [리뷰](리뷰봇.md)를 거친 PR을 올린다. 앞 단계의 것을 쓰는 단계만 앞 PR 위에 쌓고, 나머지는 `main`에서 분기한다([브랜치전략.md](브랜치전략.md)). PR이 스펙과 맞는지는 코드가 대조해 PR의 `spec-check`로 보인다.
-6. 병합(사람): 사용자가 병합한다. 쌓은 PR은 아래 PR부터 병합하고, 세션이 다음 PR을 `main`에 맞춰 ready로 바꾼다. 맞추면서 내용이 바뀌지 않으면 1단 리뷰를 면제한다. 마지막 PR이 부모 이슈를 닫는다.
+6. 병합(사람): 사용자가 병합한다. 쌓은 PR은 아래 PR부터 병합하고, GitHub가 다음 PR을 `main` 위로 옮기고 세션이 ready로 바꾼다. 옮긴 뒤에도 내용이 그대로면 1단 리뷰를 다시 받지 않는다. 마지막 PR이 부모 이슈를 닫는다.
 
 ## 사용자가 멈추는 곳
 
@@ -79,9 +79,9 @@ PR이 둘 이상 필요한 일은 스펙을 먼저 쓰고 그 스펙으로 구�
 
 - 확정의 절차와 프롬프트, 부모 이슈와 단계 스펙의 항목, 이어받기: `prompts/issue-create.md`
 - 분기, 쌓기, 병합과 그 까닭: [브랜치전략.md](브랜치전략.md)
-- 커밋부터 ready까지, 쌓인 PR의 리뷰와 `main`에 맞추기: `.agents/skills/pr-review/SKILL.md`
+- 커밋부터 ready까지, 쌓인 PR의 리뷰와 묶음 등록, rebase: `.agents/skills/pr-review/SKILL.md`
 - 스펙 대조가 보는 것: `scripts/harness/spec_check.py`의 머리 설명
 - PR의 `spec-check`와 다시 대조하기: `.github/workflows/spec-check.yml`, `.github/workflows/spec-recheck.yml`
 - 세션이 밟는 순서: `.agents/skills/plan-and-build/SKILL.md`
 - 판정 기준: `.agents/tech-critic-beliefs.md`
-- 병합한 브랜치를 자동으로 지우는 저장소 설정: `docs/user-intervention.md` 6번. 편의를 위한 설정이다. 꺼져 있으면 세션이 다음 PR의 base를 직접 `main`으로 바꾼다.
+- 병합한 브랜치를 자동으로 지우는 저장소 설정: `docs/user-intervention.md` 6번. 편의를 위한 설정이다. 묶음에 든 다음 PR의 base는 이 설정과 무관하게 GitHub가 `main`으로 바꾼다.
