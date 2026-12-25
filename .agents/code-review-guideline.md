@@ -79,7 +79,7 @@ ArchUnit(`src/test/.../architecture/ArchitectureTest.kt`)이 검사하는 계층
 - ADR에 "개정" 절과 상태 줄을 두지 않는다. 대체 표시는 상태 줄이 아니다. 원문: `docs/README.md` ADR 규칙.
 - 결정은 그대로이고 동작이나 구현 상태만 바꾼 diff는 ADR이 아니라 그 동작을 적은 문서를 고친다. 원문: `docs/README.md` 문서와 책임, ADR 규칙.
 - 문서 diff는 문체, 기호, 용어 규칙을 따른다. 원문: `WRITING.md`.
-- 루트와 모듈의 README에 구현 세부를 더하지 않는다. README에 적는 것은 역할과 책임, 흐름, 실행 방법, API, 설정 키다. 원문: `writing-docs` 스킬 README 절(`$HOME/.agents/skills/writing-docs/SKILL.md`).
+- 루트와 모듈의 README, `docs/README-notification.md`에 구현 세부를 더하지 않는다. README에 적는 것은 역할과 책임, 흐름, 실행 방법, API, 설정 키다. 이미 있는 서술을 바뀐 동작에 맞게 고치거나 지우는 것은 지적하지 않는다. 원문: `writing-docs` 스킬 README 절(`$HOME/.agents/skills/writing-docs/SKILL.md`).
 
 작업 범위:
 
