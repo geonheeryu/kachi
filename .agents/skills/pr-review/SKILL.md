@@ -310,6 +310,7 @@ Closes #<이슈 번호> | Refs #<부모 이슈 번호> <스펙 코멘트 URL> | 
 8. 왕복이 끝나면 CI의 `test`와 `e2e`가 끝나기를 50분까지 기다린다. 그 안에 끝나지 않으면 실패로 본다. 남은 P0이 없고 봇 요약에 head의 판정이 있고 숨은 상태에 `stage1`이 있으며 그 `unreviewed`와 `failed`가 비어 있고 `test`와 `e2e`가 모두 통과했으면 본문의 리뷰 절을 쓰고 `gh pr ready <번호>`로 바꾼 뒤 보고한다. 남은 P1은 보고의 결정할 것에 적는다. 남은 P0이 있거나, head의 판정이 없거나, 둘 중 하나가 실패했으면 draft로 둔 채 사용자에게 올린다.
    - base가 `main`이 아닌 PR은 위 조건을 채워도 ready로 바꾸지 않는다. 아래 "쌓인 PR" 절을 따른다.
    - GitHub가 옮긴 커밋이 든 PR은 CI의 `harness`도 통과해야 ready로 바꾼다. 그 커밋은 push gate를 지나지 않았다.
+   - ready인 PR을 GitHub가 옮긴 뒤 `harness`, `test`, `e2e`나 봇이 실패하면 `gh pr ready <번호> --undo`로 draft로 되돌리고 사용자에게 올린다.
    - `stage1`이 없으면 ready로 바꾸지 않고 draft로 둔 채 사용자에게 올린다.
    - `unreviewed`에 커밋이 있으면 ready로 바꾸지 않는다. 1단을 거치지 않은 커밋은 `local` 3단계부터 1단을 돌리고, 거쳤는데 회차가 빠졌으면 그 회차를 1단 결과 코멘트에 채운다. 그 뒤 `pr-review` 실행을 7단계의 명령으로 다시 돌리고 1단계로 돌아간다. 1단을 돌리지 않은 커밋을 코멘트에 적지 않는다.
    - `failed`가 비어 있지 않으면 `pr-review` 실행을 한 번 다시 돌리고 1단계로 돌아간다. 다시 돌린 실행도 대조에 실패하면 draft로 둔 채 사용자에게 올린다.
@@ -354,9 +355,11 @@ PR을 옮긴다는 것은 그 PR의 커밋만 새 base 위로 rebase한다는 �
 | 때 | 할 일 |
 | --- | --- |
 | 묶음의 맨 아래 PR이 병합됐다 | 남은 PR마다 "GitHub가 옮긴 뒤". 5분이 지나도 옮겨지지 않은 PR은 "로컬에서 옮기기" |
+| 묶음에 들지 않은 쌓은 PR의 앞 PR이 병합됐다 | "로컬에서 옮기기". 그 위에 쌓인 PR이 있으면 옮긴 뒤 함께 묶음으로 등록한다 |
 | 사용자가 PR의 `Rebase stack`을 눌렀다 | 묶음의 PR마다 "GitHub가 옮긴 뒤" |
 | 앞 단계의 브랜치에 커밋이 더해졌다 | 그 위의 PR마다 "로컬에서 옮기기" |
-| 묶음의 맨 아래 PR을 ready로 바꾸려는데 `main`이 앞서 나갔다 | 묶음의 PR마다 "로컬에서 옮기기". ready로 바꾼 뒤에 앞서 나가면 옮기지 않고, 사용자가 `Rebase stack`을 누른다 |
+| 묶음의 맨 아래 PR을 ready로 바꾸려는데 `main`이 앞서 나갔다 | 묶음의 PR마다 "로컬에서 옮기기"를 한 번만 한다. 그 뒤 다시 앞서 나갔으면 옮기지 않고 ready로 바꾸고, 보고에 `Rebase stack`이 필요하다고 적는다 |
+| 묶음의 맨 아래 PR이 ready인데 `main`이 앞서 나갔다 | 옮기지 않는다. 사용자가 `Rebase stack`을 누른다 |
 
 #### GitHub가 옮긴 뒤
 
@@ -378,7 +381,7 @@ PR을 옮긴다는 것은 그 PR의 커밋만 새 base 위로 rebase한다는 �
 
 1. `git fetch origin` 뒤 "훅 설치 확인" 절을 한다. 앞 PR이 병합됐는데 이 PR의 base가 `main`이 아니면 `gh pr edit <번호> --base main`으로 바꾼다.
 2. `gh pr view <번호> --json headRefOid`의 커밋을 적어 둔다. `git merge-base --is-ancestor <그 커밋> HEAD`가 실패하면 이 세션이 모르는 커밋이 원격에 있는 것이므로 멈추고 사용자에게 올린다.
-3. 이 PR의 커밋만 옮긴다. `<옛 base>`는 지금 검토 끝 커밋의 note에 적힌 `base`다. 옮기기 전에 `git log --oneline <옛 base>..HEAD`에 이 PR의 커밋이 모두, 그것만 나오는지 본다. 빠진 커밋은 rebase에서 사라진다.
+3. 이 PR의 커밋만 옮긴다. `<옛 base>`는 지금 검토 끝 커밋의 note에 적힌 `base`다. note가 없으면 앞 단계의 브랜치와의 merge-base다. 옮기기 전에 `git log --oneline <옛 base>..HEAD`에 이 PR의 커밋이 모두, 그것만 나오는지 본다. 빠진 커밋은 rebase에서 사라진다.
 
    ```sh
    git rebase --onto <base> <옛 base>
