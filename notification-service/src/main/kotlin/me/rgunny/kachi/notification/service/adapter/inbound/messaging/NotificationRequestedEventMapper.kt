@@ -30,6 +30,7 @@ object NotificationRequestedEventMapper {
             version = origin.version,
             keywords = origin.keywords,
             userId = origin.userId,
+            earliestCollectedAt = origin.earliestCollectedAt,
         )
     }
 }

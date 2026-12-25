@@ -25,8 +25,9 @@ _Aggregate Root_
 - `channel`: `NotificationChannel` 발송 채널
 - `recipientId`: 수신자 식별자(user-service 사용자 id). 주소(`address`)가 아니며 알림에는 주소가 남지 않는다
 - `message`: 발송 메시지 (null 허용, 빈 문자열 불가)
-- `origin`: `NotificationOrigin` 출처(summaryId, storyId, version, keywords, userId). 요청 계약에 실려 온 알림만 값을 가진다
+- `origin`: `NotificationOrigin` 출처(summaryId, storyId, version, keywords, userId, earliestCollectedAt). 요청 계약에 실려 온 알림만 값을 가진다
   - keywords는 story의 키워드 중 그 수신자가 구독한 canonicalKey다
+  - earliestCollectedAt은 그 요약 버전에 새로 들어간 기사 가운데 가장 이른 수집 시각이다. 격리 알림처럼 요약에서 나오지 않은 알림은 null이다
 - `requestedAt`: 최초 접수 시각
 - `status`: `NotificationStatus` 알림 상태
 - `failureReason`: 마지막 실패 사유

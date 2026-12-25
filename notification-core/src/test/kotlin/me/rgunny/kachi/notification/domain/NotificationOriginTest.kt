@@ -1,5 +1,6 @@
 package me.rgunny.kachi.notification.domain
 
+import me.rgunny.kachi.notification.fixture.NotificationTestFixture
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
@@ -20,7 +21,8 @@ class NotificationOriginTest {
         assertNull(NotificationOrigin.NONE.version)
         assertTrue(NotificationOrigin.NONE.keywords.isEmpty())
         assertNull(NotificationOrigin.NONE.userId)
-        assertEquals(NotificationOrigin(null, null, null, emptyList(), null), NotificationOrigin.NONE)
+        assertNull(NotificationOrigin.NONE.earliestCollectedAt)
+        assertEquals(NotificationOrigin(null, null, null, emptyList(), null, null), NotificationOrigin.NONE)
     }
 
     @Test
@@ -32,11 +34,13 @@ class NotificationOriginTest {
             version = 1,
             keywords = listOf("tesla", "nvidia"),
             userId = "user-1",
+            earliestCollectedAt = NotificationTestFixture.NOW,
         )
 
         assertEquals("story-1", origin.storyId)
         assertEquals(1L, origin.version)
         assertEquals(listOf("tesla", "nvidia"), origin.keywords)
+        assertEquals(NotificationTestFixture.NOW, origin.earliestCollectedAt)
     }
 
     @ParameterizedTest
@@ -75,6 +79,7 @@ class NotificationOriginTest {
             version = version,
             keywords = keywords,
             userId = userId,
+            earliestCollectedAt = null,
         )
     }
 }
