@@ -49,22 +49,21 @@ class SlackNotificationSender internal constructor(
                 )
             }
 
-            // ADDRESS-EXPOSURE: 요청 예외 메시지에 webhook URL(수신 주소)이 들어갈 수 있고 failureReason으로 저장된다.
             SendNotificationResult.TransientFailure(
                 RetryFailure.external(
                     code = "SLACK_WEBHOOK_REQUEST_FAILED",
-                    message = exception.message ?: "slack webhook request failed",
+                    message = "slack webhook request failed. exception=${VendorHttpExceptionClassifier.exceptionNames(exception)}",
                     source = FailureSource.NETWORK,
                     category = FailureCategory.TRANSIENT_ERROR,
                 )
             )
         } catch (exception: Exception) {
-            // ADDRESS-EXPOSURE: 예외 메시지에 webhook URL(수신 주소)이 들어갈 수 있고 로그와 failureReason에 남는다.
-            log.warn("slack webhook send failed by unexpected exception", exception)
+            val exceptionNames = VendorHttpExceptionClassifier.exceptionNames(exception)
+            log.warn("slack webhook send failed by unexpected exception. exception={}", exceptionNames)
             SendNotificationResult.TransientFailure(
                 RetryFailure.external(
                     code = "SLACK_WEBHOOK_UNKNOWN_ERROR",
-                    message = exception.message ?: "slack webhook unknown error",
+                    message = "slack webhook unknown error. exception=$exceptionNames",
                     source = FailureSource.VENDOR,
                     category = FailureCategory.UNKNOWN,
                 )

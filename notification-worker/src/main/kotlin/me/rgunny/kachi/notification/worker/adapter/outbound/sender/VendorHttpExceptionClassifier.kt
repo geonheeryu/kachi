@@ -4,13 +4,12 @@ import io.netty.channel.ConnectTimeoutException
 import io.netty.handler.timeout.ReadTimeoutException
 import io.netty.handler.timeout.WriteTimeoutException
 import java.net.SocketTimeoutException
+import java.util.Collections
+import java.util.IdentityHashMap
 import java.util.concurrent.TimeoutException
 
 /**
- * Vendor HTTP 호출 중 발생한 client-level 예외를 공통 분류한다.
- *
- * 각 vendor의 HTTP status/body 해석은 sender별로 유지하고, 여기서는 Netty/WebClient 계층의
- * 공통 timeout 성격만 판단한다.
+ * vendor HTTP 호출 중 발생한 예외의 공통 분류기이자 이름 표기.
  */
 object VendorHttpExceptionClassifier {
 
@@ -24,14 +23,23 @@ object VendorHttpExceptionClassifier {
         }
     }
 
+    /**
+     * cause chain의 예외 클래스 이름을 바깥에서 안쪽 순서로 `<-`로 잇는 함수.
+     *
+     * 예외 message와 stack trace에는 요청 URI(webhook 주소, bot token이 든 경로)가 들 수 있어 실패 사유와 로그에는 이 이름만 남긴다.
+     */
+    fun exceptionNames(exception: Throwable): String {
+        return causeChain(exception).joinToString(separator = "<-") { it.javaClass.simpleName.ifEmpty { it.javaClass.name } }
+    }
+
     private fun Throwable.hasCauseMatching(predicate: (Throwable) -> Boolean): Boolean {
-        var current: Throwable? = this
-        while (current != null) {
-            if (predicate(current)) {
-                return true
-            }
-            current = current.cause
-        }
-        return false
+        return causeChain(this).any(predicate)
+    }
+
+    private fun causeChain(exception: Throwable): List<Throwable> {
+        val visited = Collections.newSetFromMap(IdentityHashMap<Throwable, Boolean>())
+        return generateSequence(exception) { it.cause }
+            .takeWhile { visited.add(it) }
+            .toList()
     }
 }
