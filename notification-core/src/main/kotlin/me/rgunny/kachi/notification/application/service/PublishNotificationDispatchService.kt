@@ -64,7 +64,7 @@ class PublishNotificationDispatchService(
 
             if (publishFailure != null) {
                 // 6. Kafka publish 실패는 retry 가능한 outbox 상태로 보정한다.
-                // 실패 결과는 발행을 시작할 때 잡은 claim이 그대로일 때만 outbox 문서 하나에 확정한다.
+                // 실패 결과는 발행을 시작할 때 잡은 claim이 그대로일 때만 outbox에 확정한다.
                 val reason = publishFailure.message?.takeIf { it.isNotBlank() }
                     ?: publishFailure::class.simpleName
                     ?: PUBLISH_FAILURE_FALLBACK_REASON
@@ -82,7 +82,7 @@ class PublishNotificationDispatchService(
                 return@forEach
             }
 
-            // 5. broker 발행이 끝난 뒤 발행 완료 상태를 claim 조건으로 outbox 문서 하나에 확정한다.
+            // 5. broker 발행이 끝난 뒤 발행 완료 상태를 claim 조건으로 outbox에 확정한다.
             // 발행이 visibility timeout보다 오래 걸려 다른 tick이 이 행을 회수했다면 claim이 달라져 결과가 버려진다.
             val publishedOutbox = claimedOutbox.markPublished(now)
             val finalized = outboxPersistencePort.finalizePublishing(

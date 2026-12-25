@@ -12,7 +12,7 @@ import java.time.Instant
  * 폴링으로 broker 에 발행.
  *
  * 처리 권한 획득은 PENDING -> PUBLISHING CAS claim 단계로 분리한다.
- * claim 에 성공한 인스턴스만 publish 를 수행하며, 결과는 claim 이 그대로일 때만 이 문서 하나에 확정.
+ * claim 에 성공한 인스턴스만 publish 를 수행하며, 결과는 claim 이 그대로일 때만 outbox 에 확정.
  *
  * PENDING ─▶ PUBLISHING ─┬─▶ PUBLISHED
  *                        ├─▶ PENDING    (실패 시 retry 가능)

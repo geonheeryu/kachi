@@ -344,7 +344,7 @@ class NotificationMongoOutboxPersistenceAdapterIntegrationTest : PersistenceAdap
         }
 
         @Test
-        @DisplayName("알림 문서가 없는 outbox도 발행 성공을 확정한다")
+        @DisplayName("알림이 없는 outbox도 발행 성공을 확정한다")
         fun finalizePublishedWithoutNotification() = runBlocking {
             val notificationId = NotificationId.newId()
             val claimed = claimedOutbox(notificationId)

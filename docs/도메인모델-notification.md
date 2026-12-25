@@ -145,8 +145,8 @@ _Aggregate Root_
 - 알림 요청 접수와 dispatch outbox 저장은 같은 저장 경계에서 확정한다.
 - `PENDING`만 `PUBLISHING`으로 claim할 수 있고, `PUBLISHING`만 `PUBLISHED`/`PENDING`/`DEAD`로 전이할 수 있다.
 - claim에 성공한 인스턴스만 publish를 수행한다.
-- relay는 발행 결과를 outbox 문서 하나에만 확정한다. 알림 문서는 읽지도 쓰지도 않는다.
-- 결과 확정은 `_id + PUBLISHING + claimedAt + claimedBy` 조건의 단일 문서 `findAndModify`다. 조건이 어긋난 늦은 결과는 outbox를 바꾸지 않는다.
+- relay는 발행 결과를 outbox에만 확정한다. 알림은 읽지도 쓰지도 않는다.
+- 결과 확정은 `_id + PUBLISHING + claimedAt + claimedBy` 조건을 건 갱신 한 번이다. 조건이 어긋난 늦은 결과는 outbox를 바꾸지 않는다.
 - 오래된 `PUBLISHING`은 publisher 중단으로 보고 stale 회수 대상에 포함한다
   (`publishingVisibilityTimeout`).
 - claim은 동시 발행을 막는 1차 방어선이다. publish 성공 후 DB 반영 전 timeout 회수가

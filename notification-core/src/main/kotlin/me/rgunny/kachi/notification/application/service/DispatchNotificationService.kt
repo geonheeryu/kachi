@@ -94,7 +94,7 @@ class DispatchNotificationService(
         }
 
         // 5. 두 claim 모두 실패하면 현재 상태를 다시 조회한다.
-        // REQUESTED·RETRY_WAIT면 같은 문서의 다른 claim과 경합한 것이므로 dedupe를 풀고 재시도 신호를 내며, 다음 시도의 CAS가 가른다.
+        // REQUESTED·RETRY_WAIT면 같은 알림의 다른 claim과 경합한 것이므로 dedupe를 풀고 재시도 신호를 내며, 다음 시도의 CAS가 가른다.
         // 종착 상태나 PROCESSING이면 중복으로 보고 끝낸다.
         if (claimedNotification == null) {
             val notification = notificationPersistencePort.findById(command.notificationId)

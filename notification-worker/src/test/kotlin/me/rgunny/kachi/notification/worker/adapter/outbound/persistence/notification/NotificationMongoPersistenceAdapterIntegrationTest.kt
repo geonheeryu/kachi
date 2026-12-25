@@ -107,7 +107,7 @@ class NotificationMongoPersistenceAdapterIntegrationTest : PersistenceAdapterInt
     inner class ClaimFromRequested {
 
         @Test
-        @DisplayName("REQUESTED 상태를 PROCESSING으로 원자 claim하고 문서에 반영한다")
+        @DisplayName("REQUESTED 상태를 PROCESSING으로 원자 claim하고 저장한다")
         fun claimRequested() = runBlocking {
             val notification = notification()
             val claimedAt = requestedAt.plusSeconds(20)
@@ -170,7 +170,7 @@ class NotificationMongoPersistenceAdapterIntegrationTest : PersistenceAdapterInt
         }
 
         @Test
-        @DisplayName("REQUESTED가 아닌 상태는 claim하지 않고 문서를 바꾸지 않는다")
+        @DisplayName("REQUESTED가 아닌 상태는 claim하지 않고 알림을 바꾸지 않는다")
         fun skipNotRequested() = runBlocking {
             val processing = notification(requestId = "processing")
                 .markProcessing(requestedAt.plusSeconds(10), "worker-1")

@@ -30,9 +30,9 @@ interface NotificationOutboxPersistencePort {
     ): NotificationOutbox?
 
     /**
-     * 발행 결과를 outbox 문서 하나에 확정하는 함수.
+     * 발행 결과를 outbox에 확정하는 함수.
      *
-     * 저장된 행이 기대한 claim을 든 PUBLISHING일 때만 반영하고, 알림 문서는 읽지도 쓰지도 않는다.
+     * 저장된 행이 기대한 claim을 든 PUBLISHING일 때만 반영하고, 알림은 읽지도 쓰지도 않는다.
      *
      * @param outbox 전이가 끝난 outbox(발행 성공 또는 실패 기록의 결과)
      * @param expectedClaimedAt 전이 전 outbox가 들고 있던 claim 시각

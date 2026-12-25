@@ -35,7 +35,7 @@ kachi의 notification 컨텍스트를 한곳에서 읽는 문서다. 핵심만 �
 ## 2. 기술 스택
 
 - Kotlin, Java 21, Spring Boot 4 (WebFlux, Coroutines)
-- MongoDB replica set: 알림·outbox·이력·DLT 저장, 다중 문서 트랜잭션
+- MongoDB replica set: 알림·outbox·이력·DLT 저장과 트랜잭션
 - Redis: 멱등 마커, 수신 주소 캐시
 - Kafka: 단계 사이의 전달과 재전달, DLT
 - Micrometer, Prometheus, Grafana
@@ -65,7 +65,7 @@ kachi의 notification 컨텍스트를 한곳에서 읽는 문서다. 핵심만 �
 
 ### Transactional Outbox
 
-DB 저장과 Kafka 발행은 한 트랜잭션으로 묶이지 않는다. 알림(`REQUESTED`)과 outbox(`PENDING`)를 한 MongoDB 트랜잭션에 기록하고, relay가 행마다 claim해 발행한 뒤 broker ack를 받고 claim이 그대로일 때만 결과를 확정한다. relay는 결과를 outbox 문서 하나에만 확정하고 알림 문서를 건드리지 않으며, worker는 `REQUESTED`에서 claim한다. 실패는 지수 backoff(1초~1분)로 3회까지 시도하고, 그 뒤는 `DEAD`로 두어 운영 API로 복구한다. 회수가 만들 수 있는 중복 발행은 worker 쪽 멱등 가드가 흡수한다.
+DB 저장과 Kafka 발행은 한 트랜잭션으로 묶이지 않는다. 알림(`REQUESTED`)과 outbox(`PENDING`)를 한 MongoDB 트랜잭션에 기록하고, relay가 행마다 claim해 발행한 뒤 broker ack를 받고 claim이 그대로일 때만 결과를 확정한다. relay는 결과를 outbox에만 확정하고 알림은 건드리지 않으며, worker는 `REQUESTED`에서 claim한다. 실패는 지수 backoff(1초~1분)로 3회까지 시도하고, 그 뒤는 `DEAD`로 두어 운영 API로 복구한다. 회수가 만들 수 있는 중복 발행은 worker 쪽 멱등 가드가 흡수한다.
 
 상세문서: [ADR 013](decisions/013-notification-request-service-outbox-dispatch-flow.md) · [ADR 015](decisions/015-notification-outbox-publish-runtime.md) · [ADR 017](decisions/017-mongodb-replica-set-전환과-트랜잭션-전제.md)
 
