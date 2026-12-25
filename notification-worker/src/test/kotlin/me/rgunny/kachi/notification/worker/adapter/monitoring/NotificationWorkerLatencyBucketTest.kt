@@ -17,8 +17,8 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
-@DisplayName("sender timer의 SLO bucket")
-class NotificationSenderLatencyBucketTest {
+@DisplayName("worker timer의 SLO bucket")
+class NotificationWorkerLatencyBucketTest {
 
     private val registry = prometheusRegistry()
     private val metrics = NotificationWorkerMetrics(registry)
@@ -28,12 +28,28 @@ class NotificationSenderLatencyBucketTest {
     fun exposeSenderBuckets() {
         metrics.recordSender(NotificationChannel.SLACK, SendNotificationResult.Success(), SENDER_ELAPSED)
 
-        val buckets = bucketSamples(registry.scrape(), "channel=\"SLACK\"", "result=\"success\"")
+        val buckets = bucketSamples("kachi_notification_sender_duration_seconds", "channel=\"SLACK\"", "result=\"success\"")
 
         assertEquals(7, buckets.size, buckets.joinToString("\n"))
         assertEquals(setOf(0.1, 0.25, 0.5, 1.0, 2.0, 5.0, Double.POSITIVE_INFINITY), buckets.map { le(it) }.toSet())
         assertEquals(0.0, bucketValue(buckets, 1.0))
         assertEquals(1.0, bucketValue(buckets, 2.0))
+    }
+
+    @Test
+    @DisplayName("도착까지 걸린 시간의 timer 둘은 뜰 때부터 채널마다 bucket 줄을 낸다")
+    fun exposeArrivalBuckets() {
+        val request = bucketSamples("kachi_notification_request_to_arrival_delay_seconds", "channel=\"SLACK\"")
+        val collect = bucketSamples("kachi_notification_collect_to_arrival_delay_seconds", "channel=\"SLACK\"")
+
+        assertEquals(
+            setOf(1.0, 2.0, 5.0, 10.0, 30.0, 60.0, 300.0, 600.0, 1800.0, Double.POSITIVE_INFINITY),
+            request.map { le(it) }.toSet(),
+        )
+        assertEquals(
+            setOf(300.0, 600.0, 1800.0, 3600.0, 5400.0, 7200.0, 10800.0, 21600.0, 43200.0, Double.POSITIVE_INFINITY),
+            collect.map { le(it) }.toSet(),
+        )
     }
 
     @Test
@@ -83,9 +99,9 @@ class NotificationSenderLatencyBucketTest {
         return Binder(MapConfigurationPropertySource(metricsKeys)).bind("management.metrics", MetricsProperties::class.java).get()
     }
 
-    private fun bucketSamples(scrape: String, vararg labels: String): List<String> {
-        return samples(scrape).filter { sample ->
-            sample.startsWith("kachi_notification_sender_duration_seconds_bucket{") && labels.all { sample.contains(it) }
+    private fun bucketSamples(name: String, vararg labels: String): List<String> {
+        return samples(registry.scrape()).filter { sample ->
+            sample.startsWith("${name}_bucket{") && labels.all { sample.contains(it) }
         }
     }
 
