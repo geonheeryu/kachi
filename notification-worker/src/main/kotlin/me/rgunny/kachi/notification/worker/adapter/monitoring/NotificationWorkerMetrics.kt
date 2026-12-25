@@ -2,9 +2,11 @@ package me.rgunny.kachi.notification.worker.adapter.monitoring
 
 import io.micrometer.core.instrument.Counter
 import io.micrometer.core.instrument.MeterRegistry
+import io.micrometer.core.instrument.Timer
 import me.rgunny.kachi.notification.application.port.inbound.dispatch.model.DispatchFailureClassification
 import me.rgunny.kachi.notification.application.port.inbound.dispatch.model.DispatchNotificationCommand
 import me.rgunny.kachi.notification.application.port.inbound.dispatch.model.DispatchNotificationResult
+import me.rgunny.kachi.notification.application.port.inbound.dispatch.model.NotificationArrival
 import me.rgunny.kachi.notification.application.port.inbound.dispatch.model.RecoverStaleProcessingDispatchResult
 import me.rgunny.kachi.notification.application.port.outbound.recipient.model.AvailableRecipient
 import me.rgunny.kachi.notification.application.port.outbound.recipient.model.ResolvedRecipient
@@ -14,6 +16,7 @@ import me.rgunny.kachi.notification.domain.NotificationChannel
 import me.rgunny.kachi.notification.domain.NotificationStatus
 import org.springframework.stereotype.Component
 import java.time.Duration
+import java.time.Instant
 
 /**
  * notification-worker runtime metric recorder.
@@ -34,6 +37,10 @@ class NotificationWorkerMetrics(
                 classification = DispatchFailureClassification.NON_RETRYABLE.name,
                 result = NotificationWorkerMetricContract.Results.Dispatch.DEAD,
             )
+        }
+        NotificationChannel.entries.forEach { channel ->
+            arrivalTimer(NotificationWorkerMetricContract.Names.REQUEST_TO_ARRIVAL_DELAY, channel)
+            arrivalTimer(NotificationWorkerMetricContract.Names.COLLECT_TO_ARRIVAL_DELAY, channel)
         }
         processingRecoveryCounter(NotificationWorkerMetricContract.Results.ProcessingRecovery.DEAD)
         dltPersistCounter(NotificationWorkerMetricContract.Results.Dlt.PERSISTED)
@@ -57,6 +64,16 @@ class NotificationWorkerMetrics(
             NotificationWorkerMetricContract.Tags.CHANNEL, command.channel.name,
             NotificationWorkerMetricContract.Tags.RESULT, metricResult,
         ).record(elapsed)
+        result.arrival?.let { recordArrival(command.channel, it) }
+    }
+
+    private fun recordArrival(channel: NotificationChannel, arrival: NotificationArrival) {
+        arrivalTimer(NotificationWorkerMetricContract.Names.REQUEST_TO_ARRIVAL_DELAY, channel)
+            .record(delayBetween(arrival.requestedAt, arrival.arrivedAt))
+        arrival.earliestCollectedAt?.let { collectedAt ->
+            arrivalTimer(NotificationWorkerMetricContract.Names.COLLECT_TO_ARRIVAL_DELAY, channel)
+                .record(delayBetween(collectedAt, arrival.arrivedAt))
+        }
     }
 
     fun recordInvalidDispatchPayload(elapsed: Duration) {
@@ -249,6 +266,19 @@ class NotificationWorkerMetrics(
                 NotificationWorkerMetricContract.Results.Sender.PERMANENT_FAILURE
             }
         }
+    }
+
+    /**
+     * 앞 단계의 시각부터 도착까지 걸린 시간을 구하는 함수.
+     *
+     * 두 시각은 다른 프로세스의 시계에서 오므로 차이가 음수일 수 있다.
+     */
+    private fun delayBetween(from: Instant, arrivedAt: Instant): Duration {
+        return Duration.between(from, arrivedAt).coerceAtLeast(Duration.ZERO)
+    }
+
+    private fun arrivalTimer(name: String, channel: NotificationChannel): Timer {
+        return registry.timer(name, NotificationWorkerMetricContract.Tags.CHANNEL, channel.name)
     }
 
     private fun dispatchCounter(
