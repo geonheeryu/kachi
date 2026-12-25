@@ -244,7 +244,7 @@ class NotificationWorkerMetricsTest {
     }
 
     @Test
-    @DisplayName("생성 직후 경보가 읽는 counter 시리즈 9개를 값 0으로 노출한다")
+    @DisplayName("생성 직후 장애 알람이 읽는 counter 시리즈 9개를 값 0으로 노출한다")
     fun registerAlertedCountersAtZero() {
         val prometheusRegistry = PrometheusMeterRegistry(PrometheusConfig.DEFAULT)
         NotificationWorkerMetrics(prometheusRegistry)

@@ -26,7 +26,7 @@ class NotificationWorkerMetrics(
 ) {
 
     init {
-        // 경보가 읽는 counter 시리즈의 0 등록 (core의 발송 DEAD 분류는 NON_RETRYABLE 하나)
+        // 장애 알람이 읽는 counter 시리즈의 0 등록 (core의 발송 DEAD 분류는 NON_RETRYABLE 하나)
         NotificationChannel.entries.forEach { channel ->
             dispatchCounter(
                 channel = channel.name,
