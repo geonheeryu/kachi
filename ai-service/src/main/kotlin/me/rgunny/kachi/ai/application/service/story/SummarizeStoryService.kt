@@ -181,11 +181,7 @@ class SummarizeStoryService(
         )
     }
 
-    /**
-     * 전개 종류가 정한 발행 대기 이벤트.
-     *
-     * NO_CHANGE는 빈 목록이다.
-     */
+    /** 전개 종류가 정한 발행 대기 이벤트를 만드는 함수. */
     private fun outboxesFor(summary: StorySummary, target: List<AiStoryArticle>): List<AiOutbox> {
         return when (summary.developmentKind) {
             StoryDevelopmentKind.DEVELOPMENT -> {
