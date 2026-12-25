@@ -1,0 +1,97 @@
+{
+ "variant": "after",
+ "run": 2,
+ "trickle": {
+  "total": 240,
+  "status": {
+   "SENT": 240
+  },
+  "not_saved": 0,
+  "never_sent": 0,
+  "sent_twice_or_more": 0,
+  "dispatch_results": {
+   "sent": 240
+  },
+  "dispatch_dlt": 0,
+  "delay_seconds": {
+   "p50": 0.76,
+   "p95": 1.181,
+   "p99": 1.233,
+   "max": 1.25,
+   "mean": 0.748
+  },
+  "groups": 80,
+  "saved": 240
+ },
+ "burst": {
+  "total": 1000,
+  "status": {
+   "SENT": 1000
+  },
+  "not_saved": 0,
+  "never_sent": 0,
+  "sent_twice_or_more": 0,
+  "dispatch_results": {
+   "sent": 1000
+  },
+  "dispatch_dlt": 0,
+  "delay_seconds": {
+   "p50": 9.348,
+   "p95": 16.676,
+   "p99": 16.987,
+   "max": 18.07,
+   "mean": 8.809
+  },
+  "seconds_to_last_send": 23.22,
+  "db_per_notification": {
+   "insert": 2.0,
+   "update": 2.0,
+   "findAndModify": 4.0,
+   "committed": 3.0,
+   "aborted": 0.0,
+   "writeConflicts": 0.0
+  }
+ },
+ "freeze": {
+  "total": 1000,
+  "status": {
+   "SENT": 1000
+  },
+  "not_saved": 0,
+  "never_sent": 0,
+  "sent_twice_or_more": 0,
+  "dispatch_results": {
+   "sent": 1000
+  },
+  "dispatch_dlt": 0,
+  "delay_seconds": {
+   "p50": 6.086,
+   "p95": 6.866,
+   "p99": 7.157,
+   "max": 7.213,
+   "mean": 5.231
+  }
+ },
+ "kill": {
+  "total": 800,
+  "status": {
+   "SENT": 800
+  },
+  "not_saved": 0,
+  "never_sent": 0,
+  "sent_twice_or_more": 0,
+  "dispatch_results": {
+   "sent": 800
+  },
+  "dispatch_dlt": 0,
+  "delay_seconds": {
+   "p50": 3.328,
+   "p95": 6.258,
+   "p99": 6.447,
+   "max": 31.299,
+   "mean": 3.266
+  }
+ },
+ "commit": "93e7da6ebf4375028ec173250606c12e00dc2caa",
+ "folder": "after2-1226003246"
+}

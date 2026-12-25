@@ -1,0 +1,102 @@
+{
+ "variant": "before",
+ "run": 1,
+ "trickle": {
+  "total": 240,
+  "status": {
+   "SENT": 240
+  },
+  "not_saved": 0,
+  "never_sent": 0,
+  "sent_twice_or_more": 0,
+  "dispatch_results": {
+   "not_ready": 90,
+   "sent": 240
+  },
+  "dispatch_dlt": 0,
+  "delay_seconds": {
+   "p50": 1.456,
+   "p95": 2.269,
+   "p99": 2.325,
+   "max": 2.359,
+   "mean": 1.454
+  },
+  "groups": 80,
+  "saved": 240
+ },
+ "burst": {
+  "total": 1000,
+  "status": {
+   "SENT": 1000
+  },
+  "not_saved": 0,
+  "never_sent": 0,
+  "sent_twice_or_more": 0,
+  "dispatch_results": {
+   "not_ready": 52,
+   "sent": 1000
+  },
+  "dispatch_dlt": 0,
+  "delay_seconds": {
+   "p50": 12.175,
+   "p95": 21.321,
+   "p99": 21.565,
+   "max": 21.682,
+   "mean": 11.586
+  },
+  "seconds_to_last_send": 26.77,
+  "db_per_notification": {
+   "insert": 3.0,
+   "update": 3.0,
+   "findAndModify": 4.1,
+   "committed": 4.1,
+   "aborted": 0.0,
+   "writeConflicts": 0.0
+  }
+ },
+ "freeze": {
+  "total": 1000,
+  "status": {
+   "SENT": 998,
+   "PUBLISHED": 2
+  },
+  "not_saved": 0,
+  "never_sent": 2,
+  "sent_twice_or_more": 0,
+  "dispatch_results": {
+   "not_ready": 103,
+   "sent": 998
+  },
+  "dispatch_dlt": 2,
+  "delay_seconds": {
+   "p50": 1.985,
+   "p95": 7.77,
+   "p99": 8.01,
+   "max": 8.545,
+   "mean": 3.052
+  }
+ },
+ "kill": {
+  "total": 800,
+  "status": {
+   "SENT": 800
+  },
+  "not_saved": 0,
+  "never_sent": 0,
+  "sent_twice_or_more": 0,
+  "dispatch_results": {
+   "not_ready": 60,
+   "sent": 800
+  },
+  "dispatch_dlt": 0,
+  "delay_seconds": {
+   "p50": 5.29,
+   "p95": 8.543,
+   "p99": 8.706,
+   "max": 8.753,
+   "mean": 4.717
+  }
+ },
+ "commit": "c6165f20f99ce9ee3c8e5933f2cc0f58004a1eff",
+ "folder": "before1-1226001235"
+}
