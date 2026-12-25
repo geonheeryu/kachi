@@ -66,7 +66,7 @@ class NotificationMongoRepublishPersistenceAdapter(
     }
 
     override suspend fun findUnpublishedOutbox(notificationId: NotificationId): NotificationOutbox? {
-        return chooseUnpublished(findUnpublishedOutboxes(notificationId))
+        return chooseUnpublished(findOutboxesOf(notificationId))
     }
 
     override suspend fun saveRequested(
@@ -75,10 +75,13 @@ class NotificationMongoRepublishPersistenceAdapter(
         outbox: NotificationOutbox,
     ): Boolean {
         return saveInTransaction {
-            // 1. 메시지를 만들 outbox가 이미 있거나 되살릴 행이 다른 것이면 아무것도 바꾸지 않는다.
-            val unpublished = findUnpublishedOutboxes(previous.id)
-            val revivable = unpublished.any { it.id == outbox.id.id.toString() }
-            if (unpublished.any { !it.isDead() } || (unpublished.isNotEmpty() && !revivable)) {
+            // 1. 메시지를 만들 outbox가 이미 있거나, 되살릴 행이 다른 것이거나 이미 발행됐으면 아무것도 바꾸지 않는다.
+            val outboxes = findOutboxesOf(previous.id)
+            val unpublished = outboxes.filter { !it.isPublished() }
+            val existing = outboxes.find { it.id == outbox.id.id.toString() }
+            val revivable = existing != null && existing.isDead()
+            val insertable = existing == null && unpublished.isEmpty()
+            if (unpublished.any { !it.isDead() } || (!revivable && !insertable)) {
                 return@saveInTransaction false
             }
 
@@ -100,8 +103,8 @@ class NotificationMongoRepublishPersistenceAdapter(
 
     override suspend fun saveExpired(notification: Notification, previous: Notification): Boolean {
         return saveInTransaction {
-            val unpublished = findUnpublishedOutboxes(previous.id)
-            if (unpublished.any { !it.isDead() } || !updateIfUnchanged(notification, previous)) {
+            val publishing = findOutboxesOf(previous.id).any { !it.isPublished() && !it.isDead() }
+            if (publishing || !updateIfUnchanged(notification, previous)) {
                 return@saveInTransaction false
             }
             insertUncommittedHistories(notification)
@@ -142,11 +145,8 @@ class NotificationMongoRepublishPersistenceAdapter(
             }
     }
 
-    private suspend fun findUnpublishedOutboxes(notificationId: NotificationId): List<NotificationOutboxDocument> {
-        return findOutboxes(
-            Criteria.where(FIELD_NOTIFICATION_ID).`is`(notificationId.id.toString())
-                .and(FIELD_OUTBOX_STATUS).ne(NotificationOutboxStatus.PUBLISHED.name),
-        )
+    private suspend fun findOutboxesOf(notificationId: NotificationId): List<NotificationOutboxDocument> {
+        return findOutboxes(Criteria.where(FIELD_NOTIFICATION_ID).`is`(notificationId.id.toString()))
     }
 
     private suspend fun findOutboxes(criteria: Criteria): List<NotificationOutboxDocument> {
@@ -218,9 +218,13 @@ class NotificationMongoRepublishPersistenceAdapter(
     }
 
     private fun chooseUnpublished(outboxes: List<NotificationOutboxDocument>): NotificationOutbox? {
-        return outboxes.filter { it.outboxStatus != NotificationOutboxStatus.PUBLISHED.name }
+        return outboxes.filter { !it.isPublished() }
             .minWithOrNull(compareBy({ it.isDead() }, { it.createdAt }))
             ?.let(outboxMapper::toDomain)
+    }
+
+    private fun NotificationOutboxDocument.isPublished(): Boolean {
+        return outboxStatus == NotificationOutboxStatus.PUBLISHED.name
     }
 
     private fun NotificationOutboxDocument.isDead(): Boolean {

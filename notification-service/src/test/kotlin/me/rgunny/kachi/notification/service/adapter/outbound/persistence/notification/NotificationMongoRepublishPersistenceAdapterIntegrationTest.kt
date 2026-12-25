@@ -235,6 +235,21 @@ class NotificationMongoRepublishPersistenceAdapterIntegrationTest : PersistenceA
     }
 
     @Test
+    @DisplayName("DEAD로 조회한 outbox가 그 사이 발행됐으면 저장하지 않는다")
+    fun rejectOutboxPublishedAfterRead() = runBlocking {
+        val previous = saved()
+        val dead = savedOutbox(previous.id, NotificationOutboxStatus.DEAD)
+        val revived = dead.recoverToPending(NOW)
+        outboxPersistenceAdapter.save(revived)
+        assertTrue(publish(revived))
+
+        val stored = adapter.saveRequested(previous.republishToRequested(NOW, "republish"), previous, revived)
+
+        assertFalse(stored)
+        assertUnchanged(previous, outboxCount = 1)
+    }
+
+    @Test
     @DisplayName("조회한 뒤 상태가 바뀌었거나 같은 상태로 다시 들어온 알림은 저장하지 않는다")
     fun rejectChangedNotification() = runBlocking {
         val claimed = saved()
