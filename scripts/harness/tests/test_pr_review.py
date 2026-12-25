@@ -1715,7 +1715,6 @@ class SquashedFrontMergeCoverageTests(unittest.TestCase):
         for current, unreviewed in ((PATCH, []), (PATCH.replace("+b", "+c"), [self.MERGE[:7]])):
             with self.subTest(unreviewed=unreviewed):
                 gh = FakeGh(head=self.MERGE, history=self.HISTORY, comments=[stage1_comment(self.B)])
-                gh.info["base"] = {"ref": "main"}
                 gh.ranges = {f"{BASE}...{self.B}": PATCH, f"main...{self.MERGE}": current}
                 self.assertEqual(run_post(gh, json.dumps(result()), head=self.MERGE), 0)
                 self.assertEqual(parse_state(gh.summary())["stage1"], {"unreviewed": unreviewed, "failed": ""})

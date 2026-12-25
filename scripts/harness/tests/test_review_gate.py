@@ -80,8 +80,16 @@ class GateTest(unittest.TestCase):
         for fragment in fragments:
             self.assertIn(fragment, result.stderr)
 
+    def carry(self, end: str, base: str = "origin/main") -> subprocess.CompletedProcess:
+        return subprocess.run(
+            [sys.executable, str(GATE), "carry", end, base], cwd=str(self.repo.root), capture_output=True, encoding="utf-8"
+        )
+
     def assert_passed(self, result):
         self.assertEqual(result.returncode, 0, result.stderr)
+
+    def assert_carried(self, result, moved: str):
+        self.assertEqual((result.returncode, result.stdout), (0, f"{moved}\n"), result.stderr)
 
 
 class PushRangeTests(GateTest):
@@ -144,10 +152,7 @@ class SquashedFrontMergeTests(GateTest):
         self.assert_blocked(self.repo.gate(), self.merge, "stage1:")
 
     def test_merge_that_changes_nothing_is_carried(self):
-        done = subprocess.run(
-            [sys.executable, str(GATE), "carry", self.own, "origin/main"], cwd=str(self.repo.root), capture_output=True, encoding="utf-8"
-        )
-        self.assertEqual((done.returncode, done.stdout), (0, f"{self.merge}\n"), done.stderr)
+        self.assert_carried(self.carry(self.own), self.merge)
         self.assert_passed(self.repo.gate())
 
 
@@ -195,14 +200,6 @@ class CarriedReviewTests(GateTest):
         git("switch", "-q", "feat/x", cwd=self.repo.root)
         git("merge", "-q", "--no-edit", "main", cwd=self.repo.root)
         return head(self.repo)
-
-    def carry(self, end: str, base: str = "origin/main") -> subprocess.CompletedProcess:
-        return subprocess.run(
-            [sys.executable, str(GATE), "carry", end, base], cwd=str(self.repo.root), capture_output=True, encoding="utf-8"
-        )
-
-    def assert_carried(self, result, moved: str):
-        self.assertEqual((result.returncode, result.stdout), (0, f"{moved}\n"), result.stderr)
 
     def assert_refused(self, result, reason: str):
         self.assertEqual((result.returncode, result.stdout), (1, ""), result.stderr)
