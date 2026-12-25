@@ -29,6 +29,15 @@ management:
     web:
       exposure:
         include: health,prometheus
+  metrics:
+    distribution:
+      slo:
+        # 정수와 단위로 적는 경계 값(Spring Boot DurationStyle의 2.5s 같은 소수 단위 바인딩 실패)
+        # 2s, 5s, 10s 경계의 근거(inference connect-timeout 2s, slow-after 5s, timeout 10s)
+        "[kachi.story.inference.call.duration]": 100ms,250ms,500ms,1s,2s,5s,10s
+        # 5s, 1m, 10m 경계의 근거(collector outbox 발행 주기 5s, 재시도 max-delay 1m, 수집 주기 10m)
+        # 30s 경계의 근거(consumer max-backoff와 서킷 wait-duration-in-open-state 30s)
+        "[kachi.story.assembly.delay]": 5s,10s,30s,1m,5m,10m,30m,1h
 
 kachi:
   story:

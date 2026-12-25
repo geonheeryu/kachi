@@ -4,8 +4,10 @@ import io.github.resilience4j.circuitbreaker.CircuitBreaker
 import io.github.resilience4j.circuitbreaker.CircuitBreakerConfig
 import java.time.Duration
 import kotlinx.coroutines.runBlocking
+import me.rgunny.kachi.story.adapter.monitoring.StoryMetrics
 import me.rgunny.kachi.story.adapter.outbound.judge.ThresholdOnlyStoryLinkJudge
 import me.rgunny.kachi.story.adapter.outbound.tei.GuardedTeiClient
+import me.rgunny.kachi.story.adapter.outbound.tei.MeteredTeiClient
 import me.rgunny.kachi.story.adapter.outbound.tei.TeiHealthIndicator
 import me.rgunny.kachi.story.adapter.outbound.tei.TeiHttpClient
 import me.rgunny.kachi.story.adapter.outbound.tei.TeiStartupProbe
@@ -31,18 +33,19 @@ import org.springframework.context.annotation.Configuration
  *   judge가 늘면 상수와 adapter가 하나씩 늘고 [storyLinkJudge]의 `when`이 빠진 분기를 컴파일에서 잡는다.
  * - 데코레이터 패턴: HTTP 클라이언트를 같은 인터페이스로 감싸는 [GuardedTeiClient]를 씌운다.
  *   차단 정책이 바뀌어도 adapter는 그대로다.
+ *   adapter에 넘기는 client는 [MeteredTeiClient]가 그 바깥을 한 번 더 감싸 호출 결과와 시간을 기록한다.
  */
 @Configuration
 @EnableConfigurationProperties(InferenceProperties::class)
 class InferenceConfig {
 
     /**
-     * 서버마다 자기 회로를 가진 가드를 씌운다.
+     * 서버마다 자기 회로를 가진 가드를 씌우고 서킷 상태 gauge를 등록하는 함수.
      *
      * judge 서버는 원격 judge를 골랐을 때만 있다.
      */
     @Bean
-    fun teiClients(properties: InferenceProperties): List<GuardedTeiClient> {
+    fun teiClients(properties: InferenceProperties, metrics: StoryMetrics): List<GuardedTeiClient> {
         val embedding = guarded(
             target = InferenceTarget.EMBEDDING,
             server = properties.embedding.server,
@@ -58,16 +61,26 @@ class InferenceConfig {
             )
         }
 
-        return listOfNotNull(embedding, judge)
+        val clients = listOfNotNull(embedding, judge)
+        clients.forEach { client ->
+            metrics.registerInferenceCircuit(client.target) { client.blockedReason() != null }
+        }
+
+        return clients
     }
 
     @Bean
     fun embeddingPort(
         properties: InferenceProperties,
-        teiClients: List<GuardedTeiClient>
+        teiClients: List<GuardedTeiClient>,
+        metrics: StoryMetrics
     ): EmbeddingPort {
         return TeiEmbeddingAdapter(
-            client = teiClients.of(InferenceTarget.EMBEDDING),
+            client = MeteredTeiClient(
+                delegate = teiClients.of(InferenceTarget.EMBEDDING),
+                target = InferenceTarget.EMBEDDING,
+                metrics = metrics
+            ),
             model = properties.embedding.model,
             batchSize = properties.embedding.batchSize
         )
@@ -76,13 +89,20 @@ class InferenceConfig {
     @Bean
     fun storyLinkJudge(
         properties: InferenceProperties,
-        teiClients: List<GuardedTeiClient>
+        teiClients: List<GuardedTeiClient>,
+        metrics: StoryMetrics
     ): StoryLinkJudge {
         // Strategy Pattern
         // StoryLinkJudge가 전략의 공통 계약이고 judge마다 그것을 구현한 adapter가 구체 전략이다.
         // 어느 전략을 쓸지는 judge.kind 하나로 여기서 고른다. 새 StoryJudge 상수에 분기가 빠지면 이 when이 컴파일에서 잡는다.
         return when (properties.judge.kind) {
-            StoryJudge.BGE_RERANKER_V2_M3 -> TeiRerankJudge(client = teiClients.of(InferenceTarget.JUDGE))
+            StoryJudge.BGE_RERANKER_V2_M3 -> TeiRerankJudge(
+                client = MeteredTeiClient(
+                    delegate = teiClients.of(InferenceTarget.JUDGE),
+                    target = InferenceTarget.JUDGE,
+                    metrics = metrics
+                )
+            )
             StoryJudge.THRESHOLD_ONLY -> ThresholdOnlyStoryLinkJudge()
         }
     }
