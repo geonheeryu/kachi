@@ -48,8 +48,8 @@ _Aggregate Root_
 - `markDead(now, reason)`: 자동 재시도 종료. `FAILED -> DEAD` (멱등)
 - `markSuppressed(now, reason)`: 발송하지 않고 종료(스킵). `PROCESSING -> SUPPRESSED`, 시도 횟수는 그대로, claim 해제. 사유는 `recipient unavailable: {reason}`(바인딩 없음·PENDING·REVOKED·주소 없음·채널 불일치)과 `already sent`(발송 직전 중복 가드) 두 종류
 - `recoverDeadToRequested(now, reason)`: 운영자 수동 복구. `DEAD -> REQUESTED`
-- `republishToRequested(now, reason)`: 멈춘 알림의 재발행. `PUBLISHED | PUBLISH_FAILED | RETRY_WAIT -> REQUESTED`, 시도 횟수 유지 (계획, 미구현)
-- `expireToDead(now, reason)`: 재발행 기한을 넘긴 알림의 종료. `PUBLISHED | PUBLISH_FAILED | RETRY_WAIT -> DEAD` (계획, 미구현)
+- `republishToRequested(now, reason)`: 멈춘 알림의 재발행. `PUBLISHED | PUBLISH_FAILED | RETRY_WAIT -> REQUESTED`, 시도 횟수 유지. `failureReason`을 비우고 사유는 이력에 남긴다
+- `expireToDead(now, reason)`: 재발행 기한을 넘긴 알림의 종료. `PUBLISHED | PUBLISH_FAILED | RETRY_WAIT -> DEAD`. 사유를 `failureReason`에 남긴다
 - `canRetry(maxAttempts)`: 시도 횟수가 한도 미만인지 판단한다
 
 #### 규칙(Rules)
