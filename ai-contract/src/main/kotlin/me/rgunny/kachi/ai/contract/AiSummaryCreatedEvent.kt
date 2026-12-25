@@ -19,6 +19,8 @@ data class AiSummaryCreatedEvent(
     val provider: String,
     val model: String,
     val promptVersion: String,
+    /** 이 버전에 새로 들어간 기사 가운데 가장 이른 수집 시각. */
+    val earliestCollectedAt: Instant,
     val createdAt: Instant
 ) {
     companion object {

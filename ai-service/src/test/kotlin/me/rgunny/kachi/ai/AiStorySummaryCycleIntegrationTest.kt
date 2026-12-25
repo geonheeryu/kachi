@@ -142,6 +142,7 @@ class AiStorySummaryCycleIntegrationTest {
         assertEquals(AiDevelopmentKind.DEVELOPMENT, event.developmentKind)
         assertEquals("NVIDIA 사건 요약", event.title)
         assertEquals(3, event.sourceNewsCount)
+        assertEquals(AiTestFixture.NOW, event.earliestCollectedAt)
         assertEquals(MODEL.provider.code, event.provider)
     }
 

@@ -99,7 +99,7 @@ story에 붙은 기사의 사본이다.
 - `newsId`: 기사 식별 UUID
 - `storyId`: `StoryId` 소속 story
 - `source` / `title` / `excerpt` / `url`: 출처, 제목, 발췌문, URL (제목과 발췌문은 trim 저장)
-- `publishedAt`: 발행 시각 / `attachedAt`: story에 붙은 시각
+- `publishedAt`: 발행 시각 / `collectedAt`: 수집 시각 / `attachedAt`: story에 붙은 시각
 - `summarizedInVersion`: 이 기사가 실린 요약 버전. null이면 미요약이다
 
 #### 행위(Behaviors)

@@ -1,9 +1,11 @@
 package me.rgunny.kachi.ai.application.service.story
 
+import java.time.Instant
 import java.util.UUID
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
+import kotlin.test.assertIs
 import kotlin.test.assertTrue
 import kotlinx.coroutines.runBlocking
 import me.rgunny.kachi.ai.application.exception.LlmProviderException
@@ -12,6 +14,7 @@ import me.rgunny.kachi.ai.application.port.inbound.story.model.FailedStorySummar
 import me.rgunny.kachi.ai.application.port.inbound.story.model.SkippedStorySummaryResult
 import me.rgunny.kachi.ai.application.port.inbound.story.model.StorySummarySkipReason
 import me.rgunny.kachi.ai.application.port.inbound.story.model.SummarizeStoryCommand
+import me.rgunny.kachi.ai.application.port.outbound.outbox.model.StorySummaryCreatedEvent
 import me.rgunny.kachi.ai.domain.keyword.AiKeyword
 import me.rgunny.kachi.ai.domain.llm.LlmFailureCode
 import me.rgunny.kachi.ai.domain.outbox.AiOutboxEventType
@@ -82,6 +85,14 @@ class SummarizeStoryServiceTest {
         story
     }
 
+    private fun replaceCollectedAt(index: Int, collectedAt: Instant) {
+        store.articles[newsId(index)] = AiTestFixture.storyArticle(
+            newsId = newsId(index),
+            attachedAt = AiTestFixture.NOW.plusSeconds(index.toLong()),
+            collectedAt = collectedAt
+        )
+    }
+
     private fun newsId(index: Int): UUID = UUID.fromString("018f0000-0000-7000-8000-00000000010$index")
 
     private fun summarize(service: SummarizeStoryService = service()) = runBlocking {
@@ -110,6 +121,20 @@ class SummarizeStoryServiceTest {
             assertEquals(AiOutboxEventType.SUMMARY_CREATED, store.outboxes.single().eventType)
             assertEquals(0, store.stories.getValue(AiTestFixture.STORY_ID).pendingCount)
             assertTrue(store.articles.values.none { it.pending })
+        }
+
+        @Test
+        @DisplayName("요약 생성 이벤트에는 이 버전에 들어간 기사 가운데 가장 이른 수집 시각을 싣는다")
+        fun publishEarliestCollectedAtOfSummarizedArticles() {
+            seedStory(pending = 3)
+            replaceCollectedAt(index = 1, collectedAt = AiTestFixture.NOW.minusSeconds(60))
+            replaceCollectedAt(index = 2, collectedAt = AiTestFixture.NOW.minusSeconds(120))
+            replaceCollectedAt(index = 3, collectedAt = AiTestFixture.NOW.minusSeconds(180))
+
+            summarize(service(maxArticlesPerVersion = 2))
+
+            val event = assertIs<StorySummaryCreatedEvent>(serializer.serialized.single())
+            assertEquals(AiTestFixture.NOW.minusSeconds(120), event.earliestCollectedAt)
         }
 
         @Test

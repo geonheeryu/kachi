@@ -101,7 +101,7 @@ class AiServiceApplicationTest {
     @DisplayName("컨텍스트의 serializer가 발행 계약대로 payload를 만든다")
     fun serializeOutboxEventWithContextSerializer() {
         val summary = AiTestFixture.storySummary()
-        val event = StorySummaryCreatedEvent.from(summary)
+        val event = StorySummaryCreatedEvent.from(summary, earliestCollectedAt = AiTestFixture.NOW.minusSeconds(60))
 
         val payload = jsonMapper.readValue(eventSerializer.serialize(event), Map::class.java)
 
