@@ -24,7 +24,9 @@ RESULT_CONSTANTS = {
     "kachi.collector.run": "RUN_",
     "kachi.notification.dispatch": "Dispatch",
     "kachi.notification.outbox.publish": "OutboxPublish",
+    "kachi.notification.outbox.publish.duration": "OutboxPublishTick",
     "kachi.notification.processing.recovery": "ProcessingRecovery",
+    "kachi.notification.processing.recovery.duration": "ProcessingRecoveryTick",
     "kachi.notification.routing": "Results",
     "kachi.notification.sender": "Sender",
     "kachi.story.assembly": "ASSEMBLY_",
@@ -133,7 +135,7 @@ class MetricNamesTests(unittest.TestCase):
 
     def test_result_values_exist_in_the_contract_of_the_metric(self):
         allowed = {
-            exposed: result_values(source, RESULT_CONSTANTS.get(metric.removesuffix(".duration")))
+            exposed: result_values(source, RESULT_CONSTANTS.get(metric, RESULT_CONSTANTS.get(metric.removesuffix(".duration"))))
             for source in contract_sources()
             for metric in re.findall(r'"(kachi\.[a-z.]+)"', source)
             if metric in self.documented
