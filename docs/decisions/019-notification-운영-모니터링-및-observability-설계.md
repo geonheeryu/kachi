@@ -102,8 +102,8 @@ Grafana dashboard JSON은 UI 상태를 포함하는 표준 export 형식이다. 
 ## 범위와 다음 확장
 
 > ADR 056으로 대체
-> ADR 057로 대체
-> 미구현. 이슈 #62. 지금 동작은 docs/README-notification.md
+
+> 미구현. 이슈 #62. 지금 동작은 docs/모니터링.md
 
 1차는 notification 업무 흐름의 결과와 처리 시간을 관측한다. JVM/host resource, trace, 구조화 log는 별도 요구가 생길 때 추가한다.
 

@@ -55,6 +55,6 @@ ADR 번호의 원장이다. `docs/decisions/`에 있는 ADR과 `geonheeryu/kachi
 | [054. 발행 여부는 outbox에만 기록](054-발행-여부는-outbox에만-기록.md) | 발행 결과를 알림의 상태에 반영하지 않음, worker는 `REQUESTED`와 `RETRY_WAIT`에서 claim, 재발행 대상과 복구 조건 |
 | [055. notification-service와 worker의 DB 공유](055-notification-service와-worker의-DB-공유.md) | 한 도메인 모델을 나눠 실행하는 두 프로세스가 DB 하나를 씀, DB를 나누는 때 |
 | [056. outbox 밀림을 주기 조회와 시각으로 측정](056-outbox-밀림을-주기-조회와-시각으로-측정.md) | 측정 작업이 가장 오래된 행의 생성 시각을 저장하고 나이는 지표를 읽을 때 계산, 측정이 멈춘 것을 알리는 지표, scrape 때 DB를 조회하지 않는 까닭 |
-| [057. 처리 시간의 분위수와 JVM 화면](057-처리-시간의-분위수와-JVM-화면.md) | 외부 호출과 구간 시간의 timer에만 bucket을 둠, 처리 시간과 JVM을 화면에 둠, 보관 기간 15일 |
+| [057. 외부 호출과 구간 시간의 timer에만 bucket을 둠](057-외부-호출과-구간-시간의-timer에만-bucket을-둠.md) | 목표 수치보다 먼저 처리 시간을 잼, bucket을 두는 timer와 경계를 정하는 근거, 모든 timer에 두지 않는 까닭 |
 | [058. 수집 시각을 이벤트에 실어 도착까지 측정](058-수집-시각을-이벤트에-실어-도착까지-측정.md) | 가장 이른 수집 시각을 이벤트에 실어 worker가 전체 시간을 계산, 단계별 시간의 합과 분산 추적을 고르지 않은 까닭 |
-| [059. 인프라 지표는 exporter와 전용 network로 수집](059-인프라-지표는-exporter와-전용-network로-수집.md) | Kafka·MySQL·MongoDB·Redis exporter, 전용 network, 소비 지연을 broker에서 읽는 까닭 |
+| [059. 인프라 지표는 exporter와 전용 network로 수집](059-인프라-지표는-exporter와-전용-network로-수집.md) | Kafka·MySQL·MongoDB·Redis exporter, 전용 network, 소비 그룹의 lag를 broker에서 읽는 까닭 |
