@@ -75,6 +75,16 @@ class FakeStoryOutboxPersistencePort : StoryOutboxPersistencePort {
             .take(batchSize)
     }
 
+    override suspend fun findOldestCreatedAt(statuses: Set<StoryOutboxStatus>): Instant? {
+        return outboxes.values
+            .filter { it.status in statuses }
+            .minOfOrNull { it.createdAt }
+    }
+
+    override suspend fun countByStatus(status: StoryOutboxStatus): Long {
+        return outboxes.values.count { it.status == status }.toLong()
+    }
+
     override suspend fun claimPublishing(id: StoryOutboxId, claimedBy: String, now: Instant): StoryOutbox? {
         claimCalls.add(Triple(id, claimedBy, now))
         callOrder.add(CALL_CLAIM)
