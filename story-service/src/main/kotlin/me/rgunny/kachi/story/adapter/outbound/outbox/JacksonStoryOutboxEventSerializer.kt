@@ -46,6 +46,7 @@ class JacksonStoryOutboxEventSerializer(
             url = event.url,
             source = toContract(event.source),
             publishedAt = event.publishedAt,
+            collectedAt = event.collectedAt,
             storyVersion = event.storyVersion,
             storyKeywords = event.storyKeywords,
             storyArticleCount = event.storyArticleCount,
