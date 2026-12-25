@@ -36,7 +36,8 @@ import kotlin.test.assertTrue
  *
  * test 프로파일의 기본값은 relay와 events 둘 다 꺼짐이고, 이 테스트는 properties로 relay만 켠다.
  * events는 꺼진 채라 Kafka 발행 어댑터가 없으므로 발행 포트 자리에 fake를 넣고 한 tick을 끝까지 돌린다.
- * 검증 대상은 relay와 밀림 측정 작업의 조립과 완주이지 broker 발행이 아니다. 발행 어댑터 자체는 단위 테스트가 본다.
+ * 검증 대상은 relay와 밀림 측정 작업의 조립과 완주이지 broker 발행이 아니다.
+ * 발행 어댑터 자체는 단위 테스트가 본다.
  */
 @ActiveProfiles("test")
 // scheduler는 컨텍스트가 캐시에 남는 동안 계속 돌 수 있다. 다른 테스트가 넣은 행을 집어가지 않도록 첫 실행을 멀리 미룬다.
