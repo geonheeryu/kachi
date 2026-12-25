@@ -13,18 +13,20 @@ broker가 메시지를 받은 때부터 이 트랜잭션이 끝날 때까지 wor
 - ADR 050 "멈춘 알림은 notification-service가 새 dispatch로 다시 발행한다": 대상 상태에 `PUBLISHED`와 `PUBLISH_FAILED`가 있는 것. outbox 하나를 `PENDING`으로 두는 방식, `DEAD` outbox를 되살리는 것, `dispatchAttempts` 유지, 간격을 늘리는 것은 그대로다.
 - ADR 050 "발행이 끝나지 않은 outbox는 알림마다 하나다": outbox의 상태로 알림의 상태를 정하는 조건과, 운영자의 outbox 복구를 `PUBLISH_FAILED`에서만 받는 것. 알림과 outbox를 한 트랜잭션에 저장하는 것은 그대로다.
 
-ADR 012, 013, 014, 017, 029에 적힌 흐름 가운데 relay가 알림을 `PUBLISHED`로 바꾸고 worker가 그 상태에서 claim하는 부분도 이 결정을 따른다. 그 ADR들의 결정은 그대로다.
+ADR 012, 013, 014, 017, 024, 029에 적힌 흐름 가운데 relay가 알림을 `PUBLISHED`로 바꾸고 worker가 그 상태에서 claim하는 부분도 이 결정을 따른다. ADR 024의 "결과"에 나오는, 알림과 outbox를 한 트랜잭션에 확정하는 어댑터도 없앤다. 그 ADR들의 결정은 그대로다.
 
 ## 결정
 
-> 미구현. 이슈 #178. 지금 동작은 docs/README-notification.md
-
 ### 발행 결과는 outbox에만 확정한다
+
+> 미구현. 이슈 #178. 지금 동작은 docs/README-notification.md
 
 - relay는 알림을 읽지도 쓰지도 않는다. outbox가 `PUBLISHING`이고 claim 시각과 소유자가 발행을 시작할 때와 같을 때만 그 outbox 문서 하나를 확정한다.
 - 알림의 상태에서 `PUBLISHED`와 `PUBLISH_FAILED`를 없앤다. 발행했는지, 몇 번 실패했는지는 outbox를 본다.
 
 ### worker는 `REQUESTED`와 `RETRY_WAIT`에서 claim한다
+
+> 미구현. 이슈 #178. 지금 동작은 docs/README-notification.md
 
 메시지가 worker에 왔다는 것이 발행됐다는 사실이다. worker는 relay의 확정을 기다리지 않는다.
 
@@ -32,6 +34,8 @@ ADR 012, 013, 014, 017, 029에 적힌 흐름 가운데 relay가 알림을 `PUBLI
 - claim이 실패했는데 알림이 `REQUESTED`나 `RETRY_WAIT`면 중복으로 버리지 않고 다시 시도한다. 같은 알림을 두고 다른 claim과 겹친 경우다.
 
 ### 멈춘 알림의 재발행 조건
+
+> 미구현. 이슈 #166. 지금 동작은 docs/README-notification.md
 
 - 재발행과 기한 종료의 대상은 `REQUESTED`와 `RETRY_WAIT`에 오래 머문 알림이다. `PENDING`이나 `PUBLISHING` outbox가 있는 알림은 뺀다.
 - 재발행은 `REQUESTED`를 `REQUESTED`로 되돌리기도 한다. 상태만으로는 겹친 재발행을 가를 수 없어, 저장 조건에 마지막 전이 시각을 넣는다.
