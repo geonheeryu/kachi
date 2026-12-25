@@ -9,8 +9,6 @@ import me.rgunny.kachi.story.fixture.StoryTestFixture
 
 /**
  * 받은 명령을 기록하고 정해 둔 결과나 실패를 돌려주는 조립 유스케이스.
- *
- * 돌려주는 결과의 판정, 재전달 여부, 기사 수는 [decision], [replayed], [storyArticleCount]다.
  */
 class FakeAssembleStoryUseCase : AssembleStoryUseCase {
 

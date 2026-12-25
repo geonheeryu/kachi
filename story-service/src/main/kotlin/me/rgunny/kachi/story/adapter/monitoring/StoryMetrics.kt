@@ -65,7 +65,7 @@ class StoryMetrics(
      *
      * [delay]는 기사를 수집한 때부터 조립을 마친 때까지의 시간이다.
      * 재전달의 [delay]는 처음 조립한 때가 아니라 다시 받은 때까지의 시간이라 기록하지 않는다.
-     * 두 시각은 다른 프로세스의 시계에서 오므로 음수일 수 있고, Micrometer는 음수를 세지 않고 버린다.
+     * 두 시각은 다른 프로세스의 시계에서 오므로 [delay]가 음수일 수 있다.
      */
     fun recordAssembly(result: AssembleStoryResult, delay: Duration) {
         if (result.replayed) {
@@ -86,7 +86,7 @@ class StoryMetrics(
         assemblyCounter(StoryMetricContract.ASSEMBLY_FAILED).increment()
     }
 
-    /** 끝난 병합 실행과 그 실행이 처리한 story 수를 기록하는 함수. */
+    /** 끝난 병합 실행과 그 실행이 처리한 쌍의 수를 기록하는 함수. */
     fun recordMerge(result: MergeOpenStoriesResult) {
         mergeRunCounter(StoryMetricContract.RUN_COMPLETED).increment()
         mergeCounter(StoryMetricContract.MERGE_MERGED).increment(result.mergedCount.toDouble())
