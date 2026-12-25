@@ -99,7 +99,7 @@ Grafana dashboard JSON은 UI 상태를 포함하는 표준 export 형식이다. 
 
 ## 범위와 다음 확장
 
-> 미구현. 이슈 #62. 지금 동작은 README.md
+> 미구현. 이슈 #62. 지금 동작은 docs/README-notification.md
 
 1차는 notification 업무 흐름의 결과와 처리 시간을 관측한다. JVM/host resource, trace, 구조화 log는 별도 요구가 생길 때 추가한다.
 
@@ -111,8 +111,6 @@ ai-service의 story 요약은 backlog와 oldest age gauge, 소비 그룹 lag, �
 상태별 backlog gauge를 추가할 때는 Prometheus scrape마다 MongoDB를 조회하지 않는다. scheduler 또는 별도 refresh 작업이 상태 count와 oldest age를 주기적으로 계산하고, Prometheus는 마지막 계산값만 읽는다.
 
 ## 로컬 파일
-
-> 미구현. 이슈 #62. 지금 동작은 README.md
 
 | 파일 | 역할 |
 | --- | --- |

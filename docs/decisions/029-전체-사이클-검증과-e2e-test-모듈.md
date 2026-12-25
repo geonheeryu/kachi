@@ -141,6 +141,8 @@ ai-service는 옮겼고 worker의 `*RealIntegrationTest`는 같은 규칙으로 
 
 ### 실제 LLM·실제 채널 확인은 사람이 하는 스모크다
 
+> 현행: docs/전체-사이클-스모크.md
+
 테스트전략대로 `src/test`는 실제 provider와 vendor를 부르지 않는다. 모델이 실제로 있는지는 `src/realTest`가 본다(ADR 030).
 사람이 끝까지 확인하는 절차로 두 가지를 둔다.
 

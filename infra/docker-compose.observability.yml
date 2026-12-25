@@ -20,14 +20,28 @@ services:
     image: grafana/grafana:11.4.0
     container_name: kachi-grafana
     networks: [obs-network]
+    # 기동 전 필수 env 검사(Grafana는 빈 비밀번호를 admin으로, 빈 secret_key를 공개된 기본 키로 대신함)
+    entrypoint:
+      - sh
+      - -c
+      - |
+        [ -n "$$GF_SECURITY_ADMIN_PASSWORD" ] || { echo "GRAFANA_ADMIN_PASSWORD is required" >&2; exit 1; }
+        [ -n "$$GF_SECURITY_SECRET_KEY" ] || { echo "GRAFANA_SECRET_KEY is required" >&2; exit 1; }
+        [ -n "$$GRAFANA_ALERT_SLACK_WEBHOOK_URL" ] || { echo "GRAFANA_ALERT_SLACK_WEBHOOK_URL is required" >&2; exit 1; }
+        # 로그의 webhook 경로 가림(발송 실패 로그에 주소 전체가 실림)
+        [ -p /tmp/log ] || mkfifo /tmp/log || exit 1
+        awk '{ gsub(/hooks\.slack[^\/]*\/[^"\\ ]*/, "hooks.slack/***"); print; fflush() }' </tmp/log &
+        exec /run.sh "$$@" >/tmp/log 2>&1
+      - /run.sh
     environment:
       GF_SECURITY_ADMIN_USER: admin
-      GF_SECURITY_ADMIN_PASSWORD: admin
-      GF_AUTH_ANONYMOUS_ENABLED: "true"
-      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-}
+      # DB에 저장하는 contact point 주소의 암호화 키
+      GF_SECURITY_SECRET_KEY: ${GRAFANA_SECRET_KEY:-}
+      GRAFANA_ALERT_SLACK_WEBHOOK_URL: ${GRAFANA_ALERT_SLACK_WEBHOOK_URL:-}
       GF_USERS_ALLOW_SIGN_UP: "false"
     ports:
-      - "3000:3000"
+      - "127.0.0.1:3000:3000"
     volumes:
       - ./grafana/provisioning:/etc/grafana/provisioning:ro
       - ./grafana/dashboards:/var/lib/grafana/dashboards:ro

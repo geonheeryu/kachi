@@ -1,0 +1,136 @@
+apiVersion: 1
+
+groups:
+  - orgId: 1
+    name: kachi
+    folder: Kachi
+    interval: 1m
+    rules:
+      - uid: kachi-service-down
+        title: 서비스 down
+        # threshold 식의 refId
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 600
+              to: 0
+            datasourceUid: prometheus
+            model:
+              refId: A
+              # 비교 연산자 없는 instant query(`up == 0`은 정상일 때 결과가 비어 NoData)
+              expr: 'up'
+              instant: true
+              range: false
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator:
+                    type: lt
+                    params: [1]
+        # Prometheus 정지나 scrape 대상 소멸로 값을 읽지 못하는 경우의 상태
+        noDataState: Alerting
+        execErrState: Alerting
+        for: 2m
+        annotations:
+          summary: '{{ if $labels.job }}{{ $labels.job }}: 2분 넘게 지표 요청에 응답하지 않는다.{{ else }}2분 넘게 Prometheus에서 값을 읽지 못한다.{{ end }}'
+
+      - uid: kachi-dispatch-dead
+        title: 발송 DEAD
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 600
+              to: 0
+            datasourceUid: prometheus
+            model:
+              refId: A
+              # 기동 5분 안: counter의 지금 값(첫 scrape 전에 오른 값은 increase가 세지 못함)
+              # 그 밖: 5분 증가분(재기동한 프로세스의 0이 직전 프로세스의 증가분을 가리지 않게 0은 지금 값에서 제외)
+              expr: 'sum by (channel) (((kachi_notification_dispatch_total{result="dead"} and on (job, instance) (process_uptime_seconds < 300)) > 0) or increase(kachi_notification_dispatch_total{result="dead"}[5m]))'
+              instant: true
+              range: false
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator:
+                    type: gt
+                    params: [0]
+        noDataState: OK
+        execErrState: Error
+        for: 0s
+        annotations:
+          summary: '{{ if $values.C }}{{ $labels.channel }} 채널의 발송이 최근 5분 안에 DEAD로 끝났다.{{ else }}Prometheus에서 발송 DEAD 값을 읽지 못했다.{{ end }}'
+
+      - uid: kachi-recovery-dead
+        title: 회수 DEAD
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 600
+              to: 0
+            datasourceUid: prometheus
+            model:
+              refId: A
+              # 기동 5분 안: counter의 지금 값(첫 scrape 전에 오른 값은 increase가 세지 못함)
+              # 그 밖: 5분 증가분(재기동한 프로세스의 0이 직전 프로세스의 증가분을 가리지 않게 0은 지금 값에서 제외)
+              expr: 'sum(((kachi_notification_processing_recovery_total{result="dead"} and on (job, instance) (process_uptime_seconds < 300)) > 0) or increase(kachi_notification_processing_recovery_total{result="dead"}[5m]))'
+              instant: true
+              range: false
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator:
+                    type: gt
+                    params: [0]
+        noDataState: OK
+        execErrState: Error
+        for: 0s
+        annotations:
+          summary: '{{ if $values.C }}PROCESSING에 머문 발송의 회수가 최근 5분 안에 DEAD로 끝났다.{{ else }}Prometheus에서 회수 DEAD 값을 읽지 못했다.{{ end }}'
+
+      - uid: kachi-dispatch-dlt
+        title: DLT 도착
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 600
+              to: 0
+            datasourceUid: prometheus
+            model:
+              refId: A
+              # 기동 5분 안: counter의 지금 값(첫 scrape 전에 오른 값은 increase가 세지 못함)
+              # 그 밖: 5분 증가분(재기동한 프로세스의 0이 직전 프로세스의 증가분을 가리지 않게 0은 지금 값에서 제외)
+              expr: 'sum(((kachi_notification_dlt_persist_total and on (job, instance) (process_uptime_seconds < 300)) > 0) or increase(kachi_notification_dlt_persist_total[5m]))'
+              instant: true
+              range: false
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator:
+                    type: gt
+                    params: [0]
+        noDataState: OK
+        execErrState: Error
+        for: 0s
+        annotations:
+          summary: '{{ if $values.C }}최근 5분 안에 발송 메시지가 DLT에 도착했다.{{ else }}Prometheus에서 DLT 도착 값을 읽지 못했다.{{ end }}'
