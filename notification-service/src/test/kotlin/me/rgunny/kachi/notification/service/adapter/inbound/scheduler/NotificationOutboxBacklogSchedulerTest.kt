@@ -6,14 +6,17 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 import kotlinx.coroutines.CancellationException
+import me.rgunny.kachi.notification.application.port.inbound.outbox.MeasureNotificationOutboxBacklogUseCase
 import me.rgunny.kachi.notification.service.adapter.monitoring.NotificationServiceMetricContract.Names
 import me.rgunny.kachi.notification.service.adapter.monitoring.OutboxBacklogMetrics
 import me.rgunny.kachi.notification.service.fake.StubMeasureNotificationOutboxBacklogUseCase
 import me.rgunny.kachi.notification.service.fixture.NotificationServiceTestFixture
 import me.rgunny.kachi.notification.service.fixture.NotificationServiceTestFixture.NOW
 import me.rgunny.kachi.notification.service.support.MutableClock
+import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
+import org.springframework.boot.test.context.runner.ApplicationContextRunner
 
 @DisplayName("NotificationOutboxBacklogScheduler")
 class NotificationOutboxBacklogSchedulerTest {
@@ -63,6 +66,21 @@ class NotificationOutboxBacklogSchedulerTest {
         useCase.failure = CancellationException("cancelled")
 
         assertFailsWith<CancellationException> { scheduler.measure() }
+    }
+
+    @Test
+    @DisplayName("발행 작업을 꺼도 측정 작업은 등록된다")
+    fun registerWhenPublishSchedulerDisabled() {
+        ApplicationContextRunner()
+            .withUserConfiguration(NotificationOutboxPublishScheduler::class.java)
+            .withUserConfiguration(NotificationOutboxBacklogScheduler::class.java)
+            .withBean(MeasureNotificationOutboxBacklogUseCase::class.java, { useCase })
+            .withBean(OutboxBacklogMetrics::class.java, { OutboxBacklogMetrics(registry, clock) })
+            .withPropertyValues("kachi.notification.outbox.scheduler.enabled=false")
+            .run { context ->
+                assertThat(context).doesNotHaveBean(NotificationOutboxPublishScheduler::class.java)
+                assertThat(context).hasSingleBean(NotificationOutboxBacklogScheduler::class.java)
+            }
     }
 
     private fun gauge(name: String): Double {

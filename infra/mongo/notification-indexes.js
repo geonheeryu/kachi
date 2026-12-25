@@ -45,7 +45,7 @@ database.notification_outboxes.createIndex(
   }
 );
 
-// 가장 오래된 미발행 행 조회와 DEAD 행 수 조회의 인덱스
+// 가장 오래된 미발행 행 조회의 인덱스
 database.notification_outboxes.createIndex(
   { outboxStatus: 1, createdAt: 1 },
   {

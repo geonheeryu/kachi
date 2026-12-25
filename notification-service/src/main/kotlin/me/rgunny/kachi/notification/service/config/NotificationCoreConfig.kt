@@ -15,7 +15,6 @@ import me.rgunny.kachi.notification.application.port.outbound.notification.Notif
 import me.rgunny.kachi.notification.application.port.outbound.notification.NotificationPersistencePort
 import me.rgunny.kachi.notification.application.port.outbound.notification.NotificationRequestPersistencePort
 import me.rgunny.kachi.notification.application.port.outbound.outbox.NotificationOutboxPersistencePort
-import me.rgunny.kachi.notification.application.service.MeasureNotificationOutboxBacklogService
 import me.rgunny.kachi.notification.application.service.NotificationAdminService
 import me.rgunny.kachi.notification.application.service.NotificationDltMessageAdminService
 import me.rgunny.kachi.notification.application.service.NotificationOutboxAdminService
@@ -23,6 +22,7 @@ import me.rgunny.kachi.notification.application.service.OutboxPublishPolicy
 import me.rgunny.kachi.notification.application.service.PublishNotificationDispatchService
 import me.rgunny.kachi.notification.application.service.RequestNotificationPolicy
 import me.rgunny.kachi.notification.application.service.RequestNotificationService
+import me.rgunny.kachi.notification.application.service.outbox.MeasureNotificationOutboxBacklogService
 import me.rgunny.kachi.notification.domain.retry.RetryPolicy
 import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.context.annotation.Bean

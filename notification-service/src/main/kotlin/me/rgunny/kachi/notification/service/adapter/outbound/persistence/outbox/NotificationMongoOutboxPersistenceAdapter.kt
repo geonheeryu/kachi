@@ -174,14 +174,12 @@ class NotificationMongoOutboxPersistenceAdapter(
 private const val FIELD_OUTBOX_STATUS = "outboxStatus"
 private const val FIELD_CREATED_AT = "createdAt"
 
-/** 주어진 상태의 행 가운데 가장 먼저 만들어진 하나를 찾는 조회문을 만드는 함수. */
 internal fun oldestCreatedQuery(statuses: Set<NotificationOutboxStatus>): Query {
     return Query(Criteria.where(FIELD_OUTBOX_STATUS).`in`(statuses.map { it.name }))
         .with(Sort.by(Sort.Order.asc(FIELD_CREATED_AT)))
         .limit(1)
 }
 
-/** 한 상태의 행을 모두 고르는 조회문을 만드는 함수. */
 internal fun outboxStatusQuery(status: NotificationOutboxStatus): Query {
     return Query(Criteria.where(FIELD_OUTBOX_STATUS).`is`(status.name))
 }

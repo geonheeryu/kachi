@@ -1,4 +1,4 @@
-package me.rgunny.kachi.notification.application.service
+package me.rgunny.kachi.notification.application.service.outbox
 
 import java.time.Clock
 import java.time.Instant
