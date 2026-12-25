@@ -46,6 +46,7 @@ import me.rgunny.kachi.ai.domain.summary.StoryDevelopmentKind
 import me.rgunny.kachi.ai.domain.summary.StorySummary
 import me.rgunny.kachi.ai.domain.quarantine.StoryQuarantine
 import me.rgunny.kachi.ai.application.port.inbound.backlog.model.StoryBacklog
+import me.rgunny.kachi.ai.application.port.inbound.outbox.model.AiOutboxBacklog
 import me.rgunny.kachi.ai.application.port.inbound.story.model.CreatedStorySummaryResult
 import me.rgunny.kachi.ai.application.service.story.StoryQuarantinePolicy
 import me.rgunny.kachi.ai.application.service.story.StorySummaryPolicy
@@ -620,6 +621,21 @@ object AiTestFixture {
             oldestPendingAt = oldestPendingAt,
             quarantinedCount = quarantinedCount,
             oldestQuarantinedAt = oldestQuarantinedAt
+        )
+    }
+
+    /**
+     * 밀린 행이 없는 측정값을 만드는 함수.
+     */
+    fun outboxBacklog(
+        measuredAt: Instant = NOW,
+        oldestPendingAt: Instant? = null,
+        deadCount: Long = 0
+    ): AiOutboxBacklog {
+        return AiOutboxBacklog(
+            measuredAt = measuredAt,
+            oldestPendingAt = oldestPendingAt,
+            deadCount = deadCount
         )
     }
 }

@@ -6,8 +6,8 @@ spring:
   task:
     scheduling:
       pool:
-        # @Scheduled 작업 수(story 요약, 키워드 확장, outbox relay, story 밀림 측정)
-        size: 4
+        # @Scheduled 작업 수(story 요약, 키워드 확장, outbox relay, story 밀림 측정, outbox 밀림 측정)
+        size: 5
   mongodb:
     representation:
       uuid: standard
@@ -89,6 +89,9 @@ kachi:
           base-delay: 1s
           max-delay: 1m
           multiplier: 2.0
+      backlog:
+        fixed-delay: 30s
+        initial-delay: 15s
     events:
       enabled: true
       topics:
