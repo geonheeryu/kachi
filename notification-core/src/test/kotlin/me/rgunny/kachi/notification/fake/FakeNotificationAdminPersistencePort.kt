@@ -4,13 +4,10 @@ import me.rgunny.kachi.notification.application.port.outbound.notification.Notif
 import me.rgunny.kachi.notification.domain.Notification
 import me.rgunny.kachi.notification.domain.NotificationHistory
 import me.rgunny.kachi.notification.domain.NotificationId
-import me.rgunny.kachi.notification.domain.NotificationOutbox
 
 class FakeNotificationAdminPersistencePort(
     private val notificationPersistencePort: FakeNotificationPersistencePort,
-    private val outboxPersistencePort: FakeOutboxPersistencePort,
 ) : NotificationAdminPersistencePort {
-    var forceMismatch: Boolean = false
     val histories: MutableMap<NotificationId, MutableList<NotificationHistory>> = mutableMapOf()
 
     override suspend fun findDead(batchSize: Int): List<Notification> {
@@ -27,18 +24,5 @@ class FakeNotificationAdminPersistencePort(
         return histories[notificationId].orEmpty()
             .sortedBy { it.createdAt }
             .take(batchSize)
-    }
-
-    override suspend fun recoverDeadToRequested(
-        notification: Notification,
-        outbox: NotificationOutbox,
-    ): Notification? {
-        if (forceMismatch) {
-            return null
-        }
-
-        val savedNotification = notificationPersistencePort.save(notification)
-        outboxPersistencePort.save(outbox)
-        return savedNotification
     }
 }

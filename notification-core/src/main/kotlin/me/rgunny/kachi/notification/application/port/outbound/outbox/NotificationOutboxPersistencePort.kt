@@ -7,12 +7,10 @@ import me.rgunny.kachi.notification.domain.NotificationOutboxId
 /**
  * 알림 outbox 영속화 port.
  *
- * 구현체는 PENDING outbox 조회, PUBLISHING claim, 발행 결과 저장을 담당한다.
+ * 구현체는 PENDING outbox 조회, PUBLISHING claim, 발행 결과 확정을 담당한다.
  * 다중 인스턴스 환경에서 claim은 반드시 저장소 수준의 CAS 조건으로 처리해야 한다.
  */
 interface NotificationOutboxPersistencePort {
-
-    suspend fun save(outbox: NotificationOutbox): NotificationOutbox
 
     suspend fun findById(outboxId: NotificationOutboxId): NotificationOutbox?
 
