@@ -256,4 +256,10 @@ class AiServiceApplicationTest {
     fun exposeNoBacklogBeforeFirstMeasurement() {
         assertNull(meterRegistry.find(AiMetricContract.STORY_BACKLOG_LAST_SUCCESS_TIMESTAMP).gauge())
     }
+
+    @Test
+    @DisplayName("outbox 밀림 gauge는 첫 측정 전에 없다")
+    fun exposeNoOutboxBacklogBeforeFirstMeasurement() {
+        assertNull(meterRegistry.find(AiMetricContract.OUTBOX_BACKLOG_LAST_SUCCESS_TIMESTAMP).gauge())
+    }
 }
