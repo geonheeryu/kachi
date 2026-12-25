@@ -247,6 +247,10 @@ AI 처리 실패 사유 분류다. 실행 기록과 격리 기록에 남고, 요
 - `MODEL_NOT_FOUND`: 제공이 끝났거나 이름이 틀린 모델을 불렀다.
 - `ACCOUNT_ERROR`: 제공자 계정 문제. 인증 실패, 결제 필요, 권한이나 한도.
 
+#### 행위(Behaviors)
+
+- `static of(code)`: LLM 실패 코드를 실패 사유로 옮긴다
+
 ## outbox 애그리거트
 
 ### AI outbox(AiOutbox)
