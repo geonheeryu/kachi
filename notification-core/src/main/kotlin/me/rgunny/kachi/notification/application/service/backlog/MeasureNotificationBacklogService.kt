@@ -1,10 +1,10 @@
-package me.rgunny.kachi.notification.application.service.monitoring
+package me.rgunny.kachi.notification.application.service.backlog
 
 import java.time.Clock
 import java.time.Instant
-import me.rgunny.kachi.notification.application.port.inbound.monitoring.MeasureNotificationBacklogUseCase
-import me.rgunny.kachi.notification.application.port.inbound.monitoring.model.NotificationBacklog
-import me.rgunny.kachi.notification.application.port.inbound.monitoring.model.NotificationStatusBacklog
+import me.rgunny.kachi.notification.application.port.inbound.backlog.MeasureNotificationBacklogUseCase
+import me.rgunny.kachi.notification.application.port.inbound.backlog.model.NotificationBacklog
+import me.rgunny.kachi.notification.application.port.inbound.backlog.model.NotificationStatusBacklog
 import me.rgunny.kachi.notification.application.port.outbound.notification.NotificationBacklogPersistencePort
 import me.rgunny.kachi.notification.domain.NotificationStatus
 

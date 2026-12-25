@@ -2,7 +2,7 @@ package me.rgunny.kachi.notification.service.adapter.inbound.scheduler
 
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
-import me.rgunny.kachi.notification.application.port.inbound.monitoring.MeasureNotificationBacklogUseCase
+import me.rgunny.kachi.notification.application.port.inbound.backlog.MeasureNotificationBacklogUseCase
 import me.rgunny.kachi.notification.service.adapter.monitoring.NotificationBacklogMetrics
 import org.slf4j.LoggerFactory
 import org.springframework.scheduling.annotation.Scheduled
