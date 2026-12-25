@@ -18,7 +18,7 @@ ADR 번호의 원장이다. `docs/decisions/`에 있는 ADR과 `geonheeryu/kachi
 | [012. notification-service 초기 모듈 설계](012-notification-service-초기-모듈-설계.md) | notification contract/core/service/worker 모듈 경계와 런타임 분리 기준(일부 ADR 050으로 대체) |
 | [013. notification 요청 접수와 dispatch 발행 흐름](013-notification-request-service-outbox-dispatch-flow.md) | notification.requested 접수, outbox 저장, notification.dispatch 발행 흐름 |
 | [014. notification dispatch 실패 분류와 Kafka retry 연결](014-notification-dispatch-retry-classification.md) | vendor 실패 분류, Kafka retry/DLT 연결, dispatch finalize CAS 기준 |
-| [015. notification outbox 발행 보장과 recovery 정책](015-notification-outbox-publish-runtime.md) | outbox publish claim, stale PUBLISHING 회수, DEAD 복구 정책(일부 ADR 050으로 대체) |
+| [015. notification outbox 발행 보장과 recovery 정책](015-notification-outbox-publish-runtime.md) | outbox publish claim, stale PUBLISHING 회수, DEAD 복구 정책(일부 ADR 050으로 대체)(일부 ADR 054로 대체) |
 | [016. notification-worker vendor sender 구조와 설정 구성](016-notification-worker-vendor-sender-구조.md) | Slack/Discord/Telegram sender 구조와 non-secret/secret 설정 분리 |
 | [017. MongoDB replica set 전환과 트랜잭션 전제](017-mongodb-replica-set-전환과-트랜잭션-전제.md) | MongoDB multi-document transaction을 위한 로컬 replica set 전환과 transaction boundary 원칙 |
 | [018. 재시도 폭주 방지와 복구 트래픽 제어](018-재시도-폭주-방지와-복구-트래픽-제어.md) | retry storm, retry budget, 서킷 브레이커, slow start, bulkhead 공통 설계 원칙 |
@@ -50,5 +50,7 @@ ADR 번호의 원장이다. `docs/decisions/`에 있는 ADR과 `geonheeryu/kachi
 | [047. 루프 실행기와 병합 정책](047-루프-실행기와-병합-정책.md) | `ready` 이슈로 시작하는 GitHub Actions 실행기와 GitHub App 신원, 작성 job과 쓰기 job 분리, `main`의 정책이 내는 `merge-policy` status와 GitHub auto-merge, 종류별 observe와 넓히는 조건, 자동 병합 Slack 알림과 주간 요약 |
 | [048. 부모 이슈의 단계 목록과 이슈 없는 PR](048-부모-이슈의-단계-목록과-이슈-없는-PR.md) | 부모 이슈 본문의 `단계` 항목과 줄 끝의 PR·하위 이슈 번호, 세션 단계의 스펙을 담는 부모 이슈 코멘트, 루프에 맡기는 단계에만 만드는 하위 이슈, 마지막 단계 PR이 닫는 부모, 위험 등급 `low` PR의 이슈 면제 |
 | [049. 봇 요약의 모양과 결과 필드, 확인 단계의 세부](049-봇-요약-모양과-결과-필드와-확인-단계.md) | 병합하는 사용자가 정할 것부터 보이는 2단 요약과 접는 검토 기록, 지적의 제목·조건·원인 필드, `main`의 스크립트가 내는 결과 스키마와 시스템 프롬프트, 새 P0·P1만 보는 확인 단계, 재발과 연속으로 정하는 회차 상한 |
-| [050. 멈춘 알림의 자동 재발행과 종료](050-멈춘-알림의-자동-재발행과-종료.md) | 멈춘 알림을 `REQUESTED`로 되돌려 outbox로 다시 발행, sent 가드가 풀리기 전에 `DEAD`로 종료, 알림마다 발행이 끝나지 않은 outbox 하나 |
+| [050. 멈춘 알림의 자동 재발행과 종료](050-멈춘-알림의-자동-재발행과-종료.md) | 멈춘 알림을 `REQUESTED`로 되돌려 outbox로 다시 발행, sent 가드가 풀리기 전에 `DEAD`로 종료, 알림마다 발행이 끝나지 않은 outbox 하나(일부 ADR 054로 대체) |
 | [052. user-service 지표 경로의 공개 범위](052-user-service-지표-경로의-공개-범위.md) | `/actuator/prometheus`를 같은 포트에서 인증 없이 열고 외부 공개는 앞단의 네트워크가 막음, 관리용 포트 분리와 scrape 토큰을 고르지 않은 까닭 |
+| [054. 발행 여부는 outbox에만 기록](054-발행-여부는-outbox에만-기록.md) | 발행 결과를 알림의 상태에 반영하지 않음, worker는 `REQUESTED`와 `RETRY_WAIT`에서 claim, 재발행 대상과 복구 조건 |
+| [055. notification-service와 worker의 DB 공유](055-notification-service와-worker의-DB-공유.md) | 한 도메인 모델을 나눠 실행하는 두 프로세스가 DB 하나를 씀, DB를 나누는 때 |
