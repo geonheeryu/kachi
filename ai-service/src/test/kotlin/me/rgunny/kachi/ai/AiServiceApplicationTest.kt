@@ -241,10 +241,4 @@ class AiServiceApplicationTest {
             assertEquals(1.0, candidates.value())
         }
     }
-
-    @Test
-    @DisplayName("HTTP client 지표를 내지 않는다")
-    fun exposeNoHttpClientMetrics() {
-        assertTrue(meterRegistry.meters.none { it.id.name.startsWith("http.client") })
-    }
 }

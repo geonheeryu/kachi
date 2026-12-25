@@ -47,11 +47,10 @@ class LlmConfig {
     fun providerHoldRegistry(): ProviderHoldRegistry = ProviderHoldRegistry()
 
     /**
-     * 후보 모델마다 자기 회로를 가진 가드를 씌운다.
+     * 후보 모델마다 자기 서킷 브레이커를 가진 가드를 씌우는 함수.
      *
-     * 회로를 모델 단위로 두어야 한 모델의 장애가 나머지 모델의 호출을 막지 않고, slow call duration threshold도 그 모델의 값이 된다.
+     * 서킷 브레이커를 모델 단위로 두어야 한 모델의 장애가 나머지 모델의 호출을 막지 않고, slow call duration threshold도 그 모델의 값이 된다.
      * 연결 자원은 후보 제공자마다 한 번 만들고, 모델마다 응답 timeout만 따로 준다.
-     * 모델마다 차단 상태 gauge를 등록한다.
      */
     @Bean
     fun guardedLlmModels(
@@ -99,9 +98,7 @@ class LlmConfig {
     }
 
     /**
-     * 용도마다 설정된 후보 순서대로 가드를 늘어놓아 라우터에 준다.
-     *
-     * 라우터에 주는 가드는 [MeteredLlmModel]로 감싸고, 용도마다 호출 결과와 token의 counter, 호출할 수 있는 후보 수 gauge를 등록한다.
+     * 용도마다 설정된 후보를 순서대로 부르는 라우터를 만드는 함수.
      */
     @Bean
     fun llmProviderPort(

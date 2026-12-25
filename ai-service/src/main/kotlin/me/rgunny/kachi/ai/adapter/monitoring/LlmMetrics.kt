@@ -35,8 +35,6 @@ class LlmMetrics(
 
     /**
      * 응답 하나의 token 사용량을 더하는 함수.
-     *
-     * [reported]가 false면 응답이 보고하지 않은 항목이 [usage]에 0으로 들어 있다.
      */
     fun recordUsage(model: LlmModel, use: LlmUse, usage: TokenUsage, reported: Boolean) {
         tokenCounter(model, use, AiMetricContract.TOKENS_INPUT).increment(usage.inputTokens.toDouble())
