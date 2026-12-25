@@ -178,9 +178,9 @@ groups:
             datasourceUid: prometheus
             model:
               refId: A
-              # 키워드 하나의 호출이 실패하면 그 실행에서 받은 기사를 모두 버리므로 실패 비율이 아니라 받은 기사로 판정
+              # 최근 1시간의 수집 실행 가운데 이 provider의 호출이 실패한 실행의 비율(키워드 하나가 실패하면 그 실행에서 받은 기사를 모두 버림)
               # 15분: 기동 뒤 첫 실행 하나가 실패한 것을 넘김
-              expr: 'sum by (provider) (increase(kachi_collector_provider_call_total{result="failed"}[1h])) > 0 unless sum by (provider) (increase(kachi_collector_articles_total{result="fetched"}[1h])) > 0'
+              expr: 'sum by (provider) (increase(kachi_collector_provider_call_total{result="failed"}[1h])) / on () group_left () (sum(increase(kachi_collector_run_total{result=~"succeeded|partially_failed|failed"}[1h])) > 0)'
               instant: true
               range: false
           - refId: C
@@ -192,12 +192,12 @@ groups:
               conditions:
                 - evaluator:
                     type: gt
-                    params: [0]
+                    params: [0.9]
         noDataState: OK
         execErrState: Error
         for: 15m
         annotations:
-          summary: '{{ if $values.C }}{{ $labels.provider }}: 뉴스 호출이 실패하고 있고 최근 1시간 동안 받은 기사가 없다.{{ else }}Prometheus에서 provider 호출 결과를 읽지 못했다.{{ end }}'
+          summary: '{{ if $values.C }}{{ $labels.provider }}: 최근 1시간 동안 뉴스 수집을 할 때마다 호출이 실패해 받은 기사를 모두 버리고 있다.{{ else }}Prometheus에서 provider 호출 결과를 읽지 못했다.{{ end }}'
 
       - uid: kachi-inference-failing
         title: 추론 호출 실패
@@ -211,8 +211,9 @@ groups:
             model:
               refId: A
               # 서킷의 상태는 재시도마다 열림과 반열림을 오가 이어지지 않으므로 호출 결과로 판정
+              # 10분 앞과 지금 모두 실패하고 그사이 성공이 없음(실패 한 번으로는 울리지 않음)
               # 입력 탓의 실패는 그 기사만 버리므로 제외
-              expr: 'sum by (target) (increase(kachi_story_inference_call_total{result!="success", failure_code!~"INFERENCE_INPUT_EMPTY|INFERENCE_INPUT_INVALID|INFERENCE_PAYLOAD_TOO_LARGE"}[15m])) > 0 unless sum by (target) (increase(kachi_story_inference_call_total{result="success"}[15m])) > 0'
+              expr: '(sum by (target) (increase(kachi_story_inference_call_total{result!="success", failure_code!~"INFERENCE_INPUT_EMPTY|INFERENCE_INPUT_INVALID|INFERENCE_PAYLOAD_TOO_LARGE"}[5m])) > 0 and sum by (target) (increase(kachi_story_inference_call_total{result!="success", failure_code!~"INFERENCE_INPUT_EMPTY|INFERENCE_INPUT_INVALID|INFERENCE_PAYLOAD_TOO_LARGE"}[5m] offset 10m)) > 0) unless sum by (target) (increase(kachi_story_inference_call_total{result="success"}[15m])) > 0'
               instant: true
               range: false
           - refId: C
@@ -227,9 +228,9 @@ groups:
                     params: [0]
         noDataState: OK
         execErrState: Error
-        for: 5m
+        for: 1m
         annotations:
-          summary: '{{ if $values.C }}{{ $labels.target }}: 추론 서버의 호출이 15분 넘게 성공하지 못하고 있다.{{ else }}Prometheus에서 추론 호출 결과를 읽지 못했다.{{ end }}'
+          summary: '{{ if $values.C }}{{ $labels.target }}: 추론 서버의 호출이 10분 넘게 실패만 하고 있다.{{ else }}Prometheus에서 추론 호출 결과를 읽지 못했다.{{ end }}'
 
       - uid: kachi-summary-late
         title: 요약 밀림
@@ -274,9 +275,10 @@ groups:
             model:
               refId: A
               # 모델의 차단은 cooldown과 반열림마다 풀려 이어지지 않으므로 호출 결과로 판정
-              # 부를 모델이 하나도 없으면 호출도 없으므로 모델의 수를 함께 봄
-              # 요청 거부는 그 story의 탓이라 제외(격리가 맡음)
-              expr: '(sum(increase(kachi_ai_llm_call_total{use="STORY_SUMMARY", result!="success", failure_code!="LLM_REQUEST_REJECTED"}[30m])) > 0 or (max(kachi_ai_llm_candidates_available{use="STORY_SUMMARY"}) == 0) + 1) unless sum(increase(kachi_ai_llm_call_total{use="STORY_SUMMARY", result="success"}[30m])) > 0'
+              # 30분의 앞 절반과 뒤 절반에 모두 실패하고 그사이 성공이 없음(실패 한 번으로는 울리지 않음)
+              # aborted: 요약할 story가 있는데 부를 모델이 없어 멈춘 주기 실행
+              # 요청 거부와 계약에 맞지 않는 응답은 그 story의 탓이라 제외(격리가 맡음)
+              expr: '((sum(increase(kachi_ai_llm_call_total{use="STORY_SUMMARY", result!="success", failure_code!~"LLM_REQUEST_REJECTED|LLM_INVALID_RESPONSE"}[15m])) + sum(increase(kachi_ai_story_summary_run_total{result="aborted"}[15m]))) > 0 and (sum(increase(kachi_ai_llm_call_total{use="STORY_SUMMARY", result!="success", failure_code!~"LLM_REQUEST_REJECTED|LLM_INVALID_RESPONSE"}[15m] offset 15m)) + sum(increase(kachi_ai_story_summary_run_total{result="aborted"}[15m] offset 15m))) > 0) unless sum(increase(kachi_ai_llm_call_total{use="STORY_SUMMARY", result="success"}[30m])) > 0'
               instant: true
               range: false
           - refId: C
@@ -291,12 +293,12 @@ groups:
                     params: [0]
         noDataState: OK
         execErrState: Error
-        for: 5m
+        for: 10m
         annotations:
-          summary: '{{ if $values.C }}요약에 쓰는 LLM 모델이 30분 넘게 한 번도 답하지 못하고 있다.{{ else }}Prometheus에서 요약 호출 결과를 읽지 못했다.{{ end }}'
+          summary: '{{ if $values.C }}요약에 쓰는 LLM 모델이 모두 실패하거나 막혀 30분 가까이 요약을 만들지 못하고 있다.{{ else }}Prometheus에서 요약 호출 결과를 읽지 못했다.{{ end }}'
 
       - uid: kachi-model-held
-        title: LLM 모델 설정 오류
+        title: LLM 모델 이용 불가
         condition: C
         data:
           - refId: A
@@ -306,8 +308,9 @@ groups:
             datasourceUid: prometheus
             model:
               refId: A
-              # 15분: 차단이 풀린 뒤 다시 불러 또 막힐 때까지의 사이(그 사이에 알람이 풀렸다 다시 울리지 않게 함)
-              expr: 'max by (model) (max_over_time(kachi_ai_llm_model_blocked{reason=~"model_hold|provider_hold"}[15m]))'
+              # 마지막으로 막힌 때가 마지막으로 성공한 때와 서비스가 뜬 때보다 뒤인 모델
+              # 차단은 한 시간 뒤 풀리지만 다른 모델이 답하는 동안에는 다시 부르지 않아 고쳐졌는지 알 수 없음
+              expr: 'max by (model) (max_over_time(timestamp(max by (model) (kachi_ai_llm_model_blocked{reason=~"model_hold|provider_hold"}) == 1)[7d:5m])) > max by (model) (max_over_time(timestamp(sum by (model) (increase(kachi_ai_llm_call_total{result="success"}[5m])) > 0)[7d:5m]) or kachi_ai_llm_model_blocked * 0 + on (job, instance) group_left () process_start_time_seconds)'
               instant: true
               range: false
           - refId: C
@@ -324,7 +327,7 @@ groups:
         execErrState: Error
         for: 1m
         annotations:
-          summary: '{{ if $values.C }}{{ $labels.model }}: 인증, 결제, 권한, 모델 이름 가운데 하나가 잘못되어 이 모델을 부르지 않고 있다.{{ else }}Prometheus에서 모델의 차단 상태를 읽지 못했다.{{ end }}'
+          summary: '{{ if $values.C }}{{ $labels.model }}: 인증, 결제, 권한, 일일 한도, 모델 이름 가운데 하나에 걸려 막힌 뒤로 성공한 호출이 없다.{{ else }}Prometheus에서 모델의 차단 상태를 읽지 못했다.{{ end }}'
 
       - uid: kachi-quarantine-unattended
         title: 격리 방치
@@ -480,7 +483,7 @@ groups:
         execErrState: Error
         for: 0s
         annotations:
-          summary: '{{ if $values.C }}최근 5분 안에 읽을 수 없는 알림 요청이 왔거나 접수가 세 번 넘게 실패했다. 그 요청의 알림은 만들어지지 않았을 수 있다.{{ else }}Prometheus에서 접수 결과를 읽지 못했다.{{ end }}'
+          summary: '{{ if $values.C }}최근 5분 안에 읽을 수 없는 알림 요청이 왔거나 접수가 세 번 이상 실패했다. 그 요청의 알림은 만들어지지 않았을 수 있다.{{ else }}Prometheus에서 접수 결과를 읽지 못했다.{{ end }}'
 
       - uid: kachi-notification-stuck
         title: 멈춘 알림
@@ -586,8 +589,9 @@ groups:
             datasourceUid: prometheus
             model:
               refId: A
-              # 서비스가 살아 있는데 맡은 파티션이 없거나, 하루 안에 있던 소비자 가운데 사라진 것이 있음(멈춘 소비자는 지표가 사라짐)
-              expr: '((sum by (job) (kafka_consumer_coordinator_assigned_partitions{job=~"story-service|ai-service|notification-routing|notification-service|notification-worker"}) or sum by (job) (up{job=~"story-service|ai-service|notification-routing|notification-service|notification-worker"} == 1) * 0) < 1) + 1 or max by (job) (max_over_time(count by (job, instance) (kafka_consumer_coordinator_assigned_partitions{job=~"story-service|ai-service|notification-routing|notification-service|notification-worker"})[1d:1m]) - count by (job, instance) (kafka_consumer_coordinator_assigned_partitions{job=~"story-service|ai-service|notification-routing|notification-service|notification-worker"})) > 0'
+              # 서비스가 살아 있는데 맡은 파티션이 없거나, 뜬 뒤에 있던 소비자 가운데 사라진 것이 있음(멈춘 소비자는 지표가 사라짐)
+              # 뜬 시각을 더해 견줌(다시 뜨면 앞 프로세스의 소비자 수와 견주지 않음)
+              expr: '((sum by (job) (kafka_consumer_coordinator_assigned_partitions{job=~"story-service|ai-service|notification-routing|notification-service|notification-worker"}) or sum by (job) (up{job=~"story-service|ai-service|notification-routing|notification-service|notification-worker"} == 1) * 0) < 1) + 1 or max by (job) (max_over_time((count by (job, instance) (kafka_consumer_coordinator_assigned_partitions{job=~"story-service|ai-service|notification-routing|notification-service|notification-worker"}) + on (job, instance) max by (job, instance) (process_start_time_seconds) * 1000)[7d:5m]) - (count by (job, instance) (kafka_consumer_coordinator_assigned_partitions{job=~"story-service|ai-service|notification-routing|notification-service|notification-worker"}) + on (job, instance) max by (job, instance) (process_start_time_seconds) * 1000)) > 0'
               instant: true
               range: false
           - refId: C
