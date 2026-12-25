@@ -4,6 +4,7 @@ import java.time.Instant
 import me.rgunny.kachi.notification.application.port.outbound.outbox.NotificationOutboxPersistencePort
 import me.rgunny.kachi.notification.domain.NotificationOutbox
 import me.rgunny.kachi.notification.domain.NotificationOutboxId
+import me.rgunny.kachi.notification.domain.NotificationOutboxStatus
 
 class FakeOutboxPersistencePort(
     private val publishable: List<NotificationOutbox> = emptyList(),
@@ -12,6 +13,9 @@ class FakeOutboxPersistencePort(
     private val claimEnabled: Boolean = true,
 ) : NotificationOutboxPersistencePort {
     val saved = mutableListOf<NotificationOutbox>()
+
+    /** finalizePublishing이 받은 기대 claim(claimedAt, claimedBy)의 호출 순서 목록. */
+    val finalizeExpectedClaims = mutableListOf<Pair<Instant, String>>()
 
     /**
      * 저장된 행. 불변 aggregate라 전이 결과를 여기에 교체 저장해야 다음 조회가 새 상태를 본다.
@@ -57,10 +61,36 @@ class FakeOutboxPersistencePort(
         return claimed
     }
 
+    override suspend fun finalizePublishing(
+        outbox: NotificationOutbox,
+        expectedClaimedAt: Instant,
+        expectedClaimedBy: String,
+    ): Boolean {
+        finalizeExpectedClaims += expectedClaimedAt to expectedClaimedBy
+        if (!claimMatches(outbox, expectedClaimedAt, expectedClaimedBy)) {
+            return false
+        }
+        saved += outbox
+        storedById[outbox.id] = outbox
+        return true
+    }
+
     override suspend fun findStalePublishing(
         threshold: Instant,
         batchSize: Int,
     ): List<NotificationOutbox> {
         return stale.take(batchSize)
+    }
+
+    private fun claimMatches(
+        outbox: NotificationOutbox,
+        expectedClaimedAt: Instant,
+        expectedClaimedBy: String,
+    ): Boolean {
+        val stored = storedById[outbox.id] ?: return false
+
+        return stored.outboxStatus == NotificationOutboxStatus.PUBLISHING &&
+            stored.claimedAt == expectedClaimedAt &&
+            stored.claimedBy == expectedClaimedBy
     }
 }

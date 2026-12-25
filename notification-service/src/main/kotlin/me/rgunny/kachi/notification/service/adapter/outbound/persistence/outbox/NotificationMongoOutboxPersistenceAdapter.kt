@@ -96,6 +96,29 @@ class NotificationMongoOutboxPersistenceAdapter(
             .awaitSingleOrNull()
     }
 
+    override suspend fun finalizePublishing(
+        outbox: NotificationOutbox,
+        expectedClaimedAt: Instant,
+        expectedClaimedBy: String,
+    ): Boolean {
+        val query = Query.query(
+            Criteria.where(FIELD_ID).`is`(outbox.id.id.toString())
+                .and(FIELD_OUTBOX_STATUS).`is`(NotificationOutboxStatus.PUBLISHING.name)
+                .and(FIELD_CLAIMED_AT).`is`(expectedClaimedAt)
+                .and(FIELD_CLAIMED_BY).`is`(expectedClaimedBy)
+        )
+
+        val finalized = mongoTemplate.findAndModify(
+            query,
+            finalizedUpdate(outbox),
+            FindAndModifyOptions.options().returnNew(true),
+            NotificationOutboxDocument::class.java,
+        )
+            .awaitSingleOrNull()
+
+        return finalized != null
+    }
+
     override suspend fun findStalePublishing(
         threshold: Instant,
         batchSize: Int,
@@ -113,10 +136,26 @@ class NotificationMongoOutboxPersistenceAdapter(
             .awaitSingle()
     }
 
+    private fun finalizedUpdate(outbox: NotificationOutbox): Update {
+        val document = mapper.toDocument(outbox)
+
+        return Update()
+            .set(FIELD_OUTBOX_STATUS, document.outboxStatus)
+            .set(FIELD_RETRY_COUNT, document.retryCount)
+            .set(FIELD_NEXT_RETRY_AT, document.nextRetryAt)
+            .set(FIELD_LAST_ERROR, document.lastError)
+            .set(FIELD_PUBLISHED_AT, document.publishedAt)
+            .set(FIELD_CLAIMED_AT, null)
+            .set(FIELD_CLAIMED_BY, null)
+    }
+
     private companion object {
         const val FIELD_ID = "_id"
         const val FIELD_OUTBOX_STATUS = "outboxStatus"
+        const val FIELD_RETRY_COUNT = "retryCount"
         const val FIELD_NEXT_RETRY_AT = "nextRetryAt"
+        const val FIELD_LAST_ERROR = "lastError"
+        const val FIELD_PUBLISHED_AT = "publishedAt"
         const val FIELD_CREATED_AT = "createdAt"
         const val FIELD_CLAIMED_AT = "claimedAt"
         const val FIELD_CLAIMED_BY = "claimedBy"
