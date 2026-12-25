@@ -7,11 +7,7 @@ import me.rgunny.kachi.ai.domain.summary.StorySummary
 import java.time.Instant
 import java.util.UUID
 
-/**
- * story 요약 버전이 새로 만들어진 사건.
- *
- * schemaVersion은 2다.
- */
+/** story 요약 버전이 새로 만들어진 사건. */
 data class StorySummaryCreatedEvent(
     val summaryId: UUID,
     val storyId: UUID,
