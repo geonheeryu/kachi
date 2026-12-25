@@ -4,8 +4,6 @@ import java.time.Duration
 
 /**
  * outbox 밀림 측정 scheduler가 보는 실행 설정.
- *
- * `kachi.collector.outbox.backlog`
  */
 data class CollectorOutboxBacklogSchedulerSettings(
     val fixedDelay: Duration,
