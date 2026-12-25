@@ -7,9 +7,6 @@ import me.rgunny.kachi.story.fixture.StoryTestFixture.STORY_ID
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
 
-/**
- * 조립 결과의 재전달 여부와 기사 수 불변식 테스트.
- */
 @DisplayName("AssembleStoryResult")
 class AssembleStoryResultTest {
 

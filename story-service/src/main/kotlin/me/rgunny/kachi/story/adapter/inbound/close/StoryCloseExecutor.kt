@@ -12,8 +12,6 @@ import org.springframework.stereotype.Component
 
 /**
  * 닫기 요청의 중복 실행을 막고 유스케이스를 호출하는 executor.
- *
- * lock의 결과를 이 진입점의 언어로 옮기고 실행의 결과를 지표로 기록한다.
  */
 @Component
 class StoryCloseExecutor(

@@ -22,9 +22,6 @@ import me.rgunny.kachi.story.fake.FakeTeiClient
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
 
-/**
- * [MeteredTeiClient]가 위임 결과를 바꾸지 않고 호출 결과와 시간을 기록하는지 보는 단위 테스트.
- */
 @DisplayName("MeteredTeiClient")
 class MeteredTeiClientTest {
     private val registry = SimpleMeterRegistry()
@@ -175,7 +172,7 @@ class MeteredTeiClientTest {
             ?.count()
     }
 
-    /** 두 번의 실패로 열리는 좁은 창의 서킷 브레이커. */
+    /** 두 번의 실패로 열리는 서킷 브레이커를 만드는 함수. */
     private fun circuitBreaker(): CircuitBreaker {
         val config = InferenceConfig().circuitBreakerConfig(
             InferenceCircuitBreakerProperties(

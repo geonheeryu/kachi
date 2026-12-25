@@ -14,16 +14,13 @@ import me.rgunny.kachi.story.fixture.StoryTestFixture.NEWS_ID
 import me.rgunny.kachi.story.fixture.StoryTestFixture.STORY_ID
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
-import org.springframework.beans.factory.config.YamlPropertiesFactoryBean
 import org.springframework.boot.context.properties.bind.Binder
-import org.springframework.boot.context.properties.source.MapConfigurationPropertySource
+import org.springframework.boot.context.properties.source.ConfigurationPropertySources
+import org.springframework.boot.env.YamlPropertySourceLoader
 import org.springframework.boot.micrometer.metrics.autoconfigure.MetricsProperties
 import org.springframework.boot.micrometer.metrics.autoconfigure.PropertiesMeterFilter
 import org.springframework.core.io.ClassPathResource
 
-/**
- * application.yaml과 local 프로파일 yaml의 SLO 경계가 추론 호출과 수집에서 조립까지의 timer에만 bucket 시리즈를 내는지 보는 테스트.
- */
 @DisplayName("story timer의 SLO bucket")
 class StoryLatencyBucketTest {
 
@@ -143,20 +140,16 @@ class StoryLatencyBucketTest {
     }
 
     /**
-     * [yamlResources]를 순서대로 읽어 묶은 `management.metrics` 값을 돌려준다.
+     * [yamlResources]의 `management.metrics` 값을 묶는 함수.
      *
-     * 뒤에 읽은 파일의 같은 key가 앞의 값을 덮는다.
+     * 뒤에 적은 파일의 같은 key가 앞의 값을 덮는다.
      */
     private fun metricsProperties(vararg yamlResources: String): MetricsProperties {
-        val factory = YamlPropertiesFactoryBean()
-        factory.setResources(*yamlResources.map { ClassPathResource(it) }.toTypedArray())
-        val yaml = requireNotNull(factory.getObject()) { "${yamlResources.joinToString()}을 읽지 못했습니다" }
-        val source = MapConfigurationPropertySource(
-            // yaml의 ${ENV:default} 자리표시를 기본값으로 바꾼 값
-            yaml.entries.associate { (key, value) -> key.toString() to value.toString().replace(Regex("\\$\\{[^:}]*:([^}]*)}"), "$1") }
-        )
+        val sources = yamlResources.reversed().flatMap { YamlPropertySourceLoader().load(it, ClassPathResource(it)) }
 
-        return Binder(source).bind("management.metrics", MetricsProperties::class.java).get()
+        return Binder(ConfigurationPropertySources.from(sources))
+            .bind("management.metrics", MetricsProperties::class.java)
+            .get()
     }
 
     private fun bucketSamples(scrape: String, vararg labels: String): List<String> {
