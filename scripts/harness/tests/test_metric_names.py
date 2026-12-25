@@ -15,6 +15,22 @@ ALERT_RULES = ROOT / "infra/grafana/provisioning/alerting/alert-rules.yaml"
 RETENTION_SECONDS = 15 * 24 * 3600
 UNIT_SECONDS = {"s": 1, "m": 60, "h": 3600, "d": 86400}
 
+# 지표마다 결과 값을 정하는 계약의 상수(`_`로 끝나면 상수의 앞부분, 아니면 object의 이름)
+RESULT_CONSTANTS = {
+    "kachi.ai.llm.call": "CALL_",
+    "kachi.ai.story.summary": "SUMMARY_",
+    "kachi.collector.articles": "ARTICLES_",
+    "kachi.collector.provider.call": "CALL_",
+    "kachi.collector.run": "RUN_",
+    "kachi.notification.dispatch": "Dispatch",
+    "kachi.notification.outbox.publish": "OutboxPublish",
+    "kachi.notification.processing.recovery": "ProcessingRecovery",
+    "kachi.notification.routing": "Results",
+    "kachi.notification.sender": "Sender",
+    "kachi.story.assembly": "ASSEMBLY_",
+    "kachi.story.inference.call": "CALL_",
+}
+
 
 def contract_sources() -> list[str]:
     paths = sorted(ROOT.glob("*/src/main/**/*MetricContract.kt"))
@@ -68,6 +84,16 @@ def alert_queries() -> list[tuple[str, str]]:
     return list(zip(titles, exprs))
 
 
+def result_values(source: str, constants: str | None) -> set[str]:
+    """계약에서 결과 값을 정하는 상수의 값을 읽는 함수."""
+    if constants is None:
+        return set()
+    if constants.endswith("_"):
+        return set(re.findall(rf'const val {constants}\w+ = "([a-z_]+)"', source))
+    body = re.search(rf"object {constants} \{{(.*?)\n\s*\}}", source, re.S)
+    return set(re.findall(r'const val \w+ = "([a-z_]+)"', body[1])) if body else set()
+
+
 def expand(pattern: str) -> list[str]:
     """`a_(b|c)_d`를 값마다 푸는 함수."""
     parts = [part.split("|") for part in re.split(r"[()]", pattern)]
@@ -106,20 +132,20 @@ class MetricNamesTests(unittest.TestCase):
         self.assertEqual([], unknown)
 
     def test_result_values_exist_in_the_contract_of_the_metric(self):
-        contract = {
-            exposed: source
+        allowed = {
+            exposed: result_values(source, RESULT_CONSTANTS.get(metric.removesuffix(".duration")))
             for source in contract_sources()
             for metric in re.findall(r'"(kachi\.[a-z.]+)"', source)
             if metric in self.documented
             for exposed in exposed_names(metric, self.documented[metric])
         }
         unknown = [
-            f"{where}: {name} {value}"
+            f"{where}: {name} {value}, 계약의 값 {sorted(allowed.get(name, set()))}"
             for where, expr in self.queries
             for name, selector in re.findall(r"(kachi_\w+)\{([^}]*)\}", expr)
             for matched in re.findall(r'\bresult(?:=|!=|=~|!~)"([^"]+)"', selector)
             for value in matched.split("|")
-            if name in contract and f'"{value}"' not in contract[name]
+            if value not in allowed.get(name, set())
         ]
         self.assertEqual([], unknown)
 

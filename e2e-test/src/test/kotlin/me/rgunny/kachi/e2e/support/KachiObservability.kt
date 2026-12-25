@@ -45,10 +45,16 @@ class KachiObservability(network: Network, private val services: List<KachiServi
         grafana.start()
     }
 
-    /** Prometheus가 지표를 읽어 낸 서비스의 이름을 모으는 함수. */
-    fun scrapedServices(http: JsonHttp): Set<String> {
-        val jobs = query(http, "up == 1").map { it.path("metric").path("job").asString() }.toSet()
-        return services.map { it.module }.filter { it in jobs }.toSet()
+    /** Prometheus의 지금 시각(epoch 초)을 읽는 함수. */
+    fun currentSeconds(http: JsonHttp): Double {
+        return query(http, "vector(time())").single().path("value").path(1).asString().toDouble()
+    }
+
+    /** [seconds](epoch 초) 뒤에 지표를 읽어 내지 못한 서비스의 이름을 모으는 함수. */
+    fun servicesNotScrapedSince(http: JsonHttp, seconds: Double): List<String> {
+        val scraped = query(http, "timestamp(up) > ${seconds.toBigDecimal().toPlainString()} and up == 1")
+            .map { it.path("metric").path("job").asString() }
+        return services.map { it.module } - scraped.toSet()
     }
 
     /** [names] 가운데 Prometheus에 시계열이 하나도 없는 이름을 고르는 함수. */
@@ -89,11 +95,7 @@ class KachiObservability(network: Network, private val services: List<KachiServi
         }
     }
 
-    /**
-     * 조회식을 Grafana의 datasource로 Prometheus에 보내 시계열마다의 값을 읽는 함수.
-     *
-     * Prometheus가 식을 거절하면 예외를 던진다.
-     */
+    /** 조회식을 Grafana의 datasource로 Prometheus에 보내 시계열마다의 값을 읽는 함수. */
     fun values(http: JsonHttp, query: DashboardQuery): List<Double> {
         val expression = URLEncoder.encode(query.expression.replace("\$__rate_interval", "1m"), Charsets.UTF_8)
         val response = http.get("$grafanaUrl/api/datasources/proxy/uid/prometheus/api/v1/query?query=$expression")
@@ -103,13 +105,7 @@ class KachiObservability(network: Network, private val services: List<KachiServi
         }
     }
 
-    /** 장애 알람 규칙의 식이 쓰는 지표의 이름을 모으는 함수. */
-    fun alertRuleMetrics(http: JsonHttp): List<String> {
-        return provisionedRules(http).flatMap { rule ->
-            val metricsOnly = NOT_A_METRIC.replace(expressionOf(rule), " ")
-            METRIC_NAME.findAll(metricsOnly).map { it.value }.filterNot { it in PROMQL_KEYWORDS }
-        }.distinct()
-    }
+    fun alertRuleExpressions(http: JsonHttp): List<String> = provisionedRules(http).map(::expressionOf)
 
     /** 장애 알람 규칙마다 마지막 평가의 결과를 읽는 함수. */
     fun alertRules(http: JsonHttp): List<AlertRuleState> {
@@ -124,6 +120,11 @@ class KachiObservability(network: Network, private val services: List<KachiServi
         }
     }
 
+    fun alertRuleFileUids(): List<String> {
+        val rules = Files.readString(infraPath("grafana/provisioning/alerting/alert-rules.yaml"))
+        return RULE_UID.findAll(rules).map { it.groupValues[1] }.toList()
+    }
+
     fun alertRuleUids(http: JsonHttp): Set<String> {
         return provisionedRules(http).map { it.path("uid").asString() }.toSet()
     }
@@ -131,7 +132,6 @@ class KachiObservability(network: Network, private val services: List<KachiServi
     /**
      * Grafana의 규칙을 Prometheus의 규칙으로 옮겨 promtool의 규칙 시험을 돌리는 함수.
      *
-     * 모든 경우가 맞으면 빈 문자열을, 아니면 promtool의 출력을 돌려준다.
      * 조회 결과가 없거나 조회가 실패할 때의 상태(`noDataState`, `execErrState`)는 옮기지 않는다.
      */
     fun testAlertRules(http: JsonHttp, cases: List<AlertRuleCase>): String {
@@ -195,12 +195,7 @@ class KachiObservability(network: Network, private val services: List<KachiServi
         const val NEVER_EVALUATED = "0001-01-01"
         const val RULE_TEST_DIRECTORY = "/tmp/rule-test"
 
-        /** 식에서 label 선택, 구간, label 목록. */
-        val NOT_A_METRIC = Regex("""\{[^}]*}|\[[^]]*]|\b(by|without|on|ignoring|group_left|group_right)\s*\([^)]*\)""")
-
-        /** 함수 이름이 아닌 식별자. */
-        val METRIC_NAME = Regex("""\b[a-z_][a-z0-9_]*\b(?!\s*\()""")
-        val PROMQL_KEYWORDS = setOf("and", "or", "unless", "offset", "bool")
+        val RULE_UID = Regex("""(?m)^ +- uid: (\S+)$""")
         const val INFRA_DIRECTORY_PROPERTY = "kachi.e2e.infra"
 
         fun infraPath(relative: String): Path {

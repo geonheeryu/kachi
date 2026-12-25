@@ -1,41 +1,27 @@
 package me.rgunny.kachi.e2e
 
 import me.rgunny.kachi.e2e.support.DashboardQuery
-import me.rgunny.kachi.e2e.support.KachiObservability
 import me.rgunny.kachi.e2e.support.NotificationStore
 import me.rgunny.kachi.e2e.support.StoryMarker
 import me.rgunny.kachi.e2e.support.TestKeyword
-import org.junit.jupiter.api.AfterAll
+import me.rgunny.kachi.e2e.support.promqlMetricNames
 import org.junit.jupiter.api.BeforeAll
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
 import java.time.Duration
-import java.time.Instant
 import java.util.UUID
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
-/**
- * Grafana의 화면과 장애 알람이 지표를 읽는지 확인하는 테스트.
- */
-class DashboardE2ETest : KachiCycleE2ETestBase() {
-    private lateinit var observability: KachiObservability
-    private lateinit var delivered: List<String>
+class DashboardE2ETest : KachiObservabilityE2ETestBase() {
+    private lateinit var identifiers: List<String>
 
     @BeforeAll
     fun deliverUnderObservation() {
-        observability = KachiObservability(cluster.infrastructure.network, cluster.services())
-        observability.start()
-
-        val services = cluster.services().map { it.module }
-        assertEquals(emptyList(), awaitUntilNone(METRICS_TIMEOUT) { services - observability.scrapedServices(http) })
-        delivered = deliverOneNotification()
+        awaitScrapeOfEveryService()
+        identifiers = deliverOneNotification()
         assertEquals(emptyList(), awaitUntilNone(METRICS_TIMEOUT) { observability.missingMetrics(http, listOf(ARRIVAL)) })
-    }
-
-    @AfterAll
-    fun stopObservability() {
-        if (::observability.isInitialized) observability.close()
+        awaitScrapeOfEveryService()
     }
 
     @Test
@@ -50,10 +36,10 @@ class DashboardE2ETest : KachiCycleE2ETestBase() {
         val queries = observability.dashboardQueries(http)
         assertEquals(emptySet(), EMPTY_IN_NORMAL_FLOW + ZERO_IN_NORMAL_FLOW - queries.map { it.panel }.toSet(), "화면에 없는 패널")
 
-        // 처음 생긴 시계열의 첫 증가는 increase가 세지 못해, 시계열이 모두 생긴 뒤에 알림을 하나 더 보낸다.
+        // increase가 세는 둘째 증가(처음 생긴 시계열의 첫 증가는 세지 못함)
         deliverOneNotification()
 
-        // 짧은 구간을 세는 패널은 알림이 지나간 뒤 다시 비거나 0이 된다. 한 번이라도 값을 냈으면 통과다.
+        // 한 번이라도 값을 낸 패널(짧은 구간을 세는 패널은 알림이 지나간 뒤 다시 비거나 0이 됨)
         val answered = mutableSetOf<DashboardQuery>()
         val counted = mutableSetOf<String>()
         val silent = awaitUntilNone(METRICS_TIMEOUT) {
@@ -73,12 +59,9 @@ class DashboardE2ETest : KachiCycleE2ETestBase() {
     @Test
     @DisplayName("지표의 tag에 알림을 받은 사용자, 주소, token, 알림의 식별자가 없다")
     fun hideIdentifiersFromLabels() {
-        // 서비스마다 수집 시각이 달라, 알림이 지나간 뒤의 값이 모두 수집될 때까지 기다림
-        Thread.sleep(POLL_INTERVAL.multipliedBy(2).toMillis())
-
         val labels = observability.labelValues(http)
 
-        assertEquals(emptyList(), delivered.filter { secret -> labels.any { secret in it } })
+        assertEquals(emptyList(), identifiers.filter { identifier -> labels.any { identifier in it } })
     }
 
     @Test
@@ -92,12 +75,19 @@ class DashboardE2ETest : KachiCycleE2ETestBase() {
     }
 
     @Test
-    @DisplayName("장애 알람 규칙이 쓰는 프레임워크 지표를 서비스가 낸다")
-    fun exposeFrameworkMetricsOfAlertRules() {
-        val names = observability.alertRuleMetrics(http).filterNot { it.startsWith("kachi_") }
-        assertTrue("up" in names, "규칙의 식에서 읽은 이름: $names")
+    @DisplayName("화면과 장애 알람의 식이 쓰는 프레임워크 지표를 서비스와 인프라가 낸다")
+    fun exposeFrameworkMetrics() {
+        val expressions = observability.dashboardQueries(http).map { it.expression } + observability.alertRuleExpressions(http)
+        val names = expressions.flatMap(::promqlMetricNames).distinct()
+            .filterNot { it.startsWith(KACHI_METRIC_PREFIX) || it.startsWith(INFERENCE_SERVER_METRIC_PREFIX) }
+        assertTrue("up" in names, "식에서 읽은 이름: $names")
 
         assertEquals(emptyList(), awaitUntilNone(METRICS_TIMEOUT) { observability.missingMetrics(http, names) })
+    }
+
+    private fun awaitScrapeOfEveryService() {
+        val now = observability.currentSeconds(http)
+        assertEquals(emptyList(), awaitUntilNone(METRICS_TIMEOUT) { observability.servicesNotScrapedSince(http, now) })
     }
 
     /** 알림 하나를 보내고, 지표에 실리면 안 되는 값을 돌려주는 함수. */
@@ -118,18 +108,14 @@ class DashboardE2ETest : KachiCycleE2ETestBase() {
         return listOf(user.userId, user.accessToken, webhookPath, storyId, requestId, notificationId)
     }
 
-    private fun <T> awaitUntilNone(timeout: Duration, remaining: () -> List<T>): List<T> {
-        val deadline = Instant.now().plus(timeout)
-        while (true) {
-            val left = remaining()
-            if (left.isEmpty() || Instant.now().isAfter(deadline)) return left
-            Thread.sleep(POLL_INTERVAL.toMillis())
-        }
-    }
-
     private companion object {
         /** 알림이 도착해야 생기는 지표. */
         const val ARRIVAL = "kachi_notification_request_to_arrival_delay_seconds_count"
+
+        const val KACHI_METRIC_PREFIX = "kachi_"
+
+        /** TEI의 지표(추론 서버 stub은 지표를 내지 않음). */
+        const val INFERENCE_SERVER_METRIC_PREFIX = "te_"
 
         /** 정상 흐름에서 값이 없는 패널(실패의 까닭, 지표를 내지 않는 추론 서버 stub, 하루에 한 번 도는 작업). */
         val EMPTY_IN_NORMAL_FLOW = panels("Kachi 수집", "provider 호출 실패") +
@@ -138,7 +124,7 @@ class DashboardE2ETest : KachiCycleE2ETestBase() {
             panels("Kachi 알림", "채널 호출 실패의 까닭") +
             panels("Kachi 플랫폼", "메시지 처리 실패", "MongoDB 명령 실패", "드물게 도는 작업")
 
-        /** 정상 흐름에서 0인 패널(실패, 밀림과 대기, 테스트가 일으키지 않는 작업). */
+        /** 정상 흐름에서 0인 패널(실패, 밀림과 대기, 테스트가 일으키지 않는 작업, 5분에서 10분마다 도는 작업). */
         val ZERO_IN_NORMAL_FLOW = panels(
             "Kachi 전체 흐름",
             "밀린 수집 이벤트", "밀린 story 이벤트", "밀린 요약 이벤트", "밀린 알림 요청", "밀린 발송 메시지",
@@ -148,11 +134,11 @@ class DashboardE2ETest : KachiCycleE2ETestBase() {
             "기사를 버린 수집의 비율", "버린 item", "발행하지 못한 이벤트의 나이", "발행 포기", "발행을 포기한 이벤트"
         ) + panels(
             "Kachi story",
-            "열린 서킷", "서킷", "병합한 쌍과 닫은 story", "소비하지 못하고 남은 메시지",
+            "열린 서킷", "서킷", "병합한 쌍과 닫은 story", "병합과 닫기의 실행 결과", "소비하지 못하고 남은 메시지",
             "발행하지 못한 이벤트의 나이", "발행 포기", "발행을 포기한 이벤트"
         ) + panels(
             "Kachi 요약",
-            "요약을 기다린 시간", "격리된 story", "가장 오래된 격리의 나이", "token을 보고하지 않은 응답", "소비하지 못하고 남은 메시지",
+            "주기 요약의 실행 결과", "요약을 기다린 시간", "격리된 story", "가장 오래된 격리의 나이", "token을 보고하지 않은 응답", "소비하지 못하고 남은 메시지",
             "발행하지 못한 이벤트의 나이", "발행 포기", "발행을 포기한 이벤트"
         ) + panels(
             "Kachi 알림",
@@ -165,12 +151,8 @@ class DashboardE2ETest : KachiCycleE2ETestBase() {
             "5분에서 10분마다 도는 작업"
         )
 
-        // Kafka consumer는 뜨고 1분쯤 지나야 남은 메시지의 수를 낸다.
-        val METRICS_TIMEOUT: Duration = Duration.ofMinutes(3)
-
         // 규칙의 평가 주기 1분의 두 배와 여유
         val EVALUATION_TIMEOUT: Duration = Duration.ofSeconds(150)
-        val POLL_INTERVAL: Duration = Duration.ofSeconds(5)
 
         fun panels(dashboard: String, vararg titles: String): Set<String> = titles.map { "$dashboard / $it" }.toSet()
     }
