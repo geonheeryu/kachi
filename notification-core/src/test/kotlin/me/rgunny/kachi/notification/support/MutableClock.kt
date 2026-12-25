@@ -1,4 +1,4 @@
-package me.rgunny.kachi.notification.fake
+package me.rgunny.kachi.notification.support
 
 import java.time.Clock
 import java.time.Duration
