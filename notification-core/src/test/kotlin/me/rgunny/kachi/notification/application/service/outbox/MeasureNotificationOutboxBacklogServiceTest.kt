@@ -1,4 +1,4 @@
-package me.rgunny.kachi.notification.application.service
+package me.rgunny.kachi.notification.application.service.outbox
 
 import java.time.Duration
 import java.time.Instant
@@ -7,6 +7,7 @@ import me.rgunny.kachi.notification.application.port.inbound.outbox.model.Notifi
 import me.rgunny.kachi.notification.domain.NotificationId
 import me.rgunny.kachi.notification.domain.NotificationOutbox
 import me.rgunny.kachi.notification.domain.NotificationOutboxId
+import me.rgunny.kachi.notification.application.service.runSuspend
 import me.rgunny.kachi.notification.domain.NotificationOutboxStatus
 import me.rgunny.kachi.notification.fake.FakeOutboxPersistencePort
 import me.rgunny.kachi.notification.fixture.NotificationTestFixture.CLOCK

@@ -23,7 +23,6 @@ interface NotificationOutboxPersistencePort {
     /** [statuses]의 행 가운데 가장 이른 생성 시각(그런 행이 없으면 null)을 찾는 함수. */
     suspend fun findOldestCreatedAt(statuses: Set<NotificationOutboxStatus>): Instant?
 
-    /** 한 상태의 행을 모두 세는 함수. */
     suspend fun countByStatus(status: NotificationOutboxStatus): Long
 
     suspend fun findPublishable(now: Instant, batchSize: Int): List<NotificationOutbox>
