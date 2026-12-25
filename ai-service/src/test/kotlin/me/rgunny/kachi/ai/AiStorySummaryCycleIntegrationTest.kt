@@ -356,7 +356,7 @@ class AiStorySummaryCycleIntegrationTest {
                 url = "https://news.example.com/$storyId/$index",
                 source = StoryArticleSource.GOOGLE,
                 publishedAt = Instant.now().minusSeconds(600),
-                collectedAt = Instant.now().minusSeconds(60),
+                collectedAt = AiTestFixture.NOW,
                 storyVersion = index.toLong(),
                 storyKeywords = keywords,
                 storyArticleCount = index + 1,
