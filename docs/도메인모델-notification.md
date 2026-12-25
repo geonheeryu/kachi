@@ -152,8 +152,7 @@ _Aggregate Root_
 - claim은 동시 발행을 막는 1차 방어선이다. publish 성공 후 DB 반영 전 timeout 회수가
   겹치면 같은 이벤트가 두 번 발행될 수 있으므로, consumer의 멱등 처리를 2차 방어선으로 둔다.
 - `PUBLISHED`가 아닌 outbox는 알림마다 많아야 하나다 (계획, 미구현).
-- outbox retry는 dispatch message 발행 보장이고, worker dispatch retry는 vendor 발송 실패 복구다 
-  — 두 재시도는 층이 다르다.
+- outbox retry는 dispatch message의 발행을 보장하고, worker dispatch retry는 vendor 발송 실패를 복구한다.
 
 ### 아웃박스 상태(NotificationOutboxStatus)
 
@@ -220,7 +219,7 @@ Kafka retry가 끝나 DLT에 도달한 `notification.dispatch` record의 운영�
 
 #### 속성(Attributes)
 
-- `id`: `NotificationDltMessageId` — 원본 record의 topic/partition/offset에서 결정적으로 생성 (멱등 키)
+- `id`: 원본 record의 topic/partition/offset에서 결정적으로 생성한 `NotificationDltMessageId` (멱등 키)
 - `originalTopic` / `originalPartition` / `originalOffset` / `originalTimestamp`: 원본 record 위치와 시각
 - `dltTopic` / `dltPartition` / `dltOffset` / `deadLetteredAt`: DLT record 위치와 시각
 - `consumerGroup` / `messageKey` / `payload`: 소비 맥락과 원본 payload
@@ -397,7 +396,7 @@ _Domain Service_
 #### 규칙(Rules)
 
 - retry 불가능한 실패는 한도와 무관하게 즉시 `GiveUp(exhausted=false)`를 반환한다.
-- retry 가능해도 한도에 도달하면 `GiveUp(exhausted=true)` — DEAD 처리 후보가 된다.
+- retry 가능해도 한도에 도달하면 `GiveUp(exhausted=true)`를 반환하고, 알림은 DEAD 처리 후보가 된다.
 - 그 외에는 backoff delay와 함께 `Retry`를 반환한다.
 - 기본 재시도 대상 category: TIMEOUT, RATE_LIMITED, TRANSIENT_ERROR, CONFLICT, UNKNOWN.
   기본 재시도 대상 source: 전체.
