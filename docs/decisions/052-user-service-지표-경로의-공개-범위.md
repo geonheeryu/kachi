@@ -4,7 +4,7 @@
 
 ## 배경
 
-"서비스 down" 경보는 Prometheus의 `up`을 읽는다. scrape하지 않는 서비스는 꺼져도 알 수 없다. ADR 007은 user-service의 노출을 `/actuator/health`로 제한하고, Prometheus가 들어오면 필요한 endpoint와 보안 정책을 따로 정하기로 했다.
+"서비스 down" 장애 알람은 Prometheus의 `up`을 읽는다. scrape하지 않는 서비스는 꺼져도 알 수 없다. ADR 007은 user-service의 노출을 `/actuator/health`로 제한하고, Prometheus가 들어오면 필요한 endpoint와 보안 정책을 따로 정하기로 했다.
 
 user-service는 외부 사용자의 요청을 받는 공개 API 서비스다. 다른 여섯 서비스와 달리 지표 경로가 공개 API와 같은 포트에 붙는다.
 
