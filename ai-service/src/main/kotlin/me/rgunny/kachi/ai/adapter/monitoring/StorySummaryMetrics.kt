@@ -16,8 +16,6 @@ import org.springframework.stereotype.Component
 
 /**
  * story 요약의 결과, 만든 버전의 종류, 기사가 기다린 시간, 주기 실행의 결과를 [AiMetricContract]대로 기록하는 recorder.
- *
- * 값 1로 처음 생긴 counter 시리즈의 첫 건은 Prometheus `increase()`가 세지 못한다.
  */
 @Component
 class StorySummaryMetrics(
@@ -54,8 +52,6 @@ class StorySummaryMetrics(
 
     /**
      * 끝까지 실행된 주기 요약 실행 하나를 세는 함수.
-     *
-     * [aborted]는 호출할 수 있는 모델이 없어 남은 story를 건너뛰었다는 뜻이다.
      */
     fun recordRunFinished(aborted: Boolean) {
         runCounter(if (aborted) AiMetricContract.RUN_ABORTED else AiMetricContract.RUN_COMPLETED).increment()

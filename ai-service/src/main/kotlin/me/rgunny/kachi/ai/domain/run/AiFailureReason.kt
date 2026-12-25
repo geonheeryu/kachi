@@ -28,9 +28,6 @@ enum class AiFailureReason {
 
     companion object {
 
-        /**
-         * LLM 실패 코드에 대응하는 실패 사유를 돌려주는 함수.
-         */
         fun of(code: LlmFailureCode): AiFailureReason {
             return when (code) {
                 LlmFailureCode.LLM_TIMEOUT -> TIMEOUT

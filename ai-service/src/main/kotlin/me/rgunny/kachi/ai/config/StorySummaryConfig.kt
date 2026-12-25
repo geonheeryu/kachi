@@ -24,9 +24,6 @@ class StorySummaryConfig {
         )
     }
 
-    /**
-     * 요약 결과를 지표로 기록하는 요약 유스케이스를 만드는 함수.
-     */
     @Bean
     @Primary
     fun meteredSummarizeStoryUseCase(
