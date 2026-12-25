@@ -65,7 +65,7 @@ class NotificationAdminService(
         val recovered = notification.recoverDeadToRequested(now, command.reason)
 
         // 3. 발행에 실패해 끝난 outbox가 있으면 되살리고, 없으면 새로 만든다.
-        // 발행이 끝나지 않은 outbox가 있으면 그 발행이 끝난 뒤에 복구한다.
+        // 발행을 기다리거나 발행 중인 outbox가 있으면 그 발행이 끝난 뒤에 복구한다.
         val unpublished = republishPersistencePort.findUnpublishedOutbox(notification.id)
         if (unpublished != null && unpublished.outboxStatus != NotificationOutboxStatus.DEAD) {
             throw InvalidNotificationStateException(

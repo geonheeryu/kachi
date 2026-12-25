@@ -186,7 +186,7 @@ notification-service만 HTTP API를 갖는다. 경로 앞에 `/api/v1`이 붙는
 | POST | `/notifications` | 알림 요청 접수. `requestId`로 멱등, `202` |
 | GET | `/admin/notifications` | DEAD 알림 목록 |
 | GET | `/admin/notifications/{notificationId}/histories` | 알림 한 건의 상태 전이 이력 |
-| POST | `/admin/notifications/{notificationId}/recover` | DEAD 알림을 `REQUESTED`로 복구. 발행 중인 outbox가 있으면 `409` |
+| POST | `/admin/notifications/{notificationId}/recover` | DEAD 알림을 `REQUESTED`로 복구. 발행을 기다리거나 발행 중인 outbox가 있으면 `409` |
 | GET | `/admin/notification-outboxes` | DEAD outbox 목록 |
 | POST | `/admin/notification-outboxes/{outboxId}/recover` | DEAD outbox와 그 알림을 다시 발행하도록 복구. 알림이 발송 중이거나 끝났으면 `409` |
 | GET | `/admin/notification-dlt-messages` | DLT 메시지 목록 |

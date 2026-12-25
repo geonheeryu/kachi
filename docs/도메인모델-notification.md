@@ -48,6 +48,7 @@ _Aggregate Root_
 - `recoverDeadToRequested(now, reason)`: 운영자 수동 복구. `DEAD -> REQUESTED`
 - `republishToRequested(now, reason)`: 멈춘 알림의 재발행과 운영자의 outbox 복구. `REQUESTED | RETRY_WAIT -> REQUESTED`, 시도 횟수 유지. `failureReason`을 비우고 사유는 이력에 남긴다
 - `expireToDead(now, reason)`: 재발행 기한을 넘긴 알림의 종료. `REQUESTED | RETRY_WAIT -> DEAD`. 사유를 `failureReason`에 남긴다
+- `canRepublish()`: `REQUESTED`나 `RETRY_WAIT`인지 판단한다
 - `canRetry(maxAttempts)`: 시도 횟수가 한도 미만인지 판단한다
 
 #### 규칙(Rules)

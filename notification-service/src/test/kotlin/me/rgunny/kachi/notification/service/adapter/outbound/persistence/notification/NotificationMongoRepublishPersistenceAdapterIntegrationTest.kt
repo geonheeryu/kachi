@@ -259,7 +259,7 @@ class NotificationMongoRepublishPersistenceAdapterIntegrationTest : PersistenceA
         val previous = saved()
         val dead = savedOutbox(previous.id, NotificationOutboxStatus.DEAD)
         val revived = dead.recoverToPending(NOW)
-        outboxPersistenceAdapter.save(revived)
+        mongoTemplate.putOutbox(revived)
         assertTrue(publish(revived))
 
         val stored = adapter.saveRequested(previous.republishToRequested(NOW, "republish"), previous, revived)

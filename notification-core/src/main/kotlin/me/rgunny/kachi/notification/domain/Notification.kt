@@ -269,9 +269,6 @@ class Notification private constructor(
         return transition(status, NotificationStatus.DEAD, now, reason)
     }
 
-    /**
-     * 다시 발행할 수 있는 상태인지 확인하는 함수.
-     */
     fun canRepublish(): Boolean = status in STALLED_STATUSES
 
     fun canRetry(maxAttempts: Int): Boolean {
