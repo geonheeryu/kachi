@@ -1,10 +1,14 @@
 package me.rgunny.kachi.collector
 
+import io.micrometer.core.instrument.MeterRegistry
 import kotlinx.coroutines.runBlocking
 import me.rgunny.kachi.collector.adapter.inbound.outbox.CollectorOutboxRelayExecutor
+import me.rgunny.kachi.collector.adapter.inbound.scheduler.CollectorOutboxBacklogScheduler
 import me.rgunny.kachi.collector.adapter.inbound.scheduler.CollectorOutboxRelayScheduler
+import me.rgunny.kachi.collector.adapter.monitoring.CollectorMetricContract
 import me.rgunny.kachi.collector.application.port.inbound.outbox.RelayCollectorOutboxUseCase
 import me.rgunny.kachi.collector.application.service.outbox.CollectorOutboxRelayPolicy
+import me.rgunny.kachi.collector.domain.outbox.CollectorOutboxClaim
 import me.rgunny.kachi.collector.domain.outbox.CollectorOutboxStatus
 import me.rgunny.kachi.collector.fake.FakeCollectorOutboxPublisherConfig
 import me.rgunny.kachi.collector.fake.FakeCollectorOutboxPublisherPort
@@ -17,6 +21,8 @@ import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.context.annotation.Import
 import org.springframework.data.mongodb.core.ReactiveMongoTemplate
+import org.springframework.scheduling.concurrent.ThreadPoolTaskScheduler
+import org.springframework.scheduling.config.ScheduledTaskHolder
 import org.springframework.test.context.ActiveProfiles
 import java.time.Duration
 import kotlin.test.assertEquals
@@ -59,6 +65,18 @@ class CollectorOutboxRelayWiringTest {
     @Autowired
     private lateinit var mongoTemplate: ReactiveMongoTemplate
 
+    @Autowired
+    private lateinit var backlogScheduler: CollectorOutboxBacklogScheduler
+
+    @Autowired
+    private lateinit var meterRegistry: MeterRegistry
+
+    @Autowired
+    private lateinit var scheduledTaskHolder: ScheduledTaskHolder
+
+    @Autowired
+    private lateinit var taskScheduler: ThreadPoolTaskScheduler
+
     private val outboxCollection by lazy { CollectorOutboxCollection(mongoTemplate) }
 
     @BeforeEach
@@ -98,5 +116,63 @@ class CollectorOutboxRelayWiringTest {
         assertEquals(1, result.published)
         assertEquals(1, publisherPort.published.size)
         assertEquals(CollectorOutboxStatus.PUBLISHED.name, outboxCollection.findAll().single().status)
+    }
+
+    @Test
+    @DisplayName("scheduler 스레드가 @Scheduled 작업 수만큼 있어 relay가 길어져도 밀림 측정이 돈다")
+    fun allocateThreadPerScheduledTask() {
+        assertEquals(
+            scheduledTaskHolder.scheduledTasks.size,
+            taskScheduler.scheduledThreadPoolExecutor.corePoolSize
+        )
+    }
+
+    @Test
+    @DisplayName("측정 작업은 저장된 행에서 가장 오래된 미발행 행의 나이와 DEAD 행의 수를 낸다")
+    fun measureOutboxBacklog(): Unit = runBlocking {
+        val now = CollectorTestFixture.NOW
+        listOf(
+            CollectorTestFixture.restoredOutbox(
+                eventKey = "backlog-published",
+                status = CollectorOutboxStatus.PUBLISHED,
+                publishedAt = now,
+                createdAt = now.minus(Duration.ofHours(5))
+            ),
+            CollectorTestFixture.restoredOutbox(
+                eventKey = "backlog-dead",
+                status = CollectorOutboxStatus.DEAD,
+                lastError = "broker down",
+                createdAt = now.minus(Duration.ofHours(4))
+            ),
+            CollectorTestFixture.restoredOutbox(
+                eventKey = "backlog-claimed",
+                status = CollectorOutboxStatus.PUBLISHING,
+                claim = CollectorOutboxClaim(claimedBy = "stopped-publisher", claimedAt = now.minus(Duration.ofHours(2))),
+                createdAt = now.minus(Duration.ofHours(2))
+            ),
+            CollectorTestFixture.restoredOutbox(
+                eventKey = "backlog-waiting",
+                nextRetryAt = now.plus(Duration.ofMinutes(1)),
+                createdAt = now.minus(Duration.ofHours(1))
+            )
+        ).forEach(outboxCollection::insert)
+
+        backlogScheduler.measure()
+
+        assertEquals(1.0, gauge(CollectorMetricContract.OUTBOX_DEAD_COUNT))
+        // 나이를 측정한 시각에서 빼서 구한 생성 시각(측정과 조회 사이의 차이는 허용 오차)
+        assertEquals(
+            now.minus(Duration.ofHours(2)).epochSecond.toDouble(),
+            gauge(CollectorMetricContract.OUTBOX_BACKLOG_LAST_SUCCESS_TIMESTAMP) - gauge(CollectorMetricContract.OUTBOX_PENDING_OLDEST_AGE),
+            AGE_TOLERANCE_SECONDS
+        )
+    }
+
+    private fun gauge(name: String): Double {
+        return meterRegistry.get(name).gauge().value()
+    }
+
+    private companion object {
+        const val AGE_TOLERANCE_SECONDS = 60.0
     }
 }

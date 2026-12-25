@@ -3,6 +3,7 @@ package me.rgunny.kachi.collector.fixture
 import me.rgunny.kachi.collector.adapter.outbound.lock.InMemoryExecutionLockAdapter
 import me.rgunny.kachi.collector.application.port.inbound.collection.model.CollectionRunResult
 import me.rgunny.kachi.collector.application.port.inbound.collection.model.ProviderRunResult
+import me.rgunny.kachi.collector.application.port.inbound.outbox.model.CollectorOutboxBacklog
 import me.rgunny.kachi.collector.application.port.outbound.lock.ExecutionLockPort
 import me.rgunny.kachi.collector.application.port.outbound.news.model.CollectedArticle
 import me.rgunny.kachi.collector.application.port.outbound.outbox.model.NewsCollectedEvent
@@ -253,6 +254,21 @@ object CollectorTestFixture {
             enabled = enabled,
             topics = CollectorEventsProperties.Topics(newsCollected = newsCollectedTopic),
             retention = retention
+        )
+    }
+
+    /**
+     * 밀린 행이 없는 측정값을 만드는 함수.
+     */
+    fun outboxBacklog(
+        measuredAt: Instant = NOW,
+        oldestPendingAt: Instant? = null,
+        deadCount: Long = 0
+    ): CollectorOutboxBacklog {
+        return CollectorOutboxBacklog(
+            measuredAt = measuredAt,
+            oldestPendingAt = oldestPendingAt,
+            deadCount = deadCount
         )
     }
 }
