@@ -1,10 +1,13 @@
 package me.rgunny.kachi.story
 
+import io.micrometer.core.instrument.MeterRegistry
 import io.qdrant.client.QdrantClient
 import kotlin.test.assertEquals
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlinx.coroutines.guava.await
 import kotlinx.coroutines.runBlocking
+import me.rgunny.kachi.story.adapter.monitoring.StoryMetricContract
 import me.rgunny.kachi.story.adapter.outbound.outbox.JacksonStoryOutboxEventSerializer
 import me.rgunny.kachi.story.adapter.outbound.candidateindex.QdrantCandidateIndexAdapter
 import me.rgunny.kachi.story.adapter.outbound.candidateindex.QdrantCollection
@@ -18,6 +21,7 @@ import me.rgunny.kachi.story.application.port.outbound.outbox.StoryOutboxEventSe
 import me.rgunny.kachi.story.application.service.assembly.AssembleStoryService
 import me.rgunny.kachi.story.domain.EmbeddingModel
 import me.rgunny.kachi.story.support.TestStubServer
+import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.beans.factory.annotation.Qualifier
@@ -68,5 +72,13 @@ class StoryServiceApplicationTest {
         assertTrue(context.getBean(StoryOutboxEventSerializer::class.java) is JacksonStoryOutboxEventSerializer)
         val listeners = context.getBean(KafkaListenerEndpointRegistry::class.java).listenerContainers
         assertEquals(listOf("collector.news.collected"), listeners.single().containerProperties.topics?.toList())
+    }
+
+    @Test
+    @DisplayName("outbox 밀림 gauge는 첫 측정 전에 없다")
+    fun exposeNoOutboxBacklogBeforeFirstMeasurement() {
+        val meterRegistry = context.getBean(MeterRegistry::class.java)
+
+        assertNull(meterRegistry.find(StoryMetricContract.OUTBOX_BACKLOG_LAST_SUCCESS_TIMESTAMP).gauge())
     }
 }
