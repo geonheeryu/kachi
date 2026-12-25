@@ -267,7 +267,7 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
-      "description": "provider마다 최근 30분의 호출 가운데 실패한 비율을 내고 가장 높은 것을 보인다. 50%를 넘으면 그 provider의 기사를 거의 받지 못한다. 어느 provider인지와 까닭은 아래 \"provider 호출 실패\"에 있다.",
+      "description": "provider는 키워드 하나만 실패해도 그 실행에서 모은 기사를 모두 버린다. 최근 30분에 끝난 수집 가운데 그렇게 버린 비율을 provider마다 내고 가장 높은 것을 보인다. 어느 provider인지와 까닭은 아래 \"provider 호출 실패\"에 있다.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -286,18 +286,18 @@
               },
               {
                 "color": "#fbb315",
-                "value": 0.1
+                "value": 0.01
               },
               {
                 "color": "#dc3c3d",
-                "value": 0.5
+                "value": 0.6
               }
             ]
           },
           "unit": "percentunit",
           "mappings": [],
-          "noValue": "호출 없음",
-          "decimals": 1
+          "noValue": "수집 없음",
+          "decimals": 0
         },
         "overrides": []
       },
@@ -330,14 +330,14 @@
             "uid": "prometheus"
           },
           "editorMode": "code",
-          "expr": "max(sum by (provider) (increase(kachi_collector_provider_call_total{result=\"failed\"}[30m])) / (sum by (provider) (increase(kachi_collector_provider_call_total[30m])) > 0))",
+          "expr": "clamp_max(max(sum by (provider) (increase(kachi_collector_provider_call_total{result=\"failed\"}[30m]))) / (sum(increase(kachi_collector_run_total{result=~\"succeeded|partially_failed|failed\"}[30m])) > 0), 1)",
           "legendFormat": "__auto",
           "refId": "A",
           "instant": true,
           "range": false
         }
       ],
-      "title": "가장 많이 실패한 provider",
+      "title": "기사를 버린 수집의 비율",
       "type": "stat"
     },
     {
@@ -822,7 +822,7 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
-      "description": "최근 30분에 provider별로 새로 저장한 기사 수. 한 provider만 0이면 오른쪽의 조회 수와 아래의 호출 실패를 본다.",
+      "description": "최근 30분에 provider별로 새로 저장한 기사 수. 한 provider만 0이면 아래 \"provider 호출 실패\"를 본다. 실패가 없으면 새 기사가 없는 것이다.",
       "fieldConfig": {
         "defaults": {
           "color": {
