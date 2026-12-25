@@ -674,6 +674,7 @@
         "y": 6
       },
       "id": 10,
+      "maxDataPoints": 400,
       "options": {
         "legend": {
           "calcs": [
@@ -772,6 +773,7 @@
         "y": 6
       },
       "id": 11,
+      "maxDataPoints": 400,
       "options": {
         "legend": {
           "calcs": [
@@ -864,6 +866,7 @@
         "y": 6
       },
       "id": 12,
+      "maxDataPoints": 400,
       "options": {
         "legend": {
           "calcs": [
@@ -976,6 +979,7 @@
         "y": 14
       },
       "id": 13,
+      "maxDataPoints": 400,
       "options": {
         "legend": {
           "calcs": [
@@ -1246,6 +1250,7 @@
         "y": 14
       },
       "id": 15,
+      "maxDataPoints": 750,
       "options": {
         "legend": {
           "calcs": [
@@ -1712,6 +1717,7 @@
         "y": 32
       },
       "id": 21,
+      "maxDataPoints": 750,
       "options": {
         "legend": {
           "calcs": [
@@ -1821,6 +1827,7 @@
         "y": 32
       },
       "id": 22,
+      "maxDataPoints": 750,
       "options": {
         "legend": {
           "calcs": [
@@ -1869,7 +1876,7 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
-      "description": "막혀서 부르지 않은 호출은 빼고 센다. 제한은 원격 모델이 10초, Ollama가 150초다. bucket 경계 사이를 어림한 값이다.",
+      "description": "막혀서 부르지 않은 호출은 빼고 센다. 제한은 원격 모델이 10초, Ollama가 150초다. bucket 경계 사이를 어림한 값이다. 지표 수집이 30분 넘게 끊겼다가 이어지면 처음 30분은 서비스가 뜬 뒤 쌓인 값이 모두 보인다.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -1958,6 +1965,7 @@
         "y": 40
       },
       "id": 23,
+      "maxDataPoints": 750,
       "options": {
         "legend": {
           "calcs": [
@@ -1982,7 +1990,7 @@
             "uid": "prometheus"
           },
           "editorMode": "code",
-          "expr": "histogram_quantile(0.95, sum by (le, model) (rate(kachi_ai_llm_call_duration_seconds_bucket{result!=\"not_permitted\"}[30m])))",
+          "expr": "histogram_quantile(0.95, sum by (le, model) ((kachi_ai_llm_call_duration_seconds_bucket{result!=\"not_permitted\"} unless last_over_time(kachi_ai_llm_call_duration_seconds_bucket{result!=\"not_permitted\"}[30m] offset 30m)) or increase(kachi_ai_llm_call_duration_seconds_bucket{result!=\"not_permitted\"}[30m])))",
           "legendFormat": "{{model}}",
           "refId": "A",
           "range": true
@@ -2324,6 +2332,7 @@
         "y": 48
       },
       "id": 26,
+      "maxDataPoints": 400,
       "options": {
         "legend": {
           "calcs": [
@@ -2437,6 +2446,7 @@
         "y": 48
       },
       "id": 27,
+      "maxDataPoints": 400,
       "options": {
         "legend": {
           "calcs": [
@@ -2565,6 +2575,7 @@
         "y": 48
       },
       "id": 28,
+      "maxDataPoints": 400,
       "options": {
         "legend": {
           "calcs": [

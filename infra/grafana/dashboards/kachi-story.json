@@ -661,6 +661,7 @@
         "y": 6
       },
       "id": 9,
+      "maxDataPoints": 750,
       "options": {
         "legend": {
           "calcs": [
@@ -759,6 +760,7 @@
         "y": 6
       },
       "id": 10,
+      "maxDataPoints": 400,
       "options": {
         "legend": {
           "calcs": [
@@ -995,6 +997,7 @@
         "y": 14
       },
       "id": 12,
+      "maxDataPoints": 750,
       "options": {
         "legend": {
           "calcs": [
@@ -1199,6 +1202,7 @@
         "y": 23
       },
       "id": 15,
+      "maxDataPoints": 750,
       "options": {
         "legend": {
           "calcs": [
@@ -1337,6 +1341,7 @@
         "y": 23
       },
       "id": 16,
+      "maxDataPoints": 750,
       "options": {
         "legend": {
           "calcs": [
@@ -1548,6 +1553,7 @@
         "y": 31
       },
       "id": 18,
+      "maxDataPoints": 750,
       "options": {
         "legend": {
           "calcs": [
@@ -1773,6 +1779,7 @@
         "y": 31
       },
       "id": 20,
+      "maxDataPoints": 750,
       "options": {
         "legend": {
           "calcs": [
@@ -1948,6 +1955,7 @@
         "y": 40
       },
       "id": 23,
+      "maxDataPoints": 750,
       "options": {
         "legend": {
           "calcs": [
@@ -2246,6 +2254,7 @@
         "y": 49
       },
       "id": 26,
+      "maxDataPoints": 750,
       "options": {
         "legend": {
           "calcs": [
@@ -2430,6 +2439,7 @@
         "y": 49
       },
       "id": 27,
+      "maxDataPoints": 400,
       "options": {
         "legend": {
           "calcs": [

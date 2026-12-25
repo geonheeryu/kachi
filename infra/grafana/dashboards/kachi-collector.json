@@ -644,6 +644,7 @@
         "y": 6
       },
       "id": 9,
+      "maxDataPoints": 750,
       "options": {
         "legend": {
           "calcs": [
@@ -912,6 +913,7 @@
         "y": 15
       },
       "id": 12,
+      "maxDataPoints": 750,
       "options": {
         "legend": {
           "calcs": [
@@ -1025,6 +1027,7 @@
         "y": 15
       },
       "id": 13,
+      "maxDataPoints": 750,
       "options": {
         "legend": {
           "calcs": [
@@ -1153,6 +1156,7 @@
         "y": 15
       },
       "id": 14,
+      "maxDataPoints": 750,
       "options": {
         "legend": {
           "calcs": [
@@ -1251,6 +1255,7 @@
         "y": 23
       },
       "id": 15,
+      "maxDataPoints": 750,
       "options": {
         "legend": {
           "calcs": [
@@ -1299,7 +1304,7 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
-      "description": "호출 100건 가운데 95건이 이 시간 안에 끝났다. 실패한 호출도 든다. 응답 제한이 5초라 그보다 오래 걸린 호출은 5초로 보인다. bucket 경계 사이를 어림한 값이다. 5초에 붙어 있으면 \"provider 호출 실패\"의 TIMEOUT을 본다.",
+      "description": "호출 100건 가운데 95건이 이 시간 안에 끝났다. 실패한 호출도 든다. 응답 제한이 5초라 그보다 오래 걸린 호출은 5초로 보인다. bucket 경계 사이를 어림한 값이다. 5초에 붙어 있으면 \"provider 호출 실패\"의 TIMEOUT을 본다. 지표 수집이 30분 넘게 끊겼다가 이어지면 처음 30분은 서비스가 뜬 뒤 쌓인 값이 모두 보인다.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -1392,6 +1397,7 @@
         "y": 23
       },
       "id": 16,
+      "maxDataPoints": 750,
       "options": {
         "legend": {
           "calcs": [
@@ -1416,7 +1422,7 @@
             "uid": "prometheus"
           },
           "editorMode": "code",
-          "expr": "histogram_quantile(0.95, sum by (le, provider) (rate(kachi_collector_provider_call_duration_seconds_bucket{}[30m])))",
+          "expr": "histogram_quantile(0.95, sum by (le, provider) ((kachi_collector_provider_call_duration_seconds_bucket unless last_over_time(kachi_collector_provider_call_duration_seconds_bucket[30m] offset 30m)) or increase(kachi_collector_provider_call_duration_seconds_bucket[30m])))",
           "legendFormat": "{{provider}}",
           "refId": "A",
           "range": true
