@@ -39,7 +39,7 @@ python3 scripts/collect.py interrupt- <회차 폴더 여섯>   # results/interru
 docker compose down -v
 ```
 
-원본 출력은 `$HOME/.local/state/experiments/notification-dispatch-claim/runs/`에 쌓인다. Java 21이 필요하고 `LAB_JAVA`로 경로를 준다. 첫 측정은 시나리오 이름 없이 네 시나리오를 함께 돌렸다.
+원본 폴더는 `$HOME/.local/state/experiments/notification-dispatch-claim/`이고 회차의 출력은 그 아래 `runs/`에 쌓인다. Java 21이 필요하고 `LAB_JAVA`로 경로를 준다. 첫 측정은 시나리오 이름 없이 네 시나리오를 함께 돌렸다.
 
 ## 결과 (2026-12-26)
 
@@ -90,6 +90,7 @@ docker compose down -v
 | `before3-1226003832` | 35번 | 00:43:48~00:44:26 | 00:44:26 |
 | `before3-1226003832` | 57번 | 00:44:58~00:45:56 | 00:45:56 |
 
+- 실패한 구간은 service 로그의 `publish tick failed`, 트랜잭션을 끊은 때는 mongod 로그의 `abortExpiredTransactions`에서 읽었다. mongod 로그의 그 줄은 원본 폴더의 `mongod-aborted-transactions.log`에 있다.
 - 두 회차의 강제 종료 p99는 44.5초와 67.9초다.
 - 다시 잰 전의 강제 종료 12번은 이 순간에 걸리지 않아 위 결과 표에 이 경우가 없다.
 - 후는 발행 결과를 outbox 행 하나에만 적고 트랜잭션을 쓰지 않는다. 같은 순간에 맞춰 죽여 보지는 않았다.
@@ -99,7 +100,6 @@ docker compose down -v
 - worker가 표시를 기다리는 재시도가 네 시나리오에서 모두 없어졌다.
 - 이어지는 알림의 지연 중간값이 절반쯤으로 줄었다. 한꺼번에 들어오는 1,000건의 마지막 발송은 4초 빨라졌다.
 - 발행 도중 service가 멈출 때의 유실이 없어졌다.
-- 강제 종료 뒤 발행이 멈추게 하던 트랜잭션이 없어졌다.
 
 ## 회차
 
