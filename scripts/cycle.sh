@@ -3,7 +3,7 @@
 # 전체 사이클 스모크용 기동 스크립트.
 # prometheus 기동 시점: 서비스보다 먼저(notification-worker가 기동 때 값 0으로 등록하는 counter 시리즈를 첫 기록보다 먼저 scrape).
 # grafana 기동 시점: 서비스의 health 확인이 끝난 뒤(서비스가 없는 동안의 "서비스 down" 장애 알람 방지).
-# 정지 순서: grafana·prometheus가 맨 먼저(같은 장애 알람 방지).
+# 정지 순서: grafana·prometheus가 맨 먼저(서비스를 내리는 동안의 "서비스 down" 장애 알람 방지).
 # story-service는 TEI 두 서버(임베딩, 판정기)와 Qdrant가 떠 있어야 기동한다.
 # ai-service의 LLM 후보는 local 프로파일이 같은 머신의 Ollama 하나로 둔다. 그 서버와 모델이 준비됐는지 먼저 본다.
 # 절차와 확인 항목은 docs/전체-사이클-스모크.md에 있다.
@@ -34,7 +34,7 @@ export SPRING_PROFILES_ACTIVE="$PROFILE"
 
 MONGO_CONTAINER="${MONGO_CONTAINER:-kachi-mongo}"
 KAFKA_CONTAINER="${KAFKA_CONTAINER:-kachi-kafka}"
-GRAFANA_CONTAINER="${GRAFANA_CONTAINER:-kachi-grafana}"
+PROMETHEUS_CONTAINER="${PROMETHEUS_CONTAINER:-kachi-prometheus}"
 USER_SERVICE_URL="${KACHI_USER_SERVICE_BASE_URL:-http://localhost:8080}"
 HEALTH_TIMEOUT="${HEALTH_TIMEOUT:-180}"
 TEI_VOLUME="${TEI_VOLUME:-kachi_tei-data}"
@@ -53,7 +53,7 @@ Usage: ./scripts/cycle.sh <start|stop|status|reset>
 
   start   TEI(tei-embedding tei-reranker) -> 인프라(mysql redis mongo kafka qdrant)
           -> Mongo index -> prometheus -> user-service -> 나머지 6개 -> grafana 순으로 띄운다.
-          prometheus는 서비스보다 먼저, grafana는 서비스의 health 확인이 끝난 뒤 띄운다.
+          health 확인에 실패한 서비스가 있으면 grafana를 띄우지 않고 실패한다.
   stop    observability를 먼저 내리고 서비스 7개, 인프라, TEI를 내린다.
   status  서비스, 인프라, TEI, observability 상태를 본다.
   reset   observability를 먼저 내리고 서비스 7개를 내린 뒤 mysql·redis·mongo·kafka·qdrant의 컨테이너와 데이터 volume을 지운다.
@@ -65,7 +65,6 @@ Usage: ./scripts/cycle.sh <start|stop|status|reset>
 
   Grafana는 http://localhost:3000, Prometheus는 http://localhost:9094에서 본다.
   stop 뒤에 시계열을 보려면 './scripts/infra.sh prometheus start'로 prometheus만 띄운다.
-  서비스 없이 grafana까지 띄우면 2분 뒤 "서비스 down" 장애 알람이 Slack으로 간다.
 
   ai-service의 LLM 후보는 local 프로파일(application-local.yaml)이 Ollama 하나로 둔다. env로 덮는 값은 없다.
   Ollama 서버(localhost:11434)와 모델 qwen3.5:9b는 미리 준비한다. 다른 주소는 KACHI_AI_LLM_PROVIDERS_OLLAMA_BASEURL로 준다.
@@ -75,19 +74,15 @@ USAGE
 wait_for_health() {
   local url="$1/actuator/health"
   local name="$2"
-  local timeout="${3:-$HEALTH_TIMEOUT}"
-  # 0 이하 대기 초의 하한(기한 없이 한 번의 확인)
-  ((timeout > 0)) || timeout=0
-  local deadline=$((SECONDS + timeout))
-  while :; do
-    if curl -fsS --max-time 2 "$url" >/dev/null 2>&1; then
+  local i
+  for ((i = 0; i < HEALTH_TIMEOUT; i++)); do
+    if curl -fsS "$url" >/dev/null 2>&1; then
       echo "$name is healthy."
       return 0
     fi
-    ((SECONDS < deadline)) || break
     sleep 1
   done
-  echo "$name did not become healthy in ${timeout}s: $url" >&2
+  echo "$name did not become healthy in ${HEALTH_TIMEOUT}s: $url" >&2
   return 1
 }
 
@@ -142,52 +137,35 @@ wait_for_tei() {
   echo "tei is ready."
 }
 
-# Prometheus 기동과 ready endpoint 응답 대기(compose에 healthcheck가 없어 --wait는 컨테이너 실행까지만 대기)
-wait_for_prometheus() {
-  local url="$PROMETHEUS_URL/-/ready"
+# compose에 healthcheck가 없는 컨테이너의 HTTP 응답 대기(--wait는 컨테이너 실행까지만 대기)
+wait_for_http() {
+  local url="$1"
+  local name="$2"
   local i
-  if ! "$INFRA" prometheus start; then
-    echo "prometheus did not start. check './scripts/infra.sh prometheus logs'." >&2
-    return 1
-  fi
-  # 이미 떠 있던 프로세스의 설정 파일 재적재(설정 오류 시 프로세스 종료로 아래 ready 확인 실패)
-  if ! "$INFRA" prometheus restart >/dev/null; then
-    echo "prometheus did not restart. check './scripts/infra.sh prometheus logs'." >&2
-    return 1
-  fi
   for ((i = 0; i < 60; i++)); do
-    curl -fsS --max-time 2 "$url" >/dev/null 2>&1 && break
+    if curl -fsS --max-time 2 "$url" >/dev/null 2>&1; then
+      echo "$name is ready."
+      return 0
+    fi
     sleep 1
   done
-  if ((i == 60)); then
-    echo "prometheus did not become ready in 60s: $url. check './scripts/infra.sh prometheus logs'." >&2
-    return 1
-  fi
-  echo "prometheus is ready."
+  echo "$name did not become ready in 60s: $url. check './scripts/infra.sh $name logs'." >&2
+  return 1
 }
 
-# Grafana 기동과 health endpoint 응답 대기(compose에 healthcheck가 없어 --wait는 컨테이너 실행까지만 대기)
-wait_for_grafana() {
-  local url="$GRAFANA_URL/api/health"
-  local i
-  if ! "$INFRA" grafana start; then
-    echo "grafana did not start. check './scripts/infra.sh grafana logs'." >&2
-    return 1
-  fi
-  # 이미 떠 있던 프로세스의 provisioning 파일 재적재(설정 오류 시 프로세스 종료로 아래 health 확인 실패)
-  if ! "$INFRA" grafana restart >/dev/null; then
-    echo "grafana did not restart. check './scripts/infra.sh grafana logs'." >&2
-    return 1
-  fi
-  for ((i = 0; i < 60; i++)); do
-    curl -fsS --max-time 2 "$url" >/dev/null 2>&1 && break
-    sleep 1
-  done
-  if ((i == 60)); then
-    echo "grafana did not become ready in 60s: $url. check './scripts/infra.sh grafana logs'." >&2
-    return 1
-  fi
-  echo "grafana is ready."
+start_prometheus() {
+  "$INFRA" prometheus start || return 1
+  wait_for_http "$PROMETHEUS_URL/-/ready" prometheus || return 1
+  # 이미 떠 있던 프로세스의 설정 파일 재적재(재시작하면 떠 있는 Grafana의 규칙 평가가 오류로 끝나 장애 알람 발생)
+  docker exec "$PROMETHEUS_CONTAINER" promtool check config /etc/prometheus/prometheus.yml || return 1
+  docker kill --signal HUP "$PROMETHEUS_CONTAINER" >/dev/null
+}
+
+start_grafana() {
+  "$INFRA" grafana start || return 1
+  # 이미 떠 있던 프로세스의 provisioning 파일 재적재(파일이 틀리면 프로세스가 종료해 아래 확인이 실패)
+  "$INFRA" grafana restart || return 1
+  wait_for_http "$GRAFANA_URL/api/health" grafana
 }
 
 # auto-index-creation은 각 서비스의 application-local.yaml만 켜므로, 다른 프로파일에서도 같은 index가 있게 스크립트로 만든다. 여러 번 실행해도 같은 결과다.
@@ -215,30 +193,13 @@ compile_all() {
   fi
 }
 
-# 기동 전 grafana 실행 여부의 기억과 기동 실패 시 grafana 복구를 맡는 start 진입점
 start() {
-  local grafana_was_running=false
-  local exit_code
-  [[ -n "$(docker ps -q --filter "name=^${GRAFANA_CONTAINER}$" --filter status=running 2>/dev/null)" ]] && grafana_was_running=true
-  start_in_order
-  exit_code=$?
-  # 기동 실패 전에 떠 있던 grafana의 재기동(서비스가 도는 동안의 장애 알람 평가 유지)
-  if ((exit_code != 0)) && [[ "$grafana_was_running" == true ]]; then
-    "$INFRA" grafana start >/dev/null 2>&1
-  fi
-  return "$exit_code"
-}
-
-# TEI부터 grafana까지의 순서대로 기동
-start_in_order() {
   wait_for_tei || return 1
   "$INFRA" core start || return 1
   "$INFRA" qdrant start || return 1
   wait_for_kafka || return 1
   create_mongo_indexes || return 1
-  # 떠 있던 grafana의 정지(prometheus 재시작 동안의 datasource 오류 평가 방지)
-  "$INFRA" grafana stop >/dev/null 2>&1
-  wait_for_prometheus || return 1
+  start_prometheus || return 1
   compile_all || return 1
 
   "$APP" user-service start
@@ -251,16 +212,19 @@ start_in_order() {
   for service in "${FOLLOWERS[@]}"; do
     "$APP" "$service" start
   done
-  # follower 여섯의 공통 health 대기 기한
-  local deadline=$((SECONDS + HEALTH_TIMEOUT))
-  wait_for_health "http://localhost:8082" collector-service $((deadline - SECONDS))
-  wait_for_health "http://localhost:8087" story-service $((deadline - SECONDS))
-  wait_for_health "http://localhost:8083" ai-service $((deadline - SECONDS))
-  wait_for_health "http://localhost:8086" notification-routing $((deadline - SECONDS))
-  wait_for_health "http://localhost:8084" notification-service $((deadline - SECONDS))
-  wait_for_health "http://localhost:8085" notification-worker $((deadline - SECONDS))
+  local unhealthy=0
+  wait_for_health "http://localhost:8082" collector-service || unhealthy=1
+  wait_for_health "http://localhost:8087" story-service || unhealthy=1
+  wait_for_health "http://localhost:8083" ai-service || unhealthy=1
+  wait_for_health "http://localhost:8086" notification-routing || unhealthy=1
+  wait_for_health "http://localhost:8084" notification-service || unhealthy=1
+  wait_for_health "http://localhost:8085" notification-worker || unhealthy=1
+  if ((unhealthy)); then
+    echo "grafana start is skipped. fix the unhealthy services and run start again." >&2
+    return 1
+  fi
 
-  wait_for_grafana || return 1
+  start_grafana
 }
 
 stop() {

@@ -11,7 +11,6 @@ groups:
         # threshold 식의 refId
         condition: C
         data:
-          # 비교 연산자 없는 instant query(`up == 0`은 정상일 때 결과가 비어 NoData)
           - refId: A
             relativeTimeRange:
               from: 600
@@ -19,6 +18,7 @@ groups:
             datasourceUid: prometheus
             model:
               refId: A
+              # 비교 연산자 없는 instant query(`up == 0`은 정상일 때 결과가 비어 NoData)
               expr: 'up'
               instant: true
               range: false
@@ -82,7 +82,8 @@ groups:
             datasourceUid: prometheus
             model:
               refId: A
-              # 발송 DEAD와 같은 식
+              # 기동 5분 안: counter의 지금 값(첫 scrape 전에 오른 값은 increase가 세지 못함)
+              # 그 밖: 5분 증가분(재기동한 프로세스의 0이 직전 프로세스의 증가분을 가리지 않게 0은 지금 값에서 제외)
               expr: 'sum(((kachi_notification_processing_recovery_total{result="dead"} and on (job, instance) (process_uptime_seconds < 300)) > 0) or increase(kachi_notification_processing_recovery_total{result="dead"}[5m]))'
               instant: true
               range: false
@@ -113,7 +114,8 @@ groups:
             datasourceUid: prometheus
             model:
               refId: A
-              # 발송 DEAD와 같은 식
+              # 기동 5분 안: counter의 지금 값(첫 scrape 전에 오른 값은 increase가 세지 못함)
+              # 그 밖: 5분 증가분(재기동한 프로세스의 0이 직전 프로세스의 증가분을 가리지 않게 0은 지금 값에서 제외)
               expr: 'sum(((kachi_notification_dlt_persist_total and on (job, instance) (process_uptime_seconds < 300)) > 0) or increase(kachi_notification_dlt_persist_total[5m]))'
               instant: true
               range: false
