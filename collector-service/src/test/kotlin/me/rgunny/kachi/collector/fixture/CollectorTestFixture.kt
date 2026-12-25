@@ -4,6 +4,7 @@ import me.rgunny.kachi.collector.adapter.outbound.lock.InMemoryExecutionLockAdap
 import me.rgunny.kachi.collector.application.port.inbound.collection.model.CollectionRunResult
 import me.rgunny.kachi.collector.application.port.inbound.collection.model.ProviderRunResult
 import me.rgunny.kachi.collector.application.port.outbound.lock.ExecutionLockPort
+import me.rgunny.kachi.collector.application.port.outbound.news.model.CollectedArticle
 import me.rgunny.kachi.collector.application.port.outbound.outbox.model.NewsCollectedEvent
 import me.rgunny.kachi.collector.application.service.outbox.CollectorOutboxRelayPolicy
 import me.rgunny.kachi.collector.config.CollectorEventsProperties
@@ -71,6 +72,17 @@ object CollectorTestFixture {
             publishedAt = publishedAt,
             collectedAt = collectedAt,
             matchedKeywords = keywords.map(CollectedKeyword::of)
+        )
+    }
+
+    fun collectedArticle(source: NewsSource = NewsSource.NAVER): CollectedArticle {
+        return CollectedArticle(
+            source = source,
+            title = "NVIDIA 실적 발표",
+            excerpt = "엔비디아가 2분기 실적을 발표했다",
+            url = "https://kachi.com/news/1",
+            language = "ko",
+            publishedAt = NOW
         )
     }
 

@@ -5,8 +5,6 @@ import me.rgunny.kachi.collector.domain.ProviderCollectionResult
 
 /**
  * 수집 실행 하나에서 provider 하나가 낸 조회·저장·중복 수.
- *
- * 실패한 provider의 세 수는 0이다.
  */
 data class ProviderRunResult(
     val source: NewsSource,

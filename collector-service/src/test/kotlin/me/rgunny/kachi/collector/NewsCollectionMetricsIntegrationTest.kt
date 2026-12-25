@@ -23,7 +23,7 @@ import kotlin.test.assertEquals
 @SpringBootTest
 @Import(CollectorServiceTestContainersConfig::class)
 @DisplayName("수집 지표의 배선")
-class NewsCollectionMetricsWiringTest {
+class NewsCollectionMetricsIntegrationTest {
 
     @TestBean(name = "googleNewsWebClient", methodName = "stubGoogleNewsWebClient")
     private lateinit var googleNewsWebClient: WebClient
