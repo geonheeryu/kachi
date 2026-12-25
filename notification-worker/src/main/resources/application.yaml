@@ -28,6 +28,15 @@ management:
     web:
       exposure:
         include: health,prometheus
+  metrics:
+    enable:
+      # 끄는 근거(호출한 경로에 든 webhook 주소와 bot token의 노출)
+      "[http.client.requests]": false
+    distribution:
+      slo:
+        # 정수와 단위로 적는 경계 값(Spring Boot DurationStyle의 2.5s 같은 소수 단위 바인딩 실패)
+        # 2s, 5s 경계의 근거(sender connect-timeout PT2S, response-timeout PT5S)
+        "[kachi.notification.sender.duration]": 100ms,250ms,500ms,1s,2s,5s
 
 kachi:
   notification:

@@ -6,8 +6,10 @@ import java.util.UUID
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import io.micrometer.core.instrument.MeterRegistry
 import me.rgunny.kachi.notification.contract.NotificationChannel
 import me.rgunny.kachi.notification.contract.NotificationRequestedEvent
+import me.rgunny.kachi.notification.routing.adapter.monitoring.NotificationRoutingMetricContract
 import me.rgunny.kachi.notification.routing.adapter.outbound.persistence.job.RoutingJobDocument
 import me.rgunny.kachi.notification.routing.application.service.RoutingEventKey
 import me.rgunny.kachi.notification.routing.application.service.RoutingRequestId
@@ -60,6 +62,9 @@ class RoutingKafkaContractIntegrationTest {
     @Autowired
     private lateinit var jsonMapper: JsonMapper
 
+    @Autowired
+    private lateinit var meterRegistry: MeterRegistry
+
     @BeforeEach
     fun resetState() {
         userService.reset()
@@ -87,6 +92,8 @@ class RoutingKafkaContractIntegrationTest {
             )
         )
         val event = RoutingTestFixture.summaryCreatedEvent(summaryId = summaryId, storyId = storyId, version = version)
+        val delayCountBefore = delayCount()
+        val targetsBefore = targetCount()
 
         kafkaTemplate.send(properties.topics.summaryCreated, storyId, jsonMapper.writeValueAsString(event)).get()
 
@@ -115,6 +122,8 @@ class RoutingKafkaContractIntegrationTest {
         assertEquals(listOf("nvidia", "tsmc"), requestBodies[0].get("keywords").values().map { it.asString() })
         assertTrue(requestBodies[0].get("cursor").isNull)
         assertEquals("user-1", requestBodies[1].get("cursor").asString())
+        assertEquals(delayCountBefore + 1.0, awaitAtLeast(delayCountBefore + 1.0, ::delayCount))
+        assertEquals(targetsBefore + 3.0, targetCount())
     }
 
     @Test
@@ -157,12 +166,14 @@ class RoutingKafkaContractIntegrationTest {
         val storyId = uniqueId("unknown-schema")
         val event = RoutingTestFixture.summaryCreatedEvent(storyId = storyId, summaryId = UUID.randomUUID().toString())
         val payload = jsonMapper.writeValueAsString(event).replace("\"schemaVersion\":2", "\"schemaVersion\":1")
+        val dltCountBefore = dltCount()
 
         kafkaTemplate.send(properties.topics.summaryCreated, storyId, payload).get()
 
         val dlt = recordsOf(properties.dlt.topic, expected = 1) { it.key() == storyId }
         assertEquals(1, dlt.size)
         assertEquals(payload, dlt.single().value())
+        assertEquals(dltCountBefore + 1.0, awaitAtLeast(dltCountBefore + 1.0, ::dltCount))
         // user-service를 부르기 전에 걸러진다.
         assertEquals(0, userService.requestCount(RoutingTestFixture.RECIPIENTS_SEARCH_PATH))
         assertTrue(recordsOf(properties.requestTopic, expected = 1, timeout = SHORT_TIMEOUT) { it.key().contains(storyId) }.isEmpty())
@@ -192,6 +203,27 @@ class RoutingKafkaContractIntegrationTest {
         }
     }
 
+    /** 레코드를 발행한 뒤에 기록되는 지표가 [expected]에 이를 때까지 기다리는 함수. */
+    private fun awaitAtLeast(expected: Double, read: () -> Double): Double {
+        val deadline = Instant.now().plus(POLL_TIMEOUT)
+        while (read() < expected && Instant.now().isBefore(deadline)) {
+            Thread.sleep(METRIC_POLL_INTERVAL.toMillis())
+        }
+        return read()
+    }
+
+    private fun dltCount(): Double {
+        return meterRegistry.get(NotificationRoutingMetricContract.Names.ROUTING_DLT).counter().count()
+    }
+
+    private fun targetCount(): Double {
+        return meterRegistry.get(NotificationRoutingMetricContract.Names.ROUTING_TARGET).tags("kind", "SUMMARY").counter().count()
+    }
+
+    private fun delayCount(): Double {
+        return meterRegistry.find(NotificationRoutingMetricContract.Names.ROUTING_DELAY).timer()?.count()?.toDouble() ?: 0.0
+    }
+
     private fun uniqueId(prefix: String): String = "$prefix-${UUID.randomUUID().toString().take(8)}"
 
     private fun recipientPage(recipients: String, nextCursor: String): TestStubResponse {
@@ -204,6 +236,7 @@ class RoutingKafkaContractIntegrationTest {
     companion object {
         private val POLL_TIMEOUT: Duration = Duration.ofSeconds(20)
         private val SHORT_TIMEOUT: Duration = Duration.ofSeconds(3)
+        private val METRIC_POLL_INTERVAL: Duration = Duration.ofMillis(100)
         private val userService = TestStubServer()
 
         @JvmStatic
