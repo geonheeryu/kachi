@@ -9,12 +9,7 @@ import me.rgunny.kachi.notification.application.port.outbound.outbox.Notificatio
 import me.rgunny.kachi.notification.domain.NotificationOutbox
 import org.slf4j.LoggerFactory
 
-/**
- * Outbox 기반 notification.dispatch 발행 application service.
- *
- * PENDING outbox를 claim해 notification.dispatch로 발행하고 발행 결과를 outbox 문서 하나에 claim 조건부로 확정한다.
- * 알림 문서는 읽지도 쓰지도 않는다.
- */
+/** Outbox 기반 notification.dispatch 발행 application service. */
 class PublishNotificationDispatchService(
     private val outboxPersistencePort: NotificationOutboxPersistencePort,
     private val dispatchPublisher: NotificationDispatchPublisher,

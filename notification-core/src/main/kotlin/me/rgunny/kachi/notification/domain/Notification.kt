@@ -141,8 +141,9 @@ class Notification private constructor(
     }
 
     /**
-     * 카프카 요청 수신 성공 처리.
-     * NotificationStatus: [REQUESTED | RETRY_WAIT --> PROCESSING]
+     * 발송을 시작할 worker가 알림을 선점하는 함수.
+     *
+     * NotificationStatus: [REQUESTED | RETRY_WAIT -> PROCESSING]
      */
     fun markProcessing(now: Instant, claimedBy: String): Notification {
         require(claimedBy.isNotBlank()) { "claimedBy must not be blank" }
@@ -244,7 +245,7 @@ class Notification private constructor(
     /**
      * 발송이 끝나지 않은 채 오래 머문 알림을 다시 발행할 상태로 되돌리는 함수.
      *
-     * NotificationStatus: [REQUESTED, RETRY_WAIT --> REQUESTED]
+     * NotificationStatus: [REQUESTED | RETRY_WAIT -> REQUESTED]
      * 발행이 끝나지 않은 outbox가 없는 알림이 전제다.
      */
     fun republishToRequested(now: Instant, reason: String): Notification {
@@ -257,7 +258,7 @@ class Notification private constructor(
     /**
      * 재발행 기한을 넘긴 알림을 끝내는 함수.
      *
-     * NotificationStatus: [REQUESTED, RETRY_WAIT --> DEAD]
+     * NotificationStatus: [REQUESTED | RETRY_WAIT -> DEAD]
      * 발행이 끝나지 않은 outbox가 없는 알림이 전제다.
      */
     fun expireToDead(now: Instant, reason: String): Notification {

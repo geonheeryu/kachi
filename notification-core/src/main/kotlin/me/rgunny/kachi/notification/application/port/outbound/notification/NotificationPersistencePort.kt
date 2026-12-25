@@ -30,10 +30,10 @@ interface NotificationPersistencePort {
     ): List<Notification>
 
     /**
-     * REQUESTED 상태의 알림을 처리 중 상태로 claim한다.
+     * REQUESTED 상태의 알림을 PROCESSING으로 claim하는 함수.
      *
-     * 구현체는 현재 상태가 REQUESTED인 경우에만 PROCESSING으로 전이되도록 CAS 조건을 건다.
-     * claim에 성공하면 PROCESSING으로 전이된 Notification을 반환하고, 이미 선점됐거나 상태가 변경된 경우 null을 반환한다.
+     * 구현체는 현재 상태가 REQUESTED일 때만 전이되도록 CAS 조건을 건다.
+     * 이미 선점됐거나 상태가 바뀌었으면 null을 돌려준다.
      */
     suspend fun claimFromRequested(
         notificationId: NotificationId,
