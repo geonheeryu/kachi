@@ -907,7 +907,7 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
-      "description": "최근 1시간에 발송 메시지로 내보낸 알림 수. 라우팅한 대상이 있는데 0이면 이 단계가 막힌 것이다. 지표 수집이 1시간 넘게 끊겼다가 이어지면 처음 1시간은 서비스가 뜬 뒤 쌓인 값이 모두 보인다.",
+      "description": "최근 1시간에 발송 메시지로 내보낸 알림 수. 라우팅한 대상이 있는데 0이면 이 단계가 막힌 것이다. 지표 수집이 2분 넘게 끊기면 1시간 뒤에 서비스가 뜬 뒤 쌓인 값이 잠깐 보인다.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -966,7 +966,7 @@
             "uid": "prometheus"
           },
           "editorMode": "code",
-          "expr": "sum(((kachi_notification_outbox_publish_total{result=\"published\"} unless last_over_time(kachi_notification_outbox_publish_total{result=\"published\"}[1h] offset 1h)) or increase(kachi_notification_outbox_publish_total{result=\"published\"}[1h])))",
+          "expr": "sum(((kachi_notification_outbox_publish_total{result=\"published\"} unless last_over_time(kachi_notification_outbox_publish_total{result=\"published\"}[2m] offset 1h)) or increase(kachi_notification_outbox_publish_total{result=\"published\"}[1h])))",
           "legendFormat": "__auto",
           "refId": "A",
           "instant": true,
@@ -988,7 +988,7 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
-      "description": "최근 1시간에 외부 채널이 받아들인 알림 수. 발행한 알림이 있는데 0이면 채널 호출이 실패하거나 받을 주소가 없는 것이다.",
+      "description": "최근 1시간에 외부 채널이 받아들인 알림 수. 발행한 알림이 있는데 0이면 발송의 소비가 멈췄거나, 주소를 찾지 못했거나, 채널 호출이 실패한 것이다.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -1159,7 +1159,7 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
-      "description": "story-service가 최근 10분 동안 한 번도 다 읽지 못하고 남긴 메시지 수. 0이 아니면 소비가 멈췄거나 이 단계가 앞 단계를 따라가지 못하는 것이다. 서비스가 죽으면 이 값도 사라진다.",
+      "description": "story-service가 최근 10분 동안 한 번도 다 읽지 못하고 남긴 메시지 수. 0이 아니면 이 단계가 앞 단계를 따라가지 못하는 것이다. 이미 가져간 메시지를 처리하다 멈춘 것은 들지 않으므로 0이어도 아래 \"단계마다 지나간 양\"을 함께 본다. 서비스가 죽었거나 소비자가 붙지 못하면 없음으로 나온다.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -1240,7 +1240,7 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
-      "description": "ai-service가 최근 10분 동안 한 번도 다 읽지 못하고 남긴 메시지 수. 0이 아니면 소비가 멈췄거나 이 단계가 앞 단계를 따라가지 못하는 것이다. 서비스가 죽으면 이 값도 사라진다.",
+      "description": "ai-service가 최근 10분 동안 한 번도 다 읽지 못하고 남긴 메시지 수. 0이 아니면 이 단계가 앞 단계를 따라가지 못하는 것이다. 이미 가져간 메시지를 처리하다 멈춘 것은 들지 않으므로 0이어도 아래 \"단계마다 지나간 양\"을 함께 본다. 서비스가 죽었거나 소비자가 붙지 못하면 없음으로 나온다.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -1321,7 +1321,7 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
-      "description": "notification-routing이 최근 10분 동안 한 번도 다 읽지 못하고 남긴 메시지 수. 0이 아니면 소비가 멈췄거나 이 단계가 앞 단계를 따라가지 못하는 것이다. 서비스가 죽으면 이 값도 사라진다.",
+      "description": "notification-routing이 최근 10분 동안 한 번도 다 읽지 못하고 남긴 메시지 수. 0이 아니면 이 단계가 앞 단계를 따라가지 못하는 것이다. 이미 가져간 메시지를 처리하다 멈춘 것은 들지 않으므로 0이어도 아래 \"단계마다 지나간 양\"을 함께 본다. 서비스가 죽었거나 소비자가 붙지 못하면 없음으로 나온다.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -1402,7 +1402,7 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
-      "description": "notification-service가 최근 10분 동안 한 번도 다 읽지 못하고 남긴 메시지 수. 0이 아니면 소비가 멈췄거나 이 단계가 앞 단계를 따라가지 못하는 것이다. 서비스가 죽으면 이 값도 사라진다.",
+      "description": "notification-service가 최근 10분 동안 한 번도 다 읽지 못하고 남긴 메시지 수. 0이 아니면 이 단계가 앞 단계를 따라가지 못하는 것이다. 이미 가져간 메시지를 처리하다 멈춘 것은 들지 않으므로 0이어도 아래 \"단계마다 지나간 양\"을 함께 본다. 서비스가 죽었거나 소비자가 붙지 못하면 없음으로 나온다.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -1483,7 +1483,7 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
-      "description": "notification-worker가 최근 10분 동안 한 번도 다 읽지 못하고 남긴 메시지 수. 0이 아니면 소비가 멈췄거나 이 단계가 앞 단계를 따라가지 못하는 것이다. 서비스가 죽으면 이 값도 사라진다.",
+      "description": "notification-worker가 최근 10분 동안 한 번도 다 읽지 못하고 남긴 메시지 수. 0이 아니면 이 단계가 앞 단계를 따라가지 못하는 것이다. 이미 가져간 메시지를 처리하다 멈춘 것은 들지 않으므로 0이어도 아래 \"단계마다 지나간 양\"을 함께 본다. 서비스가 죽었거나 소비자가 붙지 못하면 없음으로 나온다.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -1577,7 +1577,7 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
-      "description": "최근 30분에 각 단계가 끝낸 일의 수. 앞 단계의 선은 오르는데 다음 단계가 0에 머물면 그 단계의 화면을 본다. 요약은 60분까지 기다리고, 라우팅은 새 전개나 구독한 사람이 없으면 0이 정상이다. 단계마다 세는 대상이 달라 높이는 견주지 않는다. 지표 수집이 30분 넘게 끊겼다가 이어지면 처음 30분은 서비스가 뜬 뒤 쌓인 값이 모두 보인다.",
+      "description": "최근 30분에 각 단계가 끝낸 일의 수. 앞 단계의 선은 오르는데 다음 단계가 0에 머물면 그 단계의 화면을 본다. 요약은 60분까지 기다리고, 라우팅은 새 전개나 구독한 사람이 없으면 0이 정상이다. 단계마다 세는 대상이 달라 높이는 견주지 않는다. 지표 수집이 2분 넘게 끊기면 30분 뒤에 서비스가 뜬 뒤 쌓인 값이 잠깐 보인다.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -1781,7 +1781,7 @@
             "uid": "prometheus"
           },
           "editorMode": "code",
-          "expr": "sum(((kachi_notification_outbox_publish_total{result=\"published\"} unless last_over_time(kachi_notification_outbox_publish_total{result=\"published\"}[30m] offset 30m)) or increase(kachi_notification_outbox_publish_total{result=\"published\"}[30m])))",
+          "expr": "sum(((kachi_notification_outbox_publish_total{result=\"published\"} unless last_over_time(kachi_notification_outbox_publish_total{result=\"published\"}[2m] offset 30m)) or increase(kachi_notification_outbox_publish_total{result=\"published\"}[30m])))",
           "legendFormat": "발행한 알림",
           "refId": "E",
           "range": true
@@ -1806,7 +1806,7 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
-      "description": "요약에 새로 들어간 가장 이른 기사를 수집한 때부터 알림이 도착한 때까지. 기사가 적으면 요약이 60분까지 기다리므로 한 시간 안팎이 정상이다. bucket 경계 사이를 어림한 값이고 12시간보다 긴 것은 12시간으로 보인다. 도착하지 못한 알림은 이 시간에 들지 않으므로 \"끝나지 않은 알림\"이 지금 상태에 머문 시간을 함께 그린다. 이 선이 5분을 넘으면 알림이 멈춘 것이고, 끊기면 측정이 멈춘 것이다.",
+      "description": "요약에 새로 들어간 가장 이른 기사를 수집한 때부터 알림이 도착한 때까지. 기사가 적으면 요약이 60분까지 기다리므로 한 시간 안팎이 정상이다. bucket 경계 사이를 어림한 값이고 12시간보다 긴 것은 12시간으로 보인다. 도착하지 못한 알림은 이 시간에 들지 않으므로 \"끝나지 않은 알림\"이 지금 상태에 머문 시간을 함께 그린다. 이 선이 5분을 넘으면 알림이 멈춘 것이고, 선이 끊기면 측정이 멈춘 것이다. 범례에는 끊기기 전의 값이 남는다.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -2080,7 +2080,7 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
-      "description": "요약에 실린 가장 이른 기사가 story에 붙은 때부터 요약을 저장한 때까지. 60분까지 기다리는 것이 정상이다. \"지금 기다리는 기사\"가 70분을 넘으면 요약이 밀린 것이고, 끊기면 측정이 멈춘 것이다. bucket 경계 사이를 어림한 값이고 6시간보다 긴 것은 6시간으로 보인다.",
+      "description": "요약에 실린 가장 이른 기사가 story에 붙은 때부터 요약을 저장한 때까지. 60분까지 기다리는 것이 정상이다. \"지금 기다리는 기사\"는 story가 합쳐지면 두 시간까지 갈 수 있고, 130분을 넘으면 요약이 밀린 것이다. 선이 끊기면 측정이 멈춘 것이다. bucket 경계 사이를 어림한 값이고 6시간보다 긴 것은 6시간으로 보인다.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -2230,7 +2230,7 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
-      "description": "요약이 생긴 때부터 라우팅을 끝낸 때까지. 격리 이벤트는 재지 않는다. 1분을 넘으면 발행이나 소비가 밀린 것이다. bucket 경계 사이를 어림한 값이고 30분보다 긴 것은 30분으로 보인다. 지표 수집이 30분 넘게 끊겼다가 이어지면 처음 30분은 서비스가 뜬 뒤 쌓인 값이 모두 보인다.",
+      "description": "요약이 생긴 때부터 라우팅을 끝낸 때까지. 격리 이벤트는 재지 않는다. 1분을 넘으면 발행이나 소비가 밀린 것이다. bucket 경계 사이를 어림한 값이고 30분보다 긴 것은 30분으로 보인다. 지표 수집이 2분 넘게 끊기면 30분 뒤에 서비스가 뜬 뒤 쌓인 값이 잠깐 보인다.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -2329,7 +2329,7 @@
             "uid": "prometheus"
           },
           "editorMode": "code",
-          "expr": "histogram_quantile(0.5, sum by (le) ((kachi_notification_routing_delay_seconds_bucket unless last_over_time(kachi_notification_routing_delay_seconds_bucket[30m] offset 30m)) or increase(kachi_notification_routing_delay_seconds_bucket[30m])))",
+          "expr": "histogram_quantile(0.5, sum by (le) ((kachi_notification_routing_delay_seconds_bucket unless last_over_time(kachi_notification_routing_delay_seconds_bucket[2m] offset 30m)) or increase(kachi_notification_routing_delay_seconds_bucket[30m])))",
           "legendFormat": "p50",
           "refId": "A",
           "range": true
@@ -2340,7 +2340,7 @@
             "uid": "prometheus"
           },
           "editorMode": "code",
-          "expr": "histogram_quantile(0.95, sum by (le) ((kachi_notification_routing_delay_seconds_bucket unless last_over_time(kachi_notification_routing_delay_seconds_bucket[30m] offset 30m)) or increase(kachi_notification_routing_delay_seconds_bucket[30m])))",
+          "expr": "histogram_quantile(0.95, sum by (le) ((kachi_notification_routing_delay_seconds_bucket unless last_over_time(kachi_notification_routing_delay_seconds_bucket[2m] offset 30m)) or increase(kachi_notification_routing_delay_seconds_bucket[30m])))",
           "legendFormat": "p95",
           "refId": "B",
           "range": true
@@ -2491,7 +2491,7 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
-      "description": "outbox에서 아직 Kafka로 나가지 않은 행 가운데 가장 먼저 만든 행의 나이. 모든 단계가 함께 자라면 Kafka를, 하나만 자라면 그 서비스를 본다. 선이 끊기면 그 서비스의 측정이 멈춘 것이다.",
+      "description": "outbox에서 아직 Kafka로 나가지 않은 행 가운데 가장 먼저 만든 행의 나이. 모든 단계가 함께 자라면 Kafka를, 하나만 자라면 그 서비스를 본다. 선이 끊기면 그 서비스의 측정이 멈춘 것이다. 범례에는 끊기기 전의 값이 남는다.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -2670,7 +2670,7 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
-      "description": "저절로 줄지 않는 것의 수. 이벤트는 발행을 포기한 outbox 행, 격리는 요약을 멈춘 story, 알림은 DEAD로 끝난 알림이다. 각 서비스의 운영 API로 푼다. 선이 끊기면 그 서비스의 측정이 멈춘 것이다.",
+      "description": "저절로 줄지 않는 것의 수. 이벤트는 발행을 포기한 outbox 행, 격리는 요약을 멈춘 story, 알림은 DEAD로 끝난 알림이다. 각 서비스의 운영 API로 푼다. 선이 끊기면 그 서비스의 측정이 멈춘 것이다. 범례에는 끊기기 전의 값이 남는다.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -2899,7 +2899,7 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
-      "description": "최근 30분에 실제로 부르거나 처리한 것 가운데 실패로 끝난 비율. 라우팅이 실패하면 user-service를 본다. 부르지 않은 구간은 비어 있고, 연속 실패로 막혀 부르지 못한 때도 비어 있다. LLM의 선이 비었으면 위 \"조립에서 요약까지\"의 기다리는 기사를 함께 본다. 까닭은 각 화면의 실패 패널에 있다. 지표 수집이 30분 넘게 끊겼다가 이어지면 처음 30분은 서비스가 뜬 뒤 쌓인 값이 모두 보인다.",
+      "description": "최근 30분에 실제로 부르거나 처리한 것 가운데 실패로 끝난 비율. 라우팅에는 읽을 수 없어 버린 이벤트도 들고, 까닭은 \"Kachi 알림\"의 \"라우팅 결과\"에서 가른다. 부르지 않은 구간은 비어 있고, 연속 실패로 막혀 부르지 못한 때도 비어 있다. LLM의 선이 비었으면 위 \"조립에서 요약까지\"의 기다리는 기사를 함께 본다. 나머지의 까닭은 각 화면의 실패 패널에 있다. 지표 수집이 2분 넘게 끊기면 30분 뒤에 서비스가 뜬 뒤 쌓인 값이 잠깐 보인다.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -3077,7 +3077,7 @@
             "uid": "prometheus"
           },
           "editorMode": "code",
-          "expr": "(sum(increase(kachi_notification_routing_total{result=\"failed\"}[30m])) or vector(0)) / (sum(increase(kachi_notification_routing_total{}[30m])) > 0)",
+          "expr": "(sum(increase(kachi_notification_routing_total{result=~\"failed|invalid\"}[30m])) or vector(0)) / (sum(increase(kachi_notification_routing_total{}[30m])) > 0)",
           "legendFormat": "라우팅",
           "refId": "D",
           "range": true
@@ -3088,7 +3088,7 @@
             "uid": "prometheus"
           },
           "editorMode": "code",
-          "expr": "(sum(((kachi_notification_sender_total{result!=\"success\"} unless last_over_time(kachi_notification_sender_total{result!=\"success\"}[30m] offset 30m)) or increase(kachi_notification_sender_total{result!=\"success\"}[30m]))) or vector(0)) / (sum(((kachi_notification_sender_total{} unless last_over_time(kachi_notification_sender_total{}[30m] offset 30m)) or increase(kachi_notification_sender_total{}[30m]))) > 0)",
+          "expr": "(sum(((kachi_notification_sender_total{result!=\"success\"} unless last_over_time(kachi_notification_sender_total{result!=\"success\"}[2m] offset 30m)) or increase(kachi_notification_sender_total{result!=\"success\"}[30m]))) or vector(0)) / (sum(((kachi_notification_sender_total{} unless last_over_time(kachi_notification_sender_total{}[2m] offset 30m)) or increase(kachi_notification_sender_total{}[30m]))) > 0)",
           "legendFormat": "발송 채널",
           "refId": "E",
           "range": true
