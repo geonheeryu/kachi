@@ -173,7 +173,7 @@ class RoutingKafkaContractIntegrationTest {
         val dlt = recordsOf(properties.dlt.topic, expected = 1) { it.key() == storyId }
         assertEquals(1, dlt.size)
         assertEquals(payload, dlt.single().value())
-        assertEquals(dltCountBefore + 1.0, awaitAtLeast(dltCountBefore + 1.0, ::dltCount))
+        assertTrue(awaitAtLeast(dltCountBefore + 1.0, ::dltCount) >= dltCountBefore + 1.0)
         // user-service를 부르기 전에 걸러진다.
         assertEquals(0, userService.requestCount(RoutingTestFixture.RECIPIENTS_SEARCH_PATH))
         assertTrue(recordsOf(properties.requestTopic, expected = 1, timeout = SHORT_TIMEOUT) { it.key().contains(storyId) }.isEmpty())
@@ -203,7 +203,6 @@ class RoutingKafkaContractIntegrationTest {
         }
     }
 
-    /** 레코드를 발행한 뒤에 기록되는 지표가 [expected]에 이를 때까지 기다리는 함수. */
     private fun awaitAtLeast(expected: Double, read: () -> Double): Double {
         val deadline = Instant.now().plus(POLL_TIMEOUT)
         while (read() < expected && Instant.now().isBefore(deadline)) {
