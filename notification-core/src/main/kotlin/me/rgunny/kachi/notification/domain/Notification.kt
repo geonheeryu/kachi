@@ -35,6 +35,13 @@ class Notification private constructor(
 ) {
     companion object {
 
+        /** 보낼 메시지 없이 멈출 수 있는 상태. */
+        private val STALLED = setOf(
+            NotificationStatus.PUBLISHED,
+            NotificationStatus.PUBLISH_FAILED,
+            NotificationStatus.RETRY_WAIT,
+        )
+
         /**
          * 클라이언트의 발송요청 수신
          * NotificationStatus: [null --> REQUESTED]
@@ -267,9 +274,41 @@ class Notification private constructor(
         )
     }
 
+    /**
+     * 발송이 끝나지 않은 채 오래 머문 알림을 다시 발행할 상태로 되돌리는 함수.
+     *
+     * NotificationStatus: [PUBLISHED, PUBLISH_FAILED, RETRY_WAIT --> REQUESTED]
+     * 발행이 끝나지 않은 outbox가 없는 알림이 전제다.
+     */
+    fun republishToRequested(now: Instant, reason: String): Notification {
+        requireStalled("republishToRequested", reason)
+
+        return transition(status, NotificationStatus.REQUESTED, now, reason)
+            .copy(failureReason = null)
+    }
+
+    /**
+     * 재발행 기한을 넘긴 알림을 끝내는 함수.
+     *
+     * NotificationStatus: [PUBLISHED, PUBLISH_FAILED, RETRY_WAIT --> DEAD]
+     * 발행이 끝나지 않은 outbox가 없는 알림이 전제다.
+     */
+    fun expireToDead(now: Instant, reason: String): Notification {
+        requireStalled("expireToDead", reason)
+
+        return transition(status, NotificationStatus.DEAD, now, reason)
+    }
+
     fun canRetry(maxAttempts: Int): Boolean {
         require(maxAttempts > 0) { "maxAttempts must be positive" }
         return dispatchAttempts < maxAttempts
+    }
+
+    private fun requireStalled(transitionName: String, reason: String) {
+        require(reason.isNotBlank()) { "reason must not be blank" }
+        check(status in STALLED) {
+            "$transitionName requires one of $STALLED, current=$status"
+        }
     }
 
     /**

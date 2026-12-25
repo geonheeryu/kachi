@@ -53,6 +53,8 @@ scheduler는 `PENDING` 전체가 아니라 `nextRetryAt <= now`인 row만 publis
 
 ### Notification
 
+> ADR 050으로 대체
+
 outbox 발행 결과는 notification 상태에도 반영한다.
 
 | Outbox 결과 | Notification 상태 |
@@ -119,6 +121,8 @@ publish 결과 반영은 outbox가 아직 `PUBLISHING`일 때만 수행한다.
 
 ## Retry 정책
 
+> ADR 050으로 대체
+
 outbox retry는 dispatch message 발행 보장을 위한 정책이다.
 vendor 발송 retry와 목적이 다르다.
 
@@ -174,6 +178,8 @@ latency 최적화 경로:
 ```
 
 ## 운영자 복구
+
+> ADR 050으로 대체
 
 `NotificationOutbox.DEAD`는 자동 발행 재시도 종료 상태다.
 운영자는 실패 원인을 확인한 뒤 `DEAD -> PENDING`으로 복구할 수 있다.
