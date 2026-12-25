@@ -145,7 +145,6 @@ class RecoverStaleProcessingDispatchServiceTest {
             origin = NotificationOrigin.NONE,
             now = NOW.minusSeconds(120),
         )
-            .markPublished(NOW.minusSeconds(90))
             .markProcessing(NOW.minusSeconds(claimedSecondsAgo), "worker-1")
     }
 }

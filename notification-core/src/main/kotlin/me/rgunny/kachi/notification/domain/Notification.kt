@@ -37,8 +37,7 @@ class Notification private constructor(
 
         /** 보낼 메시지 없이 멈출 수 있는 상태. */
         private val STALLED = setOf(
-            NotificationStatus.PUBLISHED,
-            NotificationStatus.PUBLISH_FAILED,
+            NotificationStatus.REQUESTED,
             NotificationStatus.RETRY_WAIT,
         )
 
@@ -142,40 +141,9 @@ class Notification private constructor(
     }
 
     /**
-     * Kafka 발행 성공 처리.
-     * NotificationStatus: [REQUESTED --> PUBLISHED]
-     */
-    fun markPublished(now: Instant): Notification {
-        // 이미 PUBLISHED 면 변화 없이 반환 (멱등).
-        if (status == NotificationStatus.PUBLISHED) {
-            return this
-        }
-
-        // REQUESTED 가 아니면 잘못된 상태에서의 전이요청으로 예외 처리
-        check(status == NotificationStatus.REQUESTED || status == NotificationStatus.PUBLISH_FAILED) {
-            "markPublished requires REQUESTED or PUBLISH_FAILED, current= $status"
-        }
-
-        return transition(status, NotificationStatus.PUBLISHED, now)
-    }
-
-    /**
-     * Kafka 발행 실패 처리.
-     * NotificationStatus: [REQUESTED --> PUBLISH_FAILED]
-     */
-    fun markPublishFailed(now: Instant, reason: String): Notification {
-        // 이미 PUBLISHED, PUBLISH_FAILED 면 변화 없이 반환 (멱등).
-        if (status == NotificationStatus.PUBLISHED
-            || status == NotificationStatus.PUBLISH_FAILED) {
-            return this
-        }
-
-        return transition(NotificationStatus.REQUESTED, NotificationStatus.PUBLISH_FAILED, now, reason)
-    }
-
-    /**
-     * 카프카 요청 수신 성공 처리.
-     * NotificationStatus: [PUBLISHED --> PROCESSING]
+     * 발송을 시작할 worker가 알림을 선점하는 함수.
+     *
+     * NotificationStatus: [REQUESTED | RETRY_WAIT -> PROCESSING]
      */
     fun markProcessing(now: Instant, claimedBy: String): Notification {
         require(claimedBy.isNotBlank()) { "claimedBy must not be blank" }
@@ -183,8 +151,8 @@ class Notification private constructor(
         if (status == NotificationStatus.PROCESSING) {
             return this
         }
-        check(status == NotificationStatus.PUBLISHED || status == NotificationStatus.RETRY_WAIT) {
-            "markProcessing requires PUBLISHED or RETRY_WAIT, current= $status"
+        check(status == NotificationStatus.REQUESTED || status == NotificationStatus.RETRY_WAIT) {
+            "markProcessing requires REQUESTED or RETRY_WAIT, current= $status"
         }
 
         return transition(status, NotificationStatus.PROCESSING, now)
@@ -277,7 +245,7 @@ class Notification private constructor(
     /**
      * 발송이 끝나지 않은 채 오래 머문 알림을 다시 발행할 상태로 되돌리는 함수.
      *
-     * NotificationStatus: [PUBLISHED, PUBLISH_FAILED, RETRY_WAIT --> REQUESTED]
+     * NotificationStatus: [REQUESTED | RETRY_WAIT -> REQUESTED]
      * 발행이 끝나지 않은 outbox가 없는 알림이 전제다.
      */
     fun republishToRequested(now: Instant, reason: String): Notification {
@@ -290,7 +258,7 @@ class Notification private constructor(
     /**
      * 재발행 기한을 넘긴 알림을 끝내는 함수.
      *
-     * NotificationStatus: [PUBLISHED, PUBLISH_FAILED, RETRY_WAIT --> DEAD]
+     * NotificationStatus: [REQUESTED | RETRY_WAIT -> DEAD]
      * 발행이 끝나지 않은 outbox가 없는 알림이 전제다.
      */
     fun expireToDead(now: Instant, reason: String): Notification {

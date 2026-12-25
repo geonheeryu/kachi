@@ -11,7 +11,7 @@ import me.rgunny.kachi.notification.application.port.inbound.dispatch.model.Publ
  * 책임:
  * - 발행 가능한 PENDING outbox 조회
  * - `notification.dispatch` 이벤트 발행
- * - 발행 성공 시 Notification/Outbox 상태 갱신
+ * - 발행 성공 시 outbox 상태 갱신
  * - 발행 실패 시 retry 정보 기록
  */
 interface PublishNotificationDispatchUseCase {

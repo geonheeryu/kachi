@@ -74,20 +74,18 @@ class NotificationMongoPersistenceAdapterIntegrationTest : PersistenceAdapterInt
     }
 
     @Nested
-    @DisplayName("claimFromPublished()")
-    inner class ClaimFromPublished {
+    @DisplayName("claimFromRequested()")
+    inner class ClaimFromRequested {
 
         @Test
-        @DisplayName("PUBLISHED 상태만 PROCESSING으로 원자 claim한다")
-        fun claimPublished() = runBlocking {
-            val publishedAt = Instant.parse("2026-06-16T00:00:10Z")
+        @DisplayName("REQUESTED 상태만 PROCESSING으로 원자 claim한다")
+        fun claimRequested() = runBlocking {
             val claimedAt = Instant.parse("2026-06-16T00:00:20Z")
             val notification = notification()
-                .markPublished(publishedAt)
             adapter.save(notification)
 
-            val claimed = adapter.claimFromPublished(notification.id, "worker-1", claimedAt)
-            val secondClaim = adapter.claimFromPublished(notification.id, "worker-2", claimedAt)
+            val claimed = adapter.claimFromRequested(notification.id, "worker-1", claimedAt)
+            val secondClaim = adapter.claimFromRequested(notification.id, "worker-2", claimedAt)
 
             assertNotNull(claimed)
             assertEquals(NotificationStatus.PROCESSING, claimed.status)
@@ -96,8 +94,8 @@ class NotificationMongoPersistenceAdapterIntegrationTest : PersistenceAdapterInt
             assertEquals(claimedAt, claimed.claimedAt)
             assertEquals("worker-1", claimed.claimedBy)
             val histories = findHistories(notification)
-            assertEquals(2, histories.size)
-            assertEquals(NotificationStatus.PUBLISHED.name, histories.last().fromStatus)
+            assertEquals(1, histories.size)
+            assertEquals(NotificationStatus.REQUESTED.name, histories.last().fromStatus)
             assertEquals(NotificationStatus.PROCESSING.name, histories.last().toStatus)
             assertNull(secondClaim)
         }
@@ -111,7 +109,6 @@ class NotificationMongoPersistenceAdapterIntegrationTest : PersistenceAdapterInt
         @DisplayName("RETRY_WAIT 상태만 PROCESSING으로 원자 claim한다")
         fun claimRetryWait() = runBlocking {
             val notification = notification()
-                .markPublished(Instant.parse("2026-06-16T00:00:10Z"))
                 .markProcessing(Instant.parse("2026-06-16T00:00:20Z"), "worker-1")
                 .markFailed(Instant.parse("2026-06-16T00:00:30Z"), "temporary failure")
                 .markRetryWait(Instant.parse("2026-06-16T00:00:40Z"), "temporary failure")
@@ -126,7 +123,7 @@ class NotificationMongoPersistenceAdapterIntegrationTest : PersistenceAdapterInt
             assertEquals(claimedAt, claimed.claimedAt)
             assertEquals("worker-1", claimed.claimedBy)
             val histories = findHistories(notification)
-            assertEquals(5, histories.size)
+            assertEquals(4, histories.size)
             assertEquals(NotificationStatus.RETRY_WAIT.name, histories.last().fromStatus)
             assertEquals(NotificationStatus.PROCESSING.name, histories.last().toStatus)
         }

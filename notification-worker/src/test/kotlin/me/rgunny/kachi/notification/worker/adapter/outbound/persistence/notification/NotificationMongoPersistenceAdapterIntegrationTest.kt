@@ -83,13 +83,10 @@ class NotificationMongoPersistenceAdapterIntegrationTest : PersistenceAdapterInt
         @DisplayName("threshold보다 오래된 PROCESSING 알림만 조회한다")
         fun findStaleProcessing() = runBlocking {
             val stale = notification(requestId = "stale")
-                .markPublished(Instant.parse("2026-06-19T00:00:10Z"))
                 .markProcessing(Instant.parse("2026-06-19T00:00:20Z"), "worker-1")
             val fresh = notification(requestId = "fresh")
-                .markPublished(Instant.parse("2026-06-19T00:00:10Z"))
                 .markProcessing(Instant.parse("2026-06-19T00:00:50Z"), "worker-1")
             val sent = notification(requestId = "sent")
-                .markPublished(Instant.parse("2026-06-19T00:00:10Z"))
                 .markProcessing(Instant.parse("2026-06-19T00:00:15Z"), "worker-1")
                 .markSent(Instant.parse("2026-06-19T00:00:20Z"))
             adapter.save(stale)
@@ -106,19 +103,17 @@ class NotificationMongoPersistenceAdapterIntegrationTest : PersistenceAdapterInt
     }
 
     @Nested
-    @DisplayName("claimFromPublished()")
-    inner class ClaimFromPublished {
+    @DisplayName("claimFromRequested()")
+    inner class ClaimFromRequested {
 
         @Test
-        @DisplayName("PUBLISHED 상태만 PROCESSING으로 원자 claim한다")
-        fun claimPublished() = runBlocking {
+        @DisplayName("REQUESTED 상태를 PROCESSING으로 원자 claim하고 저장한다")
+        fun claimRequested() = runBlocking {
             val notification = notification()
-                .markPublished(Instant.parse("2026-06-19T00:00:10Z"))
-            val claimedAt = Instant.parse("2026-06-19T00:00:20Z")
+            val claimedAt = requestedAt.plusSeconds(20)
             adapter.save(notification)
 
-            val claimed = adapter.claimFromPublished(notification.id, "worker-1", claimedAt)
-            val secondClaim = adapter.claimFromPublished(notification.id, "worker-2", claimedAt)
+            val claimed = adapter.claimFromRequested(notification.id, "worker-1", claimedAt)
 
             assertNotNull(claimed)
             assertEquals(NotificationStatus.PROCESSING, claimed.status)
@@ -126,29 +121,76 @@ class NotificationMongoPersistenceAdapterIntegrationTest : PersistenceAdapterInt
             assertEquals(claimedAt, claimed.lastTransitionAt)
             assertEquals(claimedAt, claimed.claimedAt)
             assertEquals("worker-1", claimed.claimedBy)
+            assertEquals(NotificationStatus.PROCESSING.name, findDocument(notification)?.status)
+        }
+
+        @Test
+        @DisplayName("claim은 REQUESTED에서 PROCESSING으로 가는 이력 하나를 남긴다")
+        fun claimRequestedRecordsHistory() = runBlocking {
+            val notification = notification()
+            adapter.save(notification)
+
+            adapter.claimFromRequested(notification.id, "worker-1", requestedAt.plusSeconds(20))
+
             val histories = findHistories(notification)
-            assertEquals(2, histories.size)
-            assertEquals(NotificationStatus.PUBLISHED.name, histories.last().fromStatus)
-            assertEquals(NotificationStatus.PROCESSING.name, histories.last().toStatus)
+            assertEquals(1, histories.size)
+            assertEquals(NotificationStatus.REQUESTED.name, histories.single().fromStatus)
+            assertEquals(NotificationStatus.PROCESSING.name, histories.single().toStatus)
+        }
+
+        @Test
+        @DisplayName("이미 claim된 알림의 두 번째 claim은 null이다")
+        fun secondClaimRequestedIsNull() = runBlocking {
+            val notification = notification()
+            val claimedAt = requestedAt.plusSeconds(20)
+            adapter.save(notification)
+
+            adapter.claimFromRequested(notification.id, "worker-1", claimedAt)
+            val secondClaim = adapter.claimFromRequested(notification.id, "worker-2", claimedAt)
+
             assertNull(secondClaim)
+            assertEquals("worker-1", findDocument(notification)?.claimedBy)
         }
 
         @Test
         @DisplayName("동시 claim은 하나만 성공한다")
-        fun claimPublishedConcurrently() = runBlocking {
+        fun claimRequestedConcurrently() = runBlocking {
             val notification = notification()
-                .markPublished(Instant.parse("2026-06-19T00:00:10Z"))
-            val claimedAt = Instant.parse("2026-06-19T00:00:20Z")
+            val claimedAt = requestedAt.plusSeconds(20)
             adapter.save(notification)
 
             val results = (1..10).map { index ->
                 async {
-                    adapter.claimFromPublished(notification.id, "worker-$index", claimedAt)
+                    adapter.claimFromRequested(notification.id, "worker-$index", claimedAt)
                 }
             }.awaitAll()
 
             assertEquals(1, results.count { it != null })
             assertEquals(9, results.count { it == null })
+        }
+
+        @Test
+        @DisplayName("REQUESTED가 아닌 상태는 claim하지 않고 알림을 바꾸지 않는다")
+        fun skipNotRequested() = runBlocking {
+            val processing = notification(requestId = "processing")
+                .markProcessing(requestedAt.plusSeconds(10), "worker-1")
+            val sent = notification(requestId = "sent")
+                .markProcessing(requestedAt.plusSeconds(10), "worker-1")
+                .markSent(requestedAt.plusSeconds(20))
+            adapter.save(processing)
+            adapter.save(sent)
+            val processingBefore = findDocument(processing)
+            val sentBefore = findDocument(sent)
+
+            val claimedProcessing = adapter.claimFromRequested(processing.id, "worker-2", requestedAt.plusSeconds(30))
+            val claimedSent = adapter.claimFromRequested(sent.id, "worker-2", requestedAt.plusSeconds(30))
+
+            assertNull(claimedProcessing)
+            assertNull(claimedSent)
+            assertEquals(processingBefore, findDocument(processing))
+            assertEquals(sentBefore, findDocument(sent))
+            assertEquals(1, findHistories(processing).size)
+            assertEquals(2, findHistories(sent).size)
         }
     }
 
@@ -160,7 +202,6 @@ class NotificationMongoPersistenceAdapterIntegrationTest : PersistenceAdapterInt
         @DisplayName("RETRY_WAIT 상태만 PROCESSING으로 원자 claim한다")
         fun claimRetryWait() = runBlocking {
             val notification = notification()
-                .markPublished(Instant.parse("2026-06-19T00:00:10Z"))
                 .markProcessing(Instant.parse("2026-06-19T00:00:20Z"), "worker-1")
                 .markFailed(Instant.parse("2026-06-19T00:00:30Z"), "temporary failure")
                 .markRetryWait(Instant.parse("2026-06-19T00:00:40Z"), "temporary failure")
@@ -175,7 +216,7 @@ class NotificationMongoPersistenceAdapterIntegrationTest : PersistenceAdapterInt
             assertEquals(claimedAt, claimed.claimedAt)
             assertEquals("worker-2", claimed.claimedBy)
             val histories = findHistories(notification)
-            assertEquals(5, histories.size)
+            assertEquals(4, histories.size)
             assertEquals(NotificationStatus.RETRY_WAIT.name, histories.last().fromStatus)
             assertEquals(NotificationStatus.PROCESSING.name, histories.last().toStatus)
         }
@@ -184,7 +225,6 @@ class NotificationMongoPersistenceAdapterIntegrationTest : PersistenceAdapterInt
         @DisplayName("RETRY_WAIT이 아닌 상태는 claim하지 않는다")
         fun skipNotRetryWait() = runBlocking {
             val notification = notification()
-                .markPublished(Instant.parse("2026-06-19T00:00:10Z"))
                 .markProcessing(Instant.parse("2026-06-19T00:00:20Z"), "worker-1")
                 .markSent(Instant.parse("2026-06-19T00:00:30Z"))
             adapter.save(notification)
@@ -212,6 +252,11 @@ class NotificationMongoPersistenceAdapterIntegrationTest : PersistenceAdapterInt
             origin = origin,
             now = requestedAt,
         )
+    }
+
+    private fun findDocument(notification: Notification): NotificationDocument? {
+        return mongoTemplate.findById(notification.id.id.toString(), NotificationDocument::class.java)
+            .block()
     }
 
     private fun findHistories(notification: Notification): List<NotificationHistoryDocument> {

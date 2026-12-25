@@ -15,7 +15,7 @@ notification-routing(fan-out)은 자기 도메인과 유스케이스를 갖는 �
 
 _Aggregate Root_
 
-알림 요청 한 건의 접수, dispatch 발행, worker 발송 상태를 표현한다.
+알림 요청 한 건의 접수와 worker 발송 상태를 표현한다.
 
 #### 속성(Attributes)
 
@@ -39,17 +39,15 @@ _Aggregate Root_
 
 - `static request(...)`: 알림을 `REQUESTED` 상태로 접수한다
 - `static restore(...)`: 저장소 snapshot을 복원한다. claim 정보와 상태의 정합을 검증한다
-- `markPublished(now)`: dispatch message 발행 성공. `REQUESTED | PUBLISH_FAILED -> PUBLISHED` (멱등)
-- `markPublishFailed(now, reason)`: 발행 실패. `REQUESTED -> PUBLISH_FAILED` (이미 발행됐으면 무시)
-- `markProcessing(now, claimedBy)`: worker claim. `PUBLISHED | RETRY_WAIT -> PROCESSING` (멱등)
+- `markProcessing(now, claimedBy)`: worker claim. `REQUESTED | RETRY_WAIT -> PROCESSING` (멱등)
 - `markSent(now)`: 발송 성공. `PROCESSING -> SENT`, 시도 횟수 증가, claim 해제
 - `markFailed(now, reason)`: 발송 실패. `PROCESSING -> FAILED`, 시도 횟수 증가, claim 해제
 - `markRetryWait(now, reason)`: 자동 재시도 대기. `FAILED -> RETRY_WAIT`
 - `markDead(now, reason)`: 자동 재시도 종료. `FAILED -> DEAD` (멱등)
 - `markSuppressed(now, reason)`: 발송하지 않고 종료(스킵). `PROCESSING -> SUPPRESSED`, 시도 횟수는 그대로, claim 해제. 사유는 `recipient unavailable: {reason}`(바인딩 없음·PENDING·REVOKED·주소 없음·채널 불일치)과 `already sent`(발송 직전 중복 가드) 두 종류
 - `recoverDeadToRequested(now, reason)`: 운영자 수동 복구. `DEAD -> REQUESTED`
-- `republishToRequested(now, reason)`: 멈춘 알림의 재발행. `PUBLISHED | PUBLISH_FAILED | RETRY_WAIT -> REQUESTED`, 시도 횟수 유지. `failureReason`을 비우고 사유는 이력에 남긴다
-- `expireToDead(now, reason)`: 재발행 기한을 넘긴 알림의 종료. `PUBLISHED | PUBLISH_FAILED | RETRY_WAIT -> DEAD`. 사유를 `failureReason`에 남긴다
+- `republishToRequested(now, reason)`: 멈춘 알림의 재발행. `REQUESTED | RETRY_WAIT -> REQUESTED`, 시도 횟수 유지. `failureReason`을 비우고 사유는 이력에 남긴다
+- `expireToDead(now, reason)`: 재발행 기한을 넘긴 알림의 종료. `REQUESTED | RETRY_WAIT -> DEAD`. 사유를 `failureReason`에 남긴다
 - `canRetry(maxAttempts)`: 시도 횟수가 한도 미만인지 판단한다
 
 #### 규칙(Rules)
@@ -57,8 +55,9 @@ _Aggregate Root_
 - requestId/requester/recipientId는 빈 값일 수 없다.
 - 허용되지 않은 상태에서의 전이는 예외로 차단한다. 
   멱등 마커와 저장소 unique 제약을 통과해도 같은 알림 row의 잘못된 상태 변경은 이 가드가 막는다 (최종 방어선).
-- 같은 상태로의 재전이는 멱등으로 무시한다 (중복 메시지 대비).
+- 같은 메시지가 다시 와도 이미 `PROCESSING`인 알림의 `markProcessing`과 이미 `DEAD`인 알림의 `markDead`는 아무것도 바꾸지 않는다.
 - `SENT`·`DEAD`·`SUPPRESSED`는 자동 처리의 종착 상태다.
+- 알림은 접수부터 worker의 claim까지 `REQUESTED`다. 발행 대기, 발행 재시도 중, 발행 완료를 알림 상태로 가르지 않고, 발행 여부의 원본은 outbox(`outboxStatus`, `publishedAt`, `lastError`)다.
 - 모든 상태 전이는 `uncommittedHistories`에 `NotificationHistory`로 쌓이고, 
   현재 상태 변경과 같은 MongoDB 트랜잭션에서 원자적으로 저장된다.
 - claim 정보는 `PROCESSING`일 때만 존재한다. `claimedAt`/`claimedBy`는 함께 있거나 함께 없다.
@@ -74,23 +73,20 @@ _Enum_
 
 ```text
 발송 등록 측 (service):
-  REQUESTED ─┬─▶ PUBLISHED
-             └─▶ PUBLISH_FAILED (─▶ PUBLISHED, outbox recovery)
+  REQUESTED
 
 발송 처리 측 (worker):
-  PUBLISHED ─▶ PROCESSING ─▶ SENT
+  REQUESTED ─▶ PROCESSING ─▶ SENT
                          ├─▶ SUPPRESSED
                          └─▶ FAILED ─┬─▶ RETRY_WAIT ─▶ PROCESSING ...
                                      └─▶ DEAD ─▶ (운영자 수동 복구) REQUESTED
 
 멈춘 알림 (service, 계획, 미구현):
-  PUBLISHED | PUBLISH_FAILED | RETRY_WAIT ─┬─▶ REQUESTED (재발행)
-                                           └─▶ DEAD      (기한 초과)
+  REQUESTED | RETRY_WAIT ─┬─▶ REQUESTED (재발행)
+                          └─▶ DEAD      (기한 초과)
 ```
 
-- `REQUESTED`: 요청 수신, 멱등 통과, 영속 완료
-- `PUBLISHED`: `notification.dispatch` 발행 성공, worker 진입 가능
-- `PUBLISH_FAILED`: 발행 실패, outbox recovery 대상
+- `REQUESTED`: 요청 수신, 멱등 통과, 영속 완료. worker가 claim할 수 있다
 - `PROCESSING`: worker가 발송 claim 후 sender 호출 진행 중
 - `FAILED`: sender 호출 실패, `RETRY_WAIT` 또는 `DEAD` 분기 직전
 - `RETRY_WAIT`: 재시도 가능한 실패 뒤 다음 시도를 기다리는 상태
@@ -148,16 +144,15 @@ _Aggregate Root_
 
 - 알림 요청 접수와 dispatch outbox 저장은 같은 저장 경계에서 확정한다.
 - `PENDING`만 `PUBLISHING`으로 claim할 수 있고, `PUBLISHING`만 `PUBLISHED`/`PENDING`/`DEAD`로 전이할 수 있다.
-- claim에 성공한 인스턴스만 publish를 수행하며, 결과는 callback에서 별도 트랜잭션으로 반영한다.
-  늦은 callback은 `PUBLISHING`일 때만 반영하며, 이 조건은 저장소가 `_id + PUBLISHING + claim` CAS로 강제한다.
+- claim에 성공한 인스턴스만 publish를 수행한다.
+- relay는 발행 결과를 outbox에만 확정한다. 알림은 읽지도 쓰지도 않는다.
+- 결과 확정은 `_id + PUBLISHING + claimedAt + claimedBy` 조건을 건 갱신 한 번이다. 조건이 어긋난 늦은 결과는 outbox를 바꾸지 않는다.
 - 오래된 `PUBLISHING`은 publisher 중단으로 보고 stale 회수 대상에 포함한다
   (`publishingVisibilityTimeout`).
 - claim은 동시 발행을 막는 1차 방어선이다. publish 성공 후 DB 반영 전 timeout 회수가
   겹치면 같은 이벤트가 두 번 발행될 수 있으므로, consumer의 멱등 처리를 2차 방어선으로 둔다.
 - `PUBLISHED`가 아닌 outbox는 알림마다 많아야 하나다 (계획, 미구현).
-- `PENDING`이나 `PUBLISHING` outbox가 있는 알림은 `REQUESTED`나 `PUBLISH_FAILED`다 (계획, 미구현).
-- outbox retry는 dispatch message 발행 보장이고, worker dispatch retry는 vendor 발송 실패 복구다 
-  — 두 재시도는 층이 다르다.
+- outbox retry는 dispatch message의 발행을 보장하고, worker dispatch retry는 vendor 발송 실패를 복구한다.
 
 ### 아웃박스 상태(NotificationOutboxStatus)
 
@@ -224,7 +219,7 @@ Kafka retry가 끝나 DLT에 도달한 `notification.dispatch` record의 운영�
 
 #### 속성(Attributes)
 
-- `id`: `NotificationDltMessageId` — 원본 record의 topic/partition/offset에서 결정적으로 생성 (멱등 키)
+- `id`: `NotificationDltMessageId` 원본 record의 topic/partition/offset에서 결정적으로 생성하는 멱등 키
 - `originalTopic` / `originalPartition` / `originalOffset` / `originalTimestamp`: 원본 record 위치와 시각
 - `dltTopic` / `dltPartition` / `dltOffset` / `deadLetteredAt`: DLT record 위치와 시각
 - `consumerGroup` / `messageKey` / `payload`: 소비 맥락과 원본 payload
@@ -401,7 +396,7 @@ _Domain Service_
 #### 규칙(Rules)
 
 - retry 불가능한 실패는 한도와 무관하게 즉시 `GiveUp(exhausted=false)`를 반환한다.
-- retry 가능해도 한도에 도달하면 `GiveUp(exhausted=true)` — DEAD 처리 후보가 된다.
+- retry 가능해도 한도에 도달하면 `GiveUp(exhausted=true)`를 반환하고, 알림은 DEAD 처리 후보가 된다.
 - 그 외에는 backoff delay와 함께 `Retry`를 반환한다.
 - 기본 재시도 대상 category: TIMEOUT, RATE_LIMITED, TRANSIENT_ERROR, CONFLICT, UNKNOWN.
   기본 재시도 대상 source: 전체.

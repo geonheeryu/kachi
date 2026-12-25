@@ -84,14 +84,14 @@ class NotificationMongoPersistenceAdapter(
             .awaitSingle()
     }
 
-    override suspend fun claimFromPublished(
+    override suspend fun claimFromRequested(
         notificationId: NotificationId,
         workerId: String,
         now: Instant,
     ): Notification? {
         return claimProcessing(
             notificationId = notificationId,
-            fromStatus = NotificationStatus.PUBLISHED,
+            fromStatus = NotificationStatus.REQUESTED,
             workerId = workerId,
             now = now,
         )

@@ -26,7 +26,7 @@ import org.springframework.transaction.reactive.executeAndAwait
  * 전체 dispatch 흐름은 다음처럼 분리한다.
  *
  * 1. Redis dedupe가 같은 Kafka message의 동시 처리를 1차로 막는다.
- * 2. NotificationPersistencePort.claimFromPublished/claimFromRetryWait가 PROCESSING 상태를 CAS로 선점한다.
+ * 2. NotificationPersistencePort.claimFromRequested/claimFromRetryWait가 PROCESSING 상태를 CAS로 선점한다.
  * 3. Redis idempotency key를 조회/생성하고 vendor API를 호출한다.
  * 4. vendor 호출 결과만 이 adapter가 MongoDB에 최종 저장한다.
  *

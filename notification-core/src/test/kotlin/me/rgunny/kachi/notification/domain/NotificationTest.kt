@@ -48,41 +48,67 @@ class NotificationTest {
     }
 
     @Test
-    @DisplayName("발행 성공과 실패 상태를 기록하고 허용된 멱등 호출은 무시한다")
-    fun publishTransitions() {
-        val publishedAt = now.plusSeconds(1)
+    @DisplayName("REQUESTED에서 claim하면 PROCESSING으로 전이하고 claim 정보와 이력을 남긴다")
+    fun processingFromRequested() {
         val notification = notification()
+        val claimedAt = now.plusSeconds(1)
 
-        val published = notification
-            .markPublished(publishedAt)
-            .markPublished(publishedAt.plusSeconds(1))
+        val processing = notification.markProcessing(claimedAt, "worker-1")
 
-        assertEquals(NotificationStatus.PUBLISHED, published.status)
-        assertEquals(1, published.uncommittedHistories.size)
-        assertNull(published.failureReason)
+        assertEquals(NotificationStatus.PROCESSING, processing.status)
+        assertEquals(claimedAt, processing.claimedAt)
+        assertEquals("worker-1", processing.claimedBy)
+        assertEquals(1, processing.uncommittedHistories.size)
+        val history = processing.uncommittedHistories.single()
+        assertEquals(NotificationStatus.REQUESTED, history.fromStatus)
+        assertEquals(NotificationStatus.PROCESSING, history.toStatus)
         assertEquals(NotificationStatus.REQUESTED, notification.status)
         assertTrue(notification.uncommittedHistories.isEmpty())
+    }
 
-        val failed = notification("request-2")
-            .markPublishFailed(publishedAt, "broker-down")
-            .markPublishFailed(publishedAt.plusSeconds(1), "ignored")
+    @Test
+    @DisplayName("RETRY_WAIT에서 claim하면 RETRY_WAIT에서 PROCESSING으로 가는 이력을 남긴다")
+    fun processingFromRetryWait() {
+        val retryWait = notification()
+            .markProcessing(now.plusSeconds(1), "worker-1")
+            .markFailed(now.plusSeconds(2), "rate-limited")
+            .markRetryWait(now.plusSeconds(2), "rate-limited")
 
-        assertEquals(NotificationStatus.PUBLISH_FAILED, failed.status)
-        assertEquals("broker-down", failed.failureReason)
-        assertEquals(1, failed.uncommittedHistories.size)
+        val processing = retryWait.markProcessing(now.plusSeconds(3), "worker-2")
 
-        val republished = failed.markPublished(publishedAt.plusSeconds(2))
-        assertEquals(NotificationStatus.PUBLISHED, republished.status)
-        assertNull(republished.failureReason)
-        assertEquals(2, republished.uncommittedHistories.size)
-        assertEquals(NotificationStatus.PUBLISH_FAILED, failed.status)
-        assertEquals("broker-down", failed.failureReason)
+        assertEquals(NotificationStatus.PROCESSING, processing.status)
+        assertEquals("worker-2", processing.claimedBy)
+        assertEquals(NotificationStatus.RETRY_WAIT, processing.uncommittedHistories.last().fromStatus)
+        assertEquals(NotificationStatus.PROCESSING, processing.uncommittedHistories.last().toStatus)
+        assertEquals(NotificationStatus.RETRY_WAIT, retryWait.status)
+    }
+
+    @Test
+    @DisplayName("운영자 복구로 REQUESTED가 된 알림은 다시 claim할 수 있다")
+    fun processingAfterRecoverDeadToRequested() {
+        val recovered = notification()
+            .markProcessing(now.plusSeconds(1), "worker-1")
+            .markFailed(now.plusSeconds(2), "invalid-recipient")
+            .markDead(now.plusSeconds(2), "invalid-recipient")
+            .recoverDeadToRequested(now.plusSeconds(3), "operator retry")
+
+        val processing = recovered.markProcessing(now.plusSeconds(4), "worker-2")
+
+        assertEquals(NotificationStatus.PROCESSING, processing.status)
+        assertEquals(
+            listOf(
+                NotificationStatus.DEAD to NotificationStatus.REQUESTED,
+                NotificationStatus.REQUESTED to NotificationStatus.PROCESSING,
+            ),
+            processing.uncommittedHistories.takeLast(2).map { it.fromStatus to it.toStatus },
+        )
+        assertEquals(NotificationStatus.REQUESTED, recovered.status)
     }
 
     @Test
     @DisplayName("발송 성공은 PROCESSING에서 SENT로 전이하고 시도 횟수를 증가시킨다")
     fun sentTransition() {
-        val notification = publishedNotification()
+        val notification = notification()
         val processedAt = now.plusSeconds(1)
         val sentAt = now.plusSeconds(2)
 
@@ -100,23 +126,23 @@ class NotificationTest {
         assertNull(sent.claimedBy)
         assertEquals(sentAt, sent.updatedAt)
         assertEquals(
-            listOf(NotificationStatus.REQUESTED, NotificationStatus.PUBLISHED, NotificationStatus.PROCESSING),
+            listOf(NotificationStatus.REQUESTED, NotificationStatus.PROCESSING),
             sent.uncommittedHistories.map { it.fromStatus },
         )
         assertEquals(
-            listOf(NotificationStatus.PUBLISHED, NotificationStatus.PROCESSING, NotificationStatus.SENT),
+            listOf(NotificationStatus.PROCESSING, NotificationStatus.SENT),
             sent.uncommittedHistories.map { it.toStatus },
         )
         assertEquals(NotificationStatus.PROCESSING, processing.status)
         assertEquals(0, processing.dispatchAttempts)
         assertEquals(processedAt, processing.claimedAt)
-        assertEquals(2, processing.uncommittedHistories.size)
+        assertEquals(1, processing.uncommittedHistories.size)
     }
 
     @Test
     @DisplayName("재시도 가능한 실패는 FAILED를 거쳐 RETRY_WAIT로 전이한다")
     fun retryWaitTransition() {
-        val processing = publishedNotification().markProcessing(now.plusSeconds(1), "worker-1")
+        val processing = notification().markProcessing(now.plusSeconds(1), "worker-1")
 
         val failed = processing.markFailed(now.plusSeconds(2), "rate-limited")
 
@@ -140,7 +166,7 @@ class NotificationTest {
     @Test
     @DisplayName("재시도 한도에 도달한 실패는 DEAD로 전이하고 DEAD 멱등 호출은 무시한다")
     fun deadTransition() {
-        val failed = publishedNotification()
+        val failed = notification()
             .markProcessing(now.plusSeconds(1), "worker-1")
             .markFailed(now.plusSeconds(2), "invalid-recipient")
 
@@ -152,15 +178,15 @@ class NotificationTest {
 
         assertEquals(NotificationStatus.DEAD, dead.status)
         assertEquals("invalid-recipient", dead.failureReason)
-        assertEquals(4, dead.uncommittedHistories.size)
+        assertEquals(3, dead.uncommittedHistories.size)
         assertEquals(NotificationStatus.FAILED, failed.status)
-        assertEquals(3, failed.uncommittedHistories.size)
+        assertEquals(2, failed.uncommittedHistories.size)
     }
 
     @Test
     @DisplayName("운영자 복구는 DEAD를 REQUESTED로 되돌리고 실패 snapshot을 초기화한다")
     fun recoverDeadToRequested() {
-        val dead = publishedNotification()
+        val dead = notification()
             .markProcessing(now.plusSeconds(2), "worker-1")
             .markFailed(now.plusSeconds(3), "invalid-recipient")
             .markDead(now.plusSeconds(4), "invalid-recipient")
@@ -178,16 +204,28 @@ class NotificationTest {
         assertEquals(NotificationStatus.DEAD, dead.status)
         assertEquals("invalid-recipient", dead.failureReason)
         assertEquals(1, dead.dispatchAttempts)
-        assertEquals(4, dead.uncommittedHistories.size)
+        assertEquals(3, dead.uncommittedHistories.size)
     }
 
     @Test
     @DisplayName("허용되지 않은 상태 전이는 예외로 차단한다")
     fun rejectInvalidTransitions() {
         val notification = notification()
+        val processing = notification.markProcessing(now.plusSeconds(1), "worker-1")
+        val failed = processing.markFailed(now.plusSeconds(2), "failed")
+        val notClaimable = listOf(
+            processing.markSent(now.plusSeconds(2)),
+            failed,
+            processing.markSuppressed(now.plusSeconds(2), "binding revoked"),
+            failed.markDead(now.plusSeconds(2), "failed"),
+        )
 
-        assertFailsWith<IllegalStateException> {
-            notification.markProcessing(now.plusSeconds(1), "worker-1")
+        assertEquals(
+            listOf(NotificationStatus.SENT, NotificationStatus.FAILED, NotificationStatus.SUPPRESSED, NotificationStatus.DEAD),
+            notClaimable.map { it.status },
+        )
+        notClaimable.forEach {
+            assertFailsWith<IllegalStateException> { it.markProcessing(now.plusSeconds(3), "worker-2") }
         }
         assertFailsWith<IllegalStateException> {
             notification.markSent(now.plusSeconds(1))
@@ -217,14 +255,14 @@ class NotificationTest {
         )
 
         assertEquals(ORIGIN, notification.origin)
-        assertEquals(ORIGIN, notification.markPublished(now.plusSeconds(1)).origin)
+        assertEquals(ORIGIN, notification.markProcessing(now.plusSeconds(1), "worker-1").origin)
     }
 
     @Test
     @DisplayName("수신처가 유효하지 않으면 PROCESSING에서 SUPPRESSED로 전이하고 이력을 남긴다")
     fun suppressedTransition() {
         val suppressedAt = now.plusSeconds(3)
-        val processing = publishedNotification().markProcessing(now.plusSeconds(2), "worker-1")
+        val processing = notification().markProcessing(now.plusSeconds(2), "worker-1")
 
         val suppressed = processing.markSuppressed(suppressedAt, "binding revoked")
 
@@ -250,7 +288,7 @@ class NotificationTest {
     }
 
     @ParameterizedTest
-    @EnumSource(value = NotificationStatus::class, names = ["PUBLISHED", "PUBLISH_FAILED", "RETRY_WAIT"])
+    @EnumSource(value = NotificationStatus::class, names = ["REQUESTED", "RETRY_WAIT"])
     @DisplayName("멈춘 알림은 시도 횟수를 유지한 채 REQUESTED로 되돌린다")
     fun republishStalled(status: NotificationStatus) {
         val stalled = restored(status, failureReason = "broker-down", dispatchAttempts = 2)
@@ -270,7 +308,7 @@ class NotificationTest {
     }
 
     @ParameterizedTest
-    @EnumSource(value = NotificationStatus::class, names = ["PUBLISHED", "PUBLISH_FAILED", "RETRY_WAIT"])
+    @EnumSource(value = NotificationStatus::class, names = ["REQUESTED", "RETRY_WAIT"])
     @DisplayName("재발행 기한을 넘긴 알림은 시도 횟수를 유지한 채 DEAD로 끝난다")
     fun expireStalled(status: NotificationStatus) {
         val stalled = restored(status, dispatchAttempts = 1)
@@ -293,7 +331,7 @@ class NotificationTest {
     @EnumSource(
         value = NotificationStatus::class,
         mode = EnumSource.Mode.EXCLUDE,
-        names = ["PUBLISHED", "PUBLISH_FAILED", "RETRY_WAIT"],
+        names = ["REQUESTED", "RETRY_WAIT"],
     )
     @DisplayName("멈춘 상태가 아니면 재발행하거나 기한으로 끝낼 수 없다")
     fun rejectRepublishAndExpireFromOtherStatus(status: NotificationStatus) {
@@ -306,7 +344,7 @@ class NotificationTest {
     @Test
     @DisplayName("재발행과 기한 종료는 빈 사유를 받지 않는다")
     fun rejectBlankReasonOfRepublishAndExpire() {
-        val stalled = restored(NotificationStatus.PUBLISHED)
+        val stalled = restored(NotificationStatus.REQUESTED)
 
         assertFailsWith<IllegalArgumentException> { stalled.republishToRequested(now.plusSeconds(1), " ") }
         assertFailsWith<IllegalArgumentException> { stalled.expireToDead(now.plusSeconds(1), " ") }
@@ -335,10 +373,6 @@ class NotificationTest {
             claimedAt = now.takeIf { processing },
             claimedBy = "worker-1".takeIf { processing },
         )
-    }
-
-    private fun publishedNotification(): Notification {
-        return notification().markPublished(now.plusSeconds(1))
     }
 
     private fun notification(requestId: String = REQUEST_ID): Notification {

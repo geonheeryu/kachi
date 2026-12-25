@@ -17,5 +17,6 @@ class PrometheusMetrics(private val http: JsonHttp, private val baseUrl: String)
 
     companion object {
         const val RECIPIENT_RESOLVE_TOTAL = "kachi_notification_recipient_resolve_total"
+        const val DISPATCH_TOTAL = "kachi_notification_dispatch_total"
     }
 }

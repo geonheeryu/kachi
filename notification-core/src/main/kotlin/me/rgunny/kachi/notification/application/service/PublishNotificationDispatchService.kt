@@ -5,18 +5,13 @@ import java.time.Instant
 import me.rgunny.kachi.notification.application.port.inbound.dispatch.PublishNotificationDispatchUseCase
 import me.rgunny.kachi.notification.application.port.inbound.dispatch.model.PublishNotificationDispatchResult
 import me.rgunny.kachi.notification.application.port.outbound.outbox.NotificationDispatchPublisher
-import me.rgunny.kachi.notification.application.port.outbound.notification.NotificationPublishPersistencePort
 import me.rgunny.kachi.notification.application.port.outbound.outbox.NotificationOutboxPersistencePort
 import me.rgunny.kachi.notification.domain.NotificationOutbox
 import org.slf4j.LoggerFactory
 
-/**
- * Outbox 기반 notification.dispatch 발행 application service.
- * PENDING outbox를 claim해 notification.dispatch로 발행하고 발행 결과를 상태에 반영한다.
- */
+/** Outbox 기반 notification.dispatch 발행 application service. */
 class PublishNotificationDispatchService(
     private val outboxPersistencePort: NotificationOutboxPersistencePort,
-    private val publishPersistencePort: NotificationPublishPersistencePort,
     private val dispatchPublisher: NotificationDispatchPublisher,
     private val policy: OutboxPublishPolicy,
     private val clock: Clock,
@@ -36,12 +31,10 @@ class PublishNotificationDispatchService(
         var staleRecovered = 0
         staleOutboxes.forEach { outbox ->
             val timedOut = outbox.recordFailure(PUBLISHING_TIMEOUT_REASON, policy.retryPolicy, now)
-            val finalized = publishPersistencePort.savePublishFailed(
+            val finalized = outboxPersistencePort.finalizePublishing(
                 outbox = timedOut,
                 expectedClaimedAt = claimedAtOf(outbox),
                 expectedClaimedBy = claimedByOf(outbox),
-                now = now,
-                reason = PUBLISHING_TIMEOUT_REASON,
             )
             if (finalized) {
                 staleRecovered += 1
@@ -70,18 +63,16 @@ class PublishNotificationDispatchService(
             }.exceptionOrNull()
 
             if (publishFailure != null) {
-                // 6. Kafka publish 실패는 retry 가능한 DB 상태로만 보정한다.
-                // 외부 side effect와 DB rollback은 묶을 수 없으므로, 실패 결과 반영만 Mongo transaction으로 확정한다.
+                // 6. Kafka publish 실패는 retry 가능한 outbox 상태로 보정한다.
+                // 실패 결과는 발행을 시작할 때 잡은 claim이 그대로일 때만 outbox에 확정한다.
                 val reason = publishFailure.message?.takeIf { it.isNotBlank() }
                     ?: publishFailure::class.simpleName
-                    ?: PUBLISH_FAILED
+                    ?: PUBLISH_FAILURE_FALLBACK_REASON
                 val failedOutbox = claimedOutbox.recordFailure(reason, policy.retryPolicy, now)
-                val finalized = publishPersistencePort.savePublishFailed(
+                val finalized = outboxPersistencePort.finalizePublishing(
                     outbox = failedOutbox,
                     expectedClaimedAt = claimedAtOf(claimedOutbox),
                     expectedClaimedBy = claimedByOf(claimedOutbox),
-                    now = now,
-                    reason = reason,
                 )
                 if (finalized) {
                     failed += 1
@@ -91,14 +82,13 @@ class PublishNotificationDispatchService(
                 return@forEach
             }
 
-            // 5. broker 발행이 끝난 뒤 outbox와 notification의 발행 완료 상태를 같은 DB transaction으로 맞춘다.
+            // 5. broker 발행이 끝난 뒤 발행 완료 상태를 claim 조건으로 outbox에 확정한다.
             // 발행이 visibility timeout보다 오래 걸려 다른 tick이 이 행을 회수했다면 claim이 달라져 결과가 버려진다.
             val publishedOutbox = claimedOutbox.markPublished(now)
-            val finalized = publishPersistencePort.savePublished(
+            val finalized = outboxPersistencePort.finalizePublishing(
                 outbox = publishedOutbox,
                 expectedClaimedAt = claimedAtOf(claimedOutbox),
                 expectedClaimedBy = claimedByOf(claimedOutbox),
-                now = now,
             )
             if (finalized) {
                 published += 1
@@ -146,6 +136,6 @@ class PublishNotificationDispatchService(
     private companion object {
         val log = LoggerFactory.getLogger(PublishNotificationDispatchService::class.java)
         const val PUBLISHING_TIMEOUT_REASON = "publishing-timeout"
-        const val PUBLISH_FAILED = "publish-failed"
+        const val PUBLISH_FAILURE_FALLBACK_REASON = "publish-failed"
     }
 }

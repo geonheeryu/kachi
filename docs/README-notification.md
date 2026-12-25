@@ -35,7 +35,7 @@ kachi의 notification 컨텍스트를 한곳에서 읽는 문서다. 핵심만 �
 ## 2. 기술 스택
 
 - Kotlin, Java 21, Spring Boot 4 (WebFlux, Coroutines)
-- MongoDB replica set: 알림·outbox·이력·DLT 저장, 다중 문서 트랜잭션
+- MongoDB replica set: 알림·outbox·이력·DLT 저장과 트랜잭션
 - Redis: 멱등 마커, 수신 주소 캐시
 - Kafka: 단계 사이의 전달과 재전달, DLT
 - Micrometer, Prometheus, Grafana
@@ -65,7 +65,7 @@ kachi의 notification 컨텍스트를 한곳에서 읽는 문서다. 핵심만 �
 
 ### Transactional Outbox
 
-DB 저장과 Kafka 발행은 한 트랜잭션으로 묶이지 않는다. 알림(`REQUESTED`)과 outbox(`PENDING`)를 한 MongoDB 트랜잭션에 기록하고, relay가 행마다 claim해 발행한 뒤 broker ack를 받고 claim이 그대로일 때만 결과를 확정한다. 실패는 지수 backoff(1초~1분)로 3회까지 시도하고, 그 뒤는 `DEAD`로 두어 운영 API로 복구한다. 회수가 만들 수 있는 중복 발행은 worker 쪽 멱등 가드가 흡수한다.
+DB 저장과 Kafka 발행은 한 트랜잭션으로 묶이지 않는다. 알림(`REQUESTED`)과 outbox(`PENDING`)를 한 MongoDB 트랜잭션에 기록하고, relay가 행마다 claim해 발행한 뒤 broker ack를 받고 claim이 그대로일 때만 결과를 확정한다. relay는 결과를 outbox에만 확정하고 알림은 건드리지 않으며, worker는 `REQUESTED`에서 claim한다. 실패는 지수 backoff(1초~1분)로 3회까지 시도하고, 그 뒤는 `DEAD`로 두어 운영 API로 복구한다. 회수가 만들 수 있는 중복 발행은 worker 쪽 멱등 가드가 흡수한다.
 
 상세문서: [ADR 013](decisions/013-notification-request-service-outbox-dispatch-flow.md) · [ADR 015](decisions/015-notification-outbox-publish-runtime.md) · [ADR 017](decisions/017-mongodb-replica-set-전환과-트랜잭션-전제.md)
 
@@ -88,11 +88,11 @@ DB 저장과 Kafka 발행은 한 트랜잭션으로 묶이지 않는다. 알림(
 
 ### 상태 전이와 처리권
 
-**Notification** (9 states)
+**Notification** (7 states)
 
 ![Notification 상태 전이](images/notification-states.svg)
 
-파란 선은 조건부 update(CAS)로 지키는 전이, 회색 실선은 발행 결과 반영, 점선은 운영자 조작이다. 종착 상태는 `SENT`, `SUPPRESSED`, `DEAD`다. `FAILED`는 이력만 남기고 같은 저장에서 `RETRY_WAIT`나 `DEAD`로 넘어간다.
+파란 선은 조건부 update(CAS)로 지키는 전이, 점선은 운영자 조작이다. 종착 상태는 `SENT`, `SUPPRESSED`, `DEAD`다. `FAILED`는 이력만 남기고 같은 저장에서 `RETRY_WAIT`나 `DEAD`로 넘어간다.
 
 **Outbox** (4 states)
 
@@ -104,7 +104,7 @@ DB 저장과 Kafka 발행은 한 트랜잭션으로 묶이지 않는다. 알림(
 | --- | --- | --- |
 | outbox claim | `_id` + `PENDING` + `nextRetryAt ≤ now` | 다른 relay가 가져간 것. 건너뛴다 |
 | outbox 결과 확정 | `_id` + `PUBLISHING` + `claimedAt` + `claimedBy` | 회수된 뒤 도착한 늦은 결과. 버린다 |
-| 알림 claim | `_id` + status ∈ {`PUBLISHED`, `RETRY_WAIT`} | 현재 상태를 다시 읽어 재시도 또는 skip |
+| 알림 claim | `_id` + status ∈ {`REQUESTED`, `RETRY_WAIT`} | 현재 상태를 다시 읽어 재시도 또는 skip |
 | 알림 결과 확정 | `_id` + `PROCESSING` + `claimedAt` + `claimedBy` | 늦은 worker의 결과. 현재 DB 상태를 따른다 |
 
 aggregate는 불변이고 전이 메서드가 새 인스턴스를 돌려준다. 전이 전 인스턴스가 들고 있는 claim 값이 확정의 기대값이다. 회수가 행을 가져가면 두 값이 바뀌므로, 별도 version 필드 없이 claim이 fencing token 역할을 한다. `PUBLISHING`과 `PROCESSING`에 30초 넘게 머문 행은 scheduler가 회수한다.
@@ -212,7 +212,7 @@ notification-service만 HTTP API를 갖는다. 경로 앞에 `/api/v1`이 붙는
 | --- | --- | --- | --- |
 | P1 | 회수 전 재전달 시 `RETRY_WAIT` 잔류 가능성 | worker가 claim 뒤 죽고 회수 전에 같은 메시지가 재전달되면 소비 선점이 남아 중복으로 ack된다 | 재현 테스트를 먼저 쓰고, `RETRY_WAIT`를 다시 투입하는 경로를 둔다 |
 | P1 | timeout 뒤 재시도의 중복 | webhook 채널에서 vendor는 받았는데 응답이 timeout이면 재시도가 다시 나간다 | timeout을 "결과 불명"으로 따로 분류해 sent 가드를 유지한다 |
-| P2 | CAS가 빠진 저장 경로 | 발행 결과 확정 시 알림 쪽 저장과 outbox 수동 복구가 조건 없는 저장이다 | 두 경로도 상태 조건부 update로 바꾼다 |
+| P2 | CAS가 빠진 저장 경로 | outbox 수동 복구가 조건 없는 저장이다 | 상태 조건부 update로 바꾼다 |
 | P2 | 발송 재시도 간격 | 고정 1초 간격 3회, 같은 토픽에서 제자리 재시도 | 재시도 전용 토픽 분리, `Retry-After`와 jitter 반영 |
 | P2 | 복구 순간의 트래픽 제어 | 원칙만 ADR 018에 있다 | vendor별 서킷 브레이커와 동시 호출 제한부터 적용한다 |
 | P2 | 목록 조회 페이징 | `limit`만 받고 조건도 상태 하나뿐이다 | 아래 |

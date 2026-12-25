@@ -28,7 +28,7 @@ import org.springframework.transaction.reactive.executeAndAwait
  *
  * dispatch claim은 `_id + status` 조건의 findAndModify로 처리한다.
  * Kafka는 at-least-once라 같은 dispatch 메시지가 retry/rebalance/replay로 다시 들어올 수 있다.
- * 이때 PUBLISHED 또는 RETRY_WAIT 상태인 알림만 PROCESSING으로 바꿔 처리권을 얻고,
+ * 이때 REQUESTED 또는 RETRY_WAIT 상태인 알림만 PROCESSING으로 바꿔 처리권을 얻고,
  * 이미 PROCESSING/SENT/DEAD 등으로 바뀐 알림은 claim에 실패하게 해서 중복 vendor 호출을 막는다.
  */
 @Repository
@@ -87,12 +87,12 @@ class NotificationMongoPersistenceAdapter(
             .awaitSingle()
     }
 
-    override suspend fun claimFromPublished(
+    override suspend fun claimFromRequested(
         notificationId: NotificationId,
         workerId: String,
         now: Instant,
     ): Notification? {
-        return claimProcessing(notificationId, NotificationStatus.PUBLISHED, workerId, now)
+        return claimProcessing(notificationId, NotificationStatus.REQUESTED, workerId, now)
     }
 
     override suspend fun claimFromRetryWait(

@@ -13,9 +13,10 @@ class FakeNotificationPersistencePort : NotificationPersistencePort {
     val notifications: List<Notification>
         get() = notificationsById.values.toList()
     var saveFailure: RuntimeException? = null
-    var claimPublishedEnabled = true
+    var claimRequestedEnabled = true
+    var claimRetryWaitEnabled = true
 
-    /** 다음 PUBLISHED claim 한 번이 던질 예외. */
+    /** 다음 REQUESTED claim 한 번이 던질 예외. */
     var claimFailure: RuntimeException? = null
     var retryWaitClaimCount = 0
 
@@ -48,7 +49,7 @@ class FakeNotificationPersistencePort : NotificationPersistencePort {
             .take(batchSize)
     }
 
-    override suspend fun claimFromPublished(
+    override suspend fun claimFromRequested(
         notificationId: NotificationId,
         workerId: String,
         now: Instant,
@@ -57,11 +58,11 @@ class FakeNotificationPersistencePort : NotificationPersistencePort {
             claimFailure = null
             throw it
         }
-        if (!claimPublishedEnabled) {
+        if (!claimRequestedEnabled) {
             return null
         }
         val notification = notificationsById[notificationId] ?: return null
-        if (notification.status != NotificationStatus.PUBLISHED) {
+        if (notification.status != NotificationStatus.REQUESTED) {
             return null
         }
         return notification.markProcessing(now, workerId).also(::put)
@@ -73,6 +74,9 @@ class FakeNotificationPersistencePort : NotificationPersistencePort {
         now: Instant,
     ): Notification? {
         retryWaitClaimCount += 1
+        if (!claimRetryWaitEnabled) {
+            return null
+        }
         val notification = notificationsById[notificationId] ?: return null
         if (notification.status != NotificationStatus.RETRY_WAIT) {
             return null

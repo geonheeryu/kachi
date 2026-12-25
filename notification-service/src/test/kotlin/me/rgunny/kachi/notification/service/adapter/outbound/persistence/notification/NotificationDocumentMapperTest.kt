@@ -26,7 +26,8 @@ class NotificationDocumentMapperTest {
             userId = "user-1",
         )
         val requestedAt = Instant.parse("2026-06-16T00:00:00Z")
-        val publishedAt = Instant.parse("2026-06-16T00:00:10Z")
+        val claimedAt = requestedAt.plusSeconds(10)
+        val sentAt = requestedAt.plusSeconds(20)
         val notification = Notification.request(
             requestId = "request-1",
             requester = "collector-service",
@@ -36,7 +37,8 @@ class NotificationDocumentMapperTest {
             origin = origin,
             now = requestedAt,
         )
-            .markPublished(publishedAt)
+            .markProcessing(claimedAt, "worker-1")
+            .markSent(sentAt)
 
         val document = mapper.toDocument(notification)
         val restored = mapper.toDomain(document)
@@ -54,22 +56,21 @@ class NotificationDocumentMapperTest {
         assertEquals("user-1", document.userId)
         assertEquals(origin, restored.origin)
         assertEquals(requestedAt, restored.requestedAt)
-        assertEquals(NotificationStatus.PUBLISHED, restored.status)
-        assertEquals(publishedAt, restored.updatedAt)
-        assertEquals(publishedAt, restored.lastTransitionAt)
-        assertEquals(0, restored.dispatchAttempts)
+        assertEquals(NotificationStatus.SENT, restored.status)
+        assertEquals(sentAt, restored.updatedAt)
+        assertEquals(sentAt, restored.lastTransitionAt)
+        assertEquals(1, restored.dispatchAttempts)
 
-        val historyDocument = mapper.toHistoryDocument(notification.uncommittedHistories.single())
+        val historyDocument = mapper.toHistoryDocument(notification.uncommittedHistories.last())
         assertEquals(notification.id.id.toString(), historyDocument.notificationId)
-        assertEquals(NotificationStatus.REQUESTED.name, historyDocument.fromStatus)
-        assertEquals(NotificationStatus.PUBLISHED.name, historyDocument.toStatus)
+        assertEquals(NotificationStatus.PROCESSING.name, historyDocument.fromStatus)
+        assertEquals(NotificationStatus.SENT.name, historyDocument.toStatus)
     }
 
     @Test
     @DisplayName("PROCESSING claim 정보를 document와 domain 사이에서 보존한다")
     fun roundTripProcessingClaim() {
         val requestedAt = Instant.parse("2026-06-16T00:00:00Z")
-        val publishedAt = Instant.parse("2026-06-16T00:00:10Z")
         val claimedAt = Instant.parse("2026-06-16T00:00:20Z")
         val notification = Notification.request(
             requestId = "request-2",
@@ -80,7 +81,6 @@ class NotificationDocumentMapperTest {
             origin = NotificationOrigin.NONE,
             now = requestedAt,
         )
-            .markPublished(publishedAt)
             .markProcessing(claimedAt, "worker-1")
 
         val document = mapper.toDocument(notification)
