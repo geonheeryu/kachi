@@ -8,6 +8,7 @@ import kotlin.test.assertNull
 import me.rgunny.kachi.story.adapter.inbound.messaging.SplitRequestedKafkaListener
 import me.rgunny.kachi.story.adapter.inbound.messaging.exception.InvalidNewsCollectedMessageException
 import me.rgunny.kachi.story.adapter.inbound.messaging.exception.InvalidSplitRequestedMessageException
+import me.rgunny.kachi.story.adapter.monitoring.StoryMetrics
 import me.rgunny.kachi.story.application.exception.StoryAssemblyException
 import me.rgunny.kachi.story.application.port.inbound.split.HandleSplitRequestUseCase
 import me.rgunny.kachi.story.fake.RecordingHandleSplitRequestUseCase
@@ -131,6 +132,7 @@ class StoryConsumerKafkaConfigTest {
             .withBean(HandleSplitRequestUseCase::class.java, { RecordingHandleSplitRequestUseCase() })
             .withBean(JsonMapper::class.java, { JsonMapper.builder().build() })
             .withBean(MeterRegistry::class.java, { SimpleMeterRegistry() })
+            .withBean(StoryMetrics::class.java)
             .withUserConfiguration(SplitRequestedKafkaListener::class.java)
     }
 

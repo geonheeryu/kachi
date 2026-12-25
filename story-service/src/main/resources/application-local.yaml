@@ -9,6 +9,14 @@ spring:
   kafka:
     bootstrap-servers: localhost:9092
 
+management:
+  metrics:
+    distribution:
+      slo:
+        # 정수와 단위로 적는 경계 값(Spring Boot DurationStyle의 2.5s 같은 소수 단위 바인딩 실패)
+        # 15s, 30s 경계의 근거(local inference slow-after 15s, timeout 30s)
+        "[kachi.story.inference.call.duration]": 100ms,250ms,500ms,1s,2s,5s,10s,15s,30s
+
 kachi:
   story:
     inference:

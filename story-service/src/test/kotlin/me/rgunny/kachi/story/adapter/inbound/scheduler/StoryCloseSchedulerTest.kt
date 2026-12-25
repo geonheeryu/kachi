@@ -1,9 +1,11 @@
 package me.rgunny.kachi.story.adapter.inbound.scheduler
 
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry
 import java.time.Duration
 import kotlin.test.assertEquals
 import kotlinx.coroutines.runBlocking
 import me.rgunny.kachi.story.adapter.inbound.close.StoryCloseExecutor
+import me.rgunny.kachi.story.adapter.monitoring.StoryMetrics
 import me.rgunny.kachi.story.application.port.inbound.close.CloseIdleStoriesUseCase
 import me.rgunny.kachi.story.application.port.inbound.close.model.CloseIdleStoriesResult
 import me.rgunny.kachi.story.fixture.StoryTestFixture
@@ -46,7 +48,7 @@ class StoryCloseSchedulerTest {
 
     private fun scheduler(useCase: CloseIdleStoriesUseCase, enabled: Boolean): StoryCloseScheduler {
         return StoryCloseScheduler(
-            executor = StoryCloseExecutor(useCase, StoryTestFixture.executionLock()),
+            executor = StoryCloseExecutor(useCase, StoryTestFixture.executionLock(), StoryMetrics(SimpleMeterRegistry())),
             settings = StoryCloseSchedulerSettings(
                 enabled = enabled,
                 interval = Duration.ofMinutes(10),
