@@ -39,7 +39,7 @@ class AiStoryArticleTest {
     }
 
     @Test
-    @DisplayName("요약 버전에 실리면 미요약이 아니고 두 번 실릴 수 없다")
+    @DisplayName("요약 버전에 실리면 수집 시각은 그대로이고 두 번 실릴 수 없다")
     fun summarizedInVersionOnce() {
         val article = AiTestFixture.storyArticle()
 
@@ -51,7 +51,7 @@ class AiStoryArticleTest {
     }
 
     @Test
-    @DisplayName("미요약 기사만 소속을 옮길 수 있다")
+    @DisplayName("미요약 기사만 수집 시각을 그대로 갖고 소속을 옮긴다")
     fun reassignOnlyPending() {
         val article = AiTestFixture.storyArticle()
 
