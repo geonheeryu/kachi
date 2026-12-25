@@ -42,7 +42,7 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
-      "description": "지표 요청에 응답하면 정상이다. 응답이 없으면 이 줄의 다른 숫자는 죽기 전의 값이다.",
+      "description": "지표 요청에 응답하면 정상이다. 응답이 없으면 이 줄의 다른 숫자는 비거나 죽기 전 구간의 값이다.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -902,7 +902,7 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
-      "description": "요약에 실린 가장 이른 기사가 story에 붙은 때부터 버전을 저장한 때까지. 기사가 적으면 60분까지 기다리는 것이 정상이다. bucket 경계 사이를 어림한 값이다.",
+      "description": "요약에 실린 가장 이른 기사가 story에 붙은 때부터 버전을 저장한 때까지. 기사가 적으면 60분까지 기다리는 것이 정상이다. bucket 경계 사이를 어림한 값이고 6시간보다 긴 것은 6시간으로 보인다.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -1165,21 +1165,6 @@
           {
             "matcher": {
               "id": "byName",
-              "options": "succeeded"
-            },
-            "properties": [
-              {
-                "id": "color",
-                "value": {
-                  "mode": "fixed",
-                  "fixedColor": "#338ced"
-                }
-              }
-            ]
-          },
-          {
-            "matcher": {
-              "id": "byName",
               "options": "completed"
             },
             "properties": [
@@ -1195,21 +1180,6 @@
           {
             "matcher": {
               "id": "byName",
-              "options": "partially_failed"
-            },
-            "properties": [
-              {
-                "id": "color",
-                "value": {
-                  "mode": "fixed",
-                  "fixedColor": "#fbb315"
-                }
-              }
-            ]
-          },
-          {
-            "matcher": {
-              "id": "byName",
               "options": "aborted"
             },
             "properties": [
@@ -1218,21 +1188,6 @@
                 "value": {
                   "mode": "fixed",
                   "fixedColor": "#fbb315"
-                }
-              }
-            ]
-          },
-          {
-            "matcher": {
-              "id": "byName",
-              "options": "failed"
-            },
-            "properties": [
-              {
-                "id": "color",
-                "value": {
-                  "mode": "fixed",
-                  "fixedColor": "#dc3c3d"
                 }
               }
             ]
@@ -1342,7 +1297,7 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
-      "description": "요약에 계속 실패해 멈춘 story의 수.",
+      "description": "요약에 계속 실패해 멈춘 story의 수. 늘면 아래 \"호출 실패의 까닭\"과 ai-service 로그의 격리 기록을 본다.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -1914,7 +1869,7 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
-      "description": "막혀서 부르지 않은 호출은 빼고 센다. 제한은 원격 모델이 10초, Ollama가 150초다.",
+      "description": "막혀서 부르지 않은 호출은 빼고 센다. 제한은 원격 모델이 10초, Ollama가 150초다. bucket 경계 사이를 어림한 값이다.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -2150,7 +2105,7 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
-      "description": "용도마다 막히지 않은 후보의 수.",
+      "description": "용도마다 막히지 않은 후보의 수. 줄면 \"막힌 모델\"에서 까닭을 본다.",
       "fieldConfig": {
         "defaults": {
           "color": {
