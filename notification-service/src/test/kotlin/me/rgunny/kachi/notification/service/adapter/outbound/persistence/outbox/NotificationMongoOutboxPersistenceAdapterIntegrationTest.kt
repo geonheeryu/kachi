@@ -3,14 +3,23 @@ package me.rgunny.kachi.notification.service.adapter.outbound.persistence.outbox
 import java.time.Duration
 import java.time.Instant
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 import kotlinx.coroutines.runBlocking
+import me.rgunny.kachi.notification.domain.Notification
+import me.rgunny.kachi.notification.domain.NotificationChannel
 import me.rgunny.kachi.notification.domain.NotificationId
+import me.rgunny.kachi.notification.domain.NotificationOrigin
 import me.rgunny.kachi.notification.domain.NotificationOutbox
 import me.rgunny.kachi.notification.domain.NotificationOutboxStatus
+import me.rgunny.kachi.notification.domain.NotificationStatus
 import me.rgunny.kachi.notification.domain.retry.RetryPolicy
 import me.rgunny.kachi.notification.service.adapter.outbound.persistence.PersistenceAdapterIntegrationTest
+import me.rgunny.kachi.notification.service.adapter.outbound.persistence.notification.NotificationDocument
+import me.rgunny.kachi.notification.service.adapter.outbound.persistence.notification.NotificationHistoryDocument
+import me.rgunny.kachi.notification.service.adapter.outbound.persistence.notification.NotificationMongoPersistenceAdapter
 import me.rgunny.kachi.notification.service.adapter.outbound.persistence.outbox.NotificationOutboxDocument
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.DisplayName
@@ -18,6 +27,7 @@ import org.junit.jupiter.api.Nested
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.data.mongodb.core.ReactiveMongoTemplate
+import org.springframework.data.mongodb.core.query.Criteria
 import org.springframework.data.mongodb.core.query.Query
 
 @DisplayName("NotificationMongoOutboxPersistenceAdapter 통합 테스트")
@@ -27,13 +37,20 @@ class NotificationMongoOutboxPersistenceAdapterIntegrationTest : PersistenceAdap
     private lateinit var adapter: NotificationMongoOutboxPersistenceAdapter
 
     @Autowired
+    private lateinit var notificationPersistenceAdapter: NotificationMongoPersistenceAdapter
+
+    @Autowired
     private lateinit var mongoTemplate: ReactiveMongoTemplate
 
     private val createdAt = Instant.parse("2026-06-16T00:00:00Z")
+    private val claimedAt = createdAt.plusSeconds(9)
+    private val transitionAt = createdAt.plusSeconds(10)
 
     @BeforeEach
     fun cleanUp() {
         mongoTemplate.remove(Query(), NotificationOutboxDocument::class.java).block()
+        mongoTemplate.remove(Query(), NotificationDocument::class.java).block()
+        mongoTemplate.remove(Query(), NotificationHistoryDocument::class.java).block()
     }
 
     @Nested
@@ -170,6 +187,231 @@ class NotificationMongoOutboxPersistenceAdapterIntegrationTest : PersistenceAdap
         }
     }
 
+    @Nested
+    @DisplayName("finalizePublishing()")
+    inner class FinalizePublishing {
+
+        @Test
+        @DisplayName("claim이 그대로면 발행 성공을 확정한다")
+        fun finalizePublished() = runBlocking {
+            val claimed = claimedOutbox(NotificationId.newId())
+
+            val finalized = adapter.finalizePublishing(
+                outbox = claimed.markPublished(transitionAt),
+                expectedClaimedAt = claimedAt,
+                expectedClaimedBy = PUBLISHER,
+            )
+
+            val saved = adapter.findById(claimed.id)
+            assertTrue(finalized)
+            assertNotNull(saved)
+            assertEquals(NotificationOutboxStatus.PUBLISHED, saved.outboxStatus)
+            assertEquals(transitionAt, saved.publishedAt)
+            assertNull(saved.claimedAt)
+            assertNull(saved.claimedBy)
+        }
+
+        @Test
+        @DisplayName("다른 publisher가 회수해 claimedBy가 바뀌었으면 발행 결과를 반영하지 않는다")
+        fun ignoreWhenClaimedByChanged() = runBlocking {
+            val claimed = claimedOutbox(NotificationId.newId())
+
+            val finalized = adapter.finalizePublishing(
+                outbox = claimed.markPublished(transitionAt),
+                expectedClaimedAt = claimedAt,
+                expectedClaimedBy = "publisher-2",
+            )
+
+            assertFalse(finalized)
+            assertStillClaimed(claimed)
+        }
+
+        @Test
+        @DisplayName("회수 후 다시 claim되어 claimedAt이 바뀌었으면 발행 결과를 반영하지 않는다")
+        fun ignoreWhenClaimedAtChanged() = runBlocking {
+            val claimed = claimedOutbox(NotificationId.newId())
+
+            val finalized = adapter.finalizePublishing(
+                outbox = claimed.markPublished(transitionAt),
+                expectedClaimedAt = claimedAt.minusSeconds(5),
+                expectedClaimedBy = PUBLISHER,
+            )
+
+            assertFalse(finalized)
+            assertStillClaimed(claimed)
+        }
+
+        @Test
+        @DisplayName("이미 PENDING으로 회수된 outbox에는 늦게 도착한 발행 결과를 반영하지 않는다")
+        fun ignoreWhenAlreadyRecovered() = runBlocking {
+            val claimed = claimedOutbox(NotificationId.newId())
+            // 다음 tick이 timeout으로 회수해 PENDING으로 되돌린 상태
+            adapter.save(
+                claimed.recordFailure(
+                    reason = "publishing-timeout",
+                    retryPolicy = retryPolicy(maxAttempts = 3),
+                    now = transitionAt.minusSeconds(1),
+                )
+            )
+
+            val finalized = adapter.finalizePublishing(
+                outbox = claimed.markPublished(transitionAt),
+                expectedClaimedAt = claimedAt,
+                expectedClaimedBy = PUBLISHER,
+            )
+
+            val saved = adapter.findById(claimed.id)
+            assertFalse(finalized)
+            assertNotNull(saved)
+            assertEquals(NotificationOutboxStatus.PENDING, saved.outboxStatus)
+            assertEquals("publishing-timeout", saved.lastError)
+        }
+
+        @Test
+        @DisplayName("재시도 한도 안의 발행 실패를 PENDING으로 확정한다")
+        fun finalizeRetryableFailure() = runBlocking {
+            val claimed = claimedOutbox(NotificationId.newId())
+            val failed = claimed.recordFailure(
+                reason = "broker-down",
+                retryPolicy = retryPolicy(maxAttempts = 3),
+                now = transitionAt,
+            )
+
+            val finalized = adapter.finalizePublishing(
+                outbox = failed,
+                expectedClaimedAt = claimedAt,
+                expectedClaimedBy = PUBLISHER,
+            )
+
+            val saved = adapter.findById(claimed.id)
+            assertTrue(finalized)
+            assertNotNull(saved)
+            assertEquals(NotificationOutboxStatus.PENDING, saved.outboxStatus)
+            assertEquals(1, saved.retryCount)
+            assertEquals("broker-down", saved.lastError)
+            assertEquals(failed.nextRetryAt, saved.nextRetryAt)
+            assertNull(saved.claimedAt)
+            assertNull(saved.claimedBy)
+        }
+
+        @Test
+        @DisplayName("재시도 한도에 닿은 발행 실패를 DEAD로 확정한다")
+        fun finalizeExhaustedFailure() = runBlocking {
+            val claimed = claimedOutbox(NotificationId.newId())
+
+            val finalized = adapter.finalizePublishing(
+                outbox = claimed.recordFailure(
+                    reason = "broker-down",
+                    retryPolicy = retryPolicy(maxAttempts = 1),
+                    now = transitionAt,
+                ),
+                expectedClaimedAt = claimedAt,
+                expectedClaimedBy = PUBLISHER,
+            )
+
+            val saved = adapter.findById(claimed.id)
+            assertTrue(finalized)
+            assertNotNull(saved)
+            assertEquals(NotificationOutboxStatus.DEAD, saved.outboxStatus)
+            assertEquals(1, saved.retryCount)
+            assertEquals("broker-down", saved.lastError)
+            assertNull(saved.claimedAt)
+            assertNull(saved.claimedBy)
+        }
+
+        @Test
+        @DisplayName("worker가 알림을 PROCESSING으로 claim한 뒤에도 발행 성공을 확정하고 알림은 건드리지 않는다")
+        fun finalizePublishedWhenNotificationProcessing() = runBlocking {
+            assertPublishedWithoutTouchingNotification(NotificationStatus.PROCESSING)
+        }
+
+        @Test
+        @DisplayName("worker가 알림을 SENT로 확정한 뒤에도 발행 성공을 확정하고 알림은 건드리지 않는다")
+        fun finalizePublishedWhenNotificationSent() = runBlocking {
+            assertPublishedWithoutTouchingNotification(NotificationStatus.SENT)
+        }
+
+        @Test
+        @DisplayName("worker가 알림을 PROCESSING으로 claim한 뒤에도 stale 회수 실패를 확정하고 알림은 건드리지 않는다")
+        fun finalizeStaleFailureWhenNotificationProcessing() = runBlocking {
+            assertStaleFailureWithoutTouchingNotification(NotificationStatus.PROCESSING)
+        }
+
+        @Test
+        @DisplayName("worker가 알림을 SENT로 확정한 뒤에도 stale 회수 실패를 확정하고 알림은 건드리지 않는다")
+        fun finalizeStaleFailureWhenNotificationSent() = runBlocking {
+            assertStaleFailureWithoutTouchingNotification(NotificationStatus.SENT)
+        }
+
+        @Test
+        @DisplayName("알림 문서가 없는 outbox도 발행 성공을 확정한다")
+        fun finalizePublishedWithoutNotification() = runBlocking {
+            val notificationId = NotificationId.newId()
+            val claimed = claimedOutbox(notificationId)
+
+            val finalized = adapter.finalizePublishing(
+                outbox = claimed.markPublished(transitionAt),
+                expectedClaimedAt = claimedAt,
+                expectedClaimedBy = PUBLISHER,
+            )
+
+            assertTrue(finalized)
+            assertEquals(NotificationOutboxStatus.PUBLISHED, adapter.findById(claimed.id)?.outboxStatus)
+            assertNull(findNotificationDocument(notificationId))
+        }
+
+        private suspend fun assertPublishedWithoutTouchingNotification(notificationStatus: NotificationStatus) {
+            val notification = notificationPersistenceAdapter.save(notificationAhead(notificationStatus))
+            val claimed = claimedOutbox(notification.id)
+            val documentBefore = findNotificationDocument(notification.id)
+            val historiesBefore = countHistories(notification.id)
+
+            val finalized = adapter.finalizePublishing(
+                outbox = claimed.markPublished(transitionAt),
+                expectedClaimedAt = claimedAt,
+                expectedClaimedBy = PUBLISHER,
+            )
+
+            assertTrue(finalized)
+            assertEquals(NotificationOutboxStatus.PUBLISHED, adapter.findById(claimed.id)?.outboxStatus)
+            assertNotNull(documentBefore)
+            assertEquals(documentBefore, findNotificationDocument(notification.id))
+            assertEquals(historiesBefore, countHistories(notification.id))
+        }
+
+        private suspend fun assertStaleFailureWithoutTouchingNotification(notificationStatus: NotificationStatus) {
+            val notification = notificationPersistenceAdapter.save(notificationAhead(notificationStatus))
+            val claimed = claimedOutbox(notification.id)
+            val documentBefore = findNotificationDocument(notification.id)
+            val historiesBefore = countHistories(notification.id)
+
+            val finalized = adapter.finalizePublishing(
+                outbox = claimed.recordFailure(
+                    reason = "publishing-timeout",
+                    retryPolicy = retryPolicy(maxAttempts = 3),
+                    now = transitionAt,
+                ),
+                expectedClaimedAt = claimedAt,
+                expectedClaimedBy = PUBLISHER,
+            )
+
+            assertTrue(finalized)
+            assertEquals(NotificationOutboxStatus.PENDING, adapter.findById(claimed.id)?.outboxStatus)
+            assertNotNull(documentBefore)
+            assertEquals(documentBefore, findNotificationDocument(notification.id))
+            assertEquals(historiesBefore, countHistories(notification.id))
+        }
+
+        private suspend fun assertStillClaimed(claimed: NotificationOutbox) {
+            val saved = adapter.findById(claimed.id)
+
+            assertNotNull(saved)
+            assertEquals(NotificationOutboxStatus.PUBLISHING, saved.outboxStatus)
+            assertEquals(claimedAt, saved.claimedAt)
+            assertEquals(PUBLISHER, saved.claimedBy)
+        }
+    }
+
     private fun outbox(partitionKey: String = "user-1"): NotificationOutbox {
         return NotificationOutbox.create(
             notificationId = NotificationId.newId(),
@@ -178,5 +420,62 @@ class NotificationMongoOutboxPersistenceAdapterIntegrationTest : PersistenceAdap
             eventPayload = """{"notificationId":"n1"}""",
             now = createdAt,
         )
+    }
+
+    private suspend fun claimedOutbox(notificationId: NotificationId): NotificationOutbox {
+        val outbox = NotificationOutbox.create(
+            notificationId = notificationId,
+            topic = "notification.dispatch",
+            partitionKey = "user-1",
+            eventPayload = """{"notificationId":"${notificationId.id}"}""",
+            now = createdAt,
+        )
+        adapter.save(outbox)
+
+        return adapter.claimPublishing(outbox.id, PUBLISHER, claimedAt)!!
+    }
+
+    private fun notificationAhead(status: NotificationStatus): Notification {
+        val processing = status == NotificationStatus.PROCESSING
+
+        return Notification.restore(
+            id = NotificationId.newId(),
+            requestId = "request-${status.name.lowercase()}",
+            requester = "collector-service",
+            channel = NotificationChannel.SLACK,
+            recipientId = "user-1",
+            message = "hello",
+            origin = NotificationOrigin.NONE,
+            requestedAt = createdAt,
+            status = status,
+            failureReason = null,
+            updatedAt = claimedAt,
+            lastTransitionAt = claimedAt,
+            dispatchAttempts = if (processing) 0 else 1,
+            claimedAt = if (processing) claimedAt else null,
+            claimedBy = if (processing) "worker-1" else null,
+        )
+    }
+
+    private fun retryPolicy(maxAttempts: Int): RetryPolicy {
+        return RetryPolicy(
+            maxAttempts = maxAttempts,
+            baseDelay = Duration.ofSeconds(10),
+            maxDelay = Duration.ofMinutes(1),
+        )
+    }
+
+    private fun findNotificationDocument(notificationId: NotificationId): NotificationDocument? {
+        return mongoTemplate.findById(notificationId.id.toString(), NotificationDocument::class.java).block()
+    }
+
+    private fun countHistories(notificationId: NotificationId): Long {
+        val query = Query.query(Criteria.where("notificationId").`is`(notificationId.id.toString()))
+
+        return mongoTemplate.count(query, NotificationHistoryDocument::class.java).block()!!
+    }
+
+    private companion object {
+        const val PUBLISHER = "publisher-1"
     }
 }

@@ -30,6 +30,22 @@ interface NotificationOutboxPersistencePort {
     ): NotificationOutbox?
 
     /**
+     * 발행 결과를 outbox 문서 하나에 확정하는 함수.
+     *
+     * 저장된 행이 기대한 claim을 든 PUBLISHING일 때만 반영하고, 알림 문서는 읽지도 쓰지도 않는다.
+     *
+     * @param outbox 전이가 끝난 outbox(발행 성공 또는 실패 기록의 결과)
+     * @param expectedClaimedAt 전이 전 outbox가 들고 있던 claim 시각
+     * @param expectedClaimedBy 전이 전 outbox가 들고 있던 claim 소유자
+     * @return 반영했으면 true, 조건이 어긋나 아무것도 바꾸지 않았으면 false
+     */
+    suspend fun finalizePublishing(
+        outbox: NotificationOutbox,
+        expectedClaimedAt: Instant,
+        expectedClaimedBy: String,
+    ): Boolean
+
+    /**
      * visibility timeout을 넘긴 PUBLISHING outbox 조회.
      *
      * publisher 인스턴스가 claim 후 중단된 경우 recovery scheduler가 실패 처리 또는 재시도 대상으로 삼는다.
