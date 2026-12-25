@@ -197,7 +197,7 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
-      "description": "최근 10분에 외부 채널을 부른 것 가운데 실패로 끝난 비율. 채널과 까닭은 아래 \"채널 호출 실패의 까닭\"에 있다. 지표 수집이 2분 넘게 끊기면 10분 뒤에 서비스가 뜬 뒤 쌓인 값이 잠깐 보인다.",
+      "description": "최근 10분에 외부 채널을 부른 것 가운데 실패로 끝난 비율. 채널과 까닭은 아래 \"채널 호출 실패의 까닭\"에 있다. 지표 수집이 2분 넘게 끊겼다가 이어지면 그 뒤 10분 안에는 서비스가 뜬 뒤 쌓인 값이 보일 수 있다.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -1889,7 +1889,7 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
-      "description": "요약이 생긴 때부터 라우팅을 끝낸 때까지. 격리 이벤트는 재지 않는다. 1분을 넘으면 ai-service의 발행이 밀렸거나 라우팅의 소비가 밀린 것이다. bucket 경계 사이를 어림한 값이고 30분보다 긴 것은 30분으로 보인다. 지표 수집이 2분 넘게 끊기면 30분 뒤에 서비스가 뜬 뒤 쌓인 값이 잠깐 보인다.",
+      "description": "요약이 생긴 때부터 라우팅을 끝낸 때까지. 격리 이벤트는 재지 않는다. 1분을 넘으면 ai-service의 발행이 밀렸거나 라우팅의 소비가 밀린 것이다. bucket 경계 사이를 어림한 값이고 30분보다 긴 것은 30분으로 보인다. 지표 수집이 2분 넘게 끊겼다가 이어지면 그 뒤 30분 안에는 서비스가 뜬 뒤 쌓인 값이 보일 수 있다.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -2125,7 +2125,7 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
-      "description": "최근 10분에 알림 요청을 저장한 결과. duplicated는 이미 접수한 요청이라 버린 것이다. 라우팅한 대상이 있는데 accepted가 없으면 notification-service의 소비를 본다. 지표 수집이 2분 넘게 끊기면 10분 뒤에 서비스가 뜬 뒤 쌓인 값이 잠깐 보인다.",
+      "description": "최근 10분에 알림 요청을 저장한 결과. duplicated는 이미 접수한 요청이라 버린 것이다. 라우팅한 대상이 있는데 accepted가 없으면 notification-service의 소비를 본다. 지표 수집이 2분 넘게 끊겼다가 이어지면 그 뒤 10분 안에는 서비스가 뜬 뒤 쌓인 값이 보일 수 있다.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -2268,7 +2268,7 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
-      "description": "최근 10분에 메시지 하나를 처리한 결과. suppressed는 받을 주소가 없거나 이미 보낸 것으로 보여 보내지 않은 것, duplicated는 같은 메시지를 다시 받은 것, not_ready는 다른 시도와 겹쳐 다시 받는 것이다. retry_wait가 이어지면 외부 채널을 본다. 지표 수집이 2분 넘게 끊기면 10분 뒤에 서비스가 뜬 뒤 쌓인 값이 잠깐 보인다.",
+      "description": "최근 10분에 메시지 하나를 처리한 결과. suppressed는 받을 주소가 없거나 이미 보낸 것으로 보여 보내지 않은 것, duplicated는 같은 메시지를 다시 받은 것, not_ready는 다른 시도와 겹쳐 다시 받는 것이다. retry_wait가 이어지면 외부 채널을 본다. 지표 수집이 2분 넘게 끊겼다가 이어지면 그 뒤 10분 안에는 서비스가 뜬 뒤 쌓인 값이 보일 수 있다.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -2486,7 +2486,7 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
-      "description": "최근 10분의 실패를 채널과 분류로 나눈 수. RATE_LIMITED는 호출 한도, AUTHORIZATION_ERROR는 권한이 끊긴 webhook이나 token, VALIDATION_ERROR는 지워진 webhook처럼 다시 보내도 받지 않는 요청, TIMEOUT과 TRANSIENT_ERROR는 외부 채널의 장애다. 실패가 없으면 합계만 0으로 나온다. 지표 수집이 2분 넘게 끊기면 10분 뒤에 서비스가 뜬 뒤 쌓인 값이 잠깐 보인다.",
+      "description": "최근 10분의 실패를 채널과 분류로 나눈 수. RATE_LIMITED는 호출 한도, AUTHORIZATION_ERROR는 권한이 끊긴 webhook이나 token, VALIDATION_ERROR는 지워진 webhook처럼 다시 보내도 받지 않는 요청, TIMEOUT과 TRANSIENT_ERROR는 외부 채널의 장애다. 실패가 없으면 합계만 0으로 나온다. 지표 수집이 2분 넘게 끊겼다가 이어지면 그 뒤 10분 안에는 서비스가 뜬 뒤 쌓인 값이 보일 수 있다.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -2595,7 +2595,7 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
-      "description": "외부 채널이 답할 때까지 걸린 시간. 실패한 호출도 든다. 5초가 응답 제한이다. bucket 경계 사이를 어림한 값이고 5초보다 긴 것은 5초로 보인다. 지표 수집이 2분 넘게 끊기면 30분 뒤에 서비스가 뜬 뒤 쌓인 값이 잠깐 보인다.",
+      "description": "외부 채널이 답할 때까지 걸린 시간. 실패한 호출도 든다. 5초가 응답 제한이다. bucket 경계 사이를 어림한 값이고 5초보다 긴 것은 5초로 보인다. 지표 수집이 2분 넘게 끊겼다가 이어지면 그 뒤 30분 안에는 서비스가 뜬 뒤 쌓인 값이 보일 수 있다.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -2768,7 +2768,7 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
-      "description": "최근 10분에 보내기 직전 주소를 찾은 결과. unavailable은 사용자가 채널을 연결하지 않았거나 끊은 것이라 보내지 않는다. failed user_service가 보이면 user-service를, failed cache가 보이면 Redis를 본다. 지표 수집이 2분 넘게 끊기면 10분 뒤에 서비스가 뜬 뒤 쌓인 값이 잠깐 보인다.",
+      "description": "최근 10분에 보내기 직전 주소를 찾은 결과. unavailable은 사용자가 채널을 연결하지 않았거나 끊은 것이라 보내지 않는다. failed user_service가 보이면 user-service를, failed cache가 보이면 Redis를 본다. 지표 수집이 2분 넘게 끊겼다가 이어지면 그 뒤 10분 안에는 서비스가 뜬 뒤 쌓인 값이 보일 수 있다.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -2941,7 +2941,7 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
-      "description": "최근 10분에 처리 중 30초 넘게 멈춘 알림을 회수한 결과. 보이면 worker가 발송 도중 죽었거나 MongoDB나 Redis가 오래 답하지 않은 것이다. dead는 시도 횟수를 다 써 포기한 것이고, skipped는 회수하는 사이에 상태가 바뀌어 그대로 둔 것이다. 지표 수집이 2분 넘게 끊기면 10분 뒤에 서비스가 뜬 뒤 쌓인 값이 잠깐 보인다.",
+      "description": "최근 10분에 처리 중 30초 넘게 멈춘 알림을 회수한 결과. 보이면 worker가 발송 도중 죽었거나 MongoDB나 Redis가 오래 답하지 않은 것이다. dead는 시도 횟수를 다 써 포기한 것이고, skipped는 회수하는 사이에 상태가 바뀌어 그대로 둔 것이다. 지표 수집이 2분 넘게 끊겼다가 이어지면 그 뒤 10분 안에는 서비스가 뜬 뒤 쌓인 값이 보일 수 있다.",
       "fieldConfig": {
         "defaults": {
           "color": {

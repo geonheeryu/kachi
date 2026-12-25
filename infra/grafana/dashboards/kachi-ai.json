@@ -1876,7 +1876,7 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
-      "description": "막혀서 부르지 않은 호출은 빼고 센다. 제한은 원격 모델이 10초, Ollama가 150초다. bucket 경계 사이를 어림한 값이다. 지표 수집이 2분 넘게 끊기면 30분 뒤에 서비스가 뜬 뒤 쌓인 값이 잠깐 보인다.",
+      "description": "막혀서 부르지 않은 호출은 빼고 센다. 제한은 원격 모델이 10초, Ollama가 150초다. bucket 경계 사이를 어림한 값이다. 지표 수집이 2분 넘게 끊겼다가 이어지면 그 뒤 30분 안에는 서비스가 뜬 뒤 쌓인 값이 보일 수 있다.",
       "fieldConfig": {
         "defaults": {
           "color": {
