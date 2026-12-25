@@ -3,8 +3,11 @@ package me.rgunny.kachi.collector.config
 import io.netty.channel.ChannelOption
 import io.netty.handler.timeout.ReadTimeoutHandler
 import io.netty.handler.timeout.WriteTimeoutHandler
+import me.rgunny.kachi.collector.adapter.monitoring.CollectorMetrics
+import me.rgunny.kachi.collector.adapter.outbound.news.MeteredNewsProvider
 import me.rgunny.kachi.collector.adapter.outbound.news.google.GoogleNewsRssProvider
 import me.rgunny.kachi.collector.adapter.outbound.news.google.GoogleNewsSettings
+import me.rgunny.kachi.collector.application.port.outbound.news.NewsProviderPort
 import org.springframework.beans.factory.annotation.Qualifier
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 import org.springframework.boot.context.properties.EnableConfigurationProperties
@@ -42,7 +45,7 @@ class GoogleNewsConfig {
     }
 
     /**
-     * Google News RSS provider를 application 출력 포트 구현체로 등록한다.
+     * Google News RSS provider를 호출 지표 Decorator로 감싸 application 출력 포트 구현체로 등록한다.
      */
     @Bean
     @ConditionalOnProperty(
@@ -54,15 +57,20 @@ class GoogleNewsConfig {
     fun googleNewsRssProvider(
         @Qualifier("googleNewsWebClient")
         googleNewsWebClient: WebClient,
-        properties: GoogleNewsProperties
-    ): GoogleNewsRssProvider {
-        return GoogleNewsRssProvider(
-            webClient = googleNewsWebClient,
-            settings = GoogleNewsSettings(
-                rssSearchPath = properties.rssSearchPath,
-                languageCode = properties.languageCode,
-                countryCode = properties.countryCode
-            )
+        properties: GoogleNewsProperties,
+        metrics: CollectorMetrics
+    ): NewsProviderPort {
+        return MeteredNewsProvider(
+            delegate = GoogleNewsRssProvider(
+                webClient = googleNewsWebClient,
+                settings = GoogleNewsSettings(
+                    rssSearchPath = properties.rssSearchPath,
+                    languageCode = properties.languageCode,
+                    countryCode = properties.countryCode
+                ),
+                metrics = metrics
+            ),
+            metrics = metrics
         )
     }
 

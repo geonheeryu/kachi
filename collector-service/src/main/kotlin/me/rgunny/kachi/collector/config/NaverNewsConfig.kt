@@ -3,8 +3,11 @@ package me.rgunny.kachi.collector.config
 import io.netty.channel.ChannelOption
 import io.netty.handler.timeout.ReadTimeoutHandler
 import io.netty.handler.timeout.WriteTimeoutHandler
+import me.rgunny.kachi.collector.adapter.monitoring.CollectorMetrics
+import me.rgunny.kachi.collector.adapter.outbound.news.MeteredNewsProvider
 import me.rgunny.kachi.collector.adapter.outbound.news.naver.NaverNewsSearchProvider
 import me.rgunny.kachi.collector.adapter.outbound.news.naver.NaverNewsSettings
+import me.rgunny.kachi.collector.application.port.outbound.news.NewsProviderPort
 import org.springframework.beans.factory.annotation.Qualifier
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 import org.springframework.boot.context.properties.EnableConfigurationProperties
@@ -43,7 +46,7 @@ class NaverNewsConfig {
     }
 
     /**
-     * Naver News Search provider를 application 출력 포트 구현체로 등록한다.
+     * Naver News Search provider를 호출 지표 Decorator로 감싸 application 출력 포트 구현체로 등록한다.
      */
     @Bean
     @ConditionalOnProperty(
@@ -54,18 +57,23 @@ class NaverNewsConfig {
     fun naverNewsSearchProvider(
         @Qualifier("naverNewsWebClient")
         naverNewsWebClient: WebClient,
-        properties: NaverNewsProperties
-    ): NaverNewsSearchProvider {
-        return NaverNewsSearchProvider(
-            webClient = naverNewsWebClient,
-            settings = NaverNewsSettings(
-                newsSearchPath = properties.newsSearchPath,
-                clientId = properties.clientId,
-                clientSecret = properties.clientSecret,
-                display = properties.display,
-                start = properties.start,
-                sort = properties.sort
-            )
+        properties: NaverNewsProperties,
+        metrics: CollectorMetrics
+    ): NewsProviderPort {
+        return MeteredNewsProvider(
+            delegate = NaverNewsSearchProvider(
+                webClient = naverNewsWebClient,
+                settings = NaverNewsSettings(
+                    newsSearchPath = properties.newsSearchPath,
+                    clientId = properties.clientId,
+                    clientSecret = properties.clientSecret,
+                    display = properties.display,
+                    start = properties.start,
+                    sort = properties.sort
+                ),
+                metrics = metrics
+            ),
+            metrics = metrics
         )
     }
 

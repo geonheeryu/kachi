@@ -1,6 +1,7 @@
 package me.rgunny.kachi.collector.adapter.outbound.news.google
 
 import kotlinx.coroutines.reactor.awaitSingle
+import me.rgunny.kachi.collector.adapter.monitoring.CollectorMetrics
 import me.rgunny.kachi.collector.adapter.outbound.news.HtmlText
 import me.rgunny.kachi.collector.adapter.outbound.news.NewsProviderFailureClassifier
 import me.rgunny.kachi.collector.application.port.outbound.news.model.CollectedArticle
@@ -17,7 +18,8 @@ import javax.xml.parsers.DocumentBuilderFactory
 
 class GoogleNewsRssProvider(
     private val webClient: WebClient,
-    private val settings: GoogleNewsSettings
+    private val settings: GoogleNewsSettings,
+    private val metrics: CollectorMetrics
 ) : NewsProviderPort {
 
     override val source: NewsSource = NewsSource.GOOGLE
@@ -43,13 +45,17 @@ class GoogleNewsRssProvider(
             .awaitSingle()
 
         // 2. parseRss(xml)로 RSS item 목록을 만든다.
-        val rssItems = parseRss(xml)
+        val feed = parseRss(xml)
 
         // 3. 제목·URL·발췌문·발행 시각 중 하나라도 없는 item은 adapter 안에서 제외한다. 도메인 News는 넷을 모두 요구한다.
-        return rssItems.mapNotNull { toCollectedArticleOrNull(it) }
+        val articles = feed.items.mapNotNull { toCollectedArticleOrNull(it) }
+
+        // 4. parseRss와 변환에서 뺀 item 수를 센다.
+        metrics.recordIncompleteItemsDropped(source, feed.itemCount - articles.size)
+        return articles
     }
 
-    private fun parseRss(xml: String): List<GoogleRssItem> {
+    private fun parseRss(xml: String): GoogleRssFeed {
         // 1. JDK DocumentBuilderFactory를 만든다.
         // 2. XXE 방지를 위해 외부 entity, DTD 로딩을 비활성화한다.
         val factory = DocumentBuilderFactory.newInstance().apply {
@@ -90,7 +96,7 @@ class GoogleNewsRssProvider(
             )
         }
 
-        return items
+        return GoogleRssFeed(itemCount = itemNodes.length, items = items)
     }
 
     /**
