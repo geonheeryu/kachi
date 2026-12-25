@@ -119,7 +119,7 @@ class AiStoryPersistenceAdapter(
 }
 
 /**
- * 가장 오래 기다린 미요약 기사를 가진 story 하나를 찾는 조회문.
+ * 가장 오래 기다린 미요약 기사를 가진 story 하나를 찾는 조회문을 만드는 함수.
  *
  * 미요약 기사가 없거나 흡수된 story의 oldestPendingAt은 null이다.
  */
