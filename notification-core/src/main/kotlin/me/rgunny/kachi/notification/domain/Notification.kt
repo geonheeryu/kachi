@@ -244,34 +244,6 @@ class Notification private constructor(
     }
 
     /**
-     * 운영자 수동 복구 처리.
-     * NotificationStatus: [DEAD --> REQUESTED]
-     */
-    fun recoverDeadToRequested(now: Instant, reason: String): Notification {
-        require(reason.isNotBlank()) { "reason must not be blank" }
-        check(status == NotificationStatus.DEAD) {
-            "recoverDeadToRequested requires DEAD, current=$status"
-        }
-
-        return copy(
-            status = NotificationStatus.REQUESTED,
-            failureReason = null,
-            updatedAt = now,
-            lastTransitionAt = now,
-            dispatchAttempts = 0,
-            claimedAt = null,
-            claimedBy = null,
-            uncommittedHistories = uncommittedHistories + NotificationHistory.record(
-                notificationId = id,
-                fromStatus = status,
-                toStatus = NotificationStatus.REQUESTED,
-                createdAt = now,
-                reason = reason,
-            ),
-        )
-    }
-
-    /**
      * 발송이 끝나지 않은 채 오래 머문 알림을 다시 발행할 상태로 되돌리는 함수.
      *
      * NotificationStatus: [REQUESTED | RETRY_WAIT -> REQUESTED]
