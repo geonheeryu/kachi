@@ -37,6 +37,7 @@ import argparse
 import json
 import posixpath
 import re
+import subprocess
 import sys
 from pathlib import Path
 from typing import Callable
@@ -125,8 +126,9 @@ def prose_errors(allow: Allowlist, rels: list[str], read: Callable[[str], str | 
 
 EM_DASH = "\u2014"
 EM_DASH_SUFFIXES = ("", ".md", ".kt", ".kts", ".java", ".py", ".sh", ".js", ".yml", ".yaml", ".sql", ".lua", ".properties")
-EXPERIMENT_DATA = re.compile(r"^experiments/[^/]+/(?!README\.md$|src/|scripts/)")
-QUOTED = re.compile(r'"(?:[^"\n]|\n(?!\s*\n))*"|\u201c(?:[^\u201d\n]|\n(?!\s*\n))*\u201d')
+EXPERIMENT_DATA = re.compile(r"^experiments/[^/]+/(?:(?!src/|scripts/)[^/]+/|result[^/]*$)")
+SAME_BLOCK = r"\n(?!\s*(?:\n|\||[-*] |\d+\. |#))"  # 다음 줄이 빈 줄, 표의 행, 목록 항목, 제목이 아닐 때
+QUOTED = re.compile(rf'"(?:[^"\n]|{SAME_BLOCK})*"|\u201c(?:[^\u201d\n]|{SAME_BLOCK})*\u201d')
 HUNK_START = re.compile(r"^@@ -\S+ \+(\d+)")
 
 
@@ -147,7 +149,7 @@ def added_line_numbers(patch: str) -> list[int]:
 
 
 def blank_quotations(text: str) -> str:
-    """큰따옴표 인용을 지운다. 인용은 한 문단 안에서 여러 줄에 걸칠 수 있고, 줄 번호는 그대로 둔다."""
+    """큰따옴표 인용을 지운다. 인용은 한 문단이나 한 목록 항목 안에서 여러 줄에 걸칠 수 있고, 줄 번호는 그대로 둔다."""
     return QUOTED.sub(lambda matched: "\n" * matched.group().count("\n"), text)
 
 
@@ -173,20 +175,26 @@ def em_dash_errors(rel: str, text: str, added: list[int], moved: set[str]) -> li
     ]
 
 
-def staged_em_dash_errors(root: Path, rels: list[str], read: Callable[[str], str | None]) -> list[str]:
+def git_text(*args: str, cwd: Path) -> str:
+    """git의 출력을 읽는다. UTF-8이 아닌 파일이 커밋에 있어도 멈추지 않게 읽을 수 없는 바이트는 대체 문자로 바꾼다."""
+    done = subprocess.run(["git", *args], cwd=str(cwd), capture_output=True)
+    if done.returncode != 0:
+        raise HarnessError(f"git {' '.join(args)} 실패({done.returncode}): {done.stderr.decode('utf-8', 'replace').strip()}")
+    return done.stdout.decode("utf-8", "replace")
+
+
+def staged_em_dash_errors(root: Path) -> list[str]:
     if git("rev-parse", "-q", "--verify", "MERGE_HEAD", cwd=root, check=False).returncode == 0:
         return []  # 병합 커밋에서는 합쳐진 브랜치의 줄이 모두 더한 줄로 보인다
     diff = ("diff", "--cached", "--no-renames", "-U0", "--no-color", "--no-ext-diff")
-    moved = {line[1:] for line in git(*diff, cwd=root).stdout.split("\n") if line.startswith("-") and EM_DASH in line}
+    moved = {line[1:] for line in git_text(*diff, cwd=root).split("\n") if line.startswith("-") and EM_DASH in line}
     errors = []
-    for rel in rels:
+    for rel in git_paths("diff", "--cached", "--name-only", "--diff-filter=d", cwd=root):
         if Path(rel).suffix not in EM_DASH_SUFFIXES or EXPERIMENT_DATA.match(rel):
             continue
-        text = read(rel)
-        if text is None or EM_DASH not in text:
-            continue
-        patch = git(*diff, "--", f":(literal){rel}", cwd=root).stdout
-        errors.extend(em_dash_errors(rel, text, added_line_numbers(patch), moved))
+        patch = git_text(*diff, "--", f":(literal){rel}", cwd=root)
+        if EM_DASH in patch:
+            errors.extend(em_dash_errors(rel, git_text("show", f":{rel}", cwd=root), added_line_numbers(patch), moved))
     return errors
 
 
@@ -378,7 +386,7 @@ def check_staged(root: Path, config_rel: str) -> list[str]:
     if any(rel.startswith(ADR_DIR) for rel in staged):
         adr_paths = git_paths("ls-files", "--", ADR_DIR, cwd=root)
         ledger = adr_ledger_errors(adr_paths, read_index_any) + adr_mark_errors(adr_paths, read_index_any, tracked_exists(root))
-    return errors + line_limit_errors(allow, read_index) + prose_errors(allow, staged_docs, read_index) + staged_em_dash_errors(root, sorted(staged), read_index) + ledger
+    return errors + line_limit_errors(allow, read_index) + prose_errors(allow, staged_docs, read_index) + staged_em_dash_errors(root) + ledger
 
 
 def main() -> None:

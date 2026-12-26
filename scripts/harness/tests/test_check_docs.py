@@ -79,6 +79,17 @@ class EmDashTests(unittest.TestCase):
         text = f'길이는 5"다\n\n줄{self.DASH} "인용"\n'
         self.assertEqual(len(check_docs.em_dash_errors("d.md", text, [3], set())), 1)
 
+    def test_unclosed_quote_does_not_hide_next_row_or_item(self):
+        for mark in ("| ", "- ", "1. "):
+            with self.subTest(mark=mark):
+                text = f'{mark}길이 5"\n{mark}줄{self.DASH} "인용"\n'
+                self.assertEqual(len(check_docs.em_dash_errors("d.md", text, [1, 2], set())), 1)
+
+    def test_only_experiment_data_is_exempt(self):
+        data = ("results/a.md", "raw/a.yml", "goldset/a.md", "result-query-plans.md")
+        source = ("README.md", "build.gradle.kts", "docker-compose.yml", "schema.sql", "src/main/A.kt", "scripts/run.sh")
+        self.assertEqual([p for p in data + source if check_docs.EXPERIMENT_DATA.match(f"experiments/e/{p}")], list(data))
+
     def test_quotation_in_source_is_checked(self):
         text = f'val title = "a {self.DASH} b"\n'
         self.assertEqual(len(check_docs.em_dash_errors("A.kt", text, [1], set())), 1)
@@ -293,6 +304,13 @@ class CliTests(unittest.TestCase):
         result = self.repo.run_script("check_docs.py", "--staged")
         self.assertIn("experiments/e/README.md:1 줄표", result.stderr)
         self.assertNotIn("results/review.md:1 줄표", result.stderr)
+
+    def test_staged_file_not_in_utf8_does_not_stop_check(self):
+        for name in ("page.html", "tool"):
+            (self.repo.root / name).write_bytes("한글\n".encode("euc-kr"))
+            git("add", name, cwd=self.repo.root)
+        result = self.repo.run_script("check_docs.py", "--staged")
+        self.assertEqual(result.returncode, 0, result.stderr)
 
     def test_merge_commit_does_not_check_em_dash(self):
         root = self.repo.root
