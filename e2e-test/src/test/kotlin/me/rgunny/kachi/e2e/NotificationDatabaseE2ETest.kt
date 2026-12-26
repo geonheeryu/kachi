@@ -71,9 +71,28 @@ class NotificationDatabaseE2ETest {
         }
     }
 
+    @Test
+    @DisplayName("비밀번호가 비어 있으면 그 계정을 만들지 않고 다른 계정은 그대로 둔다")
+    fun emptyPasswordSkipsAccount() {
+        root().use { it.execute("DROP USER 'kachi_notification_worker'@'%'") }
+        try {
+            infrastructure.rerunNotificationDatabaseScript(workerPassword = "")
+
+            assertDenied(LOGIN_DENIED) { worker().close() }
+            assertDenied(LOGIN_DENIED) { worker(password = "").close() }
+            service().use { it.execute("SELECT 1") }
+        } finally {
+            infrastructure.rerunNotificationDatabaseScript(KachiInfrastructure.NOTIFICATION_WORKER_MYSQL_PASSWORD)
+        }
+    }
+
     private fun assertDenied(errorCode: Int, action: () -> Unit) {
         val error = assertFailsWith<SQLException> { action() }
         assertEquals(errorCode, error.errorCode)
+    }
+
+    private fun root(): Connection {
+        return infrastructure.mysqlConnection(NOTIFICATION_DATABASE, "root", KachiInfrastructure.MYSQL_PASSWORD)
     }
 
     private fun service(database: String = NOTIFICATION_DATABASE): Connection {
@@ -111,6 +130,7 @@ class NotificationDatabaseE2ETest {
     private companion object {
         // MySQL의 오류 번호
         const val DATABASE_ACCESS_DENIED = 1044
+        const val LOGIN_DENIED = 1045
         const val TABLE_ACCESS_DENIED = 1142
     }
 }

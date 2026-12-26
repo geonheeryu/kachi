@@ -79,13 +79,12 @@ user-service
 로컬 인프라 실행:
 
 ```sh
-docker compose -f infra/docker-compose.yml -f infra/docker-compose.mysql.yml -f infra/docker-compose.redis.yml -f infra/docker-compose.mongo.yml -f infra/docker-compose.kafka.yml up -d
+./scripts/infra.sh core start
 ```
 
-Prometheus까지 함께 실행:
+Prometheus 실행:
 
 ```sh
-./scripts/infra.sh core start
 ./scripts/infra.sh prometheus start
 ```
 
