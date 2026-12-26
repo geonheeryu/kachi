@@ -49,7 +49,6 @@ _Aggregate Root_
 - `markDead(now, reason)`: 자동 재시도 종료. `FAILED -> DEAD` (멱등)
 - `markSuppressed(now, reason)`: 발송하지 않고 종료(스킵). `PROCESSING -> SUPPRESSED`, 시도 횟수는 그대로, claim 해제. 사유는 `recipient unavailable: {reason}`(바인딩 없음·PENDING·REVOKED·주소 없음·채널 불일치)과 `already sent`(발송 직전 중복 가드) 두 종류
 - `markOutcomeUnknown(now, reason)`: 결과 불명으로 종료. `PROCESSING -> OUTCOME_UNKNOWN`, 시도 횟수 증가, claim 해제
-- `recoverDeadToRequested(now, reason)`: 운영자 수동 복구. `DEAD -> REQUESTED`
 - `resend(now, reason)`: 운영자 재발송. 같은 내용의 새 알림을 `REQUESTED`로 만들고 이 알림의 `resendCount`를 올린다. 상태로 거부하지 않는다
 - `republishToRequested(now, reason)`: 멈춘 알림의 재발행과 운영자의 outbox 복구. `REQUESTED | RETRY_WAIT -> REQUESTED`, 시도 횟수 유지. `failureReason`을 비우고 사유는 이력에 남긴다
 - `expireToDead(now, reason)`: 재발행 기한을 넘긴 알림의 종료. `REQUESTED | RETRY_WAIT -> DEAD`. 사유를 `failureReason`에 남긴다
@@ -67,14 +66,11 @@ _Aggregate Root_
 - 모든 상태 전이는 `uncommittedHistories`에 `NotificationHistory`로 쌓이고, 
   현재 상태 변경과 같은 MongoDB 트랜잭션에서 원자적으로 저장된다.
 - claim 정보는 `PROCESSING`일 때만 존재한다. `claimedAt`/`claimedBy`는 함께 있거나 함께 없다.
-- 수동 복구는 이전 실패 사유를 history에 남기고 현재 snapshot의 `failureReason`,
-  `dispatchAttempts`, claim 정보를 초기화한다. `DEAD` outbox가 있으면 되살리고, 없을 때만 새로 만든다.
-- `PENDING`이나 `PUBLISHING` outbox가 있는 `DEAD` 알림의 복구는 거부한다. 그 발행이 끝난 뒤에 복구한다.
 - 재발송은 원래 알림의 상태와 이력을 바꾸지 않는다.
 - 재발행 횟수는 `REQUESTED`로 돌아간 전이의 수다. 운영자의 outbox 복구도 센다.
 - `PENDING`이나 `PUBLISHING` outbox가 있는 알림은 재발행하지 않고 기한 초과로도 끝내지 않는다.
 - 재발행 간격은 마지막 상태 전이와 마지막 발행 가운데 늦은 때부터 센다. 첫 간격이 지나기 전에는 기한 초과로도 끝내지 않는다.
-- 재발행, 기한 초과의 종료, 운영자의 두 복구는 알림의 조건부 갱신과 outbox 변경을 같은 트랜잭션에 저장한다.
+- 재발행, 기한 초과의 종료, 운영자의 outbox 복구는 알림의 조건부 갱신과 outbox 변경을 같은 트랜잭션에 저장한다.
 - adapter는 상태를 직접 조작하지 않고 core use case를 통해 변경한다.
 
 ### 알림 상태(NotificationStatus)
@@ -90,7 +86,7 @@ _Enum_
                          ├─▶ SUPPRESSED
                          ├─▶ OUTCOME_UNKNOWN
                          └─▶ FAILED ─┬─▶ RETRY_WAIT ─▶ PROCESSING ...
-                                     └─▶ DEAD ─▶ (운영자 수동 복구) REQUESTED
+                                     └─▶ DEAD
 
 운영자의 outbox 복구 (service):
   REQUESTED | RETRY_WAIT ─▶ REQUESTED
@@ -106,7 +102,7 @@ _Enum_
 - `RETRY_WAIT`: 재시도 가능한 실패 뒤 다음 시도를 기다리는 상태
 - `SENT`: 외부 채널 발송 성공
 - `SUPPRESSED`: 스킵. 수신 주소가 없거나 이미 보낸 알림이라 vendor를 부르지 않고 종료
-- `DEAD`: 자동 재시도 종료, 운영자 수동 재처리 대상
+- `DEAD`: 자동 재시도 종료. 다시 보내려면 운영자가 재발송한다
 - `OUTCOME_UNKNOWN`: 채널에 나갔는지 모르는 채 자동 처리 종료. `PROCESSING`에서만 간다
 
 ### 알림 채널(NotificationChannel)
