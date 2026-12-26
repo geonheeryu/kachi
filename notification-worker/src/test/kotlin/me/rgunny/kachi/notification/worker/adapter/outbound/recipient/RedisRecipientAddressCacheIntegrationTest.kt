@@ -6,6 +6,7 @@ import me.rgunny.kachi.notification.application.port.outbound.recipient.model.Av
 import me.rgunny.kachi.notification.application.port.outbound.recipient.model.RecipientUnavailableReason
 import me.rgunny.kachi.notification.application.port.outbound.recipient.model.UnavailableRecipient
 import me.rgunny.kachi.notification.domain.NotificationChannel
+import me.rgunny.kachi.notification.worker.support.RedisTestContainersConfig
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
