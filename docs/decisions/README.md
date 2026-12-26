@@ -61,6 +61,6 @@ ADR 번호의 원장이다. `docs/decisions/`에 있는 ADR과 `geonheeryu/kachi
 | [059. 인프라 지표는 exporter와 전용 network로 수집](059-인프라-지표는-exporter와-전용-network로-수집.md) | Kafka·MySQL·MongoDB·Redis exporter, 전용 network, 소비 그룹의 lag를 broker에서 읽는 까닭 |
 | [060. 나갔는지 모르는 발송은 `OUTCOME_UNKNOWN`으로 종결](060-나갔는지-모르는-발송은-OUTCOME_UNKNOWN으로-종결.md) | 결과 불명을 자동으로 다시 보내지 않는 새 종착 상태, `DEAD`와 `SUPPRESSED`의 뜻이 좁아짐, 다시 보낼지는 운영자가 정함 |
 | [061. 요청을 쓰기 시작했는지로 보내지 못함을 판정](061-요청을-쓰기-시작했는지로-보내지-못함을-판정.md) | 요청 쓰기를 시작하기 전의 실패와 429, 5xx만 재시도, 504와 524는 결과 불명, HTTP connector의 decorator가 단계를 기록 |
-| [062. 운영자 재발송은 새 알림으로 접수](062-운영자-재발송은-새-알림으로-접수.md) | 끝난 알림의 내용으로 새 알림을 만들어 자동 발송의 중복 방지를 그대로 둠, `SENT`도 다시 보냄, `DEAD` 복구를 없앰 |
+| [062. 운영자 재발송은 새 알림으로 접수](062-운영자-재발송은-새-알림으로-접수.md) | 원래 알림의 내용으로 새 알림을 만들어 자동 발송의 중복 방지를 그대로 둠, `SENT`도 다시 보냄, `DEAD` 복구를 없앰 |
 | [063. 알림 저장소의 SQL은 jOOQ로 작성](063-알림-저장소의-SQL은-jOOQ로-작성.md) | Flyway를 적용한 MySQL 컨테이너에서 만든 타입으로 SQL을 씀, `JdbcClient`와 JPA를 고르지 않은 까닭, 만든 코드를 커밋하지 않는 까닭 |
 | [064. 알림 저장소는 JDBC를 전용 platform thread로 부름](064-알림-저장소는-JDBC를-전용-platform-thread로-부름.md) | R2DBC와 virtual thread를 재서 견준 결과, 취소했을 때의 안전, HikariCP `autoCommit`을 끄는 까닭 |

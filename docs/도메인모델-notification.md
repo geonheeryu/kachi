@@ -49,7 +49,7 @@ _Aggregate Root_
 - `markSuppressed(now, reason)`: 발송하지 않고 종료(스킵). `PROCESSING -> SUPPRESSED`, 시도 횟수는 그대로, claim 해제. 사유는 `recipient unavailable: {reason}`(바인딩 없음·PENDING·REVOKED·주소 없음·채널 불일치)과 `already sent`(발송 직전 중복 가드) 두 종류
 - `markOutcomeUnknown(now, reason)`: 결과 불명으로 종료. `PROCESSING -> OUTCOME_UNKNOWN`, 시도 횟수 증가, claim 해제 (계획, 미구현)
 - `recoverDeadToRequested(now, reason)`: 운영자 수동 복구. `DEAD -> REQUESTED`
-  - 끝난 알림의 내용으로 새 알림을 만드는 재발송으로 바꾼다 (계획, 미구현)
+  - 원래 알림의 내용으로 새 알림을 만드는 재발송으로 바꾼다 (계획, 미구현)
 - `republishToRequested(now, reason)`: 멈춘 알림의 재발행과 운영자의 outbox 복구. `REQUESTED | RETRY_WAIT -> REQUESTED`, 시도 횟수 유지. `failureReason`을 비우고 사유는 이력에 남긴다
 - `expireToDead(now, reason)`: 재발행 기한을 넘긴 알림의 종료. `REQUESTED | RETRY_WAIT -> DEAD`. 사유를 `failureReason`에 남긴다
 - `canRepublish()`: `REQUESTED`나 `RETRY_WAIT`인지 판단한다
