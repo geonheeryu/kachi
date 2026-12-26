@@ -9,7 +9,7 @@ import org.springframework.scheduling.annotation.Scheduled
 import org.springframework.stereotype.Component
 
 /**
- * 설정된 주기마다 알림의 밀림을 측정해 gauge recorder에 넘기는 scheduler.
+ * 설정된 주기마다 알림 대기 현황을 측정해 gauge recorder에 넘기는 scheduler.
  *
  * 인스턴스마다 자기 지표를 내므로 실행 lock을 쓰지 않는다.
  */

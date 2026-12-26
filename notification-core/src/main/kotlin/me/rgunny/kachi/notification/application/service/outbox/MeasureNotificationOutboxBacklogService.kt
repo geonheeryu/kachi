@@ -8,7 +8,7 @@ import me.rgunny.kachi.notification.application.port.outbound.outbox.Notificatio
 import me.rgunny.kachi.notification.domain.NotificationOutboxStatus
 import me.rgunny.kachi.notification.domain.NotificationStatus
 
-/** 가장 오래된 미발행 행과 복구를 기다리는 DEAD 행의 수로 outbox 밀림을 측정하는 application service. */
+/** 가장 오래된 미발행 행과 복구를 기다리는 DEAD 행의 수로 outbox 발행 대기를 측정하는 application service. */
 class MeasureNotificationOutboxBacklogService(
     private val outboxPersistencePort: NotificationOutboxPersistencePort,
     private val clock: Clock,

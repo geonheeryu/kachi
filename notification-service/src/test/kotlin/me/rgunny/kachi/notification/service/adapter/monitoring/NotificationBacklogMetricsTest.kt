@@ -28,7 +28,7 @@ class NotificationBacklogMetricsTest {
     }
 
     @Test
-    @DisplayName("상태마다 수를 내고 나이는 새 측정 없이도 읽을 때마다 자란다")
+    @DisplayName("상태마다 수를 내고 경과 시간은 새 측정 없이도 읽을 때마다 늘어난다")
     fun growAgeWithoutNewMeasurement() {
         metrics.record(
             NotificationServiceTestFixture.notificationBacklog(
@@ -44,7 +44,7 @@ class NotificationBacklogMetricsTest {
     }
 
     @Test
-    @DisplayName("변경 시각이 지금보다 뒤이면 나이가 0이다")
+    @DisplayName("변경 시각이 지금보다 뒤이면 경과 시간이 0이다")
     fun clampNegativeAge() {
         metrics.record(
             NotificationServiceTestFixture.notificationBacklog(
@@ -68,7 +68,7 @@ class NotificationBacklogMetricsTest {
     }
 
     @Test
-    @DisplayName("Prometheus에는 상태 셋의 수와 나이, DEAD 수, 마지막 성공 시각이 계약 이름으로 나간다")
+    @DisplayName("Prometheus에는 상태 셋의 수와 경과 시간, DEAD 수, 마지막 성공 시각이 계약 이름으로 나간다")
     fun exposePrometheusNames() {
         val prometheusRegistry = PrometheusMeterRegistry(PrometheusConfig.DEFAULT)
         NotificationBacklogMetrics(prometheusRegistry, clock)

@@ -6,6 +6,9 @@ import org.testcontainers.containers.wait.strategy.Wait
 import org.testcontainers.lifecycle.Startables
 import org.testcontainers.kafka.KafkaContainer
 import org.testcontainers.mysql.MySQLContainer
+import org.testcontainers.utility.MountableFile
+import java.sql.Connection
+import java.sql.DriverManager
 import java.time.Duration
 import java.time.Instant
 
@@ -18,10 +21,18 @@ import java.time.Instant
 class KachiInfrastructure : AutoCloseable {
     val network: Network = Network.newNetwork()
 
-    val mysql: MySQLContainer = MySQLContainer("mysql:8.0")
+    val mysql: MySQLContainer = MySQLContainer("mysql:8.4")
         .withDatabaseName(MYSQL_DATABASE)
         .withUsername(MYSQL_USER)
         .withPassword(MYSQL_PASSWORD)
+        // 로컬 compose와 같은 초기화 스크립트(알림용 데이터베이스와 계정)
+        .withCopyFileToContainer(
+            MountableFile.forHostPath(notificationDatabaseScript()),
+            DATABASE_SCRIPT_PATH
+        )
+        .withEnv("NOTIFICATION_SERVICE_MYSQL_PASSWORD", NOTIFICATION_SERVICE_MYSQL_PASSWORD)
+        .withEnv("NOTIFICATION_WORKER_MYSQL_PASSWORD", NOTIFICATION_WORKER_MYSQL_PASSWORD)
+        .withEnv("NOTIFICATION_ROUTING_MYSQL_PASSWORD", NOTIFICATION_ROUTING_MYSQL_PASSWORD)
         .withNetwork(network)
         .withNetworkAliases(MYSQL_ALIAS)
 
@@ -70,6 +81,18 @@ class KachiInfrastructure : AutoCloseable {
     val mysqlJdbcUrlInNetwork: String =
         "jdbc:mysql://$MYSQL_ALIAS:3306/$MYSQL_DATABASE?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=Asia/Seoul"
 
+    fun mysqlConnection(database: String, user: String, password: String): Connection {
+        val port = mysql.getMappedPort(MySQLContainer.MYSQL_PORT)
+        return DriverManager.getConnection("jdbc:mysql://${mysql.host}:$port/$database", user, password)
+    }
+
+    fun rerunNotificationDatabaseScript(workerPassword: String) {
+        val result = mysql.execInContainer(
+            "env", "NOTIFICATION_WORKER_MYSQL_PASSWORD=$workerPassword", "bash", DATABASE_SCRIPT_PATH
+        )
+        check(result.exitCode == 0) { "database script failed. exitCode=${result.exitCode}, stderr=${result.stderr}" }
+    }
+
     /** Redis 키를 컨테이너 안의 redis-cli로 읽는다. 드라이버 의존성 없이 키 존재만 보면 된다. */
     fun redisKeys(pattern: String): List<String> {
         val result = redis.execInContainer("redis-cli", "--scan", "--pattern", pattern)
@@ -100,6 +123,9 @@ class KachiInfrastructure : AutoCloseable {
         const val MYSQL_DATABASE = "kachi"
         const val MYSQL_USER = "rgunny"
         const val MYSQL_PASSWORD = "rgunny"
+        const val NOTIFICATION_SERVICE_MYSQL_PASSWORD = "e2e-notification-service"
+        const val NOTIFICATION_WORKER_MYSQL_PASSWORD = "e2e-notification-worker"
+        const val NOTIFICATION_ROUTING_MYSQL_PASSWORD = "e2e-notification-routing"
         const val MONGO_ALIAS = "mongo"
         const val MONGO_PORT = 27017
         const val MONGO_REPLICA_SET = "rs0"
@@ -110,5 +136,13 @@ class KachiInfrastructure : AutoCloseable {
         const val QDRANT_ALIAS = "qdrant"
         const val QDRANT_HTTP_PORT = 6333
         const val QDRANT_GRPC_PORT = 6334
+
+        private const val DATABASE_SCRIPT_PATH = "/docker-entrypoint-initdb.d/notification-databases.sh"
+        private const val DATABASE_SCRIPT_PROPERTY = "kachi.e2e.notification-database-script"
+
+        private fun notificationDatabaseScript(): String {
+            return System.getProperty(DATABASE_SCRIPT_PROPERTY)
+                ?: error("시스템 프로퍼티 $DATABASE_SCRIPT_PROPERTY 가 없다. `./gradlew :e2e-test:e2eTest`로 실행한다.")
+        }
     }
 }

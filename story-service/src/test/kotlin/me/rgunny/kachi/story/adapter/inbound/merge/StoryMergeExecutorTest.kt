@@ -80,7 +80,7 @@ class StoryMergeExecutorTest {
     }
 
     @Test
-    @DisplayName("건너뛴 병합은 쌍의 수를 더하지 않고 건너뛴 까닭을 센다")
+    @DisplayName("건너뛴 병합은 쌍의 수를 더하지 않고 건너뛴 이유를 센다")
     fun recordSkippedRun() = runBlocking {
         val held = FakeExecutionLockPort(
             AlreadyHeldExecutionLockOutcome(ExecutionLockHolder(acquiredAt = NOW, owner = "other"))
