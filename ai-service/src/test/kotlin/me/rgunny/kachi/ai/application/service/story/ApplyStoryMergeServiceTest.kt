@@ -112,7 +112,7 @@ class ApplyStoryMergeServiceTest {
 
     @Test
     @DisplayName("CAS 경합이 상한을 넘으면 예외로 올려 재전달에 맡긴다")
-    fun conflictExhaustsRetries() = runBlocking {
+    fun conflictExhaustsRetries() = runBlocking<Unit> {
         store.stories[AiTestFixture.STORY_ID] = AiTestFixture.aiStory()
         store.stories[AiTestFixture.OTHER_STORY_ID] = AiTestFixture.aiStory(storyId = AiTestFixture.OTHER_STORY_ID)
         store.mergeResult = false

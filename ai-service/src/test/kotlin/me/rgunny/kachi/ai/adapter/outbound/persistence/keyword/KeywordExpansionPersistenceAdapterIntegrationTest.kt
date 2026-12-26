@@ -58,7 +58,7 @@ class KeywordExpansionPersistenceAdapterIntegrationTest : PersistenceAdapterInte
 
         @Test
         @DisplayName("같은 keyword, promptVersion 조합은 model이 달라도 중복 저장할 수 없다")
-        fun rejectDuplicateKeywordAndPromptVersion() = runBlocking {
+        fun rejectDuplicateKeywordAndPromptVersion() = runBlocking<Unit> {
             adapter.save(keywordExpansion())
 
             assertFailsWith<DuplicateKeyException> {

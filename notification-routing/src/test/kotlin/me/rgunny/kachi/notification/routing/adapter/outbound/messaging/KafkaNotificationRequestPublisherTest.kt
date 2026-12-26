@@ -73,7 +73,7 @@ class KafkaNotificationRequestPublisherTest {
 
     @Test
     @DisplayName("broker 실패는 예외로 전파한다")
-    fun propagateFailure() = runBlocking {
+    fun propagateFailure() = runBlocking<Unit> {
         val template = RecordingKafkaTemplate().also { it.failure = IllegalStateException("broker down") }
         val publisher = KafkaNotificationRequestPublisher(template, jsonMapper, "notification.requested")
 
