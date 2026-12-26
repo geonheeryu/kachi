@@ -52,7 +52,7 @@ class UserCommandService(
         // 1. 탈퇴 대상 사용자가 현재 활성 상태인지 확인하고, 같은 사용자의 등록과 로그인을 기다리게 한다.
         val user = activeUserValidator.getForUpdate(command.userId)
 
-        // 2. 알림이 더 나가지 않게 구독과 수신 주소를 지운다.
+        // 2. 구독과 채널 바인딩을 지운다.
         subscriptionPersistencePort.deleteAllByUserId(user.id)
         channelBindingPersistencePort.deleteAllByUserId(user.id)
 

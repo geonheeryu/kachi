@@ -7,11 +7,15 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import me.rgunny.kachi.user.UserServiceApplicationTestContainersConfig
 import me.rgunny.kachi.user.application.exception.ChannelBindingNotFoundException
+import me.rgunny.kachi.user.application.exception.InactiveUserException
+import me.rgunny.kachi.user.application.exception.SubscriptionNotFoundException
 import me.rgunny.kachi.user.application.port.inbound.auth.model.IssueAuthTokensCommand
+import me.rgunny.kachi.user.application.port.inbound.binding.model.IssueTelegramLinkCommand
 import me.rgunny.kachi.user.application.port.inbound.binding.model.RegisterWebhookBindingCommand
 import me.rgunny.kachi.user.application.port.inbound.internal.model.FindSubscriptionRecipientsQuery
 import me.rgunny.kachi.user.application.port.inbound.internal.model.ResolveChannelBindingQuery
 import me.rgunny.kachi.user.application.port.inbound.subscription.model.RegisterSubscriptionCommand
+import me.rgunny.kachi.user.application.port.inbound.subscription.model.UpdateSubscriptionCommand
 import me.rgunny.kachi.user.application.port.inbound.user.model.DeactivateUserCommand
 import me.rgunny.kachi.user.application.port.inbound.user.model.RegisterUserCommand
 import me.rgunny.kachi.user.application.port.outbound.binding.ChannelBindingPersistencePort
@@ -19,6 +23,7 @@ import me.rgunny.kachi.user.application.port.outbound.subscription.SubscriptionP
 import me.rgunny.kachi.user.application.port.outbound.user.UserPersistencePort
 import me.rgunny.kachi.user.domain.AuthProvider
 import me.rgunny.kachi.user.domain.SubscriptionChannel
+import me.rgunny.kachi.user.domain.SubscriptionId
 import me.rgunny.kachi.user.domain.UserId
 import me.rgunny.kachi.user.domain.UserStatus
 import me.rgunny.kachi.user.fixture.UserTestFixture
@@ -73,21 +78,24 @@ class UserWithdrawalIntegrationTest @Autowired constructor(
     }
 
     @Test
-    @DisplayName("구독 등록, 채널 연결, 로그인이 탈퇴와 겹쳐도 탈퇴한 상태로 남고 구독과 주소가 없다")
+    @DisplayName("구독, 채널 연결, 로그인 명령이 탈퇴와 겹치면 탈퇴 전에 끝나거나 거부되고 구독과 주소가 남지 않는다")
     fun leaveNothingAfterConcurrentCommands() {
         Executors.newFixedThreadPool(CONCURRENT_COMMANDS).use { executor ->
             repeat(REPEATS) {
                 val userId = userWithBinding()
-                val keyword = uniqueKeyword()
+                val subscriptionId = subscribe(userId, uniqueKeyword())
 
-                listOf(
+                val failures = listOf(
                     { userCommandService.deactivate(DeactivateUserCommand(userId)) },
-                    { subscribe(userId, keyword) },
+                    { subscribe(userId, uniqueKeyword()) },
+                    { disable(userId, subscriptionId) },
                     { bind(userId, SubscriptionChannel.DISCORD) },
+                    { channelBindingCommandService.issue(IssueTelegramLinkCommand(userId)) },
                     { tokenService.issue(IssueAuthTokensCommand(userId)) },
-                ).map { command -> CompletableFuture.runAsync({ runCatching { command() } }, executor) }
-                    .forEach { it.join() }
+                ).map { command -> CompletableFuture.supplyAsync({ runCatching { command() }.exceptionOrNull() }, executor) }
+                    .mapNotNull { it.join() }
 
+                assertEquals(emptyList(), failures.filterNot { it is InactiveUserException || it is SubscriptionNotFoundException })
                 assertEquals(UserStatus.DELETED, userPersistencePort.findById(userId)?.status)
                 assertEquals(emptyList(), subscriptionPersistencePort.findAllByUserId(userId))
                 assertEquals(emptyList(), channelBindingPersistencePort.findAllByUserId(userId))
@@ -114,10 +122,14 @@ class UserWithdrawalIntegrationTest @Autowired constructor(
         )
     }
 
-    private fun subscribe(userId: UserId, keyword: String) {
-        subscriptionCommandService.register(
+    private fun subscribe(userId: UserId, keyword: String): SubscriptionId {
+        return subscriptionCommandService.register(
             RegisterSubscriptionCommand(userId, keyword, setOf(SubscriptionChannel.SLACK))
-        )
+        ).id
+    }
+
+    private fun disable(userId: UserId, subscriptionId: SubscriptionId) {
+        subscriptionCommandService.update(UpdateSubscriptionCommand(subscriptionId, userId, enabled = false))
     }
 
     private fun recipients(keyword: String): List<UserId> {
@@ -140,6 +152,6 @@ class UserWithdrawalIntegrationTest @Autowired constructor(
 
     private companion object {
         const val REPEATS = 20
-        const val CONCURRENT_COMMANDS = 4
+        const val CONCURRENT_COMMANDS = 6
     }
 }
