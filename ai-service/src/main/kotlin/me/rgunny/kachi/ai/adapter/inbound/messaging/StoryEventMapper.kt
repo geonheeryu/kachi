@@ -27,6 +27,7 @@ object StoryEventMapper {
             excerpt = event.excerpt,
             url = event.url,
             publishedAt = event.publishedAt,
+            collectedAt = event.collectedAt,
             storyKeywords = event.storyKeywords.map(AiKeyword::of),
             storyArticleCount = event.storyArticleCount,
             attachedAt = event.attachedAt

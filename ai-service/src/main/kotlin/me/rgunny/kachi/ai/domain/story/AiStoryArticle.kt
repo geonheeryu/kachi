@@ -17,6 +17,7 @@ class AiStoryArticle private constructor(
     val excerpt: String,
     val url: String,
     val publishedAt: Instant,
+    val collectedAt: Instant,
     val attachedAt: Instant,
     val summarizedInVersion: Long?
 ) {
@@ -36,6 +37,7 @@ class AiStoryArticle private constructor(
             excerpt = excerpt,
             url = url,
             publishedAt = publishedAt,
+            collectedAt = collectedAt,
             attachedAt = attachedAt,
             summarizedInVersion = version
         )
@@ -55,6 +57,7 @@ class AiStoryArticle private constructor(
             excerpt = excerpt,
             url = url,
             publishedAt = publishedAt,
+            collectedAt = collectedAt,
             attachedAt = attachedAt,
             summarizedInVersion = null
         )
@@ -70,6 +73,7 @@ class AiStoryArticle private constructor(
             excerpt: String,
             url: String,
             publishedAt: Instant,
+            collectedAt: Instant,
             attachedAt: Instant
         ): AiStoryArticle {
             require(source.isNotBlank()) { "기사 출처는 빈 값일 수 없습니다" }
@@ -85,6 +89,7 @@ class AiStoryArticle private constructor(
                 excerpt = excerpt.trim(),
                 url = url,
                 publishedAt = publishedAt,
+                collectedAt = collectedAt,
                 attachedAt = attachedAt,
                 summarizedInVersion = null
             )
@@ -98,6 +103,7 @@ class AiStoryArticle private constructor(
             excerpt: String,
             url: String,
             publishedAt: Instant,
+            collectedAt: Instant,
             attachedAt: Instant,
             summarizedInVersion: Long?
         ): AiStoryArticle {
@@ -109,6 +115,7 @@ class AiStoryArticle private constructor(
                 excerpt = excerpt,
                 url = url,
                 publishedAt = publishedAt,
+                collectedAt = collectedAt,
                 attachedAt = attachedAt,
                 summarizedInVersion = summarizedInVersion
             )

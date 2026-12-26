@@ -28,7 +28,7 @@ class AiOutboxEventTest {
         fun mapFromStorySummary() {
             val summary = AiTestFixture.storySummary(version = 2, keywords = listOf("NVIDIA", "GPU"))
 
-            val event = StorySummaryCreatedEvent.from(summary)
+            val event = StorySummaryCreatedEvent.from(summary, earliestCollectedAt = AiTestFixture.NOW.minusSeconds(60))
 
             assertEquals(summary.id.value, event.summaryId)
             assertEquals(AiTestFixture.STORY_ID.value, event.storyId)
@@ -42,6 +42,7 @@ class AiOutboxEventTest {
             assertEquals(AiTestFixture.PROVIDER.code, event.provider)
             assertEquals(AiTestFixture.MODEL, event.model)
             assertEquals(AiTestFixture.STORY_SUMMARY_PROMPT_VERSION.value, event.promptVersion)
+            assertEquals(now.minusSeconds(60), event.earliestCollectedAt)
             assertEquals(now, event.createdAt)
             assertEquals(StorySummaryCreatedEvent.SCHEMA_VERSION, event.schemaVersion)
         }
@@ -51,7 +52,7 @@ class AiOutboxEventTest {
         fun keysComeFromStoryAndVersion() {
             val summary = AiTestFixture.storySummary(version = 2)
 
-            val event = StorySummaryCreatedEvent.from(summary)
+            val event = StorySummaryCreatedEvent.from(summary, earliestCollectedAt = AiTestFixture.NOW.minusSeconds(60))
 
             assertEquals(AiOutboxEventType.SUMMARY_CREATED, event.type)
             assertEquals("${AiTestFixture.STORY_ID.value}:2", event.eventKey)

@@ -18,6 +18,7 @@ data class RecordStoryArticleCommand(
     val excerpt: String,
     val url: String,
     val publishedAt: Instant,
+    val collectedAt: Instant,
     val storyKeywords: List<AiKeyword>,
     val storyArticleCount: Int,
     val attachedAt: Instant
