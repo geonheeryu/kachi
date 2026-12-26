@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 #
 # 알림용 MySQL 데이터베이스 둘과 서비스 계정 셋을 만드는 스크립트. MySQL 컨테이너 안에서 돌고, 여러 번 실행해도 결과가 같다.
-# 빈 volume에서는 이미지의 entrypoint가 실행하고, 이미 있는 volume에서는 scripts/infra.sh가 실행한다.
+# 빈 volume에서는 이미지의 entrypoint가 실행하고, 이미 있는 volume에서는 scripts/infra.sh의 start가 실행한다.
 # 이미 있는 계정의 비밀번호는 환경변수의 값으로 맞춘다.
 
 set -euo pipefail
@@ -17,8 +17,8 @@ sql_string() {
 
 # 스키마를 만드는 계정(Flyway 실행)의 권한
 SCHEMA_OWNER="SELECT, INSERT, UPDATE, DELETE, CREATE, ALTER, DROP, INDEX, REFERENCES"
-# 행만 읽고 쓰는 계정의 권한
-ROW_ACCESS="SELECT, INSERT, UPDATE, DELETE"
+# 행을 읽고 더하고 고치기만 하는 계정의 권한
+ROW_ACCESS="SELECT, INSERT, UPDATE"
 
 # GRANT의 데이터베이스 이름은 패턴이라 `_`를 `\_`로 적는다.
 MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql --user=root --default-character-set=utf8mb4 <<SQL

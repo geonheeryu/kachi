@@ -44,7 +44,7 @@ dependencies {
     testImplementation("org.testcontainers:testcontainers")
     testImplementation("org.testcontainers:testcontainers-kafka")
     testImplementation("org.testcontainers:testcontainers-mysql")
-    // MySQLContainer의 기동 확인과 알림용 계정의 권한 테스트가 JDBC로 붙는다.
+    // MySQLContainer의 기동 확인과 알림용 계정의 권한 테스트가 쓰는 JDBC 드라이버
     testRuntimeOnly("com.mysql:mysql-connector-j")
 }
 

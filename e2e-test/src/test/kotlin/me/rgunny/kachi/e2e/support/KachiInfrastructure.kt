@@ -28,7 +28,7 @@ class KachiInfrastructure : AutoCloseable {
         // 로컬 compose와 같은 초기화 스크립트(알림용 데이터베이스와 계정)
         .withCopyFileToContainer(
             MountableFile.forHostPath(notificationDatabaseScript()),
-            "/docker-entrypoint-initdb.d/notification-databases.sh"
+            DATABASE_SCRIPT_PATH
         )
         .withEnv("NOTIFICATION_SERVICE_MYSQL_PASSWORD", NOTIFICATION_SERVICE_MYSQL_PASSWORD)
         .withEnv("NOTIFICATION_WORKER_MYSQL_PASSWORD", NOTIFICATION_WORKER_MYSQL_PASSWORD)
@@ -81,10 +81,17 @@ class KachiInfrastructure : AutoCloseable {
     val mysqlJdbcUrlInNetwork: String =
         "jdbc:mysql://$MYSQL_ALIAS:3306/$MYSQL_DATABASE?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=Asia/Seoul"
 
-    /** 테스트 JVM에서 [user] 계정으로 [database]에 붙는 함수. */
     fun mysqlConnection(database: String, user: String, password: String): Connection {
         val port = mysql.getMappedPort(MySQLContainer.MYSQL_PORT)
         return DriverManager.getConnection("jdbc:mysql://${mysql.host}:$port/$database", user, password)
+    }
+
+    /** 알림용 데이터베이스와 계정의 스크립트를 [workerPassword]로 다시 실행하는 함수. */
+    fun rerunNotificationDatabaseScript(workerPassword: String) {
+        val result = mysql.execInContainer(
+            "env", "NOTIFICATION_WORKER_MYSQL_PASSWORD=$workerPassword", "bash", DATABASE_SCRIPT_PATH
+        )
+        check(result.exitCode == 0) { "database script failed. exitCode=${result.exitCode}, stderr=${result.stderr}" }
     }
 
     /** Redis 키를 컨테이너 안의 redis-cli로 읽는다. 드라이버 의존성 없이 키 존재만 보면 된다. */
@@ -131,6 +138,7 @@ class KachiInfrastructure : AutoCloseable {
         const val QDRANT_HTTP_PORT = 6333
         const val QDRANT_GRPC_PORT = 6334
 
+        private const val DATABASE_SCRIPT_PATH = "/docker-entrypoint-initdb.d/notification-databases.sh"
         private const val DATABASE_SCRIPT_PROPERTY = "kachi.e2e.notification-database-script"
 
         private fun notificationDatabaseScript(): String {

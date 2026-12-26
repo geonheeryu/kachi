@@ -21,16 +21,18 @@ class NotificationDatabaseE2ETest {
     }
 
     @Test
-    @DisplayName("notification-service 계정이 만든 테이블에 worker 계정은 행만 읽고 쓴다")
-    fun workerAccountCannotChangeSchema() {
+    @DisplayName("notification-service 계정이 만든 테이블에서 worker 계정은 행을 읽고 더하고 고치기만 한다")
+    fun workerAccountOnlyReadsAndWritesRows() {
         service().use { service ->
             service.execute("CREATE TABLE account_check (id INT PRIMARY KEY)")
             try {
                 worker().use { worker ->
                     worker.execute("INSERT INTO account_check VALUES (1)")
                     assertEquals(1, worker.countRows("account_check"))
-                    assertDenied { worker.execute("CREATE TABLE worker_table (id INT PRIMARY KEY)") }
-                    assertDenied { worker.execute("DROP TABLE account_check") }
+                    worker.execute("UPDATE account_check SET id = 2")
+                    assertDenied(TABLE_ACCESS_DENIED) { worker.execute("DELETE FROM account_check") }
+                    assertDenied(TABLE_ACCESS_DENIED) { worker.execute("CREATE TABLE worker_table (id INT PRIMARY KEY)") }
+                    assertDenied(TABLE_ACCESS_DENIED) { worker.execute("DROP TABLE account_check") }
                 }
             } finally {
                 service.execute("DROP TABLE account_check")
@@ -43,14 +45,32 @@ class NotificationDatabaseE2ETest {
     fun accountsAreIsolatedByDatabase() {
         routing().use { it.execute("SELECT 1") }
 
-        assertDenied { service(ROUTING_DATABASE).close() }
-        assertDenied { worker(ROUTING_DATABASE).close() }
-        assertDenied { routing(NOTIFICATION_DATABASE).close() }
+        assertDenied(DATABASE_ACCESS_DENIED) { service(ROUTING_DATABASE).close() }
+        assertDenied(DATABASE_ACCESS_DENIED) { worker(ROUTING_DATABASE).close() }
+        assertDenied(DATABASE_ACCESS_DENIED) { routing(NOTIFICATION_DATABASE).close() }
     }
 
-    private fun assertDenied(action: () -> Unit) {
+    @Test
+    @DisplayName("스크립트를 다시 실행하면 데이터가 남고 계정의 비밀번호만 새 값이 된다")
+    fun rerunKeepsDataAndUpdatesPassword() {
+        val newPassword = "new'pass\\word\""
+        service().use { service ->
+            service.execute("CREATE TABLE rerun_check (id INT PRIMARY KEY)")
+            service.execute("INSERT INTO rerun_check VALUES (1)")
+            try {
+                infrastructure.rerunNotificationDatabaseScript(newPassword)
+
+                worker(password = newPassword).use { assertEquals(1, it.countRows("rerun_check")) }
+            } finally {
+                infrastructure.rerunNotificationDatabaseScript(KachiInfrastructure.NOTIFICATION_WORKER_MYSQL_PASSWORD)
+                service.execute("DROP TABLE rerun_check")
+            }
+        }
+    }
+
+    private fun assertDenied(errorCode: Int, action: () -> Unit) {
         val error = assertFailsWith<SQLException> { action() }
-        assertEquals(ACCESS_DENIED_SQL_STATE, error.sqlState)
+        assertEquals(errorCode, error.errorCode)
     }
 
     private fun service(database: String = NOTIFICATION_DATABASE): Connection {
@@ -59,10 +79,11 @@ class NotificationDatabaseE2ETest {
         )
     }
 
-    private fun worker(database: String = NOTIFICATION_DATABASE): Connection {
-        return infrastructure.mysqlConnection(
-            database, "kachi_notification_worker", KachiInfrastructure.NOTIFICATION_WORKER_MYSQL_PASSWORD
-        )
+    private fun worker(
+        database: String = NOTIFICATION_DATABASE,
+        password: String = KachiInfrastructure.NOTIFICATION_WORKER_MYSQL_PASSWORD
+    ): Connection {
+        return infrastructure.mysqlConnection(database, "kachi_notification_worker", password)
     }
 
     private fun routing(database: String = ROUTING_DATABASE): Connection {
@@ -88,7 +109,8 @@ class NotificationDatabaseE2ETest {
         const val NOTIFICATION_DATABASE = "kachi_notification"
         const val ROUTING_DATABASE = "kachi_notification_routing"
 
-        // MySQL의 권한 거부(1142 테이블 명령, 1044 데이터베이스 접근)
-        const val ACCESS_DENIED_SQL_STATE = "42000"
+        // MySQL의 오류 번호
+        const val DATABASE_ACCESS_DENIED = 1044
+        const val TABLE_ACCESS_DENIED = 1142
     }
 }

@@ -95,9 +95,10 @@ load_env "$ROOT/.env.$PROFILE"
 load_env "$ROOT/.env"
 export SPRING_PROFILES_ACTIVE="$PROFILE"
 
-# 이미지의 entrypoint는 빈 volume에서만 초기화 스크립트를 실행하므로, 이미 있는 volume을 위해 기동할 때마다 실행한다.
+# 이미지의 entrypoint는 빈 volume에서만 이 스크립트를 실행하므로, 이미 있는 volume을 위해 start마다 실행한다.
+# 떠 있던 컨테이너의 bind mount가 옛 파일을 가리킬 수 있어 호스트의 파일을 넘긴다.
 create_notification_databases() {
-  "${COMPOSE[@]}" exec -T mysql bash /docker-entrypoint-initdb.d/notification-databases.sh
+  "${COMPOSE[@]}" exec -T mysql bash -s <"$ROOT/infra/mysql/notification-databases.sh"
 }
 
 start() {
