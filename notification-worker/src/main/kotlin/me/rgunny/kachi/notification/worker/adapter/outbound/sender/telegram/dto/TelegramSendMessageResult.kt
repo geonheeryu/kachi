@@ -5,9 +5,8 @@ package me.rgunny.kachi.notification.worker.adapter.outbound.sender.telegram.dto
  */
 internal data class TelegramSendMessageResult(
     val statusCode: Int,
-    val ok: Boolean,
+    val ok: TelegramOkState,
     val errorCode: Int?,
     val description: String?,
     val retryAfterMillis: Long?,
 )
-

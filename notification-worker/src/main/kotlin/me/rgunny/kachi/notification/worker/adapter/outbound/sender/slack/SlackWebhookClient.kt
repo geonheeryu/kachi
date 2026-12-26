@@ -7,6 +7,7 @@ import org.springframework.http.HttpHeaders
 import org.springframework.http.MediaType
 import org.springframework.web.reactive.function.client.WebClient
 import reactor.core.publisher.Mono
+import java.net.URI
 
 /**
  * Slack incoming webhook HTTP 호출. webhook URL은 수신 주소이므로 호출마다 받는다.
@@ -15,9 +16,9 @@ internal class SlackWebhookClient(
     private val webClient: WebClient,
 ) {
 
-    suspend fun send(webhookUrl: String, text: String): SlackWebhookResult {
+    suspend fun send(webhookUri: URI, text: String): SlackWebhookResult {
         return webClient.post()
-            .uri(webhookUrl)
+            .uri(webhookUri)
             .contentType(MediaType.APPLICATION_JSON)
             .bodyValue(SlackWebhookRequest(text = text))
             .exchangeToMono { clientResponse ->

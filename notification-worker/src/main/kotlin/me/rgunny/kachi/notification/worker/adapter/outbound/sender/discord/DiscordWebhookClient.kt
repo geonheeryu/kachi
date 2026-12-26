@@ -10,6 +10,7 @@ import org.springframework.web.reactive.function.client.WebClient
 import reactor.core.publisher.Mono
 import java.math.BigDecimal
 import java.math.RoundingMode
+import java.net.URI
 
 /**
  * Discord incoming webhook HTTP 호출. webhook URL은 수신 주소이므로 호출마다 받는다.
@@ -18,9 +19,9 @@ internal class DiscordWebhookClient(
     private val webClient: WebClient,
 ) {
 
-    suspend fun send(webhookUrl: String, content: String): DiscordWebhookResult {
+    suspend fun send(webhookUri: URI, content: String): DiscordWebhookResult {
         return webClient.post()
-            .uri(webhookUrl)
+            .uri(webhookUri)
             .contentType(MediaType.APPLICATION_JSON)
             .bodyValue(DiscordWebhookRequest(content = content))
             .exchangeToMono { clientResponse ->
@@ -36,13 +37,15 @@ internal class DiscordWebhookClient(
                 }
 
                 clientResponse.bodyToMono(DiscordWebhookErrorResponse::class.java)
-                    .defaultIfEmpty(DiscordWebhookErrorResponse())
                     .map { body ->
                         DiscordWebhookResult(
                             statusCode = statusCode,
                             retryAfterMillis = retryAfterMillis(body.retryAfter),
                         )
                     }
+                    // 해석하지 못한 body나 retry_after(값 없음으로 취급)
+                    .onErrorResume(Exception::class.java) { Mono.empty() }
+                    .defaultIfEmpty(DiscordWebhookResult(statusCode = statusCode, retryAfterMillis = null))
             }
             .awaitSingle()
     }
@@ -61,7 +64,11 @@ internal class DiscordWebhookClient(
     }
 
     private fun secondsToMillis(value: String): Long? {
-        return runCatching { secondsToMillis(BigDecimal(value)) }.getOrNull()
+        return runCatching {
+            BigDecimal(value)
+                .takeIf { it >= BigDecimal.ZERO }
+                ?.let(::secondsToMillis)
+        }.getOrNull()
     }
 
     private fun secondsToMillis(value: BigDecimal): Long {

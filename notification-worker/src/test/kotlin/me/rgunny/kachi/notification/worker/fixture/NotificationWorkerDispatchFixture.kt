@@ -16,7 +16,6 @@ import me.rgunny.kachi.notification.worker.config.MockNotificationSenderConfig
 import me.rgunny.kachi.notification.worker.config.NotificationDispatchProperties
 import me.rgunny.kachi.notification.worker.config.NotificationRecipientConfig
 import me.rgunny.kachi.notification.worker.config.NotificationRecipientProperties
-import me.rgunny.kachi.notification.worker.config.NotificationSenderProperties
 import me.rgunny.kachi.notification.worker.config.NotificationWorkerCoreConfig
 import me.rgunny.kachi.notification.worker.config.NotificationWorkerProperties
 import me.rgunny.kachi.notification.worker.config.SlackNotificationSenderConfig
@@ -45,6 +44,7 @@ import me.rgunny.kachi.notification.domain.NotificationOrigin
 class NotificationWorkerDispatchFixture(
     private val vendorServer: TestVendorServer,
     private val clock: Clock,
+    private val senderResponseTimeout: Duration = Duration.ofSeconds(5),
 ) {
     val persistence = FakeNotificationPersistencePort()
     val deduplication = FakeNotificationDeduplicationPort()
@@ -58,7 +58,10 @@ class NotificationWorkerDispatchFixture(
     init {
         val workerProperties = NotificationWorkerProperties(workerId = "test-worker")
         val dispatchProperties = dispatchProperties()
-        val senderProperties = senderProperties(vendorServer)
+        val senderProperties = NotificationSenderPropertiesFixture.senderProperties(
+            telegramBaseUrl = vendorServer.baseUrl,
+            responseTimeout = senderResponseTimeout,
+        )
         val recipientProperties = recipientProperties(vendorServer)
         val slackConfig = SlackNotificationSenderConfig()
         val discordConfig = DiscordNotificationSenderConfig()
@@ -242,43 +245,6 @@ class NotificationWorkerDispatchFixture(
                 baseUrl = vendorServer.baseUrl,
                 channelBindingPath = "/api/v1/internal/users/{userId}/channel-bindings/{channel}",
                 timeout = Duration.ofSeconds(3),
-                maxInMemorySize = 256 * 1024,
-            ),
-        )
-    }
-
-    private fun senderProperties(vendorServer: TestVendorServer): NotificationSenderProperties {
-        return NotificationSenderProperties(
-            mock = NotificationSenderProperties.Mock(
-                enabled = true,
-                channels = listOf("SLACK", "DISCORD", "TELEGRAM", "SMS", "KAKAO", "EMAIL"),
-                mode = "SUCCESS",
-            ),
-            slack = NotificationSenderProperties.Slack(
-                enabled = true,
-                connectTimeout = Duration.ofSeconds(2),
-                responseTimeout = Duration.ofSeconds(5),
-                readTimeout = Duration.ofSeconds(5),
-                writeTimeout = Duration.ofSeconds(5),
-                maxInMemorySize = 256 * 1024,
-            ),
-            discord = NotificationSenderProperties.Discord(
-                enabled = true,
-                connectTimeout = Duration.ofSeconds(2),
-                responseTimeout = Duration.ofSeconds(5),
-                readTimeout = Duration.ofSeconds(5),
-                writeTimeout = Duration.ofSeconds(5),
-                maxInMemorySize = 256 * 1024,
-            ),
-            telegram = NotificationSenderProperties.Telegram(
-                enabled = true,
-                baseUrl = vendorServer.baseUrl,
-                botToken = "telegram-token",
-                sendMessagePath = "/sendMessage",
-                connectTimeout = Duration.ofSeconds(2),
-                responseTimeout = Duration.ofSeconds(5),
-                readTimeout = Duration.ofSeconds(5),
-                writeTimeout = Duration.ofSeconds(5),
                 maxInMemorySize = 256 * 1024,
             ),
         )
