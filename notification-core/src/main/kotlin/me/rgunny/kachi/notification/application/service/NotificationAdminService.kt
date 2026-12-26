@@ -15,7 +15,6 @@ import me.rgunny.kachi.notification.application.port.outbound.outbox.Notificatio
 import me.rgunny.kachi.notification.application.port.outbound.outbox.model.NotificationDispatchMessage
 import me.rgunny.kachi.notification.application.port.outbound.notification.NotificationAdminPersistencePort
 import me.rgunny.kachi.notification.application.port.outbound.notification.NotificationPersistencePort
-import me.rgunny.kachi.notification.domain.Notification
 import me.rgunny.kachi.notification.domain.NotificationOutbox
 import me.rgunny.kachi.notification.exception.InvalidNotificationStateException
 import me.rgunny.kachi.notification.exception.NotificationNotFoundException
@@ -64,7 +63,7 @@ class NotificationAdminService(
             notificationId = recovered.id,
             topic = policy.dispatchTopic,
             partitionKey = recovered.recipientId,
-            eventPayload = eventSerializer.serializeDispatch(recovered.toDispatchMessage()),
+            eventPayload = eventSerializer.serializeDispatch(NotificationDispatchMessage.from(recovered)),
             now = now,
         )
 
@@ -82,19 +81,6 @@ class NotificationAdminService(
             status = saved.status,
             outboxId = outbox.id,
             recoveredAt = now,
-        )
-    }
-
-    /**
-     * 복구 후 outbox에 저장할 worker dispatch payload를 만든다.
-     */
-    private fun Notification.toDispatchMessage(): NotificationDispatchMessage {
-        return NotificationDispatchMessage(
-            notificationId = id,
-            requestId = requestId,
-            channel = channel,
-            recipientId = recipientId,
-            message = message.orEmpty(),
         )
     }
 }
