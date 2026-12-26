@@ -15,6 +15,7 @@ docs/의 각 문서는 축이 하나다. 같은 내용을 두 문서에 적지 �
 | [패키지구조.md](패키지구조.md) | 배치 | 층·포트·어댑터·config·테스트 소스셋의 패키지 규칙 | 새 1단 패키지·소스셋 추가, 규칙 변경 |
 | [테스트전략.md](테스트전략.md) | 검증 | 테스트 분류, 인프라 정책(Testcontainers), 모듈별 적용 기준 | 테스트 정책 변경 |
 | [포트-구성.md](포트-구성.md) | 운영 | local 실행 TCP 포트, endpoint, 연결 지도 | 포트/endpoint 추가·변경 |
+| [모니터링.md](모니터링.md) | 운영 | 화면, 지표, 장애 알람의 목록과 지표를 더할 때의 규칙 | 지표, 화면, 장애 알람의 추가·변경 |
 | [collector-webclient-설정.md](collector-webclient-설정.md) | 운영 | collector WebClient 설정 상세 | 해당 설정 변경 |
 | [README-notification.md](README-notification.md) | 지도 | notification 컨텍스트 종합: 파이프라인 구간, 모듈, 핵심 설계 요약, API, 운영 확장 설계. 상세는 각 문서로 링크한다 | notification 모듈·흐름·운영 계획 변경 |
 | [알림-멱등-가드.md](알림-멱등-가드.md) | 운영 | 알림이 한 번만 가게 하는 네 층의 가드와 각 층이 막는 상황 | 가드 추가·변경 |
