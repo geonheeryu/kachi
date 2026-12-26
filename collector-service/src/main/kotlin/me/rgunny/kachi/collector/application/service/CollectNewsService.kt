@@ -61,11 +61,10 @@ class CollectNewsService(
 
         // 3. provider별 수집 결과를 만든다. 일부 provider 실패는 전체 예외로 올리지 않고, 취소는 그대로 올린다.
         val providerResults = providers.map { provider ->
-            try {
+            runCatching {
                 collectWithProvider(provider, keywords, Instant.now(clock))
-            } catch (error: CancellationException) {
-                throw error
-            } catch (error: Exception) {
+            }.getOrElse { error ->
+                if (error is CancellationException) throw error
                 val failureReason = (error as? NewsProviderException)?.failureReason ?: ProviderFailureReason.UNKNOWN
                 logProviderFailure(provider.source, failureReason, error)
                 ProviderCollectionResult.failure(
