@@ -173,6 +173,8 @@ class NotificationWorkerDispatchFixture(
             updatedAt = clock.instant(),
             lastTransitionAt = clock.instant(),
             dispatchAttempts = notification.dispatchAttempts,
+            resendCount = 0,
+            resend = null,
             claimedAt = null,
             claimedBy = null,
         )
@@ -195,6 +197,8 @@ class NotificationWorkerDispatchFixture(
             updatedAt = clock.instant().minusSeconds(60),
             lastTransitionAt = clock.instant().minusSeconds(60),
             dispatchAttempts = dispatchAttempts,
+            resendCount = 0,
+            resend = null,
             claimedAt = clock.instant().minusSeconds(60),
             claimedBy = "stopped-worker",
         ).also(persistence::put)

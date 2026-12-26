@@ -28,6 +28,9 @@ data class NotificationDocument(
     val updatedAt: Instant,
     val lastTransitionAt: Instant,
     val dispatchAttempts: Int,
+    val resendCount: Int,
+    val resendOriginalId: String?,
+    val resendReason: String?,
     val claimedAt: Instant?,
     val claimedBy: String?,
 )

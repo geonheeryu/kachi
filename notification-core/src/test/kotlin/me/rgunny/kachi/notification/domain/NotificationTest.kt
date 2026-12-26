@@ -10,6 +10,7 @@ import java.time.Instant
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
+import kotlin.test.assertNotEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import me.rgunny.kachi.notification.domain.NotificationOrigin
@@ -392,10 +393,70 @@ class NotificationTest {
         assertFailsWith<IllegalArgumentException> { stalled.expireToDead(now.plusSeconds(1), " ") }
     }
 
+    @ParameterizedTest
+    @EnumSource(NotificationStatus::class)
+    @DisplayName("재발송은 상태와 관계없이 같은 내용의 새 알림을 만들고 원래 알림은 횟수만 올린다")
+    fun resend(status: NotificationStatus) {
+        val original = restored(status, failureReason = "timeout", dispatchAttempts = 2, origin = ORIGIN)
+        val resentAt = now.plusSeconds(10)
+
+        val resent = original.resend(resentAt, "customer request")
+
+        val created = resent.created
+        assertNotEquals(original.id, created.id)
+        assertEquals("resend:${original.id.id}:1", created.requestId)
+        assertEquals(NotificationResend(original.id, "customer request"), created.resend)
+        assertEquals(NotificationStatus.REQUESTED, created.status)
+        assertEquals(original.requester, created.requester)
+        assertEquals(original.channel, created.channel)
+        assertEquals(original.recipientId, created.recipientId)
+        assertEquals(original.message, created.message)
+        assertEquals(ORIGIN.copy(earliestCollectedAt = null), created.origin)
+        assertEquals(resentAt, created.requestedAt)
+        assertEquals(0, created.dispatchAttempts)
+        assertEquals(0, created.resendCount)
+        assertNull(created.failureReason)
+
+        val counted = resent.original
+        assertEquals(original.id, counted.id)
+        assertEquals(1, counted.resendCount)
+        assertEquals(resentAt, counted.updatedAt)
+        assertEquals(status, counted.status)
+        assertEquals(original.lastTransitionAt, counted.lastTransitionAt)
+        assertEquals("timeout", counted.failureReason)
+        assertEquals(2, counted.dispatchAttempts)
+        assertEquals(original.claimedAt, counted.claimedAt)
+        assertEquals(original.claimedBy, counted.claimedBy)
+        assertTrue(counted.uncommittedHistories.isEmpty())
+        assertEquals(0, original.resendCount)
+        assertEquals(now, original.updatedAt)
+    }
+
+    @Test
+    @DisplayName("재발송을 되풀이하면 순번만 오르고, 재발송된 알림을 다시 보내도 requestId가 길어지지 않는다")
+    fun resendRepeatedly() {
+        val original = restored(NotificationStatus.SENT)
+
+        val second = original.resend(now.plusSeconds(1), "first").original.resend(now.plusSeconds(2), "second")
+        val third = second.created.resend(now.plusSeconds(3), "third")
+
+        assertEquals("resend:${original.id.id}:2", second.created.requestId)
+        assertEquals(2, second.original.resendCount)
+        assertEquals("resend:${second.created.id.id}:1", third.created.requestId)
+        assertEquals(second.created.resend, third.original.resend)
+    }
+
+    @Test
+    @DisplayName("재발송은 빈 사유를 받지 않는다")
+    fun rejectBlankReasonOfResend() {
+        assertFailsWith<IllegalArgumentException> { restored(NotificationStatus.SENT).resend(now, " ") }
+    }
+
     private fun restored(
         status: NotificationStatus,
         failureReason: String? = null,
         dispatchAttempts: Int = 0,
+        origin: NotificationOrigin = NotificationOrigin.NONE,
     ): Notification {
         val processing = status == NotificationStatus.PROCESSING
         return Notification.restore(
@@ -405,13 +466,15 @@ class NotificationTest {
             channel = NotificationChannel.SLACK,
             recipientId = "user-1",
             message = MESSAGE,
-            origin = NotificationOrigin.NONE,
+            origin = origin,
             requestedAt = now,
             status = status,
             failureReason = failureReason,
             updatedAt = now,
             lastTransitionAt = now,
             dispatchAttempts = dispatchAttempts,
+            resendCount = 0,
+            resend = null,
             claimedAt = now.takeIf { processing },
             claimedBy = "worker-1".takeIf { processing },
         )
