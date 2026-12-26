@@ -207,6 +207,13 @@ class NotificationTest {
         assertEquals(3, dead.uncommittedHistories.size)
     }
 
+    @ParameterizedTest
+    @EnumSource(value = NotificationStatus::class, mode = EnumSource.Mode.EXCLUDE, names = ["DEAD"])
+    @DisplayName("DEAD가 아니면 운영자 복구를 거부한다")
+    fun rejectRecoverFromOtherStatus(status: NotificationStatus) {
+        assertFailsWith<IllegalStateException> { restored(status).recoverDeadToRequested(now.plusSeconds(1), "operator retry") }
+    }
+
     @Test
     @DisplayName("허용되지 않은 상태 전이는 예외로 차단한다")
     fun rejectInvalidTransitions() {
@@ -218,10 +225,17 @@ class NotificationTest {
             failed,
             processing.markSuppressed(now.plusSeconds(2), "binding revoked"),
             failed.markDead(now.plusSeconds(2), "failed"),
+            processing.markOutcomeUnknown(now.plusSeconds(2), "response timeout"),
         )
 
         assertEquals(
-            listOf(NotificationStatus.SENT, NotificationStatus.FAILED, NotificationStatus.SUPPRESSED, NotificationStatus.DEAD),
+            listOf(
+                NotificationStatus.SENT,
+                NotificationStatus.FAILED,
+                NotificationStatus.SUPPRESSED,
+                NotificationStatus.DEAD,
+                NotificationStatus.OUTCOME_UNKNOWN,
+            ),
             notClaimable.map { it.status },
         )
         notClaimable.forEach {
@@ -232,9 +246,6 @@ class NotificationTest {
         }
         assertFailsWith<IllegalStateException> {
             notification.markFailed(now.plusSeconds(1), "failed")
-        }
-        assertFailsWith<IllegalStateException> {
-            notification.recoverDeadToRequested(now.plusSeconds(1), "operator retry")
         }
         assertFailsWith<IllegalArgumentException> {
             notification.canRetry(0)
@@ -285,6 +296,34 @@ class NotificationTest {
         val notification = restored(status)
 
         assertFailsWith<IllegalStateException> { notification.markSuppressed(now.plusSeconds(1), "binding revoked") }
+    }
+
+    @Test
+    @DisplayName("나갔는지 모르는 발송은 PROCESSING에서 OUTCOME_UNKNOWN으로 끝나고 시도 횟수를 증가시킨다")
+    fun outcomeUnknownTransition() {
+        val endedAt = now.plusSeconds(3)
+        val processing = notification().markProcessing(now.plusSeconds(2), "worker-1")
+
+        val unknown = processing.markOutcomeUnknown(endedAt, "response timeout")
+
+        assertEquals(NotificationStatus.OUTCOME_UNKNOWN, unknown.status)
+        assertEquals("response timeout", unknown.failureReason)
+        assertEquals(endedAt, unknown.lastTransitionAt)
+        assertNull(unknown.claimedAt)
+        assertNull(unknown.claimedBy)
+        assertEquals(1, unknown.dispatchAttempts)
+        val history = unknown.uncommittedHistories.last()
+        assertEquals(NotificationStatus.PROCESSING, history.fromStatus)
+        assertEquals(NotificationStatus.OUTCOME_UNKNOWN, history.toStatus)
+        assertEquals("response timeout", history.reason)
+        assertFailsWith<IllegalArgumentException> { processing.markOutcomeUnknown(endedAt, " ") }
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = NotificationStatus::class, mode = EnumSource.Mode.EXCLUDE, names = ["PROCESSING"])
+    @DisplayName("PROCESSING이 아니면 OUTCOME_UNKNOWN으로 전이할 수 없다")
+    fun rejectOutcomeUnknownFromOtherStatus(status: NotificationStatus) {
+        assertFailsWith<IllegalStateException> { restored(status).markOutcomeUnknown(now.plusSeconds(1), "response timeout") }
     }
 
     @ParameterizedTest
