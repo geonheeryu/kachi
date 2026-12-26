@@ -3,6 +3,7 @@ package me.rgunny.kachi.notification.worker.config
 import io.netty.channel.ChannelOption
 import io.netty.handler.timeout.ReadTimeoutHandler
 import io.netty.handler.timeout.WriteTimeoutHandler
+import me.rgunny.kachi.notification.worker.adapter.outbound.sender.RequestNotSentMarkingConnector
 import me.rgunny.kachi.notification.worker.adapter.outbound.sender.telegram.TelegramNotificationSender
 import me.rgunny.kachi.notification.worker.adapter.outbound.sender.telegram.TelegramSendMessageClient
 import org.springframework.beans.factory.annotation.Qualifier
@@ -36,7 +37,7 @@ class TelegramNotificationSenderConfig {
 
         return WebClient.builder()
             .baseUrl(telegram.baseUrl)
-            .clientConnector(ReactorClientHttpConnector(telegramHttpClient(telegram)))
+            .clientConnector(RequestNotSentMarkingConnector(ReactorClientHttpConnector(telegramHttpClient(telegram))))
             .codecs { it.defaultCodecs().maxInMemorySize(telegram.maxInMemorySize) }
             .build()
     }
