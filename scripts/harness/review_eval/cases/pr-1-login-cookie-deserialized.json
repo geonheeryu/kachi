@@ -1,0 +1,16 @@
+{
+  "id": "pr-1-login-cookie-deserialized",
+  "kind": "defect",
+  "source_pr": 1,
+  "base_commit": "38a44d6abba4301bc3015a578f6977673ea6972e",
+  "review_commit": "622907d5dac885ab711682b494afd2c0ff1df2aa",
+  "answer": "클라이언트가 보내는 소셜 로그인 쿠키를 Java 역직렬화로 되읽어, 서명 키를 아는 사람이 임의의 직렬화 객체를 서버에서 만들게 할 수 있다.",
+  "locations": [
+    {
+      "path": "user-service/src/main/kotlin/me/rgunny/kachi/user/adapter/in/web/oauth/CookieOAuth2AuthorizationRequestRepository.kt",
+      "start": 91,
+      "end": 96
+    }
+  ],
+  "rule": ""
+}
