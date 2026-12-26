@@ -8,6 +8,7 @@ enum class NotificationErrorCode(
 ) : ErrorCode {
     NOTIFICATION_NOT_FOUND("NOTIFICATION_NOT_FOUND", "알림을 찾을 수 없습니다"),
     INVALID_NOTIFICATION_STATE("INVALID_NOTIFICATION_STATE", "알림 상태가 올바르지 않습니다"),
+    RESEND_COUNT_MISMATCH("NOTIFICATION_RESEND_COUNT_MISMATCH", "알림을 다시 보낸 횟수가 바뀌었습니다"),
     DISPATCH_NOT_READY("NOTIFICATION_DISPATCH_NOT_READY", "알림 발송 준비가 완료되지 않았습니다"),
     SENDER_NOT_FOUND("NOTIFICATION_SENDER_NOT_FOUND", "알림 발송 채널을 찾을 수 없습니다"),
     MULTIPLE_SENDERS_FOUND("MULTIPLE_NOTIFICATION_SENDERS_FOUND", "알림 발송 채널이 중복 등록되었습니다"),

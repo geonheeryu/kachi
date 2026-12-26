@@ -13,7 +13,7 @@ class FakeNotificationAdminPersistencePort(
 
     override suspend fun findUnresolved(batchSize: Int): List<Notification> {
         return notificationPersistencePort.notifications
-            .filter { it.status in setOf(NotificationStatus.DEAD, NotificationStatus.OUTCOME_UNKNOWN) }
+            .filter { it.status in setOf(NotificationStatus.DEAD, NotificationStatus.OUTCOME_UNKNOWN) && it.resendCount == 0 }
             .sortedByDescending { it.updatedAt }
             .take(batchSize)
     }
