@@ -422,7 +422,7 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
-      "description": "최근 10분의 요청 가운데 서버 오류로 끝난 비율. 지표와 상태를 읽는 요청은 뺀다. 지표 수집이 10분 넘게 끊겼다가 이어지면 그동안 쌓인 값이 한 번에 보인다.",
+      "description": "최근 10분의 요청 가운데 서버 오류로 끝난 비율. 지표와 상태를 읽는 요청은 뺀다. 지표 수집이 2분 넘게 끊겼다가 이어지면 그 뒤 10분 안에는 서비스가 뜬 뒤 쌓인 값이 보일 수 있다.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -485,7 +485,7 @@
             "uid": "prometheus"
           },
           "editorMode": "code",
-          "expr": "(sum(((http_server_requests_seconds_count{job=\"user-service\", uri!~\"/actuator.*\", status=~\"5..\"} unless http_server_requests_seconds_count{job=\"user-service\", uri!~\"/actuator.*\", status=~\"5..\"} offset 10m) or increase(http_server_requests_seconds_count{job=\"user-service\", uri!~\"/actuator.*\", status=~\"5..\"}[10m]))) or vector(0)) / (sum(((http_server_requests_seconds_count{job=\"user-service\", uri!~\"/actuator.*\"} unless http_server_requests_seconds_count{job=\"user-service\", uri!~\"/actuator.*\"} offset 10m) or increase(http_server_requests_seconds_count{job=\"user-service\", uri!~\"/actuator.*\"}[10m]))) > 0)",
+          "expr": "(sum(((http_server_requests_seconds_count{job=\"user-service\", uri!~\"/actuator.*\", status=~\"5..\"} unless last_over_time(http_server_requests_seconds_count{job=\"user-service\", uri!~\"/actuator.*\", status=~\"5..\"}[2m] offset 10m)) or increase(http_server_requests_seconds_count{job=\"user-service\", uri!~\"/actuator.*\", status=~\"5..\"}[10m]))) or vector(0)) / (sum(((http_server_requests_seconds_count{job=\"user-service\", uri!~\"/actuator.*\"} unless last_over_time(http_server_requests_seconds_count{job=\"user-service\", uri!~\"/actuator.*\"}[2m] offset 10m)) or increase(http_server_requests_seconds_count{job=\"user-service\", uri!~\"/actuator.*\"}[10m]))) > 0)",
           "legendFormat": "__auto",
           "refId": "A",
           "instant": true,
@@ -933,6 +933,7 @@
         "y": 16
       },
       "id": 11,
+      "maxDataPoints": 2200,
       "options": {
         "legend": {
           "calcs": [],
@@ -1430,7 +1431,7 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
-      "description": "최근 10분에 listener가 예외로 끝난 수를 예외로 나눈 것. 같은 메시지를 다시 처리한 것도 센다. 실패가 없으면 합계만 0으로 나온다. 지표 수집이 10분 넘게 끊겼다가 이어지면 그동안 쌓인 값이 한 번에 보인다.",
+      "description": "최근 10분에 listener가 예외로 끝난 수를 예외로 나눈 것. 같은 메시지를 다시 처리한 것도 센다. 실패가 없으면 합계만 0으로 나온다. 지표 수집이 2분 넘게 끊겼다가 이어지면 그 뒤 10분 안에는 서비스가 뜬 뒤 쌓인 값이 보일 수 있다.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -1490,6 +1491,7 @@
         "y": 33
       },
       "id": 16,
+      "maxDataPoints": 2200,
       "options": {
         "legend": {
           "calcs": [
@@ -1513,7 +1515,7 @@
             "uid": "prometheus"
           },
           "editorMode": "code",
-          "expr": "sum by (job, exception) ((spring_kafka_listener_seconds_count{result!=\"success\"} unless spring_kafka_listener_seconds_count{result!=\"success\"} offset 10m) or increase(spring_kafka_listener_seconds_count{result!=\"success\"}[10m])) > 0",
+          "expr": "sum by (job, exception) ((spring_kafka_listener_seconds_count{result!=\"success\"} unless last_over_time(spring_kafka_listener_seconds_count{result!=\"success\"}[2m] offset 10m)) or increase(spring_kafka_listener_seconds_count{result!=\"success\"}[10m])) > 0",
           "legendFormat": "{{job}} {{exception}}",
           "refId": "A",
           "range": true
@@ -1524,7 +1526,7 @@
             "uid": "prometheus"
           },
           "editorMode": "code",
-          "expr": "(sum((spring_kafka_listener_seconds_count{result!=\"success\"} unless spring_kafka_listener_seconds_count{result!=\"success\"} offset 10m) or increase(spring_kafka_listener_seconds_count{result!=\"success\"}[10m])) or vector(0)) and on() spring_kafka_listener_seconds_count",
+          "expr": "(sum((spring_kafka_listener_seconds_count{result!=\"success\"} unless last_over_time(spring_kafka_listener_seconds_count{result!=\"success\"}[2m] offset 10m)) or increase(spring_kafka_listener_seconds_count{result!=\"success\"}[10m])) or vector(0)) and on() spring_kafka_listener_seconds_count",
           "legendFormat": "합계",
           "refId": "B",
           "range": true
@@ -1595,6 +1597,7 @@
         "y": 40
       },
       "id": 18,
+      "maxDataPoints": 4400,
       "options": {
         "legend": {
           "calcs": [
@@ -1677,6 +1680,7 @@
         "y": 40
       },
       "id": 19,
+      "maxDataPoints": 750,
       "options": {
         "legend": {
           "calcs": [
@@ -3013,7 +3017,7 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
-      "description": "최근 10분에 MongoDB가 거절하거나 끝내지 못한 명령의 수. 같은 문서를 동시에 바꾸다 진 것도 든다. 실패가 없으면 합계만 0으로 나온다. 지표 수집이 10분 넘게 끊겼다가 이어지면 그동안 쌓인 값이 한 번에 보인다.",
+      "description": "최근 10분에 MongoDB가 거절하거나 끝내지 못한 명령의 수. 같은 문서를 동시에 바꾸다 진 것도 든다. 실패가 없으면 합계만 0으로 나온다. 지표 수집이 2분 넘게 끊겼다가 이어지면 그 뒤 10분 안에는 서비스가 뜬 뒤 쌓인 값이 보일 수 있다.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -3073,6 +3077,7 @@
         "y": 74
       },
       "id": 30,
+      "maxDataPoints": 2200,
       "options": {
         "legend": {
           "calcs": [
@@ -3096,7 +3101,7 @@
             "uid": "prometheus"
           },
           "editorMode": "code",
-          "expr": "sum by (job, command) ((mongodb_driver_commands_seconds_count{status!=\"SUCCESS\"} unless mongodb_driver_commands_seconds_count{status!=\"SUCCESS\"} offset 10m) or increase(mongodb_driver_commands_seconds_count{status!=\"SUCCESS\"}[10m])) > 0",
+          "expr": "sum by (job, command) ((mongodb_driver_commands_seconds_count{status!=\"SUCCESS\"} unless last_over_time(mongodb_driver_commands_seconds_count{status!=\"SUCCESS\"}[2m] offset 10m)) or increase(mongodb_driver_commands_seconds_count{status!=\"SUCCESS\"}[10m])) > 0",
           "legendFormat": "{{job}} {{command}}",
           "refId": "A",
           "range": true
@@ -3107,7 +3112,7 @@
             "uid": "prometheus"
           },
           "editorMode": "code",
-          "expr": "(sum((mongodb_driver_commands_seconds_count{status!=\"SUCCESS\"} unless mongodb_driver_commands_seconds_count{status!=\"SUCCESS\"} offset 10m) or increase(mongodb_driver_commands_seconds_count{status!=\"SUCCESS\"}[10m])) or vector(0)) and on() mongodb_driver_commands_seconds_count",
+          "expr": "(sum((mongodb_driver_commands_seconds_count{status!=\"SUCCESS\"} unless last_over_time(mongodb_driver_commands_seconds_count{status!=\"SUCCESS\"}[2m] offset 10m)) or increase(mongodb_driver_commands_seconds_count{status!=\"SUCCESS\"}[10m])) or vector(0)) and on() mongodb_driver_commands_seconds_count",
           "legendFormat": "합계",
           "refId": "B",
           "range": true
