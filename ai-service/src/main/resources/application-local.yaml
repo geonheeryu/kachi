@@ -16,6 +16,13 @@ spring:
 server:
   address: 127.0.0.1
 
+management:
+  metrics:
+    distribution:
+      slo:
+        # 120s, 150s 경계의 근거(Ollama 후보의 slow-after 120s, timeout 150s)
+        "[kachi.ai.llm.call.duration]": 500ms,1s,2s,5s,8s,10s,30s,60s,120s,150s
+
 kachi:
   ai:
     scheduler:

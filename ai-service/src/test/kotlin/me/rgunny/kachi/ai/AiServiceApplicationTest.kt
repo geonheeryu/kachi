@@ -1,9 +1,12 @@
 package me.rgunny.kachi.ai
 
 import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry
+import io.micrometer.core.instrument.MeterRegistry
 import me.rgunny.kachi.ai.adapter.inbound.outbox.AiOutboxRelayExecutor
 import me.rgunny.kachi.ai.adapter.inbound.scheduler.AiOutboxRelayScheduler
-import me.rgunny.kachi.ai.adapter.outbound.llm.GuardedLlmModel
+import me.rgunny.kachi.ai.adapter.monitoring.AiMetricContract
+import me.rgunny.kachi.ai.adapter.monitoring.MeteredSummarizeStoryUseCase
+import me.rgunny.kachi.ai.adapter.outbound.llm.MeteredLlmModel
 import me.rgunny.kachi.ai.adapter.outbound.llm.ProviderHoldRegistry
 import me.rgunny.kachi.ai.adapter.outbound.llm.RoutingLlmProvider
 import me.rgunny.kachi.ai.application.port.inbound.outbox.FindAiOutboxesUseCase
@@ -11,6 +14,7 @@ import me.rgunny.kachi.ai.application.port.inbound.outbox.RecoverAiOutboxUseCase
 import me.rgunny.kachi.ai.application.port.inbound.quarantine.FindStoryQuarantinesUseCase
 import me.rgunny.kachi.ai.application.port.inbound.quarantine.ReleaseStoryQuarantineUseCase
 import me.rgunny.kachi.ai.application.port.inbound.story.FindStorySummariesUseCase
+import me.rgunny.kachi.ai.application.port.inbound.story.SummarizeStoryUseCase
 import me.rgunny.kachi.ai.application.port.outbound.llm.LlmProviderAdminPort
 import me.rgunny.kachi.ai.application.port.outbound.llm.LlmProviderPort
 import me.rgunny.kachi.ai.application.port.outbound.outbox.AiOutboxEventSerializer
@@ -38,6 +42,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 @ActiveProfiles("test")
@@ -75,6 +80,9 @@ class AiServiceApplicationTest {
     @Autowired
     private lateinit var applicationContext: ApplicationContext
 
+    @Autowired
+    private lateinit var meterRegistry: MeterRegistry
+
     @Test
     fun contextLoads() {
     }
@@ -93,7 +101,7 @@ class AiServiceApplicationTest {
     @DisplayName("컨텍스트의 serializer가 발행 계약대로 payload를 만든다")
     fun serializeOutboxEventWithContextSerializer() {
         val summary = AiTestFixture.storySummary()
-        val event = StorySummaryCreatedEvent.from(summary)
+        val event = StorySummaryCreatedEvent.from(summary, earliestCollectedAt = AiTestFixture.NOW.minusSeconds(60))
 
         val payload = jsonMapper.readValue(eventSerializer.serialize(event), Map::class.java)
 
@@ -179,7 +187,7 @@ class AiServiceApplicationTest {
         val router = assertIs<RoutingLlmProvider>(llmProviderPort)
 
         assertEquals(
-            router.candidates.values.flatten().map { assertIs<GuardedLlmModel>(it).model }.toSet(),
+            router.candidates.values.flatten().map { assertIs<MeteredLlmModel>(it).model }.toSet(),
             llmProviderAdminPort.statuses().map { it.model }.toSet()
         )
     }
@@ -212,14 +220,46 @@ class AiServiceApplicationTest {
     }
 
     @Test
-    @DisplayName("LLM 호출 포트는 회로로 감싼 모델을 용도별로 순회하는 router다")
-    fun llmProviderPortRoutesGuardedModels() {
+    @DisplayName("LLM 호출 포트는 기록 데코레이터로 감싼 모델을 용도별로 순회하는 router다")
+    fun llmProviderPortRoutesMeteredModels() {
         val router = assertIs<RoutingLlmProvider>(llmProviderPort)
 
         assertEquals(LlmUse.entries.toSet(), router.candidates.keys)
         router.candidates.values.forEach { candidates ->
             assertTrue(candidates.isNotEmpty())
-            candidates.forEach { assertIs<GuardedLlmModel>(it) }
+            candidates.forEach { assertIs<MeteredLlmModel>(it) }
         }
+    }
+
+    @Test
+    @DisplayName("기동하면 후보의 LLM 호출 counter가 0으로 있고 용도마다 호출할 수 있는 후보가 하나다")
+    fun registerLlmMetricsAtStartup() {
+        LlmUse.entries.forEach { use ->
+            val success = meterRegistry.get(AiMetricContract.LLM_CALL)
+                .tags("model", LlmModel.OLLAMA_QWEN3_9B.name, "use", use.name, "result", "success")
+                .counter()
+            val candidates = meterRegistry.get(AiMetricContract.LLM_CANDIDATES_AVAILABLE).tags("use", use.name).gauge()
+
+            assertEquals(0.0, success.count())
+            assertEquals(1.0, candidates.value())
+        }
+    }
+
+    @Test
+    @DisplayName("요약 유스케이스를 주입받으면 결과를 기록하는 데코레이터가 온다")
+    fun injectMeteredSummarizeStoryUseCase() {
+        assertIs<MeteredSummarizeStoryUseCase>(applicationContext.getBean(SummarizeStoryUseCase::class.java))
+    }
+
+    @Test
+    @DisplayName("story 밀림 gauge는 첫 측정 전에 없다")
+    fun exposeNoBacklogBeforeFirstMeasurement() {
+        assertNull(meterRegistry.find(AiMetricContract.STORY_BACKLOG_LAST_SUCCESS_TIMESTAMP).gauge())
+    }
+
+    @Test
+    @DisplayName("outbox 밀림 gauge는 첫 측정 전에 없다")
+    fun exposeNoOutboxBacklogBeforeFirstMeasurement() {
+        assertNull(meterRegistry.find(AiMetricContract.OUTBOX_BACKLOG_LAST_SUCCESS_TIMESTAMP).gauge())
     }
 }

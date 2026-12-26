@@ -8,6 +8,7 @@ import java.util.UUID
 import me.rgunny.kachi.story.adapter.outbound.lock.InMemoryExecutionLockAdapter
 import me.rgunny.kachi.story.adapter.outbound.outbox.StoryEventTopics
 import me.rgunny.kachi.story.application.port.inbound.assembly.model.AttachArticleCommand
+import me.rgunny.kachi.story.application.port.inbound.outbox.model.StoryOutboxBacklog
 import me.rgunny.kachi.story.application.port.outbound.lock.ExecutionLockPort
 import me.rgunny.kachi.story.application.service.assembly.AssemblyPolicy
 import me.rgunny.kachi.story.application.service.outbox.StoryOutboxRelayPolicy
@@ -356,6 +357,21 @@ object StoryTestFixture {
             publishedAt = publishedAt,
             collectedAt = collectedAt,
             matchedKeywords = keywords.map { StoryKeyword.of(it) }
+        )
+    }
+
+    /**
+     * 밀린 행이 없는 측정값을 만드는 함수.
+     */
+    fun outboxBacklog(
+        measuredAt: Instant = NOW,
+        oldestPendingAt: Instant? = null,
+        deadCount: Long = 0
+    ): StoryOutboxBacklog {
+        return StoryOutboxBacklog(
+            measuredAt = measuredAt,
+            oldestPendingAt = oldestPendingAt,
+            deadCount = deadCount
         )
     }
 }

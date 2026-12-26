@@ -31,6 +31,7 @@ data class AiStoryArticleMongoDocument(
     val excerpt: String,
     val url: String,
     val publishedAt: Instant,
+    val collectedAt: Instant,
     val attachedAt: Instant,
     val summarizedInVersion: Long?
 ) {
@@ -44,6 +45,7 @@ data class AiStoryArticleMongoDocument(
             excerpt = excerpt,
             url = url,
             publishedAt = publishedAt,
+            collectedAt = collectedAt,
             attachedAt = attachedAt,
             summarizedInVersion = summarizedInVersion
         )
@@ -59,6 +61,7 @@ data class AiStoryArticleMongoDocument(
                 excerpt = article.excerpt,
                 url = article.url,
                 publishedAt = article.publishedAt,
+                collectedAt = article.collectedAt,
                 attachedAt = article.attachedAt,
                 summarizedInVersion = article.summarizedInVersion
             )

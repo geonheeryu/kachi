@@ -3,6 +3,11 @@ spring:
     name: notification-service
   lifecycle:
     timeout-per-shutdown-phase: 30s
+  task:
+    scheduling:
+      pool:
+        # @Scheduled 작업 수(outbox 발행, outbox 밀림 측정, 알림 밀림 측정)
+        size: 3
   mongodb:
     representation:
       uuid: standard
@@ -52,3 +57,9 @@ kachi:
         max-attempts: 3
         base-delay: PT1S
         max-delay: PT1M
+      backlog:
+        fixed-delay: PT30S
+        initial-delay: PT15S
+    backlog:
+      fixed-delay: PT30S
+      initial-delay: PT15S

@@ -12,6 +12,13 @@ spring:
 server:
   address: 127.0.0.1
 
+management:
+  metrics:
+    distribution:
+      slo:
+        # 15s, 30s 경계의 근거(local inference slow-after 15s, timeout 30s)
+        "[kachi.story.inference.call.duration]": 100ms,250ms,500ms,1s,2s,5s,10s,15s,30s
+
 kachi:
   story:
     inference:

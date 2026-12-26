@@ -154,6 +154,7 @@ class StoryOutboxRelayKafkaIntegrationTest {
             url = "https://kachi.com/news/1",
             source = ArticleSource.NAVER,
             publishedAt = now.minus(Duration.ofHours(1)),
+            collectedAt = now.minusSeconds(30),
             storyVersion = 0,
             storyKeywords = listOf("nvidia"),
             storyArticleCount = 1,

@@ -1,14 +1,18 @@
 package me.rgunny.kachi.story
 
+import io.micrometer.core.instrument.MeterRegistry
+import io.micrometer.core.instrument.Timer
 import java.time.Duration
 import java.time.Instant
 import java.util.UUID
+import java.util.concurrent.TimeUnit
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import kotlinx.coroutines.guava.await
 import kotlinx.coroutines.runBlocking
 import me.rgunny.kachi.collector.contract.CollectorNewsCollectedEvent
 import me.rgunny.kachi.collector.contract.CollectorNewsSource
+import me.rgunny.kachi.story.adapter.monitoring.StoryMetricContract
 import me.rgunny.kachi.story.adapter.outbound.persistence.story.StoryArticleMongoDocument
 import me.rgunny.kachi.story.adapter.outbound.persistence.story.StoryMongoDocument
 import me.rgunny.kachi.story.adapter.outbound.candidateindex.QdrantCollection
@@ -18,6 +22,7 @@ import me.rgunny.kachi.story.application.port.outbound.candidateindex.model.Cand
 import me.rgunny.kachi.story.config.StoryConsumerProperties
 import me.rgunny.kachi.story.contract.StoryArticleAttachedEvent
 import me.rgunny.kachi.story.domain.EmbeddingModel
+import me.rgunny.kachi.story.domain.inference.InferenceTarget
 import me.rgunny.kachi.story.fixture.StoryTestFixture
 import me.rgunny.kachi.story.support.StoryOutboxCollection
 import me.rgunny.kachi.story.support.TestStubResponse
@@ -75,6 +80,9 @@ class StoryAssemblyKafkaIntegrationTest {
 
     @Autowired
     private lateinit var collection: QdrantCollection
+
+    @Autowired
+    private lateinit var meterRegistry: MeterRegistry
 
     @Autowired
     @Qualifier("teiEmbeddingStub")
@@ -177,6 +185,18 @@ class StoryAssemblyKafkaIntegrationTest {
     }
 
     @Test
+    @DisplayName("기사를 조립하면 새 story, 임베딩 호출 성공, 수집에서 조립까지의 시간을 기록하고 시간의 bucket 경계는 설정의 여덟이다")
+    fun recordAssemblyMetrics() {
+        // 방금 수집한 기사를 쓰는 다른 테스트의 기록과 지연으로 구별되는 옛 수집 시각
+        publish(event(collectedAt = StoryTestFixture.NOW))
+
+        awaitCount(1) { if (assemblyDelay().max(TimeUnit.DAYS) >= 1) 1 else 0 }
+        assertTrue(newStoryCount() >= 1.0)
+        assertTrue(successfulEmbeddingCount() >= 1.0)
+        assertEquals(8, assemblyDelay().takeSnapshot().histogramCounts().size)
+    }
+
+    @Test
     @DisplayName("모르는 schemaVersion은 재시도 없이 DLT로 보내고 아무것도 저장하지 않는다")
     fun sendUnknownSchemaVersionToDlt() {
         val event = event(schemaVersion = CollectorNewsCollectedEvent.CURRENT_SCHEMA_VERSION + 1)
@@ -191,6 +211,22 @@ class StoryAssemblyKafkaIntegrationTest {
         assertEquals(0, mongoTemplate.count(Query(), StoryArticleMongoDocument::class.java).block())
         assertEquals(embedCallsBefore, embeddingStub.requestCount(TeiHttpClient.EMBED_PATH))
     }
+
+    private fun newStoryCount(): Double {
+        return meterRegistry.get(StoryMetricContract.ASSEMBLY)
+            .tags(StoryMetricContract.TAG_RESULT, StoryMetricContract.ASSEMBLY_NEW_STORY)
+            .counter()
+            .count()
+    }
+
+    private fun successfulEmbeddingCount(): Double {
+        return meterRegistry.get(StoryMetricContract.INFERENCE_CALL)
+            .tags(StoryMetricContract.TAG_TARGET, InferenceTarget.EMBEDDING.name, StoryMetricContract.TAG_RESULT, StoryMetricContract.CALL_SUCCESS)
+            .counter()
+            .count()
+    }
+
+    private fun assemblyDelay(): Timer = meterRegistry.get(StoryMetricContract.ASSEMBLY_DELAY).timer()
 
     private fun publish(event: CollectorNewsCollectedEvent) {
         kafkaTemplate.send(properties.topics.newsCollected, event.newsId, jsonMapper.writeValueAsString(event)).get()
@@ -244,10 +280,9 @@ class StoryAssemblyKafkaIntegrationTest {
 
     private fun event(
         schemaVersion: Int = CollectorNewsCollectedEvent.CURRENT_SCHEMA_VERSION,
-        title: String = "NVIDIA 실적 발표"
+        title: String = "NVIDIA 실적 발표",
+        collectedAt: Instant = Instant.now()
     ): CollectorNewsCollectedEvent {
-        val now = Instant.now()
-
         return CollectorNewsCollectedEvent(
             schemaVersion = schemaVersion,
             newsId = UUID.randomUUID().toString(),
@@ -256,8 +291,8 @@ class StoryAssemblyKafkaIntegrationTest {
             excerpt = "$title 관련 발췌문",
             url = "https://kachi.com/news/${UUID.randomUUID()}",
             language = "ko",
-            publishedAt = now.minus(Duration.ofHours(1)),
-            collectedAt = now,
+            publishedAt = collectedAt.minus(Duration.ofHours(1)),
+            collectedAt = collectedAt,
             matchedKeywords = listOf("nvidia")
         )
     }

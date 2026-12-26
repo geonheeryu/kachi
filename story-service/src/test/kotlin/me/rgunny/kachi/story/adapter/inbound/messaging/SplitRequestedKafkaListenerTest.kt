@@ -4,11 +4,11 @@ import io.micrometer.core.instrument.simple.SimpleMeterRegistry
 import java.util.UUID
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
-import kotlin.test.assertNull
 import kotlin.test.assertSame
 import kotlinx.coroutines.CancellationException
 import me.rgunny.kachi.ai.contract.AiStorySplitRequestedEvent
 import me.rgunny.kachi.story.adapter.inbound.messaging.exception.InvalidSplitRequestedMessageException
+import me.rgunny.kachi.story.adapter.monitoring.StoryMetrics
 import me.rgunny.kachi.story.application.port.inbound.split.model.HandleSplitRequestResult
 import me.rgunny.kachi.story.domain.SplitRejectionReason
 import me.rgunny.kachi.story.domain.StoryId
@@ -35,7 +35,7 @@ class SplitRequestedKafkaListenerTest {
     private val listener = SplitRequestedKafkaListener(
         handleSplitRequestUseCase = useCase,
         jsonMapper = jsonMapper,
-        meterRegistry = meterRegistry
+        metrics = StoryMetrics(meterRegistry)
     )
 
     @Test
@@ -139,7 +139,7 @@ class SplitRequestedKafkaListenerTest {
         useCase.failure = illegalArgument
         assertSame(illegalArgument, assertFailsWith<IllegalArgumentException> { listener.consume(payload) })
 
-        assertEquals(0, meterRegistry.meters.size)
+        assertEquals(0.0, totalCount())
     }
 
     @Test
@@ -158,7 +158,7 @@ class SplitRequestedKafkaListenerTest {
         listener.consume(jsonMapper.writeValueAsString(event()))
 
         assertEquals(1.0, count(outcome = "accepted", reason = "none"))
-        assertEquals(1, meterRegistry.meters.size)
+        assertEquals(1.0, totalCount())
     }
 
     @Test
@@ -175,7 +175,7 @@ class SplitRequestedKafkaListenerTest {
 
         assertEquals(1.0, count(outcome = "rejected", reason = "TOO_SIMILAR"))
         assertEquals(1.0, count(outcome = "rejected", reason = "NOT_IN_STORY"))
-        assertEquals(2, meterRegistry.meters.size)
+        assertEquals(2.0, totalCount())
     }
 
     @Test
@@ -187,7 +187,7 @@ class SplitRequestedKafkaListenerTest {
 
         assertEquals(1.0, count(outcome = "accepted", reason = "none"))
         assertEquals(1.0, count(outcome = "rejected", reason = "NOT_IN_STORY"))
-        assertEquals(2, meterRegistry.meters.size)
+        assertEquals(2.0, totalCount())
     }
 
     @Test
@@ -199,20 +199,17 @@ class SplitRequestedKafkaListenerTest {
         listener.consume(jsonMapper.writeValueAsString(event()))
 
         assertEquals(2.0, count(outcome = "replayed", reason = "none"))
-        assertEquals(1, meterRegistry.meters.size)
+        assertEquals(2.0, totalCount())
     }
 
     @Test
-    @DisplayName("counter의 태그는 outcome과 reason뿐이다")
-    fun tagOnlyOutcomeAndReason() {
-        useCase.result = accepted()
-
-        listener.consume(jsonMapper.writeValueAsString(event()))
-
-        val meter = meterRegistry.meters.single()
-        assertEquals("kachi.story.split.auto", meter.id.name)
-        assertEquals(setOf("outcome", "reason"), meter.id.tags.map { it.key }.toSet())
-        assertNull(meterRegistry.find("kachi.story.split.auto").tag("storyId") { true }.counter())
+    @DisplayName("요청을 받기 전에 outcome과 거절 사유마다 counter가 0으로 있다")
+    fun registerCountersBeforeFirstRequest() {
+        assertEquals(0.0, count(outcome = "accepted", reason = "none"))
+        assertEquals(0.0, count(outcome = "replayed", reason = "none"))
+        SplitRejectionReason.entries.forEach { reason ->
+            assertEquals(0.0, count(outcome = "rejected", reason = reason.name), reason.name)
+        }
     }
 
     @Test
@@ -226,8 +223,12 @@ class SplitRequestedKafkaListenerTest {
         assertEquals("\${kachi.story.consumer.concurrency}", annotation.concurrency)
     }
 
-    private fun count(outcome: String, reason: String): Double? {
-        return meterRegistry.find("kachi.story.split.auto").tags("outcome", outcome, "reason", reason).counter()?.count()
+    private fun count(outcome: String, reason: String): Double {
+        return meterRegistry.get("kachi.story.split.auto").tags("outcome", outcome, "reason", reason).counter().count()
+    }
+
+    private fun totalCount(): Double {
+        return meterRegistry.get("kachi.story.split.auto").counters().sumOf { it.count() }
     }
 
     private fun accepted(rejectedArticleCounts: Map<SplitRejectionReason, Int> = emptyMap()): HandleSplitRequestResult {

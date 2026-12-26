@@ -101,6 +101,8 @@ kachi.ai.llm:
 
 ### 조립은 전략 패턴, 데코레이터 패턴, 컴포지트 패턴 세 층이다
 
+> 현행: ai-service/src/main/kotlin/me/rgunny/kachi/ai/config/LlmConfig.kt
+
 ```text
 LlmProperties(yaml, 바인딩 직후 검증)
    ├ 제공자마다    provider.api -> 규격의 client factory          전략 패턴 (규격마다 LlmCompletionClient 구현 하나)

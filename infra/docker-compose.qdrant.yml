@@ -9,6 +9,7 @@ services:
       - qdrant-data:/qdrant/storage
     networks:
       - app-network
+      - metrics-network
     healthcheck:
       test: ["CMD-SHELL", "bash -c ':> /dev/tcp/127.0.0.1/6333' || exit 1"]
       interval: 10s

@@ -1,5 +1,6 @@
 package me.rgunny.kachi.ai
 
+import io.micrometer.core.instrument.MeterRegistry
 import java.time.Duration
 import java.time.Instant
 import java.util.UUID
@@ -7,6 +8,8 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
+import me.rgunny.kachi.ai.adapter.inbound.scheduler.AiStoryBacklogScheduler
+import me.rgunny.kachi.ai.adapter.monitoring.AiMetricContract
 import me.rgunny.kachi.ai.adapter.outbound.persistence.outbox.AiOutboxMongoDocument
 import me.rgunny.kachi.ai.adapter.outbound.persistence.quarantine.StoryQuarantineMongoDocument
 import me.rgunny.kachi.ai.adapter.outbound.persistence.story.AiStoryArticleMongoDocument
@@ -22,6 +25,7 @@ import me.rgunny.kachi.ai.domain.llm.LlmModel
 import me.rgunny.kachi.ai.domain.outbox.AiOutboxClaim
 import me.rgunny.kachi.ai.domain.outbox.AiOutboxStatus
 import me.rgunny.kachi.ai.domain.quarantine.StoryQuarantineStatus
+import me.rgunny.kachi.ai.domain.story.StoryId
 import me.rgunny.kachi.ai.fixture.AiTestFixture
 import me.rgunny.kachi.ai.support.AiOutboxCollection
 import me.rgunny.kachi.ai.support.TestLlmServer
@@ -84,6 +88,12 @@ class AiStorySummaryCycleIntegrationTest {
     @Autowired
     private lateinit var jsonMapper: JsonMapper
 
+    @Autowired
+    private lateinit var meterRegistry: MeterRegistry
+
+    @Autowired
+    private lateinit var backlogScheduler: AiStoryBacklogScheduler
+
     private val outboxCollection by lazy { AiOutboxCollection(mongoTemplate) }
 
     @BeforeEach
@@ -132,7 +142,75 @@ class AiStorySummaryCycleIntegrationTest {
         assertEquals(AiDevelopmentKind.DEVELOPMENT, event.developmentKind)
         assertEquals("NVIDIA 사건 요약", event.title)
         assertEquals(3, event.sourceNewsCount)
+        assertEquals(AiTestFixture.NOW, event.earliestCollectedAt)
         assertEquals(MODEL.provider.code, event.provider)
+    }
+
+    @Test
+    @DisplayName("기사 도착이 부른 요약의 결과, 버전, 기다린 시간이 지표에 남는다")
+    fun recordSummaryMetrics() = runBlocking {
+        val storyId = UUID.randomUUID()
+        val createdBefore = summaryCount("created", "NONE")
+        val versionsBefore = versionCount("DEVELOPMENT", "NO_CHANGE")
+        val delaysBefore = summaryDelayCount()
+        llm.enqueueStorySummary(developmentKind = "NO_CHANGE")
+
+        publishAttached(storyId, count = 3, keywords = listOf("nvidia"))
+
+        awaitCondition("요약 결과 기록") { summaryDelayCount() == delaysBefore + 1 }
+        assertEquals(createdBefore + 1.0, summaryCount("created", "NONE"))
+        assertEquals(versionsBefore + 1.0, versionCount("DEVELOPMENT", "NO_CHANGE"))
+    }
+
+    @Test
+    @DisplayName("LLM을 HTTP로 부른 뒤에도 HTTP client 지표를 내지 않는다")
+    fun exposeNoHttpClientMetrics() = runBlocking {
+        val storyId = UUID.randomUUID()
+        llm.enqueueStorySummary()
+
+        publishAttached(storyId, count = 3, keywords = listOf("nvidia"))
+        awaitSummary(storyId)
+
+        assertEquals(1, llm.requests.size)
+        assertTrue(meterRegistry.meters.none { it.id.name.startsWith("http.client") })
+    }
+
+    @Test
+    @DisplayName("측정 작업은 격리된 story의 수를 내고 요약 대기에서는 그 story를 뺀다")
+    fun measureStoryBacklog() = runBlocking {
+        val quarantinedId = StoryId.of(UUID.randomUUID())
+        val quarantinedAt = AiTestFixture.NOW.minus(Duration.ofHours(2))
+        val oldestPendingAt = AiTestFixture.NOW.minus(Duration.ofHours(1))
+        mongoTemplate.save(
+            StoryQuarantineMongoDocument.fromDomain(
+                AiTestFixture.storyQuarantine(
+                    storyId = quarantinedId,
+                    consecutiveFailures = 3,
+                    updatedAt = quarantinedAt
+                )
+            )
+        ).block()
+        listOf(quarantinedId to AiTestFixture.NOW.minus(Duration.ofHours(5)), StoryId.of(UUID.randomUUID()) to oldestPendingAt)
+            .forEach { (storyId, attachedAt) ->
+                val story = AiTestFixture.aiStory(storyId = storyId, attachedAt = attachedAt, now = AiTestFixture.NOW)
+                mongoTemplate.save(AiStoryMongoDocument.fromDomain(story)).block()
+            }
+
+        backlogScheduler.measure()
+
+        assertEquals(1.0, gauge(AiMetricContract.STORY_QUARANTINE_COUNT))
+        // 나이를 측정한 시각에서 빼서 구한 원래 시각(측정과 조회 사이의 차이는 허용 오차)
+        val measuredAt = gauge(AiMetricContract.STORY_BACKLOG_LAST_SUCCESS_TIMESTAMP)
+        assertEquals(
+            quarantinedAt.epochSecond.toDouble(),
+            measuredAt - gauge(AiMetricContract.STORY_QUARANTINE_OLDEST_AGE),
+            AGE_TOLERANCE_SECONDS
+        )
+        assertEquals(
+            oldestPendingAt.epochSecond.toDouble(),
+            measuredAt - gauge(AiMetricContract.STORY_PENDING_OLDEST_AGE),
+            AGE_TOLERANCE_SECONDS
+        )
     }
 
     @Test
@@ -198,6 +276,7 @@ class AiStorySummaryCycleIntegrationTest {
     @DisplayName("story 탓 실패가 임계치에 닿으면 격리 이벤트가 broker에 발행된다")
     fun publishStoryQuarantinedEvent() = runBlocking {
         val storyId = UUID.randomUUID()
+        val failedBefore = summaryCount("failed", "CLIENT_ERROR")
         llm.enqueueClientError()
         llm.enqueueClientError()
 
@@ -205,6 +284,7 @@ class AiStorySummaryCycleIntegrationTest {
         awaitCondition("첫 실패 기록") { quarantineOf(storyId)?.consecutiveFailures == 1 }
         publishAttached(storyId, count = 1, keywords = listOf("nvidia"), startIndex = 3)
         awaitCondition("격리 전이") { quarantineOf(storyId)?.status == StoryQuarantineStatus.QUARANTINED }
+        awaitCondition("실패 두 건 기록") { summaryCount("failed", "CLIENT_ERROR") == failedBefore + 2.0 }
 
         val relayed = relayUseCase.relay()
         assertEquals(2, llm.requests.size)
@@ -277,6 +357,7 @@ class AiStorySummaryCycleIntegrationTest {
                 url = "https://news.example.com/$storyId/$index",
                 source = StoryArticleSource.GOOGLE,
                 publishedAt = Instant.now().minusSeconds(600),
+                collectedAt = AiTestFixture.NOW,
                 storyVersion = index.toLong(),
                 storyKeywords = keywords,
                 storyArticleCount = index + 1,
@@ -288,6 +369,28 @@ class AiStorySummaryCycleIntegrationTest {
                 jsonMapper.writeValueAsString(event)
             ).get()
         }
+    }
+
+    private fun summaryCount(result: String, reason: String): Double {
+        return meterRegistry.get(AiMetricContract.STORY_SUMMARY)
+            .tags("result", result, "reason", reason)
+            .counter()
+            .count()
+    }
+
+    private fun versionCount(kind: String, judged: String): Double {
+        return meterRegistry.get(AiMetricContract.STORY_SUMMARY_VERSIONS)
+            .tags("kind", kind, "judged", judged)
+            .counter()
+            .count()
+    }
+
+    private fun summaryDelayCount(): Long {
+        return meterRegistry.get(AiMetricContract.STORY_SUMMARY_DELAY).timer().count()
+    }
+
+    private fun gauge(name: String): Double {
+        return meterRegistry.get(name).gauge().value()
     }
 
     private fun quarantineOf(storyId: UUID): StoryQuarantineMongoDocument? {
@@ -342,6 +445,7 @@ class AiStorySummaryCycleIntegrationTest {
         private val MODEL = LlmModel.OLLAMA_QWEN3_9B
         private val POLL_TIMEOUT: Duration = Duration.ofSeconds(20)
         private const val DLT_TOPIC = "ai.story.dlt"
+        private const val AGE_TOLERANCE_SECONDS = 60.0
 
         private val llm = TestLlmServer()
 

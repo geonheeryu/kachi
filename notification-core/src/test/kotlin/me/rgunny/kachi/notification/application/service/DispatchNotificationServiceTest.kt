@@ -2,6 +2,7 @@ package me.rgunny.kachi.notification.application.service
 
 import me.rgunny.kachi.notification.application.port.inbound.dispatch.model.DispatchFailureClassification
 import me.rgunny.kachi.notification.application.port.inbound.dispatch.model.DispatchNotificationCommand
+import me.rgunny.kachi.notification.application.port.inbound.dispatch.model.NotificationArrival
 import me.rgunny.kachi.notification.application.port.outbound.recipient.model.RecipientUnavailableReason
 import me.rgunny.kachi.notification.application.port.outbound.recipient.model.UnavailableRecipient
 import me.rgunny.kachi.notification.application.port.outbound.sender.model.SendNotificationResult
@@ -24,6 +25,7 @@ import me.rgunny.kachi.notification.fixture.NotificationTestFixture.DEDUPE_TTL
 import me.rgunny.kachi.notification.fixture.NotificationTestFixture.IDEMPOTENCY_KEY_TTL
 import me.rgunny.kachi.notification.fixture.NotificationTestFixture.MESSAGE
 import me.rgunny.kachi.notification.fixture.NotificationTestFixture.NOW
+import me.rgunny.kachi.notification.fixture.NotificationTestFixture.ORIGIN
 import me.rgunny.kachi.notification.fixture.NotificationTestFixture.RECIPIENT_ID
 import me.rgunny.kachi.notification.fixture.NotificationTestFixture.REQUESTER
 import me.rgunny.kachi.notification.fixture.NotificationTestFixture.REQUEST_ID
@@ -31,14 +33,17 @@ import me.rgunny.kachi.notification.domain.retry.FailureCategory
 import me.rgunny.kachi.notification.domain.retry.RetryFailure
 import me.rgunny.kachi.notification.domain.retry.RetryFailureCode
 import me.rgunny.kachi.notification.domain.retry.RetryPolicy
+import me.rgunny.kachi.notification.support.MutableClock
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.EnumSource
+import java.time.Clock
 import java.time.Duration
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import me.rgunny.kachi.notification.domain.NotificationOrigin
 
@@ -518,6 +523,42 @@ class DispatchNotificationServiceTest {
     }
 
     @Test
+    @DisplayName("도착한 알림의 결과는 접수와 수집 시각, 채널이 응답한 시각을 갖는다")
+    fun arrivalOfSentNotification() = runSuspend {
+        val notification = requestedNotification(ORIGIN)
+        val persistence = FakeNotificationPersistencePort().also { it.put(notification) }
+        val movingClock = MutableClock(now)
+        val sender = FakeSender(onSend = { movingClock.advance(Duration.ofSeconds(3)) })
+        val service = service(
+            persistence, FakeDeduplicationPort(), FakeIdempotencyKeyPort(), sender, clock = movingClock,
+        )
+
+        val result = service.dispatch(command(notification.id))
+
+        assertEquals(
+            NotificationArrival(
+                requestedAt = notification.requestedAt,
+                earliestCollectedAt = ORIGIN.earliestCollectedAt,
+                arrivedAt = now.plusSeconds(3),
+            ),
+            result.arrival,
+        )
+    }
+
+    @Test
+    @DisplayName("채널이 거절한 알림의 결과에는 도착 시각이 없다")
+    fun noArrivalWhenRejected() = runSuspend {
+        val notification = requestedNotification()
+        val persistence = FakeNotificationPersistencePort().also { it.put(notification) }
+        val sender = FakeSender(result = SendNotificationResult.PermanentFailure(invalidRecipientFailure()))
+        val service = service(persistence, FakeDeduplicationPort(), FakeIdempotencyKeyPort(), sender)
+
+        val result = service.dispatch(command(notification.id))
+
+        assertNull(result.arrival)
+    }
+
+    @Test
     @DisplayName("finalize CAS 조건이 불일치하면 Kafka retry 대상이 아닌 stale 결과로 종료한다")
     fun staleFinalizeDoesNotRetry() = runSuspend {
         val notification = requestedNotification()
@@ -539,6 +580,7 @@ class DispatchNotificationServiceTest {
         assertTrue(result.duplicated)
         assertTrue(result.dispatchAttempted)
         assertEquals(DispatchFailureClassification.NONE, result.failureClassification)
+        assertNull(result.arrival)
         assertEquals(emptyList(), persistence.saved)
         assertEquals(1, sender.sendCount)
     }
@@ -792,6 +834,7 @@ class DispatchNotificationServiceTest {
         maxAttempts: Int = 3,
         dispatchPersistence: FakeNotificationDispatchPersistencePort = FakeNotificationDispatchPersistencePort(persistence),
         resolver: FakeRecipientResolverPort = FakeRecipientResolverPort(),
+        clock: Clock = this.clock,
     ): DispatchNotificationService {
         return DispatchNotificationService(
             notificationPersistencePort = persistence,
@@ -816,14 +859,14 @@ class DispatchNotificationServiceTest {
         )
     }
 
-    private fun requestedNotification(): Notification {
+    private fun requestedNotification(origin: NotificationOrigin = NotificationOrigin.NONE): Notification {
         return Notification.request(
             requestId = REQUEST_ID,
             requester = REQUESTER,
             channel = NotificationChannel.SLACK,
             recipientId = RECIPIENT_ID,
             message = MESSAGE,
-            origin = NotificationOrigin.NONE,
+            origin = origin,
             now = now.minusSeconds(10),
         )
     }
