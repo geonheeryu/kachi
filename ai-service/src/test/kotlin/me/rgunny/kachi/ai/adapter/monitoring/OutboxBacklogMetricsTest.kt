@@ -26,7 +26,7 @@ class OutboxBacklogMetricsTest {
     }
 
     @Test
-    @DisplayName("나이는 새 측정 없이도 읽을 때마다 자란다")
+    @DisplayName("경과 시간은 새 측정 없이도 읽을 때마다 늘어난다")
     fun growAgeWithoutNewMeasurement() {
         metrics.record(AiTestFixture.outboxBacklog(oldestPendingAt = NOW.minusSeconds(90), deadCount = 2))
         assertEquals(90.0, gauge(AiMetricContract.OUTBOX_PENDING_OLDEST_AGE))
@@ -38,7 +38,7 @@ class OutboxBacklogMetricsTest {
     }
 
     @Test
-    @DisplayName("밀린 행이 없다는 측정 뒤에는 시간이 흘러도 나이와 수가 0이다")
+    @DisplayName("밀린 행이 없다는 측정 뒤에는 시간이 흘러도 경과 시간과 수가 0이다")
     fun exposeZeroWithoutBacklog() {
         metrics.record(AiTestFixture.outboxBacklog(oldestPendingAt = NOW.minusSeconds(90), deadCount = 1))
         metrics.record(AiTestFixture.outboxBacklog())
@@ -49,7 +49,7 @@ class OutboxBacklogMetricsTest {
     }
 
     @Test
-    @DisplayName("생성 시각이 지금보다 뒤이면 나이가 0이다")
+    @DisplayName("생성 시각이 지금보다 뒤이면 경과 시간이 0이다")
     fun clampNegativeAge() {
         metrics.record(AiTestFixture.outboxBacklog(oldestPendingAt = NOW.plusSeconds(10)))
 

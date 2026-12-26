@@ -75,7 +75,7 @@ class StoryServiceApplicationTest {
     }
 
     @Test
-    @DisplayName("outbox 밀림 gauge는 첫 측정 전에 없다")
+    @DisplayName("outbox 발행 대기 gauge는 첫 측정 전에 없다")
     fun exposeNoOutboxBacklogBeforeFirstMeasurement() {
         val meterRegistry = context.getBean(MeterRegistry::class.java)
 

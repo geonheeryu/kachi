@@ -2,7 +2,7 @@
   "annotations": {
     "list": []
   },
-  "description": "기사가 story에 붙는지, 추론 서버와 벡터 색인이 버티는지, 병합과 닫기가 도는지 본다.",
+  "description": "기사가 story에 붙는지, 추론 서버와 벡터 색인에 이상이 없는지, 병합과 닫기가 도는지 본다.",
   "editable": false,
   "fiscalYearStartMonth": 0,
   "graphTooltip": 1,
@@ -34,7 +34,7 @@
       },
       "id": 1,
       "panels": [],
-      "title": "지금",
+      "title": "현재 상태",
       "type": "row"
     },
     {
@@ -42,7 +42,7 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
-      "description": "지표 요청에 응답하면 정상이다. 응답이 없으면 이 줄의 다른 숫자는 비거나 죽기 전 구간의 값이다.",
+      "description": "지표 요청에 응답하면 정상이다. 응답이 없으면 같은 줄의 다른 숫자는 비어 있거나 서비스가 죽기 전의 값이다.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -347,7 +347,7 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
-      "description": "Kafka로 나가지 못하고 가장 오래 기다린 story 이벤트의 나이. 1분을 넘으면 발행이 실패해 다시 시도하는 중이거나, 한꺼번에 몰린 이벤트를 차례로 내보내는 중이다. 값이 2분 넘게 갱신되지 않으면 \"측정 멈춤\"으로 나온다.",
+      "description": "Kafka로 나가지 못한 story 이벤트 가운데 가장 오래된 것이 기다린 시간. 1분을 넘으면 발행이 실패해 다시 시도하는 중이거나, 한꺼번에 몰린 이벤트를 차례로 내보내는 중이다. 값이 2분 넘게 갱신되지 않으면 \"측정 멈춤\"으로 나온다.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -417,7 +417,7 @@
           "range": false
         }
       ],
-      "title": "발행하지 못한 이벤트의 나이",
+      "title": "발행하지 못한 이벤트가 기다린 시간",
       "type": "stat"
     },
     {
@@ -923,7 +923,7 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
-      "description": "provider의 조회를 시작한 때부터 기사가 story에 붙은 때까지. 그 provider의 남은 조회와 저장 시간, outbox에서 기다린 시간, 소비와 추론이 든다. 한 번에 많이 수집하면 뒤쪽 기사는 앞 기사를 기다린 만큼 길어진다. bucket 경계 사이를 어림한 값이고 1시간보다 긴 것은 1시간으로 보인다.",
+      "description": "provider의 조회를 시작한 때부터 기사가 story에 붙은 때까지. 그 provider의 남은 조회와 저장 시간, outbox에서 기다린 시간, 소비와 추론에 걸린 시간을 포함한다. 한 번에 많이 수집하면 뒤쪽 기사는 앞 기사를 기다린 만큼 길어진다. bucket 경계 사이를 어림한 값이고 1시간보다 긴 것은 1시간으로 보인다.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -1251,7 +1251,7 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
-      "description": "최근 30분에 story-service가 추론 서버를 부른 수. 막힘은 서킷이 열려 부르지 않은 수다. 0인데 남은 메시지가 있으면 소비가 멈춘 것이다.",
+      "description": "최근 30분에 story-service가 추론 서버를 부른 수. \"막힘\"은 서킷이 열려 호출하지 않은 횟수다. 0인데 남은 메시지가 있으면 소비가 멈춘 것이다.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -1705,7 +1705,7 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
-      "description": "추론 서버가 스스로 잰 성공한 요청의 처리 시간. 왼쪽의 응답 시간보다 훨씬 짧으면 네트워크나 연결에서 시간이 든다. 두 값 모두 실패한 호출은 들지 않는다. bucket 경계 사이를 어림한 값이다.",
+      "description": "추론 서버가 스스로 잰 성공한 요청의 처리 시간. 왼쪽의 응답 시간보다 훨씬 짧으면 네트워크나 연결에서 시간이 든다. 두 값 모두 실패한 호출은 포함하지 않는다. bucket 경계 사이를 어림한 값이다.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -2304,7 +2304,7 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
-      "description": "최근 1시간의 수. conflicted는 그사이 story가 바뀌어 건너뛴 것이고 다음 주기에 다시 본다. index가 든 값은 색인을 맞추지 못한 것이다.",
+      "description": "최근 1시간의 수. conflicted는 그사이 story가 바뀌어 건너뛴 것이고 다음 주기에 다시 본다. index_reassign_failed와 index_delete_failed는 벡터 색인을 고치지 못한 것이다.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -2502,7 +2502,7 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
-      "description": "outbox에서 아직 Kafka로 나가지 않은 행 가운데 가장 먼저 만든 행의 나이. 계속 자라면 Kafka 연결과 story-service 로그의 발행 실패를 본다. 운영자가 복구한 행은 처음 만든 때부터 센다.",
+      "description": "outbox에서 아직 Kafka로 나가지 않은 행 가운데 가장 먼저 만든 행이 기다린 시간. 계속 늘면 Kafka 연결과 story-service 로그의 발행 실패를 본다. 운영자가 복구한 행은 처음 만든 때부터 센다.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -2595,7 +2595,7 @@
           "range": true
         }
       ],
-      "title": "발행하지 못한 이벤트의 나이",
+      "title": "발행하지 못한 이벤트가 기다린 시간",
       "type": "timeseries"
     },
     {
@@ -2795,7 +2795,7 @@
           "range": true
         }
       ],
-      "title": "밀림을 마지막으로 읽은 뒤",
+      "title": "대기 현황을 마지막으로 읽은 뒤 지난 시간",
       "type": "timeseries"
     }
   ],

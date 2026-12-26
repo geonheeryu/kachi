@@ -39,7 +39,7 @@ class AlertRuleE2ETest : KachiObservabilityE2ETestBase() {
         /** [minute]분에 한 번 올라 다음 분의 scrape부터 값이 보이는 counter. */
         fun onceAt(minute: Int) = counter { if (it == minute) 1 else 0 }
 
-        /** 39분에 뜬 프로세스의 나이와, 첫 scrape 전에 이미 한 번 오른 counter. */
+        /** 39분에 뜬 프로세스의 실행 시간과, 첫 scrape 전에 이미 한 번 오른 counter. */
         fun raisedBeforeFirstScrape(series: String) = mapOf(
             series to gauge { if (it < 39) null else 1 },
             WORKER_UPTIME to gauge { if (it < 39) null else (it - 39) * 60 + 30 }

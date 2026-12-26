@@ -2,7 +2,7 @@
   "annotations": {
     "list": []
   },
-  "description": "서비스, 추론 서버, Qdrant가 응답하는지, 메시지 소비와 자원이 버티는지 본다. 업무의 상태는 각 서비스의 화면에서 본다.",
+  "description": "서비스, 추론 서버, Qdrant가 응답하는지, 메시지 소비와 자원에 이상이 없는지 본다. 업무의 상태는 각 서비스의 화면에서 본다.",
   "editable": false,
   "fiscalYearStartMonth": 0,
   "graphTooltip": 1,
@@ -34,7 +34,7 @@
       },
       "id": 1,
       "panels": [],
-      "title": "지금",
+      "title": "현재 상태",
       "type": "row"
     },
     {
@@ -115,7 +115,7 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
-      "description": "모든 소비자가 아직 읽지 않은 메시지의 합. 죽은 서비스의 값은 들지 않는다.",
+      "description": "모든 소비자가 아직 읽지 않은 메시지의 합. 죽은 서비스의 값은 포함하지 않는다.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -422,7 +422,7 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
-      "description": "최근 10분의 요청 가운데 서버 오류로 끝난 비율. 지표와 상태를 읽는 요청은 뺀다. 지표 수집이 2분 넘게 끊겼다가 이어지면 그 뒤 10분 안에는 서비스가 뜬 뒤 쌓인 값이 보일 수 있다.",
+      "description": "최근 10분의 요청 가운데 서버 오류로 끝난 비율. 지표와 상태를 읽는 요청은 뺀다. Prometheus가 2분 넘게 지표를 읽지 못하면, 다시 읽은 뒤 10분 동안은 최근 10분이 아니라 서비스를 켠 뒤 전체의 값이 나올 수 있다.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -1162,7 +1162,7 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
-      "description": "소비자가 아직 읽지 않은 메시지의 수. 계속 자라면 소비가 발행을 따라가지 못한다. 죽은 서비스의 선은 끊긴다.",
+      "description": "소비자가 아직 읽지 않은 메시지의 수. 계속 늘면 소비가 발행을 따라가지 못한다. 죽은 서비스의 선은 끊긴다.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -1244,7 +1244,7 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
-      "description": "listener가 메시지 하나를 처리한 평균. ai-service는 LLM을 기다리는 시간이 든다.",
+      "description": "listener가 메시지 하나를 처리한 평균. ai-service는 LLM을 기다리는 시간도 포함한다.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -1431,7 +1431,7 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
-      "description": "최근 10분에 listener가 예외로 끝난 수를 예외로 나눈 것. 같은 메시지를 다시 처리한 것도 센다. 실패가 없으면 합계만 0으로 나온다. 지표 수집이 2분 넘게 끊겼다가 이어지면 그 뒤 10분 안에는 서비스가 뜬 뒤 쌓인 값이 보일 수 있다.",
+      "description": "최근 10분에 listener가 예외로 끝난 수를 예외로 나눈 것. 같은 메시지를 다시 처리한 것도 센다. 실패가 없으면 합계만 0으로 나온다. Prometheus가 2분 넘게 지표를 읽지 못하면, 다시 읽은 뒤 10분 동안은 최근 10분이 아니라 서비스를 켠 뒤 전체의 값이 나올 수 있다.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -1553,7 +1553,7 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
-      "description": "최근 5분에 끝난 횟수. outbox 발행, 밀림 측정, 멈춘 발송의 회수다. 0으로 떨어지면 그 작업이 멈췄거나 스레드를 얻지 못한 것이다.",
+      "description": "최근 5분에 끝난 횟수. outbox 발행, 대기 현황 측정, 멈춘 발송의 회수다. 0으로 떨어지면 그 작업이 멈췄거나 스레드를 얻지 못한 것이다.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -1801,7 +1801,7 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
-      "description": "작업 하나가 걸린 시간 가운데 가장 긴 것. 다음 실행은 앞 실행이 끝난 뒤에 주기를 센다.",
+      "description": "작업 하나가 걸린 시간 가운데 가장 긴 것. 다음 실행은 앞 실행이 끝나고 주기만큼 지난 뒤에 시작한다.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -3017,7 +3017,7 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
-      "description": "최근 10분에 MongoDB가 거절하거나 끝내지 못한 명령의 수. 같은 문서를 동시에 바꾸다 진 것도 든다. 실패가 없으면 합계만 0으로 나온다. 지표 수집이 2분 넘게 끊겼다가 이어지면 그 뒤 10분 안에는 서비스가 뜬 뒤 쌓인 값이 보일 수 있다.",
+      "description": "최근 10분에 MongoDB가 거절하거나 끝내지 못한 명령의 수. 같은 document를 동시에 고치다 충돌한 명령도 포함한다. 실패가 없으면 합계만 0으로 나온다. Prometheus가 2분 넘게 지표를 읽지 못하면, 다시 읽은 뒤 10분 동안은 최근 10분이 아니라 서비스를 켠 뒤 전체의 값이 나올 수 있다.",
       "fieldConfig": {
         "defaults": {
           "color": {
