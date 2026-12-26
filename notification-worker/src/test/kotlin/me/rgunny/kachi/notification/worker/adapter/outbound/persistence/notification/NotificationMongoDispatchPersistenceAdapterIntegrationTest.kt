@@ -1,10 +1,16 @@
 package me.rgunny.kachi.notification.worker.adapter.outbound.persistence.notification
 
+import java.time.Duration
 import java.time.Instant
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.reactor.awaitSingle
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import me.rgunny.kachi.notification.domain.Notification
 import me.rgunny.kachi.notification.domain.NotificationChannel
 import me.rgunny.kachi.notification.domain.NotificationOrigin
@@ -17,7 +23,11 @@ import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.data.mongodb.core.ReactiveMongoTemplate
+import org.springframework.data.mongodb.core.query.Criteria
 import org.springframework.data.mongodb.core.query.Query
+import org.springframework.data.mongodb.core.query.Update
+import org.springframework.transaction.reactive.TransactionalOperator
+import org.springframework.transaction.reactive.executeAndAwait
 
 @DisplayName("worker NotificationMongoDispatchPersistenceAdapter 통합 테스트")
 class NotificationMongoDispatchPersistenceAdapterIntegrationTest : PersistenceAdapterIntegrationTest() {
@@ -27,6 +37,9 @@ class NotificationMongoDispatchPersistenceAdapterIntegrationTest : PersistenceAd
 
     @Autowired
     private lateinit var notificationPersistenceAdapter: NotificationMongoPersistenceAdapter
+
+    @Autowired
+    private lateinit var transactionalOperator: TransactionalOperator
 
     @Autowired
     private lateinit var mongoTemplate: ReactiveMongoTemplate
@@ -132,11 +145,58 @@ class NotificationMongoDispatchPersistenceAdapterIntegrationTest : PersistenceAd
         assertEquals(1, historyCount(notification))
     }
 
+    @Test
+    @DisplayName("운영자의 재발송과 부딪히면 다시 저장하고 재발송 횟수를 덮지 않는다")
+    fun retryWhenResendHoldsNotification() = runBlocking {
+        val notification = notificationPersistenceAdapter.save(processingNotification())
+        val resendWrote = CompletableDeferred<Unit>()
+        val retried = CompletableDeferred<Unit>()
+        val resend = launch(Dispatchers.IO) {
+            transactionalOperator.executeAndAwait {
+                mongoTemplate.updateFirst(
+                    Query.query(Criteria.where("_id").`is`(notification.id.id.toString())),
+                    Update().set("resendCount", 1),
+                    NotificationDocument::class.java,
+                ).awaitSingle()
+                resendWrote.complete(Unit)
+                retried.await()
+            }
+        }
+        withTimeout(TIMEOUT.toMillis()) { resendWrote.await() }
+
+        val saved = adapterSignallingRetry(retried).saveFinalizedIfProcessingClaimMatches(
+            notification = notification.markSent(transitionAt),
+            expectedClaimedAt = requireNotNull(notification.claimedAt),
+            expectedClaimedBy = requireNotNull(notification.claimedBy),
+        )
+        resend.join()
+
+        assertEquals(NotificationStatus.SENT, saved?.status)
+        val found = assertNotNull(notificationPersistenceAdapter.findById(notification.id))
+        assertEquals(NotificationStatus.SENT, found.status)
+        assertEquals(1, found.resendCount)
+        assertEquals(2, historyCount(notification))
+    }
+
+    /** 두 번째 저장을 시작할 때 [retried]를 끝내는 어댑터를 만드는 함수. */
+    private fun adapterSignallingRetry(retried: CompletableDeferred<Unit>): NotificationMongoDispatchPersistenceAdapter {
+        var attempts = 0
+        val mapper = object : NotificationDocumentMapper() {
+            override fun toDocument(notification: Notification): NotificationDocument {
+                attempts += 1
+                if (attempts == 2) {
+                    retried.complete(Unit)
+                }
+                return super.toDocument(notification)
+            }
+        }
+        return NotificationMongoDispatchPersistenceAdapter(mongoTemplate, mapper, transactionalOperator)
+    }
+
     private fun historyCount(notification: Notification): Int {
         return mongoTemplate.count(
             Query.query(
-                org.springframework.data.mongodb.core.query.Criteria
-                    .where("notificationId")
+                Criteria.where("notificationId")
                     .`is`(notification.id.id.toString())
             ),
             NotificationHistoryDocument::class.java,
@@ -154,5 +214,9 @@ class NotificationMongoDispatchPersistenceAdapterIntegrationTest : PersistenceAd
             now = requestedAt,
         )
             .markProcessing(requestedAt.plusSeconds(20), "worker-1")
+    }
+
+    private companion object {
+        val TIMEOUT: Duration = Duration.ofSeconds(10)
     }
 }

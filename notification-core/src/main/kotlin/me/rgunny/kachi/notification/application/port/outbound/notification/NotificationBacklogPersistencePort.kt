@@ -8,6 +8,9 @@ interface NotificationBacklogPersistencePort {
 
     suspend fun countByStatus(status: NotificationStatus): Long
 
-    /** 한 상태의 알림 가운데 가장 이른 변경 시각(그런 알림이 없으면 null)을 찾는 함수. */
-    suspend fun findOldestUpdatedAt(status: NotificationStatus): Instant?
+    /** 한 상태의 알림 가운데 운영자가 다시 보내지 않은 것의 수를 세는 함수. */
+    suspend fun countNotResent(status: NotificationStatus): Long
+
+    /** 한 상태의 알림 가운데 가장 이른 전이 시각(그런 알림이 없으면 null)을 찾는 함수. */
+    suspend fun findOldestTransitionAt(status: NotificationStatus): Instant?
 }

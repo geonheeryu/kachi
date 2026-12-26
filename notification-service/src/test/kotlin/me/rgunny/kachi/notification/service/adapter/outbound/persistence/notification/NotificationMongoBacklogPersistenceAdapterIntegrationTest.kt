@@ -38,7 +38,7 @@ class NotificationMongoBacklogPersistenceAdapterIntegrationTest : PersistenceAda
     }
 
     @Test
-    @DisplayName("고른 상태의 알림만 세고 그 가운데 가장 이른 변경 시각을 찾는다")
+    @DisplayName("고른 상태의 알림만 세고 그 가운데 가장 이른 전이 시각을 찾는다")
     fun readOnlyMatchingStatus() = runBlocking {
         save("request-1", NOW.minusSeconds(100))
         save("request-2", NOW.minusSeconds(300))
@@ -47,8 +47,8 @@ class NotificationMongoBacklogPersistenceAdapterIntegrationTest : PersistenceAda
         )
 
         assertEquals(2, adapter.countByStatus(NotificationStatus.REQUESTED))
-        assertEquals(NOW.minusSeconds(300), adapter.findOldestUpdatedAt(NotificationStatus.REQUESTED))
-        assertEquals(NOW.minusSeconds(800), adapter.findOldestUpdatedAt(NotificationStatus.PROCESSING))
+        assertEquals(NOW.minusSeconds(300), adapter.findOldestTransitionAt(NotificationStatus.REQUESTED))
+        assertEquals(NOW.minusSeconds(800), adapter.findOldestTransitionAt(NotificationStatus.PROCESSING))
     }
 
     @Test
@@ -57,20 +57,39 @@ class NotificationMongoBacklogPersistenceAdapterIntegrationTest : PersistenceAda
         save("request-1", NOW)
 
         assertEquals(0, adapter.countByStatus(NotificationStatus.DEAD))
-        assertNull(adapter.findOldestUpdatedAt(NotificationStatus.DEAD))
+        assertNull(adapter.findOldestTransitionAt(NotificationStatus.DEAD))
     }
 
     @Test
-    @DisplayName("상태와 변경 시각 index로 정렬 없이 찾는다")
-    fun useStatusUpdatedAtIndex() = runBlocking {
+    @DisplayName("멈춘 알림을 다시 보내도 수와 가장 이른 전이 시각이 그대로다")
+    fun keepStalledAfterResend() = runBlocking {
+        val stalled = requested("request-1", NOW.minusSeconds(900))
+        notificationPersistenceAdapter.save(stalled.resend(NOW, "customer request").original)
+
+        assertEquals(1, adapter.countByStatus(NotificationStatus.REQUESTED))
+        assertEquals(NOW.minusSeconds(900), adapter.findOldestTransitionAt(NotificationStatus.REQUESTED))
+    }
+
+    @Test
+    @DisplayName("다시 보내지 않은 알림만 센다")
+    fun countNotResent() = runBlocking {
+        save("request-1", NOW)
+        notificationPersistenceAdapter.save(requested("request-2", NOW).resend(NOW, "customer request").original)
+
+        assertEquals(1, adapter.countNotResent(NotificationStatus.REQUESTED))
+    }
+
+    @Test
+    @DisplayName("상태와 전이 시각 index로 정렬 없이 찾는다")
+    fun useStatusTransitionAtIndex() = runBlocking {
         save("request-1", NOW)
         val indexes = MongoIndexes(mongoTemplate)
         indexes.createDeclared(NotificationDocument::class)
 
-        val query = oldestUpdatedQuery(NotificationStatus.REQUESTED)
+        val query = oldestTransitionQuery(NotificationStatus.REQUESTED)
 
         assertEquals(
-            setOf("idx_notifications_status_updated_at"),
+            setOf("idx_notifications_stalled"),
             indexes.chosenFor(NotificationDocument::class, query).toSet(),
         )
         assertFalse("SORT" in indexes.stagesFor(NotificationDocument::class, query))

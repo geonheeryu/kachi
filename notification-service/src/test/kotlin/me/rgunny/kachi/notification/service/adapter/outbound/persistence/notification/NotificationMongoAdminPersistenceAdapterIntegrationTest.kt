@@ -50,6 +50,17 @@ class NotificationMongoAdminPersistenceAdapterIntegrationTest : PersistenceAdapt
     }
 
     @Test
+    @DisplayName("다시 보낸 알림은 조회하지 않는다")
+    fun skipResent() = runBlocking {
+        notificationPersistenceAdapter.save(
+            deadNotification("request-resent", NOW).resend(NOW.plusSeconds(10), "customer request").original,
+        )
+        val waiting = notificationPersistenceAdapter.save(deadNotification("request-waiting", NOW))
+
+        assertEquals(listOf(waiting.id), adapter.findUnresolved(batchSize = 10).map { it.id })
+    }
+
+    @Test
     @DisplayName("notification 상태 전이 history를 생성 시각 오름차순으로 조회한다")
     fun findHistories() = runBlocking {
         val notification = notificationPersistenceAdapter.save(deadNotification("request-history", NOW.plusSeconds(10)))
