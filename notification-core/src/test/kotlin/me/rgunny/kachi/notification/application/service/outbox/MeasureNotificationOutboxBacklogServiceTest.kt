@@ -4,11 +4,12 @@ import java.time.Duration
 import java.time.Instant
 import kotlin.test.assertEquals
 import me.rgunny.kachi.notification.application.port.inbound.outbox.model.NotificationOutboxBacklog
+import me.rgunny.kachi.notification.application.service.runSuspend
 import me.rgunny.kachi.notification.domain.NotificationId
 import me.rgunny.kachi.notification.domain.NotificationOutbox
 import me.rgunny.kachi.notification.domain.NotificationOutboxId
-import me.rgunny.kachi.notification.application.service.runSuspend
 import me.rgunny.kachi.notification.domain.NotificationOutboxStatus
+import me.rgunny.kachi.notification.domain.NotificationStatus
 import me.rgunny.kachi.notification.fake.FakeOutboxPersistencePort
 import me.rgunny.kachi.notification.fixture.NotificationTestFixture.CLOCK
 import me.rgunny.kachi.notification.fixture.NotificationTestFixture.DISPATCH_TOPIC
@@ -16,6 +17,8 @@ import me.rgunny.kachi.notification.fixture.NotificationTestFixture.NOW
 import me.rgunny.kachi.notification.fixture.NotificationTestFixture.RECIPIENT_ID
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.EnumSource
 
 @DisplayName("MeasureNotificationOutboxBacklogService")
 class MeasureNotificationOutboxBacklogServiceTest {
@@ -64,12 +67,29 @@ class MeasureNotificationOutboxBacklogServiceTest {
         )
     }
 
-    private fun store(status: NotificationOutboxStatus, createdAt: Instant, nextRetryAt: Instant = createdAt) {
+    @ParameterizedTest
+    @EnumSource(NotificationStatus::class)
+    @DisplayName("알림을 다시 발행할 수 있는 DEAD 행만 센다")
+    fun countOnlyRecoverableDeadRow(notificationStatus: NotificationStatus) = runSuspend {
+        store(NotificationOutboxStatus.DEAD, NOW, notificationStatus = notificationStatus)
+
+        val recoverable = setOf(NotificationStatus.REQUESTED, NotificationStatus.RETRY_WAIT, NotificationStatus.DEAD)
+        assertEquals(if (notificationStatus in recoverable) 1 else 0, service.measure().deadCount)
+    }
+
+    private fun store(
+        status: NotificationOutboxStatus,
+        createdAt: Instant,
+        nextRetryAt: Instant = createdAt,
+        notificationStatus: NotificationStatus = NotificationStatus.REQUESTED,
+    ) {
         val claimed = status == NotificationOutboxStatus.PUBLISHING
+        val notificationId = NotificationId.newId()
+        persistence.putNotificationStatus(notificationId, notificationStatus)
         persistence.replaceStored(
             NotificationOutbox.restore(
                 id = NotificationOutboxId.newId(),
-                notificationId = NotificationId.newId(),
+                notificationId = notificationId,
                 topic = DISPATCH_TOPIC,
                 partitionKey = RECIPIENT_ID,
                 eventPayload = "payload",
