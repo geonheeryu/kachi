@@ -159,17 +159,29 @@ class NotificationMongoOutboxPersistenceAdapterIntegrationTest : PersistenceAdap
     }
 
     @Nested
-    @DisplayName("countByStatus()")
-    inner class CountByStatus {
+    @DisplayName("countDead()")
+    inner class CountDead {
+
+        private val statuses = setOf(NotificationStatus.REQUESTED, NotificationStatus.DEAD)
 
         @Test
-        @DisplayName("고른 상태의 행만 센다")
-        fun countOnlyMatchingStatus() = runBlocking {
-            mongoTemplate.putOutbox(outbox())
-            mongoTemplate.putOutbox(deadOutbox())
-            mongoTemplate.putOutbox(deadOutbox())
+        @DisplayName("고른 상태의 알림이 가리키는 DEAD 행만 센다")
+        fun countDeadOfMatchingNotifications() = runBlocking {
+            val requested = notificationPersistenceAdapter.save(notificationAhead(NotificationStatus.REQUESTED))
+            val dead = notificationPersistenceAdapter.save(notificationAhead(NotificationStatus.DEAD))
+            val sent = notificationPersistenceAdapter.save(notificationAhead(NotificationStatus.SENT))
+            mongoTemplate.putOutbox(deadOutbox(requested.id))
+            mongoTemplate.putOutbox(deadOutbox(dead.id))
+            mongoTemplate.putOutbox(deadOutbox(sent.id))
+            claimedOutbox(requested.id)
 
-            assertEquals(2, adapter.countByStatus(NotificationOutboxStatus.DEAD))
+            assertEquals(2, adapter.countDead(statuses))
+        }
+
+        @Test
+        @DisplayName("셀 행이 없으면 0이다")
+        fun returnZeroWithoutRow() = runBlocking {
+            assertEquals(0, adapter.countDead(statuses))
         }
     }
 
@@ -466,15 +478,19 @@ class NotificationMongoOutboxPersistenceAdapterIntegrationTest : PersistenceAdap
         }
     }
 
-    private fun deadOutbox(): NotificationOutbox {
-        return outbox()
+    private fun deadOutbox(notificationId: NotificationId = NotificationId.newId()): NotificationOutbox {
+        return outbox(notificationId = notificationId)
             .markPublishing(claimedAt, PUBLISHER)
             .recordFailure(reason = "broker-down", retryPolicy = retryPolicy(maxAttempts = 1), now = transitionAt)
     }
 
-    private fun outbox(partitionKey: String = "user-1", now: Instant = createdAt): NotificationOutbox {
+    private fun outbox(
+        partitionKey: String = "user-1",
+        now: Instant = createdAt,
+        notificationId: NotificationId = NotificationId.newId(),
+    ): NotificationOutbox {
         return NotificationOutbox.create(
-            notificationId = NotificationId.newId(),
+            notificationId = notificationId,
             topic = "notification.dispatch",
             partitionKey = partitionKey,
             eventPayload = """{"notificationId":"n1"}""",
