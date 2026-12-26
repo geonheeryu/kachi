@@ -18,7 +18,7 @@ import java.time.Instant
 class KachiInfrastructure : AutoCloseable {
     val network: Network = Network.newNetwork()
 
-    val mysql: MySQLContainer = MySQLContainer("mysql:8.0")
+    val mysql: MySQLContainer = MySQLContainer("mysql:8.4")
         .withDatabaseName(MYSQL_DATABASE)
         .withUsername(MYSQL_USER)
         .withPassword(MYSQL_PASSWORD)
