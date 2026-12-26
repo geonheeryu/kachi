@@ -86,7 +86,6 @@ class KachiInfrastructure : AutoCloseable {
         return DriverManager.getConnection("jdbc:mysql://${mysql.host}:$port/$database", user, password)
     }
 
-    /** 알림용 데이터베이스와 계정의 스크립트를 [workerPassword]로 다시 실행하는 함수. */
     fun rerunNotificationDatabaseScript(workerPassword: String) {
         val result = mysql.execInContainer(
             "env", "NOTIFICATION_WORKER_MYSQL_PASSWORD=$workerPassword", "bash", DATABASE_SCRIPT_PATH
