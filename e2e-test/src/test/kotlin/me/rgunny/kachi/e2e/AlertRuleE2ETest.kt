@@ -50,37 +50,56 @@ class AlertRuleE2ETest : KachiObservabilityE2ETestBase() {
         const val AI_OUTBOX_MEASURED = "kachi_ai_outbox_backlog_last_success_timestamp_seconds{$AI_SERVICE}"
         const val AI_STORY_MEASURED = "kachi_ai_story_backlog_last_success_timestamp_seconds{$AI_SERVICE}"
 
-        /** [minute]분에 한 번 올라 다음 분의 scrape부터 값이 보이는 counter. */
+        /** [minute]분에 한 번 올라 다음 분의 scrape부터 보이는 counter를 만드는 함수. */
         fun onceAt(minute: Int) = counter { if (it == minute) 1 else 0 }
 
-        /** 39분에 뜬 프로세스의 나이와, 첫 scrape 전에 이미 한 번 오른 counter. */
+        /** 39분에 뜬 프로세스의 나이와 첫 scrape 전에 이미 한 번 오른 counter를 만드는 함수. */
         fun raisedBeforeFirstScrape(series: String, service: String = WORKER) = mapOf(
             series to gauge { if (it < 39) null else 1 },
             uptime(service) to gauge { if (it < 39) null else (it - 39) * 60 + 30 }
         )
 
-        /** 수집 주기 10분마다 한 번 오르는 counter. */
+        /** 수집 주기 10분마다 한 번 오르는 counter를 만드는 함수. */
         fun everyCollection() = counter { if (it % 10 == 9) 1 else 0 }
 
-        /** 주기 요약 5분마다 한 번 오르는 counter. */
+        /** 주기 요약 5분마다 한 번 오르는 counter를 만드는 함수. */
         fun everySummaryRun() = counter { if (it % 5 == 4) 1 else 0 }
 
-        /** 39분에 처음 생긴 counter. */
+        /** 39분에 처음 생긴 counter를 만드는 함수. */
         fun appearedWith(value: Int) = gauge { if (it < 39) null else value }
 
         fun uptime(service: String) = "process_uptime_seconds{$service}"
+
         fun providerFailure(provider: String) = "kachi_collector_provider_call_total{result=\"failed\",provider=\"$provider\"}"
+
         fun inferenceCall(target: String, result: String, code: String) =
             "kachi_story_inference_call_total{target=\"$target\",result=\"$result\",failure_code=\"$code\"}"
+
         fun summaryCall(result: String, code: String) =
             "kachi_ai_llm_call_total{use=\"STORY_SUMMARY\",result=\"$result\",failure_code=\"$code\"}"
+
         fun summaryRun(result: String) = "kachi_ai_story_summary_run_total{result=\"$result\"}"
+
         fun requested(source: String, result: String) = "kachi_notification_request_total{source=\"$source\",result=\"$result\"}"
+
         fun inProgressAge(status: String) = "kachi_notification_in_progress_oldest_age_seconds{status=\"$status\"}"
+
         fun lag(topic: String) = "kafka_consumer_fetch_manager_records_lag{topic=\"$topic\",partition=\"0\",$ROUTING}"
+
         fun processed(result: String) = "spring_kafka_listener_seconds_count{result=\"$result\",$AI_SERVICE}"
 
         val AI_SERVICE_DOWN = mapOf("up{$AI_SERVICE}" to gauge { if (it < 20) 1 else 0 })
+
+        val INFERENCE_DOWN = mapOf(inferenceCall("EMBEDDING", "failed", "INFERENCE_TIMEOUT") to counter { if (it >= 50) 1 else 0 })
+        val SUMMARY_BLOCKED = mapOf(
+            summaryCall("failed", "LLM_RATE_LIMITED") to constant(0),
+            summaryCall("success", "NONE") to constant(0),
+            summaryRun("aborted") to counter { if (it >= 50 && it % 5 == 0) 1 else 0 }
+        )
+        val CONSUMER_STUCK = mapOf(
+            processed("failure") to gauge { if (it < 21) null else 1 + 2 * (it - 21) },
+            processed("success") to constant(5)
+        )
 
         val CASES = listOf(
             AlertRuleCase("kachi-service-down", "2분째 응답하지 않음", AI_SERVICE_DOWN, 22, listOf(mapOf("job" to "ai-service", "instance" to "ai-service"))),
@@ -141,6 +160,8 @@ class AlertRuleE2ETest : KachiObservabilityE2ETestBase() {
                 ),
                 62, QUIET
             ),
+            AlertRuleCase("kachi-inference-failing", "호출이 없다가 11분 동안 실패만 함", INFERENCE_DOWN, 62, listOf(mapOf("target" to "EMBEDDING"))),
+            AlertRuleCase("kachi-inference-failing", "호출이 없다가 10분 동안 실패만 함", INFERENCE_DOWN, 61, QUIET),
             AlertRuleCase("kachi-inference-failing", "입력이 비어 실패함", mapOf(inferenceCall("EMBEDDING", "failed", "INFERENCE_INPUT_EMPTY") to counter { 1 }), 30, QUIET),
 
             AlertRuleCase("kachi-summary-late", "130분을 넘김", mapOf(PENDING_AGE to aging()), 132, ONE_ALERT),
@@ -169,6 +190,8 @@ class AlertRuleE2ETest : KachiObservabilityE2ETestBase() {
                 ),
                 78, QUIET
             ),
+            AlertRuleCase("kachi-summary-failing", "호출이 없다가 25분 동안 막힘", SUMMARY_BLOCKED, 76, ONE_ALERT),
+            AlertRuleCase("kachi-summary-failing", "호출이 없다가 24분 동안 막힘", SUMMARY_BLOCKED, 75, QUIET),
             AlertRuleCase("kachi-summary-failing", "한 story의 요청이 거부됨", mapOf(summaryCall("failed", "LLM_REQUEST_REJECTED") to everySummaryRun(), summaryRun("aborted") to constant(0)), 60, QUIET),
             AlertRuleCase("kachi-summary-failing", "한 story의 응답 형식이 틀림", mapOf(summaryCall("failed", "LLM_INVALID_RESPONSE") to everySummaryRun(), summaryRun("aborted") to constant(0)), 60, QUIET),
 
@@ -180,6 +203,7 @@ class AlertRuleE2ETest : KachiObservabilityE2ETestBase() {
             AlertRuleCase("kachi-outbox-late", "긴 LLM 호출 뒤 바로 나감", mapOf(AI_OUTBOX_AGE to gauge { if (it % 4 == 2) 280 else 0 }), 38, QUIET),
 
             AlertRuleCase("kachi-outbox-dead", "발행을 포기함", mapOf(AI_OUTBOX_DEAD to gauge { if (it < 6) 0 else 2 }), 7, listOf(mapOf("job" to "ai-service"))),
+            AlertRuleCase("kachi-outbox-dead", "발행을 포기한 뒤 첫 scrape", mapOf(AI_OUTBOX_DEAD to gauge { if (it < 6) 0 else 2 }), 6, QUIET),
             AlertRuleCase("kachi-outbox-dead", "복구함", mapOf(AI_OUTBOX_DEAD to gauge { if (it in 6..15) 2 else 0 }), 16, QUIET),
 
             AlertRuleCase("kachi-routing-dlt", "포기한 뒤 첫 scrape", mapOf(ROUTING_DLT to onceAt(20)), 21, ONE_ALERT),
@@ -201,7 +225,8 @@ class AlertRuleE2ETest : KachiObservabilityE2ETestBase() {
             AlertRuleCase("kachi-consumer-late", "다 읽지 못한 지 29분", mapOf(lag("ai.summary.created") to gauge { if (it < 11) 0 else 5 }), 40, QUIET),
             AlertRuleCase("kachi-consumer-late", "가끔 다 읽음", mapOf(lag("ai.summary.created") to gauge { if (it % 6 == 5) 0 else 5 }), 60, QUIET),
 
-            AlertRuleCase("kachi-consumer-failing", "메시지 하나에 걸림", mapOf(processed("failure") to gauge { if (it < 21) null else 1 + 2 * (it - 21) }, processed("success") to constant(5)), 47, listOf(mapOf("job" to "ai-service"))),
+            AlertRuleCase("kachi-consumer-failing", "메시지 하나에 걸린 지 26분", CONSUMER_STUCK, 47, listOf(mapOf("job" to "ai-service"))),
+            AlertRuleCase("kachi-consumer-failing", "메시지 하나에 걸린 지 25분", CONSUMER_STUCK, 46, QUIET),
             AlertRuleCase("kachi-consumer-failing", "20분 실패하고 회복함", mapOf(processed("failure") to gauge { if (it < 21) null else 1 + minOf(it - 21, 20) }), 47, QUIET),
 
             AlertRuleCase("kachi-backlog-unmeasured", "한 측정이 5분 넘게 멈춤", mapOf(AI_OUTBOX_MEASURED to aging(), AI_STORY_MEASURED to gauge { minOf(it, 10) * 60 }, uptime(AI_SERVICE) to aging()), 17, listOf(mapOf("job" to "ai-service"))),

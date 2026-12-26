@@ -23,5 +23,5 @@ fun counter(increaseAt: (Int) -> Int): String {
 
 fun constant(value: Number): String = gauge { value }
 
-/** 0분에 시작해 1분에 60초씩 자라는 나이나 시각. */
+/** 0분에 시작해 1분에 60초씩 자라는 나이나 시각을 만드는 함수. */
 fun aging(): String = gauge { it * 60 }
