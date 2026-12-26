@@ -8,7 +8,7 @@ kachi에서 가장 비싼 실수는 둘이다. 알림이 한 수신자에게 두
 
 - **중복 발송**: 같은 알림이 한 수신자에게 두 번 나갈 수 있는 변경. 다음이 여기에 든다
   - 멱등 가드 네 층(`docs/알림-멱등-가드.md`) 가운데 하나를 지우는 것. ①은 Redis 키 `notification:request:{requestId}`와 Mongo unique index `ux_notifications_request_id` 둘이다
-  - 층마다 키를 만드는 식별자를 바꾸는 것. ①·④는 `requestId`, ②·③은 `notificationId`다. ④의 키에 claim을 더하면서 stale 회수도 같은 키를 잡게 하는 것(ADR 062)은 들지 않는다
+  - 층마다 키를 만드는 식별자를 바꾸는 것. ①·④는 `requestId`, ②·③은 `notificationId`다
   - routing의 `requestId`(`RoutingRequestId`)와 `eventKey`(`RoutingEventKey`)의 구성 요소를 바꾸는 것. 두 키는 이벤트와 수신자, 채널만으로 정해진다(ADR 035 멱등 키). 같은 알림이 다른 키를 받으면 중복 발송이 되고, 다른 알림이 같은 키를 받으면 유실된다
   - ④의 TTL(`kachi.notification.dispatch.idempotency-key-ttl`, 24h)을 줄이거나 ④에 그보다 짧은 TTL(예: `dedupe-ttl`)을 쓰는 것
 - **오발송**: 요청의 `recipientId`·`channel`과 다른 수신자나 채널로, 또는 그 둘로 조회하지 않은 주소로 알림이 나갈 수 있는 변경
