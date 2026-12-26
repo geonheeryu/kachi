@@ -7,9 +7,6 @@ import me.rgunny.kachi.e2e.support.NotificationStore
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
 
-/**
- * 이미 도착한 알림의 운영자 재발송을 notification-service와 worker 위에서 돌리는 테스트.
- */
 class NotificationResendE2ETest : KachiCycleE2ETestBase() {
 
     @Test
