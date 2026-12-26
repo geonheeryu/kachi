@@ -193,6 +193,18 @@ class Notification private constructor(
     }
 
     /**
+     * 채널에 나갔는지 모르는 발송을 다시 보내지 않고 끝내는 함수.
+     *
+     * NotificationStatus: [PROCESSING -> OUTCOME_UNKNOWN]
+     */
+    fun markOutcomeUnknown(now: Instant, reason: String): Notification {
+        require(reason.isNotBlank()) { "reason must not be blank" }
+
+        return transition(NotificationStatus.PROCESSING, NotificationStatus.OUTCOME_UNKNOWN, now, reason)
+            .copy(dispatchAttempts = dispatchAttempts + 1, claimedAt = null, claimedBy = null)
+    }
+
+    /**
      * 자동 재시도 대기 처리.
      * NotificationStatus: [FAILED --> RETRY_WAIT]
      */
