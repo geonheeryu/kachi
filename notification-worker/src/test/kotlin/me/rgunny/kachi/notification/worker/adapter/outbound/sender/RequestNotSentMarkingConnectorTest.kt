@@ -18,9 +18,6 @@ import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertSame
 
-/**
- * 가짜 delegate로 요청 쓰기 콜백 호출 여부에 따른 감싸기를 확인하는 RequestNotSentMarkingConnector 테스트.
- */
 @DisplayName("RequestNotSentMarkingConnector")
 class RequestNotSentMarkingConnectorTest {
 

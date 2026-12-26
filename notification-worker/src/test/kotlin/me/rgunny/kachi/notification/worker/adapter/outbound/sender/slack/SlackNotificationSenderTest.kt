@@ -37,6 +37,7 @@ import kotlin.test.assertContains
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 @DisplayName("SlackNotificationSender")
@@ -80,6 +81,21 @@ class SlackNotificationSenderTest {
         assertEquals(RetryFailureCode.VENDOR_RATE_LIMITED.code, failure.code)
         assertEquals(429, failure.statusCode)
         assertEquals(7_000, failure.retryAfterMillis)
+    }
+
+    @Test
+    @DisplayName("millis로 바꿀 수 없을 만큼 큰 Retry-After는 값 없는 rate limit 실패로 분류한다")
+    fun rateLimitedWithOverflowingRetryAfter() = runBlocking {
+        val sender = senderOf(
+            CapturingExchangeFunction(
+                status = HttpStatus.TOO_MANY_REQUESTS,
+                headers = mapOf(HttpHeaders.RETRY_AFTER to "${Long.MAX_VALUE / 1000 + 1}"),
+            )
+        )
+
+        val result = sender.send(command())
+
+        assertNull(assertIs<SendNotificationResult.RateLimited>(result).failure.retryAfterMillis)
     }
 
     @Test

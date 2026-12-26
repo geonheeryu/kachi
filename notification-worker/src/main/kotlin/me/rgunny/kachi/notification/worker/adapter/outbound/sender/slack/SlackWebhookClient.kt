@@ -35,8 +35,12 @@ internal class SlackWebhookClient(
     private fun retryAfterMillis(headers: HttpHeaders): Long? {
         return headers.getFirst(HttpHeaders.RETRY_AFTER)
             ?.toLongOrNull()
-            ?.takeIf { it >= 0 }
+            ?.takeIf { it in 0..MAX_RETRY_AFTER_SECONDS }
             ?.let { it * 1000 }
     }
-}
 
+    private companion object {
+        /** millis로 바꿔도 Long을 넘지 않는 가장 큰 초. */
+        const val MAX_RETRY_AFTER_SECONDS = Long.MAX_VALUE / 1000
+    }
+}

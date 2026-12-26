@@ -117,11 +117,11 @@ sender는 호출 결과를 다음 가운데 하나로 나누고, 실패는 `Retr
 
 | 결과 | 조건 | 처리 |
 | --- | --- | --- |
-| 성공 | 2xx. Telegram은 body의 `ok`도 `true`여야 한다 | `SENT` |
+| 성공 | 2xx | `SENT` |
 | rate limit | 429 | 재시도 |
 | 일시 실패 | 504와 524를 뺀 5xx, 요청을 쓰기 전의 실패(DNS 조회, 연결, TLS handshake) | 재시도 |
-| 영구 실패 | 429를 뺀 4xx, Telegram의 2xx이면서 `ok=false`, 보내기 전에 걸러지는 주소와 본문(http 주소가 아닌 webhook 주소, 빈 chat id, 빈 본문, 길이 초과) | `DEAD` |
-| 결과 불명 | 504와 524, 요청을 쓰기 시작한 뒤의 예외(응답 timeout, connection reset), Telegram의 2xx이면서 `ok`를 확인하지 못한 응답 | `OUTCOME_UNKNOWN` |
+| 영구 실패 | 429를 뺀 4xx, http 주소가 아닌 webhook 주소, 빈 본문 | `DEAD` |
+| 결과 불명 | 504와 524, 요청을 쓰기 시작한 뒤의 실패(응답 timeout, connection reset), 성공했는지 확인하지 못한 2xx | `OUTCOME_UNKNOWN` |
 
 재시도할지는 core의 `RetryPolicy`가 정하고, listener는 분류 결과만 보고 ack 여부를 정한다. 그래서 알림 상태와 Kafka 재시도 시점이 어긋나지 않는다. 결과 불명은 채널이 이미 받았을 수 있어 `RetryPolicy`를 거치지 않고 끝낸다.
 
