@@ -14,7 +14,7 @@ import org.springframework.data.mongodb.core.mapping.Document
  * story 상태 사본의 MongoDB Document.
  *
  * _id는 storyId이며 story 하나당 문서 하나다.
- * pending index는 tick의 요약 대상 조회(미요약 있음 + 기준 시각 경과)를 받친다.
+ * pending index는 tick의 요약 대상 조회(미요약 있음 + 기준 시각 경과)에 쓰인다.
  * oldestPendingAt 단독 index는 요약을 가장 오래 기다린 story 하나의 조회에 쓰인다.
  */
 @Document(collection = "stories")
