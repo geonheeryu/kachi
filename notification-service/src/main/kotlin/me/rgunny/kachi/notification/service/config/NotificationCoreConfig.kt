@@ -4,6 +4,7 @@ import java.time.Clock
 import me.rgunny.kachi.notification.application.port.inbound.admin.NotificationAdminUseCase
 import me.rgunny.kachi.notification.application.port.inbound.dispatch.PublishNotificationDispatchUseCase
 import me.rgunny.kachi.notification.application.port.inbound.dlt.NotificationDltMessageAdminUseCase
+import me.rgunny.kachi.notification.application.port.inbound.outbox.MeasureNotificationOutboxBacklogUseCase
 import me.rgunny.kachi.notification.application.port.inbound.outbox.NotificationOutboxAdminUseCase
 import me.rgunny.kachi.notification.application.port.inbound.request.RequestNotificationUseCase
 import me.rgunny.kachi.notification.application.port.outbound.dlt.NotificationDltMessageAdminPersistencePort
@@ -22,6 +23,7 @@ import me.rgunny.kachi.notification.application.service.OutboxPublishPolicy
 import me.rgunny.kachi.notification.application.service.PublishNotificationDispatchService
 import me.rgunny.kachi.notification.application.service.RequestNotificationPolicy
 import me.rgunny.kachi.notification.application.service.RequestNotificationService
+import me.rgunny.kachi.notification.application.service.outbox.MeasureNotificationOutboxBacklogService
 import me.rgunny.kachi.notification.domain.retry.RetryPolicy
 import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.context.annotation.Bean
@@ -100,6 +102,17 @@ class NotificationCoreConfig {
             outboxPersistencePort = outboxPersistencePort,
             dispatchPublisher = dispatchPublisher,
             policy = outboxPublishPolicy,
+            clock = clock,
+        )
+    }
+
+    @Bean
+    fun measureNotificationOutboxBacklogUseCase(
+        outboxPersistencePort: NotificationOutboxPersistencePort,
+        clock: Clock,
+    ): MeasureNotificationOutboxBacklogUseCase {
+        return MeasureNotificationOutboxBacklogService(
+            outboxPersistencePort = outboxPersistencePort,
             clock = clock,
         )
     }

@@ -17,6 +17,9 @@ object NotificationServiceMetricContract {
         const val REQUEST_DURATION = "kachi.notification.request.duration"
         const val OUTBOX_PUBLISH = "kachi.notification.outbox.publish"
         const val OUTBOX_PUBLISH_DURATION = "kachi.notification.outbox.publish.duration"
+        const val OUTBOX_PENDING_OLDEST_AGE = "kachi.notification.outbox.pending.oldest.age"
+        const val OUTBOX_DEAD_COUNT = "kachi.notification.outbox.dead.count"
+        const val OUTBOX_BACKLOG_LAST_SUCCESS_TIMESTAMP = "kachi.notification.outbox.backlog.last.success.timestamp"
     }
 
     /** 시계열 수를 예측할 수 있도록 허용된 저카디널리티 tag key만 선언한다. */

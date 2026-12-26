@@ -22,6 +22,7 @@ import me.rgunny.kachi.notification.service.adapter.outbound.persistence.notific
 import me.rgunny.kachi.notification.service.adapter.outbound.persistence.notification.NotificationMongoPersistenceAdapter
 import me.rgunny.kachi.notification.service.adapter.outbound.persistence.outbox.NotificationOutboxDocument
 import me.rgunny.kachi.notification.service.support.putOutbox
+import me.rgunny.kachi.notification.service.support.MongoIndexes
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Nested
@@ -115,6 +116,72 @@ class NotificationMongoOutboxPersistenceAdapterIntegrationTest : PersistenceAdap
             val result = adapter.findDead(batchSize = 10)
 
             assertEquals(listOf(dead.id), result.map { it.id })
+        }
+    }
+
+    @Nested
+    @DisplayName("findOldestCreatedAt()")
+    inner class FindOldestCreatedAt {
+
+        @Test
+        @DisplayName("claim 여부에 상관없이 가장 먼저 만든 행의 생성 시각을 찾는다")
+        fun findOldestAmongStatuses() = runBlocking {
+            mongoTemplate.putOutbox(outbox(now = createdAt.minusSeconds(100)))
+            mongoTemplate.putOutbox(outbox(now = createdAt.minusSeconds(300)).markPublishing(claimedAt, PUBLISHER))
+
+            assertEquals(createdAt.minusSeconds(300), adapter.findOldestCreatedAt(UNPUBLISHED))
+        }
+
+        @Test
+        @DisplayName("고른 상태의 행이 없으면 null이다")
+        fun returnNullWithoutMatchingStatus() = runBlocking {
+            mongoTemplate.putOutbox(deadOutbox())
+
+            assertNull(adapter.findOldestCreatedAt(UNPUBLISHED))
+        }
+
+        @Test
+        @DisplayName("상태와 생성 시각 index로 정렬 없이 찾는다")
+        fun useStatusCreatedAtIndex() = runBlocking {
+            mongoTemplate.putOutbox(outbox())
+            mongoTemplate.putOutbox(deadOutbox())
+            val indexes = MongoIndexes(mongoTemplate)
+            indexes.createDeclared(NotificationOutboxDocument::class)
+
+            val query = oldestCreatedQuery(UNPUBLISHED)
+
+            assertEquals(
+                setOf("idx_notification_outboxes_status_created_at"),
+                indexes.chosenFor(NotificationOutboxDocument::class, query).toSet(),
+            )
+            assertFalse("SORT" in indexes.stagesFor(NotificationOutboxDocument::class, query))
+        }
+    }
+
+    @Nested
+    @DisplayName("countDead()")
+    inner class CountDead {
+
+        private val statuses = setOf(NotificationStatus.REQUESTED, NotificationStatus.DEAD)
+
+        @Test
+        @DisplayName("고른 상태의 알림이 가리키는 DEAD 행만 센다")
+        fun countDeadOfMatchingNotifications() = runBlocking {
+            val requested = notificationPersistenceAdapter.save(notificationAhead(NotificationStatus.REQUESTED))
+            val dead = notificationPersistenceAdapter.save(notificationAhead(NotificationStatus.DEAD))
+            val sent = notificationPersistenceAdapter.save(notificationAhead(NotificationStatus.SENT))
+            mongoTemplate.putOutbox(deadOutbox(requested.id))
+            mongoTemplate.putOutbox(deadOutbox(dead.id))
+            mongoTemplate.putOutbox(deadOutbox(sent.id))
+            claimedOutbox(requested.id)
+
+            assertEquals(2, adapter.countDead(statuses))
+        }
+
+        @Test
+        @DisplayName("셀 행이 없으면 0이다")
+        fun returnZeroWithoutRow() = runBlocking {
+            assertEquals(0, adapter.countDead(statuses))
         }
     }
 
@@ -411,13 +478,23 @@ class NotificationMongoOutboxPersistenceAdapterIntegrationTest : PersistenceAdap
         }
     }
 
-    private fun outbox(partitionKey: String = "user-1"): NotificationOutbox {
+    private fun deadOutbox(notificationId: NotificationId = NotificationId.newId()): NotificationOutbox {
+        return outbox(notificationId = notificationId)
+            .markPublishing(claimedAt, PUBLISHER)
+            .recordFailure(reason = "broker-down", retryPolicy = retryPolicy(maxAttempts = 1), now = transitionAt)
+    }
+
+    private fun outbox(
+        partitionKey: String = "user-1",
+        now: Instant = createdAt,
+        notificationId: NotificationId = NotificationId.newId(),
+    ): NotificationOutbox {
         return NotificationOutbox.create(
-            notificationId = NotificationId.newId(),
+            notificationId = notificationId,
             topic = "notification.dispatch",
             partitionKey = partitionKey,
             eventPayload = """{"notificationId":"n1"}""",
-            now = createdAt,
+            now = now,
         )
     }
 
@@ -476,5 +553,6 @@ class NotificationMongoOutboxPersistenceAdapterIntegrationTest : PersistenceAdap
 
     private companion object {
         const val PUBLISHER = "publisher-1"
+        val UNPUBLISHED = setOf(NotificationOutboxStatus.PENDING, NotificationOutboxStatus.PUBLISHING)
     }
 }

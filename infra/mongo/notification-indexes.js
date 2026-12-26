@@ -61,6 +61,15 @@ database.notification_outboxes.createIndex(
   }
 );
 
+// 가장 오래된 미발행 행 조회의 인덱스
+database.notification_outboxes.createIndex(
+  { outboxStatus: 1, createdAt: 1 },
+  {
+    name: "idx_notification_outboxes_status_created_at",
+    background: true
+  }
+);
+
 database.notification_outboxes.createIndex(
   { notificationId: 1 },
   {
