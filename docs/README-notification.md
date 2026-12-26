@@ -186,9 +186,9 @@ notification-service만 HTTP API를 갖는다. 경로 앞에 `/api/v1`이 붙는
 | POST | `/notifications` | 알림 요청 접수. `requestId`로 멱등, `202` |
 | GET | `/admin/notifications` | DEAD 알림 목록 |
 | GET | `/admin/notifications/{notificationId}/histories` | 알림 한 건의 상태 전이 이력 |
-| POST | `/admin/notifications/{notificationId}/recover` | DEAD 알림을 `REQUESTED`로 복구 |
+| POST | `/admin/notifications/{notificationId}/recover` | DEAD 알림을 `REQUESTED`로 복구. 발행을 기다리거나 발행 중인 outbox가 있으면 `409` |
 | GET | `/admin/notification-outboxes` | DEAD outbox 목록 |
-| POST | `/admin/notification-outboxes/{outboxId}/recover` | DEAD outbox를 `PENDING`으로 복구 |
+| POST | `/admin/notification-outboxes/{outboxId}/recover` | DEAD outbox와 그 알림을 다시 발행하도록 복구. 알림이 발송 중이거나 끝났으면 `409` |
 | GET | `/admin/notification-dlt-messages` | DLT 메시지 목록 |
 | GET | `/admin/notification-dlt-messages/{messageId}` | DLT 메시지 상세 |
 | POST | `/admin/notification-dlt-messages/{messageId}/discard` | DLT 메시지 폐기 |
@@ -203,7 +203,6 @@ notification-service만 HTTP API를 갖는다. 경로 앞에 `/api/v1`이 붙는
 | --- | --- | --- | --- |
 | P1 | 회수 전 재전달 시 `RETRY_WAIT` 잔류 가능성 | worker가 claim 뒤 죽고 회수 전에 같은 메시지가 재전달되면 소비 선점이 남아 중복으로 ack된다 | 재현 테스트를 먼저 쓰고, `RETRY_WAIT`를 다시 투입하는 경로를 둔다 |
 | P1 | timeout 뒤 재시도의 중복 | webhook 채널에서 vendor는 받았는데 응답이 timeout이면 재시도가 다시 나간다 | timeout을 "결과 불명"으로 따로 분류해 sent 가드를 유지한다 |
-| P2 | CAS가 빠진 저장 경로 | outbox 수동 복구가 조건 없는 저장이다 | 상태 조건부 update로 바꾼다 |
 | P2 | 발송 재시도 간격 | 고정 1초 간격 3회, 같은 토픽에서 제자리 재시도 | 재시도 전용 토픽 분리, `Retry-After`와 jitter 반영 |
 | P2 | 복구 순간의 트래픽 제어 | 원칙만 ADR 018에 있다 | vendor별 서킷 브레이커와 동시 호출 제한부터 적용한다 |
 | P2 | 목록 조회 페이징 | `limit`만 받고 조건도 상태 하나뿐이다 | 아래 |

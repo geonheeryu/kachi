@@ -15,18 +15,22 @@ import me.rgunny.kachi.notification.application.port.outbound.outbox.Notificatio
 import me.rgunny.kachi.notification.application.port.outbound.outbox.model.NotificationDispatchMessage
 import me.rgunny.kachi.notification.application.port.outbound.notification.NotificationAdminPersistencePort
 import me.rgunny.kachi.notification.application.port.outbound.notification.NotificationPersistencePort
+import me.rgunny.kachi.notification.application.port.outbound.notification.NotificationRepublishPersistencePort
+import me.rgunny.kachi.notification.domain.Notification
 import me.rgunny.kachi.notification.domain.NotificationOutbox
+import me.rgunny.kachi.notification.domain.NotificationOutboxStatus
 import me.rgunny.kachi.notification.exception.InvalidNotificationStateException
 import me.rgunny.kachi.notification.exception.NotificationNotFoundException
 
 /**
- * Notification 현재 상태 document 운영 기능을 담당하는 application service.
+ * Notification 현재 상태의 운영 기능을 담당하는 application service.
  *
- * DEAD notification 복구는 Kafka를 직접 발행하지 않고 새 outbox를 만들어 기존 publish scheduler 흐름을 재사용한다.
+ * DEAD notification 복구는 Kafka를 직접 발행하지 않고 기존 publish scheduler 흐름을 재사용한다.
  */
 class NotificationAdminService(
     private val notificationPersistencePort: NotificationPersistencePort,
     private val adminPersistencePort: NotificationAdminPersistencePort,
+    private val republishPersistencePort: NotificationRepublishPersistencePort,
     private val eventSerializer: NotificationEventSerializer,
     private val policy: RequestNotificationPolicy,
     private val clock: Clock,
@@ -47,7 +51,9 @@ class NotificationAdminService(
     }
 
     /**
-     * DEAD notification을 REQUESTED로 되돌리고 새 dispatch outbox를 생성한다.
+     * DEAD notification을 REQUESTED로 되돌리고 dispatch outbox를 PENDING으로 두는 함수.
+     *
+     * 이미 채널에 나간 뒤 결과를 확정하지 못하고 끝난 알림은 sent 가드의 TTL이 지난 뒤 복구하면 다시 발송된다(ADR 050).
      */
     override suspend fun recoverDead(command: RecoverDeadNotificationCommand): RecoverDeadNotificationResult {
         // 1. 운영자가 선택한 notification 현재 상태를 조회한다.
@@ -58,29 +64,44 @@ class NotificationAdminService(
         // 2. domain 전이 규칙으로 DEAD만 REQUESTED로 되돌린다.
         val recovered = notification.recoverDeadToRequested(now, command.reason)
 
-        // 3. 기존 outbox publish 흐름을 재사용할 새 dispatch outbox를 만든다.
-        val outbox = NotificationOutbox.create(
-            notificationId = recovered.id,
-            topic = policy.dispatchTopic,
-            partitionKey = recovered.recipientId,
-            eventPayload = eventSerializer.serializeDispatch(NotificationDispatchMessage.from(recovered)),
-            now = now,
-        )
+        // 3. 발행에 실패해 끝난 outbox가 있으면 되살리고, 없으면 새로 만든다.
+        // 발행을 기다리거나 발행 중인 outbox가 있으면 그 발행이 끝난 뒤에 복구한다.
+        val unpublished = republishPersistencePort.findUnpublishedOutbox(notification.id)
+        if (unpublished != null && unpublished.outboxStatus != NotificationOutboxStatus.DEAD) {
+            throw InvalidNotificationStateException(
+                notificationId = notification.id,
+                currentStatus = notification.status,
+                message = "notification has an outbox still being published. " +
+                    "notificationId=${notification.id.id} outboxId=${unpublished.id.id}",
+            )
+        }
+        val outbox = unpublished?.recoverToPending(now) ?: newOutbox(recovered, now)
 
-        // 4. Notification 상태, 상태 전이 history, 새 outbox를 같은 저장 경계에서 확정한다.
-        val saved = adminPersistencePort.recoverDeadToRequested(recovered, outbox)
-            ?: throw InvalidNotificationStateException(
+        // 4. Notification 상태, 상태 전이 history, outbox를 같은 저장 경계에서 확정한다.
+        if (!republishPersistencePort.saveRequested(recovered, previous = notification, outbox = outbox)) {
+            throw InvalidNotificationStateException(
                 notificationId = recovered.id,
                 currentStatus = null,
                 message = "notification is not recoverable from DEAD. notificationId=${recovered.id.id}",
             )
+        }
 
-        // 5. 운영 API가 추적할 수 있도록 복구된 notification과 새 outbox 식별자를 반환한다.
+        // 5. 운영 API가 추적할 수 있도록 복구된 notification과 outbox 식별자를 반환한다.
         return RecoverDeadNotificationResult(
-            notificationId = saved.id,
-            status = saved.status,
+            notificationId = recovered.id,
+            status = recovered.status,
             outboxId = outbox.id,
             recoveredAt = now,
+        )
+    }
+
+    private fun newOutbox(notification: Notification, now: Instant): NotificationOutbox {
+        return NotificationOutbox.create(
+            notificationId = notification.id,
+            topic = policy.dispatchTopic,
+            partitionKey = notification.recipientId,
+            eventPayload = eventSerializer.serializeDispatch(NotificationDispatchMessage.from(notification)),
+            now = now,
         )
     }
 }

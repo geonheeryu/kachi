@@ -11,6 +11,11 @@
   - 불렛·문단 안의 인라인 `예:`. 예시는 `  - 예:` 하위 불렛으로 내린다.
   - 문장이 셋 이상인 표 셀. 셀은 정의 한 문장과 구별·범위 한 문장까지다.
 
+줄표 검사(--staged):
+  - 이번 커밋이 문서와 소스에 더한 줄의 줄표(U+2014). 옮기기만 한 줄과 병합 커밋은 보지 않는다.
+  - 밖에서 온 글은 보지 않는다. 문서의 코드 블록, 코드 스팬, 큰따옴표 인용과 실험의 입력, 결과 데이터가 해당한다.
+  - 소스에 옮긴 밖의 글은 줄표를 `\\u2014`로 적는다.
+
 ADR 목록 검사(docs/decisions/가 있을 때, ADR 043):
   - ADR 번호마다 파일이 하나이고, ADR 목록(docs/decisions/README.md)에 행이 하나 있다.
   - 행의 링크가 이 저장소의 경로면 목록 파일 기준의 상대 경로로 그 파일이 있다.
@@ -32,6 +37,7 @@ import argparse
 import json
 import posixpath
 import re
+import subprocess
 import sys
 from pathlib import Path
 from typing import Callable
@@ -115,6 +121,80 @@ def prose_errors(allow: Allowlist, rels: list[str], read: Callable[[str], str | 
         text = read(rel)
         if text is not None:
             errors.extend(prose_line_errors(rel, text))
+    return errors
+
+
+EM_DASH = "\u2014"
+EM_DASH_SUFFIXES = ("", ".md", ".kt", ".kts", ".java", ".py", ".sh", ".js", ".yml", ".yaml", ".sql", ".lua", ".properties")
+EXPERIMENT_DATA = re.compile(r"^experiments/[^/]+/(?:(?!src/|scripts/)[^/]+/|result[^/]*$)")
+SAME_BLOCK = r"\n(?!\s*(?:\n|\||[-*] |\d+\. |#))"  # 다음 줄이 빈 줄, 표의 행, 목록 항목, 제목이 아닐 때
+QUOTED = re.compile(rf'"(?:[^"\n]|{SAME_BLOCK})*"|\u201c(?:[^\u201d\n]|{SAME_BLOCK})*\u201d')
+HUNK_START = re.compile(r"^@@ -\S+ \+(\d+)")
+
+
+def added_line_numbers(patch: str) -> list[int]:
+    """`git diff -U0`의 출력에서 더한 줄의 번호를 읽는다."""
+    numbers = []
+    current = 0
+    in_hunk = False
+    for line in patch.split("\n"):
+        matched = HUNK_START.match(line)
+        if matched:
+            current = int(matched.group(1))
+            in_hunk = True
+        elif in_hunk and line.startswith("+"):
+            numbers.append(current)
+            current += 1
+    return numbers
+
+
+def blank_quotations(text: str) -> str:
+    """큰따옴표 인용을 지운다. 인용은 한 문단이나 한 목록 항목 안에서 여러 줄에 걸칠 수 있고, 줄 번호는 그대로 둔다."""
+    return QUOTED.sub(lambda matched: "\n" * matched.group().count("\n"), text)
+
+
+def em_dash_errors(rel: str, text: str, added: list[int], moved: set[str]) -> list[str]:
+    """더한 줄에서 줄표를 찾는다. 같은 커밋이 다른 곳에서 지운 줄(moved)은 옮긴 줄이라 뺀다."""
+    is_doc = rel.endswith(".md")
+    wanted = set(added)
+    lines = text.split("\n")
+    if is_doc:
+        in_code = False
+        kept = []
+        for line in lines:
+            fence = line.strip().startswith("```")
+            kept.append("" if fence or in_code else CODE_SPAN.sub("", line))
+            in_code = in_code != fence
+        plain = blank_quotations("\n".join(kept)).split("\n")
+    else:
+        plain = lines
+    return [
+        f"{rel}:{no} 줄표(U+2014): 문장을 나누거나 쉼표, 괄호로 쓰세요"
+        for no, (line, shown) in enumerate(zip(lines, plain), 1)
+        if no in wanted and EM_DASH in shown and line not in moved
+    ]
+
+
+def git_text(*args: str, cwd: Path) -> str:
+    """git의 출력을 읽는다. UTF-8이 아닌 파일이 커밋에 있어도 멈추지 않게 읽을 수 없는 바이트는 대체 문자로 바꾼다."""
+    done = subprocess.run(["git", *args], cwd=str(cwd), capture_output=True)
+    if done.returncode != 0:
+        raise HarnessError(f"git {' '.join(args)} 실패({done.returncode}): {done.stderr.decode('utf-8', 'replace').strip()}")
+    return done.stdout.decode("utf-8", "replace")
+
+
+def staged_em_dash_errors(root: Path) -> list[str]:
+    if git("rev-parse", "-q", "--verify", "MERGE_HEAD", cwd=root, check=False).returncode == 0:
+        return []  # 병합 커밋에서는 합쳐진 브랜치의 줄이 모두 더한 줄로 보인다
+    diff = ("diff", "--cached", "--no-renames", "-U0", "--no-color", "--no-ext-diff")
+    moved = {line[1:] for line in git_text(*diff, cwd=root).split("\n") if line.startswith("-") and EM_DASH in line}
+    errors = []
+    for rel in git_paths("diff", "--cached", "--name-only", "--diff-filter=d", cwd=root):
+        if Path(rel).suffix not in EM_DASH_SUFFIXES or EXPERIMENT_DATA.match(rel):
+            continue
+        patch = git_text(*diff, "--", f":(literal){rel}", cwd=root)
+        if EM_DASH in patch:
+            errors.extend(em_dash_errors(rel, git_text("show", f":{rel}", cwd=root), added_line_numbers(patch), moved))
     return errors
 
 
@@ -306,7 +386,7 @@ def check_staged(root: Path, config_rel: str) -> list[str]:
     if any(rel.startswith(ADR_DIR) for rel in staged):
         adr_paths = git_paths("ls-files", "--", ADR_DIR, cwd=root)
         ledger = adr_ledger_errors(adr_paths, read_index_any) + adr_mark_errors(adr_paths, read_index_any, tracked_exists(root))
-    return errors + line_limit_errors(allow, read_index) + prose_errors(allow, staged_docs, read_index) + ledger
+    return errors + line_limit_errors(allow, read_index) + prose_errors(allow, staged_docs, read_index) + staged_em_dash_errors(root) + ledger
 
 
 def main() -> None:

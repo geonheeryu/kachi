@@ -1,0 +1,15 @@
+--run-id r0001 --round 1 --variant r2dbc --scenario cancel --cancel-kind dispatch --concurrency 16 --connections 10 --warmup-seconds 5 --measure-seconds 15
+--run-id r0002 --round 1 --variant r2dbc --scenario cancel --cancel-kind multi --concurrency 16 --connections 10 --warmup-seconds 5 --measure-seconds 15
+--run-id r0003 --round 1 --variant r2dbc --scenario cancel --cancel-kind query --concurrency 16 --connections 10 --warmup-seconds 5 --measure-seconds 15
+--run-id r0004 --round 2 --variant r2dbc --scenario cancel --cancel-kind query --concurrency 16 --connections 10 --warmup-seconds 5 --measure-seconds 15
+--run-id r0005 --round 2 --variant r2dbc --scenario cancel --cancel-kind multi --concurrency 16 --connections 10 --warmup-seconds 5 --measure-seconds 15
+--run-id r0006 --round 2 --variant r2dbc --scenario cancel --cancel-kind dispatch --concurrency 16 --connections 10 --warmup-seconds 5 --measure-seconds 15
+--run-id r0007 --round 3 --variant r2dbc --scenario cancel --cancel-kind dispatch --concurrency 16 --connections 10 --warmup-seconds 5 --measure-seconds 15
+--run-id r0008 --round 3 --variant r2dbc --scenario cancel --cancel-kind query --concurrency 16 --connections 10 --warmup-seconds 5 --measure-seconds 15
+--run-id r0009 --round 3 --variant r2dbc --scenario cancel --cancel-kind multi --concurrency 16 --connections 10 --warmup-seconds 5 --measure-seconds 15
+--run-id r0010 --round 4 --variant r2dbc --scenario cancel --cancel-kind dispatch --concurrency 16 --connections 10 --warmup-seconds 5 --measure-seconds 15
+--run-id r0011 --round 4 --variant r2dbc --scenario cancel --cancel-kind query --concurrency 16 --connections 10 --warmup-seconds 5 --measure-seconds 15
+--run-id r0012 --round 4 --variant r2dbc --scenario cancel --cancel-kind multi --concurrency 16 --connections 10 --warmup-seconds 5 --measure-seconds 15
+--run-id r0013 --round 5 --variant r2dbc --scenario cancel --cancel-kind query --concurrency 16 --connections 10 --warmup-seconds 5 --measure-seconds 15
+--run-id r0014 --round 5 --variant r2dbc --scenario cancel --cancel-kind multi --concurrency 16 --connections 10 --warmup-seconds 5 --measure-seconds 15
+--run-id r0015 --round 5 --variant r2dbc --scenario cancel --cancel-kind dispatch --concurrency 16 --connections 10 --warmup-seconds 5 --measure-seconds 15

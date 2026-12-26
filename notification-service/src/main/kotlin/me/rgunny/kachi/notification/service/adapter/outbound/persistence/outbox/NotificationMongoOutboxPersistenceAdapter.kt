@@ -29,12 +29,6 @@ class NotificationMongoOutboxPersistenceAdapter(
     private val mapper: NotificationOutboxDocumentMapper,
 ) : NotificationOutboxPersistencePort {
 
-    override suspend fun save(outbox: NotificationOutbox): NotificationOutbox {
-        return mongoTemplate.save(mapper.toDocument(outbox))
-            .map(mapper::toDomain)
-            .awaitSingle()
-    }
-
     override suspend fun findById(outboxId: NotificationOutboxId): NotificationOutbox? {
         return mongoTemplate.findById(outboxId.id.toString(), NotificationOutboxDocument::class.java)
             .map(mapper::toDomain)
