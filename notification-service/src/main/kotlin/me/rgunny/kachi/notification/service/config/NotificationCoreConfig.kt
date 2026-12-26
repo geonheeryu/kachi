@@ -151,21 +151,9 @@ class NotificationCoreConfig {
 
     @Bean
     fun notificationAdminUseCase(
-        notificationPersistencePort: NotificationPersistencePort,
         adminPersistencePort: NotificationAdminPersistencePort,
-        republishPersistencePort: NotificationRepublishPersistencePort,
-        eventSerializer: NotificationEventSerializer,
-        requestNotificationPolicy: RequestNotificationPolicy,
-        clock: Clock,
     ): NotificationAdminUseCase {
-        return NotificationAdminService(
-            notificationPersistencePort = notificationPersistencePort,
-            adminPersistencePort = adminPersistencePort,
-            republishPersistencePort = republishPersistencePort,
-            eventSerializer = eventSerializer,
-            policy = requestNotificationPolicy,
-            clock = clock,
-        )
+        return NotificationAdminService(adminPersistencePort)
     }
 
     @Bean

@@ -6,14 +6,11 @@ import me.rgunny.kachi.notification.application.port.inbound.admin.model.Notific
 import me.rgunny.kachi.notification.application.port.inbound.admin.model.NotificationHistoryResult
 import me.rgunny.kachi.notification.application.port.inbound.admin.model.NotificationHistorySummary
 import me.rgunny.kachi.notification.application.port.inbound.admin.model.NotificationSummary
-import me.rgunny.kachi.notification.application.port.inbound.admin.model.RecoverDeadNotificationCommand
-import me.rgunny.kachi.notification.application.port.inbound.admin.model.RecoverDeadNotificationResult
 import me.rgunny.kachi.notification.application.port.inbound.admin.model.UnresolvedNotificationQuery
 import me.rgunny.kachi.notification.application.port.inbound.admin.NotificationAdminUseCase
 import me.rgunny.kachi.notification.domain.NotificationChannel
 import me.rgunny.kachi.notification.domain.NotificationHistoryId
 import me.rgunny.kachi.notification.domain.NotificationId
-import me.rgunny.kachi.notification.domain.NotificationOutboxId
 import me.rgunny.kachi.notification.domain.NotificationStatus
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
@@ -81,15 +78,6 @@ class NotificationAdminControllerTest {
                         createdAt = now,
                     )
                 )
-            )
-        }
-
-        override suspend fun recoverDead(command: RecoverDeadNotificationCommand): RecoverDeadNotificationResult {
-            return RecoverDeadNotificationResult(
-                notificationId = notificationId,
-                status = NotificationStatus.REQUESTED,
-                outboxId = NotificationOutboxId.newId(),
-                recoveredAt = now,
             )
         }
 
