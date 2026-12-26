@@ -6,7 +6,7 @@
 
 - **sent 가드 위치**: sent 가드(④, `notification:sent:{requestId}`)를 잡는 위치를 sender `send` 호출 뒤로 옮기는 것
 - **sent 가드 해제**: sender의 재시도 가능 실패로 `RETRY_WAIT`를 확정한 뒤가 아닌데 ④를 푸는 것
-  - 예: `SENT`나 `OUTCOME_UNKNOWN`을 확정한 뒤, sender가 예외를 던졌을 때, stale 회수, DEAD 복구에서 ④를 푸는 것
+  - 예: `SENT`나 `OUTCOME_UNKNOWN`을 확정한 뒤, sender가 분류하지 못한 예외를 던졌을 때, stale 회수, DEAD 복구에서 ④를 푸는 것
 
 ## P1로 지적하는 것
 
