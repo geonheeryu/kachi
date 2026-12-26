@@ -62,8 +62,6 @@ class NotificationAdminControllerTest {
             private set
         var lastHistoryQuery: NotificationHistoryQuery? = null
             private set
-        var lastRecoverCommand: RecoverDeadNotificationCommand? = null
-            private set
 
         override suspend fun findUnresolved(query: UnresolvedNotificationQuery): NotificationAdminResult {
             lastUnresolvedQuery = query
@@ -87,7 +85,6 @@ class NotificationAdminControllerTest {
         }
 
         override suspend fun recoverDead(command: RecoverDeadNotificationCommand): RecoverDeadNotificationResult {
-            lastRecoverCommand = command
             return RecoverDeadNotificationResult(
                 notificationId = notificationId,
                 status = NotificationStatus.REQUESTED,

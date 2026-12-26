@@ -5,7 +5,7 @@ import java.time.Instant
 import java.util.UUID
 
 /**
- * 운영자가 실패 상태와 복구 대상을 판단할 notification 현재 상태 응답.
+ * 운영자가 확인할 알림의 현재 상태 응답.
  */
 data class NotificationAdminResponse(
     val notificationId: UUID,

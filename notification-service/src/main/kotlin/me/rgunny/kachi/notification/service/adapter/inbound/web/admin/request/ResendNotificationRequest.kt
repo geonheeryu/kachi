@@ -9,8 +9,6 @@ import me.rgunny.kachi.notification.domain.NotificationId
 
 /**
  * 운영자 재발송 요청 DTO.
- *
- * @property seenResendCount 운영자가 화면에서 본, 원래 알림을 다시 보낸 횟수(null이면 검증에서 거부).
  */
 data class ResendNotificationRequest(
     @field:NotNull(message = "seenResendCount는 필수입니다")
