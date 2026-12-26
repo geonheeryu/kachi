@@ -1,6 +1,9 @@
 package me.rgunny.kachi.e2e
 
 import me.rgunny.kachi.e2e.support.KachiCluster
+import me.rgunny.kachi.e2e.support.KachiCluster.Companion.NOTIFICATION_DATABASE
+import me.rgunny.kachi.e2e.support.KachiCluster.Companion.NOTIFICATION_ROUTING_DATABASE
+import me.rgunny.kachi.e2e.support.KachiCluster.Companion.NOTIFICATION_ROUTING_MYSQL_USER
 import me.rgunny.kachi.e2e.support.KachiInfrastructure
 import org.junit.jupiter.api.BeforeAll
 import org.junit.jupiter.api.DisplayName
@@ -45,8 +48,8 @@ class NotificationDatabaseE2ETest {
     fun accountsAreIsolatedByDatabase() {
         routing().use { it.execute("SELECT 1") }
 
-        assertDenied(DATABASE_ACCESS_DENIED) { service(ROUTING_DATABASE).close() }
-        assertDenied(DATABASE_ACCESS_DENIED) { worker(ROUTING_DATABASE).close() }
+        assertDenied(DATABASE_ACCESS_DENIED) { service(NOTIFICATION_ROUTING_DATABASE).close() }
+        assertDenied(DATABASE_ACCESS_DENIED) { worker(NOTIFICATION_ROUTING_DATABASE).close() }
         assertDenied(DATABASE_ACCESS_DENIED) { routing(NOTIFICATION_DATABASE).close() }
     }
 
@@ -86,9 +89,9 @@ class NotificationDatabaseE2ETest {
         return infrastructure.mysqlConnection(database, "kachi_notification_worker", password)
     }
 
-    private fun routing(database: String = ROUTING_DATABASE): Connection {
+    private fun routing(database: String = NOTIFICATION_ROUTING_DATABASE): Connection {
         return infrastructure.mysqlConnection(
-            database, "kachi_notification_routing", KachiInfrastructure.NOTIFICATION_ROUTING_MYSQL_PASSWORD
+            database, NOTIFICATION_ROUTING_MYSQL_USER, KachiInfrastructure.NOTIFICATION_ROUTING_MYSQL_PASSWORD
         )
     }
 
@@ -106,9 +109,6 @@ class NotificationDatabaseE2ETest {
     }
 
     private companion object {
-        const val NOTIFICATION_DATABASE = "kachi_notification"
-        const val ROUTING_DATABASE = "kachi_notification_routing"
-
         // MySQL의 오류 번호
         const val DATABASE_ACCESS_DENIED = 1044
         const val TABLE_ACCESS_DENIED = 1142

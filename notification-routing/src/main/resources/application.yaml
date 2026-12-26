@@ -6,11 +6,10 @@ spring:
   datasource:
     driver-class-name: com.mysql.cj.jdbc.Driver
     hikari:
-      # 트랜잭션마다 붙는 SET autocommit을 없애는 값(트랜잭션 밖의 쓰기는 롤백, ADR 064)
+      # 트랜잭션마다 붙는 SET autocommit을 없애는 값
       auto-commit: false
-      # listener 둘이 한 번에 하나씩 부르는 호출과 health 확인을 더한 수
+      # listener 둘과 health 확인이 함께 쓰는 연결의 수
       maximum-pool-size: 3
-      connection-timeout: 3000
       data-source-properties:
         connectTimeout: 3000
         # 응답 없는 DB가 JDBC 스레드를 묶는 시간의 상한
