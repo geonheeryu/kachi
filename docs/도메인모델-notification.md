@@ -306,7 +306,7 @@ eventKey는 요약이면 `{storyId}:{version}`, 격리면 `{quarantineId}:{quara
 - `publishedCount`는 0 이상 `targetCount` 이하다.
 - `completedAt`은 `COMPLETED`일 때만 있고, `COMPLETED`의 cursor는 null이다.
 - 같은 이벤트를 다시 받으면 `COMPLETED`는 다시 라우팅하지 않고 `STARTED`는 저장된 cursor부터 잇는다.
-- 전이 저장은 `_id`, `status = STARTED`, `cursor = 전이 전 값`을 조건으로 한 조건부 갱신이다. 조건이 어긋나면 예외이고, 진행 상태는 뒤로 가지 않는다.
+- 전이 저장은 `id`, `status = STARTED`, `cursor = 전이 전 값`을 조건으로 한 조건부 갱신이다. 조건이 어긋나면 예외이고, 진행 상태는 뒤로 가지 않는다.
 
 ### 라우팅 job 종류(RoutingJobKind)
 

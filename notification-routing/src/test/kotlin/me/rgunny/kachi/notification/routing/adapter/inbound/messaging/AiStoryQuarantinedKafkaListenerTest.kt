@@ -62,7 +62,7 @@ class AiStoryQuarantinedKafkaListenerTest {
     @Test
     @DisplayName("use case 예외는 전파하고 failed를 계측한다")
     fun propagateFailure() {
-        useCase.failure = IllegalStateException("mongo down")
+        useCase.failure = IllegalStateException("mysql down")
 
         assertFailsWith<IllegalStateException> { listener.consume(RoutingTestFixture.STORY_QUARANTINED_JSON) }
 
