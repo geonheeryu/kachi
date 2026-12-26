@@ -71,7 +71,7 @@ _Aggregate Root_
   `dispatchAttempts`, claim 정보를 초기화한다. `DEAD` outbox가 있으면 되살리고, 없을 때만 새로 만든다.
 - `PENDING`이나 `PUBLISHING` outbox가 있는 `DEAD` 알림의 복구는 거부한다. 그 발행이 끝난 뒤에 복구한다.
 - 재발송은 원래 알림의 상태와 이력을 바꾸지 않는다.
-- 재발행 횟수는 마지막 `DEAD` 복구 뒤에 `REQUESTED`로 돌아간 전이를 모두 센다. 운영자의 outbox 복구도 든다.
+- 재발행 횟수는 `REQUESTED`로 돌아간 전이의 수다. 운영자의 outbox 복구도 센다.
 - `PENDING`이나 `PUBLISHING` outbox가 있는 알림은 재발행하지 않고 기한 초과로도 끝내지 않는다.
 - 재발행 간격은 마지막 상태 전이와 마지막 발행 가운데 늦은 때부터 센다. 첫 간격이 지나기 전에는 기한 초과로도 끝내지 않는다.
 - 재발행, 기한 초과의 종료, 운영자의 두 복구는 알림의 조건부 갱신과 outbox 변경을 같은 트랜잭션에 저장한다.
