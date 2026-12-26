@@ -1,0 +1,146 @@
+package me.rgunny.kachi.notification.application.service.admin
+
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertNotNull
+import me.rgunny.kachi.notification.application.port.inbound.admin.model.ResendNotificationCommand
+import me.rgunny.kachi.notification.application.port.outbound.outbox.model.NotificationDispatchMessage
+import me.rgunny.kachi.notification.application.service.RequestNotificationPolicy
+import me.rgunny.kachi.notification.application.service.runSuspend
+import me.rgunny.kachi.notification.domain.Notification
+import me.rgunny.kachi.notification.domain.NotificationChannel
+import me.rgunny.kachi.notification.domain.NotificationId
+import me.rgunny.kachi.notification.domain.NotificationStatus
+import me.rgunny.kachi.notification.exception.NotificationNotFoundException
+import me.rgunny.kachi.notification.exception.NotificationResendCountMismatchException
+import me.rgunny.kachi.notification.fake.FakeEventSerializer
+import me.rgunny.kachi.notification.fake.FakeNotificationPersistencePort
+import me.rgunny.kachi.notification.fake.FakeNotificationResendPersistencePort
+import me.rgunny.kachi.notification.fixture.NotificationTestFixture.CLOCK
+import me.rgunny.kachi.notification.fixture.NotificationTestFixture.DISPATCH_TOPIC
+import me.rgunny.kachi.notification.fixture.NotificationTestFixture.IDEMPOTENCY_KEY_TTL
+import me.rgunny.kachi.notification.fixture.NotificationTestFixture.MESSAGE
+import me.rgunny.kachi.notification.fixture.NotificationTestFixture.NOW
+import me.rgunny.kachi.notification.fixture.NotificationTestFixture.ORIGIN
+import me.rgunny.kachi.notification.fixture.NotificationTestFixture.RECIPIENT_ID
+import me.rgunny.kachi.notification.fixture.NotificationTestFixture.REQUESTER
+import me.rgunny.kachi.notification.fixture.NotificationTestFixture.REQUEST_ID
+import org.junit.jupiter.api.DisplayName
+import org.junit.jupiter.api.Test
+
+@DisplayName("ResendNotificationService")
+class ResendNotificationServiceTest {
+
+    private val notifications = FakeNotificationPersistencePort()
+    private val resendPersistence = FakeNotificationResendPersistencePort(notifications)
+    private val serializer = FakeEventSerializer()
+    private val service = ResendNotificationService(
+        notificationPersistencePort = notifications,
+        resendPersistencePort = resendPersistence,
+        eventSerializer = serializer,
+        policy = RequestNotificationPolicy(dedupeTtl = IDEMPOTENCY_KEY_TTL, dispatchTopic = DISPATCH_TOPIC),
+        clock = CLOCK,
+    )
+
+    @Test
+    @DisplayName("이미 보낸 알림도 새 알림과 outbox로 접수하고 원래 알림의 상태는 그대로 둔다")
+    fun resendSent() = runSuspend {
+        val original = sentNotification().also(notifications::put)
+
+        val result = service.resend(command(original.id))
+
+        val created = assertNotNull(notifications.findById(result.notificationId))
+        assertEquals(NotificationStatus.REQUESTED, created.status)
+        assertEquals(original.id, created.resend?.originalId)
+        assertEquals("customer request", created.resend?.reason)
+        assertEquals(NotificationStatus.SENT, notifications.findById(original.id)?.status)
+        assertEquals(1, notifications.findById(original.id)?.resendCount)
+        assertEquals(1, result.resendCount)
+        assertEquals(original.id, result.originalId)
+        assertEquals(NOW, result.requestedAt)
+    }
+
+    @Test
+    @DisplayName("outbox에 새 알림의 발송 메시지를 싣는다")
+    fun createOutboxForNewNotification() = runSuspend {
+        val original = sentNotification().also(notifications::put)
+
+        val result = service.resend(command(original.id))
+
+        val created = assertNotNull(notifications.findById(result.notificationId))
+        assertEquals(listOf(NotificationDispatchMessage.from(created)), serializer.messages)
+        val outbox = resendPersistence.outboxes.single()
+        assertEquals(created.id, outbox.notificationId)
+        assertEquals(DISPATCH_TOPIC, outbox.topic)
+        assertEquals(RECIPIENT_ID, outbox.partitionKey)
+        assertEquals("payload-${created.requestId}", outbox.eventPayload)
+    }
+
+    @Test
+    @DisplayName("저장된 횟수가 운영자가 본 횟수와 다르면 저장된 횟수를 알리고 거부한다")
+    fun rejectSeenCountMismatch() = runSuspend {
+        val original = sentNotification().also(notifications::put)
+        service.resend(command(original.id))
+
+        val failure = assertFailsWith<NotificationResendCountMismatchException> {
+            service.resend(command(original.id))
+        }
+
+        assertEquals(1, failure.currentResendCount)
+        assertEquals(1, resendPersistence.outboxes.size)
+    }
+
+    @Test
+    @DisplayName("저장하기 전에 다른 재발송이 먼저 저장되면 새로 저장된 횟수를 알리고 거부한다")
+    fun rejectWhenOtherResendWins() = runSuspend {
+        val original = sentNotification().also(notifications::put)
+        resendPersistence.beforeSave = { notifications.put(original.resend(NOW, "other operator").original) }
+
+        val failure = assertFailsWith<NotificationResendCountMismatchException> {
+            service.resend(command(original.id))
+        }
+
+        assertEquals(1, failure.currentResendCount)
+        assertEquals(emptyList(), resendPersistence.outboxes)
+    }
+
+    @Test
+    @DisplayName("다시 보낸 횟수를 보고 한 번 더 보낼 수 있다")
+    fun resendAgain() = runSuspend {
+        val original = sentNotification().also(notifications::put)
+        service.resend(command(original.id))
+
+        val result = service.resend(command(original.id, seenResendCount = 1))
+
+        assertEquals(2, result.resendCount)
+        assertEquals(2, resendPersistence.outboxes.size)
+    }
+
+    @Test
+    @DisplayName("원래 알림이 없으면 거부한다")
+    fun rejectUnknownNotification() = runSuspend {
+        val missing = NotificationId.newId()
+
+        val failure = assertFailsWith<NotificationNotFoundException> { service.resend(command(missing)) }
+
+        assertEquals(missing, failure.notificationId)
+    }
+
+    private fun command(notificationId: NotificationId, seenResendCount: Int = 0): ResendNotificationCommand {
+        return ResendNotificationCommand(notificationId, seenResendCount, reason = "customer request")
+    }
+
+    private fun sentNotification(): Notification {
+        return Notification.request(
+            requestId = REQUEST_ID,
+            requester = REQUESTER,
+            channel = NotificationChannel.SLACK,
+            recipientId = RECIPIENT_ID,
+            message = MESSAGE,
+            origin = ORIGIN,
+            now = NOW.minusSeconds(60),
+        )
+            .markProcessing(NOW.minusSeconds(30), "worker-1")
+            .markSent(NOW.minusSeconds(29))
+    }
+}
