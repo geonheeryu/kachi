@@ -44,7 +44,7 @@ dependencies {
     testImplementation("org.testcontainers:testcontainers")
     testImplementation("org.testcontainers:testcontainers-kafka")
     testImplementation("org.testcontainers:testcontainers-mysql")
-    // MySQLContainer가 기동 확인에 JDBC로 붙는다.
+    // MySQLContainer의 기동 확인과 알림용 계정의 권한 테스트가 JDBC로 붙는다.
     testRuntimeOnly("com.mysql:mysql-connector-j")
 }
 
@@ -69,6 +69,9 @@ tasks.register<Test>("e2eTest") {
         inputs.files(bootJar)
         systemProperty("kachi.e2e.jar.$module", bootJar.get().archiveFile.get().asFile.absolutePath)
     }
+    val notificationDatabaseScript = rootProject.file("infra/mysql/notification-databases.sh")
+    inputs.file(notificationDatabaseScript)
+    systemProperty("kachi.e2e.notification-database-script", notificationDatabaseScript.absolutePath)
     testLogging {
         events("passed", "failed", "skipped")
         showStandardStreams = false

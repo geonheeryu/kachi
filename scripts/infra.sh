@@ -95,8 +95,18 @@ load_env "$ROOT/.env.$PROFILE"
 load_env "$ROOT/.env"
 export SPRING_PROFILES_ACTIVE="$PROFILE"
 
+# 이미지의 entrypoint는 빈 volume에서만 초기화 스크립트를 실행하므로, 이미 있는 volume을 위해 기동할 때마다 실행한다.
+create_notification_databases() {
+  "${COMPOSE[@]}" exec -T mysql bash /docker-entrypoint-initdb.d/notification-databases.sh
+}
+
+start() {
+  "${COMPOSE[@]}" up -d --wait "${SELECTED[@]}" || return 1
+  [[ " ${SELECTED[*]} " != *" mysql "* ]] || create_notification_databases
+}
+
 case "$ACTION" in
-  start) "${COMPOSE[@]}" up -d --wait "${SELECTED[@]}" ;;
+  start) start ;;
   stop) "${COMPOSE[@]}" stop "${SELECTED[@]}" ;;
   restart) "${COMPOSE[@]}" restart "${SELECTED[@]}" ;;
   status) "${COMPOSE[@]}" ps "${SELECTED[@]}" ;;
