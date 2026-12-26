@@ -8,7 +8,7 @@ ADR 번호의 원장이다. `docs/decisions/`에 있는 ADR과 `geonheeryu/kachi
 | [002. ArchUnit으로 아키텍처 검증](002-archunit으로-아키텍처-검증.md) | 아키텍처 규칙 자동 검증 결정 |
 | [003. UUID v7과 ID Value Object 사용](003-uuid-v7과-id-value-object-사용.md) | 식별자 생성 전략과 타입 분리 결정 |
 | [004. JWT Access/Refresh Token 정책](004-jwt-access-refresh-token-정책.md) | 토큰 분리, TTL, secret 관리, claim 범위 결정 |
-| [005. 로컬 인프라 Docker Compose 구성](005-로컬-인프라-docker-compose-구성.md) | 로컬 MySQL/Redis/MongoDB 실행 구성과 Docker Compose 분리 기준 |
+| [005. 로컬 인프라 Docker Compose 구성](005-로컬-인프라-docker-compose-구성.md) | 로컬 MySQL/Redis/MongoDB 실행 구성과 Docker Compose 분리 기준(일부 ADR 053으로 대체) |
 | [006. OAuth2 로그인 흐름](006-oauth2-로그인-흐름.md) | OAuth2 provider 응답 정규화, 사용자 식별, token 발급 흐름 |
 | [007. user-service 운영성 기본 설정](007-user-service-운영성-기본설정.md) | health endpoint, graceful shutdown 기본 설정(일부 ADR 052로 대체) |
 | [008. collector-service 뉴스 수집 실행 모델](008-collector-service-뉴스-수집-실행-모델.md) | scheduler/internal API 진입점과 단일 인스턴스 lock 결정 |
@@ -20,7 +20,7 @@ ADR 번호의 원장이다. `docs/decisions/`에 있는 ADR과 `geonheeryu/kachi
 | [014. notification dispatch 실패 분류와 Kafka retry 연결](014-notification-dispatch-retry-classification.md) | vendor 실패 분류, Kafka retry/DLT 연결, dispatch finalize CAS 기준 |
 | [015. notification outbox 발행 보장과 recovery 정책](015-notification-outbox-publish-runtime.md) | outbox publish claim, stale PUBLISHING 회수, DEAD 복구 정책(일부 ADR 050으로 대체)(일부 ADR 054로 대체) |
 | [016. notification-worker vendor sender 구조와 설정 구성](016-notification-worker-vendor-sender-구조.md) | Slack/Discord/Telegram sender 구조와 non-secret/secret 설정 분리(일부 ADR 061로 대체) |
-| [017. MongoDB replica set 전환과 트랜잭션 전제](017-mongodb-replica-set-전환과-트랜잭션-전제.md) | MongoDB multi-document transaction을 위한 로컬 replica set 전환과 transaction boundary 원칙 |
+| [017. MongoDB replica set 전환과 트랜잭션 전제](017-mongodb-replica-set-전환과-트랜잭션-전제.md) | MongoDB multi-document transaction을 위한 로컬 replica set 전환과 transaction boundary 원칙(일부 ADR 053으로 대체) |
 | [018. 재시도 폭주 방지와 복구 트래픽 제어](018-재시도-폭주-방지와-복구-트래픽-제어.md) | retry storm, retry budget, 서킷 브레이커, slow start, bulkhead 공통 설계 원칙(일부 ADR 061로 대체) |
 | [019. notification 운영 모니터링 및 관측성 설계](019-notification-운영-모니터링-및-observability-설계.md) | notification metric contract, Prometheus/Grafana, 후속 trace/log 설계(일부 ADR 056으로 대체)(일부 ADR 057로 대체)(일부 ADR 060으로 대체) |
 | [020. ai-service scheduler 실행 모델과 요약 window](020-ai-service-scheduler-실행-모델과-요약-window.md) | scheduler/internal API 실행 모델, 중복 실행 방지, 반복 실패 대상 격리와 해제, 요약 window를 두지 않음 |
@@ -52,6 +52,7 @@ ADR 번호의 원장이다. `docs/decisions/`에 있는 ADR과 `geonheeryu/kachi
 | [049. 봇 요약의 모양과 결과 필드, 확인 단계의 세부](049-봇-요약-모양과-결과-필드와-확인-단계.md) | 병합하는 사용자가 정할 것부터 보이는 2단 요약과 접는 검토 기록, 지적의 제목·조건·원인 필드, `main`의 스크립트가 내는 결과 스키마와 시스템 프롬프트, 새 P0·P1만 보는 확인 단계, 재발과 연속으로 정하는 회차 상한 |
 | [050. 멈춘 알림의 자동 재발행과 종료](050-멈춘-알림의-자동-재발행과-종료.md) | 멈춘 알림을 `REQUESTED`로 되돌려 outbox로 다시 발행, sent 가드가 풀리기 전에 `DEAD`로 종료, 알림마다 발행이 끝나지 않은 outbox 하나(일부 ADR 054로 대체)(일부 ADR 060으로 대체)(일부 ADR 062로 대체) |
 | [052. user-service 지표 경로의 공개 범위](052-user-service-지표-경로의-공개-범위.md) | `/actuator/prometheus`를 같은 포트에서 인증 없이 열고 외부 공개는 앞단의 네트워크가 막음, 관리용 포트 분리와 scrape 토큰을 고르지 않은 까닭 |
+| [053. 알림 저장소의 MySQL 전환](053-알림-저장소의-MySQL-전환.md) | notification의 세 서비스를 MySQL 8.4에 저장, 조건으로 찾기와 날짜 단위 삭제와 여러 건씩 가져가기를 기준으로 한 MongoDB와의 비교 |
 | [054. 발행 여부는 outbox에만 기록](054-발행-여부는-outbox에만-기록.md) | 발행 결과를 알림의 상태에 반영하지 않음, worker는 `REQUESTED`와 `RETRY_WAIT`에서 claim, 재발행 대상과 복구 조건(일부 ADR 062로 대체) |
 | [055. notification-service와 worker의 DB 공유](055-notification-service와-worker의-DB-공유.md) | 한 도메인 모델을 나눠 실행하는 두 프로세스가 DB 하나를 씀, DB를 나누는 때 |
 | [056. outbox 밀림을 주기 조회와 시각으로 측정](056-outbox-밀림을-주기-조회와-시각으로-측정.md) | 측정 작업이 가장 오래된 행의 생성 시각을 저장하고 나이는 지표를 읽을 때 계산, 측정이 멈춘 것을 알리는 지표, scrape 때 DB를 조회하지 않는 까닭 |
@@ -61,3 +62,5 @@ ADR 번호의 원장이다. `docs/decisions/`에 있는 ADR과 `geonheeryu/kachi
 | [060. 나갔는지 모르는 발송은 `OUTCOME_UNKNOWN`으로 종결](060-나갔는지-모르는-발송은-OUTCOME_UNKNOWN으로-종결.md) | 결과 불명을 자동으로 다시 보내지 않는 새 종착 상태, `DEAD`와 `SUPPRESSED`의 뜻이 좁아짐, 다시 보낼지는 운영자가 정함 |
 | [061. 요청을 쓰기 시작했는지로 보내지 못함을 판정](061-요청을-쓰기-시작했는지로-보내지-못함을-판정.md) | 요청 쓰기를 시작하기 전의 실패와 429, 5xx만 재시도, 504와 524는 결과 불명, HTTP connector의 decorator가 단계를 기록 |
 | [062. 운영자 재발송은 새 알림으로 접수](062-운영자-재발송은-새-알림으로-접수.md) | 끝난 알림의 내용으로 새 알림을 만들어 자동 발송의 중복 방지를 그대로 둠, `SENT`도 다시 보냄, `DEAD` 복구를 없앰 |
+| [063. 알림 저장소의 SQL은 jOOQ로 작성](063-알림-저장소의-SQL은-jOOQ로-작성.md) | Flyway를 적용한 MySQL 컨테이너에서 만든 타입으로 SQL을 씀, `JdbcClient`와 JPA를 고르지 않은 까닭, 만든 코드를 커밋하지 않는 까닭 |
+| [064. 알림 저장소는 JDBC를 전용 platform thread로 부름](064-알림-저장소는-JDBC를-전용-platform-thread로-부름.md) | R2DBC와 virtual thread를 재서 견준 결과, 취소했을 때의 안전, HikariCP `autoCommit`을 끄는 까닭 |

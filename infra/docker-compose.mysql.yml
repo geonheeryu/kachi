@@ -1,21 +1,26 @@
 services:
   mysql:
-    image: mysql:8.0
+    image: mysql:8.4
     container_name: kachi-mysql
     environment:
       MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-root}
       MYSQL_DATABASE: ${MYSQL_DATABASE:-kachi}
       MYSQL_USER: ${MYSQL_USER:-rgunny}
       MYSQL_PASSWORD: ${MYSQL_PASSWORD:-rgunny}
+      NOTIFICATION_SERVICE_MYSQL_PASSWORD: ${NOTIFICATION_SERVICE_MYSQL_PASSWORD:-rgunny}
+      NOTIFICATION_WORKER_MYSQL_PASSWORD: ${NOTIFICATION_WORKER_MYSQL_PASSWORD:-rgunny}
+      NOTIFICATION_ROUTING_MYSQL_PASSWORD: ${NOTIFICATION_ROUTING_MYSQL_PASSWORD:-rgunny}
       TZ: Asia/Seoul
     ports:
       - "${MYSQL_PORT:-3306}:3306"
     volumes:
       - mysql-data:/var/lib/mysql
+      - ./mysql/notification-databases.sh:/docker-entrypoint-initdb.d/notification-databases.sh:ro
     networks:
       - app-network
     healthcheck:
-      test: ["CMD", "mysqladmin", "ping", "-h", "localhost"]
+      # TCP로만 확인(초기화 중의 임시 서버는 socket으로만 응답)
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1"]
       interval: 10s
       timeout: 5s
       retries: 10

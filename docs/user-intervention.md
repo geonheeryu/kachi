@@ -36,7 +36,11 @@
 - [ ] `DOCKER_HOST=unix://$HOME/.docker/run/docker.sock`을 설정한다.
 - [ ] Gradle 데몬이 이미 실행 중이었다면 `./gradlew --stop`으로 재시작한다.
 
-세 조건이 모두 맞아야 통합 테스트가 통과한다. Gradle 데몬은 처음 시작될 때의 환경 변수를 유지하므로, 명령 앞에 붙인 환경 변수는 이미 실행 중인 데몬에 전달되지 않는다(`jvm-conventions` 스킬). `python3 scripts/harness/preflight.py`가 앞의 두 조건을 확인한다. 세 번째는 스크립트로 확인할 수 없으므로 통합 테스트가 실패하면 이것부터 확인한다.
+세 조건이 모두 맞아야 통합 테스트가 통과한다.
+
+`generateJooq` task는 MySQL 컨테이너를 띄우므로 이 task가 돌 때는 `./gradlew classes`에도 이 조건이 필요하다. 새로 받은 작업 트리의 첫 컴파일, `clean` 뒤의 컴파일, notification-routing의 SQL 파일이나 jooq-codegen을 고친 뒤의 컴파일이 해당한다.
+
+Gradle 데몬은 처음 시작될 때의 환경 변수를 유지하므로, 명령 앞에 붙인 환경 변수는 이미 실행 중인 데몬에 전달되지 않는다(`jvm-conventions` 스킬). `python3 scripts/harness/preflight.py`가 앞의 두 조건을 확인한다. 세 번째는 스크립트로 확인할 수 없으므로 통합 테스트가 실패하면 이것부터 확인한다.
 
 통합 테스트가 실제로 실행됐는지는 빌드 로그가 아니라 `build/test-results/test`의 스위트 목록으로 판단한다. 인프라가 없으면 skip이 아니라 실패다(`docs/테스트전략.md`).
 

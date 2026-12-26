@@ -74,6 +74,8 @@ transaction을 사용하는 서비스는 standalone URI가 아니라 replica set
 
 ## 트랜잭션 경계 원칙
 
+> ADR 053으로 대체
+
 MongoDB transaction은 MongoDB write만 rollback할 수 있다.
 Kafka publish, Redis SETNX, 외부 vendor HTTP 호출은 MongoDB transaction에 포함되지 않는다.
 

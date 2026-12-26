@@ -26,6 +26,11 @@ management:
     web:
       exposure:
         include: health,prometheus
+  metrics:
+    distribution:
+      slo:
+        # 2s와 5s 경계의 근거(provider의 connect-timeout 2s, response-timeout 5s)
+        "[kachi.collector.provider.call.duration]": 100ms,250ms,500ms,1s,2s,5s
 
 kachi:
   collector:

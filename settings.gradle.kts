@@ -13,4 +13,5 @@ include("notification-service")
 include("notification-worker")
 include("notification-routing")
 
+include("jooq-codegen")
 include("e2e-test")
