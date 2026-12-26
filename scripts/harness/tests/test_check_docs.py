@@ -52,6 +52,28 @@ class ProseTests(unittest.TestCase):
         self.assertEqual(check_docs.prose_line_errors("d.md", text), [])
 
 
+class EmDashTests(unittest.TestCase):
+    DASH = check_docs.EM_DASH
+
+    def test_added_line_numbers_reads_every_hunk(self):
+        patch = "--- a/x\n+++ b/x\n@@ -1 +1,2 @@\n-old\n+new\n+next\n@@ -9,0 +11 @@\n+tail\n"
+        self.assertEqual(check_docs.added_line_numbers(patch), [1, 2, 11])
+
+    def test_only_added_lines_are_checked(self):
+        text = f"옛 줄{self.DASH}\n새 줄{self.DASH}\n"
+        errors = check_docs.em_dash_errors("d.md", text, [2])
+        self.assertEqual(len(errors), 1)
+        self.assertIn("d.md:2 줄표", errors[0])
+
+    def test_code_and_quotation_in_doc_are_ignored(self):
+        text = f'```\na {self.DASH} b\n```\n`a {self.DASH} b`\n근거: "a {self.DASH} b"\n'
+        self.assertEqual(check_docs.em_dash_errors("d.md", text, [1, 2, 3, 4, 5]), [])
+
+    def test_quotation_in_source_is_checked(self):
+        text = f'val title = "a {self.DASH} b"\n'
+        self.assertEqual(len(check_docs.em_dash_errors("A.kt", text, [1])), 1)
+
+
 class AdrLedgerTests(unittest.TestCase):
     FILES = ["docs/decisions/001-a.md", "docs/decisions/002-b.md"]
 
@@ -235,6 +257,24 @@ class CliTests(unittest.TestCase):
         result = self.repo.run_script("check_docs.py", "--staged")
         self.assertEqual(result.returncode, 1)
         self.assertIn("docs/guide.md:3 표 셀", result.stderr)
+
+    def test_staged_em_dash_fails_only_on_added_line(self):
+        self.repo.write("docs/guide.md", f"옛 줄 {check_docs.EM_DASH} 설명\n")
+        self.repo.commit("old")
+        self.repo.write("docs/guide.md", f"옛 줄 {check_docs.EM_DASH} 설명\n새 줄 {check_docs.EM_DASH} 설명\n")
+        git("add", "docs/guide.md", cwd=self.repo.root)
+        result = self.repo.run_script("check_docs.py", "--staged")
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("docs/guide.md:2 줄표", result.stderr)
+        self.assertNotIn("docs/guide.md:1 ", result.stderr)
+
+    def test_staged_rename_keeps_existing_em_dash(self):
+        body = "".join(f"줄 {n}\n" for n in range(20))
+        self.repo.write("docs/old.md", f"{body}옛 줄 {check_docs.EM_DASH} 설명\n")
+        self.repo.commit("old")
+        git("mv", "docs/old.md", "docs/새 이름.md", cwd=self.repo.root)
+        result = self.repo.run_script("check_docs.py", "--staged")
+        self.assertEqual(result.returncode, 0, result.stderr)
 
     def test_staged_new_doc_with_unusual_name_outside_allowlist_fails(self):
         for name in ("notes/한글.md", "notes/빈 칸.md", "notes/탭\t이름.md", "notes/줄\n바꿈.md", 'notes/따"옴표.md'):
