@@ -2,6 +2,7 @@ package me.rgunny.kachi.notification.application.service
 
 import java.time.Clock
 import java.time.Instant
+import kotlin.coroutines.cancellation.CancellationException
 import me.rgunny.kachi.notification.application.port.inbound.dispatch.DispatchNotificationUseCase
 import me.rgunny.kachi.notification.application.port.inbound.dispatch.model.DispatchFailureClassification
 import me.rgunny.kachi.notification.application.port.inbound.dispatch.model.DispatchNotificationCommand
@@ -14,6 +15,7 @@ import me.rgunny.kachi.notification.application.port.outbound.notification.Notif
 import me.rgunny.kachi.notification.application.port.outbound.recipient.RecipientResolverPort
 import me.rgunny.kachi.notification.application.port.outbound.recipient.model.AvailableRecipient
 import me.rgunny.kachi.notification.application.port.outbound.recipient.model.UnavailableRecipient
+import me.rgunny.kachi.notification.application.port.outbound.sender.NotificationSender
 import me.rgunny.kachi.notification.application.port.outbound.sender.model.SendNotificationCommand
 import me.rgunny.kachi.notification.application.port.outbound.sender.model.SendNotificationResult
 import me.rgunny.kachi.notification.domain.Notification
@@ -27,6 +29,7 @@ import me.rgunny.kachi.notification.exception.sender.RetryableSendException
 import me.rgunny.kachi.notification.domain.retry.FailureCategory
 import me.rgunny.kachi.notification.domain.retry.RetryDecision
 import me.rgunny.kachi.notification.domain.retry.RetryFailure
+import me.rgunny.kachi.notification.domain.retry.RetryFailureCode
 import org.slf4j.LoggerFactory
 
 /**
@@ -38,6 +41,8 @@ import org.slf4j.LoggerFactory
  * 발송 직전에 `notification:sent:{requestId}` 마커를 선점한다.
  * vendor 호출 뒤 결과를 저장하기 전에 worker가 죽어 stale 회수로 RETRY_WAIT가 된 알림이 다시 나가는 것을 막는 마지막 층이다.
  * 선점에 실패하면 SUPPRESSED로 끝낸다.
+ *
+ * 채널에 나갔는지 모르는 발송은 다시 보내지 않고 OUTCOME_UNKNOWN으로 끝낸다 (ADR 060).
  */
 class DispatchNotificationService(
     private val notificationPersistencePort: NotificationPersistencePort,
@@ -114,10 +119,9 @@ class DispatchNotificationService(
             )
         }
 
-        // sent 마커를 잡은 뒤 RETRY_WAIT나 예상 밖 예외로 빠져나가면 풀어야 다음 시도가 막히지 않는다.
-        var sentGuardKey: String? = null
+        val sentGuardKey = sentGuardKey(command.requestId)
 
-        val sendResult = try {
+        val (sender, sendCommand) = try {
             // 6. claim한 알림의 (recipientId, channel)을 수신 주소로 바꾼다.
             // 주소가 없으면 sender와 idempotency key를 건드리지 않고 SUPPRESSED로 끝낸다.
             val address = when (val resolved = recipientResolverPort.resolve(
@@ -138,27 +142,24 @@ class DispatchNotificationService(
                 ttl = policy.idempotencyKeyTtl,
             )
 
-            // 8. 발송 직전에 requestId 단위 sent 마커를 선점한다. 이미 있으면 vendor 호출까지 간 시도가 있었던 것이다.
-            val guardKey = sentGuardKey(command.requestId)
-            if (!deduplicationPort.acquire(guardKey, policy.idempotencyKeyTtl)) {
+            // 8. channel에 맞는 sender를 고른다. sender가 없으면 sent 마커를 남기지 않고 실패한다.
+            val sender = senderRouter.route(claimedNotification.channel)
+
+            // 9. 발송 직전에 requestId 단위 sent 마커를 선점한다. 이미 있으면 vendor 호출까지 간 시도가 있었던 것이다.
+            if (!deduplicationPort.acquire(sentGuardKey, policy.idempotencyKeyTtl)) {
                 return completeAsSuppressed(
                     claimed = claimedNotification,
                     reason = ALREADY_SENT_REASON,
                     now = now,
                 )
             }
-            sentGuardKey = guardKey
 
-            // 9. channel에 맞는 sender를 선택하고 조회한 주소로 발송한다.
-            val sender = senderRouter.route(claimedNotification.channel)
-            sender.send(
-                SendNotificationCommand(
-                    notificationId = claimedNotification.id,
-                    channel = claimedNotification.channel,
-                    address = address,
-                    message = command.message,
-                    idempotencyKey = idempotencyKey,
-                )
+            sender to SendNotificationCommand(
+                notificationId = claimedNotification.id,
+                channel = claimedNotification.channel,
+                address = address,
+                message = command.message,
+                idempotencyKey = idempotencyKey,
             )
         } catch (e: RecipientResolveException) {
             // 주소 조회 실패는 발송 실패와 같은 재시도 분류를 탄다. sender는 부르지 않았다.
@@ -169,20 +170,14 @@ class DispatchNotificationService(
                 now = now,
                 dispatchAttempted = false,
             )
-        } catch (e: RetryableSendException) {
-            toRetryableResult(e)
-        } catch (e: NonRetryableSendException) {
-            SendNotificationResult.PermanentFailure(e.failure)
         } catch (e: Exception) {
-            // TODO: PROCESSING 상태가 이미 확정된 뒤의 장애까지 내부 회수하려면 stale PROCESSING recovery use case를 별도로 둔다.
-            sentGuardKey?.let { deduplicationPort.release(it) }
             deduplicationPort.release(dedupeKey)
             throw e
         }
 
-        // 10. sender가 명시적인 결과를 반환하면 그 결과를 기준으로 알림 상태를 확정한다.
+        // 10. 조회한 주소로 발송하고 그 결과로 알림 상태를 확정한다.
         // vendor HTTP/Redis는 Mongo rollback 대상이 아니므로, 외부 호출 이후 DB finalize는 별도 저장 경계로 분리한다.
-        return when (sendResult) {
+        return when (val sendResult = send(sender, sendCommand)) {
             is SendNotificationResult.Success -> completeAsSent(
                 claimed = claimedNotification,
                 arrivedAt = Instant.now(clock),
@@ -206,6 +201,39 @@ class DispatchNotificationService(
                 claimed = claimedNotification,
                 failure = sendResult.failure,
                 now = now,
+            )
+            is SendNotificationResult.OutcomeUnknown -> completeAsOutcomeUnknown(
+                claimed = claimedNotification,
+                failure = sendResult.failure,
+                now = now,
+            )
+        }
+    }
+
+    /**
+     * sender를 부르고 던져진 예외까지 발송 결과로 바꾸는 함수.
+     *
+     * 예외 메시지에는 수신 주소와 token이 들어 있을 수 있다.
+     */
+    private suspend fun send(
+        sender: NotificationSender,
+        command: SendNotificationCommand,
+    ): SendNotificationResult {
+        return try {
+            sender.send(command)
+        } catch (e: RetryableSendException) {
+            toRetryableResult(e)
+        } catch (e: NonRetryableSendException) {
+            SendNotificationResult.PermanentFailure(e.failure)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            warnUnclassifiedSendFailure(command, e)
+            SendNotificationResult.OutcomeUnknown(
+                RetryFailure.of(
+                    code = RetryFailureCode.VENDOR_OUTCOME_UNKNOWN,
+                    message = "${RetryFailureCode.VENDOR_OUTCOME_UNKNOWN.defaultMessage}: ${e.javaClass.name}",
+                ),
             )
         }
     }
@@ -345,6 +373,28 @@ class DispatchNotificationService(
         )
     }
 
+    private suspend fun completeAsOutcomeUnknown(
+        claimed: Notification,
+        failure: RetryFailure,
+        now: Instant,
+    ): DispatchNotificationResult {
+        // 1. 재시도 정책을 거치지 않고 끝낸다. sent 마커와 dedupe 마커는 TTL로 사라진다.
+        val unknown = claimed.markOutcomeUnknown(now, failure.message)
+
+        // 2. 다른 종착과 같은 claim fencing 저장 경계를 탄다.
+        val savedNotification = saveFinalizedIfClaimMatches(claimed, unknown)
+            ?: return staleFinalizeResult(claimed, now)
+        return DispatchNotificationResult(
+            notificationId = savedNotification.id,
+            status = savedNotification.status,
+            duplicated = false,
+            dispatchAttempted = true,
+            dispatchCompletedAt = now,
+            failureClassification = DispatchFailureClassification.NON_RETRYABLE,
+            failure = failure,
+        )
+    }
+
     private suspend fun staleFinalizeResult(
         notification: Notification,
         now: Instant,
@@ -375,6 +425,16 @@ class DispatchNotificationService(
             notification.channel,
             notification.status,
             notification.failureReason,
+        )
+    }
+
+    private fun warnUnclassifiedSendFailure(command: SendNotificationCommand, exception: Exception) {
+        log.warn(
+            "notification sender threw unclassified exception notificationId={} channel={} exception={} at={}",
+            command.notificationId.id,
+            command.channel,
+            exception.javaClass.name,
+            exception.stackTrace.firstOrNull(),
         )
     }
 
