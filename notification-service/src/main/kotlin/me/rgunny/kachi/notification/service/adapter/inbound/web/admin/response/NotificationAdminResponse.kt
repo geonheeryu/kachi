@@ -5,7 +5,7 @@ import java.time.Instant
 import java.util.UUID
 
 /**
- * 운영자가 실패 상태와 복구 대상을 판단할 notification 현재 상태 응답.
+ * 운영자가 확인할 알림의 현재 상태 응답.
  */
 data class NotificationAdminResponse(
     val notificationId: UUID,
@@ -16,6 +16,7 @@ data class NotificationAdminResponse(
     val status: String,
     val failureReason: String?,
     val dispatchAttempts: Int,
+    val resendCount: Int,
     val requestedAt: Instant,
     val updatedAt: Instant,
     val lastTransitionAt: Instant,
@@ -31,6 +32,7 @@ data class NotificationAdminResponse(
                 status = summary.status.name,
                 failureReason = summary.failureReason,
                 dispatchAttempts = summary.dispatchAttempts,
+                resendCount = summary.resendCount,
                 requestedAt = summary.requestedAt,
                 updatedAt = summary.updatedAt,
                 lastTransitionAt = summary.lastTransitionAt,

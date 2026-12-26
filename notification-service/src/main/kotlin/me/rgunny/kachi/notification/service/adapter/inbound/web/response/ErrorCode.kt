@@ -11,6 +11,7 @@ enum class ErrorCode(
     INVALID_DOMAIN_INPUT(HttpStatus.BAD_REQUEST, "도메인 입력이 올바르지 않습니다"),
     NOT_FOUND(HttpStatus.NOT_FOUND, "요청한 리소스를 찾을 수 없습니다"),
     DOMAIN_INVARIANT(HttpStatus.CONFLICT, "도메인 상태 전이 위반"),
+    RESEND_COUNT_MISMATCH(HttpStatus.CONFLICT, "알림을 다시 보낸 횟수가 바뀌었습니다"),
     DUPLICATE_REQUEST(HttpStatus.CONFLICT, "이미 처리된 요청입니다"),
     INTERNAL_ERROR(HttpStatus.INTERNAL_SERVER_ERROR, "서버 내부 오류가 발생했습니다"),
 }
