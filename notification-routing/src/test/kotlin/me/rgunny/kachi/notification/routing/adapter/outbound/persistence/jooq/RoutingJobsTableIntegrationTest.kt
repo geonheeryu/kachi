@@ -67,6 +67,28 @@ class RoutingJobsTableIntegrationTest {
         assertEquals(1, found)
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = ["Asia/Seoul", "UTC", "America/New_York"])
+    @DisplayName("시각을 SQL 문장에 글자로 넣어도 같은 행을 찾는다")
+    fun findsRowByInlinedInstant(connectionTimeZone: String) = withDsl(connectionTimeZone) { dsl ->
+        val id = UUID.randomUUID()
+        val createdAt = SKIPPED_IN_NEW_YORK.plusNanos(987_654_999)
+        dsl.insertJob(id, eventKey = "inline-$id", createdAt = createdAt)
+        val inlined = DSL.inline(createdAt, ROUTING_JOBS.CREATED_AT)
+
+        val found = dsl.fetchCount(ROUTING_JOBS, ROUTING_JOBS.ID.eq(id).and(ROUTING_JOBS.CREATED_AT.eq(inlined)))
+
+        assertEquals(1, found)
+    }
+
+    @Test
+    @DisplayName("없는 시각을 SQL 문장에 글자로 넣으면 null이 된다")
+    fun inlinesMissingInstantAsNull() = withDsl("UTC") { dsl ->
+        val inlined = DSL.inline(null as Instant?, ROUTING_JOBS.COMPLETED_AT)
+
+        assertEquals("null", dsl.render(inlined))
+    }
+
     @Test
     @DisplayName("같은 event_key는 한 번만 저장하고 대소문자가 다르면 다른 값으로 본다")
     fun rejectsDuplicateEventKey() = withDsl("UTC") { dsl ->
