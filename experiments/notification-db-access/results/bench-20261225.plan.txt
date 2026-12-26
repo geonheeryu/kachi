@@ -1,0 +1,165 @@
+--run-id r0001 --round 1 --variant jdbc-virtual --scenario dispatch --concurrency 10 --connections 10 
+--run-id r0002 --round 1 --variant r2dbc --scenario cancel --cancel-kind dispatch --concurrency 16 --connections 10 --warmup-seconds 5 --measure-seconds 15 
+--run-id r0003 --round 1 --variant r2dbc --scenario dispatch --concurrency 512 --connections 10 
+--run-id r0004 --round 1 --variant jdbc-virtual --scenario cancel --cancel-kind multi --concurrency 16 --connections 10 --warmup-seconds 5 --measure-seconds 15 
+--run-id r0005 --round 1 --variant jdbc-platform --scenario dispatch --concurrency 512 --connections 10 
+--run-id r0006 --round 1 --variant jdbc-platform --scenario dispatch --concurrency 64 --connections 10 
+--run-id r0007 --round 1 --variant jdbc-platform --scenario cancel --cancel-kind nested --concurrency 16 --connections 10 --warmup-seconds 5 --measure-seconds 15 
+--run-id r0008 --round 1 --variant jdbc-platform --scenario cancel --cancel-kind query --concurrency 16 --connections 10 --warmup-seconds 5 --measure-seconds 15 
+--run-id r0009 --round 1 --variant r2dbc --scenario dispatch --concurrency 10 --connections 10 
+--run-id r0010 --round 1 --variant jdbc-virtual --scenario dispatch --concurrency 64 --connections 30 
+--run-id r0011 --round 1 --variant r2dbc --scenario cancel --cancel-kind multi --concurrency 16 --connections 10 --warmup-seconds 5 --measure-seconds 15 
+--run-id r0012 --round 1 --variant r2dbc --scenario dispatch --concurrency 64 --connections 10 
+--run-id r0013 --round 1 --variant jdbc-platform --scenario dispatch --concurrency 64 --connections 30 
+--run-id r0014 --round 1 --variant r2dbc --scenario batch --concurrency 4 --connections 10 --batch-size 50 --warmup-seconds 5 --measure-seconds 15 
+--run-id r0015 --round 1 --variant jdbc-platform --scenario dispatch --concurrency 10 --connections 10 
+--run-id r0016 --round 1 --variant jdbc-platform --scenario cancel --cancel-kind dispatch --concurrency 16 --connections 10 --warmup-seconds 5 --measure-seconds 15 
+--run-id r0017 --round 1 --variant jdbc-platform --scenario batch --concurrency 4 --connections 10 --batch-size 50 --warmup-seconds 5 --measure-seconds 15 
+--run-id r0018 --round 1 --variant jdbc-virtual --scenario batch --concurrency 4 --connections 10 --batch-size 50 --warmup-seconds 5 --measure-seconds 15 
+--run-id r0019 --round 1 --variant jdbc-virtual --scenario cancel --cancel-kind dispatch --concurrency 16 --connections 10 --warmup-seconds 5 --measure-seconds 15 
+--run-id r0020 --round 1 --variant jdbc-virtual --scenario hold --concurrency 512 --connections 10 
+--run-id r0021 --round 1 --variant jdbc-platform --scenario hold --concurrency 64 --connections 10 
+--run-id r0022 --round 1 --variant r2dbc --scenario hold --concurrency 64 --connections 10 
+--run-id r0023 --round 1 --variant r2dbc --scenario dispatch --concurrency 64 --connections 30 
+--run-id r0024 --round 1 --variant jdbc-virtual --scenario cancel --cancel-kind nested --concurrency 16 --connections 10 --warmup-seconds 5 --measure-seconds 15 
+--run-id r0025 --round 1 --variant r2dbc --scenario cancel --cancel-kind query --concurrency 16 --connections 10 --warmup-seconds 5 --measure-seconds 15 
+--run-id r0026 --round 1 --variant r2dbc --scenario cancel --cancel-kind nested --concurrency 16 --connections 10 --warmup-seconds 5 --measure-seconds 15 
+--run-id r0027 --round 1 --variant jdbc-platform --scenario hold --concurrency 512 --connections 10 
+--run-id r0028 --round 1 --variant jdbc-virtual --scenario cancel --cancel-kind query --concurrency 16 --connections 10 --warmup-seconds 5 --measure-seconds 15 
+--run-id r0029 --round 1 --variant jdbc-virtual --scenario dispatch --concurrency 64 --connections 10 
+--run-id r0030 --round 1 --variant jdbc-virtual --scenario hold --concurrency 64 --connections 10 
+--run-id r0031 --round 1 --variant r2dbc --scenario hold --concurrency 512 --connections 10 
+--run-id r0032 --round 1 --variant jdbc-virtual --scenario dispatch --concurrency 512 --connections 10 
+--run-id r0033 --round 1 --variant jdbc-platform --scenario cancel --cancel-kind multi --concurrency 16 --connections 10 --warmup-seconds 5 --measure-seconds 15 
+--run-id r0034 --round 2 --variant jdbc-virtual --scenario dispatch --concurrency 64 --connections 30 
+--run-id r0035 --round 2 --variant jdbc-platform --scenario cancel --cancel-kind dispatch --concurrency 16 --connections 10 --warmup-seconds 5 --measure-seconds 15 
+--run-id r0036 --round 2 --variant r2dbc --scenario cancel --cancel-kind multi --concurrency 16 --connections 10 --warmup-seconds 5 --measure-seconds 15 
+--run-id r0037 --round 2 --variant jdbc-platform --scenario dispatch --concurrency 64 --connections 10 
+--run-id r0038 --round 2 --variant jdbc-platform --scenario cancel --cancel-kind nested --concurrency 16 --connections 10 --warmup-seconds 5 --measure-seconds 15 
+--run-id r0039 --round 2 --variant jdbc-virtual --scenario dispatch --concurrency 512 --connections 10 
+--run-id r0040 --round 2 --variant jdbc-platform --scenario batch --concurrency 4 --connections 10 --batch-size 50 --warmup-seconds 5 --measure-seconds 15 
+--run-id r0041 --round 2 --variant jdbc-virtual --scenario cancel --cancel-kind dispatch --concurrency 16 --connections 10 --warmup-seconds 5 --measure-seconds 15 
+--run-id r0042 --round 2 --variant jdbc-virtual --scenario dispatch --concurrency 10 --connections 10 
+--run-id r0043 --round 2 --variant r2dbc --scenario cancel --cancel-kind nested --concurrency 16 --connections 10 --warmup-seconds 5 --measure-seconds 15 
+--run-id r0044 --round 2 --variant jdbc-virtual --scenario hold --concurrency 512 --connections 10 
+--run-id r0045 --round 2 --variant jdbc-virtual --scenario cancel --cancel-kind multi --concurrency 16 --connections 10 --warmup-seconds 5 --measure-seconds 15 
+--run-id r0046 --round 2 --variant r2dbc --scenario dispatch --concurrency 512 --connections 10 
+--run-id r0047 --round 2 --variant jdbc-platform --scenario dispatch --concurrency 512 --connections 10 
+--run-id r0048 --round 2 --variant jdbc-platform --scenario hold --concurrency 512 --connections 10 
+--run-id r0049 --round 2 --variant jdbc-platform --scenario dispatch --concurrency 10 --connections 10 
+--run-id r0050 --round 2 --variant jdbc-platform --scenario cancel --cancel-kind query --concurrency 16 --connections 10 --warmup-seconds 5 --measure-seconds 15 
+--run-id r0051 --round 2 --variant jdbc-platform --scenario cancel --cancel-kind multi --concurrency 16 --connections 10 --warmup-seconds 5 --measure-seconds 15 
+--run-id r0052 --round 2 --variant r2dbc --scenario cancel --cancel-kind query --concurrency 16 --connections 10 --warmup-seconds 5 --measure-seconds 15 
+--run-id r0053 --round 2 --variant r2dbc --scenario hold --concurrency 64 --connections 10 
+--run-id r0054 --round 2 --variant jdbc-virtual --scenario dispatch --concurrency 64 --connections 10 
+--run-id r0055 --round 2 --variant jdbc-virtual --scenario cancel --cancel-kind query --concurrency 16 --connections 10 --warmup-seconds 5 --measure-seconds 15 
+--run-id r0056 --round 2 --variant r2dbc --scenario dispatch --concurrency 10 --connections 10 
+--run-id r0057 --round 2 --variant jdbc-virtual --scenario batch --concurrency 4 --connections 10 --batch-size 50 --warmup-seconds 5 --measure-seconds 15 
+--run-id r0058 --round 2 --variant r2dbc --scenario batch --concurrency 4 --connections 10 --batch-size 50 --warmup-seconds 5 --measure-seconds 15 
+--run-id r0059 --round 2 --variant jdbc-platform --scenario hold --concurrency 64 --connections 10 
+--run-id r0060 --round 2 --variant r2dbc --scenario dispatch --concurrency 64 --connections 10 
+--run-id r0061 --round 2 --variant r2dbc --scenario dispatch --concurrency 64 --connections 30 
+--run-id r0062 --round 2 --variant r2dbc --scenario cancel --cancel-kind dispatch --concurrency 16 --connections 10 --warmup-seconds 5 --measure-seconds 15 
+--run-id r0063 --round 2 --variant r2dbc --scenario hold --concurrency 512 --connections 10 
+--run-id r0064 --round 2 --variant jdbc-virtual --scenario hold --concurrency 64 --connections 10 
+--run-id r0065 --round 2 --variant jdbc-virtual --scenario cancel --cancel-kind nested --concurrency 16 --connections 10 --warmup-seconds 5 --measure-seconds 15 
+--run-id r0066 --round 2 --variant jdbc-platform --scenario dispatch --concurrency 64 --connections 30 
+--run-id r0067 --round 3 --variant r2dbc --scenario dispatch --concurrency 10 --connections 10 
+--run-id r0068 --round 3 --variant jdbc-platform --scenario dispatch --concurrency 64 --connections 10 
+--run-id r0069 --round 3 --variant jdbc-virtual --scenario cancel --cancel-kind dispatch --concurrency 16 --connections 10 --warmup-seconds 5 --measure-seconds 15 
+--run-id r0070 --round 3 --variant jdbc-platform --scenario cancel --cancel-kind multi --concurrency 16 --connections 10 --warmup-seconds 5 --measure-seconds 15 
+--run-id r0071 --round 3 --variant jdbc-virtual --scenario cancel --cancel-kind nested --concurrency 16 --connections 10 --warmup-seconds 5 --measure-seconds 15 
+--run-id r0072 --round 3 --variant jdbc-platform --scenario cancel --cancel-kind nested --concurrency 16 --connections 10 --warmup-seconds 5 --measure-seconds 15 
+--run-id r0073 --round 3 --variant jdbc-platform --scenario cancel --cancel-kind query --concurrency 16 --connections 10 --warmup-seconds 5 --measure-seconds 15 
+--run-id r0074 --round 3 --variant jdbc-virtual --scenario dispatch --concurrency 64 --connections 30 
+--run-id r0075 --round 3 --variant jdbc-platform --scenario hold --concurrency 64 --connections 10 
+--run-id r0076 --round 3 --variant jdbc-virtual --scenario cancel --cancel-kind multi --concurrency 16 --connections 10 --warmup-seconds 5 --measure-seconds 15 
+--run-id r0077 --round 3 --variant jdbc-virtual --scenario batch --concurrency 4 --connections 10 --batch-size 50 --warmup-seconds 5 --measure-seconds 15 
+--run-id r0078 --round 3 --variant r2dbc --scenario dispatch --concurrency 512 --connections 10 
+--run-id r0079 --round 3 --variant jdbc-virtual --scenario hold --concurrency 64 --connections 10 
+--run-id r0080 --round 3 --variant r2dbc --scenario cancel --cancel-kind query --concurrency 16 --connections 10 --warmup-seconds 5 --measure-seconds 15 
+--run-id r0081 --round 3 --variant r2dbc --scenario batch --concurrency 4 --connections 10 --batch-size 50 --warmup-seconds 5 --measure-seconds 15 
+--run-id r0082 --round 3 --variant jdbc-platform --scenario batch --concurrency 4 --connections 10 --batch-size 50 --warmup-seconds 5 --measure-seconds 15 
+--run-id r0083 --round 3 --variant r2dbc --scenario cancel --cancel-kind nested --concurrency 16 --connections 10 --warmup-seconds 5 --measure-seconds 15 
+--run-id r0084 --round 3 --variant jdbc-virtual --scenario dispatch --concurrency 512 --connections 10 
+--run-id r0085 --round 3 --variant jdbc-virtual --scenario cancel --cancel-kind query --concurrency 16 --connections 10 --warmup-seconds 5 --measure-seconds 15 
+--run-id r0086 --round 3 --variant r2dbc --scenario cancel --cancel-kind dispatch --concurrency 16 --connections 10 --warmup-seconds 5 --measure-seconds 15 
+--run-id r0087 --round 3 --variant r2dbc --scenario dispatch --concurrency 64 --connections 10 
+--run-id r0088 --round 3 --variant jdbc-platform --scenario cancel --cancel-kind dispatch --concurrency 16 --connections 10 --warmup-seconds 5 --measure-seconds 15 
+--run-id r0089 --round 3 --variant jdbc-platform --scenario hold --concurrency 512 --connections 10 
+--run-id r0090 --round 3 --variant jdbc-virtual --scenario dispatch --concurrency 10 --connections 10 
+--run-id r0091 --round 3 --variant jdbc-virtual --scenario hold --concurrency 512 --connections 10 
+--run-id r0092 --round 3 --variant jdbc-platform --scenario dispatch --concurrency 512 --connections 10 
+--run-id r0093 --round 3 --variant r2dbc --scenario cancel --cancel-kind multi --concurrency 16 --connections 10 --warmup-seconds 5 --measure-seconds 15 
+--run-id r0094 --round 3 --variant r2dbc --scenario hold --concurrency 512 --connections 10 
+--run-id r0095 --round 3 --variant jdbc-virtual --scenario dispatch --concurrency 64 --connections 10 
+--run-id r0096 --round 3 --variant r2dbc --scenario dispatch --concurrency 64 --connections 30 
+--run-id r0097 --round 3 --variant jdbc-platform --scenario dispatch --concurrency 10 --connections 10 
+--run-id r0098 --round 3 --variant r2dbc --scenario hold --concurrency 64 --connections 10 
+--run-id r0099 --round 3 --variant jdbc-platform --scenario dispatch --concurrency 64 --connections 30 
+--run-id r0100 --round 4 --variant jdbc-platform --scenario cancel --cancel-kind dispatch --concurrency 16 --connections 10 --warmup-seconds 5 --measure-seconds 15 
+--run-id r0101 --round 4 --variant jdbc-platform --scenario dispatch --concurrency 512 --connections 10 
+--run-id r0102 --round 4 --variant jdbc-virtual --scenario cancel --cancel-kind multi --concurrency 16 --connections 10 --warmup-seconds 5 --measure-seconds 15 
+--run-id r0103 --round 4 --variant r2dbc --scenario batch --concurrency 4 --connections 10 --batch-size 50 --warmup-seconds 5 --measure-seconds 15 
+--run-id r0104 --round 4 --variant jdbc-platform --scenario cancel --cancel-kind nested --concurrency 16 --connections 10 --warmup-seconds 5 --measure-seconds 15 
+--run-id r0105 --round 4 --variant r2dbc --scenario cancel --cancel-kind query --concurrency 16 --connections 10 --warmup-seconds 5 --measure-seconds 15 
+--run-id r0106 --round 4 --variant r2dbc --scenario dispatch --concurrency 512 --connections 10 
+--run-id r0107 --round 4 --variant jdbc-virtual --scenario cancel --cancel-kind dispatch --concurrency 16 --connections 10 --warmup-seconds 5 --measure-seconds 15 
+--run-id r0108 --round 4 --variant jdbc-platform --scenario dispatch --concurrency 10 --connections 10 
+--run-id r0109 --round 4 --variant r2dbc --scenario cancel --cancel-kind dispatch --concurrency 16 --connections 10 --warmup-seconds 5 --measure-seconds 15 
+--run-id r0110 --round 4 --variant jdbc-virtual --scenario dispatch --concurrency 512 --connections 10 
+--run-id r0111 --round 4 --variant jdbc-virtual --scenario hold --concurrency 64 --connections 10 
+--run-id r0112 --round 4 --variant jdbc-platform --scenario hold --concurrency 512 --connections 10 
+--run-id r0113 --round 4 --variant jdbc-virtual --scenario batch --concurrency 4 --connections 10 --batch-size 50 --warmup-seconds 5 --measure-seconds 15 
+--run-id r0114 --round 4 --variant jdbc-virtual --scenario dispatch --concurrency 64 --connections 30 
+--run-id r0115 --round 4 --variant r2dbc --scenario hold --concurrency 64 --connections 10 
+--run-id r0116 --round 4 --variant r2dbc --scenario dispatch --concurrency 64 --connections 10 
+--run-id r0117 --round 4 --variant jdbc-virtual --scenario cancel --cancel-kind nested --concurrency 16 --connections 10 --warmup-seconds 5 --measure-seconds 15 
+--run-id r0118 --round 4 --variant jdbc-platform --scenario cancel --cancel-kind query --concurrency 16 --connections 10 --warmup-seconds 5 --measure-seconds 15 
+--run-id r0119 --round 4 --variant r2dbc --scenario dispatch --concurrency 10 --connections 10 
+--run-id r0120 --round 4 --variant jdbc-platform --scenario dispatch --concurrency 64 --connections 30 
+--run-id r0121 --round 4 --variant jdbc-virtual --scenario dispatch --concurrency 64 --connections 10 
+--run-id r0122 --round 4 --variant jdbc-platform --scenario batch --concurrency 4 --connections 10 --batch-size 50 --warmup-seconds 5 --measure-seconds 15 
+--run-id r0123 --round 4 --variant r2dbc --scenario cancel --cancel-kind nested --concurrency 16 --connections 10 --warmup-seconds 5 --measure-seconds 15 
+--run-id r0124 --round 4 --variant jdbc-platform --scenario cancel --cancel-kind multi --concurrency 16 --connections 10 --warmup-seconds 5 --measure-seconds 15 
+--run-id r0125 --round 4 --variant r2dbc --scenario hold --concurrency 512 --connections 10 
+--run-id r0126 --round 4 --variant jdbc-platform --scenario hold --concurrency 64 --connections 10 
+--run-id r0127 --round 4 --variant jdbc-virtual --scenario cancel --cancel-kind query --concurrency 16 --connections 10 --warmup-seconds 5 --measure-seconds 15 
+--run-id r0128 --round 4 --variant r2dbc --scenario dispatch --concurrency 64 --connections 30 
+--run-id r0129 --round 4 --variant jdbc-virtual --scenario hold --concurrency 512 --connections 10 
+--run-id r0130 --round 4 --variant jdbc-virtual --scenario dispatch --concurrency 10 --connections 10 
+--run-id r0131 --round 4 --variant jdbc-platform --scenario dispatch --concurrency 64 --connections 10 
+--run-id r0132 --round 4 --variant r2dbc --scenario cancel --cancel-kind multi --concurrency 16 --connections 10 --warmup-seconds 5 --measure-seconds 15 
+--run-id r0133 --round 5 --variant jdbc-platform --scenario cancel --cancel-kind nested --concurrency 16 --connections 10 --warmup-seconds 5 --measure-seconds 15 
+--run-id r0134 --round 5 --variant r2dbc --scenario dispatch --concurrency 512 --connections 10 
+--run-id r0135 --round 5 --variant jdbc-virtual --scenario cancel --cancel-kind nested --concurrency 16 --connections 10 --warmup-seconds 5 --measure-seconds 15 
+--run-id r0136 --round 5 --variant r2dbc --scenario cancel --cancel-kind multi --concurrency 16 --connections 10 --warmup-seconds 5 --measure-seconds 15 
+--run-id r0137 --round 5 --variant jdbc-virtual --scenario hold --concurrency 512 --connections 10 
+--run-id r0138 --round 5 --variant r2dbc --scenario hold --concurrency 512 --connections 10 
+--run-id r0139 --round 5 --variant jdbc-virtual --scenario dispatch --concurrency 64 --connections 10 
+--run-id r0140 --round 5 --variant jdbc-platform --scenario batch --concurrency 4 --connections 10 --batch-size 50 --warmup-seconds 5 --measure-seconds 15 
+--run-id r0141 --round 5 --variant jdbc-platform --scenario cancel --cancel-kind multi --concurrency 16 --connections 10 --warmup-seconds 5 --measure-seconds 15 
+--run-id r0142 --round 5 --variant jdbc-virtual --scenario hold --concurrency 64 --connections 10 
+--run-id r0143 --round 5 --variant jdbc-platform --scenario dispatch --concurrency 512 --connections 10 
+--run-id r0144 --round 5 --variant jdbc-virtual --scenario cancel --cancel-kind multi --concurrency 16 --connections 10 --warmup-seconds 5 --measure-seconds 15 
+--run-id r0145 --round 5 --variant jdbc-virtual --scenario batch --concurrency 4 --connections 10 --batch-size 50 --warmup-seconds 5 --measure-seconds 15 
+--run-id r0146 --round 5 --variant jdbc-virtual --scenario cancel --cancel-kind dispatch --concurrency 16 --connections 10 --warmup-seconds 5 --measure-seconds 15 
+--run-id r0147 --round 5 --variant r2dbc --scenario cancel --cancel-kind query --concurrency 16 --connections 10 --warmup-seconds 5 --measure-seconds 15 
+--run-id r0148 --round 5 --variant jdbc-platform --scenario dispatch --concurrency 64 --connections 30 
+--run-id r0149 --round 5 --variant r2dbc --scenario cancel --cancel-kind dispatch --concurrency 16 --connections 10 --warmup-seconds 5 --measure-seconds 15 
+--run-id r0150 --round 5 --variant jdbc-virtual --scenario dispatch --concurrency 64 --connections 30 
+--run-id r0151 --round 5 --variant jdbc-platform --scenario cancel --cancel-kind query --concurrency 16 --connections 10 --warmup-seconds 5 --measure-seconds 15 
+--run-id r0152 --round 5 --variant jdbc-virtual --scenario dispatch --concurrency 512 --connections 10 
+--run-id r0153 --round 5 --variant r2dbc --scenario dispatch --concurrency 64 --connections 10 
+--run-id r0154 --round 5 --variant jdbc-platform --scenario dispatch --concurrency 10 --connections 10 
+--run-id r0155 --round 5 --variant r2dbc --scenario cancel --cancel-kind nested --concurrency 16 --connections 10 --warmup-seconds 5 --measure-seconds 15 
+--run-id r0156 --round 5 --variant r2dbc --scenario dispatch --concurrency 10 --connections 10 
+--run-id r0157 --round 5 --variant jdbc-virtual --scenario dispatch --concurrency 10 --connections 10 
+--run-id r0158 --round 5 --variant r2dbc --scenario hold --concurrency 64 --connections 10 
+--run-id r0159 --round 5 --variant jdbc-virtual --scenario cancel --cancel-kind query --concurrency 16 --connections 10 --warmup-seconds 5 --measure-seconds 15 
+--run-id r0160 --round 5 --variant r2dbc --scenario batch --concurrency 4 --connections 10 --batch-size 50 --warmup-seconds 5 --measure-seconds 15 
+--run-id r0161 --round 5 --variant jdbc-platform --scenario hold --concurrency 64 --connections 10 
+--run-id r0162 --round 5 --variant jdbc-platform --scenario dispatch --concurrency 64 --connections 10 
+--run-id r0163 --round 5 --variant r2dbc --scenario dispatch --concurrency 64 --connections 30 
+--run-id r0164 --round 5 --variant jdbc-platform --scenario cancel --cancel-kind dispatch --concurrency 16 --connections 10 --warmup-seconds 5 --measure-seconds 15 
+--run-id r0165 --round 5 --variant jdbc-platform --scenario hold --concurrency 512 --connections 10 
