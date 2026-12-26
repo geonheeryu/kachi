@@ -1,5 +1,6 @@
 package me.rgunny.kachi.ai
 
+import io.micrometer.core.instrument.MeterRegistry
 import java.time.Duration
 import java.time.Instant
 import java.util.UUID
@@ -7,6 +8,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
+import me.rgunny.kachi.ai.adapter.monitoring.AiMetricContract
 import me.rgunny.kachi.ai.adapter.outbound.persistence.outbox.AiOutboxMongoDocument
 import me.rgunny.kachi.ai.adapter.outbound.persistence.quarantine.StoryQuarantineMongoDocument
 import me.rgunny.kachi.ai.adapter.outbound.persistence.story.AiStoryArticleMongoDocument
@@ -84,6 +86,9 @@ class AiStorySummaryCycleIntegrationTest {
     @Autowired
     private lateinit var jsonMapper: JsonMapper
 
+    @Autowired
+    private lateinit var meterRegistry: MeterRegistry
+
     private val outboxCollection by lazy { AiOutboxCollection(mongoTemplate) }
 
     @BeforeEach
@@ -133,6 +138,35 @@ class AiStorySummaryCycleIntegrationTest {
         assertEquals("NVIDIA 사건 요약", event.title)
         assertEquals(3, event.sourceNewsCount)
         assertEquals(MODEL.provider.code, event.provider)
+    }
+
+    @Test
+    @DisplayName("기사 도착이 부른 요약의 결과, 버전, 기다린 시간이 지표에 남는다")
+    fun recordSummaryMetrics() = runBlocking {
+        val storyId = UUID.randomUUID()
+        val createdBefore = summaryCount("created", "NONE")
+        val versionsBefore = versionCount("DEVELOPMENT", "NO_CHANGE")
+        val delaysBefore = summaryDelayCount()
+        llm.enqueueStorySummary(developmentKind = "NO_CHANGE")
+
+        publishAttached(storyId, count = 3, keywords = listOf("nvidia"))
+
+        awaitCondition("요약 결과 기록") { summaryDelayCount() == delaysBefore + 1 }
+        assertEquals(createdBefore + 1.0, summaryCount("created", "NONE"))
+        assertEquals(versionsBefore + 1.0, versionCount("DEVELOPMENT", "NO_CHANGE"))
+    }
+
+    @Test
+    @DisplayName("LLM을 HTTP로 부른 뒤에도 HTTP client 지표를 내지 않는다")
+    fun exposeNoHttpClientMetrics() = runBlocking {
+        val storyId = UUID.randomUUID()
+        llm.enqueueStorySummary()
+
+        publishAttached(storyId, count = 3, keywords = listOf("nvidia"))
+        awaitSummary(storyId)
+
+        assertEquals(1, llm.requests.size)
+        assertTrue(meterRegistry.meters.none { it.id.name.startsWith("http.client") })
     }
 
     @Test
@@ -198,6 +232,7 @@ class AiStorySummaryCycleIntegrationTest {
     @DisplayName("story 탓 실패가 임계치에 닿으면 격리 이벤트가 broker에 발행된다")
     fun publishStoryQuarantinedEvent() = runBlocking {
         val storyId = UUID.randomUUID()
+        val failedBefore = summaryCount("failed", "CLIENT_ERROR")
         llm.enqueueClientError()
         llm.enqueueClientError()
 
@@ -205,6 +240,7 @@ class AiStorySummaryCycleIntegrationTest {
         awaitCondition("첫 실패 기록") { quarantineOf(storyId)?.consecutiveFailures == 1 }
         publishAttached(storyId, count = 1, keywords = listOf("nvidia"), startIndex = 3)
         awaitCondition("격리 전이") { quarantineOf(storyId)?.status == StoryQuarantineStatus.QUARANTINED }
+        awaitCondition("실패 두 건 기록") { summaryCount("failed", "CLIENT_ERROR") == failedBefore + 2.0 }
 
         val relayed = relayUseCase.relay()
         assertEquals(2, llm.requests.size)
@@ -288,6 +324,24 @@ class AiStorySummaryCycleIntegrationTest {
                 jsonMapper.writeValueAsString(event)
             ).get()
         }
+    }
+
+    private fun summaryCount(result: String, reason: String): Double {
+        return meterRegistry.get(AiMetricContract.STORY_SUMMARY)
+            .tags("result", result, "reason", reason)
+            .counter()
+            .count()
+    }
+
+    private fun versionCount(kind: String, judged: String): Double {
+        return meterRegistry.get(AiMetricContract.STORY_SUMMARY_VERSIONS)
+            .tags("kind", kind, "judged", judged)
+            .counter()
+            .count()
+    }
+
+    private fun summaryDelayCount(): Long {
+        return meterRegistry.get(AiMetricContract.STORY_SUMMARY_DELAY).timer().count()
     }
 
     private fun quarantineOf(storyId: UUID): StoryQuarantineMongoDocument? {
