@@ -12,6 +12,8 @@ notification 모듈이 Kafka 기반 dispatch/outbox/worker 흐름으로 확장�
 
 ## 결정
 
+> ADR 053으로 대체
+
 프로젝트에는 user-service 실행에 필요한 MySQL/Redis, collector-service와 notification 실행에 필요한 MongoDB, notification dispatch 흐름에 필요한 Kafka Docker Compose를 둔다.
 
 ```text
@@ -170,6 +172,8 @@ MySQL, Redis, MongoDB, Kafka를 함께 실행할 때는 공통 compose에 서비
 다른 인프라가 필요해지면 같은 방식으로 `docker-compose.{component}.yml`을 추가한다.
 
 ### `mysql:8.0`
+
+> ADR 053으로 대체
 
 MySQL은 user-service의 JPA 저장소 실행을 위한 로컬 관계형 DB로 사용한다.
 
