@@ -23,8 +23,7 @@ class NotificationMongoBacklogPersistenceAdapter(
     }
 
     override suspend fun countNotResent(status: NotificationStatus): Long {
-        val query = notificationStatusQuery(status).addCriteria(Criteria.where(FIELD_RESEND_COUNT).`is`(0))
-        return mongoTemplate.count(query, NotificationDocument::class.java)
+        return mongoTemplate.count(notResentQuery(status), NotificationDocument::class.java)
             .awaitSingle()
     }
 
@@ -41,6 +40,10 @@ private const val FIELD_LAST_TRANSITION_AT = "lastTransitionAt"
 
 internal fun notificationStatusQuery(status: NotificationStatus): Query {
     return Query(Criteria.where(FIELD_STATUS).`is`(status.name))
+}
+
+internal fun notResentQuery(status: NotificationStatus): Query {
+    return notificationStatusQuery(status).addCriteria(Criteria.where(FIELD_RESEND_COUNT).`is`(0))
 }
 
 internal fun oldestTransitionQuery(status: NotificationStatus): Query {

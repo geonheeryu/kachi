@@ -20,6 +20,7 @@ internal fun Throwable.isMongoWriteConflict(): Boolean {
  * write conflict로 진 트랜잭션을 처음부터 다시 하는 함수.
  *
  * [transaction]은 한 번 부를 때마다 새 트랜잭션을 여는 것이 전제다.
+ * 커밋의 실패는 저장됐는지 알 수 없어 다시 하지 않으며, Spring이 `TransactionSystemException`으로 던진다.
  */
 internal suspend fun <T> retryOnWriteConflict(transaction: suspend () -> T): T {
     repeat(CONFLICT_RETRIES) {

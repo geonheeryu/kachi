@@ -171,7 +171,6 @@ class NotificationMongoResendPersistenceAdapterIntegrationTest : PersistenceAdap
         assertEquals(0, notificationPersistenceAdapter.findById(original.id)?.resendCount)
     }
 
-    /** 두 번째 저장을 시작할 때 [retried]를 끝내는 어댑터를 만드는 함수. */
     private fun adapterSignallingRetry(retried: CompletableDeferred<Unit>): NotificationMongoResendPersistenceAdapter {
         var attempts = 0
         return adapterWith(notificationMapper = object : NotificationDocumentMapper() {

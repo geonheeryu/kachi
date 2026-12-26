@@ -80,6 +80,22 @@ class NotificationMongoBacklogPersistenceAdapterIntegrationTest : PersistenceAda
     }
 
     @Test
+    @DisplayName("다시 보내지 않은 알림은 재발송 횟수가 든 index로 센다")
+    fun useResendCountIndex() = runBlocking {
+        save("request-1", NOW)
+        repeat(3) {
+            notificationPersistenceAdapter.save(requested("resent-$it", NOW).resend(NOW, "customer request").original)
+        }
+        val indexes = MongoIndexes(mongoTemplate)
+        indexes.createDeclared(NotificationDocument::class)
+
+        assertEquals(
+            setOf("idx_notifications_status_resend_count_updated_at"),
+            indexes.chosenFor(NotificationDocument::class, notResentQuery(NotificationStatus.REQUESTED)).toSet(),
+        )
+    }
+
+    @Test
     @DisplayName("상태와 전이 시각 index로 정렬 없이 찾는다")
     fun useStatusTransitionAtIndex() = runBlocking {
         save("request-1", NOW)
