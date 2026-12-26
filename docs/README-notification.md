@@ -92,7 +92,7 @@ DB 저장과 Kafka 발행은 한 트랜잭션으로 묶이지 않는다. 알림(
 
 ![Notification 상태 전이](images/notification-states.svg)
 
-파란 선은 조건부 update(CAS)로 지키는 전이, 점선은 운영자 조작이다. 종착 상태는 `SENT`, `SUPPRESSED`, `DEAD`, `OUTCOME_UNKNOWN`이다. `OUTCOME_UNKNOWN`은 채널에 나갔는지 모르는 채 끝난 알림이고 자동으로 다시 보내지 않는다. `FAILED`는 이력만 남기고 같은 저장에서 `RETRY_WAIT`나 `DEAD`로 넘어간다.
+파란 선은 조건부 update(CAS)로 지키는 전이다. 종착 상태는 `SENT`, `SUPPRESSED`, `DEAD`, `OUTCOME_UNKNOWN`이다. `OUTCOME_UNKNOWN`은 채널에 나갔는지 모르는 채 끝난 알림이고 자동으로 다시 보내지 않는다. 운영자의 재발송은 이 상태를 바꾸지 않고 새 알림을 접수한다. `FAILED`는 이력만 남기고 같은 저장에서 `RETRY_WAIT`나 `DEAD`로 넘어간다.
 
 **Outbox** (4 states)
 
@@ -186,12 +186,14 @@ notification-service만 HTTP API를 갖는다. 경로 앞에 `/api/v1`이 붙는
 | POST | `/notifications` | 알림 요청 접수. `requestId`로 멱등, `202` |
 | GET | `/admin/notifications` | 운영자가 확인할 알림(`DEAD`, `OUTCOME_UNKNOWN`) 목록. 다시 보낸 알림은 빠진다 |
 | GET | `/admin/notifications/{notificationId}/histories` | 알림 한 건의 상태 전이 이력 |
-| POST | `/admin/notifications/{notificationId}/recover` | DEAD 알림을 `REQUESTED`로 복구. 발행을 기다리거나 발행 중인 outbox가 있으면 `409` |
+| POST | `/admin/notifications/{notificationId}/resend` | 원래 알림의 상태에 관계없이 같은 내용의 새 알림을 접수, `202`. 화면에서 본 횟수(`seenResendCount`)가 저장된 횟수와 다르면 `409`와 저장된 횟수 |
 | GET | `/admin/notification-outboxes` | DEAD outbox 목록 |
 | POST | `/admin/notification-outboxes/{outboxId}/recover` | DEAD outbox와 그 알림을 다시 발행하도록 복구. 알림이 발송 중이거나 끝났으면 `409` |
 | GET | `/admin/notification-dlt-messages` | DLT 메시지 목록 |
 | GET | `/admin/notification-dlt-messages/{messageId}` | DLT 메시지 상세 |
 | POST | `/admin/notification-dlt-messages/{messageId}/discard` | DLT 메시지 폐기 |
+
+재발송이 `500`으로 끝나면 접수됐을 수도 있다. 같은 `seenResendCount`로 다시 요청하면 되고, 이미 접수됐으면 `409`가 온다.
 
 ---
 
