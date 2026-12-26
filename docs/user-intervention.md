@@ -21,6 +21,7 @@
 - [ ] `.env.example`의 키 목록대로 실제 값을 넣는다. 키 목록은 `.env.example`이 기준이고, 읽는 순서는 루트 README 6장에 있다.
 - [ ] `.env`·`.env.local`에서 `KACHI_COLLECTOR_SERVICE_BASE_URL` 줄을 지운다. ai-service는 collector-service를 호출하지 않아 이 키를 읽는 설정이 없다.
 - [ ] `.env.local`에 키워드 알림을 받을 주소는 `KACHI_SUBSCRIBER_*`에, 관리자 알림용 Slack webhook은 `KACHI_ADMIN_SLACK_WEBHOOK_URL`에 넣는다. 두 키에 같은 주소를 넣으면 요약 알림과 격리 알림이 한 채널로 섞인다.
+- [ ] `.env.local`에 `NOTIFICATION_ROUTING_MYSQL_PASSWORD`를 넣고 `./scripts/infra.sh mysql start`를 실행한다. 비어 있으면 notification-routing이 뜨지 않고, 값을 바꾸면 이 명령이 DB 계정의 비밀번호를 맞춘다.
 - [ ] `.env.local`에 Grafana의 필수 키 셋을 넣는다. 하나라도 비면 Grafana가 뜨지 않는다.
   - `GRAFANA_ADMIN_PASSWORD`, `GRAFANA_SECRET_KEY`: 만드는 명령은 `.env.example`에 있다.
   - `GRAFANA_ALERT_SLACK_WEBHOOK_URL`: Slack 앱 관리 화면의 **Incoming Webhooks** > **Add New Webhook to Workspace**에서 장애 알람을 받을 채널을 골라 발급받는다. 관리자 알림과 한 채널에서 보려면 `KACHI_ADMIN_SLACK_WEBHOOK_URL`과 같은 값을 넣는다.
@@ -28,7 +29,7 @@
 
 값은 모두 외부 서비스 계정에서 발급받는다. OAuth 클라이언트(Google, Kakao), 뉴스 provider(Naver, Finnhub), LLM provider(OpenRouter, Groq, Together, Cerebras, Mistral), 알림 채널(Slack·Discord 웹훅, Telegram 봇 토큰과 chat id), JWT secret과 바인딩 키, Grafana의 키가 해당한다. 에이전트는 `.env.example`과 `scripts/`만 작성하고 실제 값은 넣지 않는다(`AGENTS.md` 작업 방식). 전역 훅이 `.env*` 편집을 막는다.
 
-서비스는 `local` 프로파일에서 값이 없어도 기동한다. 다른 프로파일은 값이 없으면 기동에 실패한다(README 6장).
+`local` 프로파일에서 notification-routing을 뺀 서비스는 값이 없어도 기동한다. 다른 프로파일은 값이 없으면 기동에 실패한다(README 6장).
 
 ## 2. Testcontainers 실행 조건
 

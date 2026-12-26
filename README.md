@@ -98,7 +98,7 @@ Grafana는 `http://localhost:3000`, Prometheus는 `http://localhost:9094`에서 
 
 설정은 두 층으로 나뉜다. `application.yaml`은 환경과 무관한 동작 정의와 함께
 secret·서비스 간 URL·인스턴스 식별자를 `${ENV}` 형태로 요구하고, `application-local.yaml`은
-인프라 접속 주소와 로컬 더미 값을 덮어쓴다. 그래서 `local`은 환경변수 없이도 뜨고,
+인프라 접속 주소와 로컬 더미 값을 덮어쓴다. 그래서 `local`은 필수 키([docs/user-intervention.md](./docs/user-intervention.md) 1번)만 넣으면 뜨고,
 다른 프로파일은 값이 빠지면 기동 시점에 실패한다. API 키·웹훅 URL 같은 secret만 env 파일에 둔다.
 
 ```

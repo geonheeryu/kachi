@@ -2,7 +2,7 @@ spring:
   datasource:
     url: jdbc:mysql://localhost:3306/kachi_notification_routing?useSSL=false&allowPublicKeyRetrieval=true
     username: kachi_notification_routing
-    password: ${NOTIFICATION_ROUTING_MYSQL_PASSWORD:rgunny}
+    password: ${NOTIFICATION_ROUTING_MYSQL_PASSWORD}
   kafka:
     bootstrap-servers: localhost:9092
 
