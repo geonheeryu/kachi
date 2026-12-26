@@ -46,8 +46,9 @@ _Aggregate Root_
 - `markDead(now, reason)`: 자동 재시도 종료. `FAILED -> DEAD` (멱등)
 - `markSuppressed(now, reason)`: 발송하지 않고 종료(스킵). `PROCESSING -> SUPPRESSED`, 시도 횟수는 그대로, claim 해제. 사유는 `recipient unavailable: {reason}`(바인딩 없음·PENDING·REVOKED·주소 없음·채널 불일치)과 `already sent`(발송 직전 중복 가드) 두 종류
 - `recoverDeadToRequested(now, reason)`: 운영자 수동 복구. `DEAD -> REQUESTED`
-- `republishToRequested(now, reason)`: 멈춘 알림의 재발행. `REQUESTED | RETRY_WAIT -> REQUESTED`, 시도 횟수 유지. `failureReason`을 비우고 사유는 이력에 남긴다
+- `republishToRequested(now, reason)`: 멈춘 알림의 재발행과 운영자의 outbox 복구. `REQUESTED | RETRY_WAIT -> REQUESTED`, 시도 횟수 유지. `failureReason`을 비우고 사유는 이력에 남긴다
 - `expireToDead(now, reason)`: 재발행 기한을 넘긴 알림의 종료. `REQUESTED | RETRY_WAIT -> DEAD`. 사유를 `failureReason`에 남긴다
+- `canRepublish()`: `REQUESTED`나 `RETRY_WAIT`인지 판단한다
 - `canRetry(maxAttempts)`: 시도 횟수가 한도 미만인지 판단한다
 
 #### 규칙(Rules)
@@ -62,10 +63,12 @@ _Aggregate Root_
   현재 상태 변경과 같은 MongoDB 트랜잭션에서 원자적으로 저장된다.
 - claim 정보는 `PROCESSING`일 때만 존재한다. `claimedAt`/`claimedBy`는 함께 있거나 함께 없다.
 - 수동 복구는 이전 실패 사유를 history에 남기고 현재 snapshot의 `failureReason`,
-  `dispatchAttempts`, claim 정보를 초기화하며 새 dispatch outbox를 생성한다.
+  `dispatchAttempts`, claim 정보를 초기화한다. `DEAD` outbox가 있으면 되살리고, 없을 때만 새로 만든다.
+- `PENDING`이나 `PUBLISHING` outbox가 있는 `DEAD` 알림의 복구는 거부한다. 그 발행이 끝난 뒤에 복구한다.
+- 재발행 횟수는 마지막 `DEAD` 복구 뒤에 `REQUESTED`로 돌아간 전이를 모두 센다. 운영자의 outbox 복구도 든다.
 - `PENDING`이나 `PUBLISHING` outbox가 있는 알림은 재발행하지 않고 기한 초과로도 끝내지 않는다.
 - 재발행 간격은 마지막 상태 전이와 마지막 발행 가운데 늦은 때부터 센다. 첫 간격이 지나기 전에는 기한 초과로도 끝내지 않는다.
-- 재발행과 기한 초과의 종료는 알림의 조건부 갱신과 outbox 변경을 같은 트랜잭션에 저장한다.
+- 재발행, 기한 초과의 종료, 운영자의 두 복구는 알림의 조건부 갱신과 outbox 변경을 같은 트랜잭션에 저장한다.
 - adapter는 상태를 직접 조작하지 않고 core use case를 통해 변경한다.
 
 ### 알림 상태(NotificationStatus)
@@ -81,6 +84,9 @@ _Enum_
                          ├─▶ SUPPRESSED
                          └─▶ FAILED ─┬─▶ RETRY_WAIT ─▶ PROCESSING ...
                                      └─▶ DEAD ─▶ (운영자 수동 복구) REQUESTED
+
+운영자의 outbox 복구 (service):
+  REQUESTED | RETRY_WAIT ─▶ REQUESTED
 
 멈춘 알림 (service, 계획, 미구현):
   REQUESTED | RETRY_WAIT ─┬─▶ REQUESTED (재발행)
@@ -152,7 +158,8 @@ _Aggregate Root_
   (`publishingVisibilityTimeout`).
 - claim은 동시 발행을 막는 1차 방어선이다. publish 성공 후 DB 반영 전 timeout 회수가
   겹치면 같은 이벤트가 두 번 발행될 수 있으므로, consumer의 멱등 처리를 2차 방어선으로 둔다.
-- `PUBLISHED`가 아닌 outbox는 알림마다 많아야 하나다 (계획, 미구현).
+- `PUBLISHED`가 아닌 outbox는 알림마다 많아야 하나다.
+- 운영자의 outbox 복구는 알림이 `REQUESTED`나 `RETRY_WAIT`일 때만 받고, 알림도 `REQUESTED`로 되돌린다.
 - outbox retry는 dispatch message의 발행을 보장하고, worker dispatch retry는 vendor 발송 실패를 복구한다.
 
 ### 아웃박스 상태(NotificationOutboxStatus)

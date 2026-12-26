@@ -8,7 +8,7 @@ import me.rgunny.kachi.notification.domain.NotificationId
 import me.rgunny.kachi.notification.domain.NotificationOutbox
 
 /**
- * 멈춘 알림의 조회와 재발행·종료 저장을 맡는 출력 포트.
+ * 멈춘 알림의 조회와, 자동 재발행·운영자 복구·기한 종료의 저장을 맡는 출력 포트.
  *
  * 두 저장은 알림의 상태와 `lastTransitionAt`이 [Notification] `previous`와 같을 때만 성공한다.
  * 발행이 끝나지 않은 outbox의 확인은 동시에 들어오는 outbox를 막지 못한다.

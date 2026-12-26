@@ -6,14 +6,16 @@ import me.rgunny.kachi.notification.application.port.inbound.outbox.model.Recove
 import me.rgunny.kachi.notification.application.port.inbound.outbox.model.RecoverNotificationOutboxResult
 
 /**
- * notification.dispatch 발행 outbox 운영 use case.
- *
- * 자동 발행 재시도 한도를 초과한 DEAD outbox를 운영자가 확인하고,
- * 필요할 때 PENDING으로 되돌려 기존 outbox scheduler가 다시 발행하도록 한다.
+ * 발행을 끝내 실패한 dispatch outbox의 운영 use case.
  */
 interface NotificationOutboxAdminUseCase {
 
     suspend fun findDead(query: DeadNotificationOutboxQuery): NotificationOutboxAdminResult
 
+    /**
+     * `DEAD` outbox를 `PENDING`으로, 그 알림을 `REQUESTED`로 함께 되돌리는 함수.
+     *
+     * 발송 중이거나 끝난 알림의 outbox면 상태 충돌로 실패한다.
+     */
     suspend fun recover(command: RecoverNotificationOutboxCommand): RecoverNotificationOutboxResult
 }
