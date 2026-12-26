@@ -9,19 +9,19 @@ import me.rgunny.kachi.notification.routing.support.RoutingTestFixture.NOW
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
 
-@DisplayName("RoutingJobDocumentMapper")
-class RoutingJobDocumentMapperTest {
+@DisplayName("RoutingJobRecordMapper")
+class RoutingJobRecordMapperTest {
 
-    private val mapper = RoutingJobDocumentMapper()
+    private val mapper = RoutingJobRecordMapper()
 
     @Test
-    @DisplayName("RoutingJob과 document를 상호 변환할 때 상태와 카운트를 보존한다")
+    @DisplayName("RoutingJob과 record를 상호 변환할 때 상태와 카운트를 보존한다")
     fun roundTrip() {
         val job = RoutingJob.start("story-1:1", RoutingJobKind.SUMMARY, "story-1", NOW)
             .complete(3, 3, NOW.plusSeconds(5))
 
-        val document = mapper.toDocument(job)
-        val restored = mapper.toDomain(document)
+        val record = mapper.toRecord(job)
+        val restored = mapper.toDomain(record)
 
         assertEquals(job.id, restored.id)
         assertEquals("story-1:1", restored.eventKey)
@@ -42,7 +42,7 @@ class RoutingJobDocumentMapperTest {
         val job = RoutingJob.start("story-1:1", RoutingJobKind.SUMMARY, "story-1", NOW)
             .advance("cursor-1", targetDelta = 2, publishedDelta = 2, now = NOW.plusSeconds(1))
 
-        val restored = mapper.toDomain(mapper.toDocument(job))
+        val restored = mapper.toDomain(mapper.toRecord(job))
 
         assertEquals(RoutingJobStatus.STARTED, restored.status)
         assertEquals("cursor-1", restored.cursor)

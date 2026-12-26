@@ -61,8 +61,8 @@ class KachiCluster private constructor() : AutoCloseable {
         userService = service(
             module = "user-service",
             port = 8080,
-            environment = commonEnvironment(database = "kachi_user") + mapOf(
-                "SPRING_DATASOURCE_URL" to infrastructure.mysqlJdbcUrlInNetwork,
+            environment = commonEnvironment() + mapOf(
+                "SPRING_DATASOURCE_URL" to infrastructure.mysqlJdbcUrlInNetwork(KachiInfrastructure.MYSQL_DATABASE),
                 "SPRING_DATASOURCE_USERNAME" to KachiInfrastructure.MYSQL_USER,
                 "SPRING_DATASOURCE_PASSWORD" to KachiInfrastructure.MYSQL_PASSWORD,
                 "KACHI_JWT_SECRET" to jwtSecret,
@@ -79,7 +79,7 @@ class KachiCluster private constructor() : AutoCloseable {
         collector = service(
             module = "collector-service",
             port = 8082,
-            environment = commonEnvironment(database = "kachi_collector") + mapOf(
+            environment = mongoEnvironment(database = "kachi_collector") + mapOf(
                 "KACHI_USER_SERVICE_BASE_URL" to userServiceUrl,
                 // 켜 둔 provider는 Google 하나(credential이 없는 provider)
                 "KACHI_COLLECTOR_PROVIDERS_GOOGLE_BASEURL" to hostUrl(news.port),
@@ -94,7 +94,7 @@ class KachiCluster private constructor() : AutoCloseable {
         storyService = service(
             module = "story-service",
             port = 8087,
-            environment = commonEnvironment(database = "kachi_story") + mapOf(
+            environment = mongoEnvironment(database = "kachi_story") + mapOf(
                 "KACHI_STORY_TEI_EMBEDDING_BASE_URL" to hostUrl(teiEmbedding.port),
                 "KACHI_STORY_TEI_RERANKER_BASE_URL" to hostUrl(teiReranker.port),
                 "KACHI_STORY_QDRANT_HOST" to KachiInfrastructure.QDRANT_ALIAS,
@@ -106,7 +106,7 @@ class KachiCluster private constructor() : AutoCloseable {
         aiService = service(
             module = "ai-service",
             port = 8083,
-            environment = commonEnvironment(database = "kachi_ai") + mapOf(
+            environment = mongoEnvironment(database = "kachi_ai") + mapOf(
                 "KACHI_USER_SERVICE_BASE_URL" to userServiceUrl,
                 // local 프로파일의 LLM 후보는 Ollama 하나다. 인증이 없어 키도 없다.
                 "KACHI_AI_LLM_PROVIDERS_OLLAMA_BASEURL" to hostUrl(llm.port),
@@ -120,19 +120,22 @@ class KachiCluster private constructor() : AutoCloseable {
         routing = service(
             module = "notification-routing",
             port = 8086,
-            environment = commonEnvironment(database = "kachi_notification_routing") + mapOf(
+            environment = commonEnvironment() + mapOf(
+                "SPRING_DATASOURCE_URL" to infrastructure.mysqlJdbcUrlInNetwork(NOTIFICATION_ROUTING_DATABASE),
+                "SPRING_DATASOURCE_USERNAME" to NOTIFICATION_ROUTING_MYSQL_USER,
+                "SPRING_DATASOURCE_PASSWORD" to KachiInfrastructure.NOTIFICATION_ROUTING_MYSQL_PASSWORD,
                 "KACHI_USER_SERVICE_BASE_URL" to userServiceUrl
             )
         )
         notificationService = service(
             module = "notification-service",
             port = 8084,
-            environment = commonEnvironment(database = NOTIFICATION_DATABASE)
+            environment = mongoEnvironment(database = NOTIFICATION_DATABASE)
         )
         worker = service(
             module = "notification-worker",
             port = 8085,
-            environment = commonEnvironment(database = NOTIFICATION_DATABASE) + mapOf(
+            environment = mongoEnvironment(database = NOTIFICATION_DATABASE) + mapOf(
                 "KACHI_USER_SERVICE_BASE_URL" to userServiceUrl,
                 // 실 sender를 전부 끄면 mock sender가 모든 채널을 맡는다.
                 "KACHI_NOTIFICATION_SENDER_SLACK_ENABLED" to "false",
@@ -148,13 +151,16 @@ class KachiCluster private constructor() : AutoCloseable {
         return KachiServiceContainer(module, port, infrastructure.network, environment).also { services += it }
     }
 
-    private fun commonEnvironment(database: String): Map<String, String> {
+    private fun commonEnvironment(): Map<String, String> {
         return mapOf(
             "SPRING_KAFKA_BOOTSTRAP_SERVERS" to infrastructure.kafkaBootstrapInNetwork,
             "SPRING_DATA_REDIS_HOST" to KachiInfrastructure.REDIS_ALIAS,
-            "SPRING_DATA_REDIS_PORT" to KachiInfrastructure.REDIS_PORT.toString(),
-            "SPRING_MONGODB_URI" to infrastructure.mongoUriInNetwork(database)
+            "SPRING_DATA_REDIS_PORT" to KachiInfrastructure.REDIS_PORT.toString()
         )
+    }
+
+    private fun mongoEnvironment(database: String): Map<String, String> {
+        return commonEnvironment() + ("SPRING_MONGODB_URI" to infrastructure.mongoUriInNetwork(database))
     }
 
     private fun hostUrl(port: Int): String = "http://host.testcontainers.internal:$port"
@@ -166,6 +172,8 @@ class KachiCluster private constructor() : AutoCloseable {
 
     companion object {
         const val NOTIFICATION_DATABASE = "kachi_notification"
+        const val NOTIFICATION_ROUTING_DATABASE = "kachi_notification_routing"
+        const val NOTIFICATION_ROUTING_MYSQL_USER = "kachi_notification_routing"
         const val TELEGRAM_BOT_USERNAME = "kachi_e2e_bot"
         private const val SEED_ADMIN_TELEGRAM_CHAT_ID = "900000001"
         const val QUARANTINE_FAILURE_THRESHOLD = 2

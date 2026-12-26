@@ -4,34 +4,41 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.runBlocking
+import me.rgunny.kachi.notification.routing.adapter.outbound.persistence.JdbcTransactionRunner
 import me.rgunny.kachi.notification.routing.adapter.outbound.persistence.PersistenceAdapterIntegrationTest
-import me.rgunny.kachi.notification.routing.adapter.outbound.persistence.job.RoutingJobDocument
+import me.rgunny.kachi.notification.routing.adapter.outbound.persistence.jooq.tables.RoutingJobs.ROUTING_JOBS
 import me.rgunny.kachi.notification.routing.domain.RoutingJob
 import me.rgunny.kachi.notification.routing.domain.RoutingJobKind
 import me.rgunny.kachi.notification.routing.domain.RoutingJobStatus
 import me.rgunny.kachi.notification.routing.exception.routing.RoutingJobConflictException
 import me.rgunny.kachi.notification.routing.exception.routing.RoutingJobTransitionConflictException
 import me.rgunny.kachi.notification.routing.support.RoutingTestFixture.NOW
+import org.jooq.DSLContext
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
-import org.springframework.data.mongodb.core.ReactiveMongoTemplate
-import org.springframework.data.mongodb.core.query.Query
 
-@DisplayName("RoutingJobMongoPersistenceAdapter 통합 테스트")
-class RoutingJobMongoPersistenceAdapterIntegrationTest : PersistenceAdapterIntegrationTest() {
+@DisplayName("RoutingJobMysqlPersistenceAdapter 통합 테스트")
+class RoutingJobMysqlPersistenceAdapterIntegrationTest : PersistenceAdapterIntegrationTest() {
 
     @Autowired
-    private lateinit var adapter: RoutingJobMongoPersistenceAdapter
+    private lateinit var adapter: RoutingJobMysqlPersistenceAdapter
 
     @Autowired
-    private lateinit var mongoTemplate: ReactiveMongoTemplate
+    private lateinit var dsl: DSLContext
+
+    @Autowired
+    private lateinit var transactionRunner: JdbcTransactionRunner
 
     @BeforeEach
     fun cleanUp() {
-        mongoTemplate.remove(Query(), RoutingJobDocument::class.java).block()
+        runBlocking { transactionRunner.run { dsl.deleteFrom(ROUTING_JOBS).execute() } }
     }
 
     @Test
@@ -58,7 +65,23 @@ class RoutingJobMongoPersistenceAdapterIntegrationTest : PersistenceAdapterInteg
         }
 
         assertEquals("story-1:1", exception.eventKey)
-        assertEquals(1L, mongoTemplate.count(Query(), RoutingJobDocument::class.java).block())
+        assertEquals(1, transactionRunner.run { dsl.fetchCount(ROUTING_JOBS) })
+    }
+
+    @Test
+    @DisplayName("같은 eventKey를 동시에 insert하면 하나만 저장되고 나머지는 RoutingJobConflictException이다")
+    fun keepOneOfConcurrentInserts() = runBlocking {
+        val results = coroutineScope {
+            List(3) {
+                async(Dispatchers.Default) {
+                    runCatching { adapter.insert(RoutingJob.start("story-1:1", RoutingJobKind.SUMMARY, "story-1", NOW)) }
+                }
+            }.awaitAll()
+        }
+
+        assertEquals(1, results.count { it.isSuccess })
+        assertEquals(2, results.count { it.exceptionOrNull() is RoutingJobConflictException })
+        assertEquals(1, transactionRunner.run { dsl.fetchCount(ROUTING_JOBS) })
     }
 
     @Test
@@ -98,7 +121,7 @@ class RoutingJobMongoPersistenceAdapterIntegrationTest : PersistenceAdapterInteg
     }
 
     @Test
-    @DisplayName("묵은 cursor를 기대하는 advance 저장은 예외이고 문서가 바뀌지 않는다")
+    @DisplayName("묵은 cursor를 기대하는 advance 저장은 예외이고 행이 바뀌지 않는다")
     fun rejectStaleCursor() = runBlocking {
         val job = adapter.insert(RoutingJob.start("story-1:1", RoutingJobKind.SUMMARY, "story-1", NOW))
         val first = adapter.saveTransition(job, job.advance("cursor-1", 3, 3, NOW.plusSeconds(1)))
@@ -119,7 +142,7 @@ class RoutingJobMongoPersistenceAdapterIntegrationTest : PersistenceAdapterInteg
     }
 
     @Test
-    @DisplayName("COMPLETED 뒤의 늦은 advance 저장은 예외이고 문서가 COMPLETED로 남는다")
+    @DisplayName("COMPLETED 뒤의 늦은 advance 저장은 예외이고 행이 COMPLETED로 남는다")
     fun rejectAdvanceAfterCompleted() = runBlocking {
         val job = adapter.insert(RoutingJob.start("story-1:1", RoutingJobKind.SUMMARY, "story-1", NOW))
         adapter.saveTransition(job, job.complete(3, 3, NOW.plusSeconds(5)))

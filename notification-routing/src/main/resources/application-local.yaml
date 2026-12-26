@@ -1,9 +1,8 @@
 spring:
-  data:
-    mongodb:
-      auto-index-creation: true
-  mongodb:
-    uri: mongodb://localhost:27017/kachi_notification_routing?replicaSet=rs0
+  datasource:
+    url: jdbc:mysql://localhost:3306/kachi_notification_routing?useSSL=false&allowPublicKeyRetrieval=true
+    username: kachi_notification_routing
+    password: ${NOTIFICATION_ROUTING_MYSQL_PASSWORD:rgunny}
   kafka:
     bootstrap-servers: localhost:9092
 

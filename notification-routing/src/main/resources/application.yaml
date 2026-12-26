@@ -3,9 +3,23 @@ spring:
     name: notification-routing
   lifecycle:
     timeout-per-shutdown-phase: 30s
-  mongodb:
-    representation:
-      uuid: standard
+  datasource:
+    driver-class-name: com.mysql.cj.jdbc.Driver
+    hikari:
+      # 트랜잭션마다 붙는 SET autocommit을 없애는 값(트랜잭션 밖의 쓰기는 롤백, ADR 064)
+      auto-commit: false
+      # listener 둘이 한 번에 하나씩 부르는 호출과 health 확인을 더한 수
+      maximum-pool-size: 3
+      connection-timeout: 3000
+      data-source-properties:
+        connectTimeout: 3000
+        # 응답 없는 DB가 JDBC 스레드를 묶는 시간의 상한
+        socketTimeout: 10000
+  # socketTimeout을 받지 않는 별도 접속(오래 걸리는 DDL)
+  flyway:
+    url: ${spring.datasource.url:}
+    user: ${spring.datasource.username:}
+    password: ${spring.datasource.password:}
   kafka:
     consumer:
       key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
