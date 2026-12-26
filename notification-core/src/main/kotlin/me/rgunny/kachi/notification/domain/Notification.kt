@@ -12,7 +12,7 @@ class Notification private constructor(
     val message: String?,
     val origin: NotificationOrigin,
     /**
-     * 외부 요청을 알림으로 최초 접수한 시각.
+     * 알림을 접수한 시각(재발송으로 생긴 알림은 다시 보낸 시각).
      */
     val requestedAt: Instant,
     val status: NotificationStatus,

@@ -20,14 +20,14 @@ _Aggregate Root_
 #### 속성(Attributes)
 
 - `id`: `NotificationId` 알림 식별자
-- `requestId`: upstream 요청 멱등 키
+- `requestId`: upstream 요청 멱등 키. 재발송으로 생긴 알림은 `resend:{원래 notificationId}:{몇 번째 재발송인지}`다
 - `requester`: 요청 주체
 - `channel`: `NotificationChannel` 발송 채널
 - `recipientId`: 수신자 식별자(user-service 사용자 id). 주소(`address`)가 아니며 알림에는 주소가 남지 않는다
 - `message`: 발송 메시지 (null 허용, 빈 문자열 불가)
-- `origin`: `NotificationOrigin` 출처(summaryId, storyId, version, keywords, userId, earliestCollectedAt). 요청 계약에 실려 온 알림만 값을 가진다
+- `origin`: `NotificationOrigin` 출처(summaryId, storyId, version, keywords, userId, earliestCollectedAt). 요청 계약에 실려 온 알림과 그 알림의 재발송만 값을 가진다
   - keywords는 story의 키워드 중 그 수신자가 구독한 canonicalKey다
-  - earliestCollectedAt은 그 요약 버전에 새로 들어간 기사 가운데 가장 이른 수집 시각이다. 격리 알림처럼 요약에서 나오지 않은 알림은 null이다
+  - earliestCollectedAt은 그 요약 버전에 새로 들어간 기사 가운데 가장 이른 수집 시각이다. 격리 알림처럼 요약에서 나오지 않은 알림과 재발송으로 생긴 알림은 null이다
 - `requestedAt`: 최초 접수 시각
 - `status`: `NotificationStatus` 알림 상태
 - `failureReason`: 마지막 실패 사유
@@ -71,7 +71,7 @@ _Aggregate Root_
 - 수동 복구는 이전 실패 사유를 history에 남기고 현재 snapshot의 `failureReason`,
   `dispatchAttempts`, claim 정보를 초기화한다. `DEAD` outbox가 있으면 되살리고, 없을 때만 새로 만든다.
 - `PENDING`이나 `PUBLISHING` outbox가 있는 `DEAD` 알림의 복구는 거부한다. 그 발행이 끝난 뒤에 복구한다.
-- 재발송은 원래 알림의 상태와 이력을 바꾸지 않는다. 새 알림의 `requestId`는 `resend:{원래 notificationId}:{몇 번째 재발송인지}`이고, 출처의 `earliestCollectedAt`은 비운다.
+- 재발송은 원래 알림의 상태와 이력을 바꾸지 않는다.
 - 재발행 횟수는 마지막 `DEAD` 복구 뒤에 `REQUESTED`로 돌아간 전이를 모두 센다. 운영자의 outbox 복구도 든다.
 - `PENDING`이나 `PUBLISHING` outbox가 있는 알림은 재발행하지 않고 기한 초과로도 끝내지 않는다.
 - 재발행 간격은 마지막 상태 전이와 마지막 발행 가운데 늦은 때부터 센다. 첫 간격이 지나기 전에는 기한 초과로도 끝내지 않는다.

@@ -428,6 +428,8 @@ class NotificationTest {
         assertEquals(original.claimedAt, counted.claimedAt)
         assertEquals(original.claimedBy, counted.claimedBy)
         assertTrue(counted.uncommittedHistories.isEmpty())
+        assertEquals(0, original.resendCount)
+        assertEquals(now, original.updatedAt)
     }
 
     @Test
