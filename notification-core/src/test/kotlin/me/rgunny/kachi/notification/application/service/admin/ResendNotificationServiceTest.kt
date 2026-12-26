@@ -17,8 +17,8 @@ import me.rgunny.kachi.notification.fake.FakeEventSerializer
 import me.rgunny.kachi.notification.fake.FakeNotificationPersistencePort
 import me.rgunny.kachi.notification.fake.FakeNotificationResendPersistencePort
 import me.rgunny.kachi.notification.fixture.NotificationTestFixture.CLOCK
+import me.rgunny.kachi.notification.fixture.NotificationTestFixture.DEDUPE_TTL
 import me.rgunny.kachi.notification.fixture.NotificationTestFixture.DISPATCH_TOPIC
-import me.rgunny.kachi.notification.fixture.NotificationTestFixture.IDEMPOTENCY_KEY_TTL
 import me.rgunny.kachi.notification.fixture.NotificationTestFixture.MESSAGE
 import me.rgunny.kachi.notification.fixture.NotificationTestFixture.NOW
 import me.rgunny.kachi.notification.fixture.NotificationTestFixture.ORIGIN
@@ -38,7 +38,7 @@ class ResendNotificationServiceTest {
         notificationPersistencePort = notifications,
         resendPersistencePort = resendPersistence,
         eventSerializer = serializer,
-        policy = RequestNotificationPolicy(dedupeTtl = IDEMPOTENCY_KEY_TTL, dispatchTopic = DISPATCH_TOPIC),
+        policy = RequestNotificationPolicy(dedupeTtl = DEDUPE_TTL, dispatchTopic = DISPATCH_TOPIC),
         clock = CLOCK,
     )
 

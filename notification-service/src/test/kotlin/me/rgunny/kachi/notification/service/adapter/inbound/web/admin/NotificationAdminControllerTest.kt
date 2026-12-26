@@ -121,6 +121,7 @@ class NotificationAdminControllerTest {
                 status = status,
                 failureReason = "invalid recipient",
                 dispatchAttempts = 3,
+                resendCount = 0,
                 requestedAt = now.minusSeconds(300),
                 updatedAt = now,
                 lastTransitionAt = now,
