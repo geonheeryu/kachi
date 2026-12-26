@@ -8,6 +8,8 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlinx.coroutines.runBlocking
 import me.rgunny.kachi.ai.adapter.outbound.persistence.PersistenceAdapterIntegrationTest
+import me.rgunny.kachi.ai.adapter.outbound.persistence.quarantine.StoryQuarantineMongoDocument
+import me.rgunny.kachi.ai.adapter.outbound.persistence.quarantine.StoryQuarantinePersistenceAdapter
 import me.rgunny.kachi.ai.application.port.outbound.story.model.RecordStoryArticleOutcome
 import me.rgunny.kachi.ai.domain.keyword.AiKeyword
 import me.rgunny.kachi.ai.domain.story.AiStory
@@ -31,6 +33,9 @@ class AiStoryPersistenceAdapterIntegrationTest : PersistenceAdapterIntegrationTe
     private lateinit var articleAdapter: AiStoryArticlePersistenceAdapter
 
     @Autowired
+    private lateinit var quarantineAdapter: StoryQuarantinePersistenceAdapter
+
+    @Autowired
     private lateinit var mongoTemplate: ReactiveMongoTemplate
 
     private val now = AiTestFixture.NOW
@@ -39,6 +44,7 @@ class AiStoryPersistenceAdapterIntegrationTest : PersistenceAdapterIntegrationTe
     fun cleanUp() {
         mongoTemplate.remove(Query(), AiStoryMongoDocument::class.java).block()
         mongoTemplate.remove(Query(), AiStoryArticleMongoDocument::class.java).block()
+        mongoTemplate.remove(Query(), StoryQuarantineMongoDocument::class.java).block()
     }
 
     private fun newsId(index: Int): UUID = UUID.fromString("018f0000-0000-7000-8000-00000000050$index")
@@ -155,6 +161,31 @@ class AiStoryPersistenceAdapterIntegrationTest : PersistenceAdapterIntegrationTe
             val due = storyAdapter.findSummaryDue(threshold = threshold, limit = 10)
 
             assertEquals(setOf(AiTestFixture.STORY_ID, summarizedId), due.map { it.storyId }.toSet())
+        }
+
+        @Test
+        @DisplayName("더 오래된 격리 story가 limit만큼 있어도 격리되지 않은 story를 돌려준다")
+        fun excludeQuarantinedStories() = runBlocking {
+            val threshold = now.minus(Duration.ofMinutes(60))
+            val quarantined = listOf(StoryId.of(newsId(1)), StoryId.of(newsId(2)))
+            quarantined.forEach { storyId ->
+                storyAdapter.save(AiTestFixture.aiStory(storyId = storyId, attachedAt = now.minus(Duration.ofHours(5))))
+                quarantineAdapter.save(AiTestFixture.storyQuarantine(storyId = storyId, consecutiveFailures = 3))
+            }
+            // 임계치에 못 미친 story
+            val trackingId = StoryId.of(newsId(3))
+            storyAdapter.save(AiTestFixture.aiStory(storyId = trackingId, attachedAt = now.minus(Duration.ofHours(3))))
+            quarantineAdapter.save(AiTestFixture.storyQuarantine(storyId = trackingId, consecutiveFailures = 1))
+            // 격리가 해제된 story
+            val releasedId = StoryId.of(newsId(4))
+            storyAdapter.save(AiTestFixture.aiStory(storyId = releasedId, attachedAt = now.minus(Duration.ofHours(2))))
+            quarantineAdapter.save(
+                AiTestFixture.storyQuarantine(storyId = releasedId, consecutiveFailures = 3).release(now)
+            )
+
+            val due = storyAdapter.findSummaryDue(threshold = threshold, limit = quarantined.size)
+
+            assertEquals(listOf(trackingId, releasedId), due.map { it.storyId })
         }
     }
 

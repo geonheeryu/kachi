@@ -21,9 +21,9 @@ interface AiStoryPersistencePort {
     suspend fun update(story: AiStory, expectedVersion: Long): Boolean
 
     /**
-     * maxWait를 넘긴 요약 대상 story를 찾는다.
+     * maxWait를 넘긴 요약 대상 story를 오래된 순으로 찾는 함수.
      *
-     * 조건은 미요약 기사 1건 이상, 흡수되지 않음, 기준 시각(마지막 버전 시각, 없으면 첫 미요약 기사 시각)이 [threshold] 이전이다.
+     * 조건은 미요약 기사 1건 이상, 흡수되지 않음, 격리되지 않음, 기준 시각(마지막 버전 시각, 없으면 첫 미요약 기사 시각)이 [threshold] 이전이다.
      */
     suspend fun findSummaryDue(threshold: Instant, limit: Int): List<AiStory>
 
