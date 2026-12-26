@@ -15,6 +15,7 @@ import org.springframework.data.mongodb.core.mapping.Document
  *
  * _id는 storyId이며 story 하나당 문서 하나다.
  * pending index는 tick의 요약 대상 조회(미요약 있음 + 기준 시각 경과)를 받친다.
+ * oldestPendingAt 단독 index는 요약을 가장 오래 기다린 story 하나의 조회를 받친다.
  */
 @Document(collection = "stories")
 @CompoundIndexes(
@@ -25,6 +26,10 @@ import org.springframework.data.mongodb.core.mapping.Document
     CompoundIndex(
         name = "ix_stories_pending_oldest_pending_at",
         def = "{'pendingCount': 1, 'oldestPendingAt': 1}"
+    ),
+    CompoundIndex(
+        name = "ix_stories_oldest_pending_at",
+        def = "{'oldestPendingAt': 1}"
     )
 )
 data class AiStoryMongoDocument(

@@ -45,6 +45,8 @@ import me.rgunny.kachi.ai.domain.summary.NewsSummarySentiment
 import me.rgunny.kachi.ai.domain.summary.StoryDevelopmentKind
 import me.rgunny.kachi.ai.domain.summary.StorySummary
 import me.rgunny.kachi.ai.domain.quarantine.StoryQuarantine
+import me.rgunny.kachi.ai.application.port.inbound.backlog.model.StoryBacklog
+import me.rgunny.kachi.ai.application.port.inbound.outbox.model.AiOutboxBacklog
 import me.rgunny.kachi.ai.application.port.inbound.story.model.CreatedStorySummaryResult
 import me.rgunny.kachi.ai.application.service.story.StoryQuarantinePolicy
 import me.rgunny.kachi.ai.application.service.story.StorySummaryPolicy
@@ -518,7 +520,8 @@ object AiTestFixture {
         newsId: UUID = NEWS_ID,
         storyId: StoryId = STORY_ID,
         title: String = "NVIDIA news",
-        attachedAt: Instant = NOW
+        attachedAt: Instant = NOW,
+        collectedAt: Instant = attachedAt.minusSeconds(60)
     ): AiStoryArticle {
         return AiStoryArticle.create(
             newsId = newsId,
@@ -528,6 +531,7 @@ object AiTestFixture {
             excerpt = "$title excerpt",
             url = "https://news.example.com/nvidia",
             publishedAt = attachedAt.minusSeconds(600),
+            collectedAt = collectedAt,
             attachedAt = attachedAt
         )
     }
@@ -565,15 +569,21 @@ object AiTestFixture {
         storyId: StoryId = STORY_ID,
         version: Long = 1,
         developmentKind: StoryDevelopmentKind = StoryDevelopmentKind.DEVELOPMENT,
-        published: Boolean = true
+        judgedKind: StoryDevelopmentKind = developmentKind,
+        published: Boolean = true,
+        earliestAttachedAt: Instant = NOW,
+        createdAt: Instant = NOW
     ): CreatedStorySummaryResult {
         return CreatedStorySummaryResult(
             summaryId = StorySummaryId.newId(),
             storyId = storyId,
             version = version,
             developmentKind = developmentKind,
+            judgedKind = judgedKind,
             newArticleCount = 1,
-            published = published
+            published = published,
+            earliestAttachedAt = earliestAttachedAt,
+            createdAt = createdAt
         )
     }
 
@@ -597,5 +607,37 @@ object AiTestFixture {
                 updatedAt = updatedAt
             )
         }
+    }
+
+    /**
+     * 기다리는 기사도 격리된 story도 없는 측정값을 만드는 함수.
+     */
+    fun storyBacklog(
+        measuredAt: Instant = NOW,
+        oldestPendingAt: Instant? = null,
+        quarantinedCount: Int = 0,
+        oldestQuarantinedAt: Instant? = null
+    ): StoryBacklog {
+        return StoryBacklog(
+            measuredAt = measuredAt,
+            oldestPendingAt = oldestPendingAt,
+            quarantinedCount = quarantinedCount,
+            oldestQuarantinedAt = oldestQuarantinedAt
+        )
+    }
+
+    /**
+     * 밀린 행이 없는 측정값을 만드는 함수.
+     */
+    fun outboxBacklog(
+        measuredAt: Instant = NOW,
+        oldestPendingAt: Instant? = null,
+        deadCount: Long = 0
+    ): AiOutboxBacklog {
+        return AiOutboxBacklog(
+            measuredAt = measuredAt,
+            oldestPendingAt = oldestPendingAt,
+            deadCount = deadCount
+        )
     }
 }

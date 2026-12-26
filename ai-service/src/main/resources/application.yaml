@@ -6,8 +6,8 @@ spring:
   task:
     scheduling:
       pool:
-        # @Scheduled 작업 수(story 요약, 키워드 확장, outbox relay)
-        size: 3
+        # @Scheduled 작업 수(story 요약, 키워드 확장, outbox relay, story 밀림 측정, outbox 밀림 측정)
+        size: 5
   mongodb:
     representation:
       uuid: standard
@@ -31,6 +31,13 @@ management:
     web:
       exposure:
         include: health,prometheus
+  metrics:
+    distribution:
+      slo:
+        # 8s, 10s 경계의 근거(원격 후보의 slow-after 8s, timeout 10s)
+        "[kachi.ai.llm.call.duration]": 500ms,1s,2s,5s,8s,10s
+        # 5m, 1h 경계의 근거(story-summary의 fixed-delay 5m, max-wait 60m)
+        "[kachi.ai.story.summary.delay]": 1m,5m,10m,30m,1h,90m,2h,3h,6h
 
 kachi:
   ai:
@@ -45,6 +52,9 @@ kachi:
         fixed-delay: 5m
         initial-delay: 1m
         max-stories-per-tick: 20
+      story-backlog:
+        fixed-delay: 30s
+        initial-delay: 15s
     story-summary:
       min-new-articles: 3
       max-wait: 60m
@@ -79,6 +89,9 @@ kachi:
           base-delay: 1s
           max-delay: 1m
           multiplier: 2.0
+      backlog:
+        fixed-delay: 30s
+        initial-delay: 15s
     events:
       enabled: true
       topics:

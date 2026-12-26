@@ -9,6 +9,7 @@ class FakeSender(
     private val channel: NotificationChannel = NotificationChannel.SLACK,
     private val result: SendNotificationResult = SendNotificationResult.Success(),
     private val failure: RuntimeException? = null,
+    private val onSend: () -> Unit = {},
 ) : NotificationSender {
     val commands = mutableListOf<SendNotificationCommand>()
     var sendCount = 0
@@ -20,6 +21,7 @@ class FakeSender(
     override suspend fun send(command: SendNotificationCommand): SendNotificationResult {
         sendCount += 1
         commands += command
+        onSend()
         failure?.let { throw it }
         return result
     }

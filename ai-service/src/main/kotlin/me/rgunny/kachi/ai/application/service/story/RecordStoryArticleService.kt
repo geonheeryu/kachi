@@ -135,6 +135,7 @@ class RecordStoryArticleService(
             excerpt = command.excerpt,
             url = command.url,
             publishedAt = command.publishedAt,
+            collectedAt = command.collectedAt,
             attachedAt = command.attachedAt
         )
     }

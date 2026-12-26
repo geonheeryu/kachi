@@ -1,5 +1,7 @@
 package me.rgunny.kachi.story.adapter.inbound.merge
 
+import kotlinx.coroutines.CancellationException
+import me.rgunny.kachi.story.adapter.monitoring.StoryMetrics
 import me.rgunny.kachi.story.application.port.inbound.merge.MergeOpenStoriesUseCase
 import me.rgunny.kachi.story.application.port.outbound.lock.ExecutionLockPort
 import me.rgunny.kachi.story.application.port.outbound.lock.model.AlreadyHeldExecutionLockOutcome
@@ -10,23 +12,40 @@ import org.springframework.stereotype.Component
 
 /**
  * 병합 요청의 중복 실행을 막고 유스케이스를 호출하는 executor.
- *
- * lock의 결과를 이 진입점의 언어로 옮기는 일만 한다.
  */
 @Component
 class StoryMergeExecutor(
     private val mergeOpenStoriesUseCase: MergeOpenStoriesUseCase,
-    private val executionLock: ExecutionLockPort
+    private val executionLock: ExecutionLockPort,
+    private val metrics: StoryMetrics
 ) {
     suspend fun execute(): StoryMergeExecution {
-        val outcome = executionLock.withLock(StoryExecutionLock.STORY_MERGE) {
-            mergeOpenStoriesUseCase.mergeOpenStories()
+        val outcome = try {
+            executionLock.withLock(StoryExecutionLock.STORY_MERGE) {
+                mergeOpenStoriesUseCase.mergeOpenStories()
+            }
+        } catch (exception: CancellationException) {
+            throw exception
+        } catch (exception: Exception) {
+            metrics.recordMergeError()
+            throw exception
         }
 
         return when (outcome) {
-            is ExecutedExecutionLockOutcome -> CompletedStoryMergeExecution(outcome.value)
-            is AlreadyHeldExecutionLockOutcome -> AlreadyRunningStoryMergeExecution(outcome.holder)
-            is UnavailableExecutionLockOutcome -> UnavailableStoryMergeExecution(outcome.cause)
+            is ExecutedExecutionLockOutcome -> {
+                metrics.recordMerge(outcome.value)
+                CompletedStoryMergeExecution(outcome.value)
+            }
+
+            is AlreadyHeldExecutionLockOutcome -> {
+                metrics.recordMergeAlreadyRunning()
+                AlreadyRunningStoryMergeExecution(outcome.holder)
+            }
+
+            is UnavailableExecutionLockOutcome -> {
+                metrics.recordMergeLockUnavailable()
+                UnavailableStoryMergeExecution(outcome.cause)
+            }
         }
     }
 }

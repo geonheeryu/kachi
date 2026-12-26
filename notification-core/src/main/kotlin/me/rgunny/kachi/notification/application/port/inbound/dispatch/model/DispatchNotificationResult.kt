@@ -30,4 +30,6 @@ data class DispatchNotificationResult(
      * 실패 처리 방향을 판단할 때 사용한 분류 정보.
      */
     val failure: RetryFailure? = null,
+    /** 이 호출이 `SENT`로 확정한 알림의 시각(그 밖의 결과면 null). */
+    val arrival: NotificationArrival? = null,
 )

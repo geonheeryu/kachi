@@ -7,11 +7,7 @@ import me.rgunny.kachi.ai.domain.summary.StorySummary
 import java.time.Instant
 import java.util.UUID
 
-/**
- * story 요약 버전이 새로 만들어진 사건.
- *
- * schemaVersion은 2다.
- */
+/** story 요약 버전이 새로 만들어진 사건. */
 data class StorySummaryCreatedEvent(
     val summaryId: UUID,
     val storyId: UUID,
@@ -25,6 +21,8 @@ data class StorySummaryCreatedEvent(
     val provider: String,
     val model: String,
     val promptVersion: String,
+    /** 이 버전에 새로 들어간 기사 가운데 가장 이른 수집 시각. */
+    val earliestCollectedAt: Instant,
     val createdAt: Instant,
     override val schemaVersion: Int = SCHEMA_VERSION
 ) : AiOutboxEvent {
@@ -41,7 +39,7 @@ data class StorySummaryCreatedEvent(
     companion object {
         const val SCHEMA_VERSION = 2
 
-        fun from(summary: StorySummary): StorySummaryCreatedEvent {
+        fun from(summary: StorySummary, earliestCollectedAt: Instant): StorySummaryCreatedEvent {
             return StorySummaryCreatedEvent(
                 summaryId = summary.id.value,
                 storyId = summary.storyId.value,
@@ -55,6 +53,7 @@ data class StorySummaryCreatedEvent(
                 provider = summary.provider.code,
                 model = summary.model,
                 promptVersion = summary.promptVersion.value,
+                earliestCollectedAt = earliestCollectedAt,
                 createdAt = summary.createdAt
             )
         }

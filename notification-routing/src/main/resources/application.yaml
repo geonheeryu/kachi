@@ -26,6 +26,11 @@ management:
     web:
       exposure:
         include: health,prometheus
+  metrics:
+    distribution:
+      slo:
+        # 5s, 1m 경계의 근거(ai-service outbox의 발행 주기 5s, 재시도 간격 상한 1m)
+        "[kachi.notification.routing.delay]": 1s,5s,10s,30s,1m,5m,30m
 
 kachi:
   notification:

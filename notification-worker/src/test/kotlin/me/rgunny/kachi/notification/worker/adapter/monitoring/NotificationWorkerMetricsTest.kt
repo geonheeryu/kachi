@@ -6,6 +6,7 @@ import io.micrometer.prometheusmetrics.PrometheusMeterRegistry
 import me.rgunny.kachi.notification.application.port.inbound.dispatch.model.DispatchFailureClassification
 import me.rgunny.kachi.notification.application.port.inbound.dispatch.model.DispatchNotificationCommand
 import me.rgunny.kachi.notification.application.port.inbound.dispatch.model.DispatchNotificationResult
+import me.rgunny.kachi.notification.application.port.inbound.dispatch.model.NotificationArrival
 import me.rgunny.kachi.notification.application.port.inbound.dispatch.model.RecoverStaleProcessingDispatchResult
 import me.rgunny.kachi.notification.application.port.outbound.recipient.model.AvailableRecipient
 import me.rgunny.kachi.notification.application.port.outbound.recipient.model.RecipientUnavailableReason
@@ -20,6 +21,7 @@ import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
 import java.time.Duration
 import java.time.Instant
+import java.util.concurrent.TimeUnit
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
@@ -211,6 +213,57 @@ class NotificationWorkerMetricsTest {
     }
 
     @Test
+    @DisplayName("도착한 요약 알림은 접수와 수집부터 걸린 시간을 채널마다 기록한다")
+    fun recordArrivalDelays() {
+        metrics.recordDispatch(
+            command(),
+            sentResult(requestedAt = NOW.minusSeconds(7), earliestCollectedAt = NOW.minusSeconds(3600)),
+            ELAPSED,
+        )
+
+        assertDelay(NotificationWorkerMetricContract.Names.REQUEST_TO_ARRIVAL_DELAY, count = 1, Duration.ofSeconds(7))
+        assertDelay(NotificationWorkerMetricContract.Names.COLLECT_TO_ARRIVAL_DELAY, count = 1, Duration.ofHours(1))
+        assertTagKeys(NotificationWorkerMetricContract.Names.REQUEST_TO_ARRIVAL_DELAY, setOf("channel"))
+        assertTagKeys(NotificationWorkerMetricContract.Names.COLLECT_TO_ARRIVAL_DELAY, setOf("channel"))
+    }
+
+    @Test
+    @DisplayName("수집 시각이 없는 알림은 접수부터 걸린 시간만 기록한다")
+    fun recordArrivalWithoutCollectedAt() {
+        metrics.recordDispatch(
+            command(),
+            sentResult(requestedAt = NOW.minusSeconds(7), earliestCollectedAt = null),
+            ELAPSED,
+        )
+
+        assertDelay(NotificationWorkerMetricContract.Names.REQUEST_TO_ARRIVAL_DELAY, count = 1, Duration.ofSeconds(7))
+        assertDelay(NotificationWorkerMetricContract.Names.COLLECT_TO_ARRIVAL_DELAY, count = 0, Duration.ZERO)
+    }
+
+    @Test
+    @DisplayName("도착하지 못한 알림은 걸린 시간을 기록하지 않는다")
+    fun skipArrivalDelayWithoutArrival() {
+        metrics.recordDispatch(command(), dispatchResult(NotificationStatus.RETRY_WAIT), ELAPSED)
+        metrics.recordDispatch(command(), dispatchResult(NotificationStatus.SENT, duplicated = true), ELAPSED)
+
+        assertDelay(NotificationWorkerMetricContract.Names.REQUEST_TO_ARRIVAL_DELAY, count = 0, Duration.ZERO)
+        assertDelay(NotificationWorkerMetricContract.Names.COLLECT_TO_ARRIVAL_DELAY, count = 0, Duration.ZERO)
+    }
+
+    @Test
+    @DisplayName("시계가 어긋나 음수가 된 시간은 0으로 기록한다")
+    fun recordNegativeDelayAsZero() {
+        metrics.recordDispatch(
+            command(),
+            sentResult(requestedAt = NOW.plusSeconds(2), earliestCollectedAt = NOW.plusSeconds(1)),
+            ELAPSED,
+        )
+
+        assertDelay(NotificationWorkerMetricContract.Names.REQUEST_TO_ARRIVAL_DELAY, count = 1, Duration.ZERO)
+        assertDelay(NotificationWorkerMetricContract.Names.COLLECT_TO_ARRIVAL_DELAY, count = 1, Duration.ZERO)
+    }
+
+    @Test
     @DisplayName("Micrometer 이름을 기존 Prometheus metric 이름으로 노출한다")
     fun exposePrometheusNames() {
         val prometheusRegistry = PrometheusMeterRegistry(PrometheusConfig.DEFAULT)
@@ -249,7 +302,7 @@ class NotificationWorkerMetricsTest {
         val prometheusRegistry = PrometheusMeterRegistry(PrometheusConfig.DEFAULT)
         NotificationWorkerMetrics(prometheusRegistry)
 
-        val zeroSamples = samples(prometheusRegistry.scrape()).filter { it.endsWith(" 0.0") }
+        val zeroSamples = samples(prometheusRegistry.scrape()).filter { it.contains("_total{") && it.endsWith(" 0.0") }
 
         assertEquals(9, zeroSamples.size, zeroSamples.joinToString("\n"))
         NotificationChannel.entries.forEach { channel ->
@@ -298,6 +351,18 @@ class NotificationWorkerMetricsTest {
             recipientId = "user-1",
             message = "hello",
         )
+    }
+
+    private fun assertDelay(name: String, count: Long, total: Duration) {
+        val timer = registry.get(name).tag("channel", "SLACK").timer()
+
+        assertEquals(count, timer.count())
+        assertEquals(total.toMillis().toDouble(), timer.totalTime(TimeUnit.MILLISECONDS))
+    }
+
+    private fun sentResult(requestedAt: Instant, earliestCollectedAt: Instant?): DispatchNotificationResult {
+        return dispatchResult(NotificationStatus.SENT)
+            .copy(arrival = NotificationArrival(requestedAt, earliestCollectedAt, arrivedAt = NOW))
     }
 
     private fun dispatchResult(

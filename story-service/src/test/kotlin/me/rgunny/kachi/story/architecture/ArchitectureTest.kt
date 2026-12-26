@@ -161,5 +161,13 @@ class ArchitectureTest {
             .that().areAnnotatedWith("org.springframework.boot.context.properties.ConfigurationProperties")
             .should().resideInAPackage("..config..")
             .allowEmptyShould(true)
+
+        @ArchTest
+        @JvmField
+        val micrometer_only_in_monitoring_adapter: ArchRule = noClasses()
+            .that().resideOutsideOfPackage("..adapter.monitoring..")
+            .should().dependOnClassesThat()
+            .resideInAPackage("io.micrometer..")
+            .allowEmptyShould(true)
     }
 }

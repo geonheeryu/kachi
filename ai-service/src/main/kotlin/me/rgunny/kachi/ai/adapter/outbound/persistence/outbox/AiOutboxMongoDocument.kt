@@ -16,7 +16,7 @@ import org.springframework.data.mongodb.core.mapping.Document
  * outbox 행의 MongoDB Document.
  *
  * eventKey unique index가 "이벤트 하나당 행 하나" 계약을 보장한다.
- * 나머지 두 index는 relay가 매 tick 도는 조회(발행 대상, 회수 대상)를 받친다.
+ * nextRetryAt과 claimedAt index는 relay가 매 tick 도는 조회(발행 대상, 회수 대상)를, createdAt index는 가장 오래된 미발행 행의 조회를 받친다.
  *
  * 소유자와 점유 시각은 문서에서 두 필드로 흩어지고 도메인에서 [AiOutboxClaim] 하나로 합쳐진다.
  * 한쪽만 채워진 문서는 도메인 복원에서 걸러진다.
@@ -35,6 +35,10 @@ import org.springframework.data.mongodb.core.mapping.Document
     CompoundIndex(
         name = "ix_ai_outbox_status_claimed_at",
         def = "{'status': 1, 'claimedAt': 1}"
+    ),
+    CompoundIndex(
+        name = "ix_ai_outbox_status_created_at",
+        def = "{'status': 1, 'createdAt': 1}"
     )
 )
 data class AiOutboxMongoDocument(

@@ -28,6 +28,18 @@ management:
     web:
       exposure:
         include: health,prometheus
+  metrics:
+    enable:
+      # 끄는 근거(호출한 경로에 든 webhook 주소와 bot token의 노출)
+      "[http.client.requests]": false
+    distribution:
+      slo:
+        # 2s, 5s 경계의 근거(sender connect-timeout PT2S, response-timeout PT5S)
+        "[kachi.notification.sender.duration]": 100ms,250ms,500ms,1s,2s,5s
+        # 1s 경계의 근거(notification-service의 outbox poll-interval PT1S)
+        "[kachi.notification.request.to.arrival.delay]": 1s,2s,5s,10s,30s,1m,5m,10m,30m
+        # 1h 경계의 근거(ai-service의 story-summary max-wait 60m)
+        "[kachi.notification.collect.to.arrival.delay]": 5m,10m,30m,1h,90m,2h,3h,6h,12h
 
 kachi:
   notification:
