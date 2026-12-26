@@ -13,7 +13,7 @@ $ARGUMENTS
 
 커밋 메시지와 스테이징의 형식은 `commit` 스킬을 따른다. 그 스킬의 승인 단계(커밋 전, push 전, PR 생성 전)는 이 흐름에 적용하지 않는다. 승인 범위는 `AGENTS.md`의 작업 방식 절이 정한다.
 
-push할 커밋은 두 리뷰어를 거친다. 예외는 "쌓인 PR" 절의 면제된 병합 커밋과 "rebase 뒤 이어받기" 절의 이어받은 커밋이다. 순서는 커밋, `verify.fast`, `verify` 스킬, 1단 리뷰, push이고, 고친 것이 있으면 커밋부터 다시 한다.
+push할 커밋은 두 리뷰어를 거친다. 예외는 면제된 병합 커밋(`docs/리뷰봇.md` "push gate" 절)과 "rebase 뒤 이어받기" 절의 이어받은 커밋이다. 순서는 커밋, `verify.fast`, `verify` 스킬, 1단 리뷰, push이고, 고친 것이 있으면 커밋부터 다시 한다.
 
 아래에서 `<base>`는 PR의 base다. `origin/main`이고, 앞 단계 위에 쌓은 PR은 `origin/<앞 단계의 브랜치>`다.
 
@@ -67,7 +67,7 @@ push할 커밋은 두 리뷰어를 거친다. 예외는 "쌓인 PR" 절의 면�
 - `<base>`를 병합해 PR의 diff가 그대로인 때도 부른다. 병합 커밋이 옮긴 검토 끝 커밋이 된다.
 - 앞 회차의 `end`를 주지 않는다. 뒤 회차의 수정 커밋이 rebase에서 빠져도 앞 회차의 범위는 같게 나온다.
 - 옮긴 검토 끝 커밋은 다음 회차의 직전 검토 끝 커밋이다. 회차 번호는 이어서 센다.
-- `verify` 결과는 이어받지 않는다. `local` 3단계의 `verify` 스킬을 `<base>..HEAD`로 부르고, 이어받은 커밋의 note에는 `git notes --ref=kachi-review append -m '<verify 줄>' <sha>`로 더한다.
+- GitHub가 옮긴 커밋은 아래 "GitHub가 옮긴 뒤" 절을 따르고, 그 밖에는 `verify` 결과를 이어받지 않는다. `local` 3단계의 `verify` 스킬을 `<base>..HEAD`로 부르고, 이어받은 커밋의 note에는 `git notes --ref=kachi-review append -m '<verify 줄>' <sha>`로 더한다.
 - 옮긴 검토 끝 커밋이 HEAD면 볼 것이 없으므로 회차를 돌리지 않는다.
 - 마지막 회차의 `end`를 push한 적이 없으면 1단 결과 코멘트의 그 회차 줄에 `base`와 `end`를 옮긴 커밋의 값으로 적는다. GitHub에 없는 커밋을 적으면 봇이 diff를 받지 못해 `1단 대조 실패`가 된다.
 
@@ -145,7 +145,7 @@ push할 커밋이 면제된 병합 커밋과 이어받은 커밋 말고 모두 1
    - 같은 커밋이 gate에 두 번 막히면 더 시도하지 않고 멈춘다. 보고에 gate의 메시지를 고치지 않고 그대로 붙인다.
    - 그 밖의 실패(`check_docs.py`, `verify.fast`)는 고친 것을 새 커밋으로 더하고 `local` 3단계부터 같은 PR의 다음 회차로 다시 한다. 고칠 수 없으면 멈추고 사용자에게 올린다.
 2. 열린 PR이 없으면 `gh pr create --draft --assignee @me --body-file`로 만들고, 바로 다음 명령으로 1단 결과 코멘트를 단다. 리뷰 절은 `pr` 8단계에서 쓴다.
-   - 앞 단계 위에 쌓은 PR은 `--base <앞 단계의 브랜치>`를 더한다.
+   - 앞 단계 위에 쌓은 PR은 `--base <앞 단계의 브랜치>`를 더하고, 만든 뒤 "쌓인 PR" 절대로 묶음에 등록한다.
    - 부모 이슈의 단계면 부모의 그 단계 줄 끝에 PR 번호를 붙인다(`prompts/issue-create.md` 5절).
    - 열린 PR이 있으면 `gh pr view <번호> --json body -q .body`로 읽은 본문에서 이번 push로 달라진 절만 고쳐 `gh pr edit <번호> --body-file`로 올린다.
 3. 확인 필요 코멘트를 아래 "확인 필요 코멘트" 절에 따라 쓰거나 고치고, 소명한 P1 가운데 PR에 `[소명]` 항목이 없는 지적을 단다. 세션은 이 둘과 1단 결과, 봇 지적의 소명(`pr` 4단계), 닫는 사유 말고는 PR에 코멘트를 달지 않는다.
@@ -309,6 +309,8 @@ Closes #<이슈 번호> | Refs #<부모 이슈 번호> <스펙 코멘트 URL> | 
    - 봇이 읽지 않은 코멘트는 1단 결과 코멘트 말고 세션이 단 일반 코멘트 가운데 ID가 봇 요약의 숨은 상태에 적힌 `seen`보다 큰 것이다.
 8. 왕복이 끝나면 CI의 `test`와 `e2e`가 끝나기를 50분까지 기다린다. 그 안에 끝나지 않으면 실패로 본다. 남은 P0이 없고 봇 요약에 head의 판정이 있고 숨은 상태에 `stage1`이 있으며 그 `unreviewed`와 `failed`가 비어 있고 `test`와 `e2e`가 모두 통과했으면 본문의 리뷰 절을 쓰고 `gh pr ready <번호>`로 바꾼 뒤 보고한다. 남은 P1은 보고의 결정할 것에 적는다. 남은 P0이 있거나, head의 판정이 없거나, 둘 중 하나가 실패했으면 draft로 둔 채 사용자에게 올린다.
    - base가 `main`이 아닌 PR은 위 조건을 채워도 ready로 바꾸지 않는다. 아래 "쌓인 PR" 절을 따른다.
+   - GitHub가 옮긴 커밋이 든 PR은 CI의 `harness`도 통과해야 ready로 바꾼다. 그 커밋은 push gate를 지나지 않았다.
+   - ready인 PR을 GitHub가 옮긴 뒤 `harness`, `test`, `e2e`나 봇이 실패하면 `gh pr ready <번호> --undo`로 draft로 되돌리고 사용자에게 올린다.
    - `stage1`이 없으면 ready로 바꾸지 않고 draft로 둔 채 사용자에게 올린다.
    - `unreviewed`에 커밋이 있으면 ready로 바꾸지 않는다. 1단을 거치지 않은 커밋은 `local` 3단계부터 1단을 돌리고, 거쳤는데 회차가 빠졌으면 그 회차를 1단 결과 코멘트에 채운다. 그 뒤 `pr-review` 실행을 7단계의 명령으로 다시 돌리고 1단계로 돌아간다. 1단을 돌리지 않은 커밋을 코멘트에 적지 않는다.
    - `failed`가 비어 있지 않으면 `pr-review` 실행을 한 번 다시 돌리고 1단계로 돌아간다. 다시 돌린 실행도 대조에 실패하면 draft로 둔 채 사용자에게 올린다.
@@ -332,22 +334,69 @@ Closes #<이슈 번호> | Refs #<부모 이슈 번호> <스펙 코멘트 URL> | 
 
 ### 쌓인 PR
 
-앞 단계의 브랜치를 base로 둔 PR이다.
+앞 단계의 브랜치를 base로 둔 PR이다. `main`이나 앞 단계의 브랜치를 병합하지 않고 rebase로 맞춘다. 까닭은 `docs/브랜치전략.md` "쌓은 PR 맞추기" 절에 있다.
 
 - 8단계의 조건을 채우면 본문의 리뷰 절을 쓰고 draft로 둔 채 다음 단계를 시작한다. 앞 PR의 병합을 기다리지 않는다.
-- 앞 단계의 브랜치에 커밋이 더해지면 그 브랜치를 병합하고 "rebase 뒤 이어받기" 절의 `carry`를 부른다. 이어받지 못하면 `local` 3단계부터 다음 회차를 돌린다. 면제된 병합 커밋만 더해졌으면 병합하지 않고, 앞 PR이 병합된 뒤 `main`만 병합한다.
-- 쌓인 PR의 커밋 목록에는 앞 단계의 커밋이 병합 뒤에도 남는다. 250개를 넘으면 봇이 목록을 다 받지 못해 `stage1`의 `failed`가 찬다. 이때는 앞 PR이 모두 병합된 뒤 `origin/main`에서 만든 브랜치로 PR을 새로 연다.
+- PR을 만들면 앞 PR과 함께 묶음으로 등록한다. PR 번호는 아래에 있는 것부터 적는다.
 
-앞 PR이 병합되면 바로 위 PR부터 아래 순서로 맞춘다.
+  ```sh
+  # 앞 PR이 든 묶음의 번호
+  gh api 'repos/{owner}/{repo}/stacks?pull_request=<앞 PR>' --jq '.[].number'
+  # 앞 PR이 묶음에 없을 때
+  gh api -X POST 'repos/{owner}/{repo}/stacks' -F 'pull_requests[]=<앞 PR>' -F 'pull_requests[]=<이 PR>'
+  # 앞 PR이 묶음에 있을 때
+  gh api -X POST 'repos/{owner}/{repo}/stacks/<묶음 번호>/add' -F 'pull_requests[]=<이 PR>'
+  ```
 
-1. `gh pr view <번호> --json state,baseRefName`으로 base가 `main`인지 본다. 아니면 `gh pr edit <번호> --base main`으로 바꾼다.
-2. `git fetch origin` 뒤 "훅 설치 확인" 절을 하고 `origin/main`을 병합한다. 앞 PR은 squash로 병합되어 내용이 같아도 충돌이 난다.
-   - 이 브랜치에 든 앞 단계의 마지막 커밋과 `origin/main`의 내용이 같으면(`git diff --quiet <커밋> origin/main`) `git merge -s ours --no-ff origin/main`으로 병합한다. 병합 뒤 `git diff --quiet HEAD^1 HEAD`로 내용이 그대로인지 본다.
-   - 다르면 `-s ours`를 쓰지 않고 보통 병합으로 충돌을 푼다. `-s ours`는 `main`에만 있는 변경을 버린다.
-3. 스펙의 완료 조건을 `origin/main` 기준으로 다시 돌린다.
-   - `-s ours`로 병합해 내용이 그대로면 1단을 면제한다. `verify.fast`만 돌리고 note와 1단 결과 코멘트는 쓰지 않는다. push gate가 이 커밋을 `빠진 줄: stage1:`로 막으면 면제 조건(`docs/리뷰봇.md` "push gate" 절)에 맞지 않는 것이므로 `local` 3단계부터 다음 회차를 돌린다.
-   - 그 밖에는 "rebase 뒤 이어받기" 절의 `carry`를 부른다. 병합 커밋을 이어받으면 `local` 3단계만 하고, 이어받지 못하면 `local` 3단계부터 다음 회차를 돌린다.
-4. push하고 `pr` 1단계부터 한다. 스펙 대조는 `main`을 병합한 커밋을 push한 뒤에 돌린다. 그 전에는 앞 단계의 파일이 이 PR의 파일 목록에 섞인다.
+- 등록에 실패하면 응답을 사용자에게 보고하고, 앞 PR이 병합된 뒤 "로컬에서 옮기기"로 맞춘다.
+
+PR을 옮긴다는 것은 그 PR의 커밋만 새 base 위로 rebase한다는 뜻이다. 묶음에 PR이 여럿이면 아래에 있는 PR부터 한다.
+
+| 때 | 할 일 |
+| --- | --- |
+| 묶음의 맨 아래 PR이 병합됐다 | 남은 PR마다 "GitHub가 옮긴 뒤". 5분이 지나도 옮겨지지 않은 PR은 "로컬에서 옮기기" |
+| 묶음에 들지 않은 쌓은 PR의 앞 PR이 병합됐다 | "로컬에서 옮기기". 그 위에 쌓인 PR이 있으면 옮긴 뒤 함께 묶음으로 등록한다 |
+| 사용자가 PR의 `Rebase stack`을 눌렀다 | 묶음의 PR마다 "GitHub가 옮긴 뒤" |
+| 앞 단계의 브랜치에 커밋이 더해졌다 | 그 위의 PR마다 "로컬에서 옮기기" |
+| 묶음의 맨 아래 PR을 ready로 바꾸려는데 `main`이 앞서 나갔다 | 묶음의 PR마다 "로컬에서 옮기기"를 한 번만 한다. 그 뒤 다시 앞서 나갔으면 옮기지 않고 ready로 바꾸고, 보고에 `Rebase stack`이 필요하다고 적는다 |
+| 묶음의 맨 아래 PR이 ready인데 `main`이 앞서 나갔다 | 옮기지 않는다. 사용자가 `Rebase stack`을 누른다 |
+
+#### GitHub가 옮긴 뒤
+
+`gh pr view <번호> --json baseRefName,headRefOid`에서 head가 마지막으로 push한 커밋과 다르면 GitHub가 옮긴 것이다. 맨 아래 PR이 병합됐으면 그 바로 위 PR의 base는 `main`이다.
+
+1. `git fetch origin` 뒤 "훅 설치 확인" 절을 한다.
+2. 로컬 브랜치를 옮긴 커밋에 맞춘다. push하지 않은 커밋은 그 위로 옮겨지고, 없으면 원격과 같아진다.
+
+   ```sh
+   git rebase --onto origin/<브랜치> <마지막으로 push한 커밋>
+   ```
+
+3. "rebase 뒤 이어받기" 절의 `carry`를 부른다.
+   - 옮긴 검토 끝 커밋이 HEAD면 회차도 `verify` 스킬도 다시 하지 않는다. 실행 검증은 CI가 한다.
+   - 이어받지 못했거나 그 뒤에 커밋이 있으면 `local` 3단계부터 다음 회차를 돌린다.
+4. 스펙의 완료 조건을 `<base>` 기준으로 다시 돌리고 `pr` 1단계부터 한다.
+
+#### 로컬에서 옮기기
+
+1. `git fetch origin` 뒤 "훅 설치 확인" 절을 한다. 앞 PR이 병합됐는데 이 PR의 base가 `main`이 아니면 `gh pr edit <번호> --base main`으로 바꾼다.
+2. `gh pr view <번호> --json headRefOid`의 커밋을 적어 둔다. `git merge-base --is-ancestor <그 커밋> HEAD`가 실패하면 이 세션이 모르는 커밋이 원격에 있는 것이므로 멈추고 사용자에게 올린다.
+3. 이 PR의 커밋만 옮긴다. `<옛 base>`는 지금 검토 끝 커밋의 note에 적힌 `base`다. note가 없으면 앞 단계의 브랜치와의 merge-base다. 옮기기 전에 `git log --oneline <옛 base>..HEAD`에 이 PR의 커밋이 모두, 그것만 나오는지 본다. 빠진 커밋은 rebase에서 사라진다.
+
+   ```sh
+   git rebase --onto <base> <옛 base>
+   ```
+
+4. "rebase 뒤 이어받기" 절의 `carry`를 부른다. 이어받으면 `local` 3단계만 하고, 이어받지 못하면 `local` 3단계부터 다음 회차를 돌린다.
+5. 스펙의 완료 조건을 `<base>` 기준으로 다시 돌린다.
+6. 강제 push한다. sha는 2단계에서 적은 40자를 그대로 적는다. push 직전에 원격에서 다시 읽은 값을 적으면 그 사이 올라온 커밋을 덮는다.
+
+   ```sh
+   git push --force-with-lease=refs/heads/<브랜치>:<2단계의 sha> origin <브랜치>
+   ```
+
+   - 원격이 거절하면 다시 push하지 않고 멈춰 사용자에게 올린다.
+7. `pr` 1단계부터 한다. 위에 쌓인 PR도 같은 순서로 옮긴다.
 
 ### 원래 있던 결함
 
@@ -356,6 +405,8 @@ Closes #<이슈 번호> | Refs #<부모 이슈 번호> <스펙 코멘트 URL> | 
 ### 닫는 PR
 
 병합하지 않고 닫는 PR에는 닫는 사유 한 줄을 코멘트로 남긴다. 실험 PR은 제목이나 사유에 실험이라고 적고 측정에서 세지 않는다.
+
+묶음에 든 PR을 닫으면 그 위의 PR이 병합되지 않는다. `gh api -X POST 'repos/{owner}/{repo}/stacks/<묶음 번호>/unstack'`으로 묶음을 풀고 남은 PR을 다시 등록한다.
 
 ## 보고 형식
 
