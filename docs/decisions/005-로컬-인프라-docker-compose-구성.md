@@ -171,6 +171,8 @@ MySQL, Redis, MongoDB, Kafka를 함께 실행할 때는 공통 compose에 서비
 
 ### `mysql:8.0`
 
+> ADR 053으로 대체
+
 MySQL은 user-service의 JPA 저장소 실행을 위한 로컬 관계형 DB로 사용한다.
 
 MySQL 8.0은 현재 사용하는 `com.mysql:mysql-connector-j`와 호환되고, UUID 문자열 컬럼과 일반 B-tree 인덱스 사용에 충분하다.
