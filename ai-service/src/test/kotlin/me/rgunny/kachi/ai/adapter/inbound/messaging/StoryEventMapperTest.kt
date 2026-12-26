@@ -29,6 +29,7 @@ class StoryEventMapperTest {
             url = "https://news.example.com/1",
             source = StoryArticleSource.NAVER,
             publishedAt = Instant.parse("2026-06-02T23:00:00Z"),
+            collectedAt = AiTestFixture.NOW.minusSeconds(60),
             storyVersion = 1,
             storyKeywords = listOf("NVIDIA", "GPU"),
             storyArticleCount = 2,
