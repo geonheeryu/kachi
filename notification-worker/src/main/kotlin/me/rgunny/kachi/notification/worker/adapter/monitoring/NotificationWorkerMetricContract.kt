@@ -12,6 +12,8 @@ object NotificationWorkerMetricContract {
     object Names {
         const val DISPATCH = "kachi.notification.dispatch"
         const val DISPATCH_DURATION = "kachi.notification.dispatch.duration"
+        const val REQUEST_TO_ARRIVAL_DELAY = "kachi.notification.request.to.arrival.delay"
+        const val COLLECT_TO_ARRIVAL_DELAY = "kachi.notification.collect.to.arrival.delay"
         const val DLT_PERSIST = "kachi.notification.dlt.persist"
         const val SENDER = "kachi.notification.sender"
         const val SENDER_DURATION = "kachi.notification.sender.duration"
