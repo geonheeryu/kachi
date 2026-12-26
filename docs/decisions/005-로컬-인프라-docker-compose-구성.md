@@ -12,6 +12,8 @@ notification 모듈이 Kafka 기반 dispatch/outbox/worker 흐름으로 확장�
 
 ## 결정
 
+> ADR 053으로 대체
+
 프로젝트에는 user-service 실행에 필요한 MySQL/Redis, collector-service와 notification 실행에 필요한 MongoDB, notification dispatch 흐름에 필요한 Kafka Docker Compose를 둔다.
 
 ```text

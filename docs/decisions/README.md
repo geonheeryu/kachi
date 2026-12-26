@@ -52,7 +52,7 @@ ADR 번호의 원장이다. `docs/decisions/`에 있는 ADR과 `geonheeryu/kachi
 | [049. 봇 요약의 모양과 결과 필드, 확인 단계의 세부](049-봇-요약-모양과-결과-필드와-확인-단계.md) | 병합하는 사용자가 정할 것부터 보이는 2단 요약과 접는 검토 기록, 지적의 제목·조건·원인 필드, `main`의 스크립트가 내는 결과 스키마와 시스템 프롬프트, 새 P0·P1만 보는 확인 단계, 재발과 연속으로 정하는 회차 상한 |
 | [050. 멈춘 알림의 자동 재발행과 종료](050-멈춘-알림의-자동-재발행과-종료.md) | 멈춘 알림을 `REQUESTED`로 되돌려 outbox로 다시 발행, sent 가드가 풀리기 전에 `DEAD`로 종료, 알림마다 발행이 끝나지 않은 outbox 하나(일부 ADR 054로 대체) |
 | [052. user-service 지표 경로의 공개 범위](052-user-service-지표-경로의-공개-범위.md) | `/actuator/prometheus`를 같은 포트에서 인증 없이 열고 외부 공개는 앞단의 네트워크가 막음, 관리용 포트 분리와 scrape 토큰을 고르지 않은 까닭 |
-| [053. 알림 저장소의 MySQL 전환](053-알림-저장소의-MySQL-전환.md) | notification의 세 서비스를 MySQL 8.4에 저장, 조건으로 찾기와 날짜 단위 삭제와 여러 건씩 가져가기를 기준으로 한 MongoDB와의 비교, JDBC와 전용 platform thread, `autoCommit`을 끄는 까닭 |
+| [053. 알림 저장소의 MySQL 전환](053-알림-저장소의-MySQL-전환.md) | notification의 세 서비스를 MySQL 8.4에 저장, 조건으로 찾기와 날짜 단위 삭제와 여러 건씩 가져가기를 기준으로 한 MongoDB와의 비교 |
 | [054. 발행 여부는 outbox에만 기록](054-발행-여부는-outbox에만-기록.md) | 발행 결과를 알림의 상태에 반영하지 않음, worker는 `REQUESTED`와 `RETRY_WAIT`에서 claim, 재발행 대상과 복구 조건 |
 | [055. notification-service와 worker의 DB 공유](055-notification-service와-worker의-DB-공유.md) | 한 도메인 모델을 나눠 실행하는 두 프로세스가 DB 하나를 씀, DB를 나누는 때 |
 | [056. outbox 밀림을 주기 조회와 시각으로 측정](056-outbox-밀림을-주기-조회와-시각으로-측정.md) | 측정 작업이 가장 오래된 행의 생성 시각을 저장하고 나이는 지표를 읽을 때 계산, 측정이 멈춘 것을 알리는 지표, scrape 때 DB를 조회하지 않는 까닭 |
@@ -60,3 +60,4 @@ ADR 번호의 원장이다. `docs/decisions/`에 있는 ADR과 `geonheeryu/kachi
 | [058. 수집 시각을 이벤트에 실어 도착까지 측정](058-수집-시각을-이벤트에-실어-도착까지-측정.md) | 가장 이른 수집 시각을 이벤트에 실어 worker가 전체 시간을 계산, 단계별 시간의 합과 분산 추적을 고르지 않은 까닭 |
 | [059. 인프라 지표는 exporter와 전용 network로 수집](059-인프라-지표는-exporter와-전용-network로-수집.md) | Kafka·MySQL·MongoDB·Redis exporter, 전용 network, 소비 그룹의 lag를 broker에서 읽는 까닭 |
 | [063. 알림 저장소의 SQL은 jOOQ로 작성](063-알림-저장소의-SQL은-jOOQ로-작성.md) | Flyway를 적용한 MySQL 컨테이너에서 만든 타입으로 SQL을 씀, `JdbcClient`와 JPA를 고르지 않은 까닭, 만든 코드를 커밋하지 않는 까닭 |
+| [064. 알림 저장소는 JDBC를 전용 platform thread로 부름](064-알림-저장소는-JDBC를-전용-platform-thread로-부름.md) | R2DBC와 virtual thread를 재서 견준 결과, 취소했을 때의 안전, HikariCP `autoCommit`을 끄는 까닭 |

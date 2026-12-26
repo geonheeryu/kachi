@@ -4,7 +4,7 @@
 
 ## 배경
 
-ADR 053은 알림 저장소를 MySQL로 옮기고 JDBC로 부르기로 정했다. 저장 코드의 쓰기는 거의 모두 상태를 조건으로 한 갱신이다. 관리자 조회는 상태, 채널, 수신자, 기간, 사유를 골라 붙인다.
+ADR 053은 알림 저장소를 MySQL로 옮기고, ADR 064는 JDBC로 부른다. 저장 코드의 쓰기는 거의 모두 상태를 조건으로 한 갱신이다. 앞으로 더할 관리자 조회는 상태, 채널, 수신자, 기간, 사유를 골라 붙인다.
 
 ## 결정
 
@@ -19,7 +19,7 @@ ADR 053은 알림 저장소를 MySQL로 옮기고 JDBC로 부르기로 정했다
 | Spring `JdbcClient`(반려) | Spring에 들어 있어 더할 의존성이 없다. 실행하는 SQL이 코드에 그대로 보인다 | SQL이 문자열이라 오타와 타입 오류는 실행해야 드러난다. 조건이 늘수록 문자열을 이어 붙인다 |
 | JPA(반려) | user-service와 같은 방식이다. 매핑 코드가 준다 | 쓰기가 거의 모두 조건부 갱신이라 직접 쓴 쿼리로 빠진다. 그 쿼리와 영속성 컨텍스트가 어긋나지 않게 따로 관리한다 |
 
-jOOQ의 성능은 재지 않았다. ADR 053의 수치는 `JdbcTemplate`의 것이고, jOOQ가 SQL을 만들고 결과를 옮기는 비용은 들어 있지 않다.
+jOOQ의 성능은 재지 않았다. ADR 064의 수치는 `JdbcTemplate`의 것이고, jOOQ가 SQL을 만들고 결과를 옮기는 비용은 들어 있지 않다.
 
 ## 코드를 만드는 방법 비교
 
@@ -32,4 +32,4 @@ jOOQ의 성능은 재지 않았다. ADR 053의 수치는 `JdbcTemplate`의 것�
 ## 결과
 
 - Spring Boot가 `DSLContext`를 `TransactionAwareDataSourceProxy`에 이어 만든다([소스](https://github.com/spring-projects/spring-boot/blob/v4.0.6/module/spring-boot-jooq/src/main/java/org/springframework/boot/jooq/autoconfigure/JooqAutoConfiguration.java)). jOOQ 쿼리는 같은 스레드에서 연 Spring 트랜잭션에 든다.
-- 발송 경로의 처리량은 대량 발송 단계에서 jOOQ로 잰다.
+- 알림 100만 건을 10분 안에 보내는지는 jOOQ를 쓴 발송 경로로 잰다.
