@@ -208,6 +208,8 @@ sender 내부 `.timeout()`으로 처리하지 않고 Reactor Netty `HttpClient`�
 
 ## 실패 분류
 
+> ADR 061로 대체
+
 공통화는 HTTP client 계층의 timeout cause-chain 분류까지만 한다.
 
 ```text

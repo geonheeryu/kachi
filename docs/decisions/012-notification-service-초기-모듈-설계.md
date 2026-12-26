@@ -84,6 +84,8 @@ notification-worker  -> notification-core -> notification-contract
 
 > ADR 050으로 대체
 
+> ADR 062로 대체
+
 헥사고날 아키텍처의 안쪽 도메인+애플리케이션 레이어다. 알림 도메인 규칙과 유스케이스를 담는다.
 
 ```text
@@ -345,6 +347,8 @@ Kafka partition key = recipient 또는 userId
 같은 수신자의 알림은 같은 partition으로 보내 순서를 유지하고, 전체 처리량은 partition 수와 worker consumer 수로 확장한다.
 
 ### 실패 분류
+
+> ADR 061로 대체
 
 외부 발송 실패는 retryable과 non-retryable로 구분한다.
 
