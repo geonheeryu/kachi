@@ -28,6 +28,7 @@ class NotificationServiceMetricsTest {
         metrics.recordRequest(RequestSource.HTTP, NotificationChannel.SLACK, requestResult(false), ELAPSED)
         metrics.recordRequest(RequestSource.KAFKA, NotificationChannel.EMAIL, requestResult(true), ELAPSED)
         metrics.recordInvalidRequest(RequestSource.KAFKA, null, ELAPSED)
+        metrics.recordRequestInProgress(RequestSource.KAFKA, NotificationChannel.SLACK, ELAPSED)
         metrics.recordRequestFailure(RequestSource.HTTP, NotificationChannel.SMS, ELAPSED)
 
         assertCounter(
@@ -50,6 +51,13 @@ class NotificationServiceMetricsTest {
             "source", "kafka",
             "channel", "UNKNOWN",
             "result", "invalid",
+        )
+        assertCounter(
+            NotificationServiceMetricContract.Names.REQUEST,
+            1.0,
+            "source", "kafka",
+            "channel", "SLACK",
+            "result", "in_progress",
         )
         assertCounter(
             NotificationServiceMetricContract.Names.REQUEST,

@@ -4,6 +4,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
 import me.rgunny.kachi.notification.application.port.inbound.request.RequestNotificationUseCase
 import me.rgunny.kachi.notification.contract.NotificationRequestedEvent
+import me.rgunny.kachi.notification.exception.NotificationRequestInProgressException
 import me.rgunny.kachi.notification.service.adapter.monitoring.NotificationServiceMetrics
 import me.rgunny.kachi.notification.service.adapter.monitoring.NotificationServiceMetricContract.RequestSource
 import org.slf4j.LoggerFactory
@@ -66,6 +67,13 @@ class NotificationRequestedKafkaListener(
             requestNotificationUseCase.request(command)
         } catch (exception: CancellationException) {
             // coroutine 취소는 업무 실패가 아니므로 metric으로 변환하지 않는다.
+            throw exception
+        } catch (exception: NotificationRequestInProgressException) {
+            metrics.recordRequestInProgress(
+                source = RequestSource.KAFKA,
+                channel = command.channel,
+                elapsed = elapsed(startedAt),
+            )
             throw exception
         } catch (exception: Exception) {
             metrics.recordRequestFailure(

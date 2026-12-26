@@ -44,6 +44,8 @@ request
 
 ## metric 기록 방식
 
+> 현행: docs/모니터링.md
+
 각 runtime adapter는 core 결과를 고정된 metric 이름과 tag 값으로 변환한다.
 
 | 실행 위치 | recorder | 기록 시점 |
@@ -58,6 +60,8 @@ request
 metric 이름과 tag는 runtime module의 metric contract에 정의한다. adapter는 임의 문자열 대신 recorder method를 호출한다.
 
 ## metric 계약
+
+> 현행: docs/모니터링.md
 
 Prometheus에서는 Micrometer 이름의 점(`.`)이 underscore(`_`)로 변환되고 Counter에는 `_total`, Timer에는 `_seconds` suffix가 붙는다.
 

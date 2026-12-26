@@ -24,7 +24,7 @@ kachi의 notification 컨텍스트를 한곳에서 읽는 문서다. 핵심만 �
 | 토픽 | 발행 | 파티션 키 | 소비 그룹 | 실패하면 |
 | --- | --- | --- | --- | --- |
 | `ai.summary.created`, `ai.story.quarantined` | ai-service | `storyId` | `notification-routing` | 1초 간격 3회 뒤 `notification.routing.dlt` |
-| `notification.requested` | routing | `requestId` | `notification-service` | 1초 간격 3회 뒤 `notification.requested.dlt` |
+| `notification.requested` | routing | `requestId` | `notification-service` | 1초 간격 3회 뒤 `notification.requested.dlt`. 같은 요청의 앞선 접수가 끝나지 않았으면 5초 간격 25회 뒤 |
 | `notification.dispatch` | service relay | `recipientId` | `notification-worker` | 수동 ack. 1초 간격 3회 뒤 `notification.dispatch.dlt` |
 | `notification.dispatch.dlt` | worker | 원본 키 | `notification-worker-dlt` | MongoDB 저장이 성공한 뒤에만 ack |
 
@@ -183,7 +183,7 @@ notification-service만 HTTP API를 갖는다. 경로 앞에 `/api/v1`이 붙는
 
 | Method | Path | 설명 |
 | --- | --- | --- |
-| POST | `/notifications` | 알림 요청 접수. `requestId`로 멱등, `202` |
+| POST | `/notifications` | 알림 요청 접수. `requestId`로 멱등, `202`. 같은 요청을 저장하는 중이면 `409` |
 | GET | `/admin/notifications` | DEAD 알림 목록 |
 | GET | `/admin/notifications/{notificationId}/histories` | 알림 한 건의 상태 전이 이력 |
 | POST | `/admin/notifications/{notificationId}/recover` | DEAD 알림을 `REQUESTED`로 복구. 발행을 기다리거나 발행 중인 outbox가 있으면 `409` |

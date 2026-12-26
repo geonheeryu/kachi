@@ -51,6 +51,9 @@ object NotificationServiceMetricContract {
             const val ACCEPTED = "accepted"
             const val DUPLICATED = "duplicated"
             const val INVALID = "invalid"
+
+            /** 같은 요청의 앞선 접수가 끝나지 않아 저장하지 못한 결과. */
+            const val IN_PROGRESS = "in_progress"
             const val FAILED = "failed"
         }
 

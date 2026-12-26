@@ -12,5 +12,6 @@ enum class ErrorCode(
     NOT_FOUND(HttpStatus.NOT_FOUND, "요청한 리소스를 찾을 수 없습니다"),
     DOMAIN_INVARIANT(HttpStatus.CONFLICT, "도메인 상태 전이 위반"),
     DUPLICATE_REQUEST(HttpStatus.CONFLICT, "이미 처리된 요청입니다"),
+    REQUEST_IN_PROGRESS(HttpStatus.CONFLICT, "같은 요청을 처리하고 있습니다"),
     INTERNAL_ERROR(HttpStatus.INTERNAL_SERVER_ERROR, "서버 내부 오류가 발생했습니다"),
 }
