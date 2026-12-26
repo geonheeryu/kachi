@@ -1,6 +1,6 @@
 package me.rgunny.kachi.notification.application.port.inbound.admin
 
-import me.rgunny.kachi.notification.application.port.inbound.admin.model.DeadNotificationQuery
+import me.rgunny.kachi.notification.application.port.inbound.admin.model.UnresolvedNotificationQuery
 import me.rgunny.kachi.notification.application.port.inbound.admin.model.NotificationAdminResult
 import me.rgunny.kachi.notification.application.port.inbound.admin.model.NotificationHistoryQuery
 import me.rgunny.kachi.notification.application.port.inbound.admin.model.NotificationHistoryResult
@@ -13,9 +13,9 @@ import me.rgunny.kachi.notification.application.port.inbound.admin.model.Recover
 interface NotificationAdminUseCase {
 
     /**
-     * 자동 dispatch 재시도 종료 상태인 DEAD notification 목록을 조회한다.
+     * 보내지 못했거나 나갔는지 모르는 채 끝난 알림을 최근에 바뀐 순서로 조회하는 함수.
      */
-    suspend fun findDead(query: DeadNotificationQuery): NotificationAdminResult
+    suspend fun findUnresolved(query: UnresolvedNotificationQuery): NotificationAdminResult
 
     /**
      * 특정 notification의 상태 전이 history를 조회한다.

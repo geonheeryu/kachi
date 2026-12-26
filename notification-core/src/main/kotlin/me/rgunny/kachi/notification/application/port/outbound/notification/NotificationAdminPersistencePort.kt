@@ -10,9 +10,9 @@ import me.rgunny.kachi.notification.domain.NotificationId
 interface NotificationAdminPersistencePort {
 
     /**
-     * 최신 변경 시각 기준으로 DEAD notification을 조회한다.
+     * 보내지 못했거나 나갔는지 모르는 채 끝난 알림을 최근에 바뀐 순서로 조회하는 함수.
      */
-    suspend fun findDead(batchSize: Int): List<Notification>
+    suspend fun findUnresolved(batchSize: Int): List<Notification>
 
     /**
      * notification 상태 전이 history를 생성 시각 오름차순으로 조회한다.

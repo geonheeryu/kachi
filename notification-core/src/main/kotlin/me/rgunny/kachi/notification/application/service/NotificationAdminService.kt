@@ -3,7 +3,7 @@ package me.rgunny.kachi.notification.application.service
 import java.time.Clock
 import java.time.Instant
 import me.rgunny.kachi.notification.application.port.inbound.admin.NotificationAdminUseCase
-import me.rgunny.kachi.notification.application.port.inbound.admin.model.DeadNotificationQuery
+import me.rgunny.kachi.notification.application.port.inbound.admin.model.UnresolvedNotificationQuery
 import me.rgunny.kachi.notification.application.port.inbound.admin.model.NotificationAdminResult
 import me.rgunny.kachi.notification.application.port.inbound.admin.model.NotificationHistoryQuery
 import me.rgunny.kachi.notification.application.port.inbound.admin.model.NotificationHistoryResult
@@ -36,8 +36,8 @@ class NotificationAdminService(
     private val clock: Clock,
 ) : NotificationAdminUseCase {
 
-    override suspend fun findDead(query: DeadNotificationQuery): NotificationAdminResult {
-        val notifications = adminPersistencePort.findDead(query.batchSize)
+    override suspend fun findUnresolved(query: UnresolvedNotificationQuery): NotificationAdminResult {
+        val notifications = adminPersistencePort.findUnresolved(query.batchSize)
             .map(NotificationSummary::from)
 
         return NotificationAdminResult(notifications)

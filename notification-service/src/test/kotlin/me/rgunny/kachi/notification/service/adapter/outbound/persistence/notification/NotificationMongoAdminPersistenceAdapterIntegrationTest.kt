@@ -37,15 +37,16 @@ class NotificationMongoAdminPersistenceAdapterIntegrationTest : PersistenceAdapt
     }
 
     @Test
-    @DisplayName("DEAD notification 목록을 최신 변경순으로 조회한다")
-    fun findDead() = runBlocking {
-        val older = notificationPersistenceAdapter.save(deadNotification("request-old", NOW.plusSeconds(10)))
-        val newer = notificationPersistenceAdapter.save(deadNotification("request-new", NOW.plusSeconds(20)))
+    @DisplayName("DEAD와 OUTCOME_UNKNOWN 알림을 최신 변경순으로 함께 조회한다")
+    fun findUnresolved() = runBlocking {
+        val oldest = notificationPersistenceAdapter.save(deadNotification("request-oldest", NOW.plusSeconds(10)))
+        val unknown = notificationPersistenceAdapter.save(unknownNotification("request-unknown", NOW.plusSeconds(20)))
+        val newest = notificationPersistenceAdapter.save(deadNotification("request-newest", NOW.plusSeconds(30)))
         notificationPersistenceAdapter.save(requestedNotification("request-live"))
 
-        val result = adapter.findDead(batchSize = 10)
+        val result = adapter.findUnresolved(batchSize = 10)
 
-        assertEquals(listOf(newer.id, older.id), result.map { it.id })
+        assertEquals(listOf(newest.id, unknown.id, oldest.id), result.map { it.id })
     }
 
     @Test
@@ -65,6 +66,12 @@ class NotificationMongoAdminPersistenceAdapterIntegrationTest : PersistenceAdapt
             .markProcessing(deadAt.minusSeconds(2), "worker-1")
             .markFailed(deadAt.minusSeconds(1), "invalid recipient")
             .markDead(deadAt, "invalid recipient")
+    }
+
+    private fun unknownNotification(requestId: String, endedAt: Instant): Notification {
+        return requestedNotification(requestId)
+            .markProcessing(endedAt.minusSeconds(1), "worker-1")
+            .markOutcomeUnknown(endedAt, "response timeout")
     }
 
     private fun requestedNotification(requestId: String = "request-1"): Notification {
