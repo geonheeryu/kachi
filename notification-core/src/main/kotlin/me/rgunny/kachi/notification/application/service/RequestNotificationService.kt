@@ -12,6 +12,7 @@ import me.rgunny.kachi.notification.application.port.outbound.notification.Notif
 import me.rgunny.kachi.notification.application.port.outbound.notification.NotificationRequestPersistencePort
 import me.rgunny.kachi.notification.domain.Notification
 import me.rgunny.kachi.notification.domain.NotificationOutbox
+import me.rgunny.kachi.notification.exception.NotificationRequestInProgressException
 
 /**
  * 외부 알림 요청 접수 application service.
@@ -33,7 +34,7 @@ class RequestNotificationService(
         val acquired = deduplicationPort.acquire(dedupeKey, policy.dedupeTtl)
 
         // 3. 마커가 이미 있으면 접수된 알림을 찾아 같은 결과로 응답한다.
-        // 알림이 없으면 앞선 접수가 저장하기 전에 멈춘 것이므로 신규 요청으로 이어 간다.
+        // 알림이 없으면 앞선 접수가 저장하기 전에 멈췄거나 아직 저장하는 중이므로 신규 요청으로 이어 간다.
         if (!acquired) {
             notificationPersistencePort.findByRequestId(command.requestId)
                 ?.let { return it.toResult(duplicated = true) }
@@ -64,7 +65,7 @@ class RequestNotificationService(
             )
 
             // 6. 알림 접수와 dispatch 발행 대기열은 같은 DB transaction 경계에서 확정한다.
-            // Redis dedupe는 MongoDB rollback 대상이 아니므로, 저장 실패 시 catch 블록에서 별도로 해제한다.
+            // Redis dedupe는 MongoDB rollback 대상이 아니므로, 이 접수가 잡은 마커는 저장 실패 시 catch 블록에서 별도로 해제한다.
             val savedNotification = requestPersistencePort.saveRequested(notification, outbox)
 
             // 7. 같은 요청이 먼저 저장됐으면 그 알림으로 응답한다.
@@ -85,7 +86,7 @@ class RequestNotificationService(
 
     private suspend fun findStored(requestId: String): Notification {
         return notificationPersistencePort.findByRequestId(requestId)
-            ?: throw IllegalStateException("notification lost the save race but the winner is not found. requestId=$requestId")
+            ?: throw NotificationRequestInProgressException(requestId)
     }
 
     private fun Notification.toResult(duplicated: Boolean): RequestNotificationResult {

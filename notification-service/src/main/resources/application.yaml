@@ -44,6 +44,10 @@ kachi:
       retry:
         max-attempts: 3
         backoff: PT1S
+      # 끊긴 접수의 트랜잭션을 MongoDB가 정리하는 시간(기본값에서 최대 90초)보다 긴 2분
+      in-progress-retry:
+        max-attempts: 25
+        backoff: PT5S
     dispatch:
       topic: notification.dispatch
     outbox:

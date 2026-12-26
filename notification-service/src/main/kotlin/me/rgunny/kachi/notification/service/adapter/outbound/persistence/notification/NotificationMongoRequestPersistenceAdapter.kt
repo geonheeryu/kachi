@@ -45,7 +45,7 @@ class NotificationMongoRequestPersistenceAdapter(
         } catch (exception: DuplicateKeyException) {
             null
         } catch (exception: DataAccessException) {
-            // 같은 requestId를 저장하던 다른 트랜잭션이 끝나기 전이면 unique 위반이 아니라 write conflict로 진다.
+            // 같은 requestId를 저장하던 다른 트랜잭션이 끝나기 전에 나는 write conflict
             if (!exception.isMongoWriteConflict()) {
                 throw exception
             }

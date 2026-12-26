@@ -17,6 +17,7 @@ data class NotificationServiceProperties(
         val dedupeTtl: Duration,
         val dlt: Dlt,
         val retry: Retry,
+        val inProgressRetry: Retry,
     ) {
 
         data class Dlt(

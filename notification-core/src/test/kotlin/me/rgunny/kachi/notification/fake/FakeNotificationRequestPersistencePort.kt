@@ -14,11 +14,17 @@ class FakeNotificationRequestPersistencePort(
     /** 저장하기 직전에 다른 접수가 먼저 저장한 알림. */
     var savedByOther: Notification? = null
 
+    /** 다른 접수가 저장을 끝내지 않아 그 알림이 조회되지 않는 채로 지는지 여부. */
+    var savingByOther: Boolean = false
+
     override suspend fun saveRequested(
         notification: Notification,
         outbox: NotificationOutbox,
     ): Notification? {
         saveFailure?.let { throw it }
+        if (savingByOther) {
+            return null
+        }
         savedByOther?.let { notificationPersistencePort.put(it) }
         if (notificationPersistencePort.findByRequestId(notification.requestId) != null) {
             return null

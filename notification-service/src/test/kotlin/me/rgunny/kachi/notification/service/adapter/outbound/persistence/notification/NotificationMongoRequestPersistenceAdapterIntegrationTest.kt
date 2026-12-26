@@ -5,10 +5,12 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.reactor.awaitSingle
 import kotlinx.coroutines.runBlocking
 import me.rgunny.kachi.notification.domain.Notification
@@ -21,6 +23,7 @@ import me.rgunny.kachi.notification.service.adapter.outbound.persistence.notific
 import me.rgunny.kachi.notification.service.adapter.outbound.persistence.outbox.NotificationMongoOutboxPersistenceAdapter
 import me.rgunny.kachi.notification.service.adapter.outbound.persistence.outbox.NotificationOutboxDocument
 import me.rgunny.kachi.notification.service.adapter.outbound.persistence.outbox.NotificationOutboxDocumentMapper
+import me.rgunny.kachi.notification.service.support.MongoIndexes
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
@@ -28,6 +31,7 @@ import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.data.mongodb.core.ReactiveMongoTemplate
 import org.springframework.data.mongodb.core.query.Query
 import org.springframework.transaction.reactive.TransactionalOperator
+import org.springframework.transaction.reactive.executeAndAwait
 
 @DisplayName("NotificationMongoRequestPersistenceAdapter 통합 테스트")
 class NotificationMongoRequestPersistenceAdapterIntegrationTest : PersistenceAdapterIntegrationTest() {
@@ -56,6 +60,7 @@ class NotificationMongoRequestPersistenceAdapterIntegrationTest : PersistenceAda
     fun cleanUp() {
         mongoTemplate.remove(Query(), NotificationOutboxDocument::class.java).block()
         mongoTemplate.remove(Query(), NotificationDocument::class.java).block()
+        MongoIndexes(mongoTemplate).createDeclared(NotificationDocument::class)
     }
 
     @Test
@@ -100,6 +105,30 @@ class NotificationMongoRequestPersistenceAdapterIntegrationTest : PersistenceAda
         val winner = saved.filterNotNull().single()
         assertEquals(winner.id, notificationPersistenceAdapter.findByRequestId("request-concurrent")?.id)
         assertEquals(1, countOutboxes())
+    }
+
+    @Test
+    @DisplayName("같은 requestId를 먼저 저장하던 트랜잭션이 끝나지 않았으면 null을 돌려주고, 취소된 뒤에는 저장한다")
+    fun saveRequestedAfterAbandonedTransaction() = runBlocking {
+        val saving = CompletableDeferred<Unit>()
+        val abandon = CompletableDeferred<Unit>()
+        val abandoned = launch {
+            transactionalOperator.executeAndAwait { transaction ->
+                mongoTemplate.save(notificationMapper.toDocument(notification("request-abandoned"))).awaitSingle()
+                saving.complete(Unit)
+                abandon.await()
+                transaction.setRollbackOnly()
+            }
+        }
+        saving.await()
+        val retried = notification("request-abandoned")
+
+        assertNull(adapter.saveRequested(retried, outbox(retried.id)))
+        assertNull(notificationPersistenceAdapter.findByRequestId("request-abandoned"))
+
+        abandon.complete(Unit)
+        abandoned.join()
+        assertEquals(retried.id, adapter.saveRequested(retried, outbox(retried.id))?.id)
     }
 
     @Test

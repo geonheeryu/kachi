@@ -4,6 +4,7 @@ import me.rgunny.kachi.notification.application.port.inbound.request.model.Reque
 import me.rgunny.kachi.notification.domain.Notification
 import me.rgunny.kachi.notification.domain.NotificationChannel
 import me.rgunny.kachi.notification.domain.NotificationStatus
+import me.rgunny.kachi.notification.exception.NotificationRequestInProgressException
 import me.rgunny.kachi.notification.fake.FakeDeduplicationPort
 import me.rgunny.kachi.notification.fake.FakeEventSerializer
 import me.rgunny.kachi.notification.fake.FakeNotificationPersistencePort
@@ -115,6 +116,31 @@ class RequestNotificationServiceTest {
         assertTrue(result.duplicated)
         assertTrue(outboxPersistence.saved.isEmpty())
         assertTrue(deduplication.releasedKeys.isEmpty())
+    }
+
+    @Test
+    @DisplayName("같은 요청을 먼저 저장하던 접수가 끝나지 않았으면 예외로 끝내고 멱등 마커를 해제한다")
+    fun rejectWhileOtherIsSaving() {
+        val notificationPersistence = FakeNotificationPersistencePort()
+        val outboxPersistence = FakeOutboxPersistencePort()
+        val requestPersistence = FakeNotificationRequestPersistencePort(notificationPersistence, outboxPersistence).also {
+            it.savingByOther = true
+        }
+        val deduplication = FakeDeduplicationPort()
+        val service = service(
+            notificationPersistence,
+            outboxPersistence,
+            deduplication,
+            FakeEventSerializer(),
+            requestPersistence,
+        )
+
+        val exception = assertFailsWith<NotificationRequestInProgressException> {
+            runSuspend { service.request(command()) }
+        }
+
+        assertEquals(REQUEST_ID, exception.requestId)
+        assertEquals(1, deduplication.releasedKeys.size)
     }
 
     @Test
