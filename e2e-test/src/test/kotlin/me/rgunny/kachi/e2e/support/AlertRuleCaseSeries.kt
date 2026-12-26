@@ -1,7 +1,7 @@
 package me.rgunny.kachi.e2e.support
 
 /** 시계열의 길이(분). */
-private const val MINUTES = 60
+private const val MINUTES = 140
 
 /** 분마다의 값을 promtool의 표기로 바꾸는 함수(null이면 그 분에 시계열이 없음). */
 fun gauge(valueAt: (Int) -> Number?): String {
@@ -20,3 +20,8 @@ fun counter(increaseAt: (Int) -> Int): String {
     val values = (0 until MINUTES).runningFold(0) { total, minute -> total + increaseAt(minute) }
     return gauge { values[it] }
 }
+
+fun constant(value: Number): String = gauge { value }
+
+/** 0분에 시작해 1분에 60초씩 자라는 나이나 시각. */
+fun aging(): String = gauge { it * 60 }
