@@ -37,6 +37,7 @@ import kotlin.test.assertContains
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 @DisplayName("TelegramNotificationSender")
@@ -80,6 +81,21 @@ class TelegramNotificationSenderTest {
         assertEquals(RetryFailureCode.VENDOR_RATE_LIMITED.code, failure.code)
         assertEquals(429, failure.statusCode)
         assertEquals(7_000, failure.retryAfterMillis)
+    }
+
+    @Test
+    @DisplayName("millis로 바꿀 수 없을 만큼 큰 retry_after는 값 없는 rate limit 실패로 분류한다")
+    fun rateLimitedWithOverflowingRetryAfter() = runBlocking {
+        val sender = senderOf(
+            CapturingExchangeFunction(
+                status = HttpStatus.TOO_MANY_REQUESTS,
+                body = """{"ok":false,"error_code":429,"parameters":{"retry_after":${Long.MAX_VALUE / 1000 + 1}}}""",
+            )
+        )
+
+        val result = sender.send(command())
+
+        assertNull(assertIs<SendNotificationResult.RateLimited>(result).failure.retryAfterMillis)
     }
 
     @Test

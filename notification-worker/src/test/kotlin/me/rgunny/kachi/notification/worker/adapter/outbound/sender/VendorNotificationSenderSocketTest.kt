@@ -26,11 +26,6 @@ import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
 
-/**
- * sender config의 `@Bean` 메서드로 만든 WebClient와 sender로 로컬 소켓 서버에 보내는 vendor sender 테스트.
- *
- * 예외 타입이 아니라 sender 결과만 단언한다.
- */
 @DisplayName("vendor sender 로컬 소켓")
 class VendorNotificationSenderSocketTest {
 

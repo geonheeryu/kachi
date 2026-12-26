@@ -9,8 +9,6 @@ import org.slf4j.Logger
 
 /**
  * vendor HTTP 호출의 요청 예외와 응답 timeout status를 나누는 공통 분류기.
- *
- * 요청을 보내기 전의 실패만 재시도할 수 있는 일시 실패로 보고, 그 밖의 예외는 모두 결과 불명으로 본다.
  */
 internal object VendorRequestFailureClassifier {
     private const val HTTP_GATEWAY_TIMEOUT = 504
