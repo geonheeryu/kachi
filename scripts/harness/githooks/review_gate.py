@@ -4,7 +4,6 @@
 
 pre-push 훅이 옆에 설치된 사본을 부르고 stdin의 ref 줄을 넘긴다. 설치된 뒤 혼자 돌므로 표준 라이브러리만 쓴다.
 note(refs/notes/kachi-review)의 형식은 pr-review 스킬의 "git notes" 절에 있다. 판정 값으로는 막지 않는다.
-내용이 바뀌지 않는 병합 커밋에는 1단 리뷰의 note를 요구하지 않는다.
 
 모드는 이 clone의 `git config --local kachi.reviewGate`다. 없거나 모르는 값이면 enforce다.
   enforce  note가 없거나 모자란 커밋이 있으면 push를 막는다
@@ -106,33 +105,15 @@ def has_stage1(note: list[str]) -> bool:
     return any(STAGE1.fullmatch(line) for line in note)
 
 
-def tree_of(sha: str) -> str:
-    return git("rev-parse", f"{sha}^{{tree}}").strip()
-
-
 def is_ancestor(sha: str, of: str) -> bool:
     """둘 가운데 하나라도 이 저장소에 없으면 git이 실패하고 False다."""
     return subprocess.run(["git", "merge-base", "--is-ancestor", sha, of], capture_output=True).returncode == 0
 
 
-def is_unchanged_merge(sha: str) -> bool:
-    """1단 리뷰를 면제하는 병합 커밋인지 본다. 앞 PR이 squash로 병합된 main을, 앞 PR의 커밋이 이미 든 브랜치에 병합한 것이다.
-
-    결과의 내용이 첫 부모와 같고, 둘째 부모인 main 커밋의 내용이 첫 부모의 이력에서 1단이 본 커밋의 내용과 같아야 한다.
-    2단의 대조(review_bot/stage1.py의 unchanged_merges)는 base가 main인 PR에서만 이 커밋을 면제한다.
-    """
-    parents = git("rev-list", "--parents", "-n", "1", sha).split()[1:]
-    if len(parents) != 2 or tree_of(sha) != tree_of(parents[0]) or not is_ancestor(parents[1], "origin/main"):
-        return False
-    merged = tree_of(parents[1])
-    own = git("rev-list", "--no-commit-header", "--format=%H %T", parents[0], "--not", "origin/main").splitlines()
-    return any(tree == merged and has_stage1(note_lines(commit)) for commit, tree in (line.split() for line in own))
-
-
 def missing_lines(sha: str) -> list[str]:
     """커밋의 note에 빠진 줄"""
     note = note_lines(sha)
-    missing = [] if has_stage1(note) or is_unchanged_merge(sha) else ["stage1:"]
+    missing = [] if has_stage1(note) else ["stage1:"]
     wanted = [f"verify: {name} pass" for name in requirements([sha]) if name != NONE]
     return missing + [line for line in wanted if line not in note]
 

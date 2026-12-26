@@ -1,9 +1,12 @@
 package me.rgunny.kachi.ai.adapter.outbound.persistence.story
 
 import java.time.Instant
+import java.util.UUID
 import kotlinx.coroutines.reactor.awaitSingle
 import kotlinx.coroutines.reactor.awaitSingleOrNull
+import me.rgunny.kachi.ai.adapter.outbound.persistence.quarantine.StoryQuarantineMongoDocument
 import me.rgunny.kachi.ai.application.port.outbound.story.AiStoryPersistencePort
+import me.rgunny.kachi.ai.domain.quarantine.StoryQuarantineStatus
 import me.rgunny.kachi.ai.domain.story.AiStory
 import me.rgunny.kachi.ai.domain.story.StoryId
 import org.springframework.data.domain.Sort
@@ -48,6 +51,7 @@ class AiStoryPersistenceAdapter(
     override suspend fun findSummaryDue(threshold: Instant, limit: Int): List<AiStory> {
         val criteria = Criteria.where("pendingCount").gte(1)
             .and("mergedInto").isNull()
+            .and("_id").nin(findQuarantinedStoryIds())
             .orOperator(
                 Criteria.where("latestVersionAt").lte(threshold),
                 Criteria().andOperator(
@@ -108,6 +112,16 @@ class AiStoryPersistenceAdapter(
 
             true
         }
+    }
+
+    private suspend fun findQuarantinedStoryIds(): List<UUID> {
+        return mongoTemplate.query(StoryQuarantineMongoDocument::class.java)
+            .distinct("storyId")
+            .matching(Query(Criteria.where("status").`is`(StoryQuarantineStatus.QUARANTINED.name)))
+            .`as`(UUID::class.java)
+            .all()
+            .collectList()
+            .awaitSingle()
     }
 
     private fun casQuery(storyId: StoryId, expectedVersion: Long): Query {

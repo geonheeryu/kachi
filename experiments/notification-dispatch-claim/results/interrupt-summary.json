@@ -1,0 +1,394 @@
+{
+ "freeze": {
+  "total": 1000,
+  "before": {
+   "not_ready": {
+    "runs": [
+     110,
+     121,
+     120
+    ],
+    "median": 120
+   },
+   "not_saved": {
+    "runs": [
+     0,
+     0,
+     0
+    ],
+    "median": 0
+   },
+   "never_sent": {
+    "runs": [
+     2,
+     2,
+     3
+    ],
+    "median": 2
+   },
+   "not_sent_status": [
+    {
+     "PUBLISHED": 2
+    },
+    {
+     "PUBLISHED": 2
+    },
+    {
+     "PUBLISHED": 3
+    }
+   ],
+   "dispatch_dlt": {
+    "runs": [
+     2,
+     2,
+     3
+    ],
+    "median": 2
+   },
+   "requested_dlt": {
+    "runs": [
+     0,
+     0,
+     0
+    ],
+    "median": 0
+   },
+   "publish_tick_failures": {
+    "runs": [
+     0,
+     0,
+     0
+    ],
+    "median": 0
+   },
+   "rounds_interrupted_while_publishing": {
+    "runs": [
+     5,
+     5,
+     5
+    ],
+    "median": 5
+   },
+   "rounds_interrupted_between_ticks": {
+    "runs": [
+     2,
+     5,
+     2
+    ],
+    "median": 2
+   },
+   "sent_twice_or_more": {
+    "runs": [
+     0,
+     0,
+     0
+    ],
+    "median": 0
+   },
+   "p50": {
+    "runs": [
+     6.757,
+     6.855,
+     6.893
+    ],
+    "median": 6.855
+   },
+   "p99": {
+    "runs": [
+     8.412,
+     8.284,
+     8.795
+    ],
+    "median": 8.412
+   }
+  },
+  "after": {
+   "not_ready": {
+    "runs": [
+     0,
+     0,
+     0
+    ],
+    "median": 0
+   },
+   "not_saved": {
+    "runs": [
+     0,
+     0,
+     0
+    ],
+    "median": 0
+   },
+   "never_sent": {
+    "runs": [
+     0,
+     0,
+     0
+    ],
+    "median": 0
+   },
+   "not_sent_status": [
+    {},
+    {},
+    {}
+   ],
+   "dispatch_dlt": {
+    "runs": [
+     0,
+     0,
+     0
+    ],
+    "median": 0
+   },
+   "requested_dlt": {
+    "runs": [
+     0,
+     0,
+     0
+    ],
+    "median": 0
+   },
+   "publish_tick_failures": {
+    "runs": [
+     0,
+     0,
+     0
+    ],
+    "median": 0
+   },
+   "rounds_interrupted_while_publishing": {
+    "runs": [
+     2,
+     4,
+     3
+    ],
+    "median": 3
+   },
+   "rounds_interrupted_between_ticks": {
+    "runs": [
+     6,
+     5,
+     5
+    ],
+    "median": 5
+   },
+   "sent_twice_or_more": {
+    "runs": [
+     0,
+     0,
+     0
+    ],
+    "median": 0
+   },
+   "p50": {
+    "runs": [
+     5.719,
+     5.449,
+     6.027
+    ],
+    "median": 5.719
+   },
+   "p99": {
+    "runs": [
+     7.076,
+     6.996,
+     6.965
+    ],
+    "median": 6.996
+   }
+  }
+ },
+ "kill": {
+  "total": 800,
+  "before": {
+   "not_ready": {
+    "runs": [
+     95,
+     92,
+     97
+    ],
+    "median": 95
+   },
+   "not_saved": {
+    "runs": [
+     0,
+     0,
+     0
+    ],
+    "median": 0
+   },
+   "never_sent": {
+    "runs": [
+     0,
+     0,
+     0
+    ],
+    "median": 0
+   },
+   "not_sent_status": [
+    {},
+    {},
+    {}
+   ],
+   "dispatch_dlt": {
+    "runs": [
+     1,
+     0,
+     1
+    ],
+    "median": 1
+   },
+   "requested_dlt": {
+    "runs": [
+     0,
+     0,
+     0
+    ],
+    "median": 0
+   },
+   "publish_tick_failures": {
+    "runs": [
+     0,
+     0,
+     0
+    ],
+    "median": 0
+   },
+   "rounds_interrupted_while_publishing": {
+    "runs": [
+     3,
+     2,
+     2
+    ],
+    "median": 2
+   },
+   "rounds_interrupted_between_ticks": {
+    "runs": [
+     1,
+     2,
+     2
+    ],
+    "median": 2
+   },
+   "sent_twice_or_more": {
+    "runs": [
+     0,
+     0,
+     0
+    ],
+    "median": 0
+   },
+   "p50": {
+    "runs": [
+     6.461,
+     6.433,
+     6.575
+    ],
+    "median": 6.461
+   },
+   "p99": {
+    "runs": [
+     9.145,
+     9.186,
+     9.433
+    ],
+    "median": 9.186
+   }
+  },
+  "after": {
+   "not_ready": {
+    "runs": [
+     0,
+     0,
+     0
+    ],
+    "median": 0
+   },
+   "not_saved": {
+    "runs": [
+     0,
+     0,
+     0
+    ],
+    "median": 0
+   },
+   "never_sent": {
+    "runs": [
+     0,
+     0,
+     0
+    ],
+    "median": 0
+   },
+   "not_sent_status": [
+    {},
+    {},
+    {}
+   ],
+   "dispatch_dlt": {
+    "runs": [
+     0,
+     0,
+     0
+    ],
+    "median": 0
+   },
+   "requested_dlt": {
+    "runs": [
+     0,
+     0,
+     0
+    ],
+    "median": 0
+   },
+   "publish_tick_failures": {
+    "runs": [
+     0,
+     0,
+     0
+    ],
+    "median": 0
+   },
+   "rounds_interrupted_while_publishing": {
+    "runs": [
+     3,
+     2,
+     2
+    ],
+    "median": 2
+   },
+   "rounds_interrupted_between_ticks": {
+    "runs": [
+     1,
+     2,
+     2
+    ],
+    "median": 2
+   },
+   "sent_twice_or_more": {
+    "runs": [
+     0,
+     0,
+     0
+    ],
+    "median": 0
+   },
+   "p50": {
+    "runs": [
+     5.542,
+     5.602,
+     5.429
+    ],
+    "median": 5.542
+   },
+   "p99": {
+    "runs": [
+     7.899,
+     7.637,
+     7.448
+    ],
+    "median": 7.637
+   }
+  }
+ }
+}

@@ -14,6 +14,9 @@ java {
     }
 }
 
+extra["jooqPackage"] = "me.rgunny.kachi.notification.routing.adapter.outbound.persistence.jooq"
+apply(from = rootProject.file("gradle/generate-jooq.gradle.kts"))
+
 dependencies {
     implementation(project(":ai-contract"))
     implementation(project(":notification-contract"))
@@ -29,6 +32,9 @@ dependencies {
     implementation("org.springframework.boot:spring-boot-starter-actuator")
     implementation("io.micrometer:micrometer-registry-prometheus")
     implementation("tools.jackson.module:jackson-module-kotlin")
+
+    // jOOQ(버전은 Spring Boot가 정함)
+    implementation("org.jooq:jooq")
 
     // Messaging
     implementation("org.springframework.boot:spring-boot-starter-kafka")
@@ -48,6 +54,12 @@ dependencies {
     testImplementation("org.springframework.boot:spring-boot-testcontainers")
     testImplementation("org.testcontainers:testcontainers-mongodb")
     testImplementation("org.testcontainers:testcontainers-kafka")
+    testImplementation("org.testcontainers:testcontainers-mysql")
+
+    // 만든 jOOQ 코드를 MySQL에서 확인하는 테스트
+    testImplementation("org.flywaydb:flyway-core")
+    testRuntimeOnly("org.flywaydb:flyway-mysql")
+    testRuntimeOnly("com.mysql:mysql-connector-j")
 }
 
 tasks.withType<Test> {

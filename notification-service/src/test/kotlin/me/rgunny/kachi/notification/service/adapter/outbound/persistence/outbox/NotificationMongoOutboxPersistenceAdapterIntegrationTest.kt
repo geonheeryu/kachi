@@ -21,6 +21,7 @@ import me.rgunny.kachi.notification.service.adapter.outbound.persistence.notific
 import me.rgunny.kachi.notification.service.adapter.outbound.persistence.notification.NotificationHistoryDocument
 import me.rgunny.kachi.notification.service.adapter.outbound.persistence.notification.NotificationMongoPersistenceAdapter
 import me.rgunny.kachi.notification.service.adapter.outbound.persistence.outbox.NotificationOutboxDocument
+import me.rgunny.kachi.notification.service.support.putOutbox
 import me.rgunny.kachi.notification.service.support.MongoIndexes
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.DisplayName
@@ -55,18 +56,16 @@ class NotificationMongoOutboxPersistenceAdapterIntegrationTest : PersistenceAdap
     }
 
     @Nested
-    @DisplayName("save/find")
-    inner class SaveFind {
+    @DisplayName("findById()")
+    inner class FindById {
 
         @Test
-        @DisplayName("NotificationOutbox aggregate를 저장하고 조회한다")
-        fun saveAndFind() = runBlocking {
-            val outbox = outbox()
+        @DisplayName("저장된 outbox를 식별자로 조회한다")
+        fun findOutbox() = runBlocking {
+            val outbox = mongoTemplate.putOutbox(outbox())
 
-            val saved = adapter.save(outbox)
             val found = adapter.findById(outbox.id)
 
-            assertEquals(outbox.id, saved.id)
             assertNotNull(found)
             assertEquals(outbox.id, found.id)
             assertEquals(NotificationOutboxStatus.PENDING, found.outboxStatus)
@@ -83,8 +82,8 @@ class NotificationMongoOutboxPersistenceAdapterIntegrationTest : PersistenceAdap
             val due = outbox(partitionKey = "due")
             val publishing = outbox(partitionKey = "publishing")
                 .markPublishing(Instant.parse("2026-06-16T00:00:01Z"), "publisher-1")
-            adapter.save(due)
-            adapter.save(publishing)
+            mongoTemplate.putOutbox(due)
+            mongoTemplate.putOutbox(publishing)
 
             val result = adapter.findPublishable(Instant.parse("2026-06-16T00:00:10Z"), 10)
 
@@ -111,8 +110,8 @@ class NotificationMongoOutboxPersistenceAdapterIntegrationTest : PersistenceAdap
                     now = Instant.parse("2026-06-16T00:00:02Z"),
                 )
             val pending = outbox(partitionKey = "pending")
-            adapter.save(dead)
-            adapter.save(pending)
+            mongoTemplate.putOutbox(dead)
+            mongoTemplate.putOutbox(pending)
 
             val result = adapter.findDead(batchSize = 10)
 
@@ -127,8 +126,8 @@ class NotificationMongoOutboxPersistenceAdapterIntegrationTest : PersistenceAdap
         @Test
         @DisplayName("claim 여부에 상관없이 가장 먼저 만든 행의 생성 시각을 찾는다")
         fun findOldestAmongStatuses() = runBlocking {
-            adapter.save(outbox(now = createdAt.minusSeconds(100)))
-            adapter.save(outbox(now = createdAt.minusSeconds(300)).markPublishing(claimedAt, PUBLISHER))
+            mongoTemplate.putOutbox(outbox(now = createdAt.minusSeconds(100)))
+            mongoTemplate.putOutbox(outbox(now = createdAt.minusSeconds(300)).markPublishing(claimedAt, PUBLISHER))
 
             assertEquals(createdAt.minusSeconds(300), adapter.findOldestCreatedAt(UNPUBLISHED))
         }
@@ -136,7 +135,7 @@ class NotificationMongoOutboxPersistenceAdapterIntegrationTest : PersistenceAdap
         @Test
         @DisplayName("고른 상태의 행이 없으면 null이다")
         fun returnNullWithoutMatchingStatus() = runBlocking {
-            adapter.save(deadOutbox())
+            mongoTemplate.putOutbox(deadOutbox())
 
             assertNull(adapter.findOldestCreatedAt(UNPUBLISHED))
         }
@@ -144,8 +143,8 @@ class NotificationMongoOutboxPersistenceAdapterIntegrationTest : PersistenceAdap
         @Test
         @DisplayName("상태와 생성 시각 index로 정렬 없이 찾는다")
         fun useStatusCreatedAtIndex() = runBlocking {
-            adapter.save(outbox())
-            adapter.save(deadOutbox())
+            mongoTemplate.putOutbox(outbox())
+            mongoTemplate.putOutbox(deadOutbox())
             val indexes = MongoIndexes(mongoTemplate)
             indexes.createDeclared(NotificationOutboxDocument::class)
 
@@ -160,17 +159,29 @@ class NotificationMongoOutboxPersistenceAdapterIntegrationTest : PersistenceAdap
     }
 
     @Nested
-    @DisplayName("countByStatus()")
-    inner class CountByStatus {
+    @DisplayName("countDead()")
+    inner class CountDead {
+
+        private val statuses = setOf(NotificationStatus.REQUESTED, NotificationStatus.DEAD)
 
         @Test
-        @DisplayName("고른 상태의 행만 센다")
-        fun countOnlyMatchingStatus() = runBlocking {
-            adapter.save(outbox())
-            adapter.save(deadOutbox())
-            adapter.save(deadOutbox())
+        @DisplayName("고른 상태의 알림이 가리키는 DEAD 행만 센다")
+        fun countDeadOfMatchingNotifications() = runBlocking {
+            val requested = notificationPersistenceAdapter.save(notificationAhead(NotificationStatus.REQUESTED))
+            val dead = notificationPersistenceAdapter.save(notificationAhead(NotificationStatus.DEAD))
+            val sent = notificationPersistenceAdapter.save(notificationAhead(NotificationStatus.SENT))
+            mongoTemplate.putOutbox(deadOutbox(requested.id))
+            mongoTemplate.putOutbox(deadOutbox(dead.id))
+            mongoTemplate.putOutbox(deadOutbox(sent.id))
+            claimedOutbox(requested.id)
 
-            assertEquals(2, adapter.countByStatus(NotificationOutboxStatus.DEAD))
+            assertEquals(2, adapter.countDead(statuses))
+        }
+
+        @Test
+        @DisplayName("셀 행이 없으면 0이다")
+        fun returnZeroWithoutRow() = runBlocking {
+            assertEquals(0, adapter.countDead(statuses))
         }
     }
 
@@ -183,7 +194,7 @@ class NotificationMongoOutboxPersistenceAdapterIntegrationTest : PersistenceAdap
         fun claimPublishing() = runBlocking {
             val outbox = outbox()
             val claimedAt = Instant.parse("2026-06-16T00:00:10Z")
-            adapter.save(outbox)
+            mongoTemplate.putOutbox(outbox)
 
             val claimed = adapter.claimPublishing(outbox.id, "publisher-1", claimedAt)
             val secondClaim = adapter.claimPublishing(outbox.id, "publisher-2", claimedAt)
@@ -210,7 +221,7 @@ class NotificationMongoOutboxPersistenceAdapterIntegrationTest : PersistenceAdap
                     ),
                     now = createdAt,
                 )
-            adapter.save(outbox)
+            mongoTemplate.putOutbox(outbox)
 
             val claimed = adapter.claimPublishing(outbox.id, "publisher-2", claimAt)
 
@@ -230,8 +241,8 @@ class NotificationMongoOutboxPersistenceAdapterIntegrationTest : PersistenceAdap
                 .markPublishing(Instant.parse("2026-06-16T00:00:10Z"), "publisher-1")
             val fresh = outbox(partitionKey = "fresh")
                 .markPublishing(Instant.parse("2026-06-16T00:00:50Z"), "publisher-1")
-            adapter.save(stale)
-            adapter.save(fresh)
+            mongoTemplate.putOutbox(stale)
+            mongoTemplate.putOutbox(fresh)
 
             val result = adapter.findStalePublishing(
                 threshold = Instant.parse("2026-06-16T00:00:30Z"),
@@ -301,7 +312,7 @@ class NotificationMongoOutboxPersistenceAdapterIntegrationTest : PersistenceAdap
         fun ignoreWhenAlreadyRecovered() = runBlocking {
             val claimed = claimedOutbox(NotificationId.newId())
             // 다음 tick이 timeout으로 회수해 PENDING으로 되돌린 상태
-            adapter.save(
+            mongoTemplate.putOutbox(
                 claimed.recordFailure(
                     reason = "publishing-timeout",
                     retryPolicy = retryPolicy(maxAttempts = 3),
@@ -467,15 +478,19 @@ class NotificationMongoOutboxPersistenceAdapterIntegrationTest : PersistenceAdap
         }
     }
 
-    private fun deadOutbox(): NotificationOutbox {
-        return outbox()
+    private fun deadOutbox(notificationId: NotificationId = NotificationId.newId()): NotificationOutbox {
+        return outbox(notificationId = notificationId)
             .markPublishing(claimedAt, PUBLISHER)
             .recordFailure(reason = "broker-down", retryPolicy = retryPolicy(maxAttempts = 1), now = transitionAt)
     }
 
-    private fun outbox(partitionKey: String = "user-1", now: Instant = createdAt): NotificationOutbox {
+    private fun outbox(
+        partitionKey: String = "user-1",
+        now: Instant = createdAt,
+        notificationId: NotificationId = NotificationId.newId(),
+    ): NotificationOutbox {
         return NotificationOutbox.create(
-            notificationId = NotificationId.newId(),
+            notificationId = notificationId,
             topic = "notification.dispatch",
             partitionKey = partitionKey,
             eventPayload = """{"notificationId":"n1"}""",
@@ -491,7 +506,7 @@ class NotificationMongoOutboxPersistenceAdapterIntegrationTest : PersistenceAdap
             eventPayload = """{"notificationId":"${notificationId.id}"}""",
             now = createdAt,
         )
-        adapter.save(outbox)
+        mongoTemplate.putOutbox(outbox)
 
         return adapter.claimPublishing(outbox.id, PUBLISHER, claimedAt)!!
     }

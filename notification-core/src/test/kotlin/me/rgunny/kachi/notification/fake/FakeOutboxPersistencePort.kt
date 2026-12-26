@@ -2,9 +2,11 @@ package me.rgunny.kachi.notification.fake
 
 import java.time.Instant
 import me.rgunny.kachi.notification.application.port.outbound.outbox.NotificationOutboxPersistencePort
+import me.rgunny.kachi.notification.domain.NotificationId
 import me.rgunny.kachi.notification.domain.NotificationOutbox
 import me.rgunny.kachi.notification.domain.NotificationOutboxId
 import me.rgunny.kachi.notification.domain.NotificationOutboxStatus
+import me.rgunny.kachi.notification.domain.NotificationStatus
 
 class FakeOutboxPersistencePort(
     private val publishable: List<NotificationOutbox> = emptyList(),
@@ -22,6 +24,9 @@ class FakeOutboxPersistencePort(
      */
     private val storedById = (publishable + stale + dead).associateBy { it.id }.toMutableMap()
 
+    /** 행이 가리키는 알림의 상태. */
+    private val notificationStatusById = mutableMapOf<NotificationId, NotificationStatus>()
+
     /**
      * 다른 tick이 이 행을 회수해 claim이 바뀐 상황을 만든다.
      */
@@ -29,10 +34,13 @@ class FakeOutboxPersistencePort(
         storedById[outbox.id] = outbox
     }
 
-    override suspend fun save(outbox: NotificationOutbox): NotificationOutbox {
+    fun putNotificationStatus(notificationId: NotificationId, status: NotificationStatus) {
+        notificationStatusById[notificationId] = status
+    }
+
+    fun save(outbox: NotificationOutbox) {
         saved += outbox
         storedById[outbox.id] = outbox
-        return outbox
     }
 
     override suspend fun findById(outboxId: NotificationOutboxId): NotificationOutbox? {
@@ -47,8 +55,11 @@ class FakeOutboxPersistencePort(
         return storedById.values.filter { it.outboxStatus in statuses }.minOfOrNull { it.createdAt }
     }
 
-    override suspend fun countByStatus(status: NotificationOutboxStatus): Long {
-        return storedById.values.count { it.outboxStatus == status }.toLong()
+    override suspend fun countDead(notificationStatuses: Set<NotificationStatus>): Long {
+        return storedById.values
+            .filter { it.outboxStatus == NotificationOutboxStatus.DEAD }
+            .count { notificationStatusById[it.notificationId] in notificationStatuses }
+            .toLong()
     }
 
     override suspend fun findPublishable(now: Instant, batchSize: Int): List<NotificationOutbox> {

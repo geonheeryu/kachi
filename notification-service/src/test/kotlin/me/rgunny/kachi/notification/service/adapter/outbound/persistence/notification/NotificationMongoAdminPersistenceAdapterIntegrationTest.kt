@@ -1,26 +1,20 @@
 package me.rgunny.kachi.notification.service.adapter.outbound.persistence.notification
 
+import java.time.Instant
 import kotlin.test.assertEquals
-import kotlin.test.assertNotNull
-import kotlin.test.assertNull
 import kotlinx.coroutines.runBlocking
 import me.rgunny.kachi.notification.domain.Notification
 import me.rgunny.kachi.notification.domain.NotificationChannel
-import me.rgunny.kachi.notification.domain.NotificationId
 import me.rgunny.kachi.notification.domain.NotificationOrigin
-import me.rgunny.kachi.notification.domain.NotificationOutbox
 import me.rgunny.kachi.notification.domain.NotificationStatus
 import me.rgunny.kachi.notification.service.adapter.outbound.persistence.PersistenceAdapterIntegrationTest
-import me.rgunny.kachi.notification.service.adapter.outbound.persistence.notification.NotificationDocument
-import me.rgunny.kachi.notification.service.adapter.outbound.persistence.notification.NotificationHistoryDocument
-import me.rgunny.kachi.notification.service.adapter.outbound.persistence.outbox.NotificationMongoOutboxPersistenceAdapter
 import me.rgunny.kachi.notification.service.adapter.outbound.persistence.outbox.NotificationOutboxDocument
+import me.rgunny.kachi.notification.service.fixture.NotificationServiceTestFixture.NOW
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.data.mongodb.core.ReactiveMongoTemplate
-import org.springframework.data.mongodb.core.query.Criteria
 import org.springframework.data.mongodb.core.query.Query
 
 @DisplayName("NotificationMongoAdminPersistenceAdapter 통합 테스트")
@@ -31,9 +25,6 @@ class NotificationMongoAdminPersistenceAdapterIntegrationTest : PersistenceAdapt
 
     @Autowired
     private lateinit var notificationPersistenceAdapter: NotificationMongoPersistenceAdapter
-
-    @Autowired
-    private lateinit var outboxPersistenceAdapter: NotificationMongoOutboxPersistenceAdapter
 
     @Autowired
     private lateinit var mongoTemplate: ReactiveMongoTemplate
@@ -69,51 +60,7 @@ class NotificationMongoAdminPersistenceAdapterIntegrationTest : PersistenceAdapt
         assertEquals(NotificationStatus.DEAD, result.last().toStatus)
     }
 
-    @Test
-    @DisplayName("DEAD notification을 REQUESTED로 복구하고 새 outbox와 history를 transaction으로 저장한다")
-    fun recoverDeadToRequested() = runBlocking {
-        val notification = notificationPersistenceAdapter.save(deadNotification())
-        val recovered = notification.recoverDeadToRequested(NOW.plusSeconds(5), "operator retry")
-        val outbox = outbox(recovered.id)
-
-        val saved = adapter.recoverDeadToRequested(recovered, outbox)
-
-        val found = notificationPersistenceAdapter.findById(notification.id)
-        assertNotNull(saved)
-        assertNotNull(found)
-        assertEquals(NotificationStatus.REQUESTED, found.status)
-        assertEquals(null, found.failureReason)
-        assertEquals(0, found.dispatchAttempts)
-        assertNotNull(outboxPersistenceAdapter.findById(outbox.id))
-        assertEquals(4, historyCount(notification.id))
-    }
-
-    @Test
-    @DisplayName("DEAD 조건이 불일치하면 outbox와 history를 저장하지 않는다")
-    fun skipWhenStatusMismatch() = runBlocking {
-        val notification = requestedNotification()
-        notificationPersistenceAdapter.save(notification)
-        val outbox = outbox(notification.id)
-
-        val saved = adapter.recoverDeadToRequested(notification, outbox)
-
-        assertNull(saved)
-        assertNull(outboxPersistenceAdapter.findById(outbox.id))
-        assertEquals(0, historyCount(notification.id))
-    }
-
-    private fun historyCount(notificationId: NotificationId): Int {
-        return mongoTemplate.count(
-            Query.query(Criteria.where("notificationId").`is`(notificationId.id.toString())),
-            NotificationHistoryDocument::class.java,
-        ).block()?.toInt() ?: 0
-    }
-
-    private fun deadNotification(): Notification {
-        return deadNotification("request-1", NOW.plusSeconds(4))
-    }
-
-    private fun deadNotification(requestId: String, deadAt: java.time.Instant): Notification {
+    private fun deadNotification(requestId: String, deadAt: Instant): Notification {
         return requestedNotification(requestId)
             .markProcessing(deadAt.minusSeconds(2), "worker-1")
             .markFailed(deadAt.minusSeconds(1), "invalid recipient")
@@ -130,19 +77,5 @@ class NotificationMongoAdminPersistenceAdapterIntegrationTest : PersistenceAdapt
             origin = NotificationOrigin.NONE,
             now = NOW,
         )
-    }
-
-    private fun outbox(notificationId: NotificationId): NotificationOutbox {
-        return NotificationOutbox.create(
-            notificationId = notificationId,
-            topic = "notification.dispatch",
-            partitionKey = "user-1",
-            eventPayload = """{"notificationId":"${notificationId.id}"}""",
-            now = NOW.plusSeconds(5),
-        )
-    }
-
-    private companion object {
-        val NOW = java.time.Instant.parse("2026-07-13T00:00:00Z")
     }
 }

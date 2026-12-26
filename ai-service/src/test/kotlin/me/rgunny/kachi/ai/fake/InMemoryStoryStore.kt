@@ -17,6 +17,7 @@ import me.rgunny.kachi.ai.domain.summary.StorySummary
  * story 상태·기사 사본·요약 버전 포트 셋을 한 저장 상태로 구현하는 fake.
  *
  * [attachOutcomeOverride]·[saveVersionResult]·[mergeResult]가 있으면 저장 상태와 무관하게 그 값을 돌려준다.
+ * 격리 기록이 이 저장 상태에 없어 [findSummaryDue]는 격리된 story도 돌려준다.
  */
 class InMemoryStoryStore :
     AiStoryPersistencePort,

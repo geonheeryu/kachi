@@ -111,7 +111,9 @@
   <text x="727" y="466" font-size="10.5" font-weight="700" fill="#a34a0c">사람</text>
   <rect x="860" y="465" width="150" height="60" rx="8" fill="#e8edfd" stroke="#2b55e0" stroke-width="1.6"/>
   <text x="935" y="494" font-weight="700" fill="#1b3aa8">다음 PR을 맞춤</text>
-  <text x="935" y="510" font-size="11" fill="#44546b">main 병합 · ready</text>
+  <text x="935" y="510" font-size="11" fill="#44546b">main 위로 · ready</text>
+  <rect x="932" y="454" width="34" height="16" rx="8" fill="#e4e9f1" stroke="#44546b" stroke-width="1"/>
+  <text x="949" y="466" font-size="10.5" font-weight="700" fill="#44546b">코드</text>
   <rect x="970" y="454" width="34" height="16" rx="8" fill="#efe7fb" stroke="#6b3fc0" stroke-width="1"/>
   <text x="987" y="466" font-size="10.5" font-weight="700" fill="#6b3fc0">AI</text>
 </g>

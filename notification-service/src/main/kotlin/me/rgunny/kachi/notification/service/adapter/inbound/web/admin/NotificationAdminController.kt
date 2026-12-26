@@ -68,7 +68,7 @@ class NotificationAdminController(
     }
 
     /**
-     * DEAD notification을 REQUESTED로 복구하고 새 dispatch outbox를 생성한다.
+     * `DEAD` 알림을 `REQUESTED`로 되돌리고 dispatch outbox를 다시 발행하게 하는 함수.
      */
     @PostMapping(ApiPaths.ADMIN_NOTIFICATION_RECOVER, version = ApiVersions.V1)
     suspend fun recoverDead(

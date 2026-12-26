@@ -59,14 +59,7 @@ class RequestNotificationService(
             )
 
             // 5. worker에 넘길 dispatch 메시지를 outbox payload로 고정한다.
-            val dispatchMessage = NotificationDispatchMessage(
-                notificationId = notification.id,
-                requestId = notification.requestId,
-                channel = notification.channel,
-                recipientId = notification.recipientId,
-                message = notification.message.orEmpty(),
-            )
-            val dispatchPayload = eventSerializer.serializeDispatch(dispatchMessage)
+            val dispatchPayload = eventSerializer.serializeDispatch(NotificationDispatchMessage.from(notification))
             val outbox = NotificationOutbox.create(
                 notificationId = notification.id,
                 topic = policy.dispatchTopic,

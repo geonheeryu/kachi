@@ -4,16 +4,15 @@ import java.time.Instant
 import me.rgunny.kachi.notification.domain.NotificationOutbox
 import me.rgunny.kachi.notification.domain.NotificationOutboxId
 import me.rgunny.kachi.notification.domain.NotificationOutboxStatus
+import me.rgunny.kachi.notification.domain.NotificationStatus
 
 /**
  * 알림 outbox 영속화 port.
  *
- * 구현체는 PENDING outbox 조회, PUBLISHING claim, 발행 결과 저장을 담당한다.
+ * 구현체는 PENDING outbox 조회, PUBLISHING claim, 발행 결과 확정을 담당한다.
  * 다중 인스턴스 환경에서 claim은 반드시 저장소 수준의 CAS 조건으로 처리해야 한다.
  */
 interface NotificationOutboxPersistencePort {
-
-    suspend fun save(outbox: NotificationOutbox): NotificationOutbox
 
     suspend fun findById(outboxId: NotificationOutboxId): NotificationOutbox?
 
@@ -25,7 +24,8 @@ interface NotificationOutboxPersistencePort {
     /** [statuses]의 행 가운데 가장 이른 생성 시각(그런 행이 없으면 null)을 찾는 함수. */
     suspend fun findOldestCreatedAt(statuses: Set<NotificationOutboxStatus>): Instant?
 
-    suspend fun countByStatus(status: NotificationOutboxStatus): Long
+    /** 알림의 상태가 [notificationStatuses]인 DEAD 행의 수를 세는 함수. */
+    suspend fun countDead(notificationStatuses: Set<NotificationStatus>): Long
 
     suspend fun findPublishable(now: Instant, batchSize: Int): List<NotificationOutbox>
 

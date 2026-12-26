@@ -38,7 +38,9 @@ class StorySummaryPolicy(
     }
 
     /**
-     * 기준 시각이 maxWait를 넘긴 미요약 story인가(저장소 due 조회와 같은 조건).
+     * 기준 시각이 maxWait를 넘긴 미요약 story인지 판정하는 함수.
+     *
+     * 격리 여부는 보지 않는다.
      */
     fun isDue(story: AiStory, now: Instant): Boolean {
         if (story.merged || story.pendingCount < 1) {

@@ -11,7 +11,7 @@ class PersistenceAdapterTestContainersConfig {
     @Bean
     @ServiceConnection
     fun mysqlContainer(): MySQLContainer {
-        return MySQLContainer("mysql:8.0")
+        return MySQLContainer("mysql:8.4")
             .withDatabaseName("kachi_test")
             .withUsername("rgunny")
             .withPassword("rgunny")

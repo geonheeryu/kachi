@@ -6,8 +6,11 @@ import me.rgunny.kachi.notification.application.port.inbound.backlog.model.Notif
 import me.rgunny.kachi.notification.application.port.inbound.outbox.model.NotificationOutboxBacklog
 import me.rgunny.kachi.notification.domain.NotificationStatus
 
-/** notification-service 테스트가 공유하는 고정값. */
+/**
+ * notification-service 테스트의 고정 값.
+ */
 object NotificationServiceTestFixture {
+
     val NOW: Instant = Instant.parse("2026-07-13T00:00:00Z")
 
     fun notificationBacklog(

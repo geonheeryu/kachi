@@ -1,0 +1,232 @@
+{
+ "variant": "before",
+ "run": 2,
+ "freeze": {
+  "total": 1000,
+  "status": {
+   "SENT": 998,
+   "PUBLISHED": 2
+  },
+  "not_saved": 0,
+  "never_sent": 2,
+  "sent_twice_or_more": 0,
+  "dispatch_results": {
+   "not_ready": 121,
+   "sent": 998
+  },
+  "dispatch_dlt": 2,
+  "requested_dlt": 0,
+  "delay_seconds": {
+   "p50": 6.855,
+   "p95": 8.101,
+   "p99": 8.284,
+   "max": 8.391,
+   "mean": 5.386
+  },
+  "interrupted": [
+   {
+    "saved": 100,
+    "outbox": {
+     "PUBLISHED": 49,
+     "PENDING": 51
+    },
+    "sent": 47,
+    "after_first_save": 2.12,
+    "not_saved": 0,
+    "never_sent": 0,
+    "unfinished": 0
+   },
+   {
+    "saved": 100,
+    "outbox": {
+     "PENDING": 30,
+     "PUBLISHED": 69,
+     "PUBLISHING": 1
+    },
+    "sent": 6,
+    "after_first_save": 2.13,
+    "not_saved": 0,
+    "never_sent": 0,
+    "unfinished": 0
+   },
+   {
+    "saved": 63,
+    "outbox": {
+     "PUBLISHED": 8,
+     "PENDING": 55
+    },
+    "sent": 0,
+    "after_first_save": 0.35,
+    "not_saved": 0,
+    "never_sent": 0,
+    "unfinished": 0
+   },
+   {
+    "saved": 62,
+    "outbox": {
+     "PENDING": 59,
+     "PUBLISHED": 3
+    },
+    "sent": 0,
+    "after_first_save": 0.38,
+    "not_saved": 0,
+    "never_sent": 0,
+    "unfinished": 0
+   },
+   {
+    "saved": 100,
+    "outbox": {
+     "PENDING": 52,
+     "PUBLISHED": 48
+    },
+    "sent": 33,
+    "after_first_save": 1.93,
+    "not_saved": 0,
+    "never_sent": 0,
+    "unfinished": 0
+   },
+   {
+    "saved": 100,
+    "outbox": {
+     "PUBLISHED": 41,
+     "PUBLISHING": 1,
+     "PENDING": 58
+    },
+    "sent": 0,
+    "after_first_save": 1.69,
+    "not_saved": 0,
+    "never_sent": 0,
+    "unfinished": 0
+   },
+   {
+    "saved": 100,
+    "outbox": {
+     "PENDING": 69,
+     "PUBLISHED": 30,
+     "PUBLISHING": 1
+    },
+    "sent": 22,
+    "after_first_save": 1.59,
+    "not_saved": 0,
+    "never_sent": 1,
+    "unfinished": 1
+   },
+   {
+    "saved": 100,
+    "outbox": {
+     "PUBLISHED": 12,
+     "PENDING": 88
+    },
+    "sent": 0,
+    "after_first_save": 0.94,
+    "not_saved": 0,
+    "never_sent": 0,
+    "unfinished": 0
+   },
+   {
+    "saved": 100,
+    "outbox": {
+     "PUBLISHED": 40,
+     "PUBLISHING": 1,
+     "PENDING": 59
+    },
+    "sent": 0,
+    "after_first_save": 1.48,
+    "not_saved": 0,
+    "never_sent": 0,
+    "unfinished": 0
+   },
+   {
+    "saved": 100,
+    "outbox": {
+     "PUBLISHING": 1,
+     "PENDING": 76,
+     "PUBLISHED": 23
+    },
+    "sent": 5,
+    "after_first_save": 1.46,
+    "not_saved": 0,
+    "never_sent": 1,
+    "unfinished": 1
+   }
+  ],
+  "publish_tick_failures": 0
+ },
+ "kill": {
+  "total": 800,
+  "status": {
+   "SENT": 800
+  },
+  "not_saved": 0,
+  "never_sent": 0,
+  "sent_twice_or_more": 0,
+  "dispatch_results": {
+   "not_ready": 92,
+   "sent": 820
+  },
+  "dispatch_dlt": 0,
+  "requested_dlt": 0,
+  "delay_seconds": {
+   "p50": 6.433,
+   "p95": 9.078,
+   "p99": 9.186,
+   "max": 33.465,
+   "mean": 6.131
+  },
+  "interrupted": [
+   {
+    "saved": 200,
+    "outbox": {
+     "PUBLISHED": 44,
+     "PUBLISHING": 1,
+     "PENDING": 155
+    },
+    "sent": 0,
+    "after_first_save": 1.18,
+    "not_saved": 0,
+    "never_sent": 0,
+    "unfinished": 0
+   },
+   {
+    "saved": 200,
+    "outbox": {
+     "PENDING": 152,
+     "PUBLISHED": 48
+    },
+    "sent": 3,
+    "after_first_save": 1.49,
+    "not_saved": 0,
+    "never_sent": 0,
+    "unfinished": 0
+   },
+   {
+    "saved": 200,
+    "outbox": {
+     "PUBLISHED": 47,
+     "PUBLISHING": 1,
+     "PENDING": 152
+    },
+    "sent": 0,
+    "after_first_save": 1.77,
+    "not_saved": 0,
+    "never_sent": 0,
+    "unfinished": 0
+   },
+   {
+    "saved": 200,
+    "outbox": {
+     "PENDING": 155,
+     "PUBLISHED": 45
+    },
+    "sent": 0,
+    "after_first_save": 1.44,
+    "not_saved": 0,
+    "never_sent": 0,
+    "unfinished": 0
+   }
+  ],
+  "publish_tick_failures": 0
+ },
+ "commit": "c6165f20f99ce9ee3c8e5933f2cc0f58004a1eff",
+ "folder": "before2-1226041640"
+}

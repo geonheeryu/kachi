@@ -2,9 +2,13 @@ package me.rgunny.kachi.notification.application.port.inbound.backlog.model
 
 import java.time.Instant
 
-/** 한 상태에 머문 알림의 수와 그 상태에 가장 먼저 들어온 시각. */
+/** 한 상태에 머문 알림의 수와 가장 이른 전이 시각. */
 data class NotificationStatusBacklog(
     val count: Long,
-    /** 가장 오래 머문 알림이 이 상태가 된 시각(그런 알림이 없으면 null). */
+    /**
+     * 알림마다의 마지막 전이 시각 가운데 가장 이른 것(그런 알림이 없으면 null).
+     *
+     * 재발행하면 `REQUESTED` 알림의 전이 시각도 바뀐다.
+     */
     val oldestSince: Instant?,
 )

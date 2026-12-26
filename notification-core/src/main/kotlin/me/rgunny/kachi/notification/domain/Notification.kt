@@ -35,8 +35,10 @@ class Notification private constructor(
 ) {
     companion object {
 
-        /** 보낼 메시지 없이 멈출 수 있는 상태. */
-        private val STALLED = setOf(
+        /**
+         * 보낼 메시지 없이 멈출 수 있는 상태.
+         */
+        val STALLED_STATUSES: Set<NotificationStatus> = setOf(
             NotificationStatus.REQUESTED,
             NotificationStatus.RETRY_WAIT,
         )
@@ -267,6 +269,8 @@ class Notification private constructor(
         return transition(status, NotificationStatus.DEAD, now, reason)
     }
 
+    fun canRepublish(): Boolean = status in STALLED_STATUSES
+
     fun canRetry(maxAttempts: Int): Boolean {
         require(maxAttempts > 0) { "maxAttempts must be positive" }
         return dispatchAttempts < maxAttempts
@@ -274,8 +278,8 @@ class Notification private constructor(
 
     private fun requireStalled(transitionName: String, reason: String) {
         require(reason.isNotBlank()) { "reason must not be blank" }
-        check(status in STALLED) {
-            "$transitionName requires one of $STALLED, current=$status"
+        check(canRepublish()) {
+            "$transitionName requires one of $STALLED_STATUSES, current=$status"
         }
     }
 
