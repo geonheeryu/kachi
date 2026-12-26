@@ -43,7 +43,7 @@ class NotificationRequestedKafkaConfig {
     /**
      * 요청 접수 실패를 DLT로 보내는 error handler.
      *
-     * 재시도하는 동안 같은 파티션의 뒤 요청은 기다린다.
+     * 재시도하는 동안 같은 consumer 스레드가 맡은 뒤 요청은 기다린다.
      */
     @Bean
     fun notificationRequestedErrorHandler(

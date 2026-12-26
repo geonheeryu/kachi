@@ -53,6 +53,14 @@ class NotificationServiceMetrics(
         recordRequestFailure(source, channel, NotificationServiceMetricContract.Results.Request.INVALID, elapsed)
     }
 
+    fun recordRequestInProgress(
+        source: RequestSource,
+        channel: NotificationChannel?,
+        elapsed: Duration,
+    ) {
+        recordRequestFailure(source, channel, NotificationServiceMetricContract.Results.Request.IN_PROGRESS, elapsed)
+    }
+
     fun recordRequestFailure(
         source: RequestSource,
         channel: NotificationChannel?,
