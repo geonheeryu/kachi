@@ -221,13 +221,13 @@ class TokenServiceTest {
         users: Map<UserId, User> = mapOf(userId to user())
     ): TokenServiceFixture {
         val userPersistencePort = FakeUserPersistencePort(users)
+        val activeUserValidator = ActiveUserValidator(userPersistencePort)
 
         val tokenService = TokenService(
             tokenPort = tokenPort,
             refreshTokenStorePort = refreshTokenStorePort,
-            userPersistencePort = userPersistencePort,
-            clock = clock,
-            activeUserValidator = ActiveUserValidator(userPersistencePort)
+            userLoginRecorder = UserLoginRecorder(activeUserValidator, userPersistencePort, clock),
+            activeUserValidator = activeUserValidator
         )
 
         return TokenServiceFixture(
@@ -341,6 +341,8 @@ class TokenServiceTest {
         override fun findById(userId: UserId): User? {
             return users[userId]
         }
+
+        override fun findByIdForUpdate(userId: UserId): User? = findById(userId)
 
         override fun findByAuthProviderAndProviderUserId(
             authProvider: AuthProvider,

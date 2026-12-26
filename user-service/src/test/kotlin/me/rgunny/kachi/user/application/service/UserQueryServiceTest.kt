@@ -82,6 +82,8 @@ class UserQueryServiceTest {
             return users[userId]
         }
 
+        override fun findByIdForUpdate(userId: UserId): User? = findById(userId)
+
         override fun findByAuthProviderAndProviderUserId(
             authProvider: AuthProvider,
             providerUserId: ProviderUserId

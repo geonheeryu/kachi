@@ -3,6 +3,7 @@ package me.rgunny.kachi.user.adapter.outbound.persistence.subscription
 import java.util.UUID
 import org.springframework.data.domain.Limit
 import org.springframework.data.jpa.repository.JpaRepository
+import org.springframework.data.jpa.repository.Modifying
 import org.springframework.data.jpa.repository.Query
 import org.springframework.data.repository.query.Param
 
@@ -59,4 +60,9 @@ interface SubscriptionJpaRepository : JpaRepository<SubscriptionJpaEntity, UUID>
     fun findByUserIdAndKeywordId(userId: UUID, keywordId: UUID): SubscriptionJpaEntity?
 
     fun existsByUserIdAndKeywordId(userId: UUID, keywordId: UUID): Boolean
+
+    /** 구독과 채널 컬렉션을 함께 지우는 함수. */
+    @Modifying
+    @Query("delete from SubscriptionJpaEntity s where s.userId = :userId")
+    fun deleteAllByUserId(@Param("userId") userId: UUID)
 }

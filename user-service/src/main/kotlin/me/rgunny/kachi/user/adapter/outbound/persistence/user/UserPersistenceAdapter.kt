@@ -20,6 +20,10 @@ class UserPersistenceAdapter(
             .orElse(null)
     }
 
+    override fun findByIdForUpdate(userId: UserId): User? {
+        return userJpaRepository.findByIdForUpdate(userId.value)?.toDomain()
+    }
+
     override fun findByAuthProviderAndProviderUserId(
         authProvider: AuthProvider,
         providerUserId: ProviderUserId
