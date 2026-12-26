@@ -39,6 +39,7 @@ data class NotificationDocument(
     val version: Long?,
     val keywords: List<String>,
     val userId: String?,
+    val earliestCollectedAt: Instant?,
     val requestedAt: Instant,
     val status: String,
     val failureReason: String?,
