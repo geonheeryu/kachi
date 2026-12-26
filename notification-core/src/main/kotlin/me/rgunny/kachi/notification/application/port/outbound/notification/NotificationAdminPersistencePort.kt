@@ -11,6 +11,8 @@ interface NotificationAdminPersistencePort {
 
     /**
      * 보내지 못했거나 나갔는지 모르는 채 끝난 알림을 최근에 바뀐 순서로 조회하는 함수.
+     *
+     * `DEAD`와 `OUTCOME_UNKNOWN`만 돌려준다.
      */
     suspend fun findUnresolved(batchSize: Int): List<Notification>
 

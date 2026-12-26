@@ -1,7 +1,6 @@
 package me.rgunny.kachi.notification.service.adapter.inbound.web.admin
 
 import kotlinx.coroutines.runBlocking
-import me.rgunny.kachi.notification.application.port.inbound.admin.model.UnresolvedNotificationQuery
 import me.rgunny.kachi.notification.application.port.inbound.admin.model.NotificationAdminResult
 import me.rgunny.kachi.notification.application.port.inbound.admin.model.NotificationHistoryQuery
 import me.rgunny.kachi.notification.application.port.inbound.admin.model.NotificationHistoryResult
@@ -9,6 +8,7 @@ import me.rgunny.kachi.notification.application.port.inbound.admin.model.Notific
 import me.rgunny.kachi.notification.application.port.inbound.admin.model.NotificationSummary
 import me.rgunny.kachi.notification.application.port.inbound.admin.model.RecoverDeadNotificationCommand
 import me.rgunny.kachi.notification.application.port.inbound.admin.model.RecoverDeadNotificationResult
+import me.rgunny.kachi.notification.application.port.inbound.admin.model.UnresolvedNotificationQuery
 import me.rgunny.kachi.notification.application.port.inbound.admin.NotificationAdminUseCase
 import me.rgunny.kachi.notification.domain.NotificationChannel
 import me.rgunny.kachi.notification.domain.NotificationHistoryId
@@ -33,7 +33,7 @@ class NotificationAdminControllerTest {
     fun findUnresolved() = runBlocking {
         val response = controller.findUnresolved(limit = 20)
 
-        assertEquals(20, useCase.lastDeadQuery?.batchSize)
+        assertEquals(20, useCase.lastUnresolvedQuery?.batchSize)
         val body = assertNotNull(response.body)
         val data = assertNotNull(body.data)
         assertEquals(true, body.success)
@@ -73,7 +73,7 @@ class NotificationAdminControllerTest {
     private class CapturingNotificationAdminUseCase : NotificationAdminUseCase {
         val now: Instant = Instant.parse("2026-07-13T00:00:00Z")
         val notificationId: NotificationId = NotificationId.newId()
-        var lastDeadQuery: UnresolvedNotificationQuery? = null
+        var lastUnresolvedQuery: UnresolvedNotificationQuery? = null
             private set
         var lastHistoryQuery: NotificationHistoryQuery? = null
             private set
@@ -81,7 +81,7 @@ class NotificationAdminControllerTest {
             private set
 
         override suspend fun findUnresolved(query: UnresolvedNotificationQuery): NotificationAdminResult {
-            lastDeadQuery = query
+            lastUnresolvedQuery = query
             return NotificationAdminResult(listOf(notificationSummary(NotificationStatus.DEAD)))
         }
 

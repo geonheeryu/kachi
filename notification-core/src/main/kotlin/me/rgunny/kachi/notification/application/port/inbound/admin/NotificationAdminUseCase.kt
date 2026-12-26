@@ -1,11 +1,11 @@
 package me.rgunny.kachi.notification.application.port.inbound.admin
 
-import me.rgunny.kachi.notification.application.port.inbound.admin.model.UnresolvedNotificationQuery
 import me.rgunny.kachi.notification.application.port.inbound.admin.model.NotificationAdminResult
 import me.rgunny.kachi.notification.application.port.inbound.admin.model.NotificationHistoryQuery
 import me.rgunny.kachi.notification.application.port.inbound.admin.model.NotificationHistoryResult
 import me.rgunny.kachi.notification.application.port.inbound.admin.model.RecoverDeadNotificationCommand
 import me.rgunny.kachi.notification.application.port.inbound.admin.model.RecoverDeadNotificationResult
+import me.rgunny.kachi.notification.application.port.inbound.admin.model.UnresolvedNotificationQuery
 
 /**
  * Notification 현재 상태 document와 상태 history 운영 use case.
