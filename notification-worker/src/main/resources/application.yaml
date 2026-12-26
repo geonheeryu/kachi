@@ -28,6 +28,14 @@ management:
     web:
       exposure:
         include: health,prometheus
+  metrics:
+    enable:
+      # 끄는 근거(호출한 경로에 든 webhook 주소와 bot token의 노출)
+      "[http.client.requests]": false
+    distribution:
+      slo:
+        # 2s, 5s 경계의 근거(sender connect-timeout PT2S, response-timeout PT5S)
+        "[kachi.notification.sender.duration]": 100ms,250ms,500ms,1s,2s,5s
 
 kachi:
   notification:
