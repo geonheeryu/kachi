@@ -41,8 +41,6 @@ import org.slf4j.LoggerFactory
  * 발송 직전에 `notification:sent:{requestId}` 마커를 선점한다.
  * vendor 호출 뒤 결과를 저장하기 전에 worker가 죽어 stale 회수로 RETRY_WAIT가 된 알림이 다시 나가는 것을 막는 마지막 층이다.
  * 선점에 실패하면 SUPPRESSED로 끝낸다.
- *
- * 채널에 나갔는지 모르는 발송은 다시 보내지 않고 OUTCOME_UNKNOWN으로 끝낸다 (ADR 060).
  */
 class DispatchNotificationService(
     private val notificationPersistencePort: NotificationPersistencePort,
