@@ -316,6 +316,9 @@ class NotificationTest {
         assertEquals(NotificationStatus.PROCESSING, history.fromStatus)
         assertEquals(NotificationStatus.OUTCOME_UNKNOWN, history.toStatus)
         assertEquals("response timeout", history.reason)
+        assertEquals(NotificationStatus.PROCESSING, processing.status)
+        assertEquals("worker-1", processing.claimedBy)
+        assertEquals(0, processing.dispatchAttempts)
         assertFailsWith<IllegalArgumentException> { processing.markOutcomeUnknown(endedAt, " ") }
     }
 
