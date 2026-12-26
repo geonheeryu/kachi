@@ -528,6 +528,8 @@ class NotificationMongoOutboxPersistenceAdapterIntegrationTest : PersistenceAdap
             updatedAt = claimedAt,
             lastTransitionAt = claimedAt,
             dispatchAttempts = if (processing) 0 else 1,
+            resendCount = 0,
+            resend = null,
             claimedAt = if (processing) claimedAt else null,
             claimedBy = if (processing) "worker-1" else null,
         )
