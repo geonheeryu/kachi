@@ -34,7 +34,7 @@ Kachi는 사용자가 등록한 관심 키워드를 기준으로 뉴스와 시�
 | `collector-service` | Kotlin | WebFlux | MongoDB | 뉴스/시장 데이터 수집 |
 | `story-service` | Kotlin | WebFlux | MongoDB, Qdrant | 기사를 같은 사건 단위 story로 조립, story 이벤트 발행 |
 | `ai-service` | Kotlin | WebFlux | MongoDB | 키워드 확장, story 요약 |
-| `notification-service` | Kotlin | WebFlux | MongoDB, Redis, Kafka | 알림 요청 접수, outbox 발행, Slack/Discord/Telegram 발송 |
+| `notification-service` | Kotlin | WebFlux | MySQL, MongoDB, Redis, Kafka | 알림 요청 접수, outbox 발행, Slack/Discord/Telegram 발송 |
 | `history-service` | Java | Spring Batch | MySQL | 사용자 활동/알림/요약 이력 적재 및 통계 집계 |
 
 ---
@@ -161,7 +161,7 @@ SPRING_PROFILES_ACTIVE=dev ./scripts/app.sh user-service start   # dev, .env.dev
 ```
 
 `user`는 MySQL·Redis, `collector`는 MongoDB, `ai`는 MongoDB·Kafka,
-`notification`은 MongoDB·Redis·Kafka, `story`는 MongoDB·Kafka·TEI 둘·Qdrant를 선택한다.
+`notification`은 MySQL·MongoDB·Redis·Kafka, `story`는 MongoDB·Kafka·TEI 둘·Qdrant를 선택한다.
 `tei`는 임베딩·판정기 컨테이너 둘이며 첫 기동에 가중치(각 2.3GB)를 받아 수 분이 걸린다.
 `core`는 MySQL·Redis·MongoDB·Kafka, `all`은 core에 TEI·Qdrant·Prometheus·Grafana까지 포함한다.
 여러 애플리케이션이 같은 인프라를 공유하므로 그룹 `stop`은 해당 그룹에 속한 다른 애플리케이션에도 영향을 줄 수 있다.

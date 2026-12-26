@@ -64,7 +64,6 @@ python3 scripts/harness/preflight.py
 - `infra/mongo/*.js`가 바뀌었으면 `./scripts/infra.sh mongo start` 뒤 그 스크립트를 적용하고, 스크립트가 만드는 index가 대상 DB에 있는지 `getIndexes()`로 본다.
   ```sh
   docker exec -i kachi-mongo mongosh --quiet --eval "$(cat infra/mongo/notification-indexes.js)"
-  docker exec -i kachi-mongo mongosh --quiet --eval "$(cat infra/mongo/notification-routing-indexes.js)"
   docker exec -i kachi-mongo mongosh --quiet --eval "$(cat infra/mongo/ai-indexes.js)"
   ```
   - 스크립트를 stdin(`< 파일`)으로 넣지 않는다. mongosh가 줄 단위로 읽어 여러 줄 문장이 SyntaxError가 되는데도 종료 코드는 0이다.
@@ -107,6 +106,7 @@ curl -s localhost:<포트>/actuator/health         # {"status":"UP"}가 나올 �
   - 예: `curl -s -X POST localhost:8083/api/v1/internal/ai/story-summaries/run`
 - 결과는 응답, 저장된 문서, 로그 줄로 본다.
   - 저장된 문서: `docker exec -i kachi-mongo mongosh --quiet <DB> --eval '<쿼리>'`
+  - notification-routing의 저장된 행: `docker exec -i kachi-mysql sh -c 'MYSQL_PWD="$NOTIFICATION_ROUTING_MYSQL_PASSWORD" mysql -u kachi_notification_routing kachi_notification_routing' <<<'<쿼리>'`
   - 로그: `rg '<찾을 문구>' logs/<서비스>.log`
 - 서비스마다 부를 API, 확인할 컬렉션과 로그 문구는 `docs/전체-사이클-스모크.md`의 확인 절차에 있다.
 

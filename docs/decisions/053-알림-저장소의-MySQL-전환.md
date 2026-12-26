@@ -15,6 +15,7 @@ notification은 WebFlux와 비동기 발송에 맞춰 MongoDB reactive로 시작
 - ADR 017 "트랜잭션 경계 원칙": notification이 함께 저장하는 것을 묶는 DB. 함께 저장하는 범위와 Kafka, Redis, 외부 HTTP를 트랜잭션 밖에 두는 것은 그대로다. collector, story, ai에는 그 절이 그대로 적용된다.
 - ADR 005 "결정": notification이 쓰는 DB와 MySQL 이미지의 버전. compose를 나누는 방식은 그대로다.
 - ADR 005 "`mysql:8.0`": 이미지의 버전
+- ADR 027 "notification-routing은 독립 모듈이자 독립 프로세스다", "운영 제약": `routing_jobs`를 저장하는 DB와 unique 제약을 만드는 방법. 데이터베이스 이름과 나머지는 그대로다.
 
 ## 결정
 
