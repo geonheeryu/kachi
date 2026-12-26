@@ -178,7 +178,6 @@ class NotificationMongoDispatchPersistenceAdapterIntegrationTest : PersistenceAd
         assertEquals(2, historyCount(notification))
     }
 
-    /** 두 번째 저장을 시작할 때 [retried]를 끝내는 어댑터를 만드는 함수. */
     private fun adapterSignallingRetry(retried: CompletableDeferred<Unit>): NotificationMongoDispatchPersistenceAdapter {
         var attempts = 0
         val mapper = object : NotificationDocumentMapper() {

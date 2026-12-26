@@ -13,6 +13,7 @@ interface NotificationResendPersistencePort {
      *
      * 원래 알림에서는 횟수와 변경 시각만 바꾼다.
      * 저장된 횟수가 재발송 전 횟수와 다르면 아무것도 바꾸지 않고 false를 반환한다.
+     * 예외를 던졌으면 저장됐는지 알 수 없다.
      */
     suspend fun saveResent(resent: ResentNotification, outbox: NotificationOutbox): Boolean
 }

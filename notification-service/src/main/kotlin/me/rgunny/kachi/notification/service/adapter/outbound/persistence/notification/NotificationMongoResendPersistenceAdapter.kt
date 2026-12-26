@@ -41,7 +41,7 @@ class NotificationMongoResendPersistenceAdapter(
             mongoTemplate.insert(notificationMapper.toDocument(resent.created)).awaitSingle()
             mongoTemplate.insert(outboxMapper.toDocument(outbox)).awaitSingle()
 
-            // 원래 알림은 worker도 바꾸므로 마지막에 고쳐 겹치는 시간을 줄인다.
+            // worker의 저장과 겹치는 시간을 줄이기 위한 마지막 저장
             val counted = updateResendCount(resent.original)
             if (!counted) {
                 transaction.setRollbackOnly()

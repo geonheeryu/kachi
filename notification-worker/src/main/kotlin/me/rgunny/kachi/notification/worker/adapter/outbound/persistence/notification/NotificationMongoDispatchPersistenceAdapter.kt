@@ -51,7 +51,7 @@ class NotificationMongoDispatchPersistenceAdapter(
      * PROCESSING claim 정보는 finalize와 함께 제거한다.
      *
      * 운영자의 재발송도 같은 row를 바꾼다(ADR 062).
-     * write conflict로 결과를 잃으면 이미 나간 알림이 결과 불명으로 끝나므로 저장을 다시 시도한다.
+     * write conflict로 결과를 잃으면 이미 나간 알림이 PROCESSING에 남으므로 저장을 다시 시도한다.
      */
     override suspend fun saveFinalizedIfProcessingClaimMatches(
         notification: Notification,
