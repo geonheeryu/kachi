@@ -12,7 +12,9 @@
   - 문장이 셋 이상인 표 셀. 셀은 정의 한 문장과 구별·범위 한 문장까지다.
 
 줄표 검사(--staged):
-  - 이번 커밋이 문서와 소스에 더한 줄의 줄표(U+2014). 문서의 코드 블록, 코드 스팬, 큰따옴표 인용은 보지 않는다.
+  - 이번 커밋이 문서와 소스에 더한 줄의 줄표(U+2014). 옮기기만 한 줄과 병합 커밋은 보지 않는다.
+  - 밖에서 온 글은 보지 않는다. 문서의 코드 블록, 코드 스팬, 큰따옴표 인용과 실험의 입력, 결과 데이터가 해당한다.
+  - 소스에 옮긴 밖의 글은 줄표를 `\\u2014`로 적는다.
 
 ADR 목록 검사(docs/decisions/가 있을 때, ADR 043):
   - ADR 번호마다 파일이 하나이고, ADR 목록(docs/decisions/README.md)에 행이 하나 있다.
@@ -122,8 +124,9 @@ def prose_errors(allow: Allowlist, rels: list[str], read: Callable[[str], str | 
 
 
 EM_DASH = "\u2014"
-EM_DASH_SUFFIXES = (".md", ".kt", ".kts", ".java", ".py", ".sh", ".js", ".yml", ".yaml")
-QUOTED = re.compile(r'"[^"]*"|\u201c[^\u201d]*\u201d')
+EM_DASH_SUFFIXES = ("", ".md", ".kt", ".kts", ".java", ".py", ".sh", ".js", ".yml", ".yaml", ".sql", ".lua", ".properties")
+EXPERIMENT_DATA = re.compile(r"^experiments/[^/]+/(?!README\.md$|src/|scripts/)")
+QUOTED = re.compile(r'"(?:[^"\n]|\n(?!\s*\n))*"|\u201c(?:[^\u201d\n]|\n(?!\s*\n))*\u201d')
 HUNK_START = re.compile(r"^@@ -\S+ \+(\d+)")
 
 
@@ -143,42 +146,47 @@ def added_line_numbers(patch: str) -> list[int]:
     return numbers
 
 
-def em_dash_errors(rel: str, text: str, added: list[int]) -> list[str]:
-    """더한 줄에서 줄표를 찾는다. 문서에서는 코드와 인용을 빼고 본다."""
+def blank_quotations(text: str) -> str:
+    """큰따옴표 인용을 지운다. 인용은 한 문단 안에서 여러 줄에 걸칠 수 있고, 줄 번호는 그대로 둔다."""
+    return QUOTED.sub(lambda matched: "\n" * matched.group().count("\n"), text)
+
+
+def em_dash_errors(rel: str, text: str, added: list[int], moved: set[str]) -> list[str]:
+    """더한 줄에서 줄표를 찾는다. 같은 커밋이 다른 곳에서 지운 줄(moved)은 옮긴 줄이라 뺀다."""
     is_doc = rel.endswith(".md")
     wanted = set(added)
-    errors = []
-    in_code = False
-    for no, line in enumerate(text.split("\n"), 1):
-        if is_doc and line.strip().startswith("```"):
-            in_code = not in_code
-            continue
-        if in_code or no not in wanted:
-            continue
-        plain = QUOTED.sub("", CODE_SPAN.sub("", line)) if is_doc else line
-        if EM_DASH in plain:
-            errors.append(f"{rel}:{no} 줄표(U+2014): 문장을 나누거나 쉼표, 괄호로 쓰세요")
-    return errors
-
-
-def staged_renames(root: Path) -> dict[str, str]:
-    """이번 커밋이 이름을 바꾼 파일의 새 경로와 옛 경로. 옮기기만 한 줄을 더한 줄로 세지 않으려고 읽는다."""
-    fields = git_paths("diff", "--cached", "-M", "--diff-filter=R", "--name-status", cwd=root)
-    return {new: old for _, old, new in zip(fields[0::3], fields[1::3], fields[2::3])}
+    lines = text.split("\n")
+    if is_doc:
+        in_code = False
+        kept = []
+        for line in lines:
+            fence = line.strip().startswith("```")
+            kept.append("" if fence or in_code else CODE_SPAN.sub("", line))
+            in_code = in_code != fence
+        plain = blank_quotations("\n".join(kept)).split("\n")
+    else:
+        plain = lines
+    return [
+        f"{rel}:{no} 줄표(U+2014): 문장을 나누거나 쉼표, 괄호로 쓰세요"
+        for no, (line, shown) in enumerate(zip(lines, plain), 1)
+        if no in wanted and EM_DASH in shown and line not in moved
+    ]
 
 
 def staged_em_dash_errors(root: Path, rels: list[str], read: Callable[[str], str | None]) -> list[str]:
-    renames = staged_renames(root)
+    if git("rev-parse", "-q", "--verify", "MERGE_HEAD", cwd=root, check=False).returncode == 0:
+        return []  # 병합 커밋에서는 합쳐진 브랜치의 줄이 모두 더한 줄로 보인다
+    diff = ("diff", "--cached", "--no-renames", "-U0", "--no-color", "--no-ext-diff")
+    moved = {line[1:] for line in git(*diff, cwd=root).stdout.split("\n") if line.startswith("-") and EM_DASH in line}
     errors = []
     for rel in rels:
-        if not rel.endswith(EM_DASH_SUFFIXES):
+        if Path(rel).suffix not in EM_DASH_SUFFIXES or EXPERIMENT_DATA.match(rel):
             continue
         text = read(rel)
         if text is None or EM_DASH not in text:
             continue
-        paths = [f":(literal){path}" for path in (renames.get(rel), rel) if path]
-        patch = git("diff", "--cached", "-M", "-U0", "--no-color", "--no-ext-diff", "--", *paths, cwd=root).stdout
-        errors.extend(em_dash_errors(rel, text, added_line_numbers(patch)))
+        patch = git(*diff, "--", f":(literal){rel}", cwd=root).stdout
+        errors.extend(em_dash_errors(rel, text, added_line_numbers(patch), moved))
     return errors
 
 

@@ -3,7 +3,7 @@ from __future__ import annotations
 import json
 import unittest
 
-from helpers import UNUSUAL_DOC, Repo, git
+from helpers import UNUSUAL_DOC, Repo, git, sh
 
 import check_docs
 
@@ -61,17 +61,27 @@ class EmDashTests(unittest.TestCase):
 
     def test_only_added_lines_are_checked(self):
         text = f"옛 줄{self.DASH}\n새 줄{self.DASH}\n"
-        errors = check_docs.em_dash_errors("d.md", text, [2])
+        errors = check_docs.em_dash_errors("d.md", text, [2], set())
         self.assertEqual(len(errors), 1)
         self.assertIn("d.md:2 줄표", errors[0])
 
     def test_code_and_quotation_in_doc_are_ignored(self):
         text = f'```\na {self.DASH} b\n```\n`a {self.DASH} b`\n근거: "a {self.DASH} b"\n'
-        self.assertEqual(check_docs.em_dash_errors("d.md", text, [1, 2, 3, 4, 5]), [])
+        self.assertEqual(check_docs.em_dash_errors("d.md", text, [1, 2, 3, 4, 5], set()), [])
+
+    def test_quotation_over_lines_is_ignored_and_keeps_line_numbers(self):
+        text = f'근거: "a\nb {self.DASH} c"\n줄{self.DASH}\n'
+        errors = check_docs.em_dash_errors("d.md", text, [1, 2, 3], set())
+        self.assertEqual(len(errors), 1)
+        self.assertIn("d.md:3 줄표", errors[0])
+
+    def test_unclosed_quote_does_not_hide_next_paragraph(self):
+        text = f'길이는 5"다\n\n줄{self.DASH} "인용"\n'
+        self.assertEqual(len(check_docs.em_dash_errors("d.md", text, [3], set())), 1)
 
     def test_quotation_in_source_is_checked(self):
         text = f'val title = "a {self.DASH} b"\n'
-        self.assertEqual(len(check_docs.em_dash_errors("A.kt", text, [1])), 1)
+        self.assertEqual(len(check_docs.em_dash_errors("A.kt", text, [1], set())), 1)
 
 
 class AdrLedgerTests(unittest.TestCase):
@@ -273,6 +283,31 @@ class CliTests(unittest.TestCase):
         self.repo.write("docs/old.md", f"{body}옛 줄 {check_docs.EM_DASH} 설명\n")
         self.repo.commit("old")
         git("mv", "docs/old.md", "docs/새 이름.md", cwd=self.repo.root)
+        result = self.repo.run_script("check_docs.py", "--staged")
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_staged_em_dash_in_experiment_data_is_ignored(self):
+        self.repo.write("experiments/e/results/review.md", f"| 기사 {check_docs.EM_DASH} 제목 |\n")
+        self.repo.write("experiments/e/README.md", f"결과 {check_docs.EM_DASH} 설명\n")
+        git("add", "experiments", cwd=self.repo.root)
+        result = self.repo.run_script("check_docs.py", "--staged")
+        self.assertIn("experiments/e/README.md:1 줄표", result.stderr)
+        self.assertNotIn("results/review.md:1 줄표", result.stderr)
+
+    def test_merge_commit_does_not_check_em_dash(self):
+        root = self.repo.root
+        self.repo.write("docs/guide.md", "처음\n")
+        self.repo.commit("base")
+        git("switch", "-q", "-c", "work", cwd=root)
+        self.repo.write("docs/guide.md", "작업\n")
+        self.repo.commit("work")
+        git("switch", "-q", "-", cwd=root)
+        self.repo.write("docs/guide.md", f"본류 {check_docs.EM_DASH} 설명\n")
+        self.repo.commit("main")
+        git("switch", "-q", "work", cwd=root)
+        self.assertNotEqual(sh(["git", "merge", "-q", "-"], root).returncode, 0)
+        self.repo.write("docs/guide.md", f"본류 {check_docs.EM_DASH} 설명\n작업\n")
+        git("add", "docs/guide.md", cwd=root)
         result = self.repo.run_script("check_docs.py", "--staged")
         self.assertEqual(result.returncode, 0, result.stderr)
 
