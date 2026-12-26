@@ -9,3 +9,6 @@ spring:
     uri: mongodb://localhost:27017/kachi_notification?replicaSet=rs0
   kafka:
     bootstrap-servers: localhost:9092
+
+server:
+  address: 127.0.0.1

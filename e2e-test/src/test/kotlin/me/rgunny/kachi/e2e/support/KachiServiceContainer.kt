@@ -30,6 +30,8 @@ class KachiServiceContainer(
         // JVM 옵션은 JAVA_TOOL_OPTIONS가 아니라 명령줄로 준다. env로 주면 JVM이 stderr에 `Picked up ...`을 찍어 ERROR 로그가 남는다.
         withCommand("java", *JVM_OPTIONS, "-jar", JAR_PATH)
         withEnv("SPRING_PROFILES_ACTIVE", "local")
+        // 컨테이너 밖에서 오는 요청을 받는 주소(local 프로파일은 127.0.0.1만 받음)
+        withEnv("SERVER_ADDRESS", "0.0.0.0")
         environment.forEach { (name, value) -> withEnv(name, value) }
         withNetwork(network)
         withNetworkAliases(module)

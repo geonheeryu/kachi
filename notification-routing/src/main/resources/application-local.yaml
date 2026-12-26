@@ -7,6 +7,9 @@ spring:
   kafka:
     bootstrap-servers: localhost:9092
 
+server:
+  address: 127.0.0.1
+
 kachi:
   notification:
     routing:

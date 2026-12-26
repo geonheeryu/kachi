@@ -1,3 +1,6 @@
+server:
+  address: 127.0.0.1
+
 kachi:
   jwt:
     secret: ${KACHI_JWT_SECRET:YUCDjV24k7qJu6C82BxdVsEkHfb65UtJDNPSOqjljhA=}

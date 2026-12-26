@@ -12,7 +12,7 @@ services:
       NOTIFICATION_ROUTING_MYSQL_PASSWORD: ${NOTIFICATION_ROUTING_MYSQL_PASSWORD:-rgunny}
       TZ: Asia/Seoul
     ports:
-      - "${MYSQL_PORT:-3306}:3306"
+      - "127.0.0.1:${MYSQL_PORT:-3306}:3306"
     volumes:
       - mysql-data:/var/lib/mysql
       - ./mysql/notification-databases.sh:/docker-entrypoint-initdb.d/notification-databases.sh:ro
