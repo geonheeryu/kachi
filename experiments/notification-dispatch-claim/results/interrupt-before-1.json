@@ -1,0 +1,230 @@
+{
+ "variant": "before",
+ "run": 1,
+ "freeze": {
+  "total": 1000,
+  "status": {
+   "SENT": 998,
+   "PUBLISHED": 2
+  },
+  "not_saved": 0,
+  "never_sent": 2,
+  "sent_twice_or_more": 0,
+  "dispatch_results": {
+   "not_ready": 110,
+   "sent": 998
+  },
+  "dispatch_dlt": 2,
+  "requested_dlt": 0,
+  "delay_seconds": {
+   "p50": 6.757,
+   "p95": 8.018,
+   "p99": 8.412,
+   "max": 9.047,
+   "mean": 5.394
+  },
+  "interrupted": [
+   {
+    "saved": 93,
+    "outbox": {
+     "PENDING": 93
+    },
+    "sent": 0,
+    "after_first_save": 0.52,
+    "not_saved": 0,
+    "never_sent": 0,
+    "unfinished": 0
+   },
+   {
+    "saved": 100,
+    "outbox": {
+     "PENDING": 27,
+     "PUBLISHED": 72,
+     "PUBLISHING": 1
+    },
+    "sent": 12,
+    "after_first_save": 1.92,
+    "not_saved": 0,
+    "never_sent": 0,
+    "unfinished": 0
+   },
+   {
+    "saved": 100,
+    "outbox": {
+     "PUBLISHED": 36,
+     "PUBLISHING": 1,
+     "PENDING": 63
+    },
+    "sent": 0,
+    "after_first_save": 1.72,
+    "not_saved": 0,
+    "never_sent": 0,
+    "unfinished": 0
+   },
+   {
+    "saved": 100,
+    "outbox": {
+     "PENDING": 67,
+     "PUBLISHED": 32,
+     "PUBLISHING": 1
+    },
+    "sent": 0,
+    "after_first_save": 0.72,
+    "not_saved": 0,
+    "never_sent": 0,
+    "unfinished": 0
+   },
+   {
+    "saved": 100,
+    "outbox": {
+     "PUBLISHED": 12,
+     "PENDING": 88
+    },
+    "sent": 0,
+    "after_first_save": 1.24,
+    "not_saved": 0,
+    "never_sent": 0,
+    "unfinished": 0
+   },
+   {
+    "saved": 100,
+    "outbox": {
+     "PUBLISHED": 40,
+     "PUBLISHING": 1,
+     "PENDING": 59
+    },
+    "sent": 0,
+    "after_first_save": 1.14,
+    "not_saved": 0,
+    "never_sent": 1,
+    "unfinished": 1
+   },
+   {
+    "saved": 100,
+    "outbox": {
+     "PUBLISHING": 1,
+     "PENDING": 56,
+     "PUBLISHED": 43
+    },
+    "sent": 0,
+    "after_first_save": 1.6,
+    "not_saved": 0,
+    "never_sent": 1,
+    "unfinished": 1
+   },
+   {
+    "saved": 100,
+    "outbox": {
+     "PENDING": 40,
+     "PUBLISHED": 60
+    },
+    "sent": 0,
+    "after_first_save": 1.88,
+    "not_saved": 0,
+    "never_sent": 0,
+    "unfinished": 0
+   },
+   {
+    "saved": 68,
+    "outbox": {
+     "PENDING": 68
+    },
+    "sent": 0,
+    "after_first_save": 0.46,
+    "not_saved": 0,
+    "never_sent": 0,
+    "unfinished": 0
+   },
+   {
+    "saved": 44,
+    "outbox": {
+     "PENDING": 44
+    },
+    "sent": 0,
+    "after_first_save": 0.29,
+    "not_saved": 0,
+    "never_sent": 0,
+    "unfinished": 0
+   }
+  ],
+  "publish_tick_failures": 0
+ },
+ "kill": {
+  "total": 800,
+  "status": {
+   "SENT": 800
+  },
+  "not_saved": 0,
+  "never_sent": 0,
+  "sent_twice_or_more": 0,
+  "dispatch_results": {
+   "not_ready": 95,
+   "sent": 820
+  },
+  "dispatch_dlt": 1,
+  "requested_dlt": 0,
+  "delay_seconds": {
+   "p50": 6.461,
+   "p95": 9.022,
+   "p99": 9.145,
+   "max": 33.626,
+   "mean": 6.329
+  },
+  "interrupted": [
+   {
+    "saved": 200,
+    "outbox": {
+     "PUBLISHED": 25,
+     "PENDING": 175
+    },
+    "sent": 0,
+    "after_first_save": 1.13,
+    "not_saved": 0,
+    "never_sent": 0,
+    "unfinished": 0
+   },
+   {
+    "saved": 200,
+    "outbox": {
+     "PUBLISHED": 62,
+     "PUBLISHING": 1,
+     "PENDING": 137
+    },
+    "sent": 13,
+    "after_first_save": 1.81,
+    "not_saved": 0,
+    "never_sent": 0,
+    "unfinished": 0
+   },
+   {
+    "saved": 200,
+    "outbox": {
+     "PUBLISHED": 27,
+     "PUBLISHING": 1,
+     "PENDING": 172
+    },
+    "sent": 0,
+    "after_first_save": 1.51,
+    "not_saved": 0,
+    "never_sent": 0,
+    "unfinished": 0
+   },
+   {
+    "saved": 200,
+    "outbox": {
+     "PUBLISHED": 51,
+     "PUBLISHING": 1,
+     "PENDING": 148
+    },
+    "sent": 0,
+    "after_first_save": 1.62,
+    "not_saved": 0,
+    "never_sent": 0,
+    "unfinished": 0
+   }
+  ],
+  "publish_tick_failures": 0
+ },
+ "commit": "c6165f20f99ce9ee3c8e5933f2cc0f58004a1eff",
+ "folder": "before1-1226040335"
+}

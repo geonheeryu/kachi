@@ -1,0 +1,556 @@
+{
+ "trickle": {
+  "total": 240,
+  "before": {
+   "not_ready": {
+    "runs": [
+     90,
+     95,
+     84
+    ],
+    "median": 90
+   },
+   "not_saved": {
+    "runs": [
+     0,
+     0,
+     0
+    ],
+    "median": 0
+   },
+   "never_sent": {
+    "runs": [
+     0,
+     0,
+     0
+    ],
+    "median": 0
+   },
+   "not_sent_status": [
+    {},
+    {},
+    {}
+   ],
+   "dispatch_dlt": {
+    "runs": [
+     0,
+     0,
+     0
+    ],
+    "median": 0
+   },
+   "sent_twice_or_more": {
+    "runs": [
+     0,
+     0,
+     0
+    ],
+    "median": 0
+   },
+   "p50": {
+    "runs": [
+     1.456,
+     1.462,
+     1.502
+    ],
+    "median": 1.462
+   },
+   "p99": {
+    "runs": [
+     2.325,
+     2.331,
+     2.313
+    ],
+    "median": 2.325
+   }
+  },
+  "after": {
+   "not_ready": {
+    "runs": [
+     0,
+     0,
+     0
+    ],
+    "median": 0
+   },
+   "not_saved": {
+    "runs": [
+     0,
+     0,
+     0
+    ],
+    "median": 0
+   },
+   "never_sent": {
+    "runs": [
+     0,
+     0,
+     0
+    ],
+    "median": 0
+   },
+   "not_sent_status": [
+    {},
+    {},
+    {}
+   ],
+   "dispatch_dlt": {
+    "runs": [
+     0,
+     0,
+     0
+    ],
+    "median": 0
+   },
+   "sent_twice_or_more": {
+    "runs": [
+     0,
+     0,
+     0
+    ],
+    "median": 0
+   },
+   "p50": {
+    "runs": [
+     0.67,
+     0.76,
+     0.787
+    ],
+    "median": 0.76
+   },
+   "p99": {
+    "runs": [
+     1.2,
+     1.233,
+     1.239
+    ],
+    "median": 1.233
+   }
+  }
+ },
+ "burst": {
+  "total": 1000,
+  "before": {
+   "not_ready": {
+    "runs": [
+     52,
+     51,
+     55
+    ],
+    "median": 52
+   },
+   "not_saved": {
+    "runs": [
+     0,
+     0,
+     0
+    ],
+    "median": 0
+   },
+   "never_sent": {
+    "runs": [
+     0,
+     0,
+     0
+    ],
+    "median": 0
+   },
+   "not_sent_status": [
+    {},
+    {},
+    {}
+   ],
+   "dispatch_dlt": {
+    "runs": [
+     0,
+     0,
+     0
+    ],
+    "median": 0
+   },
+   "sent_twice_or_more": {
+    "runs": [
+     0,
+     0,
+     0
+    ],
+    "median": 0
+   },
+   "p50": {
+    "runs": [
+     12.175,
+     12.65,
+     11.72
+    ],
+    "median": 12.175
+   },
+   "p99": {
+    "runs": [
+     21.565,
+     22.026,
+     22.915
+    ],
+    "median": 22.026
+   },
+   "seconds_to_last_send": {
+    "runs": [
+     26.77,
+     27.05,
+     27.94
+    ],
+    "median": 27.05
+   },
+   "findAndModify_per_notification": {
+    "runs": [
+     4.1,
+     4.1,
+     4.11
+    ],
+    "median": 4.1
+   }
+  },
+  "after": {
+   "not_ready": {
+    "runs": [
+     0,
+     0,
+     0
+    ],
+    "median": 0
+   },
+   "not_saved": {
+    "runs": [
+     0,
+     0,
+     0
+    ],
+    "median": 0
+   },
+   "never_sent": {
+    "runs": [
+     0,
+     0,
+     0
+    ],
+    "median": 0
+   },
+   "not_sent_status": [
+    {},
+    {},
+    {}
+   ],
+   "dispatch_dlt": {
+    "runs": [
+     0,
+     0,
+     0
+    ],
+    "median": 0
+   },
+   "sent_twice_or_more": {
+    "runs": [
+     0,
+     0,
+     0
+    ],
+    "median": 0
+   },
+   "p50": {
+    "runs": [
+     9.389,
+     9.348,
+     9.301
+    ],
+    "median": 9.348
+   },
+   "p99": {
+    "runs": [
+     16.989,
+     16.987,
+     17.754
+    ],
+    "median": 16.989
+   },
+   "seconds_to_last_send": {
+    "runs": [
+     22.42,
+     23.22,
+     23.04
+    ],
+    "median": 23.04
+   },
+   "findAndModify_per_notification": {
+    "runs": [
+     4.0,
+     4.0,
+     4.0
+    ],
+    "median": 4.0
+   }
+  }
+ },
+ "freeze": {
+  "total": 1000,
+  "before": {
+   "not_ready": {
+    "runs": [
+     103,
+     114,
+     109
+    ],
+    "median": 109
+   },
+   "not_saved": {
+    "runs": [
+     0,
+     0,
+     0
+    ],
+    "median": 0
+   },
+   "never_sent": {
+    "runs": [
+     2,
+     2,
+     3
+    ],
+    "median": 2
+   },
+   "not_sent_status": [
+    {
+     "PUBLISHED": 2
+    },
+    {
+     "PUBLISHED": 2
+    },
+    {
+     "PUBLISHED": 3
+    }
+   ],
+   "dispatch_dlt": {
+    "runs": [
+     2,
+     2,
+     3
+    ],
+    "median": 2
+   },
+   "sent_twice_or_more": {
+    "runs": [
+     0,
+     0,
+     0
+    ],
+    "median": 0
+   },
+   "p50": {
+    "runs": [
+     1.985,
+     2.007,
+     2.09
+    ],
+    "median": 2.007
+   },
+   "p99": {
+    "runs": [
+     8.01,
+     8.528,
+     8.064
+    ],
+    "median": 8.064
+   }
+  },
+  "after": {
+   "not_ready": {
+    "runs": [
+     0,
+     0,
+     0
+    ],
+    "median": 0
+   },
+   "not_saved": {
+    "runs": [
+     0,
+     0,
+     0
+    ],
+    "median": 0
+   },
+   "never_sent": {
+    "runs": [
+     0,
+     0,
+     0
+    ],
+    "median": 0
+   },
+   "not_sent_status": [
+    {},
+    {},
+    {}
+   ],
+   "dispatch_dlt": {
+    "runs": [
+     0,
+     0,
+     0
+    ],
+    "median": 0
+   },
+   "sent_twice_or_more": {
+    "runs": [
+     0,
+     0,
+     0
+    ],
+    "median": 0
+   },
+   "p50": {
+    "runs": [
+     1.94,
+     6.086,
+     6.032
+    ],
+    "median": 6.032
+   },
+   "p99": {
+    "runs": [
+     7.063,
+     7.157,
+     7.151
+    ],
+    "median": 7.151
+   }
+  }
+ },
+ "kill": {
+  "total": 800,
+  "before": {
+   "not_ready": {
+    "runs": [
+     60,
+     69,
+     71
+    ],
+    "median": 69
+   },
+   "not_saved": {
+    "runs": [
+     0,
+     0,
+     0
+    ],
+    "median": 0
+   },
+   "never_sent": {
+    "runs": [
+     0,
+     0,
+     0
+    ],
+    "median": 0
+   },
+   "not_sent_status": [
+    {},
+    {},
+    {}
+   ],
+   "dispatch_dlt": {
+    "runs": [
+     0,
+     1,
+     2
+    ],
+    "median": 1
+   },
+   "sent_twice_or_more": {
+    "runs": [
+     0,
+     0,
+     0
+    ],
+    "median": 0
+   },
+   "p50": {
+    "runs": [
+     5.29,
+     5.915,
+     6.583
+    ],
+    "median": 5.915
+   },
+   "p99": {
+    "runs": [
+     8.706,
+     44.49,
+     67.892
+    ],
+    "median": 44.49
+   }
+  },
+  "after": {
+   "not_ready": {
+    "runs": [
+     0,
+     0,
+     0
+    ],
+    "median": 0
+   },
+   "not_saved": {
+    "runs": [
+     0,
+     0,
+     1
+    ],
+    "median": 0
+   },
+   "never_sent": {
+    "runs": [
+     0,
+     0,
+     0
+    ],
+    "median": 0
+   },
+   "not_sent_status": [
+    {},
+    {},
+    {}
+   ],
+   "dispatch_dlt": {
+    "runs": [
+     0,
+     0,
+     0
+    ],
+    "median": 0
+   },
+   "sent_twice_or_more": {
+    "runs": [
+     0,
+     0,
+     0
+    ],
+    "median": 0
+   },
+   "p50": {
+    "runs": [
+     4.027,
+     3.328,
+     3.422
+    ],
+    "median": 3.422
+   },
+   "p99": {
+    "runs": [
+     6.379,
+     6.447,
+     6.892
+    ],
+    "median": 6.447
+   }
+  }
+ }
+}
