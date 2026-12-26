@@ -31,6 +31,11 @@ management:
     web:
       exposure:
         include: health,prometheus
+  metrics:
+    distribution:
+      slo:
+        # 8s, 10s 경계의 근거(원격 후보의 slow-after 8s, timeout 10s)
+        "[kachi.ai.llm.call.duration]": 500ms,1s,2s,5s,8s,10s
 
 kachi:
   ai:
