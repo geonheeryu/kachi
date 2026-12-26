@@ -32,6 +32,7 @@ _Aggregate Root_
 - `failureReason`: 마지막 실패 사유
 - `updatedAt`: 마지막 변경 시각 / `lastTransitionAt`: 마지막 상태 전이 시각
 - `dispatchAttempts`: vendor 발송 시도 횟수 (sender 결과 확정 시 증가)
+- `resendCount`: 운영자가 이 알림을 다시 보낸 횟수 (계획, 미구현)
 - `claimedAt` / `claimedBy`: worker claim 정보 (`PROCESSING`일 때만 존재)
 - `uncommittedHistories`: 아직 저장되지 않은 상태 전이 이력
 
