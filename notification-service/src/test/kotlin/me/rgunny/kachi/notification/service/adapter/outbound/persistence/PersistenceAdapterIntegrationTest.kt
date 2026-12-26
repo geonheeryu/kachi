@@ -5,6 +5,7 @@ import me.rgunny.kachi.notification.service.adapter.outbound.persistence.dlt.Not
 import me.rgunny.kachi.notification.service.adapter.outbound.persistence.notification.NotificationDocumentMapper
 import me.rgunny.kachi.notification.service.adapter.outbound.persistence.notification.NotificationMongoAdminPersistenceAdapter
 import me.rgunny.kachi.notification.service.adapter.outbound.persistence.notification.NotificationMongoPersistenceAdapter
+import me.rgunny.kachi.notification.service.adapter.outbound.persistence.notification.NotificationMongoRepublishPersistenceAdapter
 import me.rgunny.kachi.notification.service.adapter.outbound.persistence.notification.NotificationMongoRequestPersistenceAdapter
 import me.rgunny.kachi.notification.service.adapter.outbound.persistence.outbox.NotificationMongoOutboxPersistenceAdapter
 import me.rgunny.kachi.notification.service.adapter.outbound.persistence.outbox.NotificationOutboxDocumentMapper
@@ -23,6 +24,7 @@ import org.springframework.test.context.ActiveProfiles
     NotificationMongoPersistenceAdapter::class,
     NotificationMongoAdminPersistenceAdapter::class,
     NotificationMongoOutboxPersistenceAdapter::class,
+    NotificationMongoRepublishPersistenceAdapter::class,
     NotificationMongoRequestPersistenceAdapter::class,
     NotificationMongoTransactionConfig::class,
     PersistenceAdapterTestContainersConfig::class,

@@ -65,7 +65,7 @@ _Aggregate Root_
   `dispatchAttempts`, claim 정보를 초기화하며 새 dispatch outbox를 생성한다.
 - `PENDING`이나 `PUBLISHING` outbox가 있는 알림은 재발행하지 않고 기한 초과로도 끝내지 않는다.
 - 재발행 간격은 마지막 상태 전이와 마지막 발행 가운데 늦은 때부터 센다. 첫 간격이 지나기 전에는 기한 초과로도 끝내지 않는다.
-- 재발행과 기한 초과의 종료는 알림의 조건부 갱신과 outbox 변경을 같은 트랜잭션에 저장한다 (계획, 미구현).
+- 재발행과 기한 초과의 종료는 알림의 조건부 갱신과 outbox 변경을 같은 트랜잭션에 저장한다.
 - adapter는 상태를 직접 조작하지 않고 core use case를 통해 변경한다.
 
 ### 알림 상태(NotificationStatus)
