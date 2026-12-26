@@ -1,4 +1,4 @@
-package me.rgunny.kachi.user.adapter.inbound.web.oauth
+package me.rgunny.kachi.user.support
 
 import java.io.ObjectInputStream
 import java.io.Serializable

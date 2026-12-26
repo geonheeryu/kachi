@@ -90,6 +90,8 @@ class CookieOAuth2AuthorizationRequestRepository(
             jsonMapper.readValue(Base64.getUrlDecoder().decode(value), OAuth2AuthorizationRequest::class.java)
         } catch (exception: JacksonException) {
             null
+        } catch (exception: IllegalArgumentException) {
+            null
         }
     }
 

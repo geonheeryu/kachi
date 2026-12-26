@@ -6,8 +6,11 @@ import java.io.ObjectOutputStream
 import java.util.Base64
 import javax.crypto.Mac
 import javax.crypto.spec.SecretKeySpec
+import me.rgunny.kachi.user.support.DeserializationProbe
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.ValueSource
 import org.springframework.mock.web.MockHttpServletRequest
 import org.springframework.mock.web.MockHttpServletResponse
 import org.springframework.security.oauth2.core.endpoint.OAuth2AuthorizationRequest
@@ -86,15 +89,35 @@ class CookieOAuth2AuthorizationRequestRepositoryTest {
         val repository = CookieOAuth2AuthorizationRequestRepository(SIGNING_SECRET)
         val bytes = ByteArrayOutputStream()
         ObjectOutputStream(bytes).use { it.writeObject(DeserializationProbe()) }
-        val payload = Base64.getUrlEncoder().encodeToString(bytes.toByteArray())
-        val request = MockHttpServletRequest().apply {
-            setCookies(Cookie("oauth2_authorization_request", "$payload.${signature(payload)}"))
-        }
 
-        val loaded = repository.loadAuthorizationRequest(request)
+        val loaded = repository.loadAuthorizationRequest(signedRequest(encode(bytes.toByteArray())))
 
         assertNull(loaded)
         assertEquals(0, DeserializationProbe.readCount)
+    }
+
+    @ParameterizedTest
+    @ValueSource(
+        strings = [
+            "not json",
+            "{}",
+            """{"@class":"java.util.ArrayList"}""",
+            """{"@class":"org.springframework.security.oauth2.core.endpoint.OAuth2AuthorizationRequest","authorizationGrantType":{"value":"authorization_code"}}""",
+        ]
+    )
+    @DisplayName("서명이 맞아도 authorization request로 복원할 수 없는 JSON은 저장된 요청이 없는 것으로 본다")
+    fun rejectUnrestorableJson(json: String) {
+        val repository = CookieOAuth2AuthorizationRequestRepository(SIGNING_SECRET)
+
+        assertNull(repository.loadAuthorizationRequest(signedRequest(encode(json.toByteArray()))))
+    }
+
+    @Test
+    @DisplayName("서명이 맞아도 Base64가 아닌 값은 저장된 요청이 없는 것으로 본다")
+    fun rejectNonBase64() {
+        val repository = CookieOAuth2AuthorizationRequestRepository(SIGNING_SECRET)
+
+        assertNull(repository.loadAuthorizationRequest(signedRequest("not*base64")))
     }
 
     @Test
@@ -115,6 +138,16 @@ class CookieOAuth2AuthorizationRequestRepositoryTest {
         assertEquals(saved.additionalParameters, loaded.additionalParameters)
         assertEquals(saved.authorizationRequestUri, loaded.authorizationRequestUri)
         assertEquals(saved.responseType, loaded.responseType)
+    }
+
+    private fun signedRequest(payload: String): MockHttpServletRequest {
+        return MockHttpServletRequest().apply {
+            setCookies(Cookie("oauth2_authorization_request", "$payload.${signature(payload)}"))
+        }
+    }
+
+    private fun encode(bytes: ByteArray): String {
+        return Base64.getUrlEncoder().encodeToString(bytes)
     }
 
     private fun signature(payload: String): String {
