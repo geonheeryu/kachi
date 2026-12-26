@@ -2,6 +2,7 @@ package me.rgunny.kachi.notification.service.config
 
 import java.time.Clock
 import me.rgunny.kachi.notification.application.port.inbound.admin.NotificationAdminUseCase
+import me.rgunny.kachi.notification.application.port.inbound.admin.ResendNotificationUseCase
 import me.rgunny.kachi.notification.application.port.inbound.dispatch.PublishNotificationDispatchUseCase
 import me.rgunny.kachi.notification.application.port.inbound.dlt.NotificationDltMessageAdminUseCase
 import me.rgunny.kachi.notification.application.port.inbound.backlog.MeasureNotificationBacklogUseCase
@@ -18,6 +19,7 @@ import me.rgunny.kachi.notification.application.port.outbound.notification.Notif
 import me.rgunny.kachi.notification.application.port.outbound.notification.NotificationPersistencePort
 import me.rgunny.kachi.notification.application.port.outbound.notification.NotificationRepublishPersistencePort
 import me.rgunny.kachi.notification.application.port.outbound.notification.NotificationRequestPersistencePort
+import me.rgunny.kachi.notification.application.port.outbound.notification.NotificationResendPersistencePort
 import me.rgunny.kachi.notification.application.port.outbound.notification.ReceivedNotificationPersistencePort
 import me.rgunny.kachi.notification.application.port.outbound.outbox.NotificationOutboxPersistencePort
 import me.rgunny.kachi.notification.application.service.NotificationAdminService
@@ -27,6 +29,7 @@ import me.rgunny.kachi.notification.application.service.OutboxPublishPolicy
 import me.rgunny.kachi.notification.application.service.PublishNotificationDispatchService
 import me.rgunny.kachi.notification.application.service.RequestNotificationPolicy
 import me.rgunny.kachi.notification.application.service.RequestNotificationService
+import me.rgunny.kachi.notification.application.service.admin.ResendNotificationService
 import me.rgunny.kachi.notification.application.service.backlog.MeasureNotificationBacklogService
 import me.rgunny.kachi.notification.application.service.outbox.MeasureNotificationOutboxBacklogService
 import me.rgunny.kachi.notification.application.service.received.ListReceivedNotificationsService
@@ -173,6 +176,23 @@ class NotificationCoreConfig {
         receivedNotificationPersistencePort: ReceivedNotificationPersistencePort,
     ): ListReceivedNotificationsUseCase {
         return ListReceivedNotificationsService(receivedNotificationPersistencePort)
+    }
+
+    @Bean
+    fun resendNotificationUseCase(
+        notificationPersistencePort: NotificationPersistencePort,
+        resendPersistencePort: NotificationResendPersistencePort,
+        eventSerializer: NotificationEventSerializer,
+        requestNotificationPolicy: RequestNotificationPolicy,
+        clock: Clock,
+    ): ResendNotificationUseCase {
+        return ResendNotificationService(
+            notificationPersistencePort = notificationPersistencePort,
+            resendPersistencePort = resendPersistencePort,
+            eventSerializer = eventSerializer,
+            policy = requestNotificationPolicy,
+            clock = clock,
+        )
     }
 
     @Bean
