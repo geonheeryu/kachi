@@ -1,13 +1,19 @@
 package me.rgunny.kachi.collector.fixture
 
 import me.rgunny.kachi.collector.adapter.outbound.lock.InMemoryExecutionLockAdapter
+import me.rgunny.kachi.collector.application.port.inbound.collection.model.CollectionRunResult
+import me.rgunny.kachi.collector.application.port.inbound.collection.model.ProviderRunResult
 import me.rgunny.kachi.collector.application.port.outbound.lock.ExecutionLockPort
+import me.rgunny.kachi.collector.application.port.outbound.news.model.CollectedArticle
 import me.rgunny.kachi.collector.application.port.outbound.outbox.model.NewsCollectedEvent
 import me.rgunny.kachi.collector.application.service.outbox.CollectorOutboxRelayPolicy
 import me.rgunny.kachi.collector.config.CollectorEventsProperties
 import me.rgunny.kachi.collector.config.CollectorOutboxRelayProperties
 import me.rgunny.kachi.collector.config.CollectorOutboxRetryProperties
 import me.rgunny.kachi.collector.domain.CollectedKeyword
+import me.rgunny.kachi.collector.domain.CollectionRunId
+import me.rgunny.kachi.collector.domain.CollectionRunStatus
+import me.rgunny.kachi.collector.domain.CollectionTargetType
 import me.rgunny.kachi.collector.domain.News
 import me.rgunny.kachi.collector.domain.NewsExcerpt
 import me.rgunny.kachi.collector.domain.NewsLanguage
@@ -69,8 +75,52 @@ object CollectorTestFixture {
         )
     }
 
+    fun collectedArticle(source: NewsSource = NewsSource.NAVER): CollectedArticle {
+        return CollectedArticle(
+            source = source,
+            title = "NVIDIA 실적 발표",
+            excerpt = "엔비디아가 2분기 실적을 발표했다",
+            url = "https://kachi.com/news/1",
+            language = "ko",
+            publishedAt = NOW
+        )
+    }
+
     fun newsCollectedEvent(news: News = news()): NewsCollectedEvent {
         return NewsCollectedEvent.from(news)
+    }
+
+    fun collectionRunResult(
+        status: CollectionRunStatus = CollectionRunStatus.SUCCEEDED,
+        providerResults: List<ProviderRunResult> = emptyList()
+    ): CollectionRunResult {
+        return CollectionRunResult(
+            id = CollectionRunId.newId(),
+            targetType = CollectionTargetType.NEWS,
+            status = status,
+            startedAt = NOW,
+            finishedAt = NOW,
+            requestedKeywords = 1,
+            collectedCount = providerResults.sumOf { it.savedCount },
+            duplicateCount = providerResults.sumOf { it.duplicateCount },
+            failureCount = 0,
+            failureReason = null,
+            providerResults = providerResults
+        )
+    }
+
+    fun providerRunResult(
+        source: NewsSource = NewsSource.NAVER,
+        fetchedCount: Int = 0,
+        savedCount: Int = 0,
+        duplicateCount: Int = 0
+    ): ProviderRunResult {
+        return ProviderRunResult(
+            source = source,
+            fetchedCount = fetchedCount,
+            savedCount = savedCount,
+            duplicateCount = duplicateCount
+        )
     }
 
     fun outbox(
