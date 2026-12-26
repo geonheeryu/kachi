@@ -26,6 +26,14 @@ class Notification private constructor(
      */
     val lastTransitionAt: Instant,
     val dispatchAttempts: Int,
+    /**
+     * 운영자가 이 알림을 다시 보낸 횟수.
+     */
+    val resendCount: Int,
+    /**
+     * 이 알림을 만든 재발송(재발송으로 생기지 않았으면 null).
+     */
+    val resend: NotificationResend?,
     val claimedAt: Instant?,
     val claimedBy: String?,
     /**
@@ -75,6 +83,8 @@ class Notification private constructor(
                 updatedAt = now,
                 lastTransitionAt = now,
                 dispatchAttempts = 0,
+                resendCount = 0,
+                resend = null,
                 claimedAt = null,
                 claimedBy = null,
                 uncommittedHistories = emptyList(),
@@ -98,6 +108,8 @@ class Notification private constructor(
             updatedAt: Instant,
             lastTransitionAt: Instant,
             dispatchAttempts: Int,
+            resendCount: Int,
+            resend: NotificationResend?,
             claimedAt: Instant?,
             claimedBy: String?,
             uncommittedHistories: List<NotificationHistory> = emptyList(),
@@ -107,6 +119,7 @@ class Notification private constructor(
             require(recipientId.isNotBlank()) { "recipientId must not be blank" }
             require(message == null || message.isNotBlank()) { "message must not be blank" }
             require(dispatchAttempts >= 0) { "dispatchAttempts must not be negative" }
+            require(resendCount >= 0) { "resendCount must not be negative" }
             require(claimedBy == null || claimedBy.isNotBlank()) { "claimedBy must not be blank" }
             require((claimedAt == null) == (claimedBy == null)) {
                 "claimedAt and claimedBy must be both null or both non-null"
@@ -135,6 +148,8 @@ class Notification private constructor(
                 updatedAt = updatedAt,
                 lastTransitionAt = lastTransitionAt,
                 dispatchAttempts = dispatchAttempts,
+                resendCount = resendCount,
+                resend = resend,
                 claimedAt = claimedAt,
                 claimedBy = claimedBy,
                 uncommittedHistories = uncommittedHistories.toList(),
@@ -281,6 +296,38 @@ class Notification private constructor(
         return transition(status, NotificationStatus.DEAD, now, reason)
     }
 
+    /**
+     * 운영자가 이 알림을 다시 보내도록, 같은 내용의 새 알림을 만들고 다시 보낸 횟수를 올리는 함수.
+     *
+     * 두 알림을 한 트랜잭션에 저장하는 것이 전제다.
+     * 이미 도착했거나 나가는 중인 알림이면 수신자가 두 번 받을 수 있다(ADR 062).
+     */
+    fun resend(now: Instant, reason: String): ResentNotification {
+        val count = resendCount + 1
+        val created = Notification(
+            id = NotificationId.newId(),
+            requestId = "resend:${id.id}:$count",
+            requester = requester,
+            channel = channel,
+            recipientId = recipientId,
+            message = message,
+            // 수집부터 도착까지의 시간 지표에서 재발송을 뺌(ADR 058)
+            origin = origin.copy(earliestCollectedAt = null),
+            requestedAt = now,
+            status = NotificationStatus.REQUESTED,
+            failureReason = null,
+            updatedAt = now,
+            lastTransitionAt = now,
+            dispatchAttempts = 0,
+            resendCount = 0,
+            resend = NotificationResend(originalId = id, reason = reason),
+            claimedAt = null,
+            claimedBy = null,
+            uncommittedHistories = emptyList(),
+        )
+        return ResentNotification(original = copy(updatedAt = now, resendCount = count), created = created)
+    }
+
     fun canRepublish(): Boolean = status in STALLED_STATUSES
 
     fun canRetry(maxAttempts: Int): Boolean {
@@ -336,6 +383,7 @@ class Notification private constructor(
         updatedAt: Instant = this.updatedAt,
         lastTransitionAt: Instant = this.lastTransitionAt,
         dispatchAttempts: Int = this.dispatchAttempts,
+        resendCount: Int = this.resendCount,
         claimedAt: Instant? = this.claimedAt,
         claimedBy: String? = this.claimedBy,
         uncommittedHistories: List<NotificationHistory> = this.uncommittedHistories,
@@ -354,6 +402,8 @@ class Notification private constructor(
             updatedAt = updatedAt,
             lastTransitionAt = lastTransitionAt,
             dispatchAttempts = dispatchAttempts,
+            resendCount = resendCount,
+            resend = resend,
             claimedAt = claimedAt,
             claimedBy = claimedBy,
             uncommittedHistories = uncommittedHistories,
