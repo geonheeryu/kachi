@@ -65,10 +65,6 @@ class NotificationMongoRepublishPersistenceAdapter(
         }
     }
 
-    override suspend fun findUnpublishedOutbox(notificationId: NotificationId): NotificationOutbox? {
-        return chooseUnpublished(findOutboxesOf(notificationId))
-    }
-
     override suspend fun saveRequested(
         notification: Notification,
         previous: Notification,
@@ -133,16 +129,13 @@ class NotificationMongoRepublishPersistenceAdapter(
             Query.query(
                 Criteria.where(FIELD_NOTIFICATION_ID).`in`(notificationIds)
                     .and(FIELD_TO_STATUS).`is`(NotificationStatus.REQUESTED.name),
-            ).with(Sort.by(Sort.Direction.ASC, FIELD_CREATED_AT)),
+            ),
             NotificationHistoryDocument::class.java,
         )
             .collectList()
             .awaitSingle()
 
-        return histories.groupBy { it.notificationId }
-            .mapValues { (_, transitions) ->
-                transitions.takeLastWhile { it.fromStatus != NotificationStatus.DEAD.name }.size
-            }
+        return histories.groupingBy { it.notificationId }.eachCount()
     }
 
     private suspend fun findOutboxesOf(notificationId: NotificationId): List<NotificationOutboxDocument> {
@@ -241,7 +234,6 @@ class NotificationMongoRepublishPersistenceAdapter(
         const val FIELD_DISPATCH_ATTEMPTS = "dispatchAttempts"
         const val FIELD_NOTIFICATION_ID = "notificationId"
         const val FIELD_TO_STATUS = "toStatus"
-        const val FIELD_CREATED_AT = "createdAt"
         const val FIELD_OUTBOX_STATUS = "outboxStatus"
         const val FIELD_RETRY_COUNT = "retryCount"
         const val FIELD_NEXT_RETRY_AT = "nextRetryAt"

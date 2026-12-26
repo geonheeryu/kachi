@@ -10,7 +10,7 @@ import me.rgunny.kachi.notification.domain.NotificationOutbox
 data class StalledNotification(
     val notification: Notification,
     /**
-     * 마지막 `DEAD -> REQUESTED` 뒤에 `REQUESTED`로 돌아간 횟수.
+     * `REQUESTED`로 돌아간 횟수.
      */
     val republishCount: Int,
     /**

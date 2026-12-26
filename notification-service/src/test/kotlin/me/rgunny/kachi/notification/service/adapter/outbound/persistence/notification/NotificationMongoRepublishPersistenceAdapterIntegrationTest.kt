@@ -93,22 +93,18 @@ class NotificationMongoRepublishPersistenceAdapterIntegrationTest : PersistenceA
     }
 
     @Test
-    @DisplayName("재발행 횟수는 마지막 DEAD 복구 뒤에 REQUESTED로 돌아간 것만 센다")
-    fun countRepublishesAfterLastRecovery() = runBlocking {
+    @DisplayName("재발행 횟수는 REQUESTED로 돌아간 전이만 센다")
+    fun countRepublishes() = runBlocking {
         val untouched = saved()
         val republished = saved()
         history(republished.id, NotificationStatus.REQUESTED, NotificationStatus.REQUESTED, 1)
         history(republished.id, NotificationStatus.REQUESTED, NotificationStatus.PROCESSING, 2)
         history(republished.id, NotificationStatus.RETRY_WAIT, NotificationStatus.REQUESTED, 3)
-        val recovered = saved()
-        history(recovered.id, NotificationStatus.REQUESTED, NotificationStatus.REQUESTED, 1)
-        history(recovered.id, NotificationStatus.DEAD, NotificationStatus.REQUESTED, 2)
-        history(recovered.id, NotificationStatus.RETRY_WAIT, NotificationStatus.REQUESTED, 3)
 
         val counts = adapter.findStalled(enteredBefore = THRESHOLD, after = null, limit = 10)
             .associate { it.notification.id to it.republishCount }
 
-        assertEquals(mapOf(untouched.id to 0, republished.id to 2, recovered.id to 1), counts)
+        assertEquals(mapOf(untouched.id to 0, republished.id to 2), counts)
     }
 
     @Test
@@ -124,8 +120,6 @@ class NotificationMongoRepublishPersistenceAdapterIntegrationTest : PersistenceA
             .associate { it.notification.id to it.unpublishedOutbox?.id }
 
         assertEquals(mapOf(both.id to pending.id, publishedOnly.id to null), outboxes)
-        assertEquals(pending.id, adapter.findUnpublishedOutbox(both.id)?.id)
-        assertNull(adapter.findUnpublishedOutbox(publishedOnly.id))
     }
 
     @Test
@@ -160,7 +154,7 @@ class NotificationMongoRepublishPersistenceAdapterIntegrationTest : PersistenceA
         assertNull(requested.failureReason)
         assertEquals(1, historyCount(previous.id))
         assertTrue(publish(outbox))
-        assertNull(adapter.findUnpublishedOutbox(previous.id))
+        assertEquals(NotificationOutboxStatus.PUBLISHED, outboxPersistenceAdapter.findById(outbox.id)?.outboxStatus)
     }
 
     @Test
@@ -183,24 +177,6 @@ class NotificationMongoRepublishPersistenceAdapterIntegrationTest : PersistenceA
         assertEquals(NOW, revived.nextRetryAt)
         assertNull(revived.lastError)
         assertEquals(dead.eventPayload, revived.eventPayload)
-    }
-
-    @Test
-    @DisplayName("DEAD 알림을 복구하면 시도 횟수와 실패 사유를 비우고 이력과 outbox를 함께 저장한다")
-    fun saveRecoveredDeadNotification() = runBlocking {
-        val previous = saved(NotificationStatus.DEAD)
-        val outbox = newOutbox(previous.id)
-
-        val stored = adapter.saveRequested(previous.recoverDeadToRequested(NOW, "manual"), previous, outbox)
-
-        assertTrue(stored)
-        val requested = found(previous.id)
-        assertEquals(3, previous.dispatchAttempts)
-        assertEquals(NotificationStatus.REQUESTED, requested.status)
-        assertEquals(0, requested.dispatchAttempts)
-        assertNull(requested.failureReason)
-        assertEquals(1, historyCount(previous.id))
-        assertEquals(outbox.id.id.toString(), outboxes(previous.id).single().id)
     }
 
     @Test
