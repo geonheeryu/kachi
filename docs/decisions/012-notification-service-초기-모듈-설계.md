@@ -346,6 +346,8 @@ Kafka partition key = recipient 또는 userId
 
 ### 실패 분류
 
+> ADR 061로 대체
+
 외부 발송 실패는 retryable과 non-retryable로 구분한다.
 
 ```text
