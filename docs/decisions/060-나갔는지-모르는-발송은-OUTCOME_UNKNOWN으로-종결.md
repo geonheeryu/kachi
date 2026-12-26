@@ -6,7 +6,7 @@ worker가 vendor에 요청을 보낸 뒤 결과를 얻거나 저장하지 못하
 
 | 경우 | 지금 끝나는 상태 |
 | --- | --- |
-| 응답이 timeout됐다 | `RETRY_WAIT`, 시도 한도에 닿으면 `DEAD`. 그때까지 다시 보내 같은 알림이 여러 번 갈 수 있다 |
+| 응답이 timeout됐다 | `RETRY_WAIT`, 시도 한도를 채우면 `DEAD`. 그때까지 다시 보내 같은 알림이 여러 번 갈 수 있다 |
 | `send`에서 예상 밖 예외가 나왔다 | sent 가드를 풀어, 회수 뒤 다시 나갈 수 있다 |
 | 호출한 뒤 worker가 죽거나 결과 저장이 실패했다 | `SUPPRESSED`, `DEAD`, `RETRY_WAIT` 가운데 하나. 재전달과 회수의 순서, 시도 횟수에 따라 갈린다 |
 
@@ -14,11 +14,10 @@ worker가 vendor에 요청을 보낸 뒤 결과를 얻거나 저장하지 못하
 
 이 ADR은 아래를 바꾼다.
 
-- ADR 028 "`notification:sent:{requestId}` 가드": 가드에 걸린 알림을 `SUPPRESSED`로 끝내는 것과, `send`에서 빠져나온 예외에 가드를 푸는 것
-- ADR 050 "sent 가드가 풀리기 전에 재발행을 멈추고 `DEAD`로 끝낸다": 가드를 남긴 채 멈춘 알림의 재발행이 `SUPPRESSED`로 끝나는 것. 기한을 두는 것과 그 길이는 그대로다.
+- ADR 028 "`notification:sent:{requestId}` 가드": 앞선 시도가 vendor를 불렀을 수 있는 알림을 `SUPPRESSED`로 끝내는 것
+- ADR 050 "sent 가드가 풀리기 전에 재발행을 멈추고 `DEAD`로 끝낸다": 가드를 남긴 채 멈춘 알림의 재발행이 `SUPPRESSED`로 끝나는 것
+- ADR 050 "결과": timeout 뒤의 알림이 재발행으로 두 번 나갈 수 있는 것과, 이력에 `PROCESSING`이 있는 `DEAD`를 운영자가 가려내는 것
 - ADR 019 "metric 계약": 발송 결과와 회수 결과의 값 목록
-
-ADR 028의 발송 순서에서 가드 실패가 `SUPPRESSED`로 가는 부분과, ADR 050 "결과"에서 timeout 뒤의 재발행과 이력에 `PROCESSING`이 있는 `DEAD`를 다룬 부분도 이 결정을 따른다.
 
 ## 결정
 
@@ -27,16 +26,18 @@ ADR 028의 발송 순서에서 가드 실패가 `SUPPRESSED`로 가는 부분과
 ### 자동으로 다시 보내지 않고 새 종착 상태로 끝낸다
 
 - `OUTCOME_UNKNOWN`은 채널에 나갔는지 모르는 채 자동 처리가 끝난 상태다. `PROCESSING`에서만 간다.
-- `DEAD`에는 보내지 못한 것으로 판정한 알림만 남는다. 운영자는 `DEAD`를 그대로 다시 보내고, `OUTCOME_UNKNOWN`은 채널에서 도착을 확인한 뒤 정한다.
+- `DEAD`에는 보내지 못한 것으로 판정한 알림만 남는다. 판정 기준은 ADR 061과 ADR 062에 있다.
 - `SUPPRESSED`에는 수신 주소가 없어 보내지 않은 알림만 남는다.
-- 운영 목록에 `DEAD`와 함께 나오고, 생기면 장애 알람이 온다.
+- 발송 결과와 회수 결과의 지표에 `outcome_unknown` 값을 더하고, 이 값이 오르면 장애 알람이 온다.
 
-### 멈춘 발송은 sent 가드가 있으면 `OUTCOME_UNKNOWN`으로 회수한다
+### 운영자는 도착을 확인하고 다시 보낼지 정한다
 
-- sent 가드는 `send` 직전에 잡으므로, 가드가 있으면 vendor를 불렀을 수 있다. 회수가 가드를 조회해 있으면 `OUTCOME_UNKNOWN`, 없으면 지금처럼 `RETRY_WAIT`나 `DEAD`로 끝낸다.
-- 회수가 `DEAD`로 끝낼 때는 가드를 조회하지 않고 직접 잡고, 잡지 못하면 `OUTCOME_UNKNOWN`으로 끝낸다. 늦게 깨어난 worker는 가드에 걸려 보내지 못한다.
-- 발송 도중 worker가 가드에 걸려도 `OUTCOME_UNKNOWN`으로 끝낸다. `RETRY_WAIT`로 회수한 뒤 늦은 worker가 가드를 잡고 보낸 알림은 다음 시도가 이 길로 끝난다.
-- `send`에서 빠져나온 예외와 취소에는 가드를 풀지 않는다.
+- `OUTCOME_UNKNOWN`은 운영 목록에 `DEAD`와 함께 나온다. `DEAD`는 확인 없이 다시 보내고, `OUTCOME_UNKNOWN`은 채널에서 도착을 확인한 뒤 정한다.
+- 되살리는 조건과 방법은 ADR 054와 ADR 050이 정한 `DEAD` 복구와 같다.
+
+### 멈춘 발송은 vendor를 불렀을 수 있으면 `OUTCOME_UNKNOWN`으로 회수한다
+
+- 회수는 worker가 sent 가드를 잡았는지로 가른다. 잡았으면 `OUTCOME_UNKNOWN`, 잡지 않았으면 지금처럼 `RETRY_WAIT`나 `DEAD`로 끝낸다.
 
 ## 대안 비교
 
@@ -50,9 +51,8 @@ ADR 028의 발송 순서에서 가드 실패가 `SUPPRESSED`로 가는 부분과
 
 ## 결과
 
-- vendor를 부르기 직전에 worker가 죽은 알림도 `OUTCOME_UNKNOWN`이 된다. 나가지 않은 알림을 운영자가 확인하게 된다.
-- vendor의 실패 응답을 받아 `RETRY_WAIT`를 저장한 뒤 가드를 풀기 전에 worker가 죽으면, 다음 시도가 가드에 걸려 `OUTCOME_UNKNOWN`이 된다.
+- 가드를 잡은 worker가 vendor를 부르기 전에 죽은 알림도 `OUTCOME_UNKNOWN`이 된다. 나가지 않은 알림을 운영자가 확인하게 된다.
+- vendor의 응답을 받고도 결과를 저장하지 못한 알림은, 응답이 재시도할 실패였어도 `OUTCOME_UNKNOWN`이 된다.
+- 채널에 이미 도착한 알림을 운영자가 되살리면 두 번 간다.
+- 두 운영자가 동시에 되살리면 하나만 저장된다. 재발송이 다시 결과 불명으로 끝난 뒤 다른 운영자가 옛 화면에서 누르면 한 번 더 나간다.
 - `RETRY_WAIT`로 회수한 알림의 메시지가 이미 ack됐으면 다음 시도는 재발행(이슈 #166)이 만든다. 재발행을 켜기 전에 이 결정이 모두 구현되어 있어야 한다.
-- 회수가 `DEAD`로 끝내려고 가드를 잡은 뒤 죽으면, 다음 회수가 나가지 않은 알림을 `OUTCOME_UNKNOWN`으로 끝낸다.
-- 회수가 Redis를 읽지 못하면 그 알림은 `PROCESSING`에 남고 다음 주기에 다시 회수한다.
-- 회수가 sent 가드의 TTL(24시간)보다 오래 멈춰 있었으면 가드가 사라져 이미 부른 알림도 다시 나갈 수 있다.

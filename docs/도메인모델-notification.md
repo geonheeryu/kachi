@@ -32,7 +32,6 @@ _Aggregate Root_
 - `failureReason`: 마지막 실패 사유
 - `updatedAt`: 마지막 변경 시각 / `lastTransitionAt`: 마지막 상태 전이 시각
 - `dispatchAttempts`: vendor 발송 시도 횟수 (sender 결과 확정 시 증가)
-- `recoveryCount`: 운영자가 되살린 횟수. sent 가드의 key에 들어간다 (계획, 미구현)
 - `claimedAt` / `claimedBy`: worker claim 정보 (`PROCESSING`일 때만 존재)
 - `uncommittedHistories`: 아직 저장되지 않은 상태 전이 이력
 
@@ -48,7 +47,7 @@ _Aggregate Root_
 - `markSuppressed(now, reason)`: 발송하지 않고 종료(스킵). `PROCESSING -> SUPPRESSED`, 시도 횟수는 그대로, claim 해제. 사유는 `recipient unavailable: {reason}`(바인딩 없음·PENDING·REVOKED·주소 없음·채널 불일치)과 `already sent`(발송 직전 중복 가드) 두 종류
 - `markOutcomeUnknown(now, reason)`: 결과 불명으로 종료. `PROCESSING -> OUTCOME_UNKNOWN`, 시도 횟수 증가, claim 해제 (계획, 미구현)
 - `recoverDeadToRequested(now, reason)`: 운영자 수동 복구. `DEAD -> REQUESTED`
-  - `OUTCOME_UNKNOWN -> REQUESTED`도 받고 되살린 횟수를 올린다 (계획, 미구현)
+  - `OUTCOME_UNKNOWN -> REQUESTED`도 받는다 (계획, 미구현)
 - `republishToRequested(now, reason)`: 멈춘 알림의 재발행과 운영자의 outbox 복구. `REQUESTED | RETRY_WAIT -> REQUESTED`, 시도 횟수 유지. `failureReason`을 비우고 사유는 이력에 남긴다
 - `expireToDead(now, reason)`: 재발행 기한을 넘긴 알림의 종료. `REQUESTED | RETRY_WAIT -> DEAD`. 사유를 `failureReason`에 남긴다
 - `canRepublish()`: `REQUESTED`나 `RETRY_WAIT`인지 판단한다
@@ -60,7 +59,7 @@ _Aggregate Root_
 - 허용되지 않은 상태에서의 전이는 예외로 차단한다. 
   멱등 마커와 저장소 unique 제약을 통과해도 같은 알림 row의 잘못된 상태 변경은 이 가드가 막는다 (최종 방어선).
 - 같은 메시지가 다시 와도 이미 `PROCESSING`인 알림의 `markProcessing`과 이미 `DEAD`인 알림의 `markDead`는 아무것도 바꾸지 않는다.
-- `SENT`·`DEAD`·`SUPPRESSED`는 자동 처리의 종착 상태다.
+- `SENT`·`DEAD`·`SUPPRESSED`는 자동 처리의 종착 상태다. `OUTCOME_UNKNOWN`도 종착 상태다 (계획, 미구현).
 - 알림은 접수부터 worker의 claim까지 `REQUESTED`다. 발행 대기, 발행 재시도 중, 발행 완료를 알림 상태로 가르지 않고, 발행 여부의 원본은 outbox(`outboxStatus`, `publishedAt`, `lastError`)다.
 - 모든 상태 전이는 `uncommittedHistories`에 `NotificationHistory`로 쌓이고, 
   현재 상태 변경과 같은 MongoDB 트랜잭션에서 원자적으로 저장된다.
@@ -94,6 +93,9 @@ _Enum_
 멈춘 알림 (service, 계획, 미구현):
   REQUESTED | RETRY_WAIT ─┬─▶ REQUESTED (재발행)
                           └─▶ DEAD      (기한 초과)
+
+결과 불명 (worker, 계획, 미구현):
+  PROCESSING ─▶ OUTCOME_UNKNOWN ─▶ (운영자 수동 복구) REQUESTED
 ```
 
 - `REQUESTED`: 요청 수신, 멱등 통과, 영속 완료. worker가 claim할 수 있다

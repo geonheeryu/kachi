@@ -50,7 +50,7 @@ ADR 번호의 원장이다. `docs/decisions/`에 있는 ADR과 `geonheeryu/kachi
 | [047. 루프 실행기와 병합 정책](047-루프-실행기와-병합-정책.md) | `ready` 이슈로 시작하는 GitHub Actions 실행기와 GitHub App 신원, 작성 job과 쓰기 job 분리, `main`의 정책이 내는 `merge-policy` status와 GitHub auto-merge, 종류별 observe와 넓히는 조건, 자동 병합 Slack 알림과 주간 요약 |
 | [048. 부모 이슈의 단계 목록과 이슈 없는 PR](048-부모-이슈의-단계-목록과-이슈-없는-PR.md) | 부모 이슈 본문의 `단계` 항목과 줄 끝의 PR·하위 이슈 번호, 세션 단계의 스펙을 담는 부모 이슈 코멘트, 루프에 맡기는 단계에만 만드는 하위 이슈, 마지막 단계 PR이 닫는 부모, 위험 등급 `low` PR의 이슈 면제 |
 | [049. 봇 요약의 모양과 결과 필드, 확인 단계의 세부](049-봇-요약-모양과-결과-필드와-확인-단계.md) | 병합하는 사용자가 정할 것부터 보이는 2단 요약과 접는 검토 기록, 지적의 제목·조건·원인 필드, `main`의 스크립트가 내는 결과 스키마와 시스템 프롬프트, 새 P0·P1만 보는 확인 단계, 재발과 연속으로 정하는 회차 상한 |
-| [050. 멈춘 알림의 자동 재발행과 종료](050-멈춘-알림의-자동-재발행과-종료.md) | 멈춘 알림을 `REQUESTED`로 되돌려 outbox로 다시 발행, sent 가드가 풀리기 전에 `DEAD`로 종료, 알림마다 발행이 끝나지 않은 outbox 하나(일부 ADR 054로 대체)(일부 ADR 060으로 대체) |
+| [050. 멈춘 알림의 자동 재발행과 종료](050-멈춘-알림의-자동-재발행과-종료.md) | 멈춘 알림을 `REQUESTED`로 되돌려 outbox로 다시 발행, sent 가드가 풀리기 전에 `DEAD`로 종료, 알림마다 발행이 끝나지 않은 outbox 하나(일부 ADR 054로 대체)(일부 ADR 060으로 대체)(일부 ADR 062로 대체) |
 | [052. user-service 지표 경로의 공개 범위](052-user-service-지표-경로의-공개-범위.md) | `/actuator/prometheus`를 같은 포트에서 인증 없이 열고 외부 공개는 앞단의 네트워크가 막음, 관리용 포트 분리와 scrape 토큰을 고르지 않은 까닭 |
 | [054. 발행 여부는 outbox에만 기록](054-발행-여부는-outbox에만-기록.md) | 발행 결과를 알림의 상태에 반영하지 않음, worker는 `REQUESTED`와 `RETRY_WAIT`에서 claim, 재발행 대상과 복구 조건 |
 | [055. notification-service와 worker의 DB 공유](055-notification-service와-worker의-DB-공유.md) | 한 도메인 모델을 나눠 실행하는 두 프로세스가 DB 하나를 씀, DB를 나누는 때 |
@@ -58,6 +58,6 @@ ADR 번호의 원장이다. `docs/decisions/`에 있는 ADR과 `geonheeryu/kachi
 | [057. 외부 호출과 구간 시간의 timer에만 bucket을 둠](057-외부-호출과-구간-시간의-timer에만-bucket을-둠.md) | 목표 수치보다 먼저 처리 시간을 잼, bucket을 두는 timer와 경계를 정하는 근거, 모든 timer에 두지 않는 까닭 |
 | [058. 수집 시각을 이벤트에 실어 도착까지 측정](058-수집-시각을-이벤트에-실어-도착까지-측정.md) | 가장 이른 수집 시각을 이벤트에 실어 worker가 전체 시간을 계산, 단계별 시간의 합과 분산 추적을 고르지 않은 까닭 |
 | [059. 인프라 지표는 exporter와 전용 network로 수집](059-인프라-지표는-exporter와-전용-network로-수집.md) | Kafka·MySQL·MongoDB·Redis exporter, 전용 network, 소비 그룹의 lag를 broker에서 읽는 까닭 |
-| [060. 나갔는지 모르는 발송은 `OUTCOME_UNKNOWN`으로 종결](060-나갔는지-모르는-발송은-OUTCOME_UNKNOWN으로-종결.md) | 결과 불명을 자동으로 다시 보내지 않는 새 종착 상태, `DEAD`와 `SUPPRESSED`의 뜻이 좁아짐, 멈춘 발송의 회수가 sent 가드를 조회 |
+| [060. 나갔는지 모르는 발송은 `OUTCOME_UNKNOWN`으로 종결](060-나갔는지-모르는-발송은-OUTCOME_UNKNOWN으로-종결.md) | 결과 불명을 자동으로 다시 보내지 않는 새 종착 상태, `DEAD`와 `SUPPRESSED`의 뜻이 좁아짐, 운영자가 도착을 확인하고 되살림 |
 | [061. 요청을 쓰기 시작했는지로 보내지 못함을 판정](061-요청을-쓰기-시작했는지로-보내지-못함을-판정.md) | 요청 쓰기를 시작하기 전의 실패와 429, 5xx만 재시도, 504와 524는 결과 불명, HTTP connector의 decorator가 단계를 기록 |
-| [062. 운영자 재발송마다 sent 가드를 새로 잡음](062-운영자-재발송마다-sent-가드를-새로-잡음.md) | 되살린 횟수를 sent 가드의 key에 넣음, `DEAD`와 `OUTCOME_UNKNOWN`에서 되살림, 가드를 지우지 않는 까닭 |
+| [062. sent 가드를 claim마다 새로 잡음](062-sent-가드를-claim마다-새로-잡음.md) | sent 가드의 key에 claim을 넣고 회수도 같은 가드를 잡아 늦은 worker의 발송을 막음, 가드를 지우지 않음 |
