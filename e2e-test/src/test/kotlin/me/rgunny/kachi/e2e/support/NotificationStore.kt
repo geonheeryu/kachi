@@ -85,7 +85,7 @@ class NotificationStore(mongoUri: String, database: String) : AutoCloseable {
         const val DLT_COLLECTION = "notification_dlt_messages"
         const val STATUS_SENT = "SENT"
         const val STATUS_SUPPRESSED = "SUPPRESSED"
-        private val TERMINAL_STATUSES = setOf(STATUS_SENT, STATUS_SUPPRESSED, "DEAD")
+        private val TERMINAL_STATUSES = setOf(STATUS_SENT, STATUS_SUPPRESSED, "DEAD", "OUTCOME_UNKNOWN")
         private val DEFAULT_TIMEOUT: Duration = Duration.ofSeconds(60)
         private val POLL_INTERVAL: Duration = Duration.ofMillis(500)
     }

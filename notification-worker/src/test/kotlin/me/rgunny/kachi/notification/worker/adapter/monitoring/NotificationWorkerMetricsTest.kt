@@ -38,13 +38,14 @@ class NotificationWorkerMetricsTest {
         metrics.recordDispatch(command(), dispatchResult(NotificationStatus.RETRY_WAIT), ELAPSED)
         metrics.recordDispatch(command(), dispatchResult(NotificationStatus.DEAD), ELAPSED)
         metrics.recordDispatch(command(), dispatchResult(NotificationStatus.SUPPRESSED), ELAPSED)
+        metrics.recordDispatch(command(), dispatchResult(NotificationStatus.OUTCOME_UNKNOWN), ELAPSED)
         metrics.recordDispatch(command(), dispatchResult(NotificationStatus.SENT, duplicated = true), ELAPSED)
         metrics.recordDispatch(command(), dispatchResult(NotificationStatus.REQUESTED), ELAPSED)
         metrics.recordInvalidDispatchPayload(ELAPSED)
         metrics.recordDispatchNotReady(command(), ELAPSED)
         metrics.recordDispatchFailure(command(), ELAPSED)
 
-        listOf("sent", "retry_wait", "dead", "suppressed", "duplicated").forEach { result ->
+        listOf("sent", "retry_wait", "dead", "suppressed", "outcome_unknown", "duplicated").forEach { result ->
             assertCounter(
                 NotificationWorkerMetricContract.Names.DISPATCH,
                 1.0,
@@ -109,6 +110,11 @@ class NotificationWorkerMetricsTest {
             SendNotificationResult.PermanentFailure(RetryFailure.of(RetryFailureCode.INVALID_RECIPIENT)),
             ELAPSED,
         )
+        metrics.recordSender(
+            NotificationChannel.SLACK,
+            SendNotificationResult.OutcomeUnknown(RetryFailure.of(RetryFailureCode.VENDOR_OUTCOME_UNKNOWN)),
+            ELAPSED,
+        )
         metrics.recordSenderUnexpected(NotificationChannel.SLACK, ELAPSED)
 
         mapOf(
@@ -116,6 +122,7 @@ class NotificationWorkerMetricsTest {
             "rate_limited" to "RATE_LIMITED",
             "transient_failure" to "TIMEOUT",
             "permanent_failure" to "VALIDATION_ERROR",
+            "outcome_unknown" to "OUTCOME_UNKNOWN",
             "unexpected" to "UNKNOWN",
         ).forEach { (result, category) ->
             assertCounter(
@@ -297,18 +304,20 @@ class NotificationWorkerMetricsTest {
     }
 
     @Test
-    @DisplayName("생성 직후 장애 알람이 읽는 counter 시리즈 9개를 값 0으로 노출한다")
+    @DisplayName("생성 직후 장애 알람이 읽는 counter 시리즈 15개를 값 0으로 노출한다")
     fun registerAlertedCountersAtZero() {
         val prometheusRegistry = PrometheusMeterRegistry(PrometheusConfig.DEFAULT)
         NotificationWorkerMetrics(prometheusRegistry)
 
         val zeroSamples = samples(prometheusRegistry.scrape()).filter { it.contains("_total{") && it.endsWith(" 0.0") }
 
-        assertEquals(9, zeroSamples.size, zeroSamples.joinToString("\n"))
+        assertEquals(15, zeroSamples.size, zeroSamples.joinToString("\n"))
         NotificationChannel.entries.forEach { channel ->
-            val expected = "kachi_notification_dispatch_total{channel=\"${channel.name}\"," +
-                "classification=\"NON_RETRYABLE\",result=\"dead\",status=\"DEAD\"} 0.0"
-            assertTrue(zeroSamples.contains(expected), "missing zero sample: $expected")
+            listOf("dead" to "DEAD", "outcome_unknown" to "OUTCOME_UNKNOWN").forEach { (result, status) ->
+                val expected = "kachi_notification_dispatch_total{channel=\"${channel.name}\"," +
+                    "classification=\"NON_RETRYABLE\",result=\"$result\",status=\"$status\"} 0.0"
+                assertTrue(zeroSamples.contains(expected), "missing zero sample: $expected")
+            }
         }
         listOf(
             "kachi_notification_processing_recovery_total{result=\"dead\"} 0.0",

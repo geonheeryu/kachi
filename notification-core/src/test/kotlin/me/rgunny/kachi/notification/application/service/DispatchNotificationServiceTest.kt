@@ -13,6 +13,7 @@ import me.rgunny.kachi.notification.domain.NotificationStatus
 import me.rgunny.kachi.notification.exception.dispatch.DispatchNotReadyException
 import me.rgunny.kachi.notification.exception.recipient.RecipientResolveException
 import me.rgunny.kachi.notification.exception.sender.NonRetryableSendException
+import me.rgunny.kachi.notification.exception.sender.NotificationSenderNotFoundException
 import me.rgunny.kachi.notification.exception.sender.RetryableSendException
 import me.rgunny.kachi.notification.fake.FakeDeduplicationPort
 import me.rgunny.kachi.notification.fake.FakeIdempotencyKeyPort
@@ -40,6 +41,7 @@ import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.EnumSource
 import java.time.Clock
 import java.time.Duration
+import kotlin.coroutines.cancellation.CancellationException
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
@@ -186,6 +188,7 @@ class DispatchNotificationServiceTest {
             processing.markSent(now),
             processing.markSuppressed(now, "already sent"),
             processing.markFailed(now, "invalid").markDead(now, "invalid"),
+            processing.markOutcomeUnknown(now, "vendor outcome unknown"),
         ).forEach { notification ->
             val persistence = FakeNotificationPersistencePort().also { it.put(notification) }
             val sender = FakeSender()
@@ -467,19 +470,94 @@ class DispatchNotificationServiceTest {
     }
 
     @Test
-    @DisplayName("sender 호출 중 예상 밖 예외가 나면 sent 마커와 dedupe를 모두 푼다")
-    fun releaseSentGuardOnUnexpectedSenderException() {
+    @DisplayName("sender가 결과 불명을 돌려주면 재시도 한도가 남아도 OUTCOME_UNKNOWN으로 끝내고 마커를 풀지 않는다")
+    fun endWithoutRetryWhenOutcomeUnknown() = runSuspend {
         val notification = requestedNotification()
         val persistence = FakeNotificationPersistencePort().also { it.put(notification) }
         val deduplication = FakeDeduplicationPort()
-        val sender = FakeSender(failure = IllegalStateException("sender-down"))
+        val sender = FakeSender(result = SendNotificationResult.OutcomeUnknown(outcomeUnknownFailure()))
+        val service = service(persistence, deduplication, FakeIdempotencyKeyPort(), sender, maxAttempts = 3)
+
+        val result = service.dispatch(command(notification.id))
+
+        assertEquals(NotificationStatus.OUTCOME_UNKNOWN, result.status)
+        assertFalse(result.duplicated)
+        assertTrue(result.dispatchAttempted)
+        assertEquals(DispatchFailureClassification.NON_RETRYABLE, result.failureClassification)
+        assertEquals(RetryFailureCode.VENDOR_OUTCOME_UNKNOWN.code, result.failure?.code)
+        assertNull(result.arrival)
+        assertEquals("vendor outcome unknown", persistence.saved.last().failureReason)
+        assertEquals(1, persistence.saved.last().dispatchAttempts)
+        assertTrue(deduplication.releasedKeys.isEmpty())
+    }
+
+    @Test
+    @DisplayName("결과 불명으로 끝낸 알림의 메시지가 다시 오면 sender를 부르지 않는다")
+    fun skipRedeliveryAfterOutcomeUnknown() = runSuspend {
+        val notification = requestedNotification()
+        val persistence = FakeNotificationPersistencePort().also { it.put(notification) }
+        val sender = FakeSender(result = SendNotificationResult.OutcomeUnknown(outcomeUnknownFailure()))
+        val service = service(persistence, FakeDeduplicationPort(), FakeIdempotencyKeyPort(), sender)
+        service.dispatch(command(notification.id))
+
+        val result = service.dispatch(command(notification.id))
+
+        assertEquals(NotificationStatus.OUTCOME_UNKNOWN, result.status)
+        assertTrue(result.duplicated)
+        assertEquals(1, sender.sendCount)
+    }
+
+    @Test
+    @DisplayName("sender가 분류하지 못한 예외를 던지면 예외 메시지를 남기지 않고 OUTCOME_UNKNOWN으로 끝낸다")
+    fun endAsOutcomeUnknownOnUnclassifiedSenderException() = runSuspend {
+        val notification = requestedNotification()
+        val persistence = FakeNotificationPersistencePort().also { it.put(notification) }
+        val deduplication = FakeDeduplicationPort()
+        val sender = FakeSender(failure = IllegalStateException("https://hooks.slack.test/services/secret"))
         val service = service(persistence, deduplication, FakeIdempotencyKeyPort(), sender)
 
-        assertFailsWith<IllegalStateException> {
+        val result = service.dispatch(command(notification.id))
+
+        assertEquals(NotificationStatus.OUTCOME_UNKNOWN, result.status)
+        assertEquals(
+            "vendor outcome unknown: java.lang.IllegalStateException",
+            persistence.saved.last().failureReason,
+        )
+        assertTrue(deduplication.releasedKeys.isEmpty())
+    }
+
+    @Test
+    @DisplayName("sender 호출 중 취소되면 상태를 저장하지 않고 마커를 남긴 채 취소를 전파한다")
+    fun propagateCancellationDuringSend() {
+        val notification = requestedNotification()
+        val persistence = FakeNotificationPersistencePort().also { it.put(notification) }
+        val deduplication = FakeDeduplicationPort()
+        val sender = FakeSender(failure = CancellationException("worker-stopped"))
+        val service = service(persistence, deduplication, FakeIdempotencyKeyPort(), sender)
+
+        assertFailsWith<CancellationException> {
             runSuspend { service.dispatch(command(notification.id)) }
         }
 
-        assertEquals(listOf(SENT_GUARD_KEY, "notification:dispatch:${notification.id.id}"), deduplication.releasedKeys)
+        assertEquals(emptyList(), persistence.saved)
+        assertTrue(deduplication.releasedKeys.isEmpty())
+    }
+
+    @Test
+    @DisplayName("채널에 맞는 sender가 없으면 sent 마커를 선점하지 않고 예외를 전파한다")
+    fun doNotAcquireSentGuardWithoutSender() {
+        val notification = requestedNotification()
+        val persistence = FakeNotificationPersistencePort().also { it.put(notification) }
+        val deduplication = FakeDeduplicationPort()
+        val sender = FakeSender(channel = NotificationChannel.DISCORD)
+        val service = service(persistence, deduplication, FakeIdempotencyKeyPort(), sender)
+
+        assertFailsWith<NotificationSenderNotFoundException> {
+            runSuspend { service.dispatch(command(notification.id)) }
+        }
+
+        assertEquals(listOf("notification:dispatch:${notification.id.id}" to DEDUPE_TTL), deduplication.acquiredKeys)
+        assertEquals(listOf("notification:dispatch:${notification.id.id}"), deduplication.releasedKeys)
     }
 
     @Test
@@ -722,7 +800,7 @@ class DispatchNotificationServiceTest {
     }
 
     @ParameterizedTest
-    @EnumSource(value = NotificationStatus::class, names = ["PROCESSING", "SENT", "SUPPRESSED", "DEAD"])
+    @EnumSource(value = NotificationStatus::class, names = ["PROCESSING", "SENT", "SUPPRESSED", "DEAD", "OUTCOME_UNKNOWN"])
     @DisplayName("claim에 실패했는데 상태가 처리 중이거나 종착이면 dedupe를 남긴 채 중복으로 끝낸다")
     fun claimMissOnUnclaimableStatusIsDuplicated(status: NotificationStatus) = runSuspend {
         val notification = notificationIn(status)
@@ -739,22 +817,6 @@ class DispatchNotificationServiceTest {
         assertTrue(deduplication.releasedKeys.isEmpty())
         assertEquals(0, sender.sendCount)
         assertEquals(emptyList(), persistence.saved)
-    }
-
-    @Test
-    @DisplayName("sender 호출 중 예외가 발생하면 dedupe를 해제하고 예외를 전파한다")
-    fun senderException() {
-        val notification = requestedNotification()
-        val persistence = FakeNotificationPersistencePort().also { it.put(notification) }
-        val deduplication = FakeDeduplicationPort()
-        val sender = FakeSender(failure = IllegalStateException("sender-down"))
-        val service = service(persistence, deduplication, FakeIdempotencyKeyPort(), sender)
-
-        assertFailsWith<IllegalStateException> {
-            runSuspend { service.dispatch(command(notification.id)) }
-        }
-
-        assertEquals(listOf(SENT_GUARD_KEY, "notification:dispatch:${notification.id.id}"), deduplication.releasedKeys)
     }
 
     @Test
@@ -891,6 +953,9 @@ class DispatchNotificationServiceTest {
             NotificationStatus.DEAD -> processing
                 .markFailed(now.minusSeconds(3), "invalid recipient")
                 .markDead(now.minusSeconds(3), "invalid recipient")
+            NotificationStatus.OUTCOME_UNKNOWN -> {
+                processing.markOutcomeUnknown(now.minusSeconds(3), "vendor outcome unknown")
+            }
             else -> error("unsupported status: $status")
         }
     }
@@ -905,6 +970,10 @@ class DispatchNotificationServiceTest {
 
     private fun invalidRecipientFailure(): RetryFailure {
         return RetryFailure.of(RetryFailureCode.INVALID_RECIPIENT)
+    }
+
+    private fun outcomeUnknownFailure(): RetryFailure {
+        return RetryFailure.of(RetryFailureCode.VENDOR_OUTCOME_UNKNOWN)
     }
 
     private companion object {
