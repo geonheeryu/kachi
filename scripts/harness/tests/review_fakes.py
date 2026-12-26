@@ -51,7 +51,6 @@ class FakeGh:
 
     단 인라인 코멘트는 inlines에 남는다. inline_bodies는 끝의 키를 뺀 글이다. summary_fails를 켜면 요약 쓰기가 실패한다.
     inline_response를 주면 인라인 코멘트를 단 요청에 그 글로 답한다.
-    trees는 커밋의 내용 해시이고, 적지 않은 커밋은 자기 SHA를 내용 해시로 쓴다.
     ranges는 1단 대조가 견주는 범위(`<BASE나 PR의 base>...<끝>`)의 diff다. 적지 않은 범위의 diff는 끝 커밋마다 다르다.
     history는 PR의 커밋과 부모다. 주지 않으면 PR의 커밋은 head 하나이고 1단 결과 코멘트가 그 커밋을 덮는다.
     """
@@ -63,8 +62,6 @@ class FakeGh:
         }
         self.history = history
         self.commits_fail = False
-        self.trees = {}
-        self.tree_fails = False
         self.ranges = {}
         self.ranges_fail = False
         self.comments = list(comments)
@@ -117,12 +114,7 @@ class FakeGh:
             if self.commits_fail:
                 raise RuntimeError("gh api 실패: 비밀 응답")
             history = {self.info["head"]["sha"]: []} if self.history is None else self.history
-            return "\n".join(json.dumps({"sha": sha, "parents": parents, "tree": self.trees.get(sha, sha)}) for sha, parents in history.items())
-        if "/git/commits/" in path:
-            if self.tree_fails:
-                raise RuntimeError("gh api 실패: 비밀 응답")
-            sha = path.rsplit("/", 1)[1]
-            return self.trees.get(sha, sha) + "\n"
+            return "\n".join(json.dumps({"sha": sha, "parents": parents}) for sha, parents in history.items())
         if path.endswith("/comments") and "/pulls/" in path:
             return "\n".join(json.dumps(c) for c in self.inlines)
         if path.endswith("/comments"):

@@ -80,8 +80,16 @@ class GateTest(unittest.TestCase):
         for fragment in fragments:
             self.assertIn(fragment, result.stderr)
 
+    def carry(self, end: str, base: str = "origin/main") -> subprocess.CompletedProcess:
+        return subprocess.run(
+            [sys.executable, str(GATE), "carry", end, base], cwd=str(self.repo.root), capture_output=True, encoding="utf-8"
+        )
+
     def assert_passed(self, result):
         self.assertEqual(result.returncode, 0, result.stderr)
+
+    def assert_carried(self, result, moved: str):
+        self.assertEqual((result.returncode, result.stdout), (0, f"{moved}\n"), result.stderr)
 
 
 class PushRangeTests(GateTest):
@@ -123,69 +131,29 @@ class PushRangeTests(GateTest):
         self.assert_passed(self.repo.gate())
 
 
-class UnchangedMergeTests(GateTest):
-    """앞 PR이 squash로 병합된 main을 위 PR의 브랜치에 병합한다. 커밋은 병합 커밋 말고 모두 1단 기록이 있다."""
+class SquashedFrontMergeTests(GateTest):
+    """앞 PR이 squash로 병합된 main을 위 PR의 브랜치에 병합한다. front는 앞 PR의 커밋, own은 위 PR의 커밋이다."""
 
     def setUp(self):
         super().setUp()
         self.front = self.repo.change("docs/a.md")
         self.repo.note(self.front, STAGE1)
-        self.repo.note(self.repo.change("docs/b.md"), STAGE1)
-
-    def squash_front(self, publish: bool = True) -> None:
-        """main에 앞 PR의 내용을 커밋 하나로 넣는다."""
+        self.own = self.repo.change("docs/b.md")
+        self.repo.note(self.own, stage1(base=self.front, end=self.own))
         git("switch", "-q", "main", cwd=self.repo.root)
         git("merge", "-q", "--squash", self.front, cwd=self.repo.root)
         self.repo.commit("squash")
-        if publish:
-            self.repo.publish("main")
-        git("switch", "-q", "feat/x", cwd=self.repo.root)
-
-    def merge_main(self, *options: str) -> str:
-        git("merge", "-q", "-s", "ours", "--no-ff", "-m", "merge main", *options, "main", cwd=self.repo.root)
-        return head(self.repo)
-
-    def test_merge_that_changes_nothing_needs_no_note(self):
-        self.squash_front()
-        self.merge_main()
-        self.assert_passed(self.repo.gate())
-
-    def test_commit_with_one_parent_needs_a_note(self):
-        self.squash_front()
-        git("commit", "-q", "--allow-empty", "-m", "empty", cwd=self.repo.root)
-        self.assert_blocked(self.repo.gate(), head(self.repo), "stage1:")
-
-    def test_merge_of_a_commit_outside_origin_main_needs_a_note(self):
-        self.squash_front(publish=False)
-        self.repo.note(git("rev-parse", "main", cwd=self.repo.root).strip(), STAGE1)
-        self.assert_blocked(self.repo.gate((self.merge_main(), "refs/heads/feat/x", ZERO)), head(self.repo), "stage1:")
-
-    def test_merge_that_changes_the_branch_needs_a_note(self):
-        self.squash_front()
-        git("merge", "-q", "-s", "ours", "--no-ff", "--no-commit", "main", cwd=self.repo.root)
-        merge = self.repo.change("docs/c.md")
-        self.assert_blocked(self.repo.gate(), merge, "stage1:")
-
-    def test_main_with_another_change_needs_a_note(self):
-        self.squash_front()
-        git("switch", "-q", "main", cwd=self.repo.root)
-        self.repo.change("docs/other.md")
         self.repo.publish("main")
         git("switch", "-q", "feat/x", cwd=self.repo.root)
-        self.assert_blocked(self.repo.gate((self.merge_main(), "refs/heads/feat/x", ZERO)), head(self.repo), "stage1:")
+        git("merge", "-q", "-s", "ours", "--no-ff", "-m", "merge main", "main", cwd=self.repo.root)
+        self.merge = head(self.repo)
 
-    def test_front_commit_without_a_review_does_not_exempt_the_merge(self):
-        git("notes", "--ref=kachi-review", "remove", self.front, cwd=self.repo.root)
-        self.repo.publish("feat/x")
-        self.squash_front()
-        self.assert_blocked(self.repo.gate((self.merge_main(), "refs/heads/feat/x", ZERO)), head(self.repo), "stage1:")
+    def test_merge_that_changes_nothing_needs_a_note(self):
+        self.assert_blocked(self.repo.gate(), self.merge, "stage1:")
 
-    def test_repository_without_origin_main_exempts_nothing(self):
-        self.repo.publish("feat/x")
-        self.squash_front()
-        merge = self.merge_main()
-        git("update-ref", "-d", "refs/remotes/origin/main", cwd=self.repo.root)
-        self.assert_blocked(self.repo.gate(), merge, "stage1:")
+    def test_merge_that_changes_nothing_is_carried(self):
+        self.assert_carried(self.carry(self.own), self.merge)
+        self.assert_passed(self.repo.gate())
 
 
 class CarriedReviewTests(GateTest):
@@ -232,14 +200,6 @@ class CarriedReviewTests(GateTest):
         git("switch", "-q", "feat/x", cwd=self.repo.root)
         git("merge", "-q", "--no-edit", "main", cwd=self.repo.root)
         return head(self.repo)
-
-    def carry(self, end: str, base: str = "origin/main") -> subprocess.CompletedProcess:
-        return subprocess.run(
-            [sys.executable, str(GATE), "carry", end, base], cwd=str(self.repo.root), capture_output=True, encoding="utf-8"
-        )
-
-    def assert_carried(self, result, moved: str):
-        self.assertEqual((result.returncode, result.stdout), (0, f"{moved}\n"), result.stderr)
 
     def assert_refused(self, result, reason: str):
         self.assertEqual((result.returncode, result.stdout), (1, ""), result.stderr)

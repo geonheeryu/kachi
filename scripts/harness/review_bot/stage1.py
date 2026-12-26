@@ -68,51 +68,24 @@ def last_round(lines: list[str]) -> Round | None:
     return rounds[0] if rounds and numbers.count(newest) == 1 else None
 
 
-def pr_commits(repo: str, pr: int) -> dict[str, dict]:
-    """PR의 커밋마다 부모(parents)와 내용의 해시(tree). API가 주는 순서를 지킨다."""
-    fields = ".[] | {sha, parents: [.parents[].sha], tree: .commit.tree.sha} | @json"
+def pr_commits(repo: str, pr: int) -> dict[str, list[str]]:
+    """PR의 커밋마다 부모의 SHA. API가 주는 순서를 지킨다."""
+    fields = ".[] | {sha, parents: [.parents[].sha]} | @json"
     commits = github_api.json_lines(github_api.gh(f"repos/{repo}/pulls/{pr}/commits", "--paginate", "--jq", fields))
     for commit in commits:
-        if not all(SHA.fullmatch(sha) for sha in (commit["sha"], commit["tree"], *commit["parents"])):
+        if not all(SHA.fullmatch(sha) for sha in (commit["sha"], *commit["parents"])):
             raise ValueError(f"커밋의 SHA가 40자가 아니다: {json.dumps(commit, separators=(',', ':'))[:200]!r}")
-    return {commit["sha"]: commit for commit in commits}
+    return {commit["sha"]: commit["parents"] for commit in commits}
 
 
-def with_ancestors(commits: dict[str, dict], starts: Iterable[str]) -> set[str]:
+def with_ancestors(commits: dict[str, list[str]], starts: Iterable[str]) -> set[str]:
     """starts와 그 조상 가운데 commits에 든 것."""
     found, waiting = set(), list(starts)
     while waiting:
         sha = waiting.pop()
         if sha in commits and sha not in found:
             found.add(sha)
-            waiting += commits[sha]["parents"]
-    return found
-
-
-def tree_of(repo: str, sha: str) -> str:
-    tree = github_api.gh(f"repos/{repo}/git/commits/{sha}", "--jq", ".tree.sha").strip()
-    if not SHA.fullmatch(tree):
-        raise ValueError(f"tree의 SHA가 40자가 아니다: {tree[:200]!r}")
-    return tree
-
-
-def unchanged_merges(repo: str, commits: dict[str, dict], covered: set[str]) -> set[str]:
-    """1단 리뷰를 면제하는 병합 커밋. 앞 PR이 squash로 병합된 main을, 앞 PR의 커밋이 이미 든 브랜치에 병합한 것이다.
-
-    결과의 내용이 첫 부모와 같고, 둘째 부모인 main 커밋의 내용이 첫 부모까지의 커밋 가운데 covered에 든 것의 내용과 같아야 한다.
-    base가 main인 PR의 커밋 목록 전체를 받아야 한다. 그래야 목록에 없는 둘째 부모가 main에 있는 커밋이다.
-    push gate(githooks/review_gate.py의 is_unchanged_merge)도 이 커밋을 면제한다.
-    """
-    found = set()
-    for sha, commit in commits.items():
-        if sha in covered or len(commit["parents"]) != 2:
-            continue
-        first, second = commit["parents"]
-        if first not in commits or second in commits or commit["tree"] != commits[first]["tree"]:
-            continue
-        reviewed = {commits[own]["tree"] for own in with_ancestors(commits, [first]) & covered}
-        if reviewed and tree_of(repo, second) in reviewed:
-            found.add(sha)
+            waiting += commits[sha]
     return found
 
 
@@ -140,10 +113,10 @@ def carries_last_round(repo: str, last: Round, base: str, head: str) -> bool:
 
 
 def compare_stage1(repo: str, pr: int, info: dict, comments: list[dict], head: str) -> dict:
-    """PR의 커밋 가운데 1단 결과 코멘트의 어느 검토 끝 커밋과도 같지 않고 그 조상도 아닌 것을 찾는다. 면제하는 병합 커밋은 뺀다.
+    """PR의 커밋 가운데 1단 결과 코멘트의 어느 검토 끝 커밋과도 같지 않고 그 조상도 아닌 것을 찾는다.
 
     남은 커밋이 있으면 PR 전체가 마지막 회차의 기록을 이어받는지 본다. 남은 커밋이 없을 때도 보면 조회 실패 하나로 대조가 실패한다.
-    커밋을 다 받지 못했거나 면제나 이어받기를 판정하지 못했으면 예외를 내지 않고 failed에 까닭을 적는다.
+    커밋을 다 받지 못했거나 이어받기를 판정하지 못했으면 예외를 내지 않고 failed에 까닭을 적는다.
     """
     try:
         commits = pr_commits(repo, pr)
@@ -158,12 +131,6 @@ def compare_stage1(repo: str, pr: int, info: dict, comments: list[dict], head: s
     lines = stage1_lines(comments, (info.get("user") or {}).get("login") or "")
     covered = with_ancestors(commits, (item.end for item in stage1_rounds(lines)))
     base = (info.get("base") or {}).get("ref") or ""
-    if base == "main":
-        try:
-            covered |= unchanged_merges(repo, commits, covered)
-        except (RuntimeError, OSError, ValueError) as error:
-            print(f"병합 커밋의 내용을 읽지 못했다: {error!r}", file=sys.stderr)
-            return stage1_result(failed="병합 커밋의 내용을 확인하지 못했다.")
     unreviewed = [sha[:7] for sha in commits if sha not in covered]
     if unreviewed and (last := last_round(lines)):
         try:
