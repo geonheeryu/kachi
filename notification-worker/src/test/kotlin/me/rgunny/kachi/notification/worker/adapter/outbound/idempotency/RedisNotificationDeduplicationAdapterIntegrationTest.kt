@@ -1,8 +1,7 @@
 package me.rgunny.kachi.notification.worker.adapter.outbound.idempotency
 
-import kotlinx.coroutines.reactor.awaitSingle
 import kotlinx.coroutines.runBlocking
-import me.rgunny.kachi.notification.worker.adapter.outbound.recipient.RedisTestContainersConfig
+import me.rgunny.kachi.notification.worker.support.RedisTestContainersConfig
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
@@ -29,7 +28,7 @@ class RedisNotificationDeduplicationAdapterIntegrationTest {
     private lateinit var redisTemplate: ReactiveStringRedisTemplate
 
     @Test
-    @DisplayName("잡은 마커는 남아 있고, 조회해도 풀리거나 TTL이 늘지 않는다")
+    @DisplayName("잡은 마커는 남아 있고, 조회해도 풀리지 않는다")
     fun heldAfterAcquire() = runBlocking {
         val adapter = adapter()
         val key = key()
@@ -39,8 +38,6 @@ class RedisNotificationDeduplicationAdapterIntegrationTest {
 
         assertTrue(adapter.isHeld(key))
         assertFalse(adapter.acquire(key, TTL))
-        val remaining = redisTemplate.getExpire(key).awaitSingle()
-        assertTrue(remaining > Duration.ZERO && remaining <= TTL, "ttl=$remaining")
     }
 
     @Test

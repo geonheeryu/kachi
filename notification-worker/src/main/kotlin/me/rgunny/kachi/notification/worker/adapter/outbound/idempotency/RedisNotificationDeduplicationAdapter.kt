@@ -2,7 +2,7 @@ package me.rgunny.kachi.notification.worker.adapter.outbound.idempotency
 
 import kotlinx.coroutines.reactor.awaitSingle
 import me.rgunny.kachi.notification.application.port.outbound.idempotency.NotificationDeduplicationPort
-import me.rgunny.kachi.notification.application.port.outbound.idempotency.NotificationDeduplicationReadPort
+import me.rgunny.kachi.notification.application.port.outbound.idempotency.NotificationDeduplicationReaderPort
 import org.springframework.data.redis.core.ReactiveStringRedisTemplate
 import org.springframework.stereotype.Component
 import java.time.Duration
@@ -15,7 +15,7 @@ import java.time.Duration
 @Component
 class RedisNotificationDeduplicationAdapter(
     private val redisTemplate: ReactiveStringRedisTemplate,
-) : NotificationDeduplicationPort, NotificationDeduplicationReadPort {
+) : NotificationDeduplicationPort, NotificationDeduplicationReaderPort {
 
     override suspend fun acquire(key: String, ttl: Duration): Boolean {
         require(key.isNotBlank()) { "key must not be blank" }

@@ -3,7 +3,7 @@ package me.rgunny.kachi.notification.application.port.outbound.idempotency
 /**
  * [NotificationDeduplicationPort]가 잡은 멱등 마커가 남아 있는지 읽는 port.
  */
-interface NotificationDeduplicationReadPort {
+interface NotificationDeduplicationReaderPort {
 
     /**
      * 마커가 남아 있는지 조회하는 함수.
