@@ -29,13 +29,19 @@ class NotificationWorkerMetrics(
 ) {
 
     init {
-        // 장애 알람이 읽는 counter 시리즈의 0 등록 (core의 발송 DEAD 분류는 NON_RETRYABLE 하나)
+        // 장애 알람이 읽는 counter 시리즈의 0 등록 (core의 발송 DEAD와 OUTCOME_UNKNOWN 분류는 NON_RETRYABLE 하나)
         NotificationChannel.entries.forEach { channel ->
             dispatchCounter(
                 channel = channel.name,
                 status = NotificationStatus.DEAD.name,
                 classification = DispatchFailureClassification.NON_RETRYABLE.name,
                 result = NotificationWorkerMetricContract.Results.Dispatch.DEAD,
+            )
+            dispatchCounter(
+                channel = channel.name,
+                status = NotificationStatus.OUTCOME_UNKNOWN.name,
+                classification = DispatchFailureClassification.NON_RETRYABLE.name,
+                result = NotificationWorkerMetricContract.Results.Dispatch.OUTCOME_UNKNOWN,
             )
         }
         NotificationChannel.entries.forEach { channel ->
@@ -132,6 +138,7 @@ class NotificationWorkerMetrics(
             is SendNotificationResult.RateLimited -> result.failure.category.name
             is SendNotificationResult.TransientFailure -> result.failure.category.name
             is SendNotificationResult.PermanentFailure -> result.failure.category.name
+            is SendNotificationResult.OutcomeUnknown -> result.failure.category.name
         }
 
         registry.counter(
@@ -241,6 +248,7 @@ class NotificationWorkerMetrics(
             NotificationStatus.RETRY_WAIT -> NotificationWorkerMetricContract.Results.Dispatch.RETRY_WAIT
             NotificationStatus.DEAD -> NotificationWorkerMetricContract.Results.Dispatch.DEAD
             NotificationStatus.SUPPRESSED -> NotificationWorkerMetricContract.Results.Dispatch.SUPPRESSED
+            NotificationStatus.OUTCOME_UNKNOWN -> NotificationWorkerMetricContract.Results.Dispatch.OUTCOME_UNKNOWN
             // 현재 core 불변식 밖의 상태를 숨기지 않고 운영 이상 신호로 남긴다.
             else -> NotificationWorkerMetricContract.Results.Dispatch.UNEXPECTED_STATUS
         }
@@ -264,6 +272,9 @@ class NotificationWorkerMetrics(
             }
             is SendNotificationResult.PermanentFailure -> {
                 NotificationWorkerMetricContract.Results.Sender.PERMANENT_FAILURE
+            }
+            is SendNotificationResult.OutcomeUnknown -> {
+                NotificationWorkerMetricContract.Results.Sender.OUTCOME_UNKNOWN
             }
         }
     }

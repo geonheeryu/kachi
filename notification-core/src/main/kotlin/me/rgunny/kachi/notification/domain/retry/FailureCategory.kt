@@ -9,4 +9,7 @@ enum class FailureCategory {
     AUTHORIZATION_ERROR,
     CONFLICT,
     UNKNOWN,
+
+    /** 채널에 나갔는지 알 수 없는 실패. */
+    OUTCOME_UNKNOWN,
 }
