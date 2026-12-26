@@ -9,6 +9,7 @@ import me.rgunny.kachi.notification.domain.NotificationStatus
 import me.rgunny.kachi.notification.worker.adapter.outbound.persistence.notification.NotificationDocument
 import me.rgunny.kachi.notification.worker.adapter.outbound.persistence.notification.NotificationDocumentMapper
 import me.rgunny.kachi.notification.worker.adapter.outbound.persistence.notification.NotificationHistoryDocument
+import me.rgunny.kachi.notification.worker.adapter.outbound.persistence.retryOnWriteConflict
 import org.springframework.data.mongodb.core.FindAndModifyOptions
 import org.springframework.data.mongodb.core.ReactiveMongoTemplate
 import org.springframework.data.mongodb.core.query.Criteria
@@ -48,6 +49,9 @@ class NotificationMongoDispatchPersistenceAdapter(
      *
      * 조건이 맞으면 core가 계산한 최종 상태를 반영하고, uncommitted history를 별도 collection에 append한다.
      * PROCESSING claim 정보는 finalize와 함께 제거한다.
+     *
+     * 운영자의 재발송도 같은 row를 바꾼다(ADR 062).
+     * write conflict로 결과를 잃으면 이미 나간 알림이 PROCESSING에 남으므로 저장을 다시 시도한다.
      */
     override suspend fun saveFinalizedIfProcessingClaimMatches(
         notification: Notification,
@@ -56,6 +60,14 @@ class NotificationMongoDispatchPersistenceAdapter(
     ): Notification? {
         require(expectedClaimedBy.isNotBlank()) { "expectedClaimedBy must not be blank" }
 
+        return retryOnWriteConflict { finalizeInTransaction(notification, expectedClaimedAt, expectedClaimedBy) }
+    }
+
+    private suspend fun finalizeInTransaction(
+        notification: Notification,
+        expectedClaimedAt: Instant,
+        expectedClaimedBy: String,
+    ): Notification? {
         return transactionalOperator.executeAndAwait {
             // 1. 외부 vendor 호출 이후 finalize는 caller가 획득했던 PROCESSING claim이 아직 유효할 때만 저장한다.
             // 조건 불일치는 저장소 장애가 아니라 stale owner 결과이므로 null을 반환한다.

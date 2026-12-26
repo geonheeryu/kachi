@@ -2,6 +2,7 @@ package me.rgunny.kachi.notification.service.adapter.outbound.persistence.notifi
 
 import java.time.Instant
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlinx.coroutines.runBlocking
 import me.rgunny.kachi.notification.domain.Notification
 import me.rgunny.kachi.notification.domain.NotificationChannel
@@ -10,6 +11,7 @@ import me.rgunny.kachi.notification.domain.NotificationStatus
 import me.rgunny.kachi.notification.service.adapter.outbound.persistence.PersistenceAdapterIntegrationTest
 import me.rgunny.kachi.notification.service.adapter.outbound.persistence.outbox.NotificationOutboxDocument
 import me.rgunny.kachi.notification.service.fixture.NotificationServiceTestFixture.NOW
+import me.rgunny.kachi.notification.service.support.MongoIndexes
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
@@ -47,6 +49,33 @@ class NotificationMongoAdminPersistenceAdapterIntegrationTest : PersistenceAdapt
         val result = adapter.findUnresolved(batchSize = 10)
 
         assertEquals(listOf(newest.id, unknown.id, oldest.id), result.map { it.id })
+    }
+
+    @Test
+    @DisplayName("다시 보낸 알림은 조회하지 않는다")
+    fun skipResent() = runBlocking {
+        notificationPersistenceAdapter.save(
+            deadNotification("request-resent", NOW).resend(NOW.plusSeconds(10), "customer request").original,
+        )
+        val waiting = notificationPersistenceAdapter.save(deadNotification("request-waiting", NOW))
+
+        assertEquals(listOf(waiting.id), adapter.findUnresolved(batchSize = 10).map { it.id })
+    }
+
+    @Test
+    @DisplayName("재발송 횟수가 든 index로 정렬 없이 조회한다")
+    fun useResendCountIndex() = runBlocking {
+        notificationPersistenceAdapter.save(deadNotification("request-1", NOW))
+        val indexes = MongoIndexes(mongoTemplate)
+        indexes.createDeclared(NotificationDocument::class)
+
+        val query = unresolvedQuery(batchSize = 10)
+
+        assertEquals(
+            setOf("idx_notifications_status_resend_count_updated_at"),
+            indexes.chosenFor(NotificationDocument::class, query).toSet(),
+        )
+        assertFalse("SORT" in indexes.stagesFor(NotificationDocument::class, query))
     }
 
     @Test

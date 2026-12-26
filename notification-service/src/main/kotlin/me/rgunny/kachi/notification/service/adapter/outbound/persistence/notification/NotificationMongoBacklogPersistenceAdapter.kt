@@ -22,22 +22,32 @@ class NotificationMongoBacklogPersistenceAdapter(
             .awaitSingle()
     }
 
-    override suspend fun findOldestUpdatedAt(status: NotificationStatus): Instant? {
-        return mongoTemplate.findOne(oldestUpdatedQuery(status), NotificationDocument::class.java)
+    override suspend fun countNotResent(status: NotificationStatus): Long {
+        return mongoTemplate.count(notResentQuery(status), NotificationDocument::class.java)
+            .awaitSingle()
+    }
+
+    override suspend fun findOldestTransitionAt(status: NotificationStatus): Instant? {
+        return mongoTemplate.findOne(oldestTransitionQuery(status), NotificationDocument::class.java)
             .awaitSingleOrNull()
-            ?.updatedAt
+            ?.lastTransitionAt
     }
 }
 
 private const val FIELD_STATUS = "status"
-private const val FIELD_UPDATED_AT = "updatedAt"
+private const val FIELD_RESEND_COUNT = "resendCount"
+private const val FIELD_LAST_TRANSITION_AT = "lastTransitionAt"
 
 internal fun notificationStatusQuery(status: NotificationStatus): Query {
     return Query(Criteria.where(FIELD_STATUS).`is`(status.name))
 }
 
-internal fun oldestUpdatedQuery(status: NotificationStatus): Query {
+internal fun notResentQuery(status: NotificationStatus): Query {
+    return notificationStatusQuery(status).addCriteria(Criteria.where(FIELD_RESEND_COUNT).`is`(0))
+}
+
+internal fun oldestTransitionQuery(status: NotificationStatus): Query {
     return notificationStatusQuery(status)
-        .with(Sort.by(Sort.Order.asc(FIELD_UPDATED_AT)))
+        .with(Sort.by(Sort.Order.asc(FIELD_LAST_TRANSITION_AT)))
         .limit(1)
 }

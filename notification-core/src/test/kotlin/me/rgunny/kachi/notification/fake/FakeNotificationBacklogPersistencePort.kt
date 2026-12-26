@@ -4,20 +4,28 @@ import java.time.Instant
 import me.rgunny.kachi.notification.application.port.outbound.notification.NotificationBacklogPersistencePort
 import me.rgunny.kachi.notification.domain.NotificationStatus
 
-/** 상태마다 넣어 둔 변경 시각으로 답하는 밀림 조회 포트. */
+/** 상태마다 넣어 둔 전이 시각과 다시 보냈는지로 답하는 밀림 조회 포트. */
 class FakeNotificationBacklogPersistencePort : NotificationBacklogPersistencePort {
 
-    private val updatedAts = mutableListOf<Pair<NotificationStatus, Instant>>()
+    private val transitionAts = mutableListOf<Pair<NotificationStatus, Instant>>()
+    private val resentCounts = mutableMapOf<NotificationStatus, Long>()
 
-    fun put(status: NotificationStatus, updatedAt: Instant) {
-        updatedAts += status to updatedAt
+    fun put(status: NotificationStatus, transitionAt: Instant, resent: Boolean = false) {
+        transitionAts += status to transitionAt
+        if (resent) {
+            resentCounts.merge(status, 1, Long::plus)
+        }
     }
 
     override suspend fun countByStatus(status: NotificationStatus): Long {
-        return updatedAts.count { it.first == status }.toLong()
+        return transitionAts.count { it.first == status }.toLong()
     }
 
-    override suspend fun findOldestUpdatedAt(status: NotificationStatus): Instant? {
-        return updatedAts.filter { it.first == status }.minOfOrNull { it.second }
+    override suspend fun countNotResent(status: NotificationStatus): Long {
+        return countByStatus(status) - (resentCounts[status] ?: 0)
+    }
+
+    override suspend fun findOldestTransitionAt(status: NotificationStatus): Instant? {
+        return transitionAts.filter { it.first == status }.minOfOrNull { it.second }
     }
 }

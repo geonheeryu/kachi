@@ -13,8 +13,8 @@ import org.springframework.data.mongodb.core.mapping.Document
 @Document("notifications")
 @CompoundIndexes(
     CompoundIndex(
-        name = "idx_notifications_status_updated_at",
-        def = "{'status': 1, 'updatedAt': 1}"
+        name = "idx_notifications_status_resend_count_updated_at",
+        def = "{'status': 1, 'resendCount': 1, 'updatedAt': 1}"
     ),
     CompoundIndex(
         name = "idx_notifications_stuck_processing",
