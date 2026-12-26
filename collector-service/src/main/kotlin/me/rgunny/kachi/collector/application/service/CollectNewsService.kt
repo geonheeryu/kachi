@@ -24,6 +24,7 @@ import me.rgunny.kachi.collector.domain.NewsTitle
 import me.rgunny.kachi.collector.domain.NewsUrl
 import me.rgunny.kachi.collector.domain.ProviderFailureReason
 import me.rgunny.kachi.collector.domain.ProviderCollectionResult
+import kotlinx.coroutines.CancellationException
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
 import java.time.Clock
@@ -58,11 +59,13 @@ class CollectNewsService(
             )
         )
 
-        // 3. provider별 수집 결과를 만든다. 일부 provider 실패는 전체 예외로 올리지 않는다.
+        // 3. provider별 수집 결과를 만든다. 일부 provider 실패는 전체 예외로 올리지 않고, 취소는 그대로 올린다.
         val providerResults = providers.map { provider ->
-            runCatching {
+            try {
                 collectWithProvider(provider, keywords, Instant.now(clock))
-            }.getOrElse { error ->
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
                 val failureReason = (error as? NewsProviderException)?.failureReason ?: ProviderFailureReason.UNKNOWN
                 logProviderFailure(provider.source, failureReason, error)
                 ProviderCollectionResult.failure(

@@ -1,5 +1,6 @@
 package me.rgunny.kachi.collector.application.service
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
 import me.rgunny.kachi.collector.application.exception.NewsProviderErrorCode
 import me.rgunny.kachi.collector.application.exception.NewsProviderException
@@ -25,6 +26,7 @@ import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Nested
 import org.junit.jupiter.api.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 
 @DisplayName("CollectNewsService")
 class CollectNewsServiceTest {
@@ -126,6 +128,24 @@ class CollectNewsServiceTest {
                 ProviderFailureReason.UNKNOWN,
                 collectionRunPersistence.savedRuns.last().providerResults.last().failureReason
             )
+        }
+
+        @Test
+        @DisplayName("수집이 취소되면 취소를 그대로 던지고 남은 provider를 부르지 않는다")
+        fun propagateCancellation() {
+            val googleProvider = FakeNewsProviderPort(
+                source = NewsSource.GOOGLE,
+                failure = CancellationException("shutdown")
+            )
+            val naverProvider = FakeNewsProviderPort(source = NewsSource.NAVER)
+            val service = serviceOf(googleProvider, naverProvider)
+
+            assertFailsWith<CancellationException> {
+                runBlocking { service.collect(CollectNewsCommand(keywords = listOf(keyword))) }
+            }
+
+            assertEquals(0, naverProvider.collectCount)
+            assertEquals(listOf(CollectionRunStatus.RUNNING), collectionRunPersistence.savedRuns.map { it.status })
         }
 
         @Test
