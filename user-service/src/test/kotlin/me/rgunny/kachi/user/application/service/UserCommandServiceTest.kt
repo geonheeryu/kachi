@@ -5,6 +5,10 @@ import me.rgunny.kachi.user.application.exception.InactiveUserException
 import me.rgunny.kachi.user.application.port.inbound.user.model.DeactivateUserCommand
 import me.rgunny.kachi.user.application.port.inbound.user.model.RegisterUserCommand
 import me.rgunny.kachi.user.application.port.outbound.user.UserPersistencePort
+import me.rgunny.kachi.user.application.service.fake.FakeChannelBindingPersistencePort
+import me.rgunny.kachi.user.application.service.fake.FakeSubscriptionPersistencePort
+import me.rgunny.kachi.user.domain.KeywordId
+import me.rgunny.kachi.user.domain.SubscriptionChannel
 import me.rgunny.kachi.user.domain.AuthProvider
 import me.rgunny.kachi.user.domain.Email
 import me.rgunny.kachi.user.domain.Nickname
@@ -101,6 +105,32 @@ class UserCommandServiceTest {
         }
 
         @Test
+        @DisplayName("탈퇴한 사용자의 구독과 채널 바인딩만 지운다")
+        fun deleteSubscriptionsAndBindings() {
+            val userId = UserId.newId()
+            val other = UserId.newId()
+            val keywordId = KeywordId.newId()
+            val subscriptions = FakeSubscriptionPersistencePort(
+                listOf(userId, other).map { UserTestFixture.subscription(it, keywordId) }
+            )
+            val bindings = FakeChannelBindingPersistencePort(
+                listOf(userId, other).map { UserTestFixture.activeBinding(it, SubscriptionChannel.SLACK) }
+            )
+            val service = userCommandService(
+                userPersistencePort = FakeUserPersistencePort(users = mapOf(userId to user(userId))),
+                subscriptionPersistencePort = subscriptions,
+                channelBindingPersistencePort = bindings
+            )
+
+            service.deactivate(DeactivateUserCommand(userId))
+
+            assertEquals(emptyList(), subscriptions.findAllByUserId(userId))
+            assertEquals(emptyList(), bindings.findAllByUserId(userId))
+            assertEquals(1, subscriptions.findAllByUserId(other).size)
+            assertEquals(1, bindings.findAllByUserId(other).size)
+        }
+
+        @Test
         @DisplayName("활성 사용자가 아니면 탈퇴 처리하지 않는다")
         fun rejectInactiveUser() {
             val userId = UserId.newId()
@@ -117,9 +147,15 @@ class UserCommandServiceTest {
         }
     }
 
-    private fun userCommandService(userPersistencePort: FakeUserPersistencePort): UserCommandService {
+    private fun userCommandService(
+        userPersistencePort: FakeUserPersistencePort,
+        subscriptionPersistencePort: FakeSubscriptionPersistencePort = FakeSubscriptionPersistencePort(),
+        channelBindingPersistencePort: FakeChannelBindingPersistencePort = FakeChannelBindingPersistencePort()
+    ): UserCommandService {
         return UserCommandService(
             userPersistencePort = userPersistencePort,
+            subscriptionPersistencePort = subscriptionPersistencePort,
+            channelBindingPersistencePort = channelBindingPersistencePort,
             clock = clock,
             activeUserValidator = ActiveUserValidator(userPersistencePort)
         )
@@ -136,6 +172,8 @@ class UserCommandServiceTest {
         override fun findById(userId: UserId): User? {
             return users[userId]
         }
+
+        override fun findByIdForUpdate(userId: UserId): User? = findById(userId)
 
         override fun findByAuthProviderAndProviderUserId(
             authProvider: AuthProvider,

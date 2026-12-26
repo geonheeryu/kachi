@@ -83,6 +83,8 @@ DELETE /api/v1/me
 Authorization: Bearer {accessToken}
 ```
 
+탈퇴하면 구독과 채널 바인딩(수신 주소 포함)도 삭제된다.
+
 ### Keyword 구독
 
 키워드는 정규화 값(`canonicalKey`) 하나에 행 하나인 canonical 키워드이고, 사용자별 관심은 구독(`Subscription`)이 가진다.

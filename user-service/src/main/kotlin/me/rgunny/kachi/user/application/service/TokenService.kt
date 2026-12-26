@@ -11,34 +11,27 @@ import me.rgunny.kachi.user.application.port.inbound.auth.model.RefreshTokenResu
 import me.rgunny.kachi.user.application.port.inbound.auth.RefreshTokenUseCase
 import me.rgunny.kachi.user.application.port.outbound.auth.RefreshTokenStorePort
 import me.rgunny.kachi.user.application.port.outbound.auth.TokenPort
-import me.rgunny.kachi.user.application.port.outbound.user.UserPersistencePort
 import me.rgunny.kachi.user.application.token.StoredRefreshToken
 import me.rgunny.kachi.user.application.token.TokenType
 import org.springframework.stereotype.Service
-import java.time.Clock
-import java.time.Instant
 
 @Service
 class TokenService(
     private val tokenPort: TokenPort,
     private val refreshTokenStorePort: RefreshTokenStorePort,
-    private val userPersistencePort: UserPersistencePort,
-    private val clock: Clock,
+    private val userLoginRecorder: UserLoginRecorder,
     private val activeUserValidator: ActiveUserValidator
 ) : IssueAuthTokensUseCase, RefreshTokenUseCase, LogoutUseCase {
 
     override fun issue(command: IssueAuthTokensCommand): IssueAuthTokensResult {
-        // 1. 인증 성공 사용자가 현재도 활성 상태인지 확인한다.
-        val user = activeUserValidator.get(command.userId)
+        // 1. 인증 성공 사용자가 현재도 활성 상태인지 확인하고 로그인 성공 시각을 기록한다.
+        val loggedInUser = userLoginRecorder.record(command.userId)
 
-        // 2. 로그인 성공 시각을 기록한 뒤 저장한다.
-        val loggedInUser = userPersistencePort.save(user.recordLogin(Instant.now(clock)))
-
-        // 3. access token과 refresh token을 발급한다.
+        // 2. access token과 refresh token을 발급한다.
         val accessToken = tokenPort.issueAccessToken(loggedInUser.id, loggedInUser.role)
         val refreshToken = tokenPort.issueRefreshToken(loggedInUser.id)
 
-        // 4. refresh token은 재발급 검증과 회전을 위해 저장소에 등록한다.
+        // 3. refresh token은 재발급 검증과 회전을 위해 저장소에 등록한다.
         refreshTokenStorePort.save(
             StoredRefreshToken(
                 id = refreshToken.id,

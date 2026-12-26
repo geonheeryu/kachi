@@ -44,4 +44,8 @@ class FakeChannelBindingPersistencePort(
         bindings[binding.id] = binding
         return binding
     }
+
+    override fun deleteAllByUserId(userId: UserId) {
+        bindings.values.removeIf { it.userId == userId }
+    }
 }

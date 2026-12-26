@@ -12,6 +12,7 @@ import me.rgunny.kachi.user.domain.Keyword
 import me.rgunny.kachi.user.domain.KeywordName
 import me.rgunny.kachi.user.domain.Subscription
 import me.rgunny.kachi.user.domain.SubscriptionChannel
+import me.rgunny.kachi.user.domain.SubscriptionId
 import me.rgunny.kachi.user.domain.UserId
 import me.rgunny.kachi.user.fixture.UserTestFixture
 import org.junit.jupiter.api.BeforeEach
@@ -79,6 +80,36 @@ class SubscriptionPersistenceAdapterIntegrationTest : PersistenceAdapterIntegrat
             assertFailsWith<PersistenceException> {
                 flushAndClear()
             }
+        }
+    }
+
+    @Nested
+    @DisplayName("deleteAllByUserId()")
+    inner class DeleteAllByUserId {
+
+        @Test
+        @DisplayName("그 사용자의 구독과 채널 행만 지운다")
+        fun deleteOnlyUserSubscriptions() {
+            val withdrawn = UserId.newId()
+            val staying = UserId.newId()
+            val channels = setOf(SubscriptionChannel.SLACK, SubscriptionChannel.TELEGRAM)
+            val deleted = subscriptionPersistenceAdapter.save(subscription(withdrawn, channels))
+            subscriptionPersistenceAdapter.save(subscription(staying, channels))
+            flushAndClear()
+            assertEquals(2L, countChannelRows(deleted.id))
+
+            subscriptionPersistenceAdapter.deleteAllByUserId(withdrawn)
+            flushAndClear()
+
+            assertEquals(emptyList(), subscriptionPersistenceAdapter.findAllByUserId(withdrawn))
+            assertEquals(0L, countChannelRows(deleted.id))
+            assertEquals(listOf(channels), subscriptionPersistenceAdapter.findAllByUserId(staying).map { it.channels })
+        }
+
+        private fun countChannelRows(subscriptionId: SubscriptionId): Any {
+            return entityManager.createNativeQuery("select count(*) from subscription_channels where subscription_id = :id")
+                .setParameter("id", subscriptionId.value)
+                .singleResult
         }
     }
 
