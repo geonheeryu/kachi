@@ -30,18 +30,13 @@ class RequestNotificationService(
         val dedupeKey = requestDedupeKey(command.requestId)
 
         // 2. 멱등 마커를 선점해 같은 요청의 동시 처리를 먼저 걸러낸다.
-        val isDuplicateDispatch = !deduplicationPort.acquire(dedupeKey, policy.dedupeTtl)
+        val acquired = deduplicationPort.acquire(dedupeKey, policy.dedupeTtl)
 
-        // 3. 중복요청일 경우, 이미 접수된 알림을 찾아 같은 결과로 응답한다.
-        if (isDuplicateDispatch) {
-            val notification = notificationPersistencePort.findByRequestId(command.requestId)
-                ?: throw IllegalStateException("dedupe marker exists but notification not found. requestId=${command.requestId}")
-            return RequestNotificationResult(
-                notificationId = notification.id,
-                status = notification.status,
-                duplicated = true,
-                acceptedAt = notification.acceptedAt(),
-            )
+        // 3. 마커가 이미 있으면 접수된 알림을 찾아 같은 결과로 응답한다.
+        // 알림이 없으면 앞선 접수가 저장하기 전에 멈춘 것이므로 신규 요청으로 이어 간다.
+        if (!acquired) {
+            notificationPersistencePort.findByRequestId(command.requestId)
+                ?.let { return it.toResult(duplicated = true) }
         }
 
         try {
@@ -72,22 +67,34 @@ class RequestNotificationService(
             // Redis dedupe는 MongoDB rollback 대상이 아니므로, 저장 실패 시 catch 블록에서 별도로 해제한다.
             val savedNotification = requestPersistencePort.saveRequested(notification, outbox)
 
-            // 7. 인입 채널과 무관하게 동일한 접수 결과를 반환한다.
-            return RequestNotificationResult(
-                notificationId = savedNotification.id,
-                status = savedNotification.status,
-                duplicated = false,
-                acceptedAt = savedNotification.acceptedAt(),
-            )
+            // 7. 같은 요청이 먼저 저장됐으면 그 알림으로 응답한다.
+            if (savedNotification == null) {
+                return findStored(command.requestId).toResult(duplicated = true)
+            }
+
+            // 8. 인입 채널과 무관하게 동일한 접수 결과를 반환한다.
+            return savedNotification.toResult(duplicated = false)
         } catch (e: Exception) {
-            // 8. 접수 저장에 실패했다면 멱등 마커를 해제해 재시도를 허용한다.
-            deduplicationPort.release(dedupeKey)
+            // 9. 접수 저장에 실패했다면 이 접수가 잡은 멱등 마커를 해제해 재시도를 허용한다.
+            if (acquired) {
+                deduplicationPort.release(dedupeKey)
+            }
             throw e
         }
     }
 
-    private fun Notification.acceptedAt(): Instant {
-        return requestedAt
+    private suspend fun findStored(requestId: String): Notification {
+        return notificationPersistencePort.findByRequestId(requestId)
+            ?: throw IllegalStateException("notification lost the save race but the winner is not found. requestId=$requestId")
+    }
+
+    private fun Notification.toResult(duplicated: Boolean): RequestNotificationResult {
+        return RequestNotificationResult(
+            notificationId = id,
+            status = status,
+            duplicated = duplicated,
+            acceptedAt = requestedAt,
+        )
     }
 
     private fun requestDedupeKey(requestId: String): String {

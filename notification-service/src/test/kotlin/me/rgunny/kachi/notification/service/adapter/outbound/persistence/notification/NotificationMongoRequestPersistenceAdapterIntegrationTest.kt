@@ -4,6 +4,12 @@ import java.time.Instant
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.reactor.awaitSingle
 import kotlinx.coroutines.runBlocking
 import me.rgunny.kachi.notification.domain.Notification
 import me.rgunny.kachi.notification.domain.NotificationChannel
@@ -60,9 +66,40 @@ class NotificationMongoRequestPersistenceAdapterIntegrationTest : PersistenceAda
 
         val saved = adapter.saveRequested(notification, outbox)
 
-        assertEquals(notification.id, saved.id)
+        assertEquals(notification.id, saved?.id)
         assertNotNull(notificationPersistenceAdapter.findById(notification.id))
         assertNotNull(outboxPersistenceAdapter.findById(outbox.id))
+    }
+
+    @Test
+    @DisplayName("같은 requestId의 알림이 있으면 알림과 outbox를 저장하지 않고 null을 돌려준다")
+    fun saveRequestedTwice() = runBlocking {
+        val first = notification("request-twice")
+        adapter.saveRequested(first, outbox(first.id))
+        val second = notification("request-twice")
+
+        val saved = adapter.saveRequested(second, outbox(second.id))
+
+        assertNull(saved)
+        assertEquals(first.id, notificationPersistenceAdapter.findByRequestId("request-twice")?.id)
+        assertEquals(1, countOutboxes())
+    }
+
+    @Test
+    @DisplayName("같은 requestId를 동시에 저장하면 하나만 저장하고 나머지는 null을 돌려준다")
+    fun saveRequestedConcurrently() = runBlocking {
+        val saved = coroutineScope {
+            (1..8).map {
+                async(Dispatchers.IO) {
+                    val notification = notification("request-concurrent")
+                    adapter.saveRequested(notification, outbox(notification.id))
+                }
+            }.awaitAll()
+        }
+
+        val winner = saved.filterNotNull().single()
+        assertEquals(winner.id, notificationPersistenceAdapter.findByRequestId("request-concurrent")?.id)
+        assertEquals(1, countOutboxes())
     }
 
     @Test
@@ -85,6 +122,10 @@ class NotificationMongoRequestPersistenceAdapterIntegrationTest : PersistenceAda
         }
 
         assertEquals(null, notificationPersistenceAdapter.findById(notification.id))
+    }
+
+    private suspend fun countOutboxes(): Long {
+        return mongoTemplate.count(Query(), NotificationOutboxDocument::class.java).awaitSingle()
     }
 
     private fun notification(requestId: String): Notification {

@@ -4,8 +4,10 @@ import kotlinx.coroutines.reactor.awaitSingle
 import me.rgunny.kachi.notification.application.port.outbound.notification.NotificationRequestPersistencePort
 import me.rgunny.kachi.notification.domain.Notification
 import me.rgunny.kachi.notification.domain.NotificationOutbox
-import me.rgunny.kachi.notification.service.adapter.outbound.persistence.notification.NotificationDocumentMapper
+import me.rgunny.kachi.notification.service.adapter.outbound.persistence.isMongoWriteConflict
 import me.rgunny.kachi.notification.service.adapter.outbound.persistence.outbox.NotificationOutboxDocumentMapper
+import org.springframework.dao.DataAccessException
+import org.springframework.dao.DuplicateKeyException
 import org.springframework.data.mongodb.core.ReactiveMongoTemplate
 import org.springframework.stereotype.Repository
 import org.springframework.transaction.reactive.TransactionalOperator
@@ -28,16 +30,26 @@ class NotificationMongoRequestPersistenceAdapter(
     override suspend fun saveRequested(
         notification: Notification,
         outbox: NotificationOutbox,
-    ): Notification {
-        return transactionalOperator.executeAndAwait {
-            val savedNotification = mongoTemplate.save(notificationMapper.toDocument(notification))
-                .map(notificationMapper::toDomain)
-                .awaitSingle()
+    ): Notification? {
+        return try {
+            transactionalOperator.executeAndAwait {
+                val savedNotification = mongoTemplate.save(notificationMapper.toDocument(notification))
+                    .map(notificationMapper::toDomain)
+                    .awaitSingle()
 
-            mongoTemplate.save(outboxMapper.toDocument(outbox))
-                .awaitSingle()
+                mongoTemplate.save(outboxMapper.toDocument(outbox))
+                    .awaitSingle()
 
-            return@executeAndAwait savedNotification
+                return@executeAndAwait savedNotification
+            }
+        } catch (exception: DuplicateKeyException) {
+            null
+        } catch (exception: DataAccessException) {
+            // 같은 requestId를 저장하던 다른 트랜잭션이 끝나기 전이면 unique 위반이 아니라 write conflict로 진다.
+            if (!exception.isMongoWriteConflict()) {
+                throw exception
+            }
+            null
         }
     }
 }
