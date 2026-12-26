@@ -199,7 +199,7 @@ class AiStorySummaryCycleIntegrationTest {
         backlogScheduler.measure()
 
         assertEquals(1.0, gauge(AiMetricContract.STORY_QUARANTINE_COUNT))
-        // 나이를 측정한 시각에서 빼서 구한 원래 시각(측정과 조회 사이의 차이는 허용 오차)
+        // 경과 시간을 측정한 시각에서 빼서 구한 원래 시각(측정과 조회 사이의 차이는 허용 오차)
         val measuredAt = gauge(AiMetricContract.STORY_BACKLOG_LAST_SUCCESS_TIMESTAMP)
         assertEquals(
             quarantinedAt.epochSecond.toDouble(),

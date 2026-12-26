@@ -252,13 +252,13 @@ class AiServiceApplicationTest {
     }
 
     @Test
-    @DisplayName("story 밀림 gauge는 첫 측정 전에 없다")
+    @DisplayName("요약 대기와 격리 gauge는 첫 측정 전에 없다")
     fun exposeNoBacklogBeforeFirstMeasurement() {
         assertNull(meterRegistry.find(AiMetricContract.STORY_BACKLOG_LAST_SUCCESS_TIMESTAMP).gauge())
     }
 
     @Test
-    @DisplayName("outbox 밀림 gauge는 첫 측정 전에 없다")
+    @DisplayName("outbox 발행 대기 gauge는 첫 측정 전에 없다")
     fun exposeNoOutboxBacklogBeforeFirstMeasurement() {
         assertNull(meterRegistry.find(AiMetricContract.OUTBOX_BACKLOG_LAST_SUCCESS_TIMESTAMP).gauge())
     }

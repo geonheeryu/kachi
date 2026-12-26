@@ -13,7 +13,7 @@ import org.springframework.data.mongodb.core.mapping.Document
  * 기사 사본의 MongoDB Document.
  *
  * _id는 newsId이며 기사 한 건은 story 하나에만 속한다.
- * pending index는 story의 미요약 기사 조회(attachedAt 오름차순)를 받친다.
+ * pending index는 story의 미요약 기사 조회(attachedAt 오름차순)에 쓰인다.
  */
 @Document(collection = "story_articles")
 @CompoundIndexes(

@@ -55,7 +55,7 @@ class MeasureNotificationOutboxBacklogServiceTest {
     }
 
     @Test
-    @DisplayName("발행한 행과 DEAD 행은 나이에서 빼고 DEAD 행의 수를 센다")
+    @DisplayName("발행한 행과 DEAD 행은 기다린 시간에서 빼고 DEAD 행의 수를 센다")
     fun countDeadRows() = runSuspend {
         store(NotificationOutboxStatus.PUBLISHED, NOW.minus(Duration.ofDays(1)))
         store(NotificationOutboxStatus.DEAD, NOW.minus(Duration.ofHours(3)))

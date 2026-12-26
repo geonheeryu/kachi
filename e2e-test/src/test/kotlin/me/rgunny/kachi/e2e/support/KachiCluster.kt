@@ -42,6 +42,8 @@ class KachiCluster private constructor() : AutoCloseable {
     /** 만든 서비스 컨테이너. 기동 도중 실패해도 여기 있는 것만 내린다. */
     private val services = mutableListOf<KachiServiceContainer>()
 
+    fun services(): List<KachiServiceContainer> = services.toList()
+
     /** 각 서비스 컨테이너 로그의 마지막 [lines]줄을 서비스 이름과 함께 이어 붙인다. */
     fun serviceLogTails(lines: Int): String {
         return services.joinToString("\n\n") { "===== ${it.module} =====\n${it.logTail(lines)}" }

@@ -34,7 +34,7 @@
       },
       "id": 1,
       "panels": [],
-      "title": "지금",
+      "title": "현재 상태",
       "type": "row"
     },
     {
@@ -42,7 +42,7 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
-      "description": "지표 요청에 응답하면 정상이다. 응답이 없으면 이 줄의 다른 숫자는 비거나 죽기 전 구간의 값이다.",
+      "description": "지표 요청에 응답하면 정상이다. 응답이 없으면 같은 줄의 다른 숫자는 비어 있거나 서비스가 죽기 전의 값이다.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -266,7 +266,7 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
-      "description": "격리되지 않은 story에서 가장 오래 기다린 기사의 나이. 기사가 3건 모이거나 60분이 지나면 요약하므로 70분을 넘으면 밀린 것이다.",
+      "description": "격리되지 않은 story의 요약되지 않은 기사 가운데 가장 먼저 붙은 것이 기다린 시간. 기사가 3건 모이거나 60분이 지나면 요약하므로 70분을 넘으면 밀린 것이다.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -420,7 +420,7 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
-      "description": "Kafka로 나가지 못하고 가장 오래 기다린 요약 이벤트의 나이. 1분을 넘으면 발행이 실패해 다시 시도하는 중이거나, 한꺼번에 몰린 이벤트를 차례로 내보내는 중이다. 값이 2분 넘게 갱신되지 않으면 \"측정 멈춤\"으로 나온다.",
+      "description": "Kafka로 나가지 못한 요약 이벤트 가운데 가장 오래된 것이 기다린 시간. 1분을 넘으면 발행이 실패해 다시 시도하는 중이거나, 한꺼번에 몰린 이벤트를 차례로 내보내는 중이다. 값이 2분 넘게 갱신되지 않으면 \"측정 멈춤\"으로 나온다.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -490,7 +490,7 @@
           "range": false
         }
       ],
-      "title": "발행하지 못한 이벤트의 나이",
+      "title": "발행하지 못한 이벤트가 기다린 시간",
       "type": "stat"
     },
     {
@@ -584,7 +584,7 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
-      "description": "최근 1시간에 끝난 요약 시도. skipped는 요약을 만들지 않고 끝난 것이고 까닭은 옆 패널에 있다. 아직 때가 되지 않은 story는 시도하지 않으므로 세지 않는다.",
+      "description": "최근 1시간에 끝난 요약 시도. skipped는 요약을 만들지 않고 끝난 것이고 이유는 옆 패널에 있다. 아직 때가 되지 않은 story는 시도하지 않으므로 세지 않는다.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -713,7 +713,7 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
-      "description": "최근 1시간에 실패하거나 건너뛴 시도를 까닭으로 나눈 수. NO_PENDING은 새 기사가 없는 것, QUARANTINED는 격리된 것, SUPERSEDED는 다른 실행이 같은 버전을 먼저 저장한 것이다. 하나도 없으면 합계만 0으로 나온다.",
+      "description": "최근 1시간에 실패하거나 건너뛴 시도를 이유로 나눈 수. NO_PENDING은 새 기사가 없는 것, QUARANTINED는 격리된 것, SUPERSEDED는 다른 실행이 같은 버전을 먼저 저장한 것이다. 하나도 없으면 합계만 0으로 나온다.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -814,7 +814,7 @@
           "range": true
         }
       ],
-      "title": "요약하지 않은 까닭",
+      "title": "요약하지 않은 이유",
       "type": "timeseries"
     },
     {
@@ -1029,7 +1029,7 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
-      "description": "격리되지 않은 story에서 가장 오래 기다린 기사의 나이. 65분 안에서 오르내리는 것이 정상이다. 계속 자라면 주기 요약의 결과와 모델의 상태를 본다.",
+      "description": "격리되지 않은 story의 요약되지 않은 기사 가운데 가장 먼저 붙은 것이 기다린 시간. 65분 안에서 오르내리는 것이 정상이다. 계속 늘면 주기 요약의 결과와 모델의 상태를 본다.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -1302,7 +1302,7 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
-      "description": "요약에 계속 실패해 멈춘 story의 수. 늘면 아래 \"호출 실패의 까닭\"과 ai-service 로그의 격리 기록을 본다.",
+      "description": "요약에 계속 실패해 멈춘 story의 수. 늘면 아래 \"호출 실패의 원인\"과 ai-service 로그의 격리 기록을 본다.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -1401,7 +1401,7 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
-      "description": "운영자가 풀 때까지 자란다. 하루를 넘으면 그 story의 알림이 하루 동안 나가지 않은 것이다.",
+      "description": "운영자가 격리를 풀 때까지 늘어난다. 하루를 넘으면 그 story의 알림이 하루 동안 나가지 않은 것이다.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -1490,7 +1490,7 @@
           "range": true
         }
       ],
-      "title": "가장 오래된 격리의 나이",
+      "title": "가장 오래 격리된 시간",
       "type": "timeseries"
     },
     {
@@ -1591,7 +1591,7 @@
           "range": true
         }
       ],
-      "title": "요약 대기와 격리를 마지막으로 읽은 뒤",
+      "title": "요약 대기와 격리를 마지막으로 읽은 뒤 지난 시간",
       "type": "timeseries"
     },
     {
@@ -1612,7 +1612,7 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
-      "description": "최근 30분에 모델마다 실제로 부른 수. 막힘은 막아 둔 모델이라 부르지 않고 다음 후보로 넘어간 수다.",
+      "description": "최근 30분에 모델마다 실제로 부른 수. \"막힘\"은 모델이 차단된 상태라 호출하지 않고 다음 후보로 넘어간 횟수다.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -1767,7 +1767,7 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
-      "description": "최근 30분의 실패를 코드로 나눈 수. LLM_RATE_LIMITED는 호출 한도, LLM_UNAUTHORIZED와 LLM_PAYMENT_REQUIRED는 계정, LLM_INVALID_RESPONSE는 모델의 출력 형식을 본다.",
+      "description": "최근 30분의 실패를 코드로 나눈 수. LLM_RATE_LIMITED면 호출 한도를, LLM_UNAUTHORIZED나 LLM_PAYMENT_REQUIRED면 계정을, LLM_INVALID_RESPONSE면 모델의 출력 형식을 확인한다.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -1868,7 +1868,7 @@
           "range": true
         }
       ],
-      "title": "호출 실패의 까닭",
+      "title": "호출 실패의 원인",
       "type": "timeseries"
     },
     {
@@ -1876,7 +1876,7 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
-      "description": "막혀서 부르지 않은 호출은 빼고 센다. 제한은 원격 모델이 10초, Ollama가 150초다. bucket 경계 사이를 어림한 값이다. 지표 수집이 2분 넘게 끊겼다가 이어지면 그 뒤 30분 안에는 서비스가 뜬 뒤 쌓인 값이 보일 수 있다.",
+      "description": "막혀서 부르지 않은 호출은 빼고 센다. 제한은 원격 모델이 10초, Ollama가 150초다. bucket 경계 사이를 어림한 값이다. Prometheus가 2분 넘게 지표를 읽지 못하면, 다시 읽은 뒤 30분 동안은 최근 30분이 아니라 서비스를 켠 뒤 전체의 값이 나올 수 있다.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -2004,7 +2004,7 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
-      "description": "1이면 그 까닭으로 막혀 있다. circuit_open은 실패나 느린 응답이 쌓인 것, cooldown은 호출 한도 뒤의 대기, model_hold와 provider_hold는 모델이나 계정 문제로 세운 것이다. 막힌 것이 없으면 합계만 0으로 나온다.",
+      "description": "1이면 그 원인으로 막혀 있다. circuit_open은 실패나 느린 응답이 쌓인 것, cooldown은 호출 한도 뒤의 대기, model_hold와 provider_hold는 모델이나 계정 문제로 세운 것이다. 막힌 것이 없으면 합계만 0으로 나온다.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -2113,7 +2113,7 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
-      "description": "용도마다 막히지 않은 후보의 수. 줄면 \"막힌 모델\"에서 까닭을 본다.",
+      "description": "용도마다 막히지 않은 후보의 수. 줄면 \"막힌 모델\"에서 원인을 본다.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -2371,7 +2371,7 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
-      "description": "최근 1시간의 요약용 token을 만든 요약 수로 나눈 값. 실패한 호출과 저장하지 못한 요약의 token도 들어, 오르면 버린 호출이 늘었거나 기사가 길어진 것이다. 만든 요약이 없으면 비어 있다.",
+      "description": "최근 1시간의 요약용 token을 만든 요약 수로 나눈 값. 실패한 호출과 저장하지 못한 요약의 token도 포함하므로, 값이 오르면 버린 호출이 늘었거나 기사가 길어진 것이다. 만든 요약이 없으면 비어 있다.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -2722,7 +2722,7 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
-      "description": "outbox에서 아직 Kafka로 나가지 않은 행 가운데 가장 먼저 만든 행의 나이. 계속 자라면 Kafka 연결과 ai-service 로그의 발행 실패를 본다. 운영자가 복구한 행은 처음 만든 때부터 센다.",
+      "description": "outbox에서 아직 Kafka로 나가지 않은 행 가운데 가장 먼저 만든 행이 기다린 시간. 계속 늘면 Kafka 연결과 ai-service 로그의 발행 실패를 본다. 운영자가 복구한 행은 처음 만든 때부터 센다.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -2815,7 +2815,7 @@
           "range": true
         }
       ],
-      "title": "발행하지 못한 이벤트의 나이",
+      "title": "발행하지 못한 이벤트가 기다린 시간",
       "type": "timeseries"
     },
     {
@@ -3015,7 +3015,7 @@
           "range": true
         }
       ],
-      "title": "밀림을 마지막으로 읽은 뒤",
+      "title": "대기 현황을 마지막으로 읽은 뒤 지난 시간",
       "type": "timeseries"
     }
   ],

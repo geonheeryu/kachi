@@ -3,7 +3,7 @@ package me.rgunny.kachi.ai.adapter.inbound.scheduler
 import java.time.Duration
 
 /**
- * outbox 밀림 측정 scheduler가 보는 실행 설정.
+ * outbox 발행 대기 측정 scheduler가 보는 실행 설정.
  */
 data class AiOutboxBacklogSchedulerSettings(
     val fixedDelay: Duration,

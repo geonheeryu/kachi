@@ -5,7 +5,7 @@ import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
 
 /**
- * outbox 밀림 측정 설정을 scheduler가 보는 Settings로 조립하는 설정.
+ * outbox 발행 대기 측정 설정을 scheduler가 보는 Settings로 조립하는 설정.
  */
 @Configuration
 class CollectorOutboxBacklogSchedulerConfig {
