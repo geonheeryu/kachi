@@ -12,12 +12,9 @@ import org.jooq.meta.jaxb.LambdaConverter
 import org.jooq.meta.jaxb.Target
 import org.testcontainers.mysql.MySQLContainer
 import java.nio.file.Path
+import kotlin.io.path.writeText
 
-/**
- * Flyway의 SQL 파일을 적용한 MySQL 컨테이너를 읽어 jOOQ 코드를 만드는 도구.
- *
- * `binary(16)` 컬럼은 `UUID`, `datetime(6)` 컬럼은 UTC의 `Instant`로 만든다.
- */
+/** Flyway의 SQL 파일을 적용한 MySQL 컨테이너를 읽어 jOOQ 코드를 만드는 도구. */
 class JooqCodeGenerator {
 
     fun generate(migrations: Path, packageName: String, output: Path) {
@@ -32,6 +29,7 @@ class JooqCodeGenerator {
 
             GenerationTool.generate(configurationOf(mysql, packageName, output))
         }
+        writeInstantBinding(packageName, output)
     }
 
     private fun configurationOf(mysql: MySQLContainer, packageName: String, output: Path): Configuration {
@@ -45,25 +43,43 @@ class JooqCodeGenerator {
             )
             .withGenerator(
                 Generator()
-                    .withDatabase(databaseOf(mysql))
+                    .withDatabase(databaseOf(mysql, packageName))
                     .withGenerate(Generate().withGlobalCatalogReferences(false).withGlobalSchemaReferences(false))
                     .withTarget(Target().withPackageName(packageName).withDirectory(output.toString()))
             )
     }
 
-    private fun databaseOf(mysql: MySQLContainer): Database {
+    private fun databaseOf(mysql: MySQLContainer, packageName: String): Database {
         return Database()
             .withName("org.jooq.meta.mysql.MySQLDatabase")
             .withInputSchema(mysql.databaseName)
-            // 실행할 때의 데이터베이스는 접속 주소가 정하므로 코드에 스키마 이름을 남기지 않음
+            // 만든 코드에서 스키마 이름 제거(실행할 때의 데이터베이스는 접속 주소의 값)
             .withOutputSchemaToDefault(true)
             .withExcludes("flyway_schema_history")
-            .withForcedTypes(UUID_TYPE, INSTANT_TYPE)
+            .withForcedTypes(UUID_TYPE, instantTypeOf(packageName))
+    }
+
+    private fun instantTypeOf(packageName: String): ForcedType {
+        return ForcedType()
+            .withUserType("java.time.Instant")
+            .withBinding("$packageName.$INSTANT_BINDING")
+            .withIncludeTypes("datetime\\(6\\)")
+    }
+
+    /**
+     * `datetime(6)`과 `Instant`를 잇는 Binding 소스를 [packageName]에 만드는 함수.
+     *
+     * jOOQ의 기본 Binding은 값을 `Timestamp`로 넘기고, Connector/J는 그 값을 JVM 시간대에서 접속 시간대로 옮긴다.
+     */
+    private fun writeInstantBinding(packageName: String, output: Path) {
+        val template = checkNotNull(javaClass.getResource("/$INSTANT_BINDING.java.template")).readText()
+        output.resolve(packageName.replace('.', '/')).resolve("$INSTANT_BINDING.java")
+            .writeText(template.replace("\${package}", packageName))
     }
 
     private companion object {
-        // 로컬 compose, e2e와 같은 버전
         const val MYSQL_IMAGE = "mysql:8.4"
+        const val INSTANT_BINDING = "UtcInstantBinding"
 
         val UUID_TYPE: ForcedType = ForcedType()
             .withUserType("java.util.UUID")
@@ -73,14 +89,5 @@ class JooqCodeGenerator {
                     .withTo("uuid -> java.nio.ByteBuffer.allocate(16).putLong(uuid.getMostSignificantBits()).putLong(uuid.getLeastSignificantBits()).array()")
             )
             .withIncludeTypes("binary\\(16\\)")
-
-        val INSTANT_TYPE: ForcedType = ForcedType()
-            .withUserType("java.time.Instant")
-            .withLambdaConverter(
-                LambdaConverter()
-                    .withFrom("dateTime -> dateTime.toInstant(java.time.ZoneOffset.UTC)")
-                    .withTo("instant -> java.time.LocalDateTime.ofInstant(instant, java.time.ZoneOffset.UTC)")
-            )
-            .withIncludeTypes("datetime\\(6\\)")
     }
 }

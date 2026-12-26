@@ -23,6 +23,7 @@ dependencies {
 
     // Test
     testImplementation("org.jetbrains.kotlin:kotlin-test-junit5")
+    testImplementation("com.tngtech.archunit:archunit-junit5:1.3.0")
 }
 
 // 다른 모듈의 generateJooq task가 클래스로 실행하는 도구(배포할 jar 없음)

@@ -19,7 +19,7 @@ class JooqCodeGeneratorIntegrationTest {
     lateinit var directory: Path
 
     @Test
-    @DisplayName("SQL 파일의 테이블만 만들고 binary(16)은 UUID, datetime(6)은 Instant로 만든다")
+    @DisplayName("SQL 파일의 테이블만 스키마 이름 없이 만들고 binary(16)은 UUID, datetime(6)은 Instant로 만든다")
     fun generateFromMigrations() {
         val migrations = directory.resolve("migration").createDirectories()
         val output = directory.resolve("generated").createDirectories()

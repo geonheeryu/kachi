@@ -54,6 +54,12 @@ dependencies {
     testImplementation("org.springframework.boot:spring-boot-testcontainers")
     testImplementation("org.testcontainers:testcontainers-mongodb")
     testImplementation("org.testcontainers:testcontainers-kafka")
+    testImplementation("org.testcontainers:testcontainers-mysql")
+
+    // 만든 jOOQ 코드를 MySQL에서 확인하는 테스트
+    testImplementation("org.flywaydb:flyway-core")
+    testRuntimeOnly("org.flywaydb:flyway-mysql")
+    testRuntimeOnly("com.mysql:mysql-connector-j")
 }
 
 tasks.withType<Test> {
