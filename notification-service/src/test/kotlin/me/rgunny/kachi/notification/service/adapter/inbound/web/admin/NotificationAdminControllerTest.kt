@@ -1,7 +1,7 @@
 package me.rgunny.kachi.notification.service.adapter.inbound.web.admin
 
 import kotlinx.coroutines.runBlocking
-import me.rgunny.kachi.notification.application.port.inbound.admin.model.DeadNotificationQuery
+import me.rgunny.kachi.notification.application.port.inbound.admin.model.UnresolvedNotificationQuery
 import me.rgunny.kachi.notification.application.port.inbound.admin.model.NotificationAdminResult
 import me.rgunny.kachi.notification.application.port.inbound.admin.model.NotificationHistoryQuery
 import me.rgunny.kachi.notification.application.port.inbound.admin.model.NotificationHistoryResult
@@ -29,9 +29,9 @@ class NotificationAdminControllerTest {
     private val controller = NotificationAdminController(useCase)
 
     @Test
-    @DisplayName("DEAD notification 목록을 조회한다")
-    fun findDead() = runBlocking {
-        val response = controller.findDead(limit = 20)
+    @DisplayName("운영자가 확인할 알림의 목록을 조회한다")
+    fun findUnresolved() = runBlocking {
+        val response = controller.findUnresolved(limit = 20)
 
         assertEquals(20, useCase.lastDeadQuery?.batchSize)
         val body = assertNotNull(response.body)
@@ -73,14 +73,14 @@ class NotificationAdminControllerTest {
     private class CapturingNotificationAdminUseCase : NotificationAdminUseCase {
         val now: Instant = Instant.parse("2026-07-13T00:00:00Z")
         val notificationId: NotificationId = NotificationId.newId()
-        var lastDeadQuery: DeadNotificationQuery? = null
+        var lastDeadQuery: UnresolvedNotificationQuery? = null
             private set
         var lastHistoryQuery: NotificationHistoryQuery? = null
             private set
         var lastRecoverCommand: RecoverDeadNotificationCommand? = null
             private set
 
-        override suspend fun findDead(query: DeadNotificationQuery): NotificationAdminResult {
+        override suspend fun findUnresolved(query: UnresolvedNotificationQuery): NotificationAdminResult {
             lastDeadQuery = query
             return NotificationAdminResult(listOf(notificationSummary(NotificationStatus.DEAD)))
         }

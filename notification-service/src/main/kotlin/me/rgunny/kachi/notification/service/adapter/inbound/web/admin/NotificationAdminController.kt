@@ -1,6 +1,6 @@
 package me.rgunny.kachi.notification.service.adapter.inbound.web.admin
 
-import me.rgunny.kachi.notification.application.port.inbound.admin.model.DeadNotificationQuery
+import me.rgunny.kachi.notification.application.port.inbound.admin.model.UnresolvedNotificationQuery
 import me.rgunny.kachi.notification.application.port.inbound.admin.model.NotificationHistoryQuery
 import me.rgunny.kachi.notification.application.port.inbound.admin.model.RecoverDeadNotificationCommand
 import me.rgunny.kachi.notification.application.port.inbound.admin.NotificationAdminUseCase
@@ -24,7 +24,7 @@ import java.util.UUID
 /**
  * Notification 현재 상태 document 운영 API adapter.
  *
- * DEAD notification 조회, 상태 history 조회, 수동 복구 요청을 core admin use case로 전달한다.
+ * 운영자가 확인할 알림의 조회, 상태 history 조회, 수동 복구 요청을 core admin use case로 전달한다.
  */
 @RestController
 class NotificationAdminController(
@@ -32,14 +32,14 @@ class NotificationAdminController(
 ) {
 
     /**
-     * 운영자가 복구 대상을 고를 수 있도록 DEAD notification 목록을 조회한다.
+     * 보내지 못했거나 나갔는지 모르는 채 끝난 알림의 목록을 돌려주는 함수.
      */
     @GetMapping(ApiPaths.ADMIN_NOTIFICATIONS, version = ApiVersions.V1)
-    suspend fun findDead(
+    suspend fun findUnresolved(
         @RequestParam(defaultValue = "50") limit: Int,
     ): ResponseEntity<ApiResponse<NotificationAdminListResponse>> {
-        val result = notificationAdminUseCase.findDead(
-            DeadNotificationQuery(batchSize = limit)
+        val result = notificationAdminUseCase.findUnresolved(
+            UnresolvedNotificationQuery(batchSize = limit)
         )
 
         return ResponseEntity.ok(

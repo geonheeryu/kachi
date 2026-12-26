@@ -16,7 +16,7 @@ import org.springframework.data.mongodb.core.query.Query
 import org.springframework.stereotype.Repository
 
 /**
- * DEAD notification과 상태 전이 history의 운영 조회 MongoDB 구현.
+ * 운영자가 확인할 알림과 상태 전이 history의 운영 조회 MongoDB 구현.
  */
 @Repository
 class NotificationMongoAdminPersistenceAdapter(
@@ -24,9 +24,9 @@ class NotificationMongoAdminPersistenceAdapter(
     private val notificationMapper: NotificationDocumentMapper,
 ) : NotificationAdminPersistencePort {
 
-    override suspend fun findDead(batchSize: Int): List<Notification> {
+    override suspend fun findUnresolved(batchSize: Int): List<Notification> {
         return mongoTemplate.find(
-            Query.query(Criteria.where(FIELD_STATUS).`is`(NotificationStatus.DEAD.name))
+            Query.query(Criteria.where(FIELD_STATUS).`in`(UNRESOLVED_STATUSES))
                 .with(Sort.by(Sort.Direction.DESC, FIELD_UPDATED_AT))
                 .limit(batchSize),
             NotificationDocument::class.java,
@@ -52,6 +52,7 @@ class NotificationMongoAdminPersistenceAdapter(
     }
 
     private companion object {
+        val UNRESOLVED_STATUSES = listOf(NotificationStatus.DEAD.name, NotificationStatus.OUTCOME_UNKNOWN.name)
         const val FIELD_STATUS = "status"
         const val FIELD_UPDATED_AT = "updatedAt"
         const val FIELD_NOTIFICATION_ID = "notificationId"
