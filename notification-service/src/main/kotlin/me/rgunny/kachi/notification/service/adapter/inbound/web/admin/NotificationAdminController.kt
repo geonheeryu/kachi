@@ -1,8 +1,8 @@
 package me.rgunny.kachi.notification.service.adapter.inbound.web.admin
 
-import me.rgunny.kachi.notification.application.port.inbound.admin.model.UnresolvedNotificationQuery
 import me.rgunny.kachi.notification.application.port.inbound.admin.model.NotificationHistoryQuery
 import me.rgunny.kachi.notification.application.port.inbound.admin.model.RecoverDeadNotificationCommand
+import me.rgunny.kachi.notification.application.port.inbound.admin.model.UnresolvedNotificationQuery
 import me.rgunny.kachi.notification.application.port.inbound.admin.NotificationAdminUseCase
 import me.rgunny.kachi.notification.domain.NotificationId
 import me.rgunny.kachi.notification.service.adapter.inbound.web.ApiPaths
@@ -23,8 +23,6 @@ import java.util.UUID
 
 /**
  * Notification 현재 상태 document 운영 API adapter.
- *
- * 운영자가 확인할 알림의 조회, 상태 history 조회, 수동 복구 요청을 core admin use case로 전달한다.
  */
 @RestController
 class NotificationAdminController(
