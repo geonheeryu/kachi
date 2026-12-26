@@ -3,6 +3,7 @@ package me.rgunny.kachi.notification.worker.config
 import io.netty.channel.ChannelOption
 import io.netty.handler.timeout.ReadTimeoutHandler
 import io.netty.handler.timeout.WriteTimeoutHandler
+import me.rgunny.kachi.notification.worker.adapter.outbound.sender.RequestNotSentMarkingConnector
 import me.rgunny.kachi.notification.worker.adapter.outbound.sender.discord.DiscordNotificationSender
 import me.rgunny.kachi.notification.worker.adapter.outbound.sender.discord.DiscordWebhookClient
 import org.springframework.beans.factory.annotation.Qualifier
@@ -35,7 +36,7 @@ class DiscordNotificationSenderConfig {
         validateDiscordHttpProperties(discord)
 
         return WebClient.builder()
-            .clientConnector(ReactorClientHttpConnector(discordHttpClient(discord)))
+            .clientConnector(RequestNotSentMarkingConnector(ReactorClientHttpConnector(discordHttpClient(discord))))
             .codecs { it.defaultCodecs().maxInMemorySize(discord.maxInMemorySize) }
             .build()
     }

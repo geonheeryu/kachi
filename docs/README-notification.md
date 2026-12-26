@@ -113,7 +113,17 @@ aggregate는 불변이고 전이 메서드가 새 인스턴스를 돌려준다. 
 
 ### 실패 분류와 재시도
 
-sender는 vendor 응답을 `RetryFailure(source, category)`로 바꿔 돌려준다. 429는 rate limit, 5xx와 timeout은 일시 실패, 401·403과 그 밖의 4xx는 영구 실패다. 재시도할지는 core의 `RetryPolicy`가 정하고, listener는 분류 결과만 보고 ack 여부를 정한다. 그래서 알림 상태와 Kafka 재시도 시점이 어긋나지 않는다.
+sender는 호출 결과를 다음 가운데 하나로 나누고, 실패는 `RetryFailure(source, category)`로 돌려준다.
+
+| 결과 | 조건 | 처리 |
+| --- | --- | --- |
+| 성공 | 2xx | `SENT` |
+| rate limit | 429 | 재시도 |
+| 일시 실패 | 504와 524를 뺀 5xx, 요청을 쓰기 전의 실패(DNS 조회, 연결, TLS handshake) | 재시도 |
+| 영구 실패 | 429를 뺀 4xx, http 주소가 아닌 webhook 주소, 빈 본문 | `DEAD` |
+| 결과 불명 | 504와 524, 요청을 쓰기 시작한 뒤의 실패(응답 timeout, connection reset), 성공했는지 확인하지 못한 2xx | `OUTCOME_UNKNOWN` |
+
+재시도할지는 core의 `RetryPolicy`가 정하고, listener는 분류 결과만 보고 ack 여부를 정한다. 그래서 알림 상태와 Kafka 재시도 시점이 어긋나지 않는다. 결과 불명은 채널이 이미 받았을 수 있어 `RetryPolicy`를 거치지 않고 끝낸다.
 
 한도를 다 쓴 알림은 `DEAD`로 저장하고 ack한다. DLT는 깨진 payload나 채널을 부르기 전의 예상 밖 예외처럼 처리 자체가 불가능한 메시지를 받는 곳이다. DLT 메시지는 원본 위치(topic·partition·offset)를 unique 키로 저장한다.
 
@@ -202,7 +212,6 @@ notification-service만 HTTP API를 갖는다. 경로 앞에 `/api/v1`이 붙는
 | 우선 | 항목 | 상태 | 개선 방향 |
 | --- | --- | --- | --- |
 | P1 | 회수 전 재전달 시 `RETRY_WAIT` 잔류 가능성 | worker가 claim 뒤 죽고 회수 전에 같은 메시지가 재전달되면 소비 선점이 남아 중복으로 ack된다 | 재현 테스트를 먼저 쓰고, `RETRY_WAIT`를 다시 투입하는 경로를 둔다 |
-| P1 | timeout 뒤 재시도의 중복 | webhook 채널에서 vendor는 받았는데 응답이 timeout이면 재시도가 다시 나간다 | timeout을 "결과 불명"으로 따로 분류해 sent 가드를 유지한다 |
 | P2 | 발송 재시도 간격 | 고정 1초 간격 3회, 같은 토픽에서 제자리 재시도 | 재시도 전용 토픽 분리, `Retry-After`와 jitter 반영 |
 | P2 | 복구 순간의 트래픽 제어 | 원칙만 ADR 018에 있다 | vendor별 서킷 브레이커와 동시 호출 제한부터 적용한다 |
 | P2 | 목록 조회 페이징 | `limit`만 받고 조건도 상태 하나뿐이다 | 아래 |

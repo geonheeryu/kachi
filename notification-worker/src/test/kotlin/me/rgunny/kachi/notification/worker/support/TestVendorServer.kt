@@ -17,10 +17,12 @@ import java.util.concurrent.ConcurrentHashMap
  *
  * path별 응답은 생성자 `responses`로 지정한다.
  * 지정하지 않은 path는 각 vendor의 일반 성공 응답에 맞춘 기본 응답을 돌려준다.
+ * `unresponsivePaths`의 path는 요청을 받고 응답하지 않는다.
  * 요청된 path는 `paths`에 기록해서 mock sender가 아니라 real sender가 호출됐는지 검증할 수 있다.
  */
 class TestVendorServer(
     responses: Map<String, TestVendorResponse> = emptyMap(),
+    private val unresponsivePaths: Set<String> = emptySet(),
 ) : AutoCloseable {
     private val configuredResponses = ConcurrentHashMap(responses)
     private val server: DisposableServer = HttpServer.create() // netty server
@@ -32,6 +34,10 @@ class TestVendorServer(
             // Telegram처럼 path 뒤에 query가 붙는 client가 생겨도 응답 매칭을 안정적으로 유지한다.
             val path = request.uri().substringBefore("?")
             paths += path
+            if (path in unresponsivePaths) {
+                // 응답하지 않는 vendor(요청 본문만 읽고 응답을 보내지 않음)
+                return@handle request.receive().then().then(Mono.never<Void>())
+            }
             val vendorResponse = configuredResponses[path] ?: defaultResponse(path)
             response.status(HttpResponseStatus.valueOf(vendorResponse.statusCode))
             vendorResponse.headers.forEach { (name, value) -> response.header(name, value) }

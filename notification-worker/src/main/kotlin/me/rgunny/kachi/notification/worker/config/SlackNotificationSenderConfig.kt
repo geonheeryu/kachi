@@ -3,6 +3,7 @@ package me.rgunny.kachi.notification.worker.config
 import io.netty.channel.ChannelOption
 import io.netty.handler.timeout.ReadTimeoutHandler
 import io.netty.handler.timeout.WriteTimeoutHandler
+import me.rgunny.kachi.notification.worker.adapter.outbound.sender.RequestNotSentMarkingConnector
 import me.rgunny.kachi.notification.worker.adapter.outbound.sender.slack.SlackNotificationSender
 import me.rgunny.kachi.notification.worker.adapter.outbound.sender.slack.SlackWebhookClient
 import org.springframework.beans.factory.annotation.Qualifier
@@ -35,7 +36,7 @@ class SlackNotificationSenderConfig {
         validateSlackHttpProperties(slack)
 
         return WebClient.builder()
-            .clientConnector(ReactorClientHttpConnector(slackHttpClient(slack)))
+            .clientConnector(RequestNotSentMarkingConnector(ReactorClientHttpConnector(slackHttpClient(slack))))
             .codecs { it.defaultCodecs().maxInMemorySize(slack.maxInMemorySize) }
             .build()
     }
