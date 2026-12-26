@@ -47,7 +47,7 @@ _Aggregate Root_
 - `markRetryWait(now, reason)`: 자동 재시도 대기. `FAILED -> RETRY_WAIT`
 - `markDead(now, reason)`: 자동 재시도 종료. `FAILED -> DEAD` (멱등)
 - `markSuppressed(now, reason)`: 발송하지 않고 종료(스킵). `PROCESSING -> SUPPRESSED`, 시도 횟수는 그대로, claim 해제. 사유는 `recipient unavailable: {reason}`(바인딩 없음·PENDING·REVOKED·주소 없음·채널 불일치)과 `already sent`(발송 직전 중복 가드) 두 종류
-- `markOutcomeUnknown(now, reason)`: 결과 불명으로 종료. `PROCESSING -> OUTCOME_UNKNOWN`, 시도 횟수 증가, claim 해제 (계획, 미구현)
+- `markOutcomeUnknown(now, reason)`: 결과 불명으로 종료. `PROCESSING -> OUTCOME_UNKNOWN`, 시도 횟수 증가, claim 해제
 - `recoverDeadToRequested(now, reason)`: 운영자 수동 복구. `DEAD -> REQUESTED`
   - 원래 알림의 내용으로 새 알림을 만드는 재발송으로 바꾼다 (계획, 미구현)
 - `republishToRequested(now, reason)`: 멈춘 알림의 재발행과 운영자의 outbox 복구. `REQUESTED | RETRY_WAIT -> REQUESTED`, 시도 횟수 유지. `failureReason`을 비우고 사유는 이력에 남긴다
@@ -61,7 +61,7 @@ _Aggregate Root_
 - 허용되지 않은 상태에서의 전이는 예외로 차단한다. 
   멱등 마커와 저장소 unique 제약을 통과해도 같은 알림 row의 잘못된 상태 변경은 이 가드가 막는다 (최종 방어선).
 - 같은 메시지가 다시 와도 이미 `PROCESSING`인 알림의 `markProcessing`과 이미 `DEAD`인 알림의 `markDead`는 아무것도 바꾸지 않는다.
-- `SENT`·`DEAD`·`SUPPRESSED`는 자동 처리의 종착 상태다. `OUTCOME_UNKNOWN`도 종착 상태다 (계획, 미구현).
+- `SENT`·`DEAD`·`SUPPRESSED`·`OUTCOME_UNKNOWN`은 자동 처리의 종착 상태다.
 - 알림은 접수부터 worker의 claim까지 `REQUESTED`다. 발행 대기, 발행 재시도 중, 발행 완료를 알림 상태로 가르지 않고, 발행 여부의 원본은 outbox(`outboxStatus`, `publishedAt`, `lastError`)다.
 - 모든 상태 전이는 `uncommittedHistories`에 `NotificationHistory`로 쌓이고, 
   현재 상태 변경과 같은 MongoDB 트랜잭션에서 원자적으로 저장된다.
@@ -107,7 +107,7 @@ _Enum_
 - `SENT`: 외부 채널 발송 성공
 - `SUPPRESSED`: 스킵. 수신 주소가 없거나 이미 보낸 알림이라 vendor를 부르지 않고 종료
 - `DEAD`: 자동 재시도 종료, 운영자 수동 재처리 대상
-- `OUTCOME_UNKNOWN`: 채널에 나갔는지 모르는 채 자동 처리 종료. `PROCESSING`에서만 간다 (계획, 미구현)
+- `OUTCOME_UNKNOWN`: 채널에 나갔는지 모르는 채 자동 처리 종료. `PROCESSING`에서만 간다
 
 ### 알림 채널(NotificationChannel)
 
