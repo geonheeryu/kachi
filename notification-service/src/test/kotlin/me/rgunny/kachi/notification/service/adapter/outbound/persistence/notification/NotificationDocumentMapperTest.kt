@@ -8,6 +8,7 @@ import me.rgunny.kachi.notification.domain.NotificationChannel
 import me.rgunny.kachi.notification.domain.NotificationOrigin
 import me.rgunny.kachi.notification.domain.NotificationResend
 import me.rgunny.kachi.notification.domain.NotificationStatus
+import me.rgunny.kachi.notification.service.fixture.NotificationServiceTestFixture.NOW
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
 
@@ -103,7 +104,6 @@ class NotificationDocumentMapperTest {
     @Test
     @DisplayName("재발송 횟수와 재발송 정보를 document와 domain 사이에서 보존한다")
     fun roundTripResend() {
-        val resentAt = Instant.parse("2026-06-17T00:10:00Z")
         val resent = Notification.request(
             requestId = "request-3",
             requester = "collector-service",
@@ -111,9 +111,9 @@ class NotificationDocumentMapperTest {
             recipientId = "user-1",
             message = "hello",
             origin = NotificationOrigin.NONE,
-            now = resentAt.minusSeconds(600),
+            now = NOW.minusSeconds(600),
         )
-            .resend(resentAt, "customer request")
+            .resend(NOW, "customer request")
 
         val original = mapper.toDomain(mapper.toDocument(resent.original))
         val created = mapper.toDomain(mapper.toDocument(resent.created))
