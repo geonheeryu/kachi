@@ -26,7 +26,7 @@ class NotificationMongoAdminPersistenceAdapter(
 
     override suspend fun findUnresolved(batchSize: Int): List<Notification> {
         return mongoTemplate.find(
-            Query.query(Criteria.where(FIELD_STATUS).`in`(UNRESOLVED_STATUSES))
+            Query.query(Criteria.where(FIELD_STATUS).`in`(UNRESOLVED_STATUSES).and(FIELD_RESEND_COUNT).`is`(0))
                 .with(Sort.by(Sort.Direction.DESC, FIELD_UPDATED_AT))
                 .limit(batchSize),
             NotificationDocument::class.java,
@@ -54,6 +54,7 @@ class NotificationMongoAdminPersistenceAdapter(
     private companion object {
         val UNRESOLVED_STATUSES = listOf(NotificationStatus.DEAD.name, NotificationStatus.OUTCOME_UNKNOWN.name)
         const val FIELD_STATUS = "status"
+        const val FIELD_RESEND_COUNT = "resendCount"
         const val FIELD_UPDATED_AT = "updatedAt"
         const val FIELD_NOTIFICATION_ID = "notificationId"
         const val FIELD_CREATED_AT = "createdAt"

@@ -18,14 +18,14 @@ class MeasureNotificationBacklogService(
         return NotificationBacklog(
             measuredAt = Instant.now(clock),
             inProgress = IN_PROGRESS_STATUSES.associateWith { measure(it) },
-            deadCount = backlogPersistencePort.countByStatus(NotificationStatus.DEAD),
+            deadCount = backlogPersistencePort.countNotResent(NotificationStatus.DEAD),
         )
     }
 
     private suspend fun measure(status: NotificationStatus): NotificationStatusBacklog {
         return NotificationStatusBacklog(
             count = backlogPersistencePort.countByStatus(status),
-            oldestSince = backlogPersistencePort.findOldestUpdatedAt(status),
+            oldestSince = backlogPersistencePort.findOldestTransitionAt(status),
         )
     }
 
