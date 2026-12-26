@@ -1,6 +1,7 @@
 package me.rgunny.kachi.notification.routing.adapter.outbound.persistence.jooq
 
 import me.rgunny.kachi.notification.routing.adapter.outbound.persistence.jooq.tables.RoutingJobs.ROUTING_JOBS
+import me.rgunny.kachi.notification.routing.support.RoutingTestFixture.NOW
 import org.flywaydb.core.Flyway
 import org.jooq.DSLContext
 import org.jooq.SQLDialect
@@ -15,6 +16,7 @@ import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.ValueSource
 import org.testcontainers.mysql.MySQLContainer
 import java.sql.DriverManager
+import java.time.Duration
 import java.time.Instant
 import java.util.UUID
 import kotlin.test.assertEquals
@@ -42,13 +44,13 @@ class RoutingJobsTableIntegrationTest {
     fun storesInstantAsUtc(connectionTimeZone: String) = withDsl(connectionTimeZone) { dsl ->
         val id = UUID.randomUUID()
 
-        dsl.insertJob(id, eventKey = "time-$id", createdAt = Instant.parse("2026-03-08T02:30:03.123456789Z"))
+        dsl.insertJob(id, eventKey = "time-$id", createdAt = SKIPPED_IN_NEW_YORK.plusNanos(123_456_789))
 
         val job = dsl.selectFrom(ROUTING_JOBS).where(ROUTING_JOBS.ID.eq(id)).fetchSingle()
         val storedText = dsl.select(ROUTING_JOBS.CREATED_AT.cast(String::class.java))
             .from(ROUTING_JOBS).where(ROUTING_JOBS.ID.eq(id)).fetchSingle().value1()
         assertEquals(id, job.id)
-        assertEquals(Instant.parse("2026-03-08T02:30:03.123456Z"), job.createdAt)
+        assertEquals(SKIPPED_IN_NEW_YORK.plusNanos(123_456_000), job.createdAt)
         assertEquals("2026-03-08 02:30:03.123456", storedText)
         assertNull(job.completedAt)
     }
@@ -57,7 +59,7 @@ class RoutingJobsTableIntegrationTest {
     @DisplayName("저장한 시각을 조건으로 넘기면 같은 행을 찾는다")
     fun findsRowByInstant() = withDsl("UTC") { dsl ->
         val id = UUID.randomUUID()
-        val createdAt = Instant.parse("2026-12-26T00:00:00.987654999Z")
+        val createdAt = NOW.plusNanos(987_654_999)
         dsl.insertJob(id, eventKey = "find-$id", createdAt = createdAt)
 
         val found = dsl.fetchCount(ROUTING_JOBS, ROUTING_JOBS.ID.eq(id).and(ROUTING_JOBS.CREATED_AT.eq(createdAt)))
@@ -66,7 +68,7 @@ class RoutingJobsTableIntegrationTest {
     }
 
     @Test
-    @DisplayName("같은 event_key는 한 번만 저장한다")
+    @DisplayName("같은 event_key는 한 번만 저장하고 대소문자가 다르면 다른 값으로 본다")
     fun rejectsDuplicateEventKey() = withDsl("UTC") { dsl ->
         val eventKey = "duplicate-${UUID.randomUUID()}"
         dsl.insertJob(UUID.randomUUID(), eventKey, createdAt = NOW)
@@ -100,6 +102,7 @@ class RoutingJobsTableIntegrationTest {
     }
 
     private companion object {
-        val NOW: Instant = Instant.parse("2026-12-26T00:00:00Z")
+        // 2026-03-08T02:30:03Z(뉴욕의 서머타임 시작 때 건너뛰는 시각)
+        val SKIPPED_IN_NEW_YORK: Instant = NOW.minus(Duration.ofDays(97)).plus(Duration.ofMinutes(150)).plusSeconds(3)
     }
 }
