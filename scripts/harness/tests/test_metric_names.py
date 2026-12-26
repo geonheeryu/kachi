@@ -19,6 +19,7 @@ UNIT_SECONDS = {"s": 1, "m": 60, "h": 3600, "d": 86400}
 RESULT_CONSTANTS = {
     "kachi.ai.llm.call": "CALL_",
     "kachi.ai.story.summary": "SUMMARY_",
+    "kachi.ai.story.summary.run": "RUN_",
     "kachi.collector.articles": "ARTICLES_",
     "kachi.collector.provider.call": "CALL_",
     "kachi.collector.run": "RUN_",
@@ -27,6 +28,7 @@ RESULT_CONSTANTS = {
     "kachi.notification.outbox.publish.duration": "OutboxPublishTick",
     "kachi.notification.processing.recovery": "ProcessingRecovery",
     "kachi.notification.processing.recovery.duration": "ProcessingRecoveryTick",
+    "kachi.notification.request": "Request",
     "kachi.notification.routing": "Results",
     "kachi.notification.sender": "Sender",
     "kachi.story.assembly": "ASSEMBLY_",

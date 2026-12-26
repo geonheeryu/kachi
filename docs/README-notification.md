@@ -154,7 +154,7 @@ core에는 `NotificationSender` 포트(`supports(channel)`, `send`)만 둔다. v
 
 ### 지표와 장애 알람
 
-서비스 down, 발송 DEAD, 회수 DEAD, DLT 도착을 Grafana가 Slack으로 알린다. 지표와 장애 알람의 목록은 [모니터링](모니터링.md)에 있다.
+서비스가 멈추거나 알림이 발송되지 못하고 남으면 Grafana가 Slack으로 알린다. 지표와 장애 알람의 목록은 [모니터링](모니터링.md)에 있다.
 
 상세문서: ADR 019
 
