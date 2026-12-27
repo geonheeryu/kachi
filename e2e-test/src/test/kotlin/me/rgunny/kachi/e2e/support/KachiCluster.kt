@@ -73,8 +73,10 @@ class KachiCluster private constructor() : AutoCloseable {
                 "KACHI_OAUTH2_COOKIE_SECRET" to generateSecret(),
                 "KACHI_USER_BINDING_KEY" to generateSecret(),
                 "KAKAO_ADMIN_KEY" to "e2e-kakao-admin-key",
+                "KACHI_ADMIN_EMAIL" to ADMIN_EMAIL,
+                "KACHI_ADMIN_PASSWORD" to generateSecret(),
                 "KACHI_USER_TELEGRAM_BOT_USERNAME" to TELEGRAM_BOT_USERNAME,
-                // local seed 관리자의 세 채널 주소(형식만 맞춘 값, 발송은 mock sender)
+                // 관리자의 세 채널 주소(형식만 맞춘 값, 발송은 mock sender)
                 "KACHI_ADMIN_SLACK_WEBHOOK_URL" to "${UserServiceClient.SLACK_WEBHOOK_PREFIX}e2e-seed-admin",
                 "KACHI_ADMIN_DISCORD_WEBHOOK_URL" to "${UserServiceClient.DISCORD_WEBHOOK_PREFIX}e2e-seed-admin",
                 "KACHI_ADMIN_TELEGRAM_CHAT_ID" to SEED_ADMIN_TELEGRAM_CHAT_ID
@@ -187,6 +189,7 @@ class KachiCluster private constructor() : AutoCloseable {
         const val NOTIFICATION_ROUTING_DATABASE = "kachi_notification_routing"
         const val NOTIFICATION_ROUTING_MYSQL_USER = "kachi_notification_routing"
         const val TELEGRAM_BOT_USERNAME = "kachi_e2e_bot"
+        private const val ADMIN_EMAIL = "admin@kachi.local"
         private const val SEED_ADMIN_TELEGRAM_CHAT_ID = "900000001"
         const val QUARANTINE_FAILURE_THRESHOLD = 2
         // outbox relay의 initial-delay·fixed-delay(기본 15s·5s)

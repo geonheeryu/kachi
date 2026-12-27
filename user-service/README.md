@@ -381,12 +381,24 @@ Schema 변경은 Flyway migration으로 관리하고, JPA `ddl-auto`는 `validat
 | `kachi.user.kakao-unlink.read-timeout` | - | 카카오의 응답을 기다리는 제한 시간. 기본 `5s` |
 | `kachi.jwt.private-key` | `KACHI_JWT_PRIVATE_KEY` | 토큰을 서명하는 RSA 개인 키(2048비트 이상). PKCS#8 DER을 base64로 표기 |
 | `kachi.jwt.additional-public-keys` | `KACHI_JWT_ADDITIONAL_PUBLIC_KEYS` | 서명 키를 바꾸는 동안 함께 쓸 공개 키. SubjectPublicKeyInfo DER을 base64로 표기하고 쉼표로 이어 둘까지 |
+| `kachi.admin.email` | `KACHI_ADMIN_EMAIL` | 관리자의 이메일. 바꾸고 다시 띄우면 옛 관리자의 계정과 채널 주소를 지우고 새 계정을 만든다 |
+| `kachi.admin.password` | `KACHI_ADMIN_PASSWORD` | 관리자의 비밀번호. 15자 이상, UTF-8로 72바이트 이하 |
 | `kachi.oauth2.cookie-secret` | `KACHI_OAUTH2_COOKIE_SECRET` | 소셜 로그인 쿠키를 서명하는 키. base64로 표기한 32바이트 이상 |
 | `kachi.oauth2.success-redirect-uri` | `KACHI_OAUTH2_SUCCESS_REDIRECT_URI` | OAuth2 로그인 성공 뒤 token을 넘길 frontend 주소 |
 | `kachi.user.seed.subscriber-addresses.{slack,discord,telegram}` | `KACHI_SUBSCRIBER_SLACK_WEBHOOK_URL`, `KACHI_SUBSCRIBER_DISCORD_WEBHOOK_URL`, `KACHI_SUBSCRIBER_TELEGRAM_CHAT_ID` | local 프로필에서 시드 구독자(`subscriber@kachi.local`)에게 심는 채널 주소. 비운 채널에는 바인딩과 구독을 심지 않는다 |
-| `kachi.user.seed.admin-addresses.{slack,discord,telegram}` | `KACHI_ADMIN_SLACK_WEBHOOK_URL`, `KACHI_ADMIN_DISCORD_WEBHOOK_URL`, `KACHI_ADMIN_TELEGRAM_CHAT_ID` | local 프로필에서 시드 관리자(`admin@kachi.local`)에게 심는 채널 주소. 비운 채널에는 바인딩을 심지 않는다 |
+| `kachi.user.seed.admin-addresses.{slack,discord,telegram}` | `KACHI_ADMIN_SLACK_WEBHOOK_URL`, `KACHI_ADMIN_DISCORD_WEBHOOK_URL`, `KACHI_ADMIN_TELEGRAM_CHAT_ID` | local 프로필에서 관리자에게 심는 채널 주소. 비운 채널에는 바인딩을 심지 않는다 |
 
 비밀번호와 암호화 키를 만드는 명령은 `.env.example`에 있다.
+
+### 관리자 계정
+
+기동할 때 관리자 계정 하나를 설정에 맞춘다. 이메일의 계정이 없으면 만들고, 비밀번호가 저장된 해시와 다르면 해시를 새로 저장한다. 아래 경우에는 기동하지 않는다.
+
+- 이메일이나 비밀번호가 비어 있다.
+- 비밀번호의 길이가 범위를 벗어난다.
+- 그 이메일을 관리자가 아닌 사용자가 쓰고 있다.
+
+이메일은 user-service를 모두 내린 뒤 바꾼다. 이메일이 다른 인스턴스가 함께 떠 있으면 나중에 뜬 인스턴스가 앞의 관리자를 지운다.
 
 ### 비밀번호와 암호화 키 교체
 

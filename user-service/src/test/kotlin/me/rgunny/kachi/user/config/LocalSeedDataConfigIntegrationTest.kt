@@ -12,6 +12,7 @@ import me.rgunny.kachi.user.adapter.outbound.persistence.PersistenceAdapterInteg
 import me.rgunny.kachi.user.adapter.outbound.persistence.binding.ChannelBindingJpaRepository
 import me.rgunny.kachi.user.adapter.outbound.persistence.keyword.KeywordJpaRepository
 import me.rgunny.kachi.user.adapter.outbound.persistence.subscription.SubscriptionJpaRepository
+import me.rgunny.kachi.user.adapter.outbound.persistence.user.UserJpaEntity
 import me.rgunny.kachi.user.adapter.outbound.persistence.user.UserJpaRepository
 import me.rgunny.kachi.user.application.port.inbound.internal.model.FindSubscriptionRecipientsQuery
 import me.rgunny.kachi.user.application.port.inbound.internal.model.FindUsersByRoleQuery
@@ -24,10 +25,14 @@ import me.rgunny.kachi.user.application.service.SubscriptionRecipientQueryServic
 import me.rgunny.kachi.user.application.service.UserChannelsQueryService
 import me.rgunny.kachi.user.domain.ChannelBinding
 import me.rgunny.kachi.user.domain.ChannelBindingStatus
+import me.rgunny.kachi.user.domain.Email
+import me.rgunny.kachi.user.domain.Nickname
 import me.rgunny.kachi.user.domain.Subscription
 import me.rgunny.kachi.user.domain.SubscriptionChannel
+import me.rgunny.kachi.user.domain.User
 import me.rgunny.kachi.user.domain.UserRole
 import me.rgunny.kachi.user.fixture.UserTestFixture
+import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
@@ -65,6 +70,13 @@ class LocalSeedDataConfigIntegrationTest : PersistenceAdapterIntegrationTest() {
 
     @Autowired
     private lateinit var channelBindingPersistencePort: ChannelBindingPersistencePort
+
+    @BeforeEach
+    fun saveAdmin() {
+        val admin = User.registerAdmin(Email.of(ADMIN_EMAIL), Nickname.of("admin"), UserTestFixture.NOW)
+        userJpaRepository.save(UserJpaEntity.from(admin))
+        flushAndClear()
+    }
 
     @Test
     @DisplayName("구독자는 USER 역할로 설정된 세 채널의 바인딩을 갖고 그 채널들로 시드 키워드 전부를 구독하며, 다시 실행해도 늘지 않는다")
@@ -148,7 +160,7 @@ class LocalSeedDataConfigIntegrationTest : PersistenceAdapterIntegrationTest() {
     }
 
     @Test
-    @DisplayName("설정된 주소가 없으면 키워드와 두 사용자만 심고 바인딩과 구독은 심지 않는다")
+    @DisplayName("설정된 주소가 없으면 키워드와 구독자만 심고 바인딩과 구독은 심지 않는다")
     fun seedNoBindingWhenNoAddressConfigured() {
         runSeed(UserSeedProperties(), UserTestFixture.CLOCK)
         flushAndClear()
@@ -302,7 +314,8 @@ class LocalSeedDataConfigIntegrationTest : PersistenceAdapterIntegrationTest() {
         assertFailsWith<IllegalArgumentException> {
             runSeed(properties(subscriber = subscriberAddresses(), admin = invalidSlack), UserTestFixture.CLOCK)
         }
-        assertTrue(userJpaRepository.findAll().isEmpty())
+        assertNull(userJpaRepository.findByEmail(SUBSCRIBER_EMAIL))
+        assertTrue(channelBindingJpaRepository.findAll().isEmpty())
         assertTrue(keywordJpaRepository.findAll().isEmpty())
     }
 
