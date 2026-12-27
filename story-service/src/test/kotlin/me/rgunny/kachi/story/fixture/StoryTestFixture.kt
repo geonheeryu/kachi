@@ -233,11 +233,7 @@ object StoryTestFixture {
         return Embedding.of(model, values)
     }
 
-    /**
-     * [leading]과 방향이 같은 단위 벡터를 만드는 함수.
-     *
-     * 나머지는 0이고 [leading]은 영벡터가 아니어야 한다.
-     */
+    /** [leading]과 방향이 같고 나머지 성분이 0인 단위 벡터를 만드는 함수. */
     fun unitEmbedding(vararg leading: Float, model: EmbeddingModel = EmbeddingModel.BGE_M3): Embedding {
         val norm = sqrt(leading.sumOf { it.toDouble() * it.toDouble() })
         require(norm > 0.0) { "단위 벡터로 만들 수 없는 영벡터입니다" }

@@ -18,10 +18,10 @@ class AutoSplitDecision private constructor(
     companion object {
 
         /**
-         * 분리 요청을 판정한다.
+         * 분리 요청을 판정하는 함수.
          *
-         * [articles]는 [story]의 기사 전체이고, [thetaHigh]는 기사 쌍 평균 코사인의 임계값이다.
-         * [requestedNewsIds]가 비어 있거나 [articles]에 다른 story의 기사가 있으면 [IllegalArgumentException]을 던진다.
+         * [articles]는 [story]의 기사 전체다.
+         * [thetaHigh]는 기사 쌍 평균 코사인의 임계값이다.
          */
         fun decide(
             story: Story,
