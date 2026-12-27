@@ -5,8 +5,6 @@ import java.time.Instant
 
 /**
  * 수집 시점에 저장할 기사를 고르는 정책.
- *
- * [maxAge]가 story-service의 `kachi.story.lifecycle.close-after`보다 길면, 기사가 연 story가 바로 닫힌다.
  */
 data class CollectNewsPolicy(
     val maxAge: Duration

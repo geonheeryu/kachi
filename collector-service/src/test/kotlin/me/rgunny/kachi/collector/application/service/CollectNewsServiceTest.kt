@@ -274,14 +274,13 @@ class CollectNewsServiceTest {
 
             val lookedUpUrlHashes = newsPersistence.lookedUpUrlHashes.single()
             assertEquals(setOf(NewsUrl.of("https://kachi.com/news/1").hash), lookedUpUrlHashes)
-            assertFalse(excludedUrlHash in lookedUpUrlHashes)
             assertFalse(newsPersistence.saveRequests.any { it.urlHash == excludedUrlHash })
             assertEquals(1, newsPersistence.saveRequests.size)
         }
 
         @Test
-        @DisplayName("받는 기사, 제외 기사, 기존 기사, 같은 URL 기사가 섞이면 수집 건수에서 저장과 중복을 뺀 값이 제외 수다")
-        fun countExcludedAsFetchedMinusSavedAndDuplicate() = runBlocking {
+        @DisplayName("제외한 기사는 조회한 수에만 들어가고 저장한 수와 중복한 수에는 들어가지 않는다")
+        fun countExcludedOnlyAsFetched() = runBlocking {
             newsPersistence.existingNewsKeys = mutableSetOf(NewsSource.GOOGLE to NewsUrl.of("https://kachi.com/news/3").hash)
             val googleProvider = FakeNewsProviderPort(
                 source = NewsSource.GOOGLE,
@@ -302,7 +301,6 @@ class CollectNewsServiceTest {
             assertEquals(6, providerResult.fetchedCount)
             assertEquals(2, providerResult.savedCount)
             assertEquals(2, providerResult.duplicateCount)
-            assertEquals(2, providerResult.fetchedCount - providerResult.savedCount - providerResult.duplicateCount)
             assertEquals(
                 listOf("https://kachi.com/news/1", "https://kachi.com/news/4"),
                 newsPersistence.savedNews.map { it.url.value }

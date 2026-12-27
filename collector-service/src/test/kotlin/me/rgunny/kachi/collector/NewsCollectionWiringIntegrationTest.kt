@@ -16,7 +16,7 @@ import kotlin.test.assertEquals
 @ActiveProfiles("test")
 @SpringBootTest
 @Import(CollectorServiceTestContainersConfig::class)
-class NewsCollectionWiringTest {
+class NewsCollectionWiringIntegrationTest {
 
     @Autowired
     private lateinit var policy: CollectNewsPolicy
