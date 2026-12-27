@@ -29,6 +29,7 @@ import me.rgunny.kachi.story.fixture.StoryTestFixture.article
 import me.rgunny.kachi.story.fixture.StoryTestFixture.assemblyPolicy
 import me.rgunny.kachi.story.fixture.StoryTestFixture.embedding
 import me.rgunny.kachi.story.fixture.StoryTestFixture.newsId
+import me.rgunny.kachi.story.fixture.StoryTestFixture.unitEmbedding
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
 
@@ -90,7 +91,7 @@ class HandleSplitRequestServiceTest {
     fun rejectSimilarArticles() = runBlocking {
         val story = seedStory(
             article(newsId = newsId(1), embedding = embedding(1f, 0f)),
-            article(newsId = newsId(2), embedding = embedding(0.75f, 0.25f))
+            article(newsId = newsId(2), embedding = unitEmbedding(0.75f, 0.25f))
         )
 
         val result = service().handle(command(story.id, listOf(newsId(2))))
@@ -225,7 +226,7 @@ class HandleSplitRequestServiceTest {
     fun rejectWithTwoReasons() = runBlocking {
         val story = seedStory(
             article(newsId = newsId(1), embedding = embedding(1f, 0f)),
-            article(newsId = newsId(2), embedding = embedding(0.75f, 0.25f))
+            article(newsId = newsId(2), embedding = unitEmbedding(0.75f, 0.25f))
         )
 
         val result = service().handle(command(story.id, listOf(newsId(2), newsId(9))))
@@ -291,7 +292,7 @@ class HandleSplitRequestServiceTest {
     fun replayRejectedRequest() = runBlocking {
         val story = seedStory(
             article(newsId = newsId(1), embedding = embedding(1f, 0f)),
-            article(newsId = newsId(2), embedding = embedding(0.75f, 0.25f))
+            article(newsId = newsId(2), embedding = unitEmbedding(0.75f, 0.25f))
         )
         service().handle(command(story.id, listOf(newsId(2))))
 

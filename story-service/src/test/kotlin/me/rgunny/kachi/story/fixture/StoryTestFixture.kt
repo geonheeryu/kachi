@@ -5,6 +5,7 @@ import java.time.Duration
 import java.time.Instant
 import java.time.ZoneOffset
 import java.util.UUID
+import kotlin.math.sqrt
 import me.rgunny.kachi.story.adapter.outbound.lock.InMemoryExecutionLockAdapter
 import me.rgunny.kachi.story.adapter.outbound.outbox.StoryEventTopics
 import me.rgunny.kachi.story.application.port.inbound.assembly.model.AttachArticleCommand
@@ -230,6 +231,18 @@ object StoryTestFixture {
         leading.forEachIndexed { i, v -> values[i] = v }
 
         return Embedding.of(model, values)
+    }
+
+    /**
+     * [leading]과 방향이 같은 단위 벡터를 만드는 함수.
+     *
+     * 나머지는 0이고 [leading]은 영벡터가 아니어야 한다.
+     */
+    fun unitEmbedding(vararg leading: Float, model: EmbeddingModel = EmbeddingModel.BGE_M3): Embedding {
+        val norm = sqrt(leading.sumOf { it.toDouble() * it.toDouble() })
+        require(norm > 0.0) { "단위 벡터로 만들 수 없는 영벡터입니다" }
+
+        return embedding(*FloatArray(leading.size) { (leading[it] / norm).toFloat() }, model = model)
     }
 
     fun article(
