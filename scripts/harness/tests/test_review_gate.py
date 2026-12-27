@@ -92,6 +92,21 @@ class GateTest(unittest.TestCase):
         self.assertEqual((result.returncode, result.stdout), (0, f"{moved}\n"), result.stderr)
 
 
+class MainPushTests(GateTest):
+    def test_push_to_main_is_blocked_in_every_mode(self):
+        sha = head(self.repo)
+        for gate_mode in ("enforce", "observe", "off"):
+            git("config", "--local", "kachi.reviewGate", gate_mode, cwd=self.repo.root)
+            for refs in (((sha, "refs/heads/main", sha),), ((ZERO, "refs/heads/main", sha),), ((sha, "refs/heads/feat/x", ZERO), (sha, "refs/heads/main", sha))):
+                with self.subTest(mode=gate_mode, refs=refs):
+                    result = self.repo.gate(*refs)
+                    self.assertEqual(result.returncode, 1, result.stderr)
+                    self.assertIn("main에는 직접 push하지 않습니다", result.stderr)
+
+    def test_other_branch_named_main_is_not_main(self):
+        self.assert_passed(self.repo.gate((head(self.repo), "refs/heads/feat/main", ZERO)))
+
+
 class PushRangeTests(GateTest):
     def test_new_branch_checks_only_commits_missing_from_origin(self):
         first, second = self.repo.change("docs/a.md"), self.repo.change("docs/b.md")
@@ -530,6 +545,21 @@ class InstalledHookTests(unittest.TestCase):
         self.assertIn(f"review-gate:   {sha}", result.stderr)
         self.repo.note(sha, STAGE1)
         result = self.push()
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_push_is_judged_by_the_branch_git_pushes(self):
+        """훅은 push가 도는 작업 트리와 명령의 글자를 보지 않는다."""
+        tree = self.repo.dir / "main"
+        git("worktree", "add", "-q", str(tree), "main", cwd=self.repo.root)
+        (tree / "a.md").write_text("x\n")
+        git("add", "a.md", cwd=tree)
+        git("commit", "-q", "-m", "on main", cwd=tree)
+        for command in (["git", "-C", str(tree), "push", "origin", "HEAD"], ["git", "-C", str(tree), "push", "origin", "refs/heads/m*:refs/heads/m*"]):
+            with self.subTest(command=command):
+                result = sh(command, self.repo.root)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("main에는 직접 push하지 않습니다", result.stderr)
+        result = sh(["git", "-C", str(self.repo.root), "push", "origin", "HEAD"], tree)
         self.assertEqual(result.returncode, 0, result.stderr)
 
     def test_command_line_config_does_not_turn_the_gate_off(self):

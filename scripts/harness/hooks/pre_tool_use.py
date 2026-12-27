@@ -6,8 +6,8 @@ stdin으로 Claude Code 훅 JSON(tool_name, tool_input, cwd)을 받는다.
 훅 자체의 설정 오류는 exit 1(비차단, 메시지만 표시).
 
 항상 차단:
-  - check_human_only의 명령                   PR 병합, LEASE에 맞지 않는 강제 push, main으로의 push, --no-verify. 병합은 사람만 한다
-  - harness.json frozen_paths 안의 파일 편집   러너 세션이면 phase의 unfreeze는 허용
+  - check_human_only의 명령                   PR 병합, LEASE에 맞지 않는 강제 push, main을 적은 push, --no-verify. 병합은 사람만 한다
+  - harness.json frozen_paths 안의 파일 편집   고치는 파일이 든 작업 트리 기준. 러너 세션이면 phase의 unfreeze는 허용
 감독 세션에서는 권한 모드와 무관하게 사용자 확인, 러너 세션에서는 차단:
   - DESTRUCTIVE_GIT의 명령                    미커밋 작업을 지우는 명령
   - CONFIRM의 명령                            core.hooksPath, kachi.reviewGate를 쓰거나 지우는 git config
@@ -51,8 +51,6 @@ DESTRUCTIVE_GIT = [
 GIT = r"\bgit(?:\s+(?:-[Cc]\s+\S+|--[\w-]+(?:=\S+)?))*\s+"
 GIT_PUSH = re.compile(GIT + r"push(?![\w-])")
 GIT_COMMIT = re.compile(GIT + r"commit(?![\w-])")
-# 새 브랜치를 main에서 따는 꼴(-b, -c)은 main으로 옮겨 가는 것이 아니다.
-GIT_TO_MAIN = re.compile(GIT + r"(?:checkout|switch)\s+(?!(?:\S+\s+)*?-[bBcC]\b)(?:\S+\s+)*?['\"]?main['\"]?\s*$")
 TOKEN_EDGE = "'\"(){}`"
 SEGMENT = re.compile(r"[;&|\n]+")
 MAIN_REFS = {"main", "heads/main", "refs/heads/main"}
@@ -97,15 +95,6 @@ def is_runner_session() -> bool:
     return os.environ.get("HARNESS_HEADLESS") == "1"
 
 
-def current_branch(cwd: Path) -> str:
-    # 읽지 못하면 빈 문자열이다. 예외로 끝나면 exit 1이 되어 뒤의 확인 요청까지 건너뛴다.
-    try:
-        result = subprocess.run(["git", "rev-parse", "--abbrev-ref", "HEAD"], cwd=str(cwd), capture_output=True, text=True)
-    except (OSError, ValueError):
-        return ""
-    return result.stdout.strip()
-
-
 def check_push(args: str) -> str | None:
     """push 명령 하나의 인자를 본다. 뒤에 이어진 다른 명령의 인자는 넘어오지 않는다."""
     for raw in args.split():
@@ -124,7 +113,7 @@ def check_push(args: str) -> str | None:
     return None
 
 
-def check_human_only(command: str, cwd: Path) -> str | None:
+def check_human_only(command: str) -> str | None:
     for pattern, reason in HUMAN_ONLY:
         if pattern.search(command):
             return reason
@@ -145,20 +134,16 @@ def check_human_only(command: str, cwd: Path) -> str | None:
         reason = check_push(match.string[match.end():])
         if reason:
             return reason
-    if pushes:
-        # refspec 없는 push는 현재 브랜치를 올린다. 같은 명령 안에서 main으로 옮겨 간 경우도 막는다.
-        if current_branch(cwd) == "main" or any(GIT_TO_MAIN.search(s) for s in segments):
-            return "현재 브랜치가 main입니다. main에는 직접 push하지 않습니다"
     return None
 
 
-def check_bash(command: str, cwd: Path) -> tuple[str, str] | None:
+def check_bash(command: str) -> tuple[str, str] | None:
     """(결정, 사유)를 돌려준다. 결정은 "deny" 또는 "ask"다. 두 단에 모두 걸리면 차단이므로 차단 단을 먼저 본다."""
     runner = is_runner_session()
     for pattern, reason in RUNNER_ONLY_GIT if runner else []:
         if pattern.search(command):
             return "deny", reason
-    reason = check_human_only(command, cwd)
+    reason = check_human_only(command)
     if reason:
         return "deny", reason
     for pattern, reason in DESTRUCTIVE_GIT + CONFIRM:
@@ -167,18 +152,38 @@ def check_bash(command: str, cwd: Path) -> tuple[str, str] | None:
     return None
 
 
+def worktree_of(path: Path, root: Path) -> Path:
+    """path가 든 작업 트리. root와 같은 저장소의 작업 트리가 아니면 root다."""
+    def rev_parse(option: str, cwd: Path) -> str:
+        try:
+            result = subprocess.run(["git", "rev-parse", "--path-format=absolute", option], cwd=str(cwd), capture_output=True, text=True)
+        except (OSError, ValueError):
+            return ""
+        return result.stdout.strip()
+
+    folder = next(p for p in path.parents if p.is_dir())
+    common = rev_parse("--git-common-dir", folder)
+    if not common or common != rev_parse("--git-common-dir", root):
+        return root
+    return Path(rev_parse("--show-toplevel", folder) or root)
+
+
 def check_edit(root: Path, payload: dict) -> str | None:
     tool_input = payload.get("tool_input") or {}
     raw = tool_input.get("file_path") or tool_input.get("notebook_path")
     if not raw:
         return None
     phase = current_phase(root)
-    rel = relative_to_root(root, raw, Path(payload.get("cwd") or root))
+    cwd = Path(payload.get("cwd") or root)
+    rel = relative_to_root(root, raw, cwd)
 
-    if rel is not None:
-        frozen = [p for p in load_config(root).get("frozen_paths", []) if phase is None or p not in phase.unfreeze]
-        if path_under(rel, frozen):
-            return f"동결 경로입니다: {rel}. harness.json frozen_paths에 있고 이 phase가 unfreeze하지 않았습니다"
+    # 러너 세션이 다른 작업 트리의 설정 오류(exit 1)로 아래의 scope 차단을 건너뛰지 않게 하는 기준
+    tree = root if is_runner_session() else worktree_of((cwd / raw).resolve(), root)
+    path = relative_to_root(tree, raw, cwd)
+    if path is not None:
+        frozen = [p for p in load_config(tree).get("frozen_paths", []) if phase is None or p not in phase.unfreeze]
+        if path_under(path, frozen):
+            return f"동결 경로입니다: {path}. {tree}의 harness.json frozen_paths에 있습니다"
 
     if phase is not None:
         if rel is None:
@@ -198,7 +203,7 @@ def main() -> None:
     try:
         if tool == "Bash":
             command = (payload.get("tool_input") or {}).get("command", "")
-            verdict = check_bash(command, Path(payload.get("cwd") or Path.cwd()))
+            verdict = check_bash(command)
         elif tool in EDIT_TOOLS:
             reason = check_edit(project_root(payload), payload)
             verdict = ("deny", reason) if reason else None

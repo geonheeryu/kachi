@@ -1,6 +1,6 @@
 #!/bin/sh
 # harness-hook
-# 푸시 전: 1단 리뷰의 note 확인, 허용 목록 전수 검사, verify.fast. 러너 세션(HARNESS_HEADLESS=1)은 푸시하지 않으므로 여기 오지 않는다.
+# 푸시 전: main으로의 push 차단, 1단 리뷰의 note 확인, 허용 목록 전수 검사, verify.fast. 러너 세션(HARNESS_HEADLESS=1)은 푸시하지 않으므로 여기 오지 않는다.
 set -e
 # gate는 훅 옆에 설치된 사본을 부른다. 작업 트리의 사본을 부르면 gate를 고친 브랜치가 고친 gate로 자기 push를 판정한다.
 hook_dir="$(cd "$(dirname "$0")" && pwd)"
