@@ -13,7 +13,7 @@ import org.springframework.web.bind.annotation.RequestParam
 import org.springframework.web.bind.annotation.RestController
 
 /**
- * 외부 뉴스 provider가 실제로 응답하는지 확인하는 internal/admin API.
+ * 외부 뉴스 provider가 실제로 응답하는지 관리자가 확인하는 API.
  *
  * 저장은 하지 않고 provider 호출과 응답 파싱까지만 확인한다.
  */
@@ -25,7 +25,7 @@ class NewsProviderHealthController(
     /**
      * provider 호출 실패는 [me.rgunny.kachi.collector.application.exception.NewsProviderException]을 그대로 던진다.
      */
-    @GetMapping(ApiPaths.INTERNAL_NEWS_PROVIDER_HEALTH, version = ApiVersions.V1)
+    @GetMapping(ApiPaths.ADMIN_NEWS_PROVIDER_HEALTH, version = ApiVersions.V1)
     suspend fun checkNewsProvider(
         @PathVariable source: String,
         @RequestParam(defaultValue = DEFAULT_KEYWORD) keyword: String

@@ -80,8 +80,9 @@ abstract class KachiCycleE2ETestBase {
      */
     protected fun collectNews(): Int {
         val response = http.post(
-            "${cluster.collector.baseUrl}/api/v1/internal/collections/news",
-            mapOf("sources" to listOf("GOOGLE"))
+            "${cluster.collector.baseUrl}/api/v1/admin/collections/news",
+            mapOf("sources" to listOf("GOOGLE")),
+            bearer = users.loginAdmin(cluster.adminPassword)
         ).expect(200)
         return response.data.path("collectedCount").asInt()
     }

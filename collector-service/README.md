@@ -19,7 +19,7 @@
 - Finnhub Company News provider
 - `user-service` 내부 API 기반 활성 키워드 조회
 - scheduler 기반 자동 수집 진입점
-- internal API 기반 수동 수집 진입점
+- 운영 API 기반 수동 수집 진입점
 - 단일 인스턴스 기준 중복 실행 방지
 - MongoDB reactive persistence adapter
 - 기사 저장과 한 트랜잭션인 outbox 기록, relay의 Kafka 발행
@@ -27,7 +27,7 @@
 ## 수집 흐름
 
 ```text
-Scheduler 또는 Internal API
+Scheduler 또는 운영 API
   -> NewsCollectionExecutor
       -> CollectNewsUseCase
           -> KeywordReaderPort
@@ -60,10 +60,22 @@ Naver에는 수집 실행 한 번에 `max-requests-per-run`(31건)까지 요청�
 
 ## API
 
+모두 관리자가 부르는 운영 API다. `Authorization: Bearer <access token>`에 관리자로 로그인해 받은 토큰을 넣는다.
+
+| 요청 | 응답 |
+| --- | --- |
+| 토큰이 없거나 유효하지 않음 | `401` |
+| 관리자의 토큰이 아님 | `403` |
+| 토큰을 확인할 공개 키를 user-service에서 받지 못함 | `500` |
+
+토큰은 user-service의 공개 키로 확인한다. 공개 키는 처음 필요할 때 받아 두고, 받아 둔 키로 서명하지 않은 토큰이 오면 다시 받는다. 만료 시각에는 60초까지 오차를 허용한다.
+
+상태 확인(`/actuator/health`)과 지표(`/actuator/prometheus`)는 토큰 없이 부른다.
+
 뉴스 provider 연결 확인:
 
 ```http
-GET /api/v1/internal/providers/news/{source}/health?keyword=NVIDIA
+GET /api/v1/admin/providers/news/{source}/health?keyword=NVIDIA
 ```
 
 지원 source:
@@ -112,7 +124,7 @@ GET /api/v1/internal/providers/news/{source}/health?keyword=NVIDIA
 수동 뉴스 수집:
 
 ```http
-POST /api/v1/internal/collections/news
+POST /api/v1/admin/collections/news
 ```
 
 요청 body는 생략할 수 있다. 생략하면 활성 키워드를 자동 조회한다.
@@ -151,8 +163,8 @@ POST /api/v1/internal/collections/news
 outbox 조회와 복구:
 
 ```http
-GET /api/v1/internal/collector/outboxes?status=DEAD&limit=50
-POST /api/v1/internal/collector/outboxes/{outboxId}/recover
+GET /api/v1/admin/collector/outboxes?status=DEAD&limit=50
+POST /api/v1/admin/collector/outboxes/{outboxId}/recover
 ```
 
 조회 기본값은 `status=DEAD`, `limit=50`이고 `limit`은 1 이상 500 이하다. payload는 응답에 넣지 않는다.
@@ -234,6 +246,32 @@ kachi:
         active-keywords-path: /api/v1/internal/keywords/active
         timeout: 3s
         max-in-memory-size: 262144
+```
+
+토큰의 공개 키 조회:
+
+```text
+GET {KACHI_USER_SERVICE_BASE_URL}/.well-known/jwks.json
+```
+
+설정:
+
+```yaml
+spring:
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          jwk-set-uri: ${kachi.collector.clients.user-service.base-url}/.well-known/jwks.json
+          issuer-uri: kachi-user-service
+          audiences: kachi-api
+          authorities-claim-name: role
+          authority-prefix: ROLE_
+
+kachi:
+  collector:
+    jwk-set:
+      timeout: 3s
 ```
 
 ### Google News RSS
@@ -318,28 +356,35 @@ kachi.collector.scheduler.news.enabled=true
 ./scripts/app.sh collector-service start
 ```
 
+운영 API를 부를 관리자 토큰 받기(user-service가 떠 있어야 한다):
+
+```sh
+TOKEN="$(./scripts/admin-token.sh)"
+```
+
 Google RSS 연결 확인:
 
 ```sh
-curl "http://localhost:8082/api/v1/internal/providers/news/GOOGLE/health?keyword=NVIDIA"
+curl -H "Authorization: Bearer $TOKEN" "http://localhost:8082/api/v1/admin/providers/news/GOOGLE/health?keyword=NVIDIA"
 ```
 
 Naver News Search 연결 확인:
 
 ```sh
-curl "http://localhost:8082/api/v1/internal/providers/news/NAVER/health?keyword=NVIDIA"
+curl -H "Authorization: Bearer $TOKEN" "http://localhost:8082/api/v1/admin/providers/news/NAVER/health?keyword=NVIDIA"
 ```
 
 Finnhub Company News 연결 확인:
 
 ```sh
-curl "http://localhost:8082/api/v1/internal/providers/news/FINNHUB/health?keyword=NVDA"
+curl -H "Authorization: Bearer $TOKEN" "http://localhost:8082/api/v1/admin/providers/news/FINNHUB/health?keyword=NVDA"
 ```
 
 collector 단독 뉴스 수집 smoke:
 
 ```sh
-curl -X POST "http://localhost:8082/api/v1/internal/collections/news" \
+curl -X POST "http://localhost:8082/api/v1/admin/collections/news" \
+  -H "Authorization: Bearer $TOKEN" \
   -H "Content-Type: application/json" \
   -d '{"keywords":["NVIDIA"],"sources":["GOOGLE"]}'
 ```

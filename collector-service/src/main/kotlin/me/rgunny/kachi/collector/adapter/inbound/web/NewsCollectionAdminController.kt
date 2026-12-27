@@ -14,16 +14,14 @@ import org.springframework.web.bind.annotation.RequestBody
 import org.springframework.web.bind.annotation.RestController
 
 /**
- * collector-service 내부 운영용 수집 실행 API.
- *
- * 외부 사용자 API가 아니라 서비스 운영자나 내부 시스템이 수동 수집을 트리거하는 진입점이다.
+ * 관리자가 뉴스 수집을 수동으로 실행하는 API.
  */
 @RestController
-class InternalCollectionController(
+class NewsCollectionAdminController(
     private val executor: NewsCollectionExecutor
 ) {
 
-    @PostMapping(ApiPaths.INTERNAL_COLLECTIONS_NEWS, version = ApiVersions.V1)
+    @PostMapping(ApiPaths.ADMIN_COLLECTIONS_NEWS, version = ApiVersions.V1)
     suspend fun collectNews(
         @RequestBody(required = false) request: CollectNewsRequest?
     ): ResponseEntity<ApiResponse<*>> {
@@ -57,7 +55,7 @@ class InternalCollectionController(
                     result.result.failureCount
                 )
 
-                // 3. 실행이 시작되어 완료된 결과를 내부 API 응답 DTO로 변환한다.
+                // 3. 실행이 시작되어 완료된 결과를 응답 DTO로 변환한다.
                 ResponseEntity.ok(ApiResponse.success(CollectionRunResponse.from(result.result)))
             }
 
@@ -86,6 +84,6 @@ class InternalCollectionController(
     }
 
     private companion object {
-        val log = LoggerFactory.getLogger(InternalCollectionController::class.java)
+        val log = LoggerFactory.getLogger(NewsCollectionAdminController::class.java)
     }
 }

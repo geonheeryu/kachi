@@ -20,15 +20,15 @@ import org.springframework.http.HttpStatus
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 
-@DisplayName("InternalCollectionController")
-class InternalCollectionControllerTest {
+@DisplayName("NewsCollectionAdminController")
+class NewsCollectionAdminControllerTest {
 
     @Test
     @DisplayName("수동 뉴스 수집 요청을 command로 변환해 실행한다")
     fun collectNews() = kotlinx.coroutines.runBlocking {
         val useCase = CountingCollectNewsUseCase()
         val executor = NewsCollectionExecutor(useCase, CollectorTestFixture.executionLock(), CollectorMetrics(SimpleMeterRegistry()))
-        val controller = InternalCollectionController(executor)
+        val controller = NewsCollectionAdminController(executor)
 
         val response = controller.collectNews(
             CollectNewsRequest(
@@ -52,7 +52,7 @@ class InternalCollectionControllerTest {
     fun collectNewsWithEmptyBody() = kotlinx.coroutines.runBlocking {
         val useCase = CountingCollectNewsUseCase()
         val executor = NewsCollectionExecutor(useCase, CollectorTestFixture.executionLock(), CollectorMetrics(SimpleMeterRegistry()))
-        val controller = InternalCollectionController(executor)
+        val controller = NewsCollectionAdminController(executor)
 
         val response = controller.collectNews(null)
 
@@ -66,7 +66,7 @@ class InternalCollectionControllerTest {
     fun returnConflictWhenCollectionIsAlreadyRunning() = kotlinx.coroutines.runBlocking {
         val useCase = AlwaysSuspendingCollectNewsUseCase()
         val executor = NewsCollectionExecutor(useCase, CollectorTestFixture.executionLock(), CollectorMetrics(SimpleMeterRegistry()))
-        val controller = InternalCollectionController(executor)
+        val controller = NewsCollectionAdminController(executor)
         val running = async { controller.collectNews(null) }
 
         useCase.started.await()
