@@ -87,7 +87,7 @@ class DashboardE2ETest : KachiObservabilityE2ETestBase() {
     @DisplayName("story-service와 ai-service가 읽을 수 없는 메시지를 받으면 메시지 처리 포기의 식이 DLT topic마다 0보다 큰 값을 낸다")
     fun countDeadLetters() {
         listOf(KafkaSupport.TOPIC_NEWS_COLLECTED, KafkaSupport.TOPIC_STORY_ARTICLE_ATTACHED).forEach { topic ->
-            kafka.send(topic, key = "unreadable", value = "unreadable")
+            kafka.send(topic, key = KafkaSupport.UNREADABLE, value = KafkaSupport.UNREADABLE)
         }
 
         assertEquals(emptyList(), awaitUntilNone(METRICS_TIMEOUT) { listOf("story.assembly.dlt", "ai.story.dlt") - alertedDltTopics() })

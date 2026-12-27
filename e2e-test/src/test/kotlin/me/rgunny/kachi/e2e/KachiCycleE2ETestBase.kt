@@ -87,14 +87,10 @@ abstract class KachiCycleE2ETestBase {
         return response.data.path("collectedCount").asInt()
     }
 
-    /**
-     * `story.article.attached`에서 [keyword]가 붙은 기사 [articleCount]건을 기다린다.
-     *
-     * 모두 한 story에 붙었는지 단언하고 그 storyId를 돌려준다.
-     */
+    /** `story.article.attached`에서 [keyword]가 붙은 기사 [articleCount]건을 기다려 그 storyId를 돌려주는 함수. */
     protected fun awaitStoryOf(keyword: TestKeyword, articleCount: Int): String {
         val events = kafka.recordsOf(KafkaSupport.TOPIC_STORY_ARTICLE_ATTACHED, expected = articleCount, timeout = PIPELINE_TIMEOUT) {
-            keyword.canonicalKey in readAttached(it).storyKeywords
+            it.value() != KafkaSupport.UNREADABLE && keyword.canonicalKey in readAttached(it).storyKeywords
         }.map(::readAttached)
         assertEquals(articleCount, events.size, "story.article.attached for ${keyword.canonicalKey}")
         val storyIds = events.map { it.storyId }.toSet()
