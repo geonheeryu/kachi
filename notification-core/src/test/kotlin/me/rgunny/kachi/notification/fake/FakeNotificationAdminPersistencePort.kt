@@ -4,15 +4,16 @@ import me.rgunny.kachi.notification.application.port.outbound.notification.Notif
 import me.rgunny.kachi.notification.domain.Notification
 import me.rgunny.kachi.notification.domain.NotificationHistory
 import me.rgunny.kachi.notification.domain.NotificationId
+import me.rgunny.kachi.notification.domain.NotificationStatus
 
 class FakeNotificationAdminPersistencePort(
     private val notificationPersistencePort: FakeNotificationPersistencePort,
 ) : NotificationAdminPersistencePort {
     val histories: MutableMap<NotificationId, MutableList<NotificationHistory>> = mutableMapOf()
 
-    override suspend fun findDead(batchSize: Int): List<Notification> {
+    override suspend fun findUnresolved(batchSize: Int): List<Notification> {
         return notificationPersistencePort.notifications
-            .filter { it.status == me.rgunny.kachi.notification.domain.NotificationStatus.DEAD }
+            .filter { it.status in setOf(NotificationStatus.DEAD, NotificationStatus.OUTCOME_UNKNOWN) }
             .sortedByDescending { it.updatedAt }
             .take(batchSize)
     }
