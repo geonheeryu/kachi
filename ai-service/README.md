@@ -358,6 +358,15 @@ X-Internal-Token: {KACHI_SERVICE_TOKEN_AI}
 GET {KACHI_USER_SERVICE_BASE_URL}/.well-known/jwks.json
 ```
 
+설정:
+
+```yaml
+kachi:
+  ai:
+    jwk-set:
+      timeout: 3s
+```
+
 ### story-service
 
 `story.article.attached`·`story.merged`를 Kafka로 소비한다(계약은 `story-contract` 모듈).
