@@ -133,6 +133,8 @@ class OAuthUserServiceTest {
             return usersByOAuth[authProvider to providerUserId]
         }
 
+        override fun findByEmail(email: Email): User? = null
+
         override fun existsByEmail(email: Email): Boolean {
             return email in existingEmails
         }
@@ -146,5 +148,7 @@ class OAuthUserServiceTest {
 
             return user
         }
+
+        override fun deleteById(userId: UserId) = Unit
     }
 }

@@ -23,9 +23,13 @@ class FakeUserPersistencePort(
 
     override fun findByAuthProviderAndProviderUserId(authProvider: AuthProvider, providerUserId: ProviderUserId): User? = null
 
+    override fun findByEmail(email: Email): User? = null
+
     override fun existsByEmail(email: Email): Boolean = false
 
     override fun findAllByRole(role: UserRole): List<User> = users.values.filter { it.role == role }
 
     override fun save(user: User): User = user
+
+    override fun deleteById(userId: UserId) = Unit
 }

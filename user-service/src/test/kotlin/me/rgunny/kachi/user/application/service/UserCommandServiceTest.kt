@@ -182,6 +182,8 @@ class UserCommandServiceTest {
             return null
         }
 
+        override fun findByEmail(email: Email): User? = null
+
         override fun existsByEmail(email: Email): Boolean {
             existsByEmailCalled = true
             return email in existingEmails
@@ -195,6 +197,8 @@ class UserCommandServiceTest {
             savedUsers += user
             return user
         }
+
+        override fun deleteById(userId: UserId) = Unit
     }
 
     private fun user(userId: UserId, status: UserStatus = UserStatus.ACTIVE): User {

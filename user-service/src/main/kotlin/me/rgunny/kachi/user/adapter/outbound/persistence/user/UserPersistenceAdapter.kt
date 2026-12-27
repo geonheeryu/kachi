@@ -32,6 +32,10 @@ class UserPersistenceAdapter(
             ?.toDomain()
     }
 
+    override fun findByEmail(email: Email): User? {
+        return userJpaRepository.findByEmail(email.value)?.toDomain()
+    }
+
     override fun existsByEmail(email: Email): Boolean {
         return userJpaRepository.existsByEmail(email.value)
     }
@@ -42,5 +46,9 @@ class UserPersistenceAdapter(
 
     override fun save(user: User): User {
         return userJpaRepository.save(UserJpaEntity.from(user)).toDomain()
+    }
+
+    override fun deleteById(userId: UserId) {
+        userJpaRepository.deleteByUserId(userId.value)
     }
 }
