@@ -7,8 +7,9 @@ import os
 import subprocess
 import sys
 import unittest
+from pathlib import Path
 
-from helpers import SCRIPTS_DIR, Repo, sh
+from helpers import SCRIPTS_DIR, Repo, git, sh
 
 HOOKS_DIR = SCRIPTS_DIR / "hooks"
 
@@ -37,6 +38,13 @@ def edit(path: str, repo: Repo, tool: str = "Edit") -> dict:
 SHA = "0123456789abcdef0123456789abcdef01234567"
 LEASED = f"refs/heads/feat/x:{SHA}"
 RUNNER_ENV = {"HARNESS_TASK": "1-demo", "HARNESS_PHASE": "1", "HARNESS_HEADLESS": "1"}
+
+
+def add_worktree(repo: Repo, branch: str, path: Path | None = None) -> Path:
+    """branch를 새로 만들어 연 worktree의 경로."""
+    tree = (path or repo.dir / branch.rsplit("/", 1)[-1]).resolve()
+    git("worktree", "add", "-q", "-b", branch, str(tree), cwd=repo.root)
+    return tree
 
 
 class PreToolUseBashTest(unittest.TestCase):
@@ -112,7 +120,6 @@ class PreToolUseBashTest(unittest.TestCase):
             "git push origin HEAD:heads/main",
             "git -c push.default=current push origin main",
             "git --no-pager push origin feat/x:main",
-            "git checkout main && git merge feat/x && git push",
             "(cd sub && git push origin main)",
             "git push origin main>/dev/null",
             "gh api -X PATCH repos/o/r/git/refs/heads/main -f sha=abc",
@@ -173,8 +180,10 @@ class PreToolUseBashTest(unittest.TestCase):
                 self.assert_blocked(command, fragment)
         self.assert_blocked(f"git push origin feat/x --force-with-lease={LEASED}", "러너", RUNNER_ENV)
 
-    def test_push_without_refspec_is_blocked_on_main(self):
-        self.assert_blocked("git push", "현재 브랜치가 main")
+    def test_push_that_does_not_name_main_is_allowed_on_main(self):
+        for command in ("git push", "git push -u origin feat/x", "git -C ../feat-x push -u origin HEAD", "git checkout main && git push"):
+            with self.subTest(command=command):
+                self.assert_allowed(command)
 
     CONFIRM_TIER = (
         ("git reset --hard HEAD~1", "reset --hard"),
@@ -234,14 +243,6 @@ class PreToolUseBashTest(unittest.TestCase):
         self.assert_confirm("git stash push -m '임시'", "stash", env)
         self.assert_blocked("gh pr merge 1 --subject '정리'", "gh pr merge", env)
 
-    def test_confirm_tier_survives_unreadable_branch(self):
-        """push가 든 명령은 현재 브랜치를 읽는다. 없는 cwd에서 예외로 끝나면 exit 1이고 뒤의 확인 요청까지 건너뛴다."""
-        command = f"cd {self.repo.root} && git reset --hard HEAD~1 && git push -u origin feat/x"
-        payload = {**bash(command, self.repo), "cwd": str(self.repo.root / "gone")}
-        result = run_hook("pre_tool_use.py", self.repo, payload)
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(json.loads(result.stdout)["hookSpecificOutput"]["permissionDecision"], "ask")
-
     def test_block_tier_wins_over_confirm_tier(self):
         self.assert_blocked("git stash && gh pr merge 1", "병합")
 
@@ -268,6 +269,21 @@ class PreToolUseEditTest(unittest.TestCase):
         result = self.run_edit("src/domain/rule.txt")
         self.assertEqual(result.returncode, 2)
         self.assertIn("동결", result.stderr)
+
+    def test_frozen_path_is_blocked_in_worktree(self):
+        inside = add_worktree(self.repo, "feat/inside", self.repo.root / ".claude" / "worktrees" / "inside")
+        outside = add_worktree(self.repo, "feat/outside")
+        for tree in (inside, outside):
+            for path in ("src/domain/rule.txt", "src/domain/new/deep.txt"):
+                with self.subTest(tree=tree.name, path=path):
+                    result = self.run_edit(str(tree / path))
+                    self.assertEqual(result.returncode, 2, result.stderr)
+                    self.assertIn("동결", result.stderr)
+            self.assertEqual(self.run_edit(str(tree / "docs/guide.md")).returncode, 0)
+            config = json.loads((tree / "harness.json").read_text())
+            (tree / "harness.json").write_text(json.dumps({**config, "frozen_paths": []}))
+            self.assertEqual(self.run_edit(str(tree / "src/domain/rule.txt")).returncode, 0)
+        self.assertEqual(self.run_edit("src/domain/rule.txt").returncode, 2)
 
     def test_frozen_path_is_allowed_when_phase_unfreezes_it(self):
         result = self.run_edit("src/domain/rule.txt", {**RUNNER_ENV, "HARNESS_PHASE": "2"})

@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 # harness-hook
-"""push할 커밋마다 1단 리뷰와 실행 검증의 git note가 있는지 확인한다.
+"""main으로의 push를 막고, push할 커밋마다 1단 리뷰와 실행 검증의 git note가 있는지 확인한다.
 
 pre-push 훅이 옆에 설치된 사본을 부르고 stdin의 ref 줄을 넘긴다. 설치된 뒤 혼자 돌므로 표준 라이브러리만 쓴다.
 note(refs/notes/kachi-review)의 형식은 pr-review 스킬의 "git notes" 절에 있다. 판정 값으로는 막지 않는다.
 
-모드는 이 clone의 `git config --local kachi.reviewGate`다. 없거나 모르는 값이면 enforce다.
+note 확인의 모드는 이 clone의 `git config --local kachi.reviewGate`다. 없거나 모르는 값이면 enforce다.
   enforce  note가 없거나 모자란 커밋이 있으면 push를 막는다
   observe  gate.log에 남기고 통과시킨다
   off      검사하지 않는다
@@ -192,7 +192,14 @@ def write_log(gate_mode: str, count: int) -> None:
         handle.write(f"{now} {gate_mode} {count}\n")
 
 
+def pushes_main(lines: list[str]) -> bool:
+    return any(line.split()[2:3] == ["refs/heads/main"] for line in lines)
+
+
 def gate(lines: list[str]) -> int:
+    if pushes_main(lines):
+        print("pre-push: main에는 직접 push하지 않습니다. 기능 브랜치를 올리고 PR로 병합하세요", file=sys.stderr)
+        return 1
     gate_mode = mode()
     if gate_mode == "off":
         return 0
