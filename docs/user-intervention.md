@@ -13,7 +13,7 @@
 | 5 | 전체 사이클 스모크의 수신 확인 | 사이클 구성이 바뀔 때 |
 | 6 | PR 검토 봇의 secret, `main` 보호, 병합 설정 | 저장소마다 한 번 |
 | 7 | 이슈 입력 통제와 ADR 보관 저장소 | 6개월마다, 이관마다 |
-| 8 | 루프 실행기의 GitHub App, Slack, 자동 병합 설정 | App은 한 번, 자동 병합은 자동 병합 단계에서 |
+| 8 | 자동 병합과 루프 실행기의 GitHub App, Slack 설정 | 저장소마다 한 번 |
 | 9 | 2단 채점 세트의 실행 | 2단의 지침, 모델, 구성을 바꾸는 PR마다 |
 
 ## 1. `.env`·`.env.<profile>`의 실제 값
@@ -95,28 +95,32 @@ story-service의 `realTest`와 전체 사이클 스모크가 이 컨테이너를
 
 이관의 조건과 절차는 `docs/README.md`의 ADR 규칙에 있고, 입력 통제의 이유는 ADR 044, 보관 PR 자동 병합의 이유는 ADR 046에 있다.
 
-## 8. 루프 실행기의 GitHub App, Slack, 자동 병합 설정
+## 8. 자동 병합과 루프 실행기의 GitHub App, Slack 설정
 
-관찰 단계(실행기, `observe`, 알림)를 시작하기 전:
+주석과 테스트 이름만 바꾼 PR의 자동 병합(이슈 #259)에서 병합과 Slack 알림의 워크플로를 넣기 전:
 
 - [ ] GitHub App을 등록한다: 프로필 사진 > **Settings** > **Developer settings** > **GitHub Apps** > **New GitHub App**.
   - **Homepage URL**은 `https://github.com/geonheeryu/kachi`, Webhook의 **Active**는 해제한다.
-  - Repository permissions는 Actions, Contents, Pull requests, Issues, Commit statuses를 Read & write로 둔다. Actions는 실행기가 작성 실행을 App 이름으로 띄우고 제한 시간이 지난 실행을 취소하는 데 쓴다. Workflows와 Administration은 No access다. 필수 check의 출처로 고를 app은 `statuses:write` 권한으로 설치되어 있어야 한다.
+  - Repository permissions는 PR을 병합하는 권한인 Contents만 Read & write로 둔다.
   - **Where can this GitHub App be installed?**는 **Only on this account**다.
-- [ ] Settings > Environments > **New environment**로 `loop`를 만들고, **Deployment branches and tags**를 **Selected branches and tags**로 바꿔 `main` 하나만 더한다.
-- [ ] App 설정 화면에서 private key를 만들고, 내려받은 파일 전체(BEGIN·END 줄 포함)를 `loop` Environment의 secret에 넣는다: `gh secret set LOOP_APP_PRIVATE_KEY --env loop < <내려받은 .pem 경로>`. 넣은 뒤 `.pem` 파일은 지운다.
+- [ ] Settings > Environments > **New environment**로 `loop`를 만들고, **Deployment branches**를 **Selected branches and tags**로 바꾼 뒤 **Add deployment branch or tag rule**로 `main` 하나만 더한다.
+- [ ] App 설정의 **Credentials** > **Key pairs** > **New key**로 private key를 만들고, 내려받은 파일 전체(BEGIN·END 줄 포함)를 `loop` Environment의 secret에 넣는다: `gh secret set LOOP_APP_PRIVATE_KEY --env loop < <내려받은 .pem 경로>`. 넣은 뒤 `.pem` 파일은 지운다.
 - [ ] App의 Client ID(App ID와 다른 값)를 변수에 넣는다: `gh variable set LOOP_APP_CLIENT_ID --body <Client ID>`.
-- [ ] App 설정의 **Install App**에서 이 계정에 설치하고 저장소는 kachi 하나만 고른다.
-- [ ] 하루 실행 상한을 변수에 넣는다: `gh variable set LOOP_DAILY_RUNS --body <값>`.
+- [ ] App 설정의 **Install App**에서 이 계정에 설치하고, **Only select repositories**에서 kachi 하나만 고른다.
 - [ ] Slack incoming webhook을 만든다: Slack 앱 관리 화면에서 **Create New App** > 앱 이름과 workspace 선택 > **Incoming Webhooks** > **Activate Incoming Webhooks** 켬 > **Add New Webhook to Workspace** > 받을 채널 선택 > **Authorize**. 생긴 URL을 `loop` Environment의 secret에 넣는다: `gh secret set LOOP_SLACK_WEBHOOK_URL --env loop`. 앱 설정의 `KACHI_ADMIN_SLACK_WEBHOOK_URL`과 다른 채널을 쓴다.
+
+루프 실행기(이슈 #86)를 켜기 전:
+
+- [ ] App 설정의 **Permissions & events**에서 Actions, Pull requests, Issues, Commit statuses만 Read & write로 더하고, 설치된 계정에서 새 권한을 승인한다.
+- [ ] 하루 실행 상한을 변수에 넣는다: `gh variable set LOOP_DAILY_RUNS --body <값>`.
 - [ ] 루프가 쓰는 레이블을 만든다: `gh label create ready`, `gh label create loop:running`, `gh label create outcome:defect`, `gh label create loop:report`.
 
-종류 하나를 `active`로 바꾸는 자동 병합 단계에서:
+루프 실행기가 연 PR의 자동 병합(이슈 #86)을 켤 때:
 
-- [ ] Settings > Rules > Rulesets의 `main-protection`에서 필수 status check에 `merge-policy`를 더하고, 출처 app으로 위에서 등록한 App을 고른다.
+- [ ] Settings > Rules > Rulesets의 `main-protection`에서 필수 status check에 `merge-policy`를 더하고, 출처 app으로 Commit statuses의 쓰기 권한이 승인된 App을 고른다.
 - [ ] Settings > General > Pull Requests에서 **Allow auto-merge**를 켠다: `gh api -X PATCH repos/{owner}/{repo} -F allow_auto_merge=true`.
 
-실행기와 병합 정책의 이유는 ADR 047에 있다.
+루프 실행기와 그 병합 정책의 이유는 ADR 047에 있다.
 
 ## 9. 2단 채점 세트의 실행
 
