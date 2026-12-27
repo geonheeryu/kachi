@@ -26,6 +26,7 @@ class KachiCluster private constructor() : AutoCloseable {
     val llm = TestLlmServer()
     val teiEmbedding = TestTeiServer(TestTeiRole.EMBEDDING)
     val teiReranker = TestTeiServer(TestTeiRole.RERANKER)
+    val serviceTokens = ServiceTokens()
 
     lateinit var userService: KachiServiceContainer
         private set
@@ -66,7 +67,7 @@ class KachiCluster private constructor() : AutoCloseable {
         userService = service(
             module = "user-service",
             port = 8080,
-            environment = commonEnvironment() + mapOf(
+            environment = commonEnvironment() + serviceTokens.hashEnvironment() + mapOf(
                 "SPRING_DATASOURCE_URL" to infrastructure.mysqlJdbcUrlInNetwork(KachiInfrastructure.MYSQL_DATABASE),
                 "SPRING_DATASOURCE_USERNAME" to KachiInfrastructure.MYSQL_USER,
                 "MYSQL_PASSWORD" to KachiInfrastructure.MYSQL_PASSWORD,
@@ -98,7 +99,7 @@ class KachiCluster private constructor() : AutoCloseable {
             port = 8082,
             environment = mongoEnvironment(database = "kachi_collector") + mapOf(
                 "KACHI_USER_SERVICE_BASE_URL" to userServiceUrl,
-                "KACHI_SERVICE_TOKEN_COLLECTOR" to generateSecret(),
+                "KACHI_SERVICE_TOKEN_COLLECTOR" to serviceTokens.collector,
                 // 켜 둔 provider는 Google 하나(credential이 없는 provider)
                 "KACHI_COLLECTOR_PROVIDERS_GOOGLE_BASEURL" to hostUrl(news.port),
                 "KACHI_COLLECTOR_PROVIDERS_NAVER_ENABLED" to "false",
@@ -126,7 +127,7 @@ class KachiCluster private constructor() : AutoCloseable {
             port = 8083,
             environment = mongoEnvironment(database = "kachi_ai") + mapOf(
                 "KACHI_USER_SERVICE_BASE_URL" to userServiceUrl,
-                "KACHI_SERVICE_TOKEN_AI" to generateSecret(),
+                "KACHI_SERVICE_TOKEN_AI" to serviceTokens.ai,
                 // local 프로파일의 LLM 후보는 Ollama 하나다. 인증이 없어 키도 없다.
                 "KACHI_AI_LLM_PROVIDERS_OLLAMA_BASEURL" to hostUrl(llm.port),
                 "KACHI_AI_OUTBOX_RELAY_INITIALDELAY" to RELAY_DELAY,
@@ -144,7 +145,7 @@ class KachiCluster private constructor() : AutoCloseable {
                 "SPRING_DATASOURCE_USERNAME" to NOTIFICATION_ROUTING_MYSQL_USER,
                 "SPRING_DATASOURCE_PASSWORD" to KachiInfrastructure.NOTIFICATION_ROUTING_MYSQL_PASSWORD,
                 "KACHI_USER_SERVICE_BASE_URL" to userServiceUrl,
-                "KACHI_SERVICE_TOKEN_ROUTING" to generateSecret()
+                "KACHI_SERVICE_TOKEN_ROUTING" to serviceTokens.routing
             )
         )
         notificationService = service(
@@ -157,7 +158,7 @@ class KachiCluster private constructor() : AutoCloseable {
             port = 8085,
             environment = mongoEnvironment(database = NOTIFICATION_DATABASE) + mapOf(
                 "KACHI_USER_SERVICE_BASE_URL" to userServiceUrl,
-                "KACHI_SERVICE_TOKEN_WORKER" to generateSecret(),
+                "KACHI_SERVICE_TOKEN_WORKER" to serviceTokens.worker,
                 // 실 sender를 전부 끄면 mock sender가 모든 채널을 맡는다.
                 "KACHI_NOTIFICATION_SENDER_SLACK_ENABLED" to "false",
                 "KACHI_NOTIFICATION_SENDER_DISCORD_ENABLED" to "false",

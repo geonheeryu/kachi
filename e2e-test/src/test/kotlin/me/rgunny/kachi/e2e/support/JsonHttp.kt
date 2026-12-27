@@ -18,12 +18,12 @@ class JsonHttp(
 ) {
     private val client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build()
 
-    fun get(url: String, bearer: String? = null): JsonHttpResponse {
-        return send(HttpRequest.newBuilder(URI.create(url)).GET(), bearer)
+    fun get(url: String, bearer: String? = null, serviceToken: String? = null): JsonHttpResponse {
+        return send(HttpRequest.newBuilder(URI.create(url)).GET(), bearer, serviceToken)
     }
 
-    fun post(url: String, body: Any? = null, bearer: String? = null): JsonHttpResponse {
-        return send(HttpRequest.newBuilder(URI.create(url)).POST(publisher(body)), bearer)
+    fun post(url: String, body: Any? = null, bearer: String? = null, serviceToken: String? = null): JsonHttpResponse {
+        return send(HttpRequest.newBuilder(URI.create(url)).POST(publisher(body)), bearer, serviceToken)
     }
 
     fun put(url: String, body: Any? = null, bearer: String? = null): JsonHttpResponse {
@@ -43,9 +43,10 @@ class JsonHttp(
         }
     }
 
-    private fun send(builder: HttpRequest.Builder, bearer: String?): JsonHttpResponse {
+    private fun send(builder: HttpRequest.Builder, bearer: String?, serviceToken: String? = null): JsonHttpResponse {
         builder.header("Content-Type", "application/json").timeout(Duration.ofSeconds(10))
         bearer?.let { builder.header("Authorization", "Bearer $it") }
+        serviceToken?.let { builder.header("X-Internal-Token", it) }
         val response = client.send(builder.build(), HttpResponse.BodyHandlers.ofString())
         val body = response.body()
         val json = if (body.isBlank()) jsonMapper.createObjectNode() else jsonMapper.readTree(body)

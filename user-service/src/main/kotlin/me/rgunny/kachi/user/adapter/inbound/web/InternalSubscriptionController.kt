@@ -16,7 +16,7 @@ import org.springframework.web.bind.annotation.RestController
 /**
  * 구독 internal API.
  *
- * 인증 없이 열려 있으며 알림 라우팅이 여러 키워드의 수신자를 사용자 단위 페이지로 물을 때 호출한다.
+ * 알림 라우팅이 여러 키워드의 수신자를 사용자 단위 페이지로 물을 때 호출한다.
  */
 @RestController
 class InternalSubscriptionController(

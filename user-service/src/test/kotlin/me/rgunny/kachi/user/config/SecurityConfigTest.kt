@@ -3,6 +3,7 @@ package me.rgunny.kachi.user.config
 import me.rgunny.kachi.user.adapter.inbound.web.AuthController
 import me.rgunny.kachi.user.adapter.inbound.web.ChannelBindingController
 import me.rgunny.kachi.user.adapter.inbound.web.InternalChannelBindingController
+import me.rgunny.kachi.user.adapter.inbound.web.InternalKeywordController
 import me.rgunny.kachi.user.adapter.inbound.web.InternalSubscriptionController
 import me.rgunny.kachi.user.adapter.inbound.web.InternalUserController
 import me.rgunny.kachi.user.adapter.inbound.web.JwksController
@@ -10,6 +11,9 @@ import me.rgunny.kachi.user.adapter.inbound.web.SubscriptionController
 import me.rgunny.kachi.user.adapter.inbound.web.UserController
 import me.rgunny.kachi.user.adapter.inbound.web.fake.WebMvcFakeOAuth2Config
 import me.rgunny.kachi.user.adapter.inbound.web.fake.WebMvcFakeUseCaseConfig
+import me.rgunny.kachi.user.adapter.inbound.web.security.ServiceCaller
+import me.rgunny.kachi.user.adapter.inbound.web.security.ServiceTokenAuthenticationFilter
+import me.rgunny.kachi.user.adapter.inbound.web.security.ServiceTokenCallers
 import me.rgunny.kachi.user.adapter.inbound.web.security.UnauthenticatedEntryPoint
 import me.rgunny.kachi.user.adapter.outbound.auth.JwtKeySet
 import me.rgunny.kachi.user.adapter.outbound.auth.JwtTokenProvider
@@ -25,6 +29,9 @@ import me.rgunny.kachi.user.support.TestRsaKeys
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Nested
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.EnumSource
+import org.junit.jupiter.params.provider.ValueSource
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.autoconfigure.ImportAutoConfiguration
 import org.springframework.boot.security.autoconfigure.SecurityAutoConfiguration
@@ -35,6 +42,8 @@ import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest
 import org.springframework.boot.test.context.TestConfiguration
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Import
+import org.springframework.http.HttpMethod
+import org.springframework.http.HttpStatus
 import org.springframework.http.MediaType
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.delete
@@ -42,11 +51,18 @@ import org.springframework.test.web.servlet.get
 import org.springframework.test.web.servlet.patch
 import org.springframework.test.web.servlet.post
 import org.springframework.test.web.servlet.put
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder
+import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get
+import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.request
 import org.springframework.web.util.UriComponentsBuilder
 import org.springframework.web.util.UriUtils
+import java.net.URI
+import java.security.MessageDigest
 import java.time.Clock
 import java.time.Duration
+import java.util.HexFormat
 import java.util.UUID
+import kotlin.test.assertEquals
 
 @WebMvcTest(
     controllers = [
@@ -55,6 +71,7 @@ import java.util.UUID
         SubscriptionController::class,
         ChannelBindingController::class,
         InternalChannelBindingController::class,
+        InternalKeywordController::class,
         InternalSubscriptionController::class,
         InternalUserController::class,
         JwksController::class
@@ -101,49 +118,6 @@ class SecurityConfigTest @Autowired constructor(
             mockMvc.post("/api/v1/auth/logout") {
                 contentType = MediaType.APPLICATION_JSON
                 content = refreshTokenBody()
-            }.andExpect {
-                status { isOk() }
-            }
-        }
-
-        @Test
-        @DisplayName("Telegram 연결 internal API는 인증 없이 접근할 수 있다")
-        fun permitTelegramLinkInternalApi() {
-            mockMvc.post("/api/v1/internal/channel-bindings/telegram/link") {
-                contentType = MediaType.APPLICATION_JSON
-                content = telegramLinkBody()
-            }.andExpect {
-                status { isNoContent() }
-            }
-        }
-
-        @Test
-        @DisplayName("구독 수신자 조회 internal API는 인증 없이 접근할 수 있다")
-        fun permitSubscriptionRecipientsInternalApi() {
-            mockMvc.post("/api/v1/internal/subscriptions/recipients/search") {
-                contentType = MediaType.APPLICATION_JSON
-                content = subscriptionRecipientsSearchBody()
-            }.andExpect {
-                status { isOk() }
-            }
-        }
-
-        @Test
-        @DisplayName("역할별 수신자 조회 internal API는 인증 없이 접근할 수 있다")
-        fun permitUsersByRoleInternalApi() {
-            mockMvc.get("/api/v1/internal/users") {
-                param("role", "ADMIN")
-                accept = MediaType.APPLICATION_JSON
-            }.andExpect {
-                status { isOk() }
-            }
-        }
-
-        @Test
-        @DisplayName("채널 바인딩 조회 internal API는 인증 없이 접근할 수 있다")
-        fun permitChannelBindingInternalApi() {
-            mockMvc.get("/api/v1/internal/users/${UUID.randomUUID()}/channel-bindings/SLACK") {
-                accept = MediaType.APPLICATION_JSON
             }.andExpect {
                 status { isOk() }
             }
@@ -413,6 +387,91 @@ class SecurityConfigTest @Autowired constructor(
     }
 
     @Nested
+    @DisplayName("internal API")
+    inner class InternalApi {
+
+        @ParameterizedTest
+        @EnumSource(ServiceCaller::class)
+        @DisplayName("서비스 토큰의 호출자는 자기에게 허락된 API만 부를 수 있다")
+        fun permitOnlyAllowedApis(caller: ServiceCaller) {
+            val permitted = INTERNAL_APIS.keys.filter { api ->
+                internalRequest(api) { header(ServiceTokenAuthenticationFilter.HEADER, caller.name) } != HttpStatus.FORBIDDEN.value()
+            }
+
+            assertEquals(INTERNAL_APIS.filterValues { caller in it }.keys.toList(), permitted)
+        }
+
+        @Test
+        @DisplayName("서비스 토큰이 없거나 모르는 값이면 401이다")
+        fun rejectMissingOrUnknownToken() {
+            INTERNAL_APIS.keys.forEach { api ->
+                assertEquals(HttpStatus.UNAUTHORIZED.value(), internalRequest(api) {}, "$api")
+                assertEquals(
+                    HttpStatus.UNAUTHORIZED.value(),
+                    internalRequest(api) { header(ServiceTokenAuthenticationFilter.HEADER, "unknown-token") },
+                    "$api"
+                )
+            }
+        }
+
+        @ParameterizedTest
+        @EnumSource(UserRole::class)
+        @DisplayName("로그인 토큰만으로는 401이다")
+        fun rejectLoginToken(role: UserRole) {
+            val token = jwtTokenProvider.createAccessToken(UserId.newId(), role)
+
+            INTERNAL_APIS.keys.forEach { api ->
+                val status = internalRequest(api) { header("Authorization", "Bearer ${token.value}") }
+
+                assertEquals(HttpStatus.UNAUTHORIZED.value(), status, "$api")
+            }
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = ["1", "v1.0", "v01", "v2", "%761"])
+        @DisplayName("버전을 다르게 적은 경로도 로그인 토큰으로는 401, 허락되지 않은 호출자의 토큰으로는 403이다")
+        fun rejectOtherVersionNotation(version: String) {
+            val uri = URI("/api/$version/internal/users/${UUID.randomUUID()}/channel-bindings/SLACK")
+            val loginToken = jwtTokenProvider.createAccessToken(UserId.newId(), UserRole.ADMIN)
+
+            val byLogin = mockMvc.perform(get(uri).header("Authorization", "Bearer ${loginToken.value}")).andReturn()
+            val byAnotherCaller = mockMvc.perform(get(uri).header(ServiceTokenAuthenticationFilter.HEADER, ServiceCaller.AI.name)).andReturn()
+
+            assertEquals(HttpStatus.UNAUTHORIZED.value(), byLogin.response.status)
+            assertEquals(HttpStatus.FORBIDDEN.value(), byAnotherCaller.response.status)
+        }
+
+        @Test
+        @DisplayName("규칙이 없는 internal 경로는 서비스 토큰으로도 부를 수 없다")
+        fun rejectUnlistedApi() {
+            ServiceCaller.entries.forEach { caller ->
+                val status = internalRequest(HttpMethod.GET to "/api/v1/internal/unknown") {
+                    header(ServiceTokenAuthenticationFilter.HEADER, caller.name)
+                }
+
+                assertEquals(HttpStatus.FORBIDDEN.value(), status, "$caller")
+            }
+        }
+
+        @Test
+        @DisplayName("서비스 토큰으로는 사용자 API를 부를 수 없다")
+        fun rejectUserApiWithServiceToken() {
+            mockMvc.get("/api/v1/me") {
+                header(ServiceTokenAuthenticationFilter.HEADER, ServiceCaller.WORKER.name)
+            }.andExpect {
+                status { isUnauthorized() }
+            }
+        }
+
+        private fun internalRequest(api: Pair<HttpMethod, String>, customize: MockHttpServletRequestBuilder.() -> Unit): Int {
+            val (method, path) = api
+            val request = request(method, path).contentType(MediaType.APPLICATION_JSON).content(INTERNAL_BODIES[path].orEmpty())
+
+            return mockMvc.perform(request.apply(customize)).andReturn().response.status
+        }
+    }
+
+    @Nested
     @DisplayName("소셜 로그인 실패")
     inner class OAuth2LoginFailure {
 
@@ -471,24 +530,6 @@ class SecurityConfigTest @Autowired constructor(
         """.trimIndent()
     }
 
-    private fun subscriptionRecipientsSearchBody(): String {
-        return """
-            {
-              "keywords": ["tesla"],
-              "cursor": null
-            }
-        """.trimIndent()
-    }
-
-    private fun telegramLinkBody(): String {
-        return """
-            {
-              "token": "token",
-              "chatId": "123456789"
-            }
-        """.trimIndent()
-    }
-
     private fun refreshTokenBody(): String {
         return """
             {
@@ -497,8 +538,36 @@ class SecurityConfigTest @Autowired constructor(
         """.trimIndent()
     }
 
+    private companion object {
+        const val RECIPIENTS_SEARCH = "/api/v1/internal/subscriptions/recipients/search"
+        const val TELEGRAM_LINK = "/api/v1/internal/channel-bindings/telegram/link"
+
+        /** internal API와 그 API를 부를 수 있는 호출자. */
+        val INTERNAL_APIS = mapOf(
+            (HttpMethod.GET to "/api/v1/internal/keywords/active") to setOf(ServiceCaller.COLLECTOR, ServiceCaller.AI),
+            (HttpMethod.POST to RECIPIENTS_SEARCH) to setOf(ServiceCaller.ROUTING),
+            (HttpMethod.GET to "/api/v1/internal/users?role=ADMIN") to setOf(ServiceCaller.ROUTING),
+            (HttpMethod.GET to "/api/v1/internal/users/${UUID.randomUUID()}/channel-bindings/SLACK") to setOf(ServiceCaller.WORKER),
+            (HttpMethod.POST to TELEGRAM_LINK) to setOf(ServiceCaller.TELEGRAM_BINDING)
+        )
+        val INTERNAL_BODIES = mapOf(
+            RECIPIENTS_SEARCH to """{"keywords": ["tesla"], "cursor": null}""",
+            TELEGRAM_LINK to """{"token": "token", "chatId": "123456789"}"""
+        )
+    }
+
     @TestConfiguration(proxyBeanMethods = false)
     class JwtTestConfig {
+
+        /** 토큰이 호출자의 이름인 해시. */
+        @Bean
+        fun serviceTokenCallers(): ServiceTokenCallers {
+            return ServiceTokenCallers(
+                ServiceCaller.entries.associateWith { caller ->
+                    listOf(HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(caller.name.toByteArray())))
+                }
+            )
+        }
 
         @Bean
         fun jwtKeySet(): JwtKeySet = JwtKeySet(TestRsaKeys.privateKeyOf(TestRsaKeys.newKeyPair()))
