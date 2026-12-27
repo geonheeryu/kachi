@@ -7,20 +7,18 @@ stdin으로 Claude Code 훅 JSON(tool_name, tool_input, cwd)을 받는다.
 
 항상 차단:
   - check_human_only의 명령                   PR 병합, LEASE에 맞지 않는 강제 push, main을 적은 push, --no-verify. 병합은 사람만 한다
-  - harness.json frozen_paths 안의 파일 편집   고치는 파일이 든 작업 트리 기준. 러너 세션이면 phase의 unfreeze는 허용
-감독 세션에서는 권한 모드와 무관하게 사용자 확인, 러너 세션에서는 차단:
+  - harness.json frozen_paths 안의 파일 편집   고치는 파일이 든 작업 트리 기준
+권한 모드와 무관하게 사용자 확인:
   - DESTRUCTIVE_GIT의 명령                    미커밋 작업을 지우는 명령
   - CONFIRM의 명령                            core.hooksPath, kachi.reviewGate를 쓰거나 지우는 git config
   명령 글 전체를 정규식으로 보므로 글자만 든 명령도 걸린다. 그 값은 확인 한 번이다.
-러너 세션(HARNESS_HEADLESS=1)에서만 차단:
-  - git commit, git push                     세션은 커밋하지 않고 러너가 커밋한다
-  - phase scope 밖 파일 편집(저장소 밖 포함)
-감독 세션은 기능 브랜치의 커밋·push·PR 생성을 pr-review 스킬의 흐름 안에서 승인 없이 한다(AGENTS.md).
-Bash의 리다이렉트·sed -i 쓰기는 보지 않는다. 그 백스톱은 러너의 사후 검사다.
+기능 브랜치의 커밋·push·PR 생성은 pr-review 스킬의 흐름 안에서 승인 없이 한다(AGENTS.md).
+Bash의 리다이렉트·sed -i 쓰기는 보지 않는다.
 """
 
 from __future__ import annotations
 
+import fnmatch
 import json
 import os
 import re
@@ -31,15 +29,10 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from _utils import HarnessError, find_project_root, load_config  # noqa: E402
-from scope_check import current_phase, path_under, relative_to_root  # noqa: E402
 
 EDIT_TOOLS = {"Edit", "Write", "MultiEdit", "NotebookEdit"}
 
-# (정규식, 사유). 명령 문자열 전체를 대상으로 하므로 `cd x && git commit`도 잡는다.
-RUNNER_ONLY_GIT = [
-    (re.compile(r"\bgit\s+(?:-C\s+\S+\s+)?(?:\S+\s+)*?commit(?![\w-])"), "git commit: 러너 세션은 커밋하지 않습니다. 러너가 phase 끝에 커밋합니다"),
-    (re.compile(r"\bgit\s+(?:-C\s+\S+\s+)?(?:\S+\s+)*?push(?![\w-])"), "git push: 러너 세션은 push하지 않습니다"),
-]
+# (정규식, 사유). 명령 문자열 전체를 대상으로 한다.
 DESTRUCTIVE_GIT = [
     (re.compile(r"\bgit\s+(?:-C\s+\S+\s+)?reset\s+(?:\S+\s+)*--hard\b"), "git reset --hard: 미커밋 작업을 지웁니다"),
     (re.compile(r"\bgit\s+(?:-C\s+\S+\s+)?clean\s+(?:\S+\s+)*-\S*[fdx]"), "git clean: 미추적 파일을 지웁니다"),
@@ -91,10 +84,6 @@ def project_root(payload: dict) -> Path:
     return find_project_root(Path(payload.get("cwd") or Path.cwd()))
 
 
-def is_runner_session() -> bool:
-    return os.environ.get("HARNESS_HEADLESS") == "1"
-
-
 def check_push(args: str) -> str | None:
     """push 명령 하나의 인자를 본다. 뒤에 이어진 다른 명령의 인자는 넘어오지 않는다."""
     for raw in args.split():
@@ -139,17 +128,22 @@ def check_human_only(command: str) -> str | None:
 
 def check_bash(command: str) -> tuple[str, str] | None:
     """(결정, 사유)를 돌려준다. 결정은 "deny" 또는 "ask"다. 두 단에 모두 걸리면 차단이므로 차단 단을 먼저 본다."""
-    runner = is_runner_session()
-    for pattern, reason in RUNNER_ONLY_GIT if runner else []:
-        if pattern.search(command):
-            return "deny", reason
     reason = check_human_only(command)
     if reason:
         return "deny", reason
     for pattern, reason in DESTRUCTIVE_GIT + CONFIRM:
         if pattern.search(command):
-            return ("deny" if runner else "ask"), reason
+            return "ask", reason
     return None
+
+
+def path_under(path: str, patterns: list[str]) -> bool:
+    """path가 patterns 가운데 하나에 드는지 본다. 패턴은 디렉터리 접두(`docs/`), 정확한 파일, fnmatch 글롭 중 하나다."""
+    for pattern in patterns:
+        prefix = pattern.rstrip("/")
+        if path == prefix or path.startswith(prefix + "/") or fnmatch.fnmatch(path, pattern):
+            return True
+    return False
 
 
 def worktree_of(path: Path, root: Path) -> Path:
@@ -173,23 +167,13 @@ def check_edit(root: Path, payload: dict) -> str | None:
     raw = tool_input.get("file_path") or tool_input.get("notebook_path")
     if not raw:
         return None
-    phase = current_phase(root)
-    cwd = Path(payload.get("cwd") or root)
-    rel = relative_to_root(root, raw, cwd)
-
-    # 러너 세션이 다른 작업 트리의 설정 오류(exit 1)로 아래의 scope 차단을 건너뛰지 않게 하는 기준
-    tree = root if is_runner_session() else worktree_of((cwd / raw).resolve(), root)
-    path = relative_to_root(tree, raw, cwd)
-    if path is not None:
-        frozen = [p for p in load_config(tree).get("frozen_paths", []) if phase is None or p not in phase.unfreeze]
-        if path_under(path, frozen):
-            return f"동결 경로입니다: {path}. {tree}의 harness.json frozen_paths에 있습니다"
-
-    if phase is not None:
-        if rel is None:
-            return f"저장소 밖 경로입니다: {raw}. phase {phase.id}의 scope는 {phase.scope}입니다"
-        if not path_under(rel, phase.scope):
-            return f"phase {phase.id} scope 밖 경로입니다: {rel}. 허용 scope: {phase.scope}. 필요하면 phase 파일과 index.json의 scope를 먼저 고쳐야 합니다"
+    path = (Path(payload.get("cwd") or root) / raw).resolve()
+    tree = worktree_of(path, root).resolve()
+    if not path.is_relative_to(tree):
+        return None
+    rel = path.relative_to(tree).as_posix()
+    if path_under(rel, load_config(tree).get("frozen_paths", [])):
+        return f"동결 경로입니다: {rel}. {tree}의 harness.json frozen_paths에 있습니다"
     return None
 
 

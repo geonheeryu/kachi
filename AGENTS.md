@@ -30,11 +30,9 @@
 - 실험의 원본 출력 가운데 커밋하지 않는 것은 저장소 밖 `$HOME/.local/state/experiments/<이름>/`에만 쓴다. 저장소 안의 gitignore된 경로에도 쓰지 않는다.
 - `main` 병합은 사용자만 한다. `main`에 직접 push하지 않는다.
 - 기능 브랜치의 커밋, push, draft PR 생성, ready 전환과 draft로 되돌림, PR 코멘트, PR 본문 갱신, PR의 base 변경, 쌓은 PR의 묶음 등록과 해제, rebase한 기능 브랜치의 강제 push(훅이 허용하는 한 경우), `pr-review` 워크플로 재실행은 `pr-review` 스킬의 흐름 안에서 승인 없이 한다. 그 밖의 커밋과 push는 사용자가 허락한 뒤에 한다.
-- 러너 세션은 커밋하지 않고 러너가 대신 커밋한다.
 
 ## 하네스
 
-- 이 저장소는 감독 모드(`harness.json`의 `mode: supervised`)라 러너를 쓰지 않는다.
 - PR이 둘 이상인 일은 `docs/SDD.md`의 흐름을 따른다. 그 순서는 `plan-and-build` 스킬이 밟는다.
 - 리뷰, PR 생성, 검토 봇과의 왕복은 `pr-review` 스킬을 따른다. 등급과 소명 규칙은 `.agents/code-review-guideline.md`(kachi 규칙)와 `.agents/pr-review-common.md`(범용 결함)에 있다.
 - ADR 초안, 부모 이슈, 단계 스펙에는 `tech-critic-lead`(판단 기준은 `.agents/tech-critic-beliefs.md`)의 판정문을 붙인다. 판정은 참고 의견이다. ADR과 부모 이슈는 사용자가 정하고, 확정된 목표 안의 단계 스펙은 세션이 정한다.

@@ -1,4 +1,4 @@
-"""PreToolUse·Stop 훅이 규약 위반을 exit 2로 차단하거나 사용자 확인으로 넘기는지 검사한다."""
+"""PreToolUse 훅이 규약 위반을 exit 2로 차단하거나 사용자 확인으로 넘기는지 검사한다."""
 
 from __future__ import annotations
 
@@ -15,12 +15,11 @@ HOOKS_DIR = SCRIPTS_DIR / "hooks"
 
 
 def run_hook(name: str, repo: Repo, payload: dict, env: dict | None = None) -> subprocess.CompletedProcess:
-    """훅을 Claude Code처럼 stdin JSON으로 실행한다. HARNESS_* 변수는 바깥 세션의 값이 섞이지 않게 지운다.
+    """훅을 Claude Code처럼 stdin JSON으로 실행한다.
 
     Claude Code는 payload의 비ASCII 글자를 이스케이프하지 않고 UTF-8로 보낸다.
     """
-    base = {k: v for k, v in os.environ.items() if not k.startswith("HARNESS_")}
-    merged = {**base, "CLAUDE_PROJECT_DIR": str(repo.root), **(env or {})}
+    merged = {**os.environ, "CLAUDE_PROJECT_DIR": str(repo.root), **(env or {})}
     return subprocess.run(
         [sys.executable, str(HOOKS_DIR / name)], cwd=str(repo.root), input=json.dumps(payload, ensure_ascii=False),
         capture_output=True, encoding="utf-8", env=merged,
@@ -37,7 +36,6 @@ def edit(path: str, repo: Repo, tool: str = "Edit") -> dict:
 
 SHA = "0123456789abcdef0123456789abcdef01234567"
 LEASED = f"refs/heads/feat/x:{SHA}"
-RUNNER_ENV = {"HARNESS_TASK": "1-demo", "HARNESS_PHASE": "1", "HARNESS_HEADLESS": "1"}
 
 
 def add_worktree(repo: Repo, branch: str, path: Path | None = None) -> Path:
@@ -71,11 +69,7 @@ class PreToolUseBashTest(unittest.TestCase):
         self.assertEqual(output["permissionDecision"], "ask")
         self.assertIn(fragment, output["permissionDecisionReason"])
 
-    def test_commit_and_push_are_blocked_only_in_runner_session(self):
-        self.assert_blocked("git commit -m 'x'", "러너", RUNNER_ENV)
-        self.assert_blocked("cd sub && git -C .. push origin main", "push", RUNNER_ENV)
-
-    def test_commit_and_feature_branch_push_are_allowed_in_supervised_session(self):
+    def test_commit_and_feature_branch_push_are_allowed(self):
         sh(["git", "checkout", "-q", "-b", "feat/x"], self.repo.root)
         self.assert_allowed("git commit -m 'x'")
         self.assert_allowed("git push -u origin feat/x")
@@ -178,7 +172,6 @@ class PreToolUseBashTest(unittest.TestCase):
         ):
             with self.subTest(command=command):
                 self.assert_blocked(command, fragment)
-        self.assert_blocked(f"git push origin feat/x --force-with-lease={LEASED}", "러너", RUNNER_ENV)
 
     def test_push_that_does_not_name_main_is_allowed_on_main(self):
         for command in ("git push", "git push -u origin feat/x", "git -C ../feat-x push -u origin HEAD", "git checkout main && git push"):
@@ -207,23 +200,17 @@ class PreToolUseBashTest(unittest.TestCase):
             "git config kachi.reviewGate", "git config kachi.reviewGate || echo enforce", "git config get kachi.reviewGate",
             "git config kachi.reviewGate 2>/dev/null", "git config --local kachi.reviewGate; echo off", "git log -S kachi.reviewGate -- docs",
         ):
-            for env in (None, RUNNER_ENV):
-                with self.subTest(command=command, runner=env is not None):
-                    self.assert_allowed(command, env)
+            with self.subTest(command=command):
+                self.assert_allowed(command)
 
-    def test_destructive_git_and_hooks_path_ask_in_supervised_session(self):
+    def test_destructive_git_and_hooks_path_ask(self):
         sh(["git", "checkout", "-q", "-b", "feat/x"], self.repo.root)
         for command, fragment in self.CONFIRM_TIER + (("git -c core.hooksPath=/dev/null push origin feat/x", "core.hooksPath"),):
             with self.subTest(command=command):
                 self.assert_confirm(command, fragment)
 
-    def test_confirm_tier_is_blocked_in_runner_session(self):
-        for command, fragment in self.CONFIRM_TIER:
-            with self.subTest(command=command):
-                self.assert_blocked(command, fragment, RUNNER_ENV)
-
     def test_confirm_tier_is_not_blocked_in_bypass_permissions_mode(self):
-        """감독 세션에서 확인 단은 권한 모드와 무관하게 막지 않는다. 차단 단은 그 모드에서도 막는다."""
+        """확인 단은 권한 모드와 무관하게 막지 않는다. 차단 단은 그 모드에서도 막는다."""
         for command, _ in self.CONFIRM_TIER:
             with self.subTest(command=command):
                 payload = {**bash(command, self.repo), "permission_mode": "bypassPermissions"}
@@ -256,19 +243,21 @@ class PreToolUseEditTest(unittest.TestCase):
     def setUp(self):
         self.repo = Repo()
         self.addCleanup(self.repo.cleanup)
-        self.repo.add_task("1-demo", [
-            {"phase": 0, "name": "docs", "scope": ["docs/", "README.md"]},
-            {"phase": 1, "name": "impl", "scope": ["src/app/"]},
-            {"phase": 2, "name": "domain", "scope": ["src/domain/"], "unfreeze": ["src/domain/"]},
-        ])
 
-    def run_edit(self, path: str, env: dict | None = None) -> subprocess.CompletedProcess:
-        return run_hook("pre_tool_use.py", self.repo, edit(path, self.repo), env)
+    def run_edit(self, path: str) -> subprocess.CompletedProcess:
+        return run_hook("pre_tool_use.py", self.repo, edit(path, self.repo))
 
-    def test_frozen_path_is_blocked_in_supervised_session(self):
+    def test_frozen_path_is_blocked(self):
         result = self.run_edit("src/domain/rule.txt")
         self.assertEqual(result.returncode, 2)
         self.assertIn("동결", result.stderr)
+
+    def test_frozen_file_and_glob_are_blocked(self):
+        config = json.loads((self.repo.root / "harness.json").read_text())
+        self.repo.write("harness.json", json.dumps({**config, "frozen_paths": ["harness.json", "docs/*.lock"]}))
+        for path, code in (("harness.json", 2), ("docs/a.lock", 2), ("harness.json.bak", 0), ("docs/guide.md", 0)):
+            with self.subTest(path=path):
+                self.assertEqual(self.run_edit(path).returncode, code)
 
     def test_frozen_path_is_blocked_in_worktree(self):
         inside = add_worktree(self.repo, "feat/inside", self.repo.root / ".claude" / "worktrees" / "inside")
@@ -285,25 +274,10 @@ class PreToolUseEditTest(unittest.TestCase):
             self.assertEqual(self.run_edit(str(tree / "src/domain/rule.txt")).returncode, 0)
         self.assertEqual(self.run_edit("src/domain/rule.txt").returncode, 2)
 
-    def test_frozen_path_is_allowed_when_phase_unfreezes_it(self):
-        result = self.run_edit("src/domain/rule.txt", {**RUNNER_ENV, "HARNESS_PHASE": "2"})
-        self.assertEqual(result.returncode, 0, result.stderr)
-
-    def test_outside_scope_is_blocked_only_in_runner_session(self):
-        blocked = self.run_edit(str(self.repo.root / "docs" / "guide.md"), RUNNER_ENV)
-        self.assertEqual(blocked.returncode, 2)
-        self.assertIn("src/app/", blocked.stderr)
-        allowed = self.run_edit("docs/guide.md")
-        self.assertEqual(allowed.returncode, 0, allowed.stderr)
-
-    def test_inside_scope_is_allowed_in_runner_session(self):
-        result = self.run_edit("src/app/new.py", RUNNER_ENV)
-        self.assertEqual(result.returncode, 0, result.stderr)
-
-    def test_path_outside_repo_is_blocked_only_in_runner_session(self):
-        outside = str(self.repo.dir / "elsewhere.md")
-        self.assertEqual(self.run_edit(outside, RUNNER_ENV).returncode, 2)
-        self.assertEqual(self.run_edit(outside).returncode, 0)
+    def test_other_paths_are_allowed(self):
+        for path in ("docs/guide.md", "src/domain-model/new.txt", str(self.repo.dir / "elsewhere.md")):
+            with self.subTest(path=path):
+                self.assertEqual(self.run_edit(path).returncode, 0)
 
     def test_notebook_path_is_checked_too(self):
         payload = {"tool_name": "NotebookEdit", "cwd": str(self.repo.root), "tool_input": {"notebook_path": "src/domain/a.ipynb"}}
@@ -314,45 +288,6 @@ class PreToolUseEditTest(unittest.TestCase):
         result = self.run_edit("docs/guide.md")
         self.assertEqual(result.returncode, 1)
         self.assertIn("차단하지 않음", result.stderr)
-
-
-class StopHookTest(unittest.TestCase):
-    def setUp(self):
-        self.repo = Repo()
-        self.addCleanup(self.repo.cleanup)
-        self.repo.add_task("1-demo", [{"phase": 1, "name": "impl", "scope": ["src/app/"]}])
-        self.baseline = sh(["git", "rev-parse", "HEAD"], self.repo.root).stdout.strip()
-
-    def run_stop(self, env: dict | None = None, active: bool = False) -> subprocess.CompletedProcess:
-        payload = {"hook_event_name": "Stop", "cwd": str(self.repo.root), "stop_hook_active": active}
-        return run_hook("stop.py", self.repo, payload, env)
-
-    def test_supervised_session_is_untouched(self):
-        self.repo.write("docs/extra.md", "x\n")
-        self.assertEqual(self.run_stop().returncode, 0)
-
-    def test_runner_session_cannot_stop_with_out_of_scope_changes(self):
-        self.repo.write("docs/extra.md", "x\n")
-        result = self.run_stop({**RUNNER_ENV, "HARNESS_BASELINE": self.baseline})
-        self.assertEqual(result.returncode, 2)
-        self.assertIn("docs/extra.md", result.stderr)
-
-    def test_runner_session_cannot_stop_with_frozen_changes(self):
-        self.repo.write("src/domain/rule.txt", "changed\n")
-        self.repo.write("src/app/ok.py", "ok\n")
-        task = self.repo.root / "tasks" / "1-demo" / "index.json"
-        index = json.loads(task.read_text())
-        index["phases"][0]["scope"] = ["src/"]
-        task.write_text(json.dumps(index))
-        result = self.run_stop({**RUNNER_ENV, "HARNESS_BASELINE": self.baseline})
-        self.assertEqual(result.returncode, 2)
-        self.assertIn("동결", result.stderr)
-
-    def test_runner_session_stops_when_clean_or_already_blocked_once(self):
-        self.repo.write("src/app/ok.py", "ok\n")
-        self.assertEqual(self.run_stop({**RUNNER_ENV, "HARNESS_BASELINE": self.baseline}).returncode, 0)
-        self.repo.write("docs/extra.md", "x\n")
-        self.assertEqual(self.run_stop({**RUNNER_ENV, "HARNESS_BASELINE": self.baseline}, active=True).returncode, 0)
 
 
 if __name__ == "__main__":

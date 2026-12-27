@@ -332,7 +332,7 @@ def line_limit_errors(allow: Allowlist, read: Callable[[str], str | None]) -> li
 
 
 def tracked_exists(root: Path) -> Callable[[str], bool]:
-    """색인에 있고 작업 트리에서 지우지 않은 파일이나 그 상위 디렉터리인지 본다. 커밋하지 않는 경로(`tasks/`)와 색인에 없는 파일은 거짓이다."""
+    """색인에 있고 작업 트리에서 지우지 않은 파일이나 그 상위 디렉터리인지 본다. 커밋하지 않는 경로(`prompt.md`)와 색인에 없는 파일은 거짓이다."""
     deleted = set(git_paths("ls-files", "--deleted", cwd=root))
     files = set(git_paths("ls-files", cwd=root)) - deleted
     dirs = {parent.as_posix() for rel in files for parent in Path(rel).parents}

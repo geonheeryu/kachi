@@ -32,24 +32,19 @@ class ItemTests(unittest.TestCase):
         self.repo.cleanup()
 
     def test_python_minimum_passes_on_running_interpreter(self):
-        _, ok, _ = preflight.run_item("python3>=3.11", self.repo.root)
+        _, ok, _ = preflight.run_item("python3>=3.11")
         self.assertTrue(ok)
 
     def test_missing_tool_fails(self):
-        _, ok, detail = preflight.run_item("definitely-not-a-tool-xyz", self.repo.root)
+        _, ok, detail = preflight.run_item("definitely-not-a-tool-xyz")
         self.assertFalse(ok)
         self.assertIn("찾을 수 없습니다", detail)
 
     def test_docker_host_env(self):
         with mock.patch.dict(os.environ, {"DOCKER_HOST": ""}):
-            self.assertFalse(preflight.run_item("DOCKER_HOST", self.repo.root)[1])
+            self.assertFalse(preflight.run_item("DOCKER_HOST")[1])
         with mock.patch.dict(os.environ, {"DOCKER_HOST": "unix:///x"}):
-            self.assertTrue(preflight.run_item("DOCKER_HOST", self.repo.root)[1])
-
-    def test_git_clean(self):
-        self.assertTrue(preflight.run_item("git-clean", self.repo.root)[1])
-        self.repo.write("README.md", "# changed\n")
-        self.assertFalse(preflight.run_item("git-clean", self.repo.root)[1])
+            self.assertTrue(preflight.run_item("DOCKER_HOST")[1])
 
     def test_cli_uses_config_and_exit_codes(self):
         self.assertEqual(self.repo.run_script("preflight.py").returncode, 0)
