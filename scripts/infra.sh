@@ -16,12 +16,15 @@ COMPOSE=(docker compose
 usage() {
   cat <<'EOF'
 Usage: ./scripts/infra.sh <target> <start|stop|restart|status|logs|reset>
+       ./scripts/infra.sh mysql passwd
 
 Targets:
   mysql, redis, mongo, kafka, tei, qdrant, prometheus, grafana, kafka-exporter, observability
   user, collector, ai, notification, story, core, all
 
   kafka-exporter와 observability의 start는 Kafka가 꺼져 있으면 함께 띄운다.
+  passwd는 이미 있는 MySQL volume의 root와 user-service 계정의 비밀번호를 env의 값으로 바꾼다.
+  지금 root 비밀번호를 물어본다.
   reset은 컨테이너와 데이터 volume을 지운다. tei는 모델 가중치라 reset 대상에서 뺀다.
 EOF
 }
@@ -104,7 +107,16 @@ create_notification_databases() {
 
 start() {
   "${COMPOSE[@]}" up -d --wait "${SELECTED[@]}" || return 1
-  [[ " ${SELECTED[*]} " != *" mysql "* ]] || create_notification_databases
+  [[ " ${SELECTED[*]} " != *" mysql "* ]] || create_notification_databases || {
+    echo "if MYSQL_ROOT_PASSWORD differs from the one in the volume, run './scripts/infra.sh mysql passwd'." >&2
+    return 1
+  }
+}
+
+change_mysql_passwords() {
+  "${COMPOSE[@]}" up -d --wait mysql || return 1
+  "${COMPOSE[@]}" exec mysql bash -c "$(<"$ROOT/infra/mysql/change-passwords.sh")" || return 1
+  create_notification_databases
 }
 
 case "$ACTION" in
@@ -114,5 +126,6 @@ case "$ACTION" in
   status) "${COMPOSE[@]}" ps "${SELECTED[@]}" ;;
   logs) "${COMPOSE[@]}" logs -f "${SELECTED[@]}" ;;
   reset) reset_services "${SELECTED[@]}" ;;
+  passwd) [[ "$TARGET" == mysql ]] || { usage; exit 1; }; change_mysql_passwords ;;
   *) usage; exit 1 ;;
 esac

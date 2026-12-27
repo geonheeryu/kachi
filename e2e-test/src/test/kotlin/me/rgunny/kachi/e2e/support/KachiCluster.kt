@@ -10,7 +10,7 @@ import java.util.Base64
  *
  * stub은 Google News RSS, LLM, TEI 임베딩 서버, TEI judge 서버다. 발송 vendor는 worker의 mock sender다.
  * Slack·Discord 주소는 user-service가 실제 vendor 접두사를 강제해 stub URL을 바인딩에 넣을 수 없다(ADR 029).
- * 서비스는 local 프로파일로 뜨고, 환경변수로 덮는 것은 인프라·stub 주소, 주기 작업의 대기 시간, 시나리오가 정하는 격리 임계치,
+ * 서비스는 local 프로파일로 뜨고, 환경변수로 덮는 것은 인프라·stub 주소, 비밀번호와 키, 주기 작업의 대기 시간, 시나리오가 정하는 격리 임계치,
  * 시나리오 밖에서 stub을 부르는 주기 작업의 스위치, local seed 관리자의 채널 주소다.
  *
  * user-service가 seed 데이터를 심고 뜬 뒤 나머지 여섯이 함께 뜬다.
@@ -66,8 +66,9 @@ class KachiCluster private constructor() : AutoCloseable {
             environment = commonEnvironment() + mapOf(
                 "SPRING_DATASOURCE_URL" to infrastructure.mysqlJdbcUrlInNetwork(KachiInfrastructure.MYSQL_DATABASE),
                 "SPRING_DATASOURCE_USERNAME" to KachiInfrastructure.MYSQL_USER,
-                "SPRING_DATASOURCE_PASSWORD" to KachiInfrastructure.MYSQL_PASSWORD,
+                "MYSQL_PASSWORD" to KachiInfrastructure.MYSQL_PASSWORD,
                 "KACHI_JWT_SECRET" to jwtSecret,
+                "KACHI_USER_BINDING_KEY" to generateSecret(),
                 "KACHI_USER_TELEGRAM_BOT_USERNAME" to TELEGRAM_BOT_USERNAME,
                 // local seed 관리자의 세 채널 주소(형식만 맞춘 값, 발송은 mock sender)
                 "KACHI_ADMIN_SLACK_WEBHOOK_URL" to "${UserServiceClient.SLACK_WEBHOOK_PREFIX}e2e-seed-admin",
@@ -157,7 +158,8 @@ class KachiCluster private constructor() : AutoCloseable {
         return mapOf(
             "SPRING_KAFKA_BOOTSTRAP_SERVERS" to infrastructure.kafkaBootstrapInNetwork,
             "SPRING_DATA_REDIS_HOST" to KachiInfrastructure.REDIS_ALIAS,
-            "SPRING_DATA_REDIS_PORT" to KachiInfrastructure.REDIS_PORT.toString()
+            "SPRING_DATA_REDIS_PORT" to KachiInfrastructure.REDIS_PORT.toString(),
+            "REDIS_PASSWORD" to KachiInfrastructure.REDIS_PASSWORD
         )
     }
 
