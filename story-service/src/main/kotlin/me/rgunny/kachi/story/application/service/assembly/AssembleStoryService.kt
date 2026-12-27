@@ -238,9 +238,6 @@ class AssembleStoryService(
         }
     }
 
-    /**
-     * 비교 기사는 story의 최근 기사와 검색이 돌려준 그 story의 기사를 합친 것이다.
-     */
     private suspend fun candidate(story: Story, storyHits: List<CandidateHit>, embedding: Embedding): CandidateStory? {
         val recent = storyArticlePersistencePort.findRecentByStory(story.id, policy.recentArticles)
         val recentIds = recent.map { it.newsId }.toSet()

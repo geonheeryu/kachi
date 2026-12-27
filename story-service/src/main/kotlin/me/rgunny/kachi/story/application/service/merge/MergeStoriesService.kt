@@ -77,6 +77,10 @@ class MergeStoriesService(
                 if (partner.id in absorbed || subject.articleCount + partner.articleCount > assemblyPolicy.maxArticles) {
                     continue
                 }
+                // 이번 틱의 앞선 병합으로 바뀐 기사 쌍 평균 코사인
+                if (subject.centroid.meanPairCosine(partner.centroid) < assemblyPolicy.thetaHigh) {
+                    continue
+                }
                 // 이번 틱의 앞선 병합으로 물려받은 금지 쌍
                 if (subject.mergeBlockedWith(partner, survivorIdsOf(listOf(subject, partner), current, mergeTrail))) {
                     continue
@@ -149,11 +153,6 @@ class MergeStoriesService(
         return MergeStoryPairResult(survivor = survivorAfter, mergedStoryId = source.id)
     }
 
-    /**
-     * [subject]와 합칠 수 있는 story를 기사 쌍 평균 코사인의 내림차순으로 세운다.
-     *
-     * 후보는 OPEN이고, centroid 모델이 같고, 기사 쌍 평균 코사인이 θ_high 이상이고, 합산 기사 수가 상한 아래이고, [subject]와 병합 금지 쌍이 아닌 story다.
-     */
     private suspend fun partnersOf(
         subject: Story,
         absorbed: Set<StoryId>,

@@ -115,20 +115,6 @@ class MergeStoriesServiceTest {
     }
 
     @Test
-    @DisplayName("기사 1건짜리 story 둘은 두 기사의 코사인이 θ_high 이상이면 합친다")
-    fun mergeSingleArticleStoriesByArticleCosine() = runBlocking {
-        val thetaHigh = assemblyPolicy().thetaHigh
-        assertTrue(base.cosine(near) >= thetaHigh)
-        val older = seedStory(base, openedAt = NOW.minus(Duration.ofHours(2)))
-        val newer = seedStory(near, openedAt = NOW.minus(Duration.ofHours(1)))
-
-        val result = service().mergeOpenStories()
-
-        assertEquals(1, result.mergedCount)
-        assertEquals(older.id, store.stories.getValue(newer.id).mergedInto)
-    }
-
-    @Test
     @DisplayName("기사 쌍 평균 코사인이 정확히 θ_high인 쌍은 합친다")
     fun mergeAtExactThetaHigh() = runBlocking {
         val older = seedStory(unitEmbedding(1f, 0f), unitEmbedding(0f, 1f), openedAt = NOW.minus(Duration.ofHours(2)))
@@ -196,6 +182,25 @@ class MergeStoriesServiceTest {
         assertEquals(tight.id, target.id)
         assertEquals(subject.id, source.id)
         assertEquals(tight.id, store.stories.getValue(subject.id).mergedInto)
+    }
+
+    @Test
+    @DisplayName("한 틱에서 하나를 흡수한 story는 흡수 뒤의 기사 쌍 평균 코사인이 θ_high 아래인 다음 후보를 합치지 않는다")
+    fun recheckMeanPairCosineAfterAbsorb() = runBlocking {
+        val thetaHigh = assemblyPolicy().thetaHigh
+        val openedAt = NOW.minus(Duration.ofHours(1))
+        val subject = seedStory(base, openedAt = openedAt, storyId = SMALLER_STORY_ID)
+        val closer = seedStory(unitEmbedding(0.72f, 0.694f), openedAt = openedAt, storyId = LARGER_STORY_ID)
+        val next = seedStory(unitEmbedding(0.71f, -0.704f), openedAt = openedAt, storyId = LARGEST_STORY_ID)
+        assertTrue(subject.centroid.meanPairCosine(closer.centroid) > subject.centroid.meanPairCosine(next.centroid))
+        assertTrue(subject.centroid.meanPairCosine(next.centroid) >= thetaHigh)
+        assertTrue(subject.absorb(closer, NOW).centroid.meanPairCosine(next.centroid) < thetaHigh)
+
+        val result = service().mergeOpenStories()
+
+        assertEquals(1, result.mergedCount)
+        assertEquals(subject.id, store.stories.getValue(closer.id).mergedInto)
+        assertEquals(StoryStatus.OPEN, store.stories.getValue(next.id).status)
     }
 
     @Test
