@@ -9,12 +9,14 @@ import me.rgunny.kachi.user.adapter.inbound.web.SubscriptionController
 import me.rgunny.kachi.user.adapter.inbound.web.UserController
 import me.rgunny.kachi.user.adapter.inbound.web.fake.WebMvcFakeOAuth2Config
 import me.rgunny.kachi.user.adapter.inbound.web.fake.WebMvcFakeUseCaseConfig
+import me.rgunny.kachi.user.adapter.outbound.auth.JwtKeySet
 import me.rgunny.kachi.user.adapter.outbound.auth.JwtTokenProvider
 import me.rgunny.kachi.user.application.port.inbound.auth.AuthenticateAccessTokenUseCase
 import me.rgunny.kachi.user.application.service.AccessTokenAuthenticationService
 import me.rgunny.kachi.user.domain.SubscriptionId
 import me.rgunny.kachi.user.domain.UserId
 import me.rgunny.kachi.user.domain.UserRole
+import me.rgunny.kachi.user.support.TestRsaKeys
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Nested
 import org.junit.jupiter.api.Test
@@ -452,7 +454,7 @@ class SecurityConfigTest @Autowired constructor(
         fun jwtTokenProvider(): JwtTokenProvider {
             // SecurityConfig slice test는 properties binding 대신 필터에 필요한 provider만 직접 제공한다.
             return JwtTokenProvider(
-                secret = "morCcncONBqndWq56eP75u8LgYDg+HLWlfhqugyfDA4=",
+                keys = JwtKeySet(TestRsaKeys.privateKeyOf(TestRsaKeys.newKeyPair())),
                 accessTokenTtl = Duration.ofMinutes(15),
                 refreshTokenTtl = Duration.ofDays(14),
                 clock = Clock.systemUTC()

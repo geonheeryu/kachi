@@ -1,28 +1,31 @@
 package me.rgunny.kachi.user.adapter.outbound.auth
 
+import io.jsonwebtoken.Header
+import io.jsonwebtoken.JwsHeader
 import io.jsonwebtoken.JwtException
 import io.jsonwebtoken.Jwts
-import io.jsonwebtoken.io.Decoders
-import io.jsonwebtoken.security.Keys
 import me.rgunny.kachi.user.application.port.outbound.auth.TokenPort
 import me.rgunny.kachi.user.application.token.IssuedToken
 import me.rgunny.kachi.user.application.token.ParsedToken
 import me.rgunny.kachi.user.application.token.TokenType
 import me.rgunny.kachi.user.domain.UserId
 import me.rgunny.kachi.user.domain.UserRole
+import java.security.interfaces.RSAPublicKey
 import java.time.Clock
 import java.time.Duration
 import java.time.Instant
 import java.util.Date
 import java.util.UUID
 
+/**
+ * 로그인 토큰을 RS256으로 서명하고 확인하는 어댑터.
+ */
 class JwtTokenProvider(
-    secret: String,
+    private val keys: JwtKeySet,
     private val accessTokenTtl: Duration,
     private val refreshTokenTtl: Duration,
     private val clock: Clock
 ) : TokenPort {
-    private val secretKey = Keys.hmacShaKeyFor(Decoders.BASE64.decode(secret))
 
     fun createAccessToken(
         userId: UserId,
@@ -66,7 +69,9 @@ class JwtTokenProvider(
 
     fun parse(token: String): JwtTokenClaims {
         val claims = Jwts.parser()
-            .verifyWith(secretKey)
+            .keyLocator(::verificationKey)
+            .requireIssuer(ISSUER)
+            .requireAudience(AUDIENCE)
             .clock { Date.from(Instant.now(clock)) }
             .build()
             .parseSignedClaims(token)
@@ -118,13 +123,16 @@ class JwtTokenProvider(
         val expiresAt = issuedAt.plus(ttl)
         val tokenId = UUID.randomUUID().toString()
         val token = Jwts.builder()
+            .header().keyId(keys.signingKeyId).and()
+            .issuer(ISSUER)
+            .audience().add(AUDIENCE).and()
             .id(tokenId)
             .subject(userId.value.toString())
             .claim(TYPE_CLAIM, type.name)
             .claims(claims)
             .issuedAt(Date.from(issuedAt))
             .expiration(Date.from(expiresAt))
-            .signWith(secretKey)
+            .signWith(keys.signingKey, Jwts.SIG.RS256)
             .compact()
 
         return JwtToken(
@@ -134,7 +142,15 @@ class JwtTokenProvider(
         )
     }
 
+    private fun verificationKey(header: Header): RSAPublicKey? {
+        return (header as? JwsHeader)
+            ?.takeIf { it.algorithm == Jwts.SIG.RS256.id }
+            ?.let { keys.publicKeys[it.keyId] }
+    }
+
     companion object {
+        private const val ISSUER = "kachi-user-service"
+        private const val AUDIENCE = "kachi-api"
         private const val TYPE_CLAIM = "type"
         private const val ROLE_CLAIM = "role"
 
