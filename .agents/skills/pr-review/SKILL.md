@@ -38,7 +38,7 @@ push할 커밋은 두 리뷰어를 거친다. 예외는 "rebase 뒤 이어받기
 3. `git fetch origin` 뒤 `harness.json`의 `verify.fast`를 돌리고, 통과하면 `verify` 스킬을 이번 회차의 범위로 부른다.
    - 실패하면 고친 것을 새 커밋으로 더하고 이 단계를 다시 한다.
    - 같은 검사가 연속 3회 실패하면 멈추고 실패한 명령과 출력을 사용자에게 올린다.
-4. `pr-guideline-reviewer`와 `pr-defect-reviewer`를 한 메시지에서 서브에이전트로 함께 부른다. 회차마다 둘 다 부르고, 앞 회차에 통과한 리뷰어도 부른다. 둘 다 검토 범위와 회차를 전달하고, 지침 리뷰어에는 단계 스펙이나 이슈의 본문(러너 모드는 phase 파일)과 `WRITING.md`의 절대 경로도 전달한다.
+4. `pr-guideline-reviewer`와 `pr-defect-reviewer`를 한 메시지에서 서브에이전트로 함께 부른다. 회차마다 둘 다 부르고, 앞 회차에 통과한 리뷰어도 부른다. 둘 다 검토 범위와 회차를 전달하고, 지침 리뷰어에는 단계 스펙이나 이슈의 본문과 `WRITING.md`의 절대 경로도 전달한다.
    - `WRITING.md`는 git이 추적하지 않아 원래 작업 폴더에만 있다. 그 폴더는 `git rev-parse --path-format=absolute --git-common-dir`이 가리키는 `.git`의 상위 디렉터리다.
    - 검토 끝 커밋(`git rev-parse HEAD`)을 전달하고 기억해 둔다. 작업 트리 변경은 포함하지 않는다.
    - 범위가 `<base>`에서 시작하면 `<base>...<검토 끝 커밋>` 전체를 넘긴다.
