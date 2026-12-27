@@ -120,7 +120,6 @@ SPRING_PROFILES_ACTIVE=dev ./scripts/app.sh user-service start   # dev, .env.dev
 
 애플리케이션을 백그라운드에서 실행할 때는 루트의 실행 스크립트를 사용한다.
 스크립트는 env 파일을 읽은 뒤 Gradle `bootRun`을 백그라운드에서 실행한다.
-비밀 값은 `scripts/env-keys.txt`에 그 서비스가 받는다고 적은 것만 넘긴다.
 
 ```sh
 ./scripts/infra.sh core start

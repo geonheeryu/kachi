@@ -396,18 +396,10 @@ Schema 변경은 Flyway migration으로 관리하고, JPA `ddl-auto`는 `validat
 ./scripts/infra.sh user start
 ```
 
-로컬 환경변수 로드:
-
-```sh
-set -a
-source .env.local
-set +a
-```
-
 실행:
 
 ```sh
-./gradlew :user-service:bootRun
+./scripts/app.sh user-service start
 ```
 
 Health check:

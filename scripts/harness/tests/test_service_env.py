@@ -11,6 +11,8 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[3]
 NOT_SERVICES = {"none", "public"}
+# 셸이나 컨테이너가 정하는 키
+SHELL_KEYS = {"HOSTNAME"}
 
 
 def read_receivers() -> dict[str, list[str]]:
@@ -42,14 +44,15 @@ class KeyListTest(unittest.TestCase):
                 self.assertTrue(names)
                 self.assertTrue(set(names) <= services or (len(names) == 1 and names[0] in NOT_SERVICES), names)
 
-    def test_service_receives_every_secret_its_settings_read(self):
+    def test_service_receives_every_key_its_settings_read(self):
         receivers = read_receivers()
         for service in service_names():
             for path in (REPO / service / "src/main/resources").glob("application*.yaml"):
                 for key in set(re.findall(r"\$\{([A-Z][A-Z0-9_]*)", path.read_text(encoding="utf-8"))):
-                    if receivers.get(key, ["public"]) != ["public"]:
+                    if key not in SHELL_KEYS:
                         with self.subTest(file=path.relative_to(REPO), key=key):
-                            self.assertIn(service, receivers[key])
+                            self.assertIn(key, receivers)
+                            self.assertTrue(service in receivers[key] or receivers[key] == ["public"], receivers[key])
 
 
 class ServiceEnvironmentTest(unittest.TestCase):
@@ -79,7 +82,8 @@ class ServiceEnvironmentTest(unittest.TestCase):
         while not output.exists() and time.monotonic() < deadline:
             time.sleep(0.02)
         (self.root / ".run" / f"{service}.pid").unlink()
-        return {line.split("=", 1)[0] for line in output.read_text(encoding="utf-8").splitlines()} & set(self.receivers)
+        self.stderr = result.stderr
+        return {line.split("=", 1)[0] for line in output.read_text(encoding="utf-8").splitlines()}
 
     def expected(self, service: str) -> set[str]:
         return {key for key, names in self.receivers.items() if service in names or names == ["public"]}
@@ -88,13 +92,22 @@ class ServiceEnvironmentTest(unittest.TestCase):
         (self.root / ".env.local").write_text("".join(f"{key}=value\n" for key in self.receivers), encoding="utf-8")
         for service in service_names():
             with self.subTest(service=service):
-                self.assertEqual(self.expected(service), self.received(service, {}))
+                self.assertEqual(self.expected(service), self.received(service, {}) & set(self.receivers))
 
     def test_drops_the_secrets_of_other_services_already_exported(self):
         exported = {key: "value" for key in self.receivers}
         for service in service_names():
             with self.subTest(service=service):
-                self.assertEqual(self.expected(service), self.received(service, exported))
+                self.assertEqual(self.expected(service), self.received(service, exported) & set(self.receivers))
+
+    def test_drops_the_keys_missing_in_the_list_and_prints_their_names(self):
+        (self.root / ".env.local").write_text("UNLISTED_SECRET=hidden\nSPRING_PROFILES_ACTIVE=local\nREDIS_PORT=6379\n", encoding="utf-8")
+
+        received = self.received("ai-service", {"UNLISTED_SECRET": "hidden"})
+
+        self.assertNotIn("UNLISTED_SECRET", received)
+        self.assertLessEqual({"SPRING_PROFILES_ACTIVE", "REDIS_PORT"}, received)
+        self.assertEqual("Not passed to ai-service, missing in scripts/env-keys.txt: UNLISTED_SECRET\n", self.stderr)
 
     def test_does_not_start_without_the_key_list(self):
         (self.root / "scripts/env-keys.txt").unlink()
@@ -103,6 +116,24 @@ class ServiceEnvironmentTest(unittest.TestCase):
 
         self.assertEqual(1, result.returncode)
         self.assertFalse((self.root / ".run").exists())
+
+
+class CycleEnvironmentTest(unittest.TestCase):
+    def test_does_not_pass_the_values_of_the_file_to_gradle(self):
+        root = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, root)
+        (root / "scripts").mkdir()
+        shutil.copy(REPO / "scripts/cycle.sh", root / "scripts")
+        (root / ".env.local").write_text("KACHI_JWT_PRIVATE_KEY=hidden\nKACHI_USER_SERVICE_BASE_URL=http://user\n", encoding="utf-8")
+        text = (root / "scripts/cycle.sh").read_text(encoding="utf-8")
+        head = text[:text.index("\nMONGO_CONTAINER=")]
+        probe = head + '\necho "$KACHI_USER_SERVICE_BASE_URL"\nenv\n'
+        (root / "scripts/cycle.sh").write_text(probe, encoding="utf-8")
+
+        result = subprocess.run(["bash", str(root / "scripts/cycle.sh")], env={"PATH": os.environ["PATH"]}, capture_output=True, text=True)
+
+        self.assertTrue(result.stdout.startswith("http://user\n"), result.stderr)
+        self.assertNotIn("KACHI_JWT_PRIVATE_KEY", result.stdout)
 
 
 if __name__ == "__main__":

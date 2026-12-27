@@ -357,18 +357,15 @@ kachi.ai.llm.uses.*.candidates=[OLLAMA_QWEN3_9B]
 저장소 루트에서 실행한다.
 
 ```sh
-set -a
-source .env.local
-set +a
-./gradlew :ai-service:bootRun
+./scripts/app.sh ai-service start
 ```
 
-`.env.local`의 `SPRING_PROFILES_ACTIVE`가 어느 프로필로 뜰지 정한다.
+프로필은 셸의 `SPRING_PROFILES_ACTIVE`로 정한다(기본 `local`).
 
-scheduler·outbox relay·이벤트 발행은 local에서도 켜져 있다. 끄고 띄우려면 실행 인자로 준다.
+scheduler·outbox relay·이벤트 발행은 local에서도 켜져 있다. 끄고 띄우려면 환경 변수로 준다.
 
 ```sh
-./gradlew :ai-service:bootRun --args='--kachi.ai.scheduler.story-summary.enabled=false'
+KACHI_AI_SCHEDULER_STORYSUMMARY_ENABLED=false ./scripts/app.sh ai-service start
 ```
 
 테스트:

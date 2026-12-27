@@ -5,6 +5,8 @@ set -uo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 PROFILE="${SPRING_PROFILES_ACTIVE:-local}"
 
+FILE_KEYS=()
+
 # 셸에 이미 export된 값을 우선하고, 없는 키만 파일에서 채운다.
 load_env() {
   local line key
@@ -14,6 +16,7 @@ load_env() {
     key="${line%%=*}"
     # 값이 빈 줄(KEY=)은 건너뛴다. 빈 문자열을 export하면 Spring이 그것을 값으로 채택해 yaml의 ${KEY:default}가 default 대신 빈 값이 된다.
     [[ -n "${line#*=}" ]] || continue
+    FILE_KEYS+=("$key")
     [[ -n "${!key+x}" ]] || export "$line"
   done <"$1"
 }
@@ -68,9 +71,15 @@ withheld_keys() {
   done <"$ROOT/scripts/env-keys.txt"
 }
 
+# env 파일에 있고 scripts/env-keys.txt에 없는 키의 이름(이 스크립트가 직접 정하는 SPRING_PROFILES_ACTIVE 제외)
+unlisted_keys() {
+  [[ ${#FILE_KEYS[@]} -gt 0 ]] || return 0
+  printf '%s\n' "${FILE_KEYS[@]}" | sort -u | grep -vxF -e SPRING_PROFILES_ACTIVE -f <(sed -n 's/^\([A-Za-z_][A-Za-z0-9_]*\) .*/\1/p' "$ROOT/scripts/env-keys.txt")
+}
+
 start() {
   local service="$1"
-  local pid missing withheld key
+  local pid missing withheld unlisted key
   local -a run=(env)
   if pid="$(running_pid "$service")"; then
     echo "$service is already running (PID $pid)."
@@ -82,7 +91,9 @@ start() {
     return 1
   fi
   withheld="$(withheld_keys "$service")" || return 1
-  for key in $withheld; do run+=(-u "$key"); done
+  unlisted="$(unlisted_keys)"
+  [[ -z "$unlisted" ]] || echo "Not passed to $service, missing in scripts/env-keys.txt:" $unlisted >&2
+  for key in $withheld $unlisted; do run+=(-u "$key"); done
 
   mkdir -p "$ROOT/.run" "$ROOT/logs"
   cd "$ROOT"

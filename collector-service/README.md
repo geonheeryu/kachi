@@ -301,10 +301,7 @@ kachi.collector.scheduler.news.enabled=true
 저장소 루트에서 실행한다.
 
 ```sh
-set -a
-source .env.local
-set +a
-./gradlew :collector-service:bootRun
+./scripts/app.sh collector-service start
 ```
 
 Google RSS 연결 확인:
