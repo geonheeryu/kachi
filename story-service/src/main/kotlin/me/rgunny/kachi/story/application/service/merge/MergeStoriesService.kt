@@ -77,7 +77,7 @@ class MergeStoriesService(
                 if (partner.id in absorbed || subject.articleCount + partner.articleCount > assemblyPolicy.maxArticles) {
                     continue
                 }
-                // 이번 틱의 앞선 병합으로 바뀐 기사 쌍 평균 코사인
+                // 이번 틱의 앞선 병합까지 반영한 평균
                 if (subject.centroid.meanPairCosine(partner.centroid) < assemblyPolicy.thetaHigh) {
                     continue
                 }
@@ -180,7 +180,6 @@ class MergeStoriesService(
             .filter { it.centroid.model == subject.centroid.model }
             .filter { subject.articleCount + it.articleCount <= assemblyPolicy.maxArticles }
             .map { it to subject.centroid.meanPairCosine(it.centroid) }
-            .filter { (_, closeness) -> closeness >= assemblyPolicy.thetaHigh }
             .sortedByDescending { (_, closeness) -> closeness }
             .map { (partner, _) -> partner }
     }
