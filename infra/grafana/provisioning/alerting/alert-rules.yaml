@@ -101,7 +101,7 @@ groups:
         execErrState: Error
         for: 0s
         annotations:
-          summary: '{{ if $values.C }}{{ $labels.channel }} 채널의 발송이 최근 5분 안에 나갔는지 모르는 채 끝났다.{{ else }}Prometheus에서 발송 결과 불명 값을 읽지 못했다.{{ end }}'
+          summary: '{{ if $values.C }}{{ $labels.channel }} 채널에 나갔는지 모르는 채 끝난 발송이 최근 5분 안에 있다.{{ else }}Prometheus에서 발송 결과 불명 값을 읽지 못했다.{{ end }}'
 
       - uid: kachi-recovery-dead
         title: 회수 DEAD
