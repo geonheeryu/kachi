@@ -1,4 +1,4 @@
-package me.rgunny.kachi.user.application.service.fake
+package me.rgunny.kachi.user.fake
 
 import me.rgunny.kachi.user.application.port.outbound.auth.PasswordHashPort
 import me.rgunny.kachi.user.domain.AdminPassword

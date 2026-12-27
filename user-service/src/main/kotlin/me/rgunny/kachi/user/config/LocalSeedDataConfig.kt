@@ -78,7 +78,7 @@ class LocalSeedDataConfig {
                 log.warn("Local seed subscriber has no configured address, so no keyword is active and news collection does not run")
             }
             if (adminChannels.isEmpty()) {
-                log.warn("Local seed admin has no configured address, so admin notifications are not sent")
+                log.warn("Admin has no configured address, so admin notifications are not sent")
             }
             log.info(
                 "Local seed data initialized keywords={} subscriberUserId={} subscriberChannels={} subscriberSubscriptionCount={} adminUserId={} adminChannels={}",
