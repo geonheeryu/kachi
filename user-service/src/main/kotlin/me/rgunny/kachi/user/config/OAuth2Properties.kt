@@ -4,9 +4,11 @@ import org.springframework.boot.context.properties.ConfigurationProperties
 
 /**
  * OAuth2 로그인 설정.
+ *
+ * data class면 toString에 쿠키 서명 키가 드러난다.
  */
 @ConfigurationProperties(prefix = "kachi.oauth2")
-data class OAuth2Properties(
+class OAuth2Properties(
     val successRedirectUri: String,
     /** base64로 표기한 32바이트 이상의 쿠키 서명 키. */
     val cookieSecret: String
