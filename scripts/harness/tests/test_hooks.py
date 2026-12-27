@@ -252,6 +252,13 @@ class PreToolUseEditTest(unittest.TestCase):
         self.assertEqual(result.returncode, 2)
         self.assertIn("동결", result.stderr)
 
+    def test_frozen_file_and_glob_are_blocked(self):
+        config = json.loads((self.repo.root / "harness.json").read_text())
+        self.repo.write("harness.json", json.dumps({**config, "frozen_paths": ["harness.json", "docs/*.lock"]}))
+        for path, code in (("harness.json", 2), ("docs/a.lock", 2), ("harness.json.bak", 0), ("docs/guide.md", 0)):
+            with self.subTest(path=path):
+                self.assertEqual(self.run_edit(path).returncode, code)
+
     def test_frozen_path_is_blocked_in_worktree(self):
         inside = add_worktree(self.repo, "feat/inside", self.repo.root / ".claude" / "worktrees" / "inside")
         outside = add_worktree(self.repo, "feat/outside")

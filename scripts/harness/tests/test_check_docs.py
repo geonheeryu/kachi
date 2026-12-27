@@ -190,8 +190,8 @@ class AdrMarkTests(unittest.TestCase):
         return check_docs.adr_mark_errors(self.FILES, {"docs/decisions/001-a.md": text}.get, lambda rel: rel in existing)
 
     def test_marks_pointing_to_existing_paths_pass(self):
-        text = "# 001\n\n> 미구현. 이슈 #55. 지금 동작은 prompts/task-create.md\n\n## 절\n\n> 현행: `docs/a.md:12`\n"
-        self.assertEqual(self.check(text, {"prompts/task-create.md", "docs/a.md"}), [])
+        text = "# 001\n\n> 미구현. 이슈 #55. 지금 동작은 prompts/issue-create.md\n\n## 절\n\n> 현행: `docs/a.md:12`\n"
+        self.assertEqual(self.check(text, {"prompts/issue-create.md", "docs/a.md"}), [])
 
     def test_mark_pointing_to_missing_path_fails(self):
         errors = self.check("# 001\n\n> 현행: docs/gone.md\n", set())

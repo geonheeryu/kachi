@@ -17,15 +17,14 @@ from typing import Callable
 from _utils import HarnessError, fail, find_project_root, load_config, run_shell
 
 
-def run_group(group: str, config: dict, root: Path, echo: Callable[[str], None] | None = None) -> list[tuple[str, int, str]]:
-    """[(command, returncode, tail)] 를 돌려준다. 첫 실패에서 멈춘다. echo가 있으면 실행할 명령을 먼저 전달한다."""
+def run_group(group: str, config: dict, root: Path, echo: Callable[[str], None]) -> list[tuple[str, int, str]]:
+    """[(command, returncode, tail)] 를 돌려준다. 첫 실패에서 멈춘다. 실행할 명령을 echo로 먼저 전달한다."""
     commands = config["verify"].get(group)
     if commands is None:
         raise HarnessError(f"harness.json verify에 '{group}' 묶음을 추가하세요")
     results: list[tuple[str, int, str]] = []
     for command in commands:
-        if echo:
-            echo(f"  $ {command}")
+        echo(f"  $ {command}")
         result = run_shell(command, cwd=root)
         tail = (result.stdout + result.stderr)[-2000:]
         results.append((command, result.returncode, tail))

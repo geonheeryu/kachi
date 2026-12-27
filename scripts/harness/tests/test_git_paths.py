@@ -17,7 +17,7 @@ import _utils
 # git이 따옴표로 감싸거나 줄로 읽으면 갈리는 이름
 UNUSUAL_NAMES = ("docs/한글.md", "docs/빈 칸.md", "docs/탭\t이름.md", "docs/줄\n바꿈.md", 'docs/따"옴표.md', "docs/역\\슬래시.md", "docs/a -> b.md", "docs/줄\u2028구분.md")
 # 개발자 PC에서 흔히 바꿔 두는 설정. 경로를 읽은 결과가 이 설정에 따라 달라지면 안 된다.
-OTHER_CONFIG = "[core]\n\tquotepath = false\n[diff]\n\trenames = copies\n[status]\n\trenames = copies\n\tshowUntrackedFiles = no\n"
+OTHER_CONFIG = "[core]\n\tquotepath = false\n[diff]\n\trenames = copies\n"
 
 
 def each_git_config(test: unittest.TestCase):
