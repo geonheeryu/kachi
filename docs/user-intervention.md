@@ -27,7 +27,7 @@
   - `GRAFANA_ADMIN_PASSWORD`, `GRAFANA_SECRET_KEY`: 만드는 명령은 `.env.example`에 있다.
   - `GRAFANA_ALERT_SLACK_WEBHOOK_URL`: Slack 앱 관리 화면의 **Incoming Webhooks** > **Add New Webhook to Workspace**에서 장애 알람을 받을 채널을 골라 발급받는다. 관리자 알림과 한 채널에서 보려면 `KACHI_ADMIN_SLACK_WEBHOOK_URL`과 같은 값을 넣는다.
 - [ ] Grafana를 띄운 적이 있는 머신에서 위의 비밀번호나 `GRAFANA_SECRET_KEY`를 처음 넣거나 바꿨으면 `./scripts/infra.sh grafana reset`을 한 번 실행한다. 옛 비밀번호와 옛 키로 저장한 값이 남은 Grafana volume을 지우는 명령이다.
-- [ ] `.env.local`에 로그인 토큰, 서비스 토큰, 관리자 계정의 값을 넣는다. 만드는 명령과 키 목록은 아래 "인증에 쓰는 값"에 있다.
+- [ ] `.env.local`에 로그인 토큰, 소셜 로그인 쿠키, 서비스 토큰, 관리자 계정의 값을 넣는다. 만드는 명령과 키 목록은 아래 "인증에 쓰는 값"에 있다.
 
 직접 만드는 값은 알림용 DB 계정의 비밀번호, JWT secret, 바인딩 키, Grafana의 비밀번호와 암호화 키, 인증에 쓰는 값이다. 외부 서비스 계정에서 발급받는 값은 OAuth 클라이언트(Google, Kakao), 뉴스 provider(Naver, Finnhub), LLM provider(OpenRouter, Groq, Together, Cerebras, Mistral), 알림 채널(Slack·Discord 웹훅, Telegram 봇 토큰과 chat id)의 키와 주소다. 에이전트는 `.env.example`과 `scripts/`만 작성하고 실제 값은 넣지 않는다(`AGENTS.md` 작업 방식). 전역 훅이 `.env*` 편집을 막는다.
 
@@ -35,14 +35,18 @@
 
 ### 인증에 쓰는 값
 
-이슈 #260에서 소셜 로그인 쿠키를 `KACHI_OAUTH2_COOKIE_SECRET`으로 서명하는 PR을 병합하기 전에 모두 넣는다. 그 PR부터는 필수 값이 없으면 그 값을 받는 서비스가 `local`에서도 기동하지 않는다.
+이슈 #260에서 소셜 로그인 쿠키를 `KACHI_OAUTH2_COOKIE_SECRET`으로 서명하는 PR을 병합하기 전에 모두 넣는다. 쿠키의 비밀 값은 그 PR부터, 나머지 필수 값은 그 값을 읽는 PR부터 없으면 `local`에서도 받는 서비스가 기동하지 않는다.
 
-1. 저장소 루트에서 아래 명령을 한 번 실행한다. `KACHI_ADMIN_EMAIL`과 `KACHI_JWT_ADDITIONAL_PUBLIC_KEYS`를 뺀 15개를 만들어 `.env.local` 끝에 붙인다. 값은 화면에 나오지 않는다.
+1. 저장소 루트에서 아래 명령을 한 번 실행한다. `KACHI_ADMIN_EMAIL`과 `KACHI_JWT_ADDITIONAL_PUBLIC_KEYS`를 뺀 15개를 만들어 `.env.local` 끝에 붙이고, 파일을 본인만 읽을 수 있게 한다. 값은 화면에 나오지 않는다. 만들 키가 파일에 이미 있으면 붙이지 않는다.
 2. `.env.local`에 `KACHI_ADMIN_EMAIL`을 적는다. 소셜 로그인에 쓰지 않는 이메일을 넣는다.
    - 예: `KACHI_ADMIN_EMAIL=admin@kachi.local`
 
 ```sh
 (
+  if grep -Eq '^KACHI_(JWT_PRIVATE_KEY|OAUTH2_COOKIE_SECRET|ADMIN_PASSWORD|SERVICE_TOKEN_)' .env.local; then
+    echo "인증 키가 .env.local에 이미 있다" >&2
+    exit 1
+  fi
   echo
   echo "KACHI_JWT_PRIVATE_KEY=$(openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 2>/dev/null | openssl pkcs8 -topk8 -nocrypt -outform DER | openssl base64 -A)"
   echo "KACHI_OAUTH2_COOKIE_SECRET=$(openssl rand -base64 32)"
@@ -53,9 +57,10 @@
     echo "KACHI_SERVICE_TOKEN_HASH_$caller=$(printf %s "$token" | openssl dgst -sha256 -r | cut -d ' ' -f 1)"
   done
 ) >> .env.local
+chmod 600 .env.local
 ```
 
-값을 다시 만들 때는 옛 줄을 지운 뒤 실행한다. 같은 키가 둘이면 먼저 적힌 값이 쓰인다.
+값을 다시 만들 때는 옛 줄을 지운 뒤 실행한다.
 
 | 키 | 값 | 받는 쪽 | 필수 |
 | --- | --- | --- | --- |
@@ -77,7 +82,7 @@
 | `KACHI_SERVICE_TOKEN_HASH_TELEGRAM_BINDING` | `KACHI_SERVICE_TOKEN_TELEGRAM_BINDING`의 해시 | user-service | 선택 |
 | `KACHI_SERVICE_TOKEN_HASH_NOTIFICATION_REQUEST` | `KACHI_SERVICE_TOKEN_NOTIFICATION_REQUEST`의 해시 | notification-service | 선택 |
 
-서비스 토큰은 32바이트 난수의 16진수 문자열이고, 해시는 그 문자열의 SHA-256을 16진수로 적은 것이다. 해시와 공개 키는 쉼표로 이어 둘까지 넣을 수 있다.
+개인 키는 PKCS#8 DER을, 공개 키는 SubjectPublicKeyInfo DER을 Base64 한 줄로 적은 것이다. 쿠키의 비밀 값은 32바이트 난수의 Base64다. 서비스 토큰은 32바이트 난수의 16진수 문자열이고, 해시는 그 문자열의 SHA-256을 16진수로 적은 것이다. 해시와 공개 키는 쉼표로 이어 둘까지 넣을 수 있다.
 
 ## 2. Testcontainers 실행 조건
 

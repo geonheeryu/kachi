@@ -52,11 +52,12 @@ _Entity_
 
 - `userId`: `UserId` 관리자의 사용자 식별자
 - `passwordHash`: 비밀번호의 해시
-- `failedAttempts`: 이어서 실패한 로그인 횟수
+- `failedAttempts`: 연속으로 실패한 로그인 횟수
+- `lockedUntil`: 로그인을 거부하는 끝 시각. 거부 중이 아니면 없다
 
 #### 규칙(Rules)
 
-- 정한 횟수만큼 이어서 실패하면 정한 시간 동안 로그인을 거부한다.
+- 정한 횟수만큼 연속으로 실패하면 정한 시간 동안 로그인을 거부한다.
 
 ### 사용자 상태(UserStatus)
 
