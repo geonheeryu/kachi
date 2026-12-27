@@ -361,7 +361,30 @@ Schema 변경은 Flyway migration으로 관리하고, JPA `ddl-auto`는 `validat
 | `kachi.user.seed.subscriber-addresses.{slack,discord,telegram}` | `KACHI_SUBSCRIBER_SLACK_WEBHOOK_URL`, `KACHI_SUBSCRIBER_DISCORD_WEBHOOK_URL`, `KACHI_SUBSCRIBER_TELEGRAM_CHAT_ID` | local 프로필에서 시드 구독자(`subscriber@kachi.local`)에게 심는 채널 주소. 비운 채널에는 바인딩과 구독을 심지 않는다 |
 | `kachi.user.seed.admin-addresses.{slack,discord,telegram}` | `KACHI_ADMIN_SLACK_WEBHOOK_URL`, `KACHI_ADMIN_DISCORD_WEBHOOK_URL`, `KACHI_ADMIN_TELEGRAM_CHAT_ID` | local 프로필에서 시드 관리자(`admin@kachi.local`)에게 심는 채널 주소. 비운 채널에는 바인딩을 심지 않는다 |
 
-값을 만드는 명령은 `.env.example`에 있다. 암호화 키를 바꾸면 기존 암호문을 복호화할 수 없다. 바꾸는 순서는 [user-intervention.md](../docs/user-intervention.md) 1번에 있다.
+비밀번호와 암호화 키를 만드는 명령은 `.env.example`에 있다.
+
+### 비밀번호와 암호화 키 교체
+
+`.env.local`의 값을 바꾼 뒤 repository root에서 실행한다.
+
+1. `./scripts/cycle.sh stop`
+2. 바꾼 키의 명령을 실행한다.
+
+   | 바꾼 키 | 명령 |
+   | --- | --- |
+   | `MYSQL_ROOT_PASSWORD`, `MYSQL_PASSWORD` | `./scripts/infra.sh mysql passwd`. 지금의 root 비밀번호를 입력한다(설정한 적이 없으면 `root`) |
+   | `KACHI_USER_BINDING_KEY` | 옛 키로 암호화한 수신 주소를 지우는 아래 명령 |
+   | `REDIS_PASSWORD` | 없음 |
+
+   ```sh
+   ./scripts/infra.sh mysql start
+   docker exec kachi-mysql sh -c \
+     'MYSQL_PWD="$MYSQL_PASSWORD" mysql -u "$MYSQL_USER" "$MYSQL_DATABASE" -e "DELETE FROM channel_bindings WHERE address_ciphertext IS NOT NULL"'
+   ```
+
+3. `./scripts/cycle.sh start`
+
+수신 주소를 지우면 시드 구독자와 관리자의 바인딩은 기동할 때 `KACHI_SUBSCRIBER_*`와 `KACHI_ADMIN_*`의 주소로 다시 만들어진다. 그 밖의 사용자는 채널을 다시 연결해야 한다.
 
 ## 실행
 

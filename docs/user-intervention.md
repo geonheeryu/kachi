@@ -31,19 +31,7 @@
   | `KACHI_USER_BINDING_KEY` | user-service |
 
   - 값이 비면 컨테이너는 로그에, `app.sh`는 화면에 키 이름을 남기고 기동에 실패한다.
-- [ ] MySQL volume이 이미 있는 머신에서 위의 키를 처음 넣었으면 아래 순서로 한 번 실행한다. MySQL은 계정의 비밀번호를 volume에 저장한다.
-  1. `./scripts/cycle.sh stop`
-  2. `./scripts/infra.sh mysql passwd`를 실행하고 지금의 root 비밀번호를 입력한다. `MYSQL_ROOT_PASSWORD`를 넣은 적이 없는 volume의 비밀번호는 `root`다.
-  3. 옛 `KACHI_USER_BINDING_KEY`로 암호화한 수신 주소를 지운다. 남아 있으면 user-service가 복호화에 실패한다.
-     ```sh
-     docker exec kachi-mysql sh -c \
-       'MYSQL_PWD="$MYSQL_PASSWORD" mysql -u "$MYSQL_USER" "$MYSQL_DATABASE" -e "DELETE FROM channel_bindings WHERE address_ciphertext IS NOT NULL"'
-     ```
-  4. `./scripts/cycle.sh start`. user-service가 시드 구독자와 관리자의 바인딩을 `KACHI_SUBSCRIBER_*`와 `KACHI_ADMIN_*`의 주소로 다시 만든다. 그 밖의 사용자는 채널을 다시 연결한다.
-- [ ] 넣어 둔 값을 바꿨으면 1번과 4번 사이에 바꾼 키의 명령을 실행한다.
-  - `MYSQL_ROOT_PASSWORD`, `MYSQL_PASSWORD`: 2번
-  - `KACHI_USER_BINDING_KEY`: `./scripts/infra.sh mysql start`와 3번
-  - `REDIS_PASSWORD`: 없음
+- [ ] 위의 키를 바꿨거나, MySQL volume이 이미 있는 머신에서 처음 넣었으면 [비밀번호와 암호화 키 교체](../user-service/README.md#비밀번호와-암호화-키-교체)를 한 번 실행한다.
 - [ ] `.env.local`에 `NOTIFICATION_ROUTING_MYSQL_PASSWORD`를 넣고 `./scripts/infra.sh mysql start`를 실행한다. 이 명령이 라우팅의 DB 계정을 만들고 비밀번호를 맞추며, 값이 비어 있으면 notification-routing이 DB에 접속하지 못해 뜨지 않는다. 비밀번호를 만드는 명령은 `.env.example`에 있다.
   - `kachi_notification_service`와 `kachi_notification_worker` 계정이 이미 있으면 `NOTIFICATION_SERVICE_MYSQL_PASSWORD`와 `NOTIFICATION_WORKER_MYSQL_PASSWORD`도 넣고 실행한다. 두 계정은 이 저장소에 공개된 옛 기본 비밀번호로 만들어졌을 수 있고, 값이 빈 계정의 비밀번호는 바뀌지 않는다.
 - [ ] `.env.local`에 Grafana의 필수 키 셋을 넣는다. 하나라도 비면 Grafana가 뜨지 않는다.
@@ -53,7 +41,7 @@
 
 직접 만드는 값은 MySQL과 Redis의 비밀번호, JWT secret, 바인딩 키, Grafana의 비밀번호와 암호화 키다. 외부 서비스 계정에서 발급받는 값은 OAuth 클라이언트(Google, Kakao), 뉴스 provider(Naver, Finnhub), LLM provider(OpenRouter, Groq, Together, Cerebras, Mistral), 알림 채널(Slack·Discord 웹훅, Telegram 봇 토큰과 chat id)의 키와 주소다. 에이전트는 `.env.example`과 `scripts/`만 작성하고 실제 값은 넣지 않는다(`AGENTS.md` 작업 방식). 전역 훅이 `.env*` 편집을 막는다.
 
-`local` 프로파일에서는 story-service와 ai-service가 값 없이 기동한다. collector-service는 켠 뉴스 provider의 키가, notification-worker는 켠 채널의 토큰이 더 필요하다. 다른 프로파일은 값이 없으면 기동에 실패한다(README 6장).
+`local` 프로파일에서는 story-service와 ai-service만 값 없이 기동한다. 다른 프로파일은 값이 없으면 기동에 실패한다(README 6장).
 
 ## 2. Testcontainers 실행 조건
 
