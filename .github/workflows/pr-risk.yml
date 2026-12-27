@@ -23,11 +23,11 @@ jobs:
       pull-requests: write
     steps:
       # 병합 커밋이 아니라 main을 받는다. PR이 스크립트나 규칙을 고쳐도 그 PR의 등급 기준은 바뀌지 않는다.
-      # PR의 base 커밋은 받지 않는다. main보다 뒤처진 base에는 이 스크립트가 없을 수 있다.
+      # PR의 base 커밋에 든 스크립트는 쓰지 않는다. main보다 뒤처진 base에는 이 스크립트가 없을 수 있다.
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           ref: main
-          # PR의 base와 head 커밋을 함께 받아 파일 내용을 비교한다. 받은 커밋은 checkout하지 않는다.
+          # 모든 브랜치의 커밋을 받아 PR의 base와 head의 파일 내용을 비교한다. 받은 커밋은 checkout하지 않는다.
           fetch-depth: 0
           persist-credentials: false
       - name: 등급 레이블과 코멘트 쓰기
@@ -35,6 +35,4 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
           PR: ${{ github.event.pull_request.number }}
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-        run: python3 scripts/harness/pr_risk.py --repo "$REPO" --pr "$PR" --base "$BASE_SHA" --head "$HEAD_SHA" --apply
+        run: python3 scripts/harness/pr_risk.py --repo "$REPO" --pr "$PR" --apply

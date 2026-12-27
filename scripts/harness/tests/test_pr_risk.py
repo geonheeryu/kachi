@@ -11,7 +11,7 @@ from unittest import mock
 import github_api
 import pr_risk
 from check_docs import glob_to_regex
-from helpers import SCRIPTS_DIR, Repo, head
+from helpers import SCRIPTS_DIR, Repo, git, head
 from review_bot.findings import PROTECTED_PATHS, protecting_glob
 from review_bot.state import MARKER
 
@@ -203,7 +203,7 @@ class ReadFileTests(unittest.TestCase):
         for path in ("docs/모니터링.md", "docs/용어사전.md", "ai-service/README.md", "README.md"):
             with self.subTest(path=path):
                 self.assertEqual(read_of(changed(path)), 1)
-        for path in ("docs/images/x.svg", "docs/decisions/041-pr-위험-등급과-레이블.md", self.STORY):
+        for path in ("docs/images/x.svg", "docs/decisions/041-pr-위험-등급과-레이블.md", "experiments/story-goldset/README.md", self.STORY):
             with self.subTest(path=path):
                 self.assertEqual(read_of(changed(path)), 0)
 
@@ -225,8 +225,12 @@ class ReadFileTests(unittest.TestCase):
 
     def test_review_guard_file_is_not_folded(self):
         result = pr_risk.classify([changed(self.ARCH)], CONFIG, {self.ARCH})
-        self.assertEqual((result["read"], result["wording"]), (1, []))
-        self.assertNotIn(pr_risk.WORDING_ONLY, pr_risk.render(result))
+        self.assertEqual((result["read"], result["wording"], result["notices"]), (1, [], []))
+        self.assertIn(pr_risk.WORDING_ONLY, pr_risk.render(result))
+
+    def test_review_guard_file_with_the_same_code_is_not_another_change(self):
+        result = pr_risk.classify([changed(self.CORE), changed(self.ARCH)], CONFIG, {self.CORE, self.ARCH})
+        self.assertEqual((result["read"], result["wording"], result["notices"]), (1, [self.CORE], []))
 
     def test_wording_with_another_change_is_noted(self):
         result = pr_risk.classify([changed(self.CORE), changed(self.STORY)], CONFIG, {self.CORE})
@@ -308,26 +312,47 @@ class WordingOnlyFilesTests(unittest.TestCase):
     MAIN = "app/src/main/kotlin/A.kt"
     CODE = "app/src/main/kotlin/B.kt"
 
+    def change(self, repo, main, code):
+        repo.write(self.MAIN, main)
+        repo.write(self.CODE, code)
+        repo.commit("change")
+
+    def listing(self, repo):
+        """지금 head의 파일 목록. GitHub의 파일 목록처럼 head의 blob을 함께 준다."""
+        return [{**changed(path), "sha": git("rev-parse", f"HEAD:{path}", cwd=repo.root).strip()} for path in (self.MAIN, self.CODE)]
+
+    def judge(self, repo, files, head_sha):
+        with mock.patch.object(github_api, "gh", return_value=json.dumps(["main", head_sha])):
+            return pr_risk.wording_only_files(repo.root, "o/r", 1, files)
+
     def test_returns_only_files_whose_code_is_the_same(self):
         with Repo() as repo:
-            repo.write(self.MAIN, "// a\nclass A\n")
-            repo.write(self.CODE, "class B\n")
-            repo.commit("base")
-            base = head(repo)
-            repo.write(self.MAIN, "// b\nclass A\n")
-            repo.write(self.CODE, "class C\n")
-            repo.commit("change")
-            self.assertEqual(pr_risk.wording_only_files(repo.root, base, head(repo)), {self.MAIN})
+            self.change(repo, "// a\nclass A\n", "class B\n")
+            git("update-ref", "refs/remotes/origin/main", "HEAD", cwd=repo.root)
+            self.change(repo, "// b\nclass A\n", "class C\n")
+            self.assertEqual(self.judge(repo, self.listing(repo), head(repo)), {self.MAIN})
 
-    def test_missing_commit_is_none(self):
+    def test_file_changed_after_the_compared_head_is_left_out(self):
+        with Repo() as repo:
+            self.change(repo, "// a\nclass A\n", "class B\n")
+            git("update-ref", "refs/remotes/origin/main", "HEAD", cwd=repo.root)
+            self.change(repo, "// b\nclass A\n", "// b\nclass B\n")
+            compared = head(repo)
+            self.change(repo, "// b\nclass C\n", "// b\nclass B\n")
+            self.assertEqual(self.judge(repo, self.listing(repo), compared), {self.CODE})
+
+    def test_missing_commit_or_failed_api_is_none(self):
         with Repo() as repo, contextlib.redirect_stderr(io.StringIO()):
-            self.assertIsNone(pr_risk.wording_only_files(repo.root, "0" * 40, head(repo)))
+            self.assertIsNone(self.judge(repo, [changed(self.MAIN)], "0" * 40))
+            with mock.patch.object(github_api, "gh", side_effect=RuntimeError("boom")):
+                self.assertIsNone(pr_risk.wording_only_files(repo.root, "o/r", 1, [changed(self.MAIN)]))
 
 
 class MainTests(unittest.TestCase):
-    def test_base_without_head_is_rejected(self):
-        with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
-            pr_risk.main(["--repo", "o/r", "--pr", "1", "--base", "a"])
+    def test_workflow_arguments_are_accepted(self):
+        """워크플로는 PR의 것이, 스크립트는 main의 것이 돈다. 인자를 더하면 그 PR의 등급 실행이 실패한다."""
+        workflow = (SCRIPTS_DIR.parents[1] / ".github/workflows/pr-risk.yml").read_text(encoding="utf-8")
+        self.assertIn('pr_risk.py --repo "$REPO" --pr "$PR" --apply\n', workflow)
 
     def test_unreadable_comment_listing_ends_with_exit_1(self):
         with mock.patch.object(pr_risk, "fetch_files", return_value=[]), \

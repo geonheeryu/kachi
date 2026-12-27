@@ -7,9 +7,9 @@
 --apply면 risk: 레이블 넷 가운데 계산한 등급 하나만 남기고, 등급 코멘트 하나를 덮어쓴다.
 
 읽을 파일은 등급이 high 이상인 규칙이나 read가 true인 규칙에 맞은 파일이다.
---base와 --head를 주면 두 커밋의 파일 내용을 읽어, 주석과 테스트 이름만 바뀐 파일을 읽을 파일에서 빼고 따로 적는다. 등급은 바뀌지 않는다.
+주석과 테스트 이름만 바뀐 파일은 읽을 파일에서 빼고 따로 적는다. 등급은 바뀌지 않는다. --root의 저장소에 PR의 base 브랜치(origin)와 head 커밋이 있어야 가려낸다.
 
-Usage: python3 scripts/harness/pr_risk.py --repo O/R --pr N [--base REF --head REF] [--root PATH] [--rules PATH] [--apply]
+Usage: python3 scripts/harness/pr_risk.py --repo O/R --pr N [--root PATH] [--rules PATH] [--apply]
 exit 0 완료, 1 레이블이나 코멘트를 쓰지 못함
 """
 from __future__ import annotations
@@ -22,7 +22,7 @@ from urllib.parse import quote
 
 import github_api
 import wording_only
-from _utils import HarnessError
+from _utils import HarnessError, git_paths
 from check_docs import glob_to_regex
 from review_bot.text import clean
 
@@ -76,10 +76,11 @@ def classify(files: list[dict] | None, config: dict | None, same: set[str] | Non
     review-guard 파일은 same에 있어도 읽을 파일에 남긴다.
     """
     if files is None or config is None:
-        return {"tier": "high", "reason": UNDECIDED, "total": 0, "read": 0, "groups": [], "wording": [], "unsorted": False, "notices": []}
+        return {"tier": "high", "reason": UNDECIDED, "total": 0, "read": 0, "groups": [], "wording": [], "wording_only": False, "unsorted": False, "notices": []}
     groups: dict[str, dict] = {}
     notices: list[str] = []
     wording: list[str] = []
+    unchanged = 0
     file_tiers = []
     read = 0
     for item in files:
@@ -89,14 +90,16 @@ def classify(files: list[dict] | None, config: dict | None, same: set[str] | Non
         tier = strictest([strictest([rule["tier"] for rule in found], config["default"]) for found in per_path], config["default"])
         file_tiers.append(tier)
         name = str(item.get("filename", ""))
-        if name in (same or ()) and tier != "review-guard":
-            wording.append(name)
-            continue
+        if name in (same or ()):
+            unchanged += 1
+            if tier != "review-guard":
+                wording.append(name)
+                continue
         notices += [rule["notice"] for rule in matched if rule.get("notice") and rule["notice"] not in notices]
         read += any(is_read(rule) for rule in matched)
         for rule in filter(is_read, matched):
             groups.setdefault(rule["id"], {"rule": rule, "files": []})["files"].append(name)
-    if wording and len(wording) < len(files):
+    if 0 < unchanged < len(files):
         notices.append(MIXED_NOTICE)
     ordered = sorted(groups.values(), key=lambda group: -TIERS.index(group["rule"]["tier"]))
     return {
@@ -106,6 +109,7 @@ def classify(files: list[dict] | None, config: dict | None, same: set[str] | Non
         "read": read,
         "groups": ordered,
         "wording": wording,
+        "wording_only": 0 < unchanged == len(files),
         "unsorted": same is None,
         "notices": notices,
     }
@@ -122,7 +126,7 @@ def render(result: dict) -> str:
         lines.append("파일 목록이나 규칙을 읽지 못했다. 등급을 high로 둔다.")
     if result["unsorted"]:
         lines.append("주석과 테스트 이름만 바뀐 파일을 가려내지 못했다. 그런 파일도 읽을 파일에 들어 있다.")
-    if result["wording"] and len(result["wording"]) == result["total"]:
+    if result["wording_only"]:
         lines.append(WORDING_ONLY)
     for group in result["groups"]:
         rule = group["rule"]
@@ -160,18 +164,25 @@ def fetch_files(repo: str, pr: int) -> list[dict] | None:
     """PR의 파일 목록. 목록 API는 3,000개까지만 주므로 받은 수가 PR의 파일 수와 다르면 받지 못한 것으로 본다."""
     try:
         expected = int(github_api.gh(f"repos/{repo}/pulls/{pr}", "--jq", ".changed_files"))
-        out = github_api.gh(f"repos/{repo}/pulls/{pr}/files", "--paginate", "--jq", ".[] | {filename, previous_filename, status} | @json")
+        out = github_api.gh(f"repos/{repo}/pulls/{pr}/files", "--paginate", "--jq", ".[] | {filename, previous_filename, status, sha} | @json")
         files = [json.loads(line) for line in out.split("\n") if line.strip()]
     except (RuntimeError, ValueError):
         return None
     return files if len(files) == expected else None
 
 
-def wording_only_files(root: Path, base: str, head: str) -> set[str] | None:
-    """주석과 테스트 이름만 바뀐 파일의 경로. 두 커밋을 비교하지 못하면 None이다."""
+def wording_only_files(root: Path, repo: str, pr: int, files: list[dict]) -> set[str] | None:
+    """주석과 테스트 이름만 바뀐 파일의 경로. 비교하지 못하면 None이다.
+
+    base는 base 브랜치의 끝이다. PR의 base.sha는 base 브랜치가 움직인 뒤에도 옛 값일 수 있다.
+    파일 목록과 head를 읽는 사이에 push가 있었으면 둘의 내용이 다르다. blob이 목록과 같은 파일만 돌려준다.
+    """
     try:
-        return {verdict.path for verdict in wording_only.judge(root, base, head) if verdict.same}
-    except (HarnessError, ValueError) as exc:
+        base, head = json.loads(github_api.gh(f"repos/{repo}/pulls/{pr}", "--jq", "[.base.ref, .head.sha] | @json"))
+        same = {verdict.path for verdict in wording_only.judge(root, f"refs/remotes/origin/{base}", head) if verdict.same}
+        blobs = {path: meta.split(" ")[2] for meta, path in (entry.split("\t", 1) for entry in git_paths("ls-tree", "-r", head, cwd=root))}
+        return {item["filename"] for item in files if item["filename"] in same and item.get("sha") == blobs[item["filename"]]}
+    except (HarnessError, RuntimeError, ValueError) as exc:
         print(f"주석과 테스트 이름만 바뀐 파일을 가려내지 못했다: {exc}", file=sys.stderr)
         return None
 
@@ -196,20 +207,17 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--repo", required=True)
     parser.add_argument("--pr", required=True, type=int)
-    parser.add_argument("--base")
-    parser.add_argument("--head")
     parser.add_argument("--root", type=Path, default=Path.cwd())
     parser.add_argument("--rules", type=Path, default=DEFAULT_RULES)
     parser.add_argument("--apply", action="store_true")
     args = parser.parse_args(argv)
-    if bool(args.base) != bool(args.head):
-        parser.error("--base와 --head는 함께 준다")
     try:
         config = load_rules(args.rules)
     except (OSError, ValueError, KeyError, TypeError):
         config = None
-    same = wording_only_files(args.root, args.base, args.head) if args.base else frozenset()
-    result = classify(fetch_files(args.repo, args.pr), config, same)
+    files = fetch_files(args.repo, args.pr)
+    same = wording_only_files(args.root, args.repo, args.pr, files) if files else frozenset()
+    result = classify(files, config, same)
     if not args.apply:
         print(render(result), end="")
         return 0

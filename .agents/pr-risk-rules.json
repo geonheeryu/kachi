@@ -77,7 +77,7 @@
       "id": "current-doc",
       "tier": "low",
       "reason": "지금 동작을 적은 문서를 바꾼다",
-      "paths": ["docs/*.md", "**/README.md"],
+      "paths": ["docs/*.md", "README.md", "*/README.md"],
       "read": true
     },
     {
