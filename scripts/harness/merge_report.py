@@ -51,12 +51,12 @@ def render(mode: str, head: str, reasons: list[str]) -> str:
     return "\n".join(lines) + "\n"
 
 
-def alarm(sent: bool) -> str:
+def slack_result(sent: bool) -> str:
     return "Slack 알림을 보냄" if sent else "Slack 알림을 보내지 못함"
 
 
 def render_merged(commit: str, result: str, sent: bool) -> str:
-    return "\n".join([MARKER, MERGED_HEADLINE, f"커밋 {commit[:7]} · {result} · {alarm(sent)}"]) + "\n"
+    return "\n".join([MARKER, MERGED_HEADLINE, f"커밋 {commit[:7]} · {result} · {slack_result(sent)}"]) + "\n"
 
 
 def has_headline(comment: dict | None, headline: str) -> bool:
@@ -68,9 +68,9 @@ def is_mergeable(comment: dict | None) -> bool:
     return has_headline(comment, HEADLINES["merge"])
 
 
-def is_told(comment: dict | None) -> bool:
+def is_notified(comment: dict | None) -> bool:
     """병합하고 Slack 알림까지 보낸 코멘트인지."""
-    return has_headline(comment, MERGED_HEADLINE) and comment["body"].rstrip().endswith(alarm(True))
+    return has_headline(comment, MERGED_HEADLINE) and comment["body"].rstrip().endswith(slack_result(True))
 
 
 def own_comment(comments: list[dict]) -> dict | None:

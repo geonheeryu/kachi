@@ -87,7 +87,7 @@ class CheckTests(unittest.TestCase):
         ):
             return merge_check.check(Path("."), REPO, NOW, "https://slack.example"), out.getvalue()
 
-    def test_nothing_is_told_when_nothing_is_missing(self):
+    def test_nothing_is_notified_when_nothing_is_missing(self):
         self.gh.merged, self.gh.open = [3], [7]
         self.gh.comments = {3: [verdict(merge_report.render_merged(COMMIT, "주석과 테스트 이름만 바뀜", True))]}
         self.assertEqual(self.run_check(), (True, ""))
@@ -114,14 +114,14 @@ class CheckTests(unittest.TestCase):
                     f"PR #3을 자동으로 병합함: docs: 주석 정리\n주석과 테스트 이름만 바뀜 (커밋 {COMMIT[:7]})\nhttps://github.com/{REPO}/pull/3"
                 ])
                 [(_, body)] = self.gh.writes
-                self.assertTrue(merge_report.is_told(verdict(body)))
+                self.assertTrue(merge_report.is_notified(verdict(body)))
 
     def test_code_found_in_merged_commit_is_a_failure(self):
         self.gh.merged, self.changed_files = [3], 1
         self.assertFalse(self.run_check()[0])
         self.assertIn("직접 확인해야 함", self.sent[0])
 
-    def test_pull_request_left_unmerged_is_told(self):
+    def test_pull_request_left_unmerged_is_notified(self):
         self.gh.open = [7, 8, 9]
         self.gh.comments = {
             7: [target(ago(hours=3, minutes=10))],
@@ -131,7 +131,7 @@ class CheckTests(unittest.TestCase):
         self.assertTrue(self.run_check()[0])
         self.assertEqual(self.sent, [f"PR #7이 자동 병합의 조건을 채웠지만 3시간 동안 병합되지 않음: https://github.com/{REPO}/pull/7"])
 
-    def test_workflow_without_recent_success_is_told(self):
+    def test_workflow_without_recent_success_is_notified(self):
         for name, succeeded_at, told in [("최근 성공", ago(hours=5), 0), ("오래된 성공", ago(hours=6), 1), ("성공이 없음", None, 1)]:
             with self.subTest(name):
                 self.sent.clear()
@@ -167,6 +167,9 @@ class WorkflowTests(unittest.TestCase):
     def test_environment_is_used_only_after_registration(self):
         self.assertEqual(value(self.CHECK, "if"), "${{ vars.LOOP_APP_CLIENT_ID != '' }}")
         self.assertEqual(value(self.CHECK, "environment"), "loop")
+
+    def test_runs_do_not_overlap(self):
+        self.assertEqual(mapping(WORKFLOW, "concurrency"), {"group": "merge-check", "cancel-in-progress": "false"})
 
     def test_cannot_merge(self):
         self.assertEqual(mapping(self.CHECK, "permissions"), {"contents": "read", "actions": "read", "pull-requests": "write"})

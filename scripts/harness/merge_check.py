@@ -49,7 +49,7 @@ def elapsed(now: datetime, at: str) -> timedelta:
     return now - datetime.fromisoformat(at)
 
 
-def merged_by_app(repo: str, now: datetime) -> list[int]:
+def app_merged_pulls(repo: str, now: datetime) -> list[int]:
     period = f"{timestamp(now - MERGES_WITHIN)}..{timestamp(now - MERGE_SETTLES_AFTER)}"
     return github_api.json_lines(github_api.gh(
         "graphql", "--paginate", "-f", f"query={MERGED_PULLS}", "-f", f"search=repo:{repo} is:pr is:merged merged:{period}",
@@ -63,10 +63,10 @@ def own_comment(repo: str, number: int) -> dict | None:
 
 def finish_merge(root: Path, repo: str, number: int, slack_url: str) -> tuple[bool, str] | None:
     """알림을 보낸 기록이 없는 병합의 비교, 알림, 코멘트. 기록이 있으면 None이다."""
-    if merge_report.is_told(own_comment(repo, number)):
+    if merge_report.is_notified(own_comment(repo, number)):
         return None
     pull = json.loads(github_api.gh(f"repos/{repo}/pulls/{number}"))
-    return merge_pulls.compare_and_tell(root, repo, pull, pull["merge_commit_sha"], slack_url)
+    return merge_pulls.compare_and_notify(root, repo, pull, pull["merge_commit_sha"], slack_url)
 
 
 def unmerged(repo: str, number: int, now: datetime) -> str | None:
@@ -98,7 +98,7 @@ def check(root: Path, repo: str, now: datetime, slack_url: str) -> bool:
             print(log_line(plain(f"{name}: 확인하지 못함: {exc}", merge_report.MESSAGE_MAX)))
             return None
 
-    for number in attempt("자동으로 병합한 PR", lambda: merged_by_app(repo, now)) or []:
+    for number in attempt("자동으로 병합한 PR", lambda: app_merged_pulls(repo, now)) or []:
         if finished := attempt(f"PR #{number}", lambda: finish_merge(root, repo, number, slack_url)):
             succeeded = succeeded and finished[0]
             print(log_line(f"PR #{number}: {finished[1]}"))
@@ -106,9 +106,9 @@ def check(root: Path, repo: str, now: datetime, slack_url: str) -> bool:
         findings.append(attempt(f"PR #{number}", lambda: unmerged(repo, number, now)))
     findings.append(attempt(WORKFLOW, lambda: unsuccessful_workflow(repo, now)))
 
-    if told := [finding for finding in findings if finding]:
-        print("\n".join(told))
-        succeeded = merge_pulls.notify(slack_url, "\n".join(told)) and succeeded
+    if found := [finding for finding in findings if finding]:
+        print("\n".join(found))
+        succeeded = merge_pulls.notify(slack_url, "\n".join(found)) and succeeded
     return succeeded
 
 
