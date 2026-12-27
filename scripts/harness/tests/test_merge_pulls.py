@@ -155,7 +155,7 @@ class MergeTests(unittest.TestCase):
         for name, judgement, mode, environment in [
             ("그 사이 조건이 깨짐", Judgement(["사용자가 볼 코멘트가 있음"], rewords_only=True), "active", {}),
             ("켜지 않음", self.CLEAN, "observe", {}),
-            ("멈춤", self.CLEAN, "active", {"LOOP_MERGE_HALT": "true"}),
+            ("중지", self.CLEAN, "active", {"LOOP_MERGE_HALT": "true"}),
         ]:
             with self.subTest(name):
                 self.assertEqual(self.run_main(judgement, mode, **environment)[0], 0)

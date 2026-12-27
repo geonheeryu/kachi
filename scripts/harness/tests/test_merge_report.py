@@ -144,7 +144,7 @@ class ReportTests(unittest.TestCase):
 
     def test_mergeable_pull_requests_are_given_to_merge_job(self):
         for name, mode, halt, expected in [
-            ("켜짐", "active", "", "mergeable=7 9\n"), ("켜지 않음", "observe", "", "mergeable=\n"), ("멈춤", "active", "true", "mergeable=\n"),
+            ("켜짐", "active", "", "mergeable=7 9\n"), ("켜지 않음", "observe", "", "mergeable=\n"), ("중지", "active", "true", "mergeable=\n"),
         ]:
             with self.subTest(name), tempfile.TemporaryDirectory() as folder:
                 output = Path(folder) / "output"

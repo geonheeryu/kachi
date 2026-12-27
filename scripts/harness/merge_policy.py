@@ -60,7 +60,7 @@ def load_mode(path: Path) -> str:
 
 
 def current_mode(path: Path) -> str:
-    """종류 KIND의 상태. active인 종류를 저장소 변수 LOOP_MERGE_HALT로 멈췄으면 HALTED다.
+    """종류 KIND의 상태. active인 종류를 저장소 변수 LOOP_MERGE_HALT로 중지했으면 HALTED다.
 
     워크플로가 변수를 같은 이름의 환경 변수로 넘긴다.
     """
