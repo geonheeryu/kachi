@@ -2,6 +2,10 @@ services:
   redis:
     image: redis:7-alpine
     container_name: kachi-redis
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-}
+      # 컨테이너 안의 redis-cli가 읽는 비밀번호
+      REDISCLI_AUTH: ${REDIS_PASSWORD:-}
     ports:
       - "127.0.0.1:${REDIS_PORT:-6379}:6379"
     volumes:
@@ -9,8 +13,17 @@ services:
     networks:
       - app-network
     healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
+      # PONG 응답 확인(redis-cli는 인증 오류 응답에도 0으로 종료)
+      test: ["CMD-SHELL", "redis-cli ping | grep -q PONG"]
       interval: 10s
       timeout: 5s
       retries: 5
+    # 기동 전 필수 env 검사(Redis는 빈 비밀번호를 인증 없음으로 처리)
+    entrypoint:
+      - sh
+      - -c
+      - |
+        [ -n "$$REDIS_PASSWORD" ] || { echo "REDIS_PASSWORD is required" >&2; exit 1; }
+        exec docker-entrypoint.sh "$$@" --requirepass "$$REDIS_PASSWORD"
+      - docker-entrypoint.sh
     command: redis-server --appendonly yes

@@ -187,7 +187,7 @@ start() {
   start_prometheus || return 1
   compile_all || return 1
 
-  "$APP" user-service start
+  "$APP" user-service start || return 1
   wait_for_health "$USER_SERVICE_URL" user-service || return 1
 
   # ai-service의 events·relay·scheduler와 Ollama 후보는 local 프로파일이 켠다. 여기서는 Ollama 준비만 본다.
@@ -195,7 +195,7 @@ start() {
 
   local service
   for service in "${FOLLOWERS[@]}"; do
-    "$APP" "$service" start
+    "$APP" "$service" start || return 1
   done
   local unhealthy=0
   wait_for_health "http://localhost:8082" collector-service || unhealthy=1

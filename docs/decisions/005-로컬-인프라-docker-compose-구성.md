@@ -184,6 +184,8 @@ MySQL 8.0은 현재 사용하는 `com.mysql:mysql-connector-j`와 호환되고, 
 
 ### `MYSQL_*` 기본값
 
+> 현행: docs/user-intervention.md
+
 로컬 compose에는 다음 기본값을 둔다.
 
 | 환경변수 | 기본값 | 이유 |
