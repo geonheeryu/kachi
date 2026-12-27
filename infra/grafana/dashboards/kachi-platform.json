@@ -2641,7 +2641,7 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
-      "description": "연결을 얻으려고 기다리는 요청의 수. user-service는 MySQL이고 나머지는 MongoDB다.",
+      "description": "연결을 얻으려고 기다리는 요청의 수. user-service와 notification-routing은 MySQL이고 나머지는 MongoDB다.",
       "fieldConfig": {
         "defaults": {
           "color": {
