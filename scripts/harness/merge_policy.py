@@ -2,7 +2,7 @@
 """PR을 사용자 없이 병합해도 되는지 판정한다. 병합하지 않고 결과만 출력한다.
 
 종류와 종류마다의 상태(off, observe, active)는 .agents/merge-policy.json에 있다. 조건은 docs/자동병합.md에 있다.
-지금 `main`과, 그 `main`에 PR의 head를 합친 결과의 파일 내용을 비교한다. 충돌하면 `main`과 갈라진 커밋과 head를 비교한다. 합친 결과는 저장소에 커밋 객체로만 만들고 브랜치는 바꾸지 않는다.
+지금 `main`과, 그 `main`에 PR의 head를 합친 결과의 파일 내용을 비교한다. 충돌하면 `main`과 head의 공통 조상을 head와 비교한다. 합친 결과는 저장소에 커밋 객체로만 만들고 브랜치는 바꾸지 않는다.
 정책, 등급 규칙, 이 스크립트는 `main`의 것으로 돌린다. PR의 것으로 돌리면 PR이 자기 판정을 바꿀 수 있다.
 
 Usage: python3 scripts/harness/merge_policy.py --repo O/R --pr N [--root PATH] [--policy PATH] [--rules PATH]
