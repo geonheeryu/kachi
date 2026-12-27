@@ -48,16 +48,21 @@ _Aggregate Root_
 
 _Entity_
 
-탈퇴한 사용자의 식별자와 탈퇴 일시다. 개인정보를 지운 기록을 겸하고, 설정에서 빠져 지워진 관리자도 저장한다.
+탈퇴한 사용자의 식별자와 탈퇴 일시다.
 
 #### 속성(Attributes)
 
 - `userId`: `UserId` 탈퇴한 사용자의 식별자
 - `withdrawnAt`: 탈퇴 일시
 
+#### 행위(Behaviors)
+
+- `static create(userId, withdrawnAt)`: 탈퇴한 사용자를 만든다
+
 #### 규칙(Rules)
 
-- 탈퇴하면 저장하고, 이메일, 닉네임, OAuth 사용자 식별자, 구독, 채널 바인딩을 지운다 (계획, 미구현).
+- 탈퇴하면 저장하고, 이메일, 닉네임, OAuth 사용자 식별자를 지운다 (계획, 미구현).
+- 설정에서 빠져 지워진 관리자도 저장한다 (계획, 미구현).
 - 카카오 회원번호는 연결 해제 대기가 끝날 때 지운다 (계획, 미구현).
 
 ### 카카오 연결 해제 대기(KakaoUnlinkRequest)
@@ -71,6 +76,11 @@ _Entity_
 - `userId`: `UserId` 탈퇴한 사용자의 식별자
 - `kakaoMemberId`: `ProviderUserId` 카카오 회원번호
 - `requestedAt`: 탈퇴 일시
+
+#### 행위(Behaviors)
+
+- `static create(userId, kakaoMemberId, requestedAt)`: 연결 해제 대기를 만든다
+- `static restore(...)`: 저장소 snapshot을 도메인 객체로 복원한다
 
 #### 규칙(Rules)
 
