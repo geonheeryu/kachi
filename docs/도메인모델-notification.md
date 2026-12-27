@@ -86,6 +86,7 @@ _Enum_
 발송 처리 측 (worker):
   REQUESTED ─▶ PROCESSING ─▶ SENT
                          ├─▶ SUPPRESSED
+                         ├─▶ OUTCOME_UNKNOWN
                          └─▶ FAILED ─┬─▶ RETRY_WAIT ─▶ PROCESSING ...
                                      └─▶ DEAD ─▶ (운영자 수동 복구) REQUESTED
 
@@ -95,9 +96,6 @@ _Enum_
 멈춘 알림 (service, 계획, 미구현):
   REQUESTED | RETRY_WAIT ─┬─▶ REQUESTED (재발행)
                           └─▶ DEAD      (기한 초과)
-
-결과 불명 (worker, 계획, 미구현):
-  PROCESSING ─▶ OUTCOME_UNKNOWN
 ```
 
 - `REQUESTED`: 요청 수신, 멱등 통과, 영속 완료. worker가 claim할 수 있다
@@ -377,6 +375,7 @@ notification-core가 정의한 표준 실패 코드다. 각 상수가 code/defau
 | `VENDOR_TIMEOUT` | VENDOR | TIMEOUT |
 | `VENDOR_RATE_LIMITED` | VENDOR | RATE_LIMITED |
 | `VENDOR_TRANSIENT_ERROR` | VENDOR | TRANSIENT_ERROR |
+| `VENDOR_OUTCOME_UNKNOWN` | VENDOR | OUTCOME_UNKNOWN |
 | `INVALID_RECIPIENT` | VENDOR | VALIDATION_ERROR |
 | `DISPATCH_NOT_READY` | APPLICATION | TRANSIENT_ERROR |
 | `DISPATCH_PROCESSING_TIMEOUT` | APPLICATION | TIMEOUT |
@@ -394,7 +393,7 @@ _Enum_
 _Enum_
 
 - `TIMEOUT`, `RATE_LIMITED`, `TRANSIENT_ERROR`, `PERMANENT_ERROR`, `VALIDATION_ERROR`,
-  `AUTHORIZATION_ERROR`, `CONFLICT`, `UNKNOWN`
+  `AUTHORIZATION_ERROR`, `CONFLICT`, `UNKNOWN`, `OUTCOME_UNKNOWN`
 
 ### 재시도 정책(RetryPolicy)
 

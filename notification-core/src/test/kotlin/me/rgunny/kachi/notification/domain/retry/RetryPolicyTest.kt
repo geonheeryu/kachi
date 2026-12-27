@@ -70,4 +70,18 @@ class RetryPolicyTest {
         assertEquals(RetryDecision.GiveUp(retryableFailure, exhausted = true), policy.decide(retryableFailure, 3))
         assertEquals(RetryDecision.GiveUp(permanentFailure, exhausted = false), policy.decide(permanentFailure, 1))
     }
+
+    @Test
+    @DisplayName("결과 불명은 시도 횟수가 남아도 재시도하지 않는다")
+    fun doNotRetryOutcomeUnknown() {
+        val policy = RetryPolicy(
+            maxAttempts = 3,
+            baseDelay = Duration.ofSeconds(1),
+            maxDelay = Duration.ofSeconds(10),
+        )
+
+        val failure = RetryFailure.of(RetryFailureCode.VENDOR_OUTCOME_UNKNOWN)
+
+        assertEquals(RetryDecision.GiveUp(failure, exhausted = false), policy.decide(failure, 1))
+    }
 }

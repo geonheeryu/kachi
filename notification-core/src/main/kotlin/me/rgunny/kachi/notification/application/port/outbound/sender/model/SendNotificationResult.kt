@@ -24,4 +24,13 @@ sealed interface SendNotificationResult {
     data class PermanentFailure(
         val failure: RetryFailure,
     ) : SendNotificationResult
+
+    /**
+     * 채널에 나갔는지 알 수 없는 결과.
+     *
+     * 다시 보내면 같은 알림이 두 번 갈 수 있다.
+     */
+    data class OutcomeUnknown(
+        val failure: RetryFailure,
+    ) : SendNotificationResult
 }

@@ -24,6 +24,12 @@ enum class RetryFailureCode(
         source = FailureSource.VENDOR,
         category = FailureCategory.TRANSIENT_ERROR,
     ),
+    VENDOR_OUTCOME_UNKNOWN(
+        code = "VENDOR_OUTCOME_UNKNOWN",
+        defaultMessage = "vendor outcome unknown",
+        source = FailureSource.VENDOR,
+        category = FailureCategory.OUTCOME_UNKNOWN,
+    ),
     INVALID_RECIPIENT(
         code = "INVALID_RECIPIENT",
         defaultMessage = "invalid recipient",

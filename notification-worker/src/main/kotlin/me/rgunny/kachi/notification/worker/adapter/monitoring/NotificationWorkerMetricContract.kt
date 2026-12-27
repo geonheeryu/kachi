@@ -48,6 +48,7 @@ object NotificationWorkerMetricContract {
             const val RETRY_WAIT = "retry_wait"
             const val DEAD = "dead"
             const val SUPPRESSED = "suppressed"
+            const val OUTCOME_UNKNOWN = "outcome_unknown"
             const val DUPLICATED = "duplicated"
             const val UNEXPECTED_STATUS = "unexpected_status"
             const val INVALID_PAYLOAD = "invalid_payload"
@@ -60,6 +61,7 @@ object NotificationWorkerMetricContract {
             const val RATE_LIMITED = "rate_limited"
             const val TRANSIENT_FAILURE = "transient_failure"
             const val PERMANENT_FAILURE = "permanent_failure"
+            const val OUTCOME_UNKNOWN = "outcome_unknown"
             const val UNEXPECTED = "unexpected"
         }
 
