@@ -1,6 +1,8 @@
 package me.rgunny.kachi.user.adapter.outbound.auth
 
 import io.jsonwebtoken.security.Jwks
+import me.rgunny.kachi.user.application.port.outbound.auth.TokenPublicKeyPort
+import me.rgunny.kachi.user.application.token.TokenPublicKey
 import java.security.GeneralSecurityException
 import java.security.KeyFactory
 import java.security.interfaces.RSAKey
@@ -17,7 +19,7 @@ import java.util.Base64
 class JwtKeySet(
     base64PrivateKey: String,
     base64AdditionalPublicKeys: List<String> = emptyList()
-) {
+) : TokenPublicKeyPort {
 
     val signingKey: RSAPrivateCrtKey
 
@@ -40,6 +42,8 @@ class JwtKeySet(
         signingKeyId = keyId(signingPublicKey)
         publicKeys = (additionalPublicKeys + signingPublicKey).associateBy(::keyId)
     }
+
+    override fun findAll(): List<TokenPublicKey> = publicKeys.map { (id, key) -> TokenPublicKey(id, key) }
 
     companion object {
         private const val MIN_KEY_BITS = 2048

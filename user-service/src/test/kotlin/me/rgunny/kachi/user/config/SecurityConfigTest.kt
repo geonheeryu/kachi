@@ -5,6 +5,7 @@ import me.rgunny.kachi.user.adapter.inbound.web.ChannelBindingController
 import me.rgunny.kachi.user.adapter.inbound.web.InternalChannelBindingController
 import me.rgunny.kachi.user.adapter.inbound.web.InternalSubscriptionController
 import me.rgunny.kachi.user.adapter.inbound.web.InternalUserController
+import me.rgunny.kachi.user.adapter.inbound.web.JwksController
 import me.rgunny.kachi.user.adapter.inbound.web.SubscriptionController
 import me.rgunny.kachi.user.adapter.inbound.web.UserController
 import me.rgunny.kachi.user.adapter.inbound.web.fake.WebMvcFakeOAuth2Config
@@ -12,7 +13,9 @@ import me.rgunny.kachi.user.adapter.inbound.web.fake.WebMvcFakeUseCaseConfig
 import me.rgunny.kachi.user.adapter.outbound.auth.JwtKeySet
 import me.rgunny.kachi.user.adapter.outbound.auth.JwtTokenProvider
 import me.rgunny.kachi.user.application.port.inbound.auth.AuthenticateAccessTokenUseCase
+import me.rgunny.kachi.user.application.port.inbound.auth.ListTokenPublicKeysUseCase
 import me.rgunny.kachi.user.application.service.AccessTokenAuthenticationService
+import me.rgunny.kachi.user.application.service.TokenPublicKeyQueryService
 import me.rgunny.kachi.user.domain.SubscriptionId
 import me.rgunny.kachi.user.domain.UserId
 import me.rgunny.kachi.user.domain.UserRole
@@ -51,7 +54,8 @@ import kotlin.test.assertNotEquals
         ChannelBindingController::class,
         InternalChannelBindingController::class,
         InternalSubscriptionController::class,
-        InternalUserController::class
+        InternalUserController::class,
+        JwksController::class
     ]
 )
 @AutoConfigureMockMvc
@@ -162,6 +166,14 @@ class SecurityConfigTest @Autowired constructor(
                 status { is3xxRedirection() }
                 header { exists("Location") }
                 cookie { exists("oauth2_authorization_request") }
+            }
+        }
+
+        @Test
+        @DisplayName("공개 키 API는 인증 없이 접근할 수 있다")
+        fun permitJwksApi() {
+            mockMvc.get("/.well-known/jwks.json").andExpect {
+                status { isOk() }
             }
         }
 
@@ -451,10 +463,16 @@ class SecurityConfigTest @Autowired constructor(
     class JwtTestConfig {
 
         @Bean
-        fun jwtTokenProvider(): JwtTokenProvider {
+        fun jwtKeySet(): JwtKeySet = JwtKeySet(TestRsaKeys.privateKeyOf(TestRsaKeys.newKeyPair()))
+
+        @Bean
+        fun listTokenPublicKeysUseCase(jwtKeySet: JwtKeySet): ListTokenPublicKeysUseCase = TokenPublicKeyQueryService(jwtKeySet)
+
+        @Bean
+        fun jwtTokenProvider(jwtKeySet: JwtKeySet): JwtTokenProvider {
             // SecurityConfig slice test는 properties binding 대신 필터에 필요한 provider만 직접 제공한다.
             return JwtTokenProvider(
-                keys = JwtKeySet(TestRsaKeys.privateKeyOf(TestRsaKeys.newKeyPair())),
+                keys = jwtKeySet,
                 accessTokenTtl = Duration.ofMinutes(15),
                 refreshTokenTtl = Duration.ofDays(14),
                 clock = Clock.systemUTC()

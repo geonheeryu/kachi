@@ -45,6 +45,8 @@ class SecurityConfig {
                     .requestMatchers("/actuator/health", "/actuator/health/**").permitAll()
                     // 토큰 없는 Prometheus scrape 경로 (외부 공개를 배포 네트워크가 막는다는 전제, ADR 052)
                     .requestMatchers("/actuator/prometheus").permitAll()
+                    // 토큰을 검증하는 서비스가 읽는 공개 키
+                    .requestMatchers(HttpMethod.GET, ApiPaths.JWKS).permitAll()
                     // OAuth2 provider 이동과 callback endpoint는 Spring Security OAuth2 filter가 처리한다.
                     .requestMatchers("/oauth2/**", "/login/oauth2/**").permitAll()
                     // 사용자 등록과 refresh token 기반 인증 API만 공개한다.

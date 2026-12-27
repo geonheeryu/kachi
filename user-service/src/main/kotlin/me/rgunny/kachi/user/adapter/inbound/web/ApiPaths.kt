@@ -7,6 +7,9 @@ package me.rgunny.kachi.user.adapter.inbound.web
  * Controller mapping과 Security matcher가 같은 경로를 참조하도록 관리한다.
  */
 object ApiPaths {
+    /** 버전 접두사가 붙지 않는 표준 경로(RFC 8615). */
+    const val JWKS = "/.well-known/jwks.json"
+
     const val AUTH_TOKEN_REFRESH = "/auth/token/refresh"
     const val AUTH_LOGOUT = "/auth/logout"
     const val USERS = "/users"
