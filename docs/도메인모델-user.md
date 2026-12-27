@@ -59,6 +59,38 @@ _Entity_
 
 - 정한 횟수만큼 연속으로 실패하면 정한 시간 동안 로그인을 거부한다.
 
+### 탈퇴한 사용자(WithdrawnUser) (계획, 미구현)
+
+_Entity_
+
+탈퇴한 사용자의 식별자와 탈퇴 일시다. 개인정보를 지운 기록을 겸한다.
+
+#### 속성(Attributes)
+
+- `userId`: `UserId` 탈퇴한 사용자의 식별자
+- `withdrawnAt`: 탈퇴 일시
+
+#### 규칙(Rules)
+
+- 탈퇴하면 이메일, 닉네임, OAuth 사용자 식별자, 구독, 채널 바인딩을 지운다. 카카오 회원번호는 연결 해제 대기가 끝날 때 지운다.
+
+### 카카오 연결 해제 대기(KakaoUnlinkRequest) (계획, 미구현)
+
+_Entity_
+
+카카오로 가입한 사용자가 탈퇴한 뒤 카카오와의 연결을 끊을 때까지 보관하는 값이다.
+
+#### 속성(Attributes)
+
+- `userId`: `UserId` 탈퇴한 사용자의 식별자
+- `kakaoMemberId`: `ProviderUserId` 카카오 회원번호
+- `requestedAt`: 탈퇴 일시
+
+#### 규칙(Rules)
+
+- 저장한 지 5일이 되기 전에 지운다.
+- 같은 카카오 계정으로 다시 가입하면 지운다.
+
 ### 사용자 상태(UserStatus)
 
 _Enum_
