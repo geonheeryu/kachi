@@ -57,6 +57,7 @@ PROTECTED_PATHS = (
     "scripts/harness/wording_only.py",
     "scripts/harness/merge_policy.py",
     "scripts/harness/merge_report.py",
+    "scripts/harness/merge_pulls.py",
     "scripts/harness/check_docs.py",
     "scripts/harness/_utils.py",
     "scripts/harness/hooks/pre_tool_use.py",

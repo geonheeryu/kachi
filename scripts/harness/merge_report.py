@@ -5,6 +5,8 @@
 코드를 바꾼 PR, draft, base가 `main`이 아닌 PR, 다른 계정이나 fork의 PR에는 코멘트를 새로 달지 않는다. 앞서 단 코멘트가 있으면 사용자가 병합하는 것으로 고친다.
 코멘트는 PR마다 하나이고, 판정이나 head 커밋이 바뀔 때만 고친다.
 
+병합할 PR의 번호를 step의 output `mergeable`로 낸다(공백으로 구분, 없으면 빈 값). 병합은 merge_pulls.py가 한다.
+
 Usage: python3 scripts/harness/merge_report.py --repo O/R [--root PATH] [--policy PATH] [--rules PATH]
 exit 0 모두 판정함, 1 판정하거나 코멘트를 쓰지 못한 PR이 있음, 2 정책이나 PR 목록을 읽지 못함
 """
@@ -36,7 +38,7 @@ def open_pulls(repo: str) -> list[int]:
 def render(decision: str, head: str, reasons: list[str]) -> str:
     lines = [MARKER, HEADLINES[decision], f"판정 커밋 {head[:7]} · 조건은 `docs/자동병합.md`에 있다.", ""]
     if decision == "observe":
-        lines.append("주석과 테스트 이름만 바꾼 PR이고 조건을 모두 채웠다. 자동 병합을 켜지 않아 사용자가 병합한다.")
+        lines.append("주석과 테스트 이름만 바꾼 PR이고 조건을 모두 채웠다. 자동 병합을 켜지 않았거나 멈춰 두어 사용자가 병합한다.")
     elif decision == "merge":
         lines.append("주석과 테스트 이름만 바꾼 PR이고 조건을 모두 채웠다.")
     elif reasons:
@@ -44,6 +46,10 @@ def render(decision: str, head: str, reasons: list[str]) -> str:
     else:
         lines.append("주석과 테스트 이름만 바꾼 PR이고 조건을 모두 채웠지만, 자동 병합의 종류가 꺼져 있다.")
     return "\n".join(lines) + "\n"
+
+
+def render_merged(commit: str, result: str, alarm: str) -> str:
+    return "\n".join([MARKER, "### 자동 병합: 병합함", f"커밋 {commit[:7]} · {result} · {alarm}"]) + "\n"
 
 
 def own_comment(comments: list[dict]) -> dict | None:
@@ -57,20 +63,27 @@ def report(repo: str, pull: dict, decision: str, judgement: merge_policy.Judgeme
     body = render(decision, pull["head"]["sha"], judgement.reasons)
     if own is None and not judgement.rewords_only or own is not None and own["body"].strip() == body.strip():
         return
-    path, method = (f"repos/{repo}/issues/comments/{own['id']}", "PATCH") if own else (f"repos/{repo}/issues/{pull['number']}/comments", "POST")
+    put_comment(repo, pull["number"], own, body)
+
+
+def write_comment(repo: str, number: int, body: str) -> None:
+    put_comment(repo, number, own_comment(github_api.issue_comments(repo, number)), body)
+
+
+def put_comment(repo: str, number: int, own: dict | None, body: str) -> None:
+    path, method = (f"repos/{repo}/issues/comments/{own['id']}", "PATCH") if own else (f"repos/{repo}/issues/{number}/comments", "POST")
     github_api.gh(path, "-X", method, "--input", "-", stdin=json.dumps({"body": body}))
 
 
-def judge_and_report(root: Path, repo: str, number: int, mode: str, rules: list[dict]) -> str:
-    # PR보다 `main`을 먼저 읽어야, 그 사이에 병합된 PR을 "바뀐 파일이 없음"으로 판정하지 않는다
-    main_sha = merge_policy.main_commit(repo)
-    pull = json.loads(github_api.gh(f"repos/{repo}/pulls/{number}"))
-    if pull["state"] != "open":
-        return "이미 닫힘"
-    judgement = merge_policy.judge(root, repo, pull, main_sha, rules)
+def judge_and_report(root: Path, repo: str, number: int, mode: str, rules: list[dict]) -> tuple[str, str]:
+    """판정과 로그에 적을 글."""
+    judged = merge_policy.judge_open(root, repo, number, rules)
+    if judged is None:
+        return "user", "이미 닫힘"
+    pull, judgement = judged
     decision = merge_policy.decide(mode, judgement.reasons)
     report(repo, pull, decision, judgement)
-    return " / ".join([decision, *judgement.reasons])
+    return decision, " / ".join([decision, *judgement.reasons])
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -81,18 +94,20 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--rules", type=Path, default=merge_policy.AGENTS_DIR / "pr-risk-rules.json")
     args = parser.parse_args(argv)
     try:
-        mode, rules = merge_policy.load_mode(args.policy), pr_risk.load_rules(args.rules)["rules"]
+        mode, rules = merge_policy.current_mode(args.policy), pr_risk.load_rules(args.rules)["rules"]
         numbers = open_pulls(args.repo)
     except merge_policy.UNREADABLE as exc:
         print(f"정책이나 PR 목록을 읽지 못함: {exc}", file=sys.stderr)
         return 2
-    failed = False
+    failed, mergeable = False, []
     for number in numbers:
         try:
-            result = judge_and_report(args.root, args.repo, number, mode, rules)
+            decision, result = judge_and_report(args.root, args.repo, number, mode, rules)
+            mergeable += [str(number)] if decision == "merge" else []
         except merge_policy.UNREADABLE as exc:
             failed, result = True, f"판정하거나 코멘트를 쓰지 못함: {exc}"
         print(log_line(plain(f"PR #{number}: {result}", MESSAGE_MAX)))
+    github_api.set_output("mergeable", " ".join(mergeable))
     return 1 if failed else 0
 
 

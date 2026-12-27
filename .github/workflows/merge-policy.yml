@@ -1,6 +1,6 @@
-# 주석과 테스트 이름만 바꾼 열린 PR에 자동 병합의 판정을 코멘트로 쓴다. 병합하지 않는다.
+# 주석과 테스트 이름만 바꾼 열린 PR에 자동 병합의 판정을 코멘트로 쓰고, 정책이 active면 조건을 채운 PR을 병합해 Slack으로 알린다.
 # workflow_run과 schedule에서는 기본 브랜치의 워크플로 파일이 돈다. PR이 이 파일을 고쳐도 병합 전에는 효력이 없다.
-# PR의 커밋은 내용을 비교하려고 받기만 하고 checkout하거나 실행하지 않는다. secret과 모델을 쓰지 않는다.
+# PR의 커밋은 내용을 비교하려고 받기만 하고 checkout하거나 실행하지 않는다. 모델을 쓰지 않는다.
 # 조건과 이렇게 짠 이유는 docs/자동병합.md에 있다.
 name: merge-policy
 on:
@@ -23,6 +23,8 @@ jobs:
       contents: read
       checks: read
       pull-requests: write
+    outputs:
+      mergeable: ${{ steps.report.outputs.mergeable }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -31,7 +33,43 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - name: PR마다 판정 코멘트 쓰기
+        id: report
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
+          LOOP_MERGE_HALT: ${{ vars.LOOP_MERGE_HALT }}
         run: python3 scripts/harness/merge_report.py --repo "$REPO"
+  merge:
+    needs: report
+    # 판정하지 못한 PR이 있어 report가 실패해도 나머지는 병합한다.
+    if: ${{ !cancelled() && needs.report.outputs.mergeable != '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # App의 키와 Slack 주소가 있는 Environment. 배포 브랜치가 `main`으로 제한되어 있다.
+    environment: loop
+    permissions:
+      contents: read
+      checks: read
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: false
+      # GITHUB_TOKEN으로 병합하면 `main`의 CI가 돌지 않는다.
+      - uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        id: app
+        with:
+          client-id: ${{ vars.LOOP_APP_CLIENT_ID }}
+          private-key: ${{ secrets.LOOP_APP_PRIVATE_KEY }}
+          permission-contents: write
+      - name: 다시 판정해 병합하고 Slack으로 알림
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MERGE_TOKEN: ${{ steps.app.outputs.token }}
+          SLACK_WEBHOOK_URL: ${{ secrets.LOOP_SLACK_WEBHOOK_URL }}
+          REPO: ${{ github.repository }}
+          PULLS: ${{ needs.report.outputs.mergeable }}
+          LOOP_MERGE_HALT: ${{ vars.LOOP_MERGE_HALT }}
+        run: python3 scripts/harness/merge_pulls.py --repo "$REPO" $PULLS
