@@ -15,14 +15,14 @@ ADR 번호의 원장이다. `docs/decisions/`에 있는 ADR과 `geonheeryu/kachi
 | [009. 외부 뉴스 provider 연동 기준](009-외부-뉴스-provider-연동-기준.md) | Google RSS, Naver, Finnhub provider 설정과 credential 기본 정책 |
 | [010. ai-service 초기 설계](010-ai-service-초기-설계.md) | AI 처리 단위, 실행 모델, 저장 정책, LLM provider 연동 기준 |
 | [011. ai-service newsHash 요약 중복 방지](https://github.com/geonheeryu/kachi-adr-archive/blob/main/011-ai-service-newsHash-요약-중복-방지.md) | 요약 입력 묶음 식별 hash와 중복 저장 방지 결정(일부 ADR 035로 대체) |
-| [012. notification-service 초기 모듈 설계](012-notification-service-초기-모듈-설계.md) | notification contract/core/service/worker 모듈 경계와 런타임 분리 기준(일부 ADR 050으로 대체) |
+| [012. notification-service 초기 모듈 설계](012-notification-service-초기-모듈-설계.md) | notification contract/core/service/worker 모듈 경계와 런타임 분리 기준(일부 ADR 050으로 대체)(일부 ADR 061로 대체)(일부 ADR 062로 대체) |
 | [013. notification 요청 접수와 dispatch 발행 흐름](013-notification-request-service-outbox-dispatch-flow.md) | notification.requested 접수, outbox 저장, notification.dispatch 발행 흐름 |
 | [014. notification dispatch 실패 분류와 Kafka retry 연결](014-notification-dispatch-retry-classification.md) | vendor 실패 분류, Kafka retry/DLT 연결, dispatch finalize CAS 기준 |
 | [015. notification outbox 발행 보장과 recovery 정책](015-notification-outbox-publish-runtime.md) | outbox publish claim, stale PUBLISHING 회수, DEAD 복구 정책(일부 ADR 050으로 대체)(일부 ADR 054로 대체) |
-| [016. notification-worker vendor sender 구조와 설정 구성](016-notification-worker-vendor-sender-구조.md) | Slack/Discord/Telegram sender 구조와 non-secret/secret 설정 분리 |
+| [016. notification-worker vendor sender 구조와 설정 구성](016-notification-worker-vendor-sender-구조.md) | Slack/Discord/Telegram sender 구조와 non-secret/secret 설정 분리(일부 ADR 061로 대체) |
 | [017. MongoDB replica set 전환과 트랜잭션 전제](017-mongodb-replica-set-전환과-트랜잭션-전제.md) | MongoDB multi-document transaction을 위한 로컬 replica set 전환과 transaction boundary 원칙(일부 ADR 053으로 대체) |
-| [018. 재시도 폭주 방지와 복구 트래픽 제어](018-재시도-폭주-방지와-복구-트래픽-제어.md) | retry storm, retry budget, 서킷 브레이커, slow start, bulkhead 공통 설계 원칙 |
-| [019. notification 운영 모니터링 및 관측성 설계](019-notification-운영-모니터링-및-observability-설계.md) | notification metric contract, Prometheus/Grafana, 후속 trace/log 설계(일부 ADR 056으로 대체)(일부 ADR 057로 대체) |
+| [018. 재시도 폭주 방지와 복구 트래픽 제어](018-재시도-폭주-방지와-복구-트래픽-제어.md) | retry storm, retry budget, 서킷 브레이커, slow start, bulkhead 공통 설계 원칙(일부 ADR 061로 대체) |
+| [019. notification 운영 모니터링 및 관측성 설계](019-notification-운영-모니터링-및-observability-설계.md) | notification metric contract, Prometheus/Grafana, 후속 trace/log 설계(일부 ADR 056으로 대체)(일부 ADR 057로 대체)(일부 ADR 060으로 대체) |
 | [020. ai-service scheduler 실행 모델과 요약 window](020-ai-service-scheduler-실행-모델과-요약-window.md) | scheduler/internal API 실행 모델, 중복 실행 방지, 반복 실패 대상 격리와 해제, 요약 window를 두지 않음 |
 | [021. ai-service LLM 실패 분류와 서킷 브레이커, failover, 요약 대상 격리](021-ai-service-llm-실패-분류와-provider-circuit-breaker.md) | 실패의 책임·지속 두 축을 소비처가 쓰는 규칙: 서킷 기록, hold, cooldown, 전 후보 합의 격리, tick 조기 중단, 순차 failover |
 | [022. ai-service outbox와 이벤트 발행 보장](022-ai-service-outbox와-이벤트-발행-보장.md) | 요약/격리 이벤트 outbox, claim/finalize CAS, publish 실패 분류와 재시도 |
@@ -31,7 +31,7 @@ ADR 번호의 원장이다. `docs/decisions/`에 있는 ADR과 `geonheeryu/kachi
 | [025. 키워드 구독과 알림 라우팅](025-키워드-구독과-알림-라우팅.md) | 구독·채널 바인딩 소유권, 키워드 identity 정규화, notification routing fan-out, 홉별 멱등 키, 주소 참조 |
 | [026. 키워드 identity와 구독, 채널 바인딩](026-키워드-identity와-구독-채널-바인딩.md) | canonical 키워드와 구독 분리, 정규화 규칙, 채널 바인딩 생명주기와 주소 암호화, internal API 계약 |
 | [027. 알림 라우팅 서비스](027-알림-라우팅.md) | routing을 독립 모듈·프로세스로, `notification.requested` 계약 연결, RoutingJob 멱등과 진행 커서, 결정적 requestId, 수신자별 본문, 격리 알림 수신자 |
-| [028. 발송 직전 주소 조회와 스킵](028-발송-직전-주소-조회와-스킵.md) | worker의 `(recipientId, channel)` 주소 조회와 Redis 캐시, 없는 수신자의 스킵(SUPPRESSED), `sent:{requestId}` 발송 직전 가드, 전역 webhook 설정 삭제 |
+| [028. 발송 직전 주소 조회와 스킵](028-발송-직전-주소-조회와-스킵.md) | worker의 `(recipientId, channel)` 주소 조회와 Redis 캐시, 없는 수신자의 스킵(SUPPRESSED), `sent:{requestId}` 발송 직전 가드, 전역 webhook 설정 삭제(일부 ADR 060으로 대체) |
 | [029. 전체 사이클 검증과 e2e-test 모듈](029-전체-사이클-검증과-e2e-test-모듈.md) | 모듈별 Kafka 계약 통합 테스트, 서비스 일곱 개를 컨테이너로 띄우는 `e2e-test` 모듈과 별도 task, skip/실패 규칙, 스모크 절차 |
 | [030. ai-service LLM 호출 단위, 실패 분류, 실호출 검증](030-ai-service-llm-호출-단위와-실패-분류와-실호출-검증.md) | API 규격·제공자·모델·용도 enum과 yaml의 경계, 전략·데코레이터·컴포지트 세 층 조립, 실패의 책임·지속 두 축, 프롬프트 버전을 코드에, `src/realTest` 소스셋과 운영 API |
 | [031. 요약 단위를 키워드에서 story로](031-요약-단위를-키워드에서-story로.md) | TDT 틀에서 같은 사건의 기사를 story로 묶는 방향, 세 층의 중복 제거, 모델 네 종류(임베딩·판정기·생성형·벡터 저장소)의 역할, 서비스 경계와 데이터 소유, 벡터 색인은 파생 캐시 |
@@ -50,14 +50,17 @@ ADR 번호의 원장이다. `docs/decisions/`에 있는 ADR과 `geonheeryu/kachi
 | [047. 루프 실행기와 병합 정책](047-루프-실행기와-병합-정책.md) | `ready` 이슈로 시작하는 GitHub Actions 실행기와 GitHub App 신원, 작성 job과 쓰기 job 분리, `main`의 정책이 내는 `merge-policy` status와 GitHub auto-merge, 종류별 observe와 넓히는 조건, 자동 병합 Slack 알림과 주간 요약 |
 | [048. 부모 이슈의 단계 목록과 이슈 없는 PR](048-부모-이슈의-단계-목록과-이슈-없는-PR.md) | 부모 이슈 본문의 `단계` 항목과 줄 끝의 PR·하위 이슈 번호, 세션 단계의 스펙을 담는 부모 이슈 코멘트, 루프에 맡기는 단계에만 만드는 하위 이슈, 마지막 단계 PR이 닫는 부모, 위험 등급 `low` PR의 이슈 면제 |
 | [049. 봇 요약의 모양과 결과 필드, 확인 단계의 세부](049-봇-요약-모양과-결과-필드와-확인-단계.md) | 병합하는 사용자가 정할 것부터 보이는 2단 요약과 접는 검토 기록, 지적의 제목·조건·원인 필드, `main`의 스크립트가 내는 결과 스키마와 시스템 프롬프트, 새 P0·P1만 보는 확인 단계, 재발과 연속으로 정하는 회차 상한 |
-| [050. 멈춘 알림의 자동 재발행과 종료](050-멈춘-알림의-자동-재발행과-종료.md) | 멈춘 알림을 `REQUESTED`로 되돌려 outbox로 다시 발행, sent 가드가 풀리기 전에 `DEAD`로 종료, 알림마다 발행이 끝나지 않은 outbox 하나(일부 ADR 054로 대체) |
+| [050. 멈춘 알림의 자동 재발행과 종료](050-멈춘-알림의-자동-재발행과-종료.md) | 멈춘 알림을 `REQUESTED`로 되돌려 outbox로 다시 발행, sent 가드가 풀리기 전에 `DEAD`로 종료, 알림마다 발행이 끝나지 않은 outbox 하나(일부 ADR 054로 대체)(일부 ADR 060으로 대체)(일부 ADR 062로 대체) |
 | [052. user-service 지표 경로의 공개 범위](052-user-service-지표-경로의-공개-범위.md) | `/actuator/prometheus`를 같은 포트에서 인증 없이 열고 외부 공개는 앞단의 네트워크가 막음, 관리용 포트 분리와 scrape 토큰을 고르지 않은 까닭 |
 | [053. 알림 저장소의 MySQL 전환](053-알림-저장소의-MySQL-전환.md) | notification의 세 서비스를 MySQL 8.4에 저장, 조건으로 찾기와 날짜 단위 삭제와 여러 건씩 가져가기를 기준으로 한 MongoDB와의 비교 |
-| [054. 발행 여부는 outbox에만 기록](054-발행-여부는-outbox에만-기록.md) | 발행 결과를 알림의 상태에 반영하지 않음, worker는 `REQUESTED`와 `RETRY_WAIT`에서 claim, 재발행 대상과 복구 조건 |
+| [054. 발행 여부는 outbox에만 기록](054-발행-여부는-outbox에만-기록.md) | 발행 결과를 알림의 상태에 반영하지 않음, worker는 `REQUESTED`와 `RETRY_WAIT`에서 claim, 재발행 대상과 복구 조건(일부 ADR 062로 대체) |
 | [055. notification-service와 worker의 DB 공유](055-notification-service와-worker의-DB-공유.md) | 한 도메인 모델을 나눠 실행하는 두 프로세스가 DB 하나를 씀, DB를 나누는 때 |
 | [056. outbox 밀림을 주기 조회와 시각으로 측정](056-outbox-밀림을-주기-조회와-시각으로-측정.md) | 측정 작업이 가장 오래된 행의 생성 시각을 저장하고 나이는 지표를 읽을 때 계산, 측정이 멈춘 것을 알리는 지표, scrape 때 DB를 조회하지 않는 까닭 |
 | [057. 외부 호출과 구간 시간의 timer에만 bucket을 둠](057-외부-호출과-구간-시간의-timer에만-bucket을-둠.md) | 목표 수치보다 먼저 처리 시간을 잼, bucket을 두는 timer와 경계를 정하는 근거, 모든 timer에 두지 않는 까닭 |
 | [058. 수집 시각을 이벤트에 실어 도착까지 측정](058-수집-시각을-이벤트에-실어-도착까지-측정.md) | 가장 이른 수집 시각을 이벤트에 실어 worker가 전체 시간을 계산, 단계별 시간의 합과 분산 추적을 고르지 않은 까닭 |
 | [059. 인프라 지표는 exporter와 전용 network로 수집](059-인프라-지표는-exporter와-전용-network로-수집.md) | Kafka·MySQL·MongoDB·Redis exporter, 전용 network, 소비 그룹의 lag를 broker에서 읽는 까닭 |
+| [060. 나갔는지 모르는 발송은 `OUTCOME_UNKNOWN`으로 종결](060-나갔는지-모르는-발송은-OUTCOME_UNKNOWN으로-종결.md) | 결과 불명을 자동으로 다시 보내지 않는 새 종착 상태, `DEAD`와 `SUPPRESSED`의 뜻이 좁아짐, 다시 보낼지는 운영자가 정함 |
+| [061. 요청을 쓰기 시작했는지로 보내지 못함을 판정](061-요청을-쓰기-시작했는지로-보내지-못함을-판정.md) | 요청 쓰기를 시작하기 전의 실패와 429, 5xx만 재시도, 504와 524는 결과 불명, HTTP connector의 decorator가 단계를 기록 |
+| [062. 운영자 재발송은 새 알림으로 접수](062-운영자-재발송은-새-알림으로-접수.md) | 원래 알림의 내용으로 새 알림을 만들어 자동 발송의 중복 방지를 그대로 둠, `SENT`도 다시 보냄, `DEAD` 복구를 없앰 |
 | [063. 알림 저장소의 SQL은 jOOQ로 작성](063-알림-저장소의-SQL은-jOOQ로-작성.md) | Flyway를 적용한 MySQL 컨테이너에서 만든 타입으로 SQL을 씀, `JdbcClient`와 JPA를 고르지 않은 까닭, 만든 코드를 커밋하지 않는 까닭 |
 | [064. 알림 저장소는 JDBC를 전용 platform thread로 부름](064-알림-저장소는-JDBC를-전용-platform-thread로-부름.md) | R2DBC와 virtual thread를 재서 견준 결과, 취소했을 때의 안전, HikariCP `autoCommit`을 끄는 까닭 |

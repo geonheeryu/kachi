@@ -6,7 +6,7 @@ spring:
   task:
     scheduling:
       pool:
-        # @Scheduled 작업 수(story 요약, 키워드 확장, outbox relay, story 밀림 측정, outbox 밀림 측정)
+        # @Scheduled 작업 수(story 요약, 키워드 확장, outbox relay, 요약 대기와 격리 측정, outbox 발행 대기 측정)
         size: 5
   mongodb:
     representation:

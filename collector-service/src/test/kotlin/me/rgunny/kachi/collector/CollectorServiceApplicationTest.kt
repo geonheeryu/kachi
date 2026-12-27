@@ -23,7 +23,7 @@ class CollectorServiceApplicationTest {
     }
 
     @Test
-    @DisplayName("outbox 밀림 gauge는 첫 측정 전에 없다")
+    @DisplayName("outbox 발행 대기 gauge는 첫 측정 전에 없다")
     fun exposeNoOutboxBacklogBeforeFirstMeasurement() {
         assertNull(meterRegistry.find(CollectorMetricContract.OUTBOX_BACKLOG_LAST_SUCCESS_TIMESTAMP).gauge())
     }

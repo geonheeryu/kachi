@@ -16,7 +16,7 @@ import org.springframework.data.mongodb.core.mapping.Document
  * story 격리 기록의 MongoDB Document.
  *
  * storyId unique index가 story 하나당 기록 하나 계약을 보장한다.
- * status index는 상태별 조회를 받친다.
+ * status index는 상태별 조회에 쓰인다.
  */
 @Document(collection = "ai_story_quarantines")
 @CompoundIndex(
