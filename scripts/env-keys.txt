@@ -1,0 +1,96 @@
+# 환경변수로 받는 키마다 받는 쪽을 적은 목록. 한 줄에 키 하나이고, 키 뒤에 아래 가운데 하나를 적는다.
+#   서비스 이름(여럿이면 공백으로 구분): 그 서비스에만 넘기는 비밀 값
+#   shell과 서비스 이름: 서비스마다 값이 달라 env 파일에 적지 않는 비밀 값. 셸에서 export한 값만 그 서비스에 넘긴다
+#   none: 어느 서비스에도 넘기지 않는 비밀 값
+#   public: 모든 서비스에 넘기는 값(비밀 아님)
+
+# 인프라
+MYSQL_PORT public
+MYSQL_PASSWORD user-service
+MYSQL_ROOT_PASSWORD none
+REDIS_PORT public
+REDIS_PASSWORD user-service notification-service notification-worker
+MONGO_PORT public
+KAFKA_PORT public
+TEI_IMAGE_TAG public
+TEI_EMBEDDING_PORT public
+TEI_RERANKER_PORT public
+QDRANT_PORT public
+QDRANT_GRPC_PORT public
+NOTIFICATION_ROUTING_MYSQL_PASSWORD notification-routing
+NOTIFICATION_SERVICE_MYSQL_PASSWORD none
+NOTIFICATION_WORKER_MYSQL_PASSWORD none
+GRAFANA_ADMIN_PASSWORD none
+GRAFANA_SECRET_KEY none
+GRAFANA_ALERT_SLACK_WEBHOOK_URL none
+
+# local이 아닌 프로파일의 접속 정보
+SPRING_DATA_REDIS_HOST public
+SPRING_DATA_REDIS_PORT public
+SPRING_DATA_REDIS_PASSWORD user-service notification-service notification-worker
+SPRING_KAFKA_BOOTSTRAP_SERVERS public
+SPRING_DATASOURCE_URL shell user-service notification-routing
+SPRING_DATASOURCE_USERNAME shell user-service notification-routing
+SPRING_DATASOURCE_PASSWORD shell user-service notification-routing
+SPRING_MONGODB_URI shell collector-service story-service ai-service notification-service notification-worker
+
+# 서비스 간 호출
+KACHI_USER_SERVICE_BASE_URL public
+KACHI_SERVICE_TOKEN_COLLECTOR collector-service
+KACHI_SERVICE_TOKEN_AI ai-service
+KACHI_SERVICE_TOKEN_ROUTING notification-routing
+KACHI_SERVICE_TOKEN_WORKER notification-worker
+KACHI_SERVICE_TOKEN_TELEGRAM_BINDING none
+KACHI_SERVICE_TOKEN_NOTIFICATION_REQUEST none
+KACHI_SERVICE_TOKEN_HASH_COLLECTOR user-service
+KACHI_SERVICE_TOKEN_HASH_AI user-service
+KACHI_SERVICE_TOKEN_HASH_ROUTING user-service
+KACHI_SERVICE_TOKEN_HASH_WORKER user-service
+KACHI_SERVICE_TOKEN_HASH_TELEGRAM_BINDING user-service
+KACHI_SERVICE_TOKEN_HASH_NOTIFICATION_REQUEST notification-service
+
+# 로그인
+KACHI_JWT_SECRET user-service
+KACHI_JWT_PRIVATE_KEY user-service
+KACHI_JWT_ADDITIONAL_PUBLIC_KEYS user-service
+KACHI_OAUTH2_COOKIE_SECRET user-service
+KACHI_OAUTH2_SUCCESS_REDIRECT_URI public
+KACHI_ADMIN_EMAIL user-service
+KACHI_ADMIN_PASSWORD user-service
+GOOGLE_CLIENT_ID user-service
+GOOGLE_CLIENT_SECRET user-service
+KAKAO_CLIENT_ID user-service
+KAKAO_CLIENT_SECRET user-service
+NAVER_CLIENT_ID user-service collector-service
+NAVER_CLIENT_SECRET user-service collector-service
+
+# 채널 바인딩
+KACHI_USER_BINDING_KEY user-service
+KACHI_USER_TELEGRAM_BOT_USERNAME public
+KACHI_SUBSCRIBER_SLACK_WEBHOOK_URL user-service
+KACHI_SUBSCRIBER_DISCORD_WEBHOOK_URL user-service
+KACHI_SUBSCRIBER_TELEGRAM_CHAT_ID user-service
+KACHI_ADMIN_SLACK_WEBHOOK_URL user-service
+KACHI_ADMIN_DISCORD_WEBHOOK_URL user-service
+KACHI_ADMIN_TELEGRAM_CHAT_ID user-service
+
+# 뉴스 수집, story 조립, 요약
+FINNHUB_API_KEY collector-service
+KACHI_COLLECTOR_PROVIDERS_NAVER_ENABLED public
+KACHI_COLLECTOR_PROVIDERS_FINNHUB_ENABLED public
+KACHI_STORY_TEI_EMBEDDING_BASE_URL public
+KACHI_STORY_TEI_RERANKER_BASE_URL public
+KACHI_STORY_QDRANT_HOST public
+KACHI_STORY_QDRANT_GRPC_PORT public
+OPENROUTER_API_KEY none
+GROQ_API_KEY ai-service
+TOGETHER_API_KEY none
+CEREBRAS_API_KEY none
+MISTRAL_API_KEY ai-service
+KACHI_AI_LLM_PROVIDERS_OLLAMA_BASEURL public
+
+# 발송
+KACHI_NOTIFICATION_TELEGRAM_BOT_TOKEN notification-worker
+KACHI_NOTIFICATION_SLACK_WEBHOOK_URL none
+KACHI_NOTIFICATION_DISCORD_WEBHOOK_URL none
+KACHI_NOTIFICATION_TELEGRAM_CHAT_ID none

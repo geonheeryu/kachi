@@ -5,6 +5,8 @@ set -uo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 PROFILE="${SPRING_PROFILES_ACTIVE:-local}"
 
+FILE_KEYS=()
+
 # 셸에 이미 export된 값을 우선하고, 없는 키만 파일에서 채운다.
 load_env() {
   local line key
@@ -14,6 +16,7 @@ load_env() {
     key="${line%%=*}"
     # 값이 빈 줄(KEY=)은 건너뛴다. 빈 문자열을 export하면 Spring이 그것을 값으로 채택해 yaml의 ${KEY:default}가 default 대신 빈 값이 된다.
     [[ -n "${line#*=}" ]] || continue
+    FILE_KEYS+=("$key")
     [[ -n "${!key+x}" ]] || export "$line"
   done <"$1"
 }
@@ -59,9 +62,25 @@ missing_env() {
   done
 }
 
+# scripts/env-keys.txt에서 이 서비스에 넘기지 않는 비밀 키의 이름
+withheld_keys() {
+  local key receivers
+  while read -r key receivers; do
+    [[ -n "$key" && "$key" != \#* && "$receivers" != public ]] || continue
+    [[ " $receivers " == *" $1 "* ]] || echo "$key"
+  done <"$ROOT/scripts/env-keys.txt"
+}
+
+# env 파일에 있는데 scripts/env-keys.txt에 없거나 shell로 적힌 키의 이름(이 스크립트가 직접 정하는 SPRING_PROFILES_ACTIVE 제외)
+rejected_file_keys() {
+  [[ ${#FILE_KEYS[@]} -gt 0 ]] || return 0
+  printf '%s\n' "${FILE_KEYS[@]}" | sort -u | grep -vxF -e SPRING_PROFILES_ACTIVE -f <(sed -n -e '/^[^ ]* shell /d' -e 's/^\([A-Za-z_][A-Za-z0-9_]*\) .*/\1/p' "$ROOT/scripts/env-keys.txt")
+}
+
 start() {
   local service="$1"
-  local pid missing
+  local pid missing withheld rejected key
+  local -a run=(env)
   if pid="$(running_pid "$service")"; then
     echo "$service is already running (PID $pid)."
     return
@@ -71,10 +90,14 @@ start() {
     echo "$service requires" $missing "in .env.$PROFILE." >&2
     return 1
   fi
+  withheld="$(withheld_keys "$service")" || return 1
+  rejected="$(rejected_file_keys)"
+  [[ -z "$rejected" ]] || echo "Not passed to $service, remove from the env file or list in scripts/env-keys.txt:" $rejected >&2
+  for key in $withheld $rejected; do run+=(-u "$key"); done
 
   mkdir -p "$ROOT/.run" "$ROOT/logs"
   cd "$ROOT"
-  nohup ./gradlew --no-daemon ":$service:bootRun" >"$(log_file "$service")" 2>&1 &
+  nohup "${run[@]}" ./gradlew --no-daemon ":$service:bootRun" >"$(log_file "$service")" 2>&1 &
   echo $! >"$(pid_file "$service")"
   echo "$service started (PID $!, profile $PROFILE). Log: $(log_file "$service")"
 }

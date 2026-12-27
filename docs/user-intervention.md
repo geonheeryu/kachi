@@ -48,13 +48,13 @@
 
 이슈 #260에서 소셜 로그인 쿠키를 `KACHI_OAUTH2_COOKIE_SECRET`으로 서명하는 PR을 병합하기 전에 모두 넣는다. 쿠키의 비밀 값은 그 PR부터, 나머지 필수 값은 그 값을 읽는 PR부터 없으면 `local`에서도 받는 서비스가 기동하지 않는다.
 
-1. 저장소 루트에서 아래 명령을 한 번 실행한다. `KACHI_ADMIN_EMAIL`과 `KACHI_JWT_ADDITIONAL_PUBLIC_KEYS`를 뺀 15개를 만들어 `.env.local` 끝에 붙이고, 파일을 본인만 읽을 수 있게 한다. 값은 화면에 나오지 않는다. 만들 키가 파일에 이미 있으면 붙이지 않는다.
+1. 저장소 루트에서 아래 명령을 한 번 실행한다. `KACHI_ADMIN_EMAIL`과 `KACHI_JWT_ADDITIONAL_PUBLIC_KEYS`를 뺀 15개를 만들어 `.env.local` 끝에 붙이고, 파일을 본인만 읽을 수 있게 한다. 값은 화면에 나오지 않는다. 만들 키 가운데 하나라도 값이 이미 있으면 붙이지 않는다.
 2. `.env.local`에 `KACHI_ADMIN_EMAIL`을 적는다. 소셜 로그인에 쓰지 않는 이메일을 넣는다.
    - 예: `KACHI_ADMIN_EMAIL=admin@kachi.local`
 
 ```sh
 (
-  if grep -Eq '^KACHI_(JWT_PRIVATE_KEY|OAUTH2_COOKIE_SECRET|ADMIN_PASSWORD|SERVICE_TOKEN_)' .env.local; then
+  if grep -Eq '^KACHI_(JWT_PRIVATE_KEY|OAUTH2_COOKIE_SECRET|ADMIN_PASSWORD|SERVICE_TOKEN_[A-Z_]+)=.' .env.local; then
     echo "인증 키가 .env.local에 이미 있다" >&2
     exit 1
   fi
@@ -98,7 +98,7 @@ chmod 600 .env.local
 ## 2. Testcontainers 실행 조건
 
 - [ ] Docker Desktop을 켠다.
-- [ ] `DOCKER_HOST=unix://$HOME/.docker/run/docker.sock`을 설정한다.
+- [ ] 셸에 `DOCKER_HOST=unix://$HOME/.docker/run/docker.sock`을 설정한다.
 - [ ] Gradle 데몬이 이미 실행 중이었다면 `./gradlew --stop`으로 재시작한다.
 
 세 조건이 모두 맞아야 통합 테스트가 통과한다.
@@ -106,6 +106,8 @@ chmod 600 .env.local
 `generateJooq` task는 MySQL 컨테이너를 띄우므로 이 task가 돌 때는 `./gradlew classes`에도 이 조건이 필요하다. 새로 받은 작업 트리의 첫 컴파일, `clean` 뒤의 컴파일, notification-routing의 SQL 파일이나 jooq-codegen을 고친 뒤의 컴파일이 해당한다.
 
 Gradle 데몬은 처음 시작될 때의 환경 변수를 유지하므로, 명령 앞에 붙인 환경 변수는 이미 실행 중인 데몬에 전달되지 않는다(`jvm-conventions` 스킬). `python3 scripts/harness/preflight.py`가 앞의 두 조건을 확인한다. 세 번째는 스크립트로 확인할 수 없으므로 통합 테스트가 실패하면 이것부터 확인한다.
+
+env 파일에 `DOCKER_HOST` 줄이 있으면 `app.sh`가 셸에서 설정한 값도 Gradle에 넘기지 않으므로 그 줄을 지운다.
 
 통합 테스트가 실제로 실행됐는지는 빌드 로그가 아니라 `build/test-results/test`의 스위트 목록으로 판단한다. 인프라가 없으면 skip이 아니라 실패다(`docs/테스트전략.md`).
 

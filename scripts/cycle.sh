@@ -15,16 +15,16 @@ INFRA="$ROOT/scripts/infra.sh"
 APP="$ROOT/scripts/app.sh"
 PROFILE="${SPRING_PROFILES_ACTIVE:-local}"
 
-# 셸에 이미 export된 값을 우선하고, 없는 키만 파일에서 채운다.
+# 셸에 이미 export된 값을 우선하고, 없는 키만 파일에서 채운다. 자식 프로세스에는 넘기지 않는다(app.sh와 infra.sh는 같은 파일을 직접 읽음).
 load_env() {
   local line key
   [[ -f "$1" ]] || return 0
   while IFS= read -r line || [[ -n "$line" ]]; do
     [[ "$line" =~ ^[A-Za-z_][A-Za-z0-9_]*= ]] || continue
     key="${line%%=*}"
-    # 값이 빈 줄(KEY=)은 건너뛴다. 빈 문자열을 export하면 Spring이 그것을 값으로 채택해 yaml의 ${KEY:default}가 default 대신 빈 값이 된다.
+    # 값이 빈 줄(KEY=)은 건너뛴다. 아래에서 쓰는 기본값이 빈 문자열로 바뀌지 않게 한다.
     [[ -n "${line#*=}" ]] || continue
-    [[ -n "${!key+x}" ]] || export "$line"
+    [[ -n "${!key+x}" ]] || printf -v "$key" '%s' "${line#*=}"
   done <"$1"
 }
 
