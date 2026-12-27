@@ -1,4 +1,4 @@
-"""Kafka의 장애 알람과 exporter가 서비스 설정과 같은지 확인하는 테스트."""
+"""Kafka의 장애 알람이 서비스 설정과 같은지 확인하는 테스트."""
 
 from __future__ import annotations
 
@@ -8,8 +8,6 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
 ALERT_RULES = ROOT / "infra/grafana/provisioning/alerting/alert-rules.yaml"
-COMPOSE = ROOT / "infra/docker-compose.observability.yml"
-E2E_OBSERVABILITY = ROOT / "e2e-test/src/test/kotlin/me/rgunny/kachi/e2e/support/KachiObservability.kt"
 
 
 def service_settings() -> list[str]:
@@ -36,13 +34,6 @@ class KafkaMonitoringTests(unittest.TestCase):
     def test_absent_consumer_rule_covers_every_running_consumer_group(self):
         expr = rule_expression("kachi-consumer-absent")
         self.assertEqual(running_consumer_groups(), set(re.findall(r'"consumergroup", "([a-z-]+)"', expr)))
-
-    def test_e2e_runs_the_exporter_of_the_compose_file(self):
-        service = COMPOSE.read_text(encoding="utf-8").split("\n  kafka-exporter:\n", 1)[1].split("depends_on:", 1)[0]
-        options = [option for option in re.findall(r'- "(--[^"]+)"', service) if not option.startswith("--kafka.server=")]
-        e2e = E2E_OBSERVABILITY.read_text(encoding="utf-8")
-        self.assertTrue(options)
-        self.assertEqual([], [value for value in [re.search(r"image: (\S+)", service)[1], *options] if f'"{value}"' not in e2e])
 
 
 if __name__ == "__main__":

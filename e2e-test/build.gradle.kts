@@ -62,7 +62,9 @@ tasks.register<Test>("e2eTest") {
     classpath = sourceSets.test.get().runtimeClasspath
     useJUnitPlatform()
     outputs.upToDateWhen { false }
-    systemProperty("kachi.e2e.infra", rootProject.file("infra").absolutePath)
+    val infra = rootProject.file("infra")
+    inputs.dir(infra)
+    systemProperty("kachi.e2e.infra", infra.absolutePath)
 
     serviceModules.forEach { module ->
         dependsOn(":$module:bootJar")
@@ -70,9 +72,6 @@ tasks.register<Test>("e2eTest") {
         inputs.files(bootJar)
         systemProperty("kachi.e2e.jar.$module", bootJar.get().archiveFile.get().asFile.absolutePath)
     }
-    val notificationDatabaseScript = rootProject.file("infra/mysql/notification-databases.sh")
-    inputs.file(notificationDatabaseScript)
-    systemProperty("kachi.e2e.notification-database-script", notificationDatabaseScript.absolutePath)
     testLogging {
         events("passed", "failed", "skipped")
         showStandardStreams = false

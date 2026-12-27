@@ -51,7 +51,7 @@ usage() {
 Usage: ./scripts/cycle.sh <start|stop|status|reset>
 
   start   TEI(tei-embedding tei-reranker) -> 인프라(mysql redis mongo kafka qdrant)
-          -> Mongo index -> kafka-exporter -> prometheus -> user-service -> 나머지 6개 -> grafana 순으로 띄운다.
+          -> Mongo index -> exporter 넷 -> prometheus -> user-service -> 나머지 6개 -> grafana 순으로 띄운다.
           health 확인에 실패한 서비스가 있으면 grafana를 띄우지 않고 실패한다.
   stop    observability를 먼저 내리고 서비스 7개, 인프라, TEI를 내린다.
   status  서비스, 인프라, TEI, observability 상태를 본다.
@@ -183,7 +183,7 @@ start() {
   "$INFRA" core start || return 1
   "$INFRA" qdrant start || return 1
   create_mongo_indexes || return 1
-  "$INFRA" kafka-exporter start || return 1
+  "$INFRA" exporters start || return 1
   start_prometheus || return 1
   compile_all || return 1
 

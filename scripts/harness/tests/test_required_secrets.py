@@ -22,8 +22,14 @@ class ComposeSecretTest(unittest.TestCase):
         "infra/docker-compose.redis.yml": ("REDIS_PASSWORD",),
     }
 
+    ACCOUNT_SECRETS = {
+        "infra/docker-compose.mysql.yml": ("MYSQL_EXPORTER_PASSWORD",),
+        "infra/docker-compose.redis.yml": ("REDIS_EXPORTER_PASSWORD",),
+        "infra/docker-compose.observability.yml": ("MYSQL_EXPORTER_PASSWORD", "REDIS_EXPORTER_PASSWORD"),
+    }
+
     def test_secret_has_no_default(self):
-        for name, keys in self.SECRETS.items():
+        for name, keys in [*self.SECRETS.items(), *self.ACCOUNT_SECRETS.items()]:
             text = (REPO / name).read_text(encoding="utf-8")
             for key in keys:
                 with self.subTest(file=name, key=key):

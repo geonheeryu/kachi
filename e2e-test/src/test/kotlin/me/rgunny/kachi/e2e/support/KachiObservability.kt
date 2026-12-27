@@ -4,24 +4,46 @@ import org.testcontainers.containers.GenericContainer
 import org.testcontainers.containers.Network
 import org.testcontainers.containers.wait.strategy.Wait
 import org.testcontainers.images.builder.Transferable
+import org.testcontainers.lifecycle.Startables
 import org.testcontainers.utility.MountableFile
 import tools.jackson.databind.JsonNode
 import java.net.URLEncoder
 import java.nio.file.Files
-import java.nio.file.Path
 
 /**
- * 저장소의 설정 파일로 띄운 Prometheus와 Grafana, Kafka의 지표를 내는 exporter.
+ * 저장소의 설정 파일로 띄운 Prometheus와 Grafana, Kafka와 저장소의 지표를 내는 exporter.
  *
  * Prometheus 설정은 서비스 주소와 수집 간격만 바꾼다.
  */
 class KachiObservability(network: Network, kafkaBootstrap: String, private val services: List<KachiServiceContainer>) : AutoCloseable {
-    private val kafkaExporter: GenericContainer<*> = GenericContainer("danielqsj/kafka-exporter@sha256:c3e9a1ee6bdaea3f912e59d6faf2acde71264fa6182823bdd4626dd67fbc3451")
-        .withCommand("--kafka.server=$kafkaBootstrap", "--kafka.version=3.9.1", "--topic.exclude=^__.*", "--group.exclude=^console-consumer-.*")
-        .withExposedPorts(KAFKA_EXPORTER_PORT)
-        .withNetwork(network)
-        .withNetworkAliases(KAFKA_EXPORTER_ALIAS)
-        .waitingFor(Wait.forHttp("/healthz").forPort(KAFKA_EXPORTER_PORT).forStatusCode(200))
+    private val kafkaExporter: GenericContainer<*> =
+        exporter(network, "danielqsj/kafka-exporter@sha256:c3e9a1ee6bdaea3f912e59d6faf2acde71264fa6182823bdd4626dd67fbc3451", "kafka-exporter", 9308)
+            .withCommand("--kafka.server=$kafkaBootstrap", "--kafka.version=3.9.1", "--topic.exclude=^__.*", "--group.exclude=^console-consumer-.*")
+
+    private val mysqlExporter: GenericContainer<*> =
+        exporter(network, "prom/mysqld-exporter@sha256:afad0c59a154fea24ca5ea0e6f95f2b0b168601b111266963dc8a347715b5318", "mysql-exporter", 9104)
+            .withEnv("MYSQLD_EXPORTER_PASSWORD", KachiInfrastructure.MYSQL_EXPORTER_PASSWORD)
+            .withCommand(
+                "--mysqld.address=mysql:3306",
+                "--mysqld.username=kachi_exporter",
+                "--no-collect.slave_status",
+                "--no-collect.info_schema.innodb_cmp",
+                "--no-collect.info_schema.innodb_cmpmem",
+                "--no-collect.info_schema.query_response_time"
+            )
+
+    private val mongodbExporter: GenericContainer<*> =
+        exporter(network, "percona/mongodb_exporter@sha256:2c74ea4e64550c152146f5c8abee2abe911ad4321b65a921e423c6716371675a", "mongodb-exporter", 9216)
+            .withCommand("--mongodb.uri=mongodb://mongo:27017/?directConnection=true", "--collector.diagnosticdata")
+
+    private val redisExporter: GenericContainer<*> =
+        exporter(network, "oliver006/redis_exporter@sha256:726d1dfe7f19aba7118541081a4991e367f6e6fda012756ab3cea3a3a9852ea9", "redis-exporter", 9121)
+            .withEnv("REDIS_ADDR", "redis://redis:6379")
+            .withEnv("REDIS_USER", "exporter")
+            .withEnv("REDIS_PASSWORD", KachiInfrastructure.REDIS_EXPORTER_PASSWORD)
+            .withCommand("--config-command=-", "--set-client-name=false", "--connection-timeout=5s")
+
+    private val exporters = listOf(kafkaExporter, mysqlExporter, mongodbExporter, redisExporter)
 
     private val prometheus: GenericContainer<*> = GenericContainer("prom/prometheus:v2.55.1")
         .withCopyToContainer(Transferable.of(prometheusConfig(services)), "/etc/prometheus/prometheus.yml")
@@ -48,7 +70,7 @@ class KachiObservability(network: Network, kafkaBootstrap: String, private val s
         get() = "http://${grafana.host}:${grafana.getMappedPort(GRAFANA_PORT)}"
 
     fun start() {
-        kafkaExporter.start()
+        Startables.deepStart(exporters).join()
         prometheus.start()
         grafana.start()
     }
@@ -160,7 +182,7 @@ class KachiObservability(network: Network, kafkaBootstrap: String, private val s
     override fun close() {
         grafana.stop()
         prometheus.stop()
-        kafkaExporter.stop()
+        exporters.forEach { it.stop() }
     }
 
     private fun provisionedRules(http: JsonHttp): List<JsonNode> {
@@ -205,21 +227,19 @@ class KachiObservability(network: Network, kafkaBootstrap: String, private val s
         /** datasource 파일의 주소에 든 이름. */
         const val PROMETHEUS_ALIAS = "prometheus"
         const val PROMETHEUS_PORT = 9090
-
-        /** Prometheus 설정의 주소에 든 이름과 포트. */
-        const val KAFKA_EXPORTER_ALIAS = "kafka-exporter"
-        const val KAFKA_EXPORTER_PORT = 9308
         const val GRAFANA_PORT = 3000
         const val NEVER_EVALUATED = "0001-01-01"
         const val RULE_TEST_DIRECTORY = "/tmp/rule-test"
 
         val RULE_UID = Regex("""(?m)^ +- uid: (\S+)$""")
-        const val INFRA_DIRECTORY_PROPERTY = "kachi.e2e.infra"
 
-        fun infraPath(relative: String): Path {
-            val root = System.getProperty(INFRA_DIRECTORY_PROPERTY)
-                ?: error("시스템 프로퍼티 $INFRA_DIRECTORY_PROPERTY 가 없다. `./gradlew :e2e-test:e2eTest`로 실행한다.")
-            return Path.of(root).resolve(relative)
+        /** Prometheus 설정의 주소에 든 [alias]와 [port]로 exporter 컨테이너를 만드는 함수. */
+        fun exporter(network: Network, image: String, alias: String, port: Int): GenericContainer<*> {
+            return GenericContainer(image)
+                .withExposedPorts(port)
+                .withNetwork(network)
+                .withNetworkAliases(alias)
+                .waitingFor(Wait.forHttp("/").forPort(port).forStatusCode(200))
         }
 
         fun prometheusConfig(services: List<KachiServiceContainer>): String {

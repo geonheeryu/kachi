@@ -12,6 +12,8 @@ ROOT = Path(__file__).resolve().parents[3]
 DOC = ROOT / "docs/모니터링.md"
 DASHBOARDS = ROOT / "infra/grafana/dashboards"
 ALERT_RULES = ROOT / "infra/grafana/provisioning/alerting/alert-rules.yaml"
+# 문서의 표에 적는 지표의 이름(프레임워크가 내는 지표는 `DashboardE2ETest`가 확인)
+DOCUMENTED = r"(?:(?:kachi|te|grpc|collection|kafka_(?:consumergroup|topic)|mongodb_ss|mysql|redis)_\w+|mongodb_up)"
 RETENTION_SECONDS = 15 * 24 * 3600
 UNIT_SECONDS = {"s": 1, "m": 60, "h": 3600, "d": 86400}
 
@@ -109,10 +111,13 @@ def expand(pattern: str) -> list[str]:
 def used_names(expr: str) -> list[tuple[str, bool]]:
     """조회식이 쓰는 이름과 정규식 여부를 모으는 함수."""
     names = []
-    for pattern in re.findall(r'__name__=~"((?:kachi|te|grpc)_[^"]+)"', expr):
-        names += [(pattern, True)] if ".+" in pattern else [(name, False) for name in expand(pattern)]
+    for pattern in re.findall(r'__name__=~"([^"]+)"', expr):
+        if ".+" not in pattern:
+            names += [(name, False) for name in expand(pattern) if re.fullmatch(DOCUMENTED, name)]
+        elif re.match(r"(?:kachi|te|grpc)_", pattern):
+            names.append((pattern, True))
     bare = re.sub(r'"[^"]*"', '""', expr)
-    return names + [(name, False) for name in re.findall(r"\b(?:kachi|te|grpc|collection|kafka_(?:consumergroup|topic))_\w+", bare)]
+    return names + [(name, False) for name in re.findall(rf"\b{DOCUMENTED}", bare)]
 
 
 class MetricNamesTests(unittest.TestCase):

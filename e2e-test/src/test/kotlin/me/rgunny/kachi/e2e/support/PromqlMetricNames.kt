@@ -9,7 +9,7 @@ private val STRING = Regex(""""[^"]*"""")
 private val NOT_A_METRIC = Regex("""\{[^}]*}|\[[^]]*]|\b(by|without|on|ignoring|group_left|group_right)\s*\([^)]*\)""")
 
 /** 함수 이름이 아닌 식별자. */
-private val IDENTIFIER = Regex("""\b[a-z_][a-z0-9_]*\b(?!\s*\()""")
+private val IDENTIFIER = Regex("""\b[a-zA-Z_][a-zA-Z0-9_]*\b(?!\s*\()""")
 
 private val KEYWORDS = setOf("and", "or", "unless", "offset", "bool")
 

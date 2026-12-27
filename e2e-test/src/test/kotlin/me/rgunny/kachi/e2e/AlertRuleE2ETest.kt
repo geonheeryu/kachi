@@ -43,6 +43,8 @@ class AlertRuleE2ETest : KachiObservabilityE2ETestBase() {
         /** broker가 살아 있으면 늘 나오는 시계열. */
         const val SUMMARY_TOPIC = "kafka_topic_partition_current_offset{topic=\"ai.summary.created\",partition=\"0\"}"
         const val EXPORTER_UP = "up{job=\"kafka-exporter\",instance=\"kafka-exporter\"}"
+        const val MYSQL_UP = "mysql_up{job=\"mysql-exporter\",instance=\"mysql-exporter\"}"
+        const val REDIS_UP = "redis_up{job=\"redis-exporter\",instance=\"redis-exporter\"}"
 
         const val COLLECTION_RUN = "kachi_collector_run_total{result=\"succeeded\"}"
         const val COLLECTION_PARTIAL_RUN = "kachi_collector_run_total{result=\"partially_failed\"}"
@@ -127,6 +129,9 @@ class AlertRuleE2ETest : KachiObservabilityE2ETestBase() {
 
         val AI_DLT_ALERT = listOf(mapOf("topic" to AI_DLT_TOPIC))
         val ASSEMBLY_DLT_ALERT = listOf(mapOf("topic" to ASSEMBLY_DLT_TOPIC))
+
+        /** 10분부터 MySQL의 값만 [after]로 바뀌는 상태를 만드는 함수. */
+        fun mysqlLost(after: Int?) = mapOf(MYSQL_UP to gauge { if (it < 10) 1 else after }, REDIS_UP to constant(1))
 
         val AI_SERVICE_DOWN = mapOf("up{$AI_SERVICE}" to gauge { if (it < 20) 1 else 0 })
 
@@ -288,6 +293,10 @@ class AlertRuleE2ETest : KachiObservabilityE2ETestBase() {
             AlertRuleCase("kachi-kafka-unreadable", "broker가 죽은 지 2분", BROKER_DOWN, 12, listOf(mapOf("job" to "kafka-exporter", "instance" to "kafka-exporter"))),
             AlertRuleCase("kachi-kafka-unreadable", "broker가 죽은 지 1분", BROKER_DOWN, 11, QUIET),
             AlertRuleCase("kachi-kafka-unreadable", "exporter가 죽음", mapOf(EXPORTER_UP to constant(0)), 60, QUIET),
+
+            AlertRuleCase("kachi-store-unreachable", "MySQL에 접속하지 못한 지 2분", mysqlLost(after = 0), 12, listOf(mapOf("store" to "MySQL"))),
+            AlertRuleCase("kachi-store-unreachable", "MySQL에 접속하지 못한 지 1분", mysqlLost(after = 0), 11, QUIET),
+            AlertRuleCase("kachi-store-unreachable", "exporter가 죽음", mysqlLost(after = null), 60, QUIET),
 
             AlertRuleCase("kachi-consumer-failing", "메시지 하나에 걸린 지 26분", CONSUMER_STUCK, 47, listOf(mapOf("job" to "ai-service"))),
             AlertRuleCase("kachi-consumer-failing", "메시지 하나에 걸린 지 25분", CONSUMER_STUCK, 46, QUIET),

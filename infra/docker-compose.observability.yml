@@ -33,6 +33,56 @@ services:
       kafka:
         condition: service_healthy
 
+  mysql-exporter:
+    # v0.21.0의 digest
+    image: prom/mysqld-exporter@sha256:afad0c59a154fea24ca5ea0e6f95f2b0b168601b111266963dc8a347715b5318
+    container_name: kachi-mysql-exporter
+    networks: [app-network, metrics-network]
+    environment:
+      MYSQLD_EXPORTER_PASSWORD: ${MYSQL_EXPORTER_PASSWORD:-}
+    command:
+      - "--mysqld.address=mysql:3306"
+      - "--mysqld.username=kachi_exporter"
+      # 이 계정에 없는 권한이나 Percona 플러그인이 있어야 읽히는 collector
+      - "--no-collect.slave_status"
+      - "--no-collect.info_schema.innodb_cmp"
+      - "--no-collect.info_schema.innodb_cmpmem"
+      - "--no-collect.info_schema.query_response_time"
+    depends_on:
+      mysql:
+        condition: service_healthy
+
+  mongodb-exporter:
+    # 0.56.0의 digest
+    image: percona/mongodb_exporter@sha256:2c74ea4e64550c152146f5c8abee2abe911ad4321b65a921e423c6716371675a
+    container_name: kachi-mongodb-exporter
+    networks: [app-network, metrics-network]
+    command:
+      - "--mongodb.uri=mongodb://mongo:27017/?directConnection=true"
+      - "--collector.diagnosticdata"
+    depends_on:
+      mongo:
+        condition: service_healthy
+
+  redis-exporter:
+    # v1.100.0의 digest
+    image: oliver006/redis_exporter@sha256:726d1dfe7f19aba7118541081a4991e367f6e6fda012756ab3cea3a3a9852ea9
+    container_name: kachi-redis-exporter
+    networks: [app-network, metrics-network]
+    environment:
+      REDIS_ADDR: redis://redis:6379
+      REDIS_USER: exporter
+      REDIS_PASSWORD: ${REDIS_EXPORTER_PASSWORD:-}
+    command:
+      # exporter 계정에 없는 권한(CONFIG, CLIENT)을 쓰는 조회
+      - "--config-command=-"
+      - "--set-client-name=false"
+      # Redis의 응답을 기다리는 시간(Prometheus의 수집 제한 10초보다 짧음)
+      - "--connection-timeout=5s"
+    depends_on:
+      redis:
+        condition: service_healthy
+
   grafana:
     image: grafana/grafana:11.4.0
     container_name: kachi-grafana
