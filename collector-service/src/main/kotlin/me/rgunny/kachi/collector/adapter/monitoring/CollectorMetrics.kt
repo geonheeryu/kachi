@@ -3,6 +3,7 @@ package me.rgunny.kachi.collector.adapter.monitoring
 import io.micrometer.core.instrument.Counter
 import io.micrometer.core.instrument.MeterRegistry
 import me.rgunny.kachi.collector.application.port.inbound.collection.model.CollectionRunResult
+import me.rgunny.kachi.collector.application.port.inbound.collection.model.ProviderRunResult
 import me.rgunny.kachi.collector.domain.CollectionRunStatus
 import me.rgunny.kachi.collector.domain.NewsSource
 import me.rgunny.kachi.collector.domain.ProviderFailureReason
@@ -45,6 +46,8 @@ class CollectorMetrics(
                 .increment(providerResult.savedCount.toDouble())
             articlesCounter(source, CollectorMetricContract.ARTICLES_DUPLICATED)
                 .increment(providerResult.duplicateCount.toDouble())
+            articlesCounter(source, CollectorMetricContract.ARTICLES_EXPIRED)
+                .increment(expiredCount(providerResult).toDouble())
         }
     }
 
@@ -90,6 +93,10 @@ class CollectorMetrics(
             // 끝난 실행에 올 수 없는 상태
             CollectionRunStatus.RUNNING -> CollectorMetricContract.RUN_ERROR
         }
+    }
+
+    private fun expiredCount(result: ProviderRunResult): Int {
+        return result.fetchedCount - result.savedCount - result.duplicateCount
     }
 
     private fun recordRun(result: String, elapsed: Duration) {
@@ -153,7 +160,8 @@ class CollectorMetrics(
         val ARTICLE_RESULTS = listOf(
             CollectorMetricContract.ARTICLES_FETCHED,
             CollectorMetricContract.ARTICLES_SAVED,
-            CollectorMetricContract.ARTICLES_DUPLICATED
+            CollectorMetricContract.ARTICLES_DUPLICATED,
+            CollectorMetricContract.ARTICLES_EXPIRED
         )
     }
 }

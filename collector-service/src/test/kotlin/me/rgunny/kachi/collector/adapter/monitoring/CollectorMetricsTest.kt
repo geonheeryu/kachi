@@ -22,14 +22,14 @@ class CollectorMetricsTest {
     private val metrics = CollectorMetrics(registry)
 
     @Test
-    @DisplayName("끝난 실행의 결과와 provider별 조회·저장·중복 수를 기록한다")
+    @DisplayName("끝난 실행의 결과와 provider별 조회·저장·중복·기한 초과 수를 기록한다")
     fun recordCompletedRun() {
         val result = CollectorTestFixture.collectionRunResult(
             status = CollectionRunStatus.PARTIALLY_FAILED,
             providerResults = listOf(
                 CollectorTestFixture.providerRunResult(
                     source = NewsSource.NAVER,
-                    fetchedCount = 5,
+                    fetchedCount = 9,
                     savedCount = 3,
                     duplicateCount = 2
                 ),
@@ -41,9 +41,10 @@ class CollectorMetricsTest {
 
         assertCounter(CollectorMetricContract.RUN, 1.0, "result", "partially_failed")
         assertTimerCount(CollectorMetricContract.RUN_DURATION, 1, "result", "partially_failed")
-        assertCounter(CollectorMetricContract.ARTICLES, 5.0, "provider", "NAVER", "result", "fetched")
+        assertCounter(CollectorMetricContract.ARTICLES, 9.0, "provider", "NAVER", "result", "fetched")
         assertCounter(CollectorMetricContract.ARTICLES, 3.0, "provider", "NAVER", "result", "saved")
         assertCounter(CollectorMetricContract.ARTICLES, 2.0, "provider", "NAVER", "result", "duplicated")
+        assertCounter(CollectorMetricContract.ARTICLES, 4.0, "provider", "NAVER", "result", "expired")
         assertCounter(CollectorMetricContract.ARTICLES, 0.0, "provider", "GOOGLE", "result", "fetched")
     }
 
@@ -173,7 +174,7 @@ class CollectorMetricsTest {
 
         CollectorMetrics(prometheusRegistry).registerProviderSeries(NewsSource.GOOGLE)
 
-        val articles = listOf("fetched", "saved", "duplicated")
+        val articles = listOf("fetched", "saved", "duplicated", "expired")
             .map { "kachi_collector_articles_total{provider=\"GOOGLE\",result=\"$it\"} 0.0" }
         val failedCalls = ProviderFailureReason.entries.map {
             "kachi_collector_provider_call_total{failure_reason=\"$it\",provider=\"GOOGLE\",result=\"failed\"} 0.0"

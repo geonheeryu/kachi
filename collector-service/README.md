@@ -50,6 +50,7 @@ CollectorOutboxRelayScheduler
 
 `CollectNewsCommand.keywords`가 비어 있으면 `user-service`에서 활성 키워드를 조회한다.
 수동 실행 요청에서 키워드를 직접 넘기면 해당 키워드만 수집한다.
+발행된 지 `kachi.collector.news.max-age`(기본 `48h`)를 넘긴 기사는 저장하지 않는다.
 
 ## API
 
