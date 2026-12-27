@@ -27,14 +27,17 @@ dependencies {
 
     // Spring
     implementation("org.springframework.boot:spring-boot-starter-webflux")
-    implementation("org.springframework.boot:spring-boot-starter-data-mongodb-reactive")
     implementation("org.springframework.boot:spring-boot-starter-validation")
     implementation("org.springframework.boot:spring-boot-starter-actuator")
     implementation("io.micrometer:micrometer-registry-prometheus")
     implementation("tools.jackson.module:jackson-module-kotlin")
 
-    // jOOQ(버전은 Spring Boot가 정함)
-    implementation("org.jooq:jooq")
+    // Database
+    implementation("org.springframework.boot:spring-boot-starter-jooq")
+    implementation("org.springframework.boot:spring-boot-flyway")
+    implementation("org.flywaydb:flyway-core")
+    implementation("org.flywaydb:flyway-mysql")
+    runtimeOnly("com.mysql:mysql-connector-j")
 
     // Messaging
     implementation("org.springframework.boot:spring-boot-starter-kafka")
@@ -44,7 +47,7 @@ dependencies {
 
     // Test
     testImplementation("org.springframework.boot:spring-boot-webflux-test")
-    testImplementation("org.springframework.boot:spring-boot-data-mongodb-test")
+    testImplementation("org.springframework.boot:spring-boot-jooq-test")
     testImplementation("org.springframework.boot:spring-boot-starter-kafka-test")
     testImplementation("org.jetbrains.kotlin:kotlin-test-junit5")
     testImplementation("com.tngtech.archunit:archunit-junit5:1.3.0")
@@ -52,14 +55,8 @@ dependencies {
 
     // TestContainers
     testImplementation("org.springframework.boot:spring-boot-testcontainers")
-    testImplementation("org.testcontainers:testcontainers-mongodb")
     testImplementation("org.testcontainers:testcontainers-kafka")
     testImplementation("org.testcontainers:testcontainers-mysql")
-
-    // 만든 jOOQ 코드를 MySQL에서 확인하는 테스트
-    testImplementation("org.flywaydb:flyway-core")
-    testRuntimeOnly("org.flywaydb:flyway-mysql")
-    testRuntimeOnly("com.mysql:mysql-connector-j")
 }
 
 tasks.withType<Test> {

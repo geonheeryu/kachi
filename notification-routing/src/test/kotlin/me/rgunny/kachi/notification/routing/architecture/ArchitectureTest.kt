@@ -129,10 +129,10 @@ class ArchitectureTest {
 
         @ArchTest
         @JvmField
-        val mongo_documents_only_in_persistence_adapter: ArchRule = classes()
-            .that().areAnnotatedWith("org.springframework.data.mongodb.core.mapping.Document")
-            .should().resideInAPackage("..routing.adapter.outbound.persistence..")
-            .allowEmptyShould(true)
+        val jooq_only_in_persistence_adapter: ArchRule = noClasses()
+            .that().resideOutsideOfPackage("..routing.adapter.outbound.persistence..")
+            .should().dependOnClassesThat()
+            .resideInAPackage("org.jooq..")
 
         @ArchTest
         @JvmField

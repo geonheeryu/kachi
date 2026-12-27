@@ -5,7 +5,7 @@ import org.springframework.boot.test.context.TestConfiguration
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection
 import org.springframework.context.annotation.Bean
 import org.testcontainers.kafka.KafkaContainer
-import org.testcontainers.mongodb.MongoDBContainer
+import org.testcontainers.mysql.MySQLContainer
 
 /**
  * 전체 컨텍스트 통합 테스트가 쓰는 인프라 컨테이너.
@@ -16,8 +16,8 @@ class RoutingTestContainersConfig {
 
     @Bean
     @ServiceConnection
-    fun mongoContainer(): MongoDBContainer {
-        return MongoDBContainer("mongo:7.0").withReplicaSet()
+    fun mysqlContainer(): MySQLContainer {
+        return MySQLContainer("mysql:8.4")
     }
 
     @Bean

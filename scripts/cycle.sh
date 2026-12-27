@@ -172,7 +172,7 @@ start_grafana() {
 # stdin으로 넣으면 mongosh가 REPL로 읽어 여러 줄 문장이 SyntaxError가 되고도 0으로 끝나므로 --eval로 넣는다.
 create_mongo_indexes() {
   local script body
-  for script in notification-indexes.js notification-routing-indexes.js ai-indexes.js; do
+  for script in notification-indexes.js ai-indexes.js; do
     if ! body="$(<"$ROOT/infra/mongo/$script")" || [[ -z "$body" ]]; then
       echo "mongo index failed: cannot read infra/mongo/$script" >&2
       return 1

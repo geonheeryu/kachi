@@ -62,7 +62,7 @@ services() {
     user) echo "mysql redis" ;;
     collector) echo "mongo" ;;
     ai) echo "mongo kafka" ;;
-    notification) echo "mongo redis kafka" ;;
+    notification) echo "mysql mongo redis kafka" ;;
     story) echo "mongo kafka tei-embedding tei-reranker qdrant" ;;
     core) echo "mysql redis mongo kafka" ;;
     all) echo "mysql redis mongo kafka tei-embedding tei-reranker qdrant prometheus grafana" ;;

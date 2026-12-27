@@ -36,6 +36,7 @@ kachi의 notification 컨텍스트를 한곳에서 읽는 문서다. 핵심만 �
 
 - Kotlin, Java 21, Spring Boot 4 (WebFlux, Coroutines)
 - MongoDB replica set: 알림·outbox·이력·DLT 저장과 트랜잭션
+- MySQL, jOOQ, Flyway: 라우팅 작업 저장
 - Redis: 멱등 마커, 수신 주소 캐시
 - Kafka: 단계 사이의 전달과 재전달, DLT
 - Micrometer, Prometheus, Grafana
@@ -167,7 +168,7 @@ core에는 `NotificationSender` 포트(`supports(channel)`, `send`)만 둔다. v
 | 층 | 환경 | 검증하는 것 |
 | --- | --- | --- |
 | 도메인·유스케이스 | fake 포트, 고정 Clock | 상태 전이 가드, 재시도 판정, claim 경합과 늦은 결과의 분기 |
-| adapter 통합 | Testcontainers MongoDB replica set, Redis | 조건부 update의 원자성, 트랜잭션 롤백, unique index, TTL |
+| adapter 통합 | Testcontainers MongoDB replica set, MySQL, Redis | 조건부 update의 원자성, 트랜잭션 롤백, unique index, TTL |
 | 경계 계약 | Testcontainers Kafka | 실제 broker에서 소비해 발행하기까지의 계약, 모르는 스키마 버전의 DLT |
 | e2e | bootJar 컨테이너 7개 | 기사 수집부터 발송 완료까지, 프로세스 사이의 타이밍 |
 
@@ -253,7 +254,7 @@ kachi:
 ## 8. 실행
 
 ```sh
-./scripts/infra.sh notification start        # MongoDB, Redis, Kafka
+./scripts/infra.sh notification start        # MySQL, MongoDB, Redis, Kafka
 ./scripts/app.sh notification-routing start
 ./scripts/app.sh notification-service start
 ./scripts/app.sh notification-worker start

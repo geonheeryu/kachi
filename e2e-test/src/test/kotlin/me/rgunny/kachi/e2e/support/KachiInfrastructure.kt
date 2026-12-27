@@ -78,8 +78,9 @@ class KachiInfrastructure : AutoCloseable {
 
     val kafkaBootstrapInNetwork: String = "$KAFKA_ALIAS:$KAFKA_INTERNAL_PORT"
 
-    val mysqlJdbcUrlInNetwork: String =
-        "jdbc:mysql://$MYSQL_ALIAS:3306/$MYSQL_DATABASE?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=Asia/Seoul"
+    fun mysqlJdbcUrlInNetwork(database: String): String {
+        return "jdbc:mysql://$MYSQL_ALIAS:3306/$database?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=Asia/Seoul"
+    }
 
     fun mysqlConnection(database: String, user: String, password: String): Connection {
         val port = mysql.getMappedPort(MySQLContainer.MYSQL_PORT)

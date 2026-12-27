@@ -10,17 +10,20 @@ import io.micrometer.core.instrument.MeterRegistry
 import me.rgunny.kachi.notification.contract.NotificationChannel
 import me.rgunny.kachi.notification.contract.NotificationRequestedEvent
 import me.rgunny.kachi.notification.routing.adapter.monitoring.NotificationRoutingMetricContract
-import me.rgunny.kachi.notification.routing.adapter.outbound.persistence.job.RoutingJobDocument
+import me.rgunny.kachi.notification.routing.adapter.outbound.persistence.JdbcTransactionRunner
+import me.rgunny.kachi.notification.routing.adapter.outbound.persistence.jooq.tables.RoutingJobs.ROUTING_JOBS
 import me.rgunny.kachi.notification.routing.application.service.RoutingEventKey
 import me.rgunny.kachi.notification.routing.application.service.RoutingRequestId
 import me.rgunny.kachi.notification.routing.config.NotificationRoutingProperties
 import me.rgunny.kachi.notification.routing.support.RoutingTestFixture
 import me.rgunny.kachi.notification.routing.support.TestStubResponse
 import me.rgunny.kachi.notification.routing.support.TestStubServer
+import kotlinx.coroutines.runBlocking
 import org.apache.kafka.clients.consumer.ConsumerConfig
 import org.apache.kafka.clients.consumer.ConsumerRecord
 import org.apache.kafka.clients.consumer.KafkaConsumer
 import org.apache.kafka.common.serialization.StringDeserializer
+import org.jooq.DSLContext
 import org.junit.jupiter.api.AfterAll
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.DisplayName
@@ -28,9 +31,7 @@ import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.context.annotation.Import
-import org.springframework.data.mongodb.core.ReactiveMongoTemplate
 import org.springframework.kafka.core.KafkaTemplate
-import org.springframework.test.context.ActiveProfiles
 import org.springframework.test.context.DynamicPropertyRegistry
 import org.springframework.test.context.DynamicPropertySource
 import org.testcontainers.kafka.KafkaContainer
@@ -42,7 +43,6 @@ import tools.jackson.databind.json.JsonMapper
  * 입력은 producer 계약 타입(`ai-contract`)으로 만들어 발행하고, 출력은 소비자 계약 타입(`notification-contract`)으로 읽는다.
  * user-service는 테스트 JVM 안의 stub이 받는다. broker 경계에서 key·payload가 계약과 맞는지만 본다.
  */
-@ActiveProfiles("test")
 @SpringBootTest
 @Import(RoutingTestContainersConfig::class)
 class RoutingKafkaContractIntegrationTest {
@@ -57,7 +57,10 @@ class RoutingKafkaContractIntegrationTest {
     private lateinit var properties: NotificationRoutingProperties
 
     @Autowired
-    private lateinit var mongoTemplate: ReactiveMongoTemplate
+    private lateinit var dsl: DSLContext
+
+    @Autowired
+    private lateinit var transactionRunner: JdbcTransactionRunner
 
     @Autowired
     private lateinit var jsonMapper: JsonMapper
@@ -68,7 +71,7 @@ class RoutingKafkaContractIntegrationTest {
     @BeforeEach
     fun resetState() {
         userService.reset()
-        mongoTemplate.remove(RoutingJobDocument::class.java).all().block()
+        runBlocking { transactionRunner.run { dsl.deleteFrom(ROUTING_JOBS).execute() } }
     }
 
     @Test

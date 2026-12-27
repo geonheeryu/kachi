@@ -197,6 +197,8 @@ MySQL 8.0은 현재 사용하는 `com.mysql:mysql-connector-j`와 호환되고, 
 
 ### 설정 파일 분리
 
+> 현행: docs/user-intervention.md
+
 `application.yaml`에는 환경변수 기반 필수 설정 구조를 둔다.
 운영 또는 CI에서 값이 누락되면 애플리케이션 기동 시점에 바로 드러나게 하기 위함이다.
 
