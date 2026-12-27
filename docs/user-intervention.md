@@ -34,6 +34,7 @@
 - [ ] 위의 키를 바꿨거나, MySQL volume이 이미 있는 머신에서 처음 넣었으면 [비밀번호와 암호화 키 교체](../user-service/README.md#비밀번호와-암호화-키-교체)를 한 번 실행한다.
 - [ ] `.env.local`에 `NOTIFICATION_ROUTING_MYSQL_PASSWORD`를 넣고 `./scripts/infra.sh mysql start`를 실행한다. 이 명령이 라우팅의 DB 계정을 만들고 비밀번호를 맞추며, 값이 비어 있으면 notification-routing이 DB에 접속하지 못해 뜨지 않는다. 비밀번호를 만드는 명령은 `.env.example`에 있다.
   - `kachi_notification_service`와 `kachi_notification_worker` 계정이 이미 있으면 `NOTIFICATION_SERVICE_MYSQL_PASSWORD`와 `NOTIFICATION_WORKER_MYSQL_PASSWORD`도 넣고 실행한다. 두 계정은 이 저장소에 공개된 옛 기본 비밀번호로 만들어졌을 수 있고, 값이 빈 계정의 비밀번호는 바뀌지 않는다.
+- [ ] `.env.local`에 `MYSQL_EXPORTER_PASSWORD`와 `REDIS_EXPORTER_PASSWORD`를 넣는다. 하나라도 비면 `./scripts/cycle.sh start`가 키 이름을 남기고 실패한다. 만드는 명령은 `.env.example`에 있다.
 - [ ] `.env.local`에 Grafana의 필수 키 셋을 넣는다. 하나라도 비면 Grafana가 뜨지 않는다.
   - `GRAFANA_ADMIN_PASSWORD`, `GRAFANA_SECRET_KEY`: 만드는 명령은 `.env.example`에 있다.
   - `GRAFANA_ALERT_SLACK_WEBHOOK_URL`: Slack 앱 관리 화면의 **Incoming Webhooks** > **Add New Webhook to Workspace**에서 장애 알람을 받을 채널을 골라 발급받는다. 관리자 알림과 한 채널에서 보려면 `KACHI_ADMIN_SLACK_WEBHOOK_URL`과 같은 값을 넣는다.

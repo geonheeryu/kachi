@@ -2,7 +2,7 @@
   "annotations": {
     "list": []
   },
-  "description": "서비스, 추론 서버, Qdrant가 응답하는지, 메시지 소비와 자원에 이상이 없는지 본다. 업무의 상태는 각 서비스의 화면에서 본다.",
+  "description": "서비스, 추론 서버, 저장소가 응답하는지, 메시지 소비와 자원에 이상이 없는지 본다. 업무의 상태는 각 서비스의 화면에서 본다.",
   "editable": false,
   "fiscalYearStartMonth": 0,
   "graphTooltip": 1,
@@ -42,7 +42,7 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
-      "description": "지표 요청에 응답하지 않는 서비스, 추론 서버, Qdrant, Prometheus의 수. 어느 것인지는 아래 \"응답 상태\"에 있다. Kafka, MongoDB, MySQL, Redis는 세지 않는다.",
+      "description": "응답하지 않는 서비스, 추론 서버, Qdrant, Prometheus, exporter와 exporter가 접속하지 못한 MySQL, MongoDB, Redis의 수. 어느 것인지는 아래 \"응답 상태\"에 있다. Kafka는 세지 않는다.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -100,7 +100,7 @@
             "uid": "prometheus"
           },
           "editorMode": "code",
-          "expr": "count(up) - sum(up)",
+          "expr": "count({__name__=~\"up|mysql_up|mongodb_up|redis_up\"}) - sum({__name__=~\"up|mysql_up|mongodb_up|redis_up\"})",
           "legendFormat": "__auto",
           "refId": "A",
           "instant": true,
@@ -513,7 +513,7 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
-      "description": "빨간 구간은 지표 요청에 응답하지 않은 때다. 서비스가 죽었거나 지표 포트에 연결하지 못한 것이다.",
+      "description": "빨간 구간은 지표 요청에 응답하지 않은 때다. 서비스가 죽었거나 지표 포트에 연결하지 못한 것이다. MySQL, MongoDB, Redis의 빨간 구간은 exporter가 그 저장소에 접속하지 못한 때다.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -559,7 +559,7 @@
         "overrides": []
       },
       "gridPos": {
-        "h": 10,
+        "h": 15,
         "w": 24,
         "x": 0,
         "y": 6
@@ -590,6 +590,17 @@
           "expr": "min by (job) (up)",
           "legendFormat": "{{job}}",
           "refId": "A",
+          "range": true
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "editorMode": "code",
+          "expr": "min by (store) (label_replace(mysql_up, \"store\", \"MySQL\", \"\", \"\") or label_replace(mongodb_up, \"store\", \"MongoDB\", \"\", \"\") or label_replace(redis_up, \"store\", \"Redis\", \"\", \"\"))",
+          "legendFormat": "{{store}}",
+          "refId": "B",
           "range": true
         }
       ],
@@ -747,7 +758,7 @@
         "h": 8,
         "w": 8,
         "x": 0,
-        "y": 16
+        "y": 21
       },
       "id": 10,
       "options": {
@@ -930,7 +941,7 @@
         "h": 8,
         "w": 8,
         "x": 8,
-        "y": 16
+        "y": 21
       },
       "id": 11,
       "maxDataPoints": 2200,
@@ -1113,7 +1124,7 @@
         "h": 8,
         "w": 8,
         "x": 16,
-        "y": 16
+        "y": 21
       },
       "id": 12,
       "options": {
@@ -1150,7 +1161,7 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 24
+        "y": 29
       },
       "id": 13,
       "panels": [],
@@ -1203,7 +1214,7 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 25
+        "y": 30
       },
       "id": 14,
       "options": {
@@ -1390,7 +1401,7 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 25
+        "y": 30
       },
       "id": 15,
       "options": {
@@ -1488,7 +1499,7 @@
         "h": 6,
         "w": 24,
         "x": 0,
-        "y": 33
+        "y": 38
       },
       "id": 16,
       "maxDataPoints": 2200,
@@ -1581,7 +1592,7 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 39
+        "y": 44
       },
       "id": 34,
       "options": {
@@ -1663,7 +1674,7 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 39
+        "y": 44
       },
       "id": 35,
       "options": {
@@ -1705,7 +1716,7 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 47
+        "y": 52
       },
       "id": 17,
       "panels": [],
@@ -1758,7 +1769,7 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 48
+        "y": 53
       },
       "id": 18,
       "maxDataPoints": 4400,
@@ -1841,7 +1852,7 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 48
+        "y": 53
       },
       "id": 19,
       "maxDataPoints": 750,
@@ -1924,7 +1935,7 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 56
+        "y": 61
       },
       "id": 20,
       "options": {
@@ -2005,7 +2016,7 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 56
+        "y": 61
       },
       "id": 21,
       "options": {
@@ -2047,7 +2058,7 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 64
+        "y": 69
       },
       "id": 22,
       "panels": [],
@@ -2205,7 +2216,7 @@
         "h": 8,
         "w": 8,
         "x": 0,
-        "y": 65
+        "y": 70
       },
       "id": 23,
       "options": {
@@ -2391,7 +2402,7 @@
         "h": 8,
         "w": 8,
         "x": 8,
-        "y": 65
+        "y": 70
       },
       "id": 24,
       "options": {
@@ -2574,7 +2585,7 @@
         "h": 8,
         "w": 8,
         "x": 16,
-        "y": 65
+        "y": 70
       },
       "id": 25,
       "options": {
@@ -2611,7 +2622,7 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 73
+        "y": 78
       },
       "id": 26,
       "panels": [],
@@ -2769,7 +2780,7 @@
         "h": 8,
         "w": 8,
         "x": 0,
-        "y": 74
+        "y": 79
       },
       "id": 27,
       "options": {
@@ -2952,7 +2963,7 @@
         "h": 8,
         "w": 8,
         "x": 8,
-        "y": 74
+        "y": 79
       },
       "id": 28,
       "options": {
@@ -3145,7 +3156,7 @@
         "h": 8,
         "w": 8,
         "x": 16,
-        "y": 74
+        "y": 79
       },
       "id": 29,
       "options": {
@@ -3238,7 +3249,7 @@
         "h": 6,
         "w": 24,
         "x": 0,
-        "y": 82
+        "y": 87
       },
       "id": 30,
       "maxDataPoints": 2200,
@@ -3291,7 +3302,989 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 88
+        "y": 93
+      },
+      "id": 36,
+      "panels": [],
+      "title": "MySQL, MongoDB, Redis",
+      "type": "row"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "description": "서버가 받은 명령의 수. exporter와 health check의 명령도 센다.",
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "fillOpacity": 0,
+            "showPoints": "never",
+            "spanNulls": false,
+            "stacking": {
+              "group": "A",
+              "mode": "none"
+            },
+            "thresholdsStyle": {
+              "mode": "off"
+            }
+          },
+          "unit": "ops",
+          "mappings": [],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "transparent",
+                "value": null
+              }
+            ]
+          },
+          "min": 0
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "MySQL"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#338ced"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "MongoDB"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#e76624"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Redis"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#00a888"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 0,
+        "y": 94
+      },
+      "id": 37,
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "editorMode": "code",
+          "expr": "sum(rate(mysql_global_status_questions[5m]))",
+          "legendFormat": "MySQL",
+          "refId": "A",
+          "range": true
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "editorMode": "code",
+          "expr": "sum(rate(mongodb_ss_opcounters[5m]))",
+          "legendFormat": "MongoDB",
+          "refId": "B",
+          "range": true
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "editorMode": "code",
+          "expr": "sum(rate(redis_commands_processed_total[5m]))",
+          "legendFormat": "Redis",
+          "refId": "C",
+          "range": true
+        }
+      ],
+      "title": "초당 명령",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "description": "서버가 받을 수 있는 연결 가운데 쓰는 비율. 1에 이르면 새 연결을 거절한다.",
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "fillOpacity": 0,
+            "showPoints": "never",
+            "spanNulls": false,
+            "stacking": {
+              "group": "A",
+              "mode": "none"
+            },
+            "thresholdsStyle": {
+              "mode": "off"
+            }
+          },
+          "unit": "percentunit",
+          "mappings": [],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "transparent",
+                "value": null
+              }
+            ]
+          },
+          "min": 0,
+          "max": 1
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "MySQL"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#338ced"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "MongoDB"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#e76624"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Redis"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#00a888"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 8,
+        "y": 94
+      },
+      "id": 38,
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "editorMode": "code",
+          "expr": "max(mysql_global_status_threads_connected) / max(mysql_global_variables_max_connections)",
+          "legendFormat": "MySQL",
+          "refId": "A",
+          "range": true
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "editorMode": "code",
+          "expr": "sum(mongodb_ss_connections{conn_type=\"current\"}) / sum(mongodb_ss_connections{conn_type=~\"current|available\"})",
+          "legendFormat": "MongoDB",
+          "refId": "B",
+          "range": true
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "editorMode": "code",
+          "expr": "max(redis_connected_clients) / max(redis_max_clients)",
+          "legendFormat": "Redis",
+          "refId": "C",
+          "range": true
+        }
+      ],
+      "title": "연결 사용률",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "description": "서버가 잰 작업 하나의 평균 시간. \"MongoDB 명령 시간\"만 오르고 이 값이 그대로면 network나 연결 pool을 본다.",
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "fillOpacity": 0,
+            "showPoints": "never",
+            "spanNulls": false,
+            "stacking": {
+              "group": "A",
+              "mode": "none"
+            },
+            "thresholdsStyle": {
+              "mode": "off"
+            }
+          },
+          "unit": "µs",
+          "mappings": [],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "transparent",
+                "value": null
+              }
+            ]
+          },
+          "min": 0
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "reads"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#338ced"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "writes"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#e76624"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "commands"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#00a888"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "transactions"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#d28e05"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 16,
+        "y": 94
+      },
+      "id": 39,
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "editorMode": "code",
+          "expr": "sum by (op_type) (rate(mongodb_ss_opLatencies_latency[5m])) / sum by (op_type) (rate(mongodb_ss_opLatencies_ops[5m]))",
+          "legendFormat": "{{op_type}}",
+          "refId": "A",
+          "range": true
+        }
+      ],
+      "title": "MongoDB 처리 시간",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "description": "최근 10분에 10초(long_query_time)를 넘긴 쿼리의 수와, 다른 transaction이 잠근 행을 기다린 횟수.",
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "fillOpacity": 0,
+            "showPoints": "never",
+            "spanNulls": false,
+            "stacking": {
+              "group": "A",
+              "mode": "none"
+            },
+            "thresholdsStyle": {
+              "mode": "off"
+            },
+            "axisSoftMax": 2
+          },
+          "unit": "short",
+          "mappings": [],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "transparent",
+                "value": null
+              }
+            ]
+          },
+          "min": 0
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "느린 쿼리"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#338ced"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "row lock 대기"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#e76624"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 0,
+        "y": 102
+      },
+      "id": 40,
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "editorMode": "code",
+          "expr": "sum(increase(mysql_global_status_slow_queries[10m]))",
+          "legendFormat": "느린 쿼리",
+          "refId": "A",
+          "range": true
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "editorMode": "code",
+          "expr": "sum(increase(mysql_global_status_innodb_row_lock_waits[10m]))",
+          "legendFormat": "row lock 대기",
+          "refId": "B",
+          "range": true
+        }
+      ],
+      "title": "MySQL 느린 쿼리와 row lock 대기",
+      "type": "timeseries",
+      "maxDataPoints": 2200
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "description": "디스크를 읽지 않고 메모리에서 찾은 page의 비율. 내려간 채로 있으면 buffer pool이 데이터보다 작다.",
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "fillOpacity": 0,
+            "showPoints": "never",
+            "spanNulls": false,
+            "stacking": {
+              "group": "A",
+              "mode": "none"
+            },
+            "thresholdsStyle": {
+              "mode": "off"
+            }
+          },
+          "unit": "percentunit",
+          "mappings": [],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "transparent",
+                "value": null
+              }
+            ]
+          },
+          "min": 0,
+          "max": 1
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "적중률"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#338ced"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 8,
+        "y": 102
+      },
+      "id": 41,
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "editorMode": "code",
+          "expr": "1 - sum(rate(mysql_global_status_innodb_buffer_pool_reads[5m])) / sum(rate(mysql_global_status_innodb_buffer_pool_read_requests[5m]))",
+          "legendFormat": "적중률",
+          "refId": "A",
+          "range": true
+        }
+      ],
+      "title": "MySQL buffer pool 적중률",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "description": "cache에 든 데이터와 아직 디스크에 쓰지 않은 데이터의 비율. 사용이 95%, 쓰지 않은 데이터가 20%를 넘으면 요청이 cache를 비우는 일을 함께 해 느려진다.",
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "fillOpacity": 0,
+            "showPoints": "never",
+            "spanNulls": false,
+            "stacking": {
+              "group": "A",
+              "mode": "none"
+            },
+            "thresholdsStyle": {
+              "mode": "off"
+            }
+          },
+          "unit": "percentunit",
+          "mappings": [],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "transparent",
+                "value": null
+              }
+            ]
+          },
+          "min": 0,
+          "max": 1
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "사용"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#338ced"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "쓰지 않은 데이터"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#e76624"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 16,
+        "y": 102
+      },
+      "id": 42,
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "editorMode": "code",
+          "expr": "sum(mongodb_ss_wt_cache_bytes_currently_in_the_cache) / sum(mongodb_ss_wt_cache_maximum_bytes_configured)",
+          "legendFormat": "사용",
+          "refId": "A",
+          "range": true
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "editorMode": "code",
+          "expr": "sum(mongodb_ss_wt_cache_tracked_dirty_bytes_in_the_cache) / sum(mongodb_ss_wt_cache_maximum_bytes_configured)",
+          "legendFormat": "쓰지 않은 데이터",
+          "refId": "B",
+          "range": true
+        }
+      ],
+      "title": "MongoDB cache 사용률",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "description": "lock을 얻으려고 기다리는 작업의 수. 0이 아닌 채로 있으면 처리 시간이 함께 오른다.",
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "fillOpacity": 0,
+            "showPoints": "never",
+            "spanNulls": false,
+            "stacking": {
+              "group": "A",
+              "mode": "none"
+            },
+            "thresholdsStyle": {
+              "mode": "off"
+            },
+            "axisSoftMax": 2
+          },
+          "unit": "short",
+          "mappings": [],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "transparent",
+                "value": null
+              }
+            ]
+          },
+          "min": 0
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "읽기"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#338ced"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "쓰기"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#e76624"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 110
+      },
+      "id": 43,
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "editorMode": "code",
+          "expr": "sum(mongodb_ss_globalLock_currentQueue{count_type=\"readers\"})",
+          "legendFormat": "읽기",
+          "refId": "A",
+          "range": true
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "editorMode": "code",
+          "expr": "sum(mongodb_ss_globalLock_currentQueue{count_type=\"writers\"})",
+          "legendFormat": "쓰기",
+          "refId": "B",
+          "range": true
+        }
+      ],
+      "title": "MongoDB에서 기다리는 읽기와 쓰기",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "description": "Redis가 쓰는 메모리. 상한을 두지 않아 계속 오르면 컨테이너의 메모리를 다 쓴다.",
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "fillOpacity": 0,
+            "showPoints": "never",
+            "spanNulls": false,
+            "stacking": {
+              "group": "A",
+              "mode": "none"
+            },
+            "thresholdsStyle": {
+              "mode": "off"
+            }
+          },
+          "unit": "bytes",
+          "mappings": [],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "transparent",
+                "value": null
+              }
+            ]
+          },
+          "min": 0
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Redis"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#00a888"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 110
+      },
+      "id": 44,
+      "options": {
+        "legend": {
+          "calcs": [],
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "editorMode": "code",
+          "expr": "max(redis_memory_used_bytes)",
+          "legendFormat": "Redis",
+          "refId": "A",
+          "range": true
+        }
+      ],
+      "title": "Redis 메모리",
+      "type": "timeseries"
+    },
+    {
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 118
       },
       "id": 31,
       "panels": [],
@@ -3404,7 +4397,7 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 89
+        "y": 119
       },
       "id": 32,
       "options": {
@@ -3485,7 +4478,7 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 89
+        "y": 119
       },
       "id": 33,
       "options": {

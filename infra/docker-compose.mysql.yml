@@ -11,12 +11,15 @@ services:
       NOTIFICATION_SERVICE_MYSQL_PASSWORD: ${NOTIFICATION_SERVICE_MYSQL_PASSWORD:-}
       NOTIFICATION_WORKER_MYSQL_PASSWORD: ${NOTIFICATION_WORKER_MYSQL_PASSWORD:-}
       NOTIFICATION_ROUTING_MYSQL_PASSWORD: ${NOTIFICATION_ROUTING_MYSQL_PASSWORD:-}
+      # mysql-exporter 계정의 비밀번호(비면 그 계정을 만들지 않음)
+      MYSQL_EXPORTER_PASSWORD: ${MYSQL_EXPORTER_PASSWORD:-}
       TZ: Asia/Seoul
     ports:
       - "127.0.0.1:${MYSQL_PORT:-3306}:3306"
     volumes:
       - mysql-data:/var/lib/mysql
       - ./mysql/notification-databases.sh:/docker-entrypoint-initdb.d/notification-databases.sh:ro
+      - ./mysql/exporter-account.sh:/docker-entrypoint-initdb.d/exporter-account.sh:ro
     networks:
       - app-network
     healthcheck:

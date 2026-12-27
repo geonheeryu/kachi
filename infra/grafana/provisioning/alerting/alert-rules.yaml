@@ -611,6 +611,37 @@ groups:
         annotations:
           summary: '{{ if $values.C }}Kafka에서 topic을 2분 넘게 읽지 못하고 있다.{{ else }}Prometheus에서 Kafka의 상태를 읽지 못했다.{{ end }}'
 
+      - uid: kachi-store-unreachable
+        title: 저장소 응답 없음
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 600
+              to: 0
+            datasourceUid: prometheus
+            model:
+              refId: A
+              # exporter는 저장소가 죽어도 응답하고 이 값만 0이 됨
+              expr: 'min by (store) (label_replace(mysql_up, "store", "MySQL", "", "") or label_replace(mongodb_up, "store", "MongoDB", "", "") or label_replace(redis_up, "store", "Redis", "", ""))'
+              instant: true
+              range: false
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator:
+                    type: lt
+                    params: [1]
+        noDataState: OK
+        execErrState: Error
+        for: 2m
+        annotations:
+          summary: '{{ if $labels.store }}{{ $labels.store }}: exporter가 2분 넘게 접속하지 못하고 있다.{{ else }}Prometheus에서 저장소의 상태를 읽지 못했다.{{ end }}'
+
       - uid: kachi-consumer-failing
         title: 소비 실패 반복
         condition: C
