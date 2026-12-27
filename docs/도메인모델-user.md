@@ -25,39 +25,24 @@ _Aggregate Root_
 #### 행위(Behaviors)
 
 - `static register(email, nickname, authProvider, providerUserId, registeredAt)`: 사용자를 `ACTIVE` 상태로 등록한다
+- `static registerAdmin(email, nickname, registeredAt)`: 관리자를 `ACTIVE` 상태의 `LOCAL` 사용자로 등록한다
 - `static restore(...)`: 저장소 snapshot을 도메인 객체로 복원한다
 - `activate()`: 사용자를 활성화하고 탈퇴 일시를 지운다
 - `deactivate(deactivatedAt)`: 사용자를 `DELETED` 상태로 전이하고 탈퇴 일시를 기록한다
+- `canWithdraw()`: 스스로 탈퇴할 수 있는 사용자인지 답한다
 - `recordLogin(loggedInAt)`: 로그인 성공 시각을 기록한다
 
 #### 규칙(Rules)
 
 - 이메일은 중복될 수 없다 (저장소 unique 제약으로 방어한다).
 - `LOCAL` 사용자는 provider user id를 가질 수 없고, OAuth 사용자는 반드시 가져야 한다.
-- `ADMIN`은 `LOCAL` 사용자만 가질 수 있다 (계획, 미구현).
-- 관리자는 탈퇴할 수 없다 (계획, 미구현).
+- `ADMIN`은 `LOCAL` 사용자만 될 수 있다.
+- 관리자는 탈퇴할 수 없다.
 - 탈퇴(`DELETED`)한 사용자는 활성화할 수 없다.
 - 이미 탈퇴한 사용자는 다시 탈퇴할 수 없다.
 - 활성(`ACTIVE`) 사용자만 로그인 시각을 기록할 수 있다.
 - 활성 사용자만 구독과 채널 바인딩을 등록·수정할 수 있다 (application 계층에서 강제한다).
 - 탈퇴하면 그 사용자의 구독과 채널 바인딩도 한 트랜잭션에서 삭제한다.
-
-### 관리자 로그인 정보(AdminCredential) (계획, 미구현)
-
-_Entity_
-
-관리자가 이메일과 비밀번호로 로그인할 때 확인하는 값이다. 관리자마다 하나다.
-
-#### 속성(Attributes)
-
-- `userId`: `UserId` 관리자의 사용자 식별자
-- `passwordHash`: 비밀번호의 해시
-- `failedAttempts`: 연속으로 실패한 로그인 횟수
-- `lockedUntil`: 로그인을 거부하는 끝 시각. 거부 중이 아니면 없다
-
-#### 규칙(Rules)
-
-- 정한 횟수만큼 연속으로 실패하면 정한 시간 동안 로그인을 거부한다.
 
 ### 사용자 상태(UserStatus)
 
@@ -107,6 +92,53 @@ _Value Object_
 
 - `value`: OAuth provider가 발급한 사용자 식별 문자열
 - `of()`: trim 정규화. 빈 값 불가, 255자 이하.
+
+## 관리자 로그인 정보 애그리거트
+
+### 관리자 로그인 정보(AdminCredential)
+
+_Aggregate Root_
+
+관리자 한 명의 비밀번호 해시와 로그인 시도 횟수다. 불변이며 전이마다 새 인스턴스를 돌려준다.
+
+#### 속성(Attributes)
+
+- `userId`: `UserId` 관리자의 사용자 식별자
+- `passwordHash`: `PasswordHash` 비밀번호의 해시
+- `attemptCount`: 마지막 성공이나 거부 뒤에 비밀번호를 확인한 횟수
+- `lockedUntil`: 로그인 거부가 끝나는 시각. `attemptCount`가 10일 때만 있다
+
+#### 행위(Behaviors)
+
+- `static create(userId, passwordHash)`: 시도 횟수 0으로 만든다
+- `static restore(...)`: 저장소 snapshot을 복원한다
+- `attempt(now)`: 비밀번호를 확인하기 전에 시도 한 번을 센다. 열 번째 시도이면 거부도 시작한다
+- `succeed()`: 비밀번호가 맞았다. 횟수와 거부를 지운다
+- `changePassword(passwordHash)`: 해시를 바꾸고 횟수와 거부를 지운다
+- `isLocked(now)`: 로그인을 거부하는 중인지 답한다
+
+#### 규칙(Rules)
+
+- 10번 이어서 실패하면 15분 동안 로그인을 거부한다.
+- 거부하는 동안에는 시도를 셀 수 없다.
+- 거부가 끝난 뒤의 시도는 1부터 센다.
+
+### 비밀번호 해시(PasswordHash)
+
+_Value Object_
+
+- `value`: 앞에 알고리즘의 이름이 붙은 해시
+  - 예: `{bcrypt}$2a$12$...`
+- `of()`: 알고리즘의 이름이 없는 값은 받지 않는다. 255자 이하.
+- `toString()`: 값을 가린다.
+
+### 관리자 비밀번호(AdminPassword)
+
+_Value Object_
+
+- `value`: 해시하기 전의 비밀번호. 저장하지 않는다
+- `of()`: 15자 이상, UTF-8로 72바이트 이하.
+- `toString()`: 값을 가린다.
 
 ## 키워드 애그리거트
 

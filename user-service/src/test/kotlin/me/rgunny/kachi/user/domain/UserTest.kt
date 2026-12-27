@@ -8,8 +8,10 @@ import java.time.Duration
 import java.util.UUID
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 @DisplayName("User")
 class UserTest {
@@ -75,8 +77,61 @@ class UserTest {
     }
 
     @Nested
+    @DisplayName("registerAdmin()")
+    inner class RegisterAdmin {
+
+        @Test
+        @DisplayName("관리자를 등록하면 활성 상태의 LOCAL 사용자가 된다")
+        fun registerAdminCreatesLocalUser() {
+            val admin = User.registerAdmin(email, nickname, registeredAt)
+
+            assertEquals(email, admin.email)
+            assertEquals(nickname, admin.nickname)
+            assertEquals(UserStatus.ACTIVE, admin.status)
+            assertEquals(UserRole.ADMIN, admin.role)
+            assertEquals(AuthProvider.LOCAL, admin.authProvider)
+            assertNull(admin.providerUserId)
+            assertEquals(registeredAt, admin.registeredAt)
+        }
+    }
+
+    @Nested
+    @DisplayName("canWithdraw()")
+    inner class CanWithdraw {
+
+        @Test
+        @DisplayName("관리자는 탈퇴할 수 없고 일반 사용자는 탈퇴할 수 있다")
+        fun rejectOnlyAdmin() {
+            val admin = User.registerAdmin(email, nickname, registeredAt)
+            val user = User.register(email, nickname, AuthProvider.LOCAL, null, registeredAt)
+
+            assertFalse(admin.canWithdraw())
+            assertTrue(user.canWithdraw())
+        }
+    }
+
+    @Nested
     @DisplayName("restore()")
     inner class Restore {
+
+        @Test
+        @DisplayName("소셜 계정은 관리자로 복원할 수 없다")
+        fun rejectOAuthAdmin() {
+            assertFailsWith<IllegalArgumentException> {
+                User.restore(
+                    id = UserId.newId(),
+                    email = email,
+                    nickname = nickname,
+                    status = UserStatus.ACTIVE,
+                    role = UserRole.ADMIN,
+                    authProvider = AuthProvider.GOOGLE,
+                    providerUserId = ProviderUserId.of("google-123"),
+                    registeredAt = registeredAt,
+                    lastLoginAt = null,
+                    deactivatedAt = null
+                )
+            }
+        }
 
         @Test
         @DisplayName("사용자를 복원하면 저장된 상태를 그대로 가진다")
