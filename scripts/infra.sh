@@ -23,7 +23,7 @@ Targets:
   mysql-exporter, mongodb-exporter, redis-exporter, kafka-exporter, exporters
   user, collector, ai, notification, story, core, all
 
-  exporter의 start는 지표를 읽을 저장소나 Kafka가 꺼져 있으면 함께 띄운다. observability의 start도 같다.
+  exporter와 observability의 start는 지표를 읽을 저장소와 Kafka가 꺼져 있으면 함께 띄운다.
   passwd는 이미 있는 MySQL volume의 root와 user-service 계정의 비밀번호를 env의 값으로 바꾼다.
   지금 root 비밀번호를 물어본다.
   reset은 컨테이너와 데이터 volume을 지운다. tei는 모델 가중치라 reset 대상에서 뺀다.

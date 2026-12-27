@@ -43,7 +43,7 @@ services:
     command:
       - "--mysqld.address=mysql:3306"
       - "--mysqld.username=kachi_exporter"
-      # 권한이 있어야 읽히는 collector
+      # 이 계정에 없는 권한이나 Percona 플러그인이 있어야 읽히는 collector
       - "--no-collect.slave_status"
       - "--no-collect.info_schema.innodb_cmp"
       - "--no-collect.info_schema.innodb_cmpmem"
@@ -77,6 +77,8 @@ services:
       # exporter 계정에 없는 권한(CONFIG, CLIENT)을 쓰는 조회
       - "--config-command=-"
       - "--set-client-name=false"
+      # Redis의 응답을 기다리는 시간(Prometheus의 수집 제한 10초보다 짧음)
+      - "--connection-timeout=5s"
     depends_on:
       redis:
         condition: service_healthy

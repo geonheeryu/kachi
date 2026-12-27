@@ -41,7 +41,7 @@ class KachiObservability(network: Network, kafkaBootstrap: String, private val s
             .withEnv("REDIS_ADDR", "redis://redis:6379")
             .withEnv("REDIS_USER", "exporter")
             .withEnv("REDIS_PASSWORD", KachiInfrastructure.REDIS_EXPORTER_PASSWORD)
-            .withCommand("--config-command=-", "--set-client-name=false")
+            .withCommand("--config-command=-", "--set-client-name=false", "--connection-timeout=5s")
 
     private val exporters = listOf(kafkaExporter, mysqlExporter, mongodbExporter, redisExporter)
 
