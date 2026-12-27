@@ -257,17 +257,6 @@ GET {KACHI_USER_SERVICE_BASE_URL}/.well-known/jwks.json
 설정:
 
 ```yaml
-spring:
-  security:
-    oauth2:
-      resourceserver:
-        jwt:
-          jwk-set-uri: ${kachi.collector.clients.user-service.base-url}/.well-known/jwks.json
-          issuer-uri: kachi-user-service
-          audiences: kachi-api
-          authorities-claim-name: role
-          authority-prefix: ROLE_
-
 kachi:
   collector:
     jwk-set:
