@@ -29,4 +29,7 @@ interface SubscriptionPersistencePort {
     fun existsByUserIdAndKeywordId(userId: UserId, keywordId: KeywordId): Boolean
 
     fun save(subscription: Subscription): Subscription
+
+    /** 다른 트랜잭션이 먼저 커밋한 것까지 사용자의 구독을 모두 지우는 함수. */
+    fun deleteAllByUserId(userId: UserId)
 }

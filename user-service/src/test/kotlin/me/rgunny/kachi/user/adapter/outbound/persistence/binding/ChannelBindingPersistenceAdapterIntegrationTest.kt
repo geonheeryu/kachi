@@ -97,6 +97,31 @@ class ChannelBindingPersistenceAdapterIntegrationTest : PersistenceAdapterIntegr
     }
 
     @Nested
+    @DisplayName("deleteAllByUserId()")
+    inner class DeleteAllByUserId {
+
+        @Test
+        @DisplayName("상태와 관계없이 그 사용자의 바인딩만 지운다")
+        fun deleteOnlyUserBindings() {
+            val withdrawn = UserId.newId()
+            val staying = UserId.newId()
+            channelBindingPersistenceAdapter.save(activeBinding(withdrawn, SubscriptionChannel.SLACK))
+            channelBindingPersistenceAdapter.save(activeBinding(withdrawn, SubscriptionChannel.DISCORD).revoke(now))
+            channelBindingPersistenceAdapter.save(
+                ChannelBinding.createPending(withdrawn, SubscriptionChannel.TELEGRAM, LinkToken.issue(now, Duration.ofMinutes(10)), now)
+            )
+            val stayingBinding = channelBindingPersistenceAdapter.save(activeBinding(staying, SubscriptionChannel.SLACK))
+            flushAndClear()
+
+            channelBindingPersistenceAdapter.deleteAllByUserId(withdrawn)
+            flushAndClear()
+
+            assertEquals(emptyList(), channelBindingPersistenceAdapter.findAllByUserId(withdrawn))
+            assertEquals(listOf(stayingBinding.id), channelBindingPersistenceAdapter.findAllByUserId(staying).map { it.id })
+        }
+    }
+
+    @Nested
     @DisplayName("조회")
     inner class Find {
 

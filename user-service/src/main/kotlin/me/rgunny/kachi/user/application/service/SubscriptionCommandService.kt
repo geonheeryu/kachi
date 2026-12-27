@@ -43,7 +43,7 @@ class SubscriptionCommandService(
 
     override fun register(command: RegisterSubscriptionCommand): SubscriptionResult {
         // 1. 활성 사용자만, 연결된 채널로만 구독할 수 있다.
-        activeUserValidator.get(command.userId)
+        activeUserValidator.getForUpdate(command.userId)
         requireActiveBindings(command.userId, command.channels)
 
         val displayName = KeywordName.of(command.name)
@@ -75,7 +75,7 @@ class SubscriptionCommandService(
             throw SubscriptionAccessDeniedException(command.subscriptionId, command.userId)
         }
 
-        activeUserValidator.get(subscription.userId)
+        activeUserValidator.getForUpdate(subscription.userId)
 
         var updated = subscription
 

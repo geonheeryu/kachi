@@ -31,4 +31,7 @@ interface ChannelBindingPersistencePort {
     fun findByLinkTokenHash(linkTokenHash: LinkTokenHash): ChannelBinding?
 
     fun save(binding: ChannelBinding): ChannelBinding
+
+    /** 다른 트랜잭션이 먼저 커밋한 것까지 사용자의 바인딩을 모두 지우는 함수. */
+    fun deleteAllByUserId(userId: UserId)
 }

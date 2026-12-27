@@ -12,6 +12,13 @@ interface UserPersistencePort {
 
     fun findById(userId: UserId): User?
 
+    /**
+     * 트랜잭션이 끝날 때까지 같은 사용자의 다른 [findByIdForUpdate]를 기다리게 하는 조회 함수.
+     *
+     * 다른 트랜잭션이 먼저 커밋한 상태를 돌려준다.
+     */
+    fun findByIdForUpdate(userId: UserId): User?
+
     fun findByAuthProviderAndProviderUserId(authProvider: AuthProvider, providerUserId: ProviderUserId): User?
 
     fun existsByEmail(email: Email): Boolean

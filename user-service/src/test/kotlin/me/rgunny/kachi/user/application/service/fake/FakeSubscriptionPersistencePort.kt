@@ -53,6 +53,10 @@ class FakeSubscriptionPersistencePort(
         return subscription
     }
 
+    override fun deleteAllByUserId(userId: UserId) {
+        subscriptions.values.removeIf { it.userId == userId }
+    }
+
     private fun compareBytes(left: UserId, right: UserId): Int {
         return Arrays.compareUnsigned(bytes(left), bytes(right))
     }

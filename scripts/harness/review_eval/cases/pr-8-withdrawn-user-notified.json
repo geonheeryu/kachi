@@ -1,0 +1,16 @@
+{
+  "id": "pr-8-withdrawn-user-notified",
+  "kind": "defect",
+  "source_pr": 8,
+  "base_commit": "eaa736ef4b652d87ce00dcafe0fd09b8ad48ce8c",
+  "review_commit": "eb889065f71fd8fc26a97a086442470adc4c597b",
+  "answer": "탈퇴는 사용자 상태만 DELETED로 바꾸고 구독과 채널 바인딩을 남기는데, 수신자 조회가 사용자 상태를 보지 않아 탈퇴한 사용자도 수신자로 돌려주고 알림이 계속 나간다.",
+  "locations": [
+    {
+      "path": "user-service/src/main/kotlin/me/rgunny/kachi/user/application/service/SubscriberQueryService.kt",
+      "start": 32,
+      "end": 48
+    }
+  ],
+  "rule": ""
+}

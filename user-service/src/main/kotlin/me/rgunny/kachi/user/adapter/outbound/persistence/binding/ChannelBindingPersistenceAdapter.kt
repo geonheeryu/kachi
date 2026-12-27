@@ -60,4 +60,8 @@ class ChannelBindingPersistenceAdapter(
         return channelBindingJpaRepository.save(ChannelBindingJpaEntity.from(binding, addressCipherPort))
             .toDomain(addressCipherPort)
     }
+
+    override fun deleteAllByUserId(userId: UserId) {
+        channelBindingJpaRepository.deleteAllByUserId(userId.value)
+    }
 }

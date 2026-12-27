@@ -43,7 +43,7 @@ class ChannelBindingCommandService(
 
     override fun register(command: RegisterWebhookBindingCommand): ChannelBindingResult {
         require(command.channel != SubscriptionChannel.TELEGRAM) { "Telegram은 연결 링크로 등록합니다" }
-        activeUserValidator.get(command.userId)
+        activeUserValidator.getForUpdate(command.userId)
 
         val address = address(command.channel, command.webhookUrl)
         val now = Instant.now(clock)
@@ -55,7 +55,7 @@ class ChannelBindingCommandService(
     }
 
     override fun issue(command: IssueTelegramLinkCommand): TelegramLinkResult {
-        activeUserValidator.get(command.userId)
+        activeUserValidator.getForUpdate(command.userId)
 
         val now = Instant.now(clock)
         val token = LinkToken.issue(now, linkTokenTtl)

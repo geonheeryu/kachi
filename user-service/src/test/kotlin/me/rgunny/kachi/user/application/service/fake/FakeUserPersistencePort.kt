@@ -11,13 +11,15 @@ import me.rgunny.kachi.user.domain.UserRole
 /**
  * 메모리 사용자 저장소.
  *
- * `findById`와 `findAllByRole`만 채운다. 나머지는 호출되지 않으므로 빈 응답이다.
+ * `findById`, `findByIdForUpdate`, `findAllByRole`만 채운다. 나머지는 호출되지 않으므로 빈 응답이다.
  */
 class FakeUserPersistencePort(
     private val users: Map<UserId, User>
 ) : UserPersistencePort {
 
     override fun findById(userId: UserId): User? = users[userId]
+
+    override fun findByIdForUpdate(userId: UserId): User? = users[userId]
 
     override fun findByAuthProviderAndProviderUserId(authProvider: AuthProvider, providerUserId: ProviderUserId): User? = null
 
