@@ -3,16 +3,15 @@ package me.rgunny.kachi.user.adapter.inbound.web.oauth
 import jakarta.servlet.http.Cookie
 import jakarta.servlet.http.HttpServletRequest
 import jakarta.servlet.http.HttpServletResponse
+import org.springframework.security.jackson.SecurityJacksonModules
 import org.springframework.security.oauth2.client.web.AuthorizationRequestRepository
 import org.springframework.security.oauth2.core.endpoint.OAuth2AuthorizationRequest
-import java.io.ByteArrayInputStream
-import java.io.ByteArrayOutputStream
-import java.io.ObjectInputStream
-import java.io.ObjectOutputStream
 import java.security.MessageDigest
 import java.util.Base64
 import javax.crypto.Mac
 import javax.crypto.spec.SecretKeySpec
+import tools.jackson.core.JacksonException
+import tools.jackson.databind.json.JsonMapper
 
 /**
  * JWT 기반 stateless API에서 OAuth2 authorization request를 HttpSession 대신 서명된 쿠키에 보관한다.
@@ -83,15 +82,16 @@ class CookieOAuth2AuthorizationRequestRepository(
     }
 
     private fun serialize(authorizationRequest: OAuth2AuthorizationRequest): String {
-        val bytes = ByteArrayOutputStream()
-        ObjectOutputStream(bytes).use { it.writeObject(authorizationRequest) }
-        return Base64.getUrlEncoder().encodeToString(bytes.toByteArray())
+        return Base64.getUrlEncoder().encodeToString(jsonMapper.writeValueAsBytes(authorizationRequest))
     }
 
-    private fun deserialize(value: String): OAuth2AuthorizationRequest {
-        val bytes = Base64.getUrlDecoder().decode(value)
-        return ObjectInputStream(ByteArrayInputStream(bytes)).use {
-            it.readObject() as OAuth2AuthorizationRequest
+    private fun deserialize(value: String): OAuth2AuthorizationRequest? {
+        return try {
+            jsonMapper.readValue(Base64.getUrlDecoder().decode(value), OAuth2AuthorizationRequest::class.java)
+        } catch (exception: JacksonException) {
+            null
+        } catch (exception: IllegalArgumentException) {
+            null
         }
     }
 
@@ -120,6 +120,9 @@ class CookieOAuth2AuthorizationRequestRepository(
     }
 
     companion object {
+        private val jsonMapper = JsonMapper.builder()
+            .addModules(SecurityJacksonModules.getModules(CookieOAuth2AuthorizationRequestRepository::class.java.classLoader))
+            .build()
         private const val AUTHORIZATION_REQUEST_COOKIE_NAME = "oauth2_authorization_request"
         private const val AUTHORIZATION_REQUEST_COOKIE_MAX_AGE_SECONDS = 180
         private const val COOKIE_VALUE_SEPARATOR = "."
