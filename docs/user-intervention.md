@@ -98,7 +98,7 @@ chmod 600 .env.local
 ## 2. Testcontainers 실행 조건
 
 - [ ] Docker Desktop을 켠다.
-- [ ] 셸에 `DOCKER_HOST=unix://$HOME/.docker/run/docker.sock`을 설정한다. env 파일에 적은 `DOCKER_HOST`는 테스트에 전달되지 않는다.
+- [ ] 셸에 `DOCKER_HOST=unix://$HOME/.docker/run/docker.sock`을 설정한다. env 파일에 `DOCKER_HOST` 줄이 있으면 지운다. 줄이 남아 있으면 `app.sh`가 셸에서 설정한 값도 서비스를 띄우는 Gradle에 넘기지 않는다.
 - [ ] Gradle 데몬이 이미 실행 중이었다면 `./gradlew --stop`으로 재시작한다.
 
 세 조건이 모두 맞아야 통합 테스트가 통과한다.

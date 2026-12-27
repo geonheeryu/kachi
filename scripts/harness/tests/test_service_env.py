@@ -109,19 +109,11 @@ class ServiceEnvironmentTest(unittest.TestCase):
     def test_drops_the_file_keys_not_allowed_in_the_file_and_prints_their_names(self):
         (self.root / ".env.local").write_text("UNLISTED_SECRET=hidden\nSPRING_MONGODB_URI=hidden\nSPRING_PROFILES_ACTIVE=local\nREDIS_PORT=6379\n", encoding="utf-8")
 
-        received = self.received("ai-service", {})
+        received = self.received("ai-service", {"UNLISTED_SECRET": "hidden", "SPRING_MONGODB_URI": "hidden"})
 
         self.assertFalse({"UNLISTED_SECRET", "SPRING_MONGODB_URI"} & received)
         self.assertLessEqual({"SPRING_PROFILES_ACTIVE", "REDIS_PORT"}, received)
-        self.assertEqual("Not passed to ai-service, export in the shell instead of the env file (scripts/env-keys.txt): SPRING_MONGODB_URI UNLISTED_SECRET\n", self.stderr)
-
-    def test_passes_the_exported_value_of_a_key_also_in_the_file(self):
-        (self.root / ".env.local").write_text("SPRING_MONGODB_URI=file\nDOCKER_HOST=file\n", encoding="utf-8")
-
-        received = self.received("ai-service", {"SPRING_MONGODB_URI": "shell", "DOCKER_HOST": "shell"})
-
-        self.assertLessEqual({"SPRING_MONGODB_URI", "DOCKER_HOST"}, received)
-        self.assertEqual("", self.stderr)
+        self.assertEqual("Not passed to ai-service, remove from the env file or list in scripts/env-keys.txt: SPRING_MONGODB_URI UNLISTED_SECRET\n", self.stderr)
 
     def test_does_not_start_without_the_key_list(self):
         (self.root / "scripts/env-keys.txt").unlink()
