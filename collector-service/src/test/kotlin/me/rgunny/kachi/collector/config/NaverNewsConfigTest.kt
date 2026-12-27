@@ -2,29 +2,26 @@ package me.rgunny.kachi.collector.config
 
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.assertDoesNotThrow
 import java.time.Duration
-import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 
-/**
- * Naver News provider 설정의 언론사 코드 검증 테스트.
- */
-@DisplayName("NaverNewsProperties")
-class NaverNewsPropertiesTest {
+@DisplayName("NaverNewsConfig")
+class NaverNewsConfigTest {
 
     @Test
     @DisplayName("제외 언론사 코드는 숫자 3자리여야 한다")
     fun rejectMalformedPressCodes() {
-        assertFailsWith<IllegalArgumentException> { properties(listOf("77")) }
-        assertFailsWith<IllegalArgumentException> { properties(listOf("0077")) }
-        assertFailsWith<IllegalArgumentException> { properties(listOf("07a")) }
+        listOf("77", "0077", "07a").forEach { code ->
+            assertFailsWith<IllegalArgumentException> { NaverNewsConfig().naverNewsWebClient(properties(listOf("077", code))) }
+        }
     }
 
     @Test
     @DisplayName("빈 목록과 숫자 3자리 코드 목록을 받는다")
     fun acceptEmptyAndWellFormedPressCodes() {
-        assertEquals(emptyList(), properties(emptyList()).excludedPressCodes)
-        assertEquals(listOf("077", "091"), properties(listOf("077", "091")).excludedPressCodes)
+        assertDoesNotThrow { NaverNewsConfig().naverNewsWebClient(properties(emptyList())) }
+        assertDoesNotThrow { NaverNewsConfig().naverNewsWebClient(properties(listOf("077", "091"))) }
     }
 
     private fun properties(excludedPressCodes: List<String>): NaverNewsProperties {

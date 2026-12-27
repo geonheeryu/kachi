@@ -44,7 +44,7 @@ class NaverNewsSearchProvider(
             .bodyToMono(NaverNewsSearchResponse::class.java)
             .awaitSingle()
 
-        // 2. 제외 목록에 있는 언론사의 item을 뺀다. 언론사 코드는 link에서만 읽는다.
+        // 2. 제외 목록에 있는 언론사의 item을 뺀다.
         val receivedItems = response.items.orEmpty()
         val items = receivedItems.filterNot { isExcludedPress(it) }
 

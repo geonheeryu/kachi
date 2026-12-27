@@ -183,6 +183,8 @@ Naver 응답 변환 기준:
 - URL은 `originallink`를 우선 사용하고, 없으면 `link`를 사용한다.
 - `pubDate`는 RFC 1123 형식으로 파싱하고, 실패하면 그 item을 제외한다.
 - `link`의 언론사 코드가 `excluded-press-codes`에 있는 item을 제외한다.
+  - 언론사 코드는 `n.news.naver.com/mnews/article/{oid}/{aid}`의 `oid`다.
+  - `link`가 없거나 형식이 다른 item은 언론사로 거르지 않는다.
 
 ## Finnhub Company News
 

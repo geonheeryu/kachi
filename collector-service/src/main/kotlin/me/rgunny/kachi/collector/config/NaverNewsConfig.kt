@@ -102,6 +102,9 @@ class NaverNewsConfig {
             "Naver News provider writeTimeout must be positive"
         }
         require(properties.maxInMemorySize > 0) { "Naver News provider maxInMemorySize must be positive" }
+        require(properties.excludedPressCodes.all { PRESS_CODE.matches(it) }) {
+            "Naver News provider excludedPressCodes must be 3-digit codes: ${properties.excludedPressCodes}"
+        }
     }
 
     /**
@@ -130,5 +133,10 @@ class NaverNewsConfig {
      */
     private fun writeTimeoutHandler(properties: NaverNewsProperties): WriteTimeoutHandler {
         return WriteTimeoutHandler(properties.writeTimeout.toMillis(), TimeUnit.MILLISECONDS)
+    }
+
+    private companion object {
+        // Naver 언론사 코드(oid) 형식
+        private val PRESS_CODE = Regex("""^\d{3}$""")
     }
 }
