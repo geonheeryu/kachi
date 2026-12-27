@@ -13,44 +13,51 @@ import merge_policy
 import pr_risk
 from _utils import HarnessError
 from helpers import Repo, git, head
+from review_bot.findings import build_review
 from review_bot.stage1 import stage1_result
 from review_bot.state import MARKER, hidden_state
-from review_fakes import AUTHOR, HEAD, comment, stage1_comment
+from review_bot.summary import render_summary
+from review_fakes import AUTHOR, HEAD, comment, result, stage1_comment
 
 REPO = f"{AUTHOR}/kachi"
 CODE = "app/src/main/kotlin/A.kt"
 ARCHITECTURE = "app/src/test/kotlin/architecture/ArchitectureTest.kt"
 RULES = {"default": "low", "rules": [{"id": "guard", "tier": "review-guard", "reason": "판정 기준", "paths": ["**/architecture/**"]}]}
-E2E_RUN = {"id": 3, "name": "e2e", "conclusion": "success", "app": "github-actions"}
+STARTED = "2026-12-20T00:00:00Z"
+E2E_RUN = {"id": 3, "name": "e2e", "conclusion": "success", "started_at": STARTED, "app": "github-actions"}
 PASSED_RUNS = [
-    {"id": 1, "name": "harness", "conclusion": "success", "app": "github-actions"},
-    {"id": 2, "name": "test", "conclusion": "success", "app": "github-actions"},
+    {**E2E_RUN, "id": 1, "name": "harness"},
+    {**E2E_RUN, "id": 2, "name": "test"},
     E2E_RUN,
 ]
 
 
 def pull(**changes):
     info = {
-        "state": "open", "draft": False, "title": "docs: 주석 수정", "body": "본문",
+        "number": 7, "state": "open", "draft": False, "title": "docs: 주석 수정", "body": "본문",
         "user": {"login": AUTHOR}, "base": {"ref": "main"}, "head": {"sha": HEAD, "repo": {"full_name": REPO}},
     }
     return {**info, **changes}
 
 
-def summary(sha=HEAD, **changes):
+def summary(sha=HEAD, headline=merge_policy.CLEAN_HEADLINE, text="", **changes):
     state = {
         "round": 1, "sha": sha, "seen": 0, "pre_existing": [], "verdict": "통과", "stage1": stage1_result(1),
         "counts": {}, "rejected": [], "version": "0" * 16, "findings": [],
     }
-    return comment(100, github_api.BOT_LOGIN, f"{MARKER}\n요약\n{hidden_state({**state, **changes})}")
+    body = f"{MARKER}\n{headline}\n1회차 · 검토 커밋 {sha[:7]}\n{text}\n{hidden_state({**state, **changes})}"
+    return {**comment(100, github_api.BOT_LOGIN, body), "updated_at": STARTED}
 
 
 class FakeGitHub:
     """github_api.gh 자리에 끼워 PR 하나의 정보를 경로별로 돌려주는 대역."""
 
-    def __init__(self, info, main, runs=PASSED_RUNS, comments=(), inlines=(), reviews=()):
+    def __init__(self, info, main, runs=PASSED_RUNS, comments=(), inlines=(), reviews=(), events=()):
         self.info = info
-        self.pages = {"/check-runs": runs, "/issues/7/comments": comments, "/pulls/7/comments": inlines, "/pulls/7/reviews": reviews}
+        self.pages = {
+            "/check-runs": runs, "/issues/7/comments": comments, "/issues/7/timeline": events,
+            "/pulls/7/comments": inlines, "/pulls/7/reviews": reviews,
+        }
         self.main = main
 
     def __call__(self, *args, stdin=None, check=True):
@@ -79,6 +86,7 @@ class PolicyFileTests(unittest.TestCase):
         for name, kinds in {
             "모르는 종류": [known, {"id": "docs", "mode": "active"}],
             "종류 없음": [],
+            "같은 종류 둘": [{**known, "mode": "off"}, known],
             "모르는 상태": [{"id": merge_policy.KIND, "mode": "on"}],
         }.items():
             with self.subTest(name), self.assertRaises(ValueError):
@@ -124,68 +132,89 @@ class PullReasonTests(unittest.TestCase):
 
 class CheckReasonTests(unittest.TestCase):
     def test_every_required_check_must_pass(self):
-        self.assertEqual(merge_policy.check_reasons(PASSED_RUNS), [])
-        self.assertEqual(merge_policy.check_reasons(PASSED_RUNS[:2]), ["통과하지 않은 검사: e2e"])
+        self.assertEqual(merge_policy.check_reasons(PASSED_RUNS, ""), [])
+        self.assertEqual(merge_policy.check_reasons(PASSED_RUNS[:2], ""), ["통과하지 않은 검사: e2e"])
         for conclusion in ("failure", "skipped", "cancelled", "neutral", None):
             with self.subTest(conclusion):
                 runs = [*PASSED_RUNS[:2], {**E2E_RUN, "conclusion": conclusion}]
-                self.assertEqual(merge_policy.check_reasons(runs), ["통과하지 않은 검사: e2e"])
+                self.assertEqual(merge_policy.check_reasons(runs, ""), ["통과하지 않은 검사: e2e"])
 
     def test_latest_run_decides(self):
         rerun = {**E2E_RUN, "id": 9, "conclusion": "failure"}
-        self.assertEqual(merge_policy.check_reasons([rerun, *PASSED_RUNS]), ["통과하지 않은 검사: e2e"])
-        self.assertEqual(merge_policy.check_reasons([{**rerun, "conclusion": "success"}, {**E2E_RUN, "conclusion": "failure"}, *PASSED_RUNS[:2]]), [])
+        self.assertEqual(merge_policy.check_reasons([rerun, *PASSED_RUNS], ""), ["통과하지 않은 검사: e2e"])
+        self.assertEqual(merge_policy.check_reasons([{**rerun, "conclusion": "success"}, {**E2E_RUN, "conclusion": "failure"}, *PASSED_RUNS[:2]], ""), [])
+
+    def test_run_before_base_change_does_not_count(self):
+        runs = [{**run, "started_at": "2026-12-21T00:00:00Z"} for run in PASSED_RUNS[:2]] + [E2E_RUN]
+        self.assertEqual(merge_policy.check_reasons(runs, STARTED), ["통과하지 않은 검사: e2e"])
 
     def test_check_of_another_app_is_ignored(self):
         other = {**E2E_RUN, "id": 9, "app": "someone"}
-        self.assertEqual(merge_policy.check_reasons([*PASSED_RUNS[:2], other]), ["통과하지 않은 검사: e2e"])
+        self.assertEqual(merge_policy.check_reasons([*PASSED_RUNS[:2], other], ""), ["통과하지 않은 검사: e2e"])
 
 
 class ReviewReasonTests(unittest.TestCase):
-    def reasons(self, comments, inlines=(), reviews=()):
-        return merge_policy.review_reasons(pull(), list(comments), list(inlines), list(reviews))
+    MISSING = ["검토 봇이 지금 head와 base의 판정을 내지 않음"]
+    TO_READ = ["검토 봇의 요약에 사용자가 볼 것이 있음"]
+    COMMENTED = ["사용자가 볼 코멘트가 있음"]
 
-    def test_passed_review_has_no_reason(self):
-        self.assertEqual(self.reasons([stage1_comment(HEAD), summary()], [github_api.BOT_LOGIN], [{"login": github_api.BOT_LOGIN, "state": "COMMENTED"}]), [])
+    def assert_reasons(self, expected, cases, since=""):
+        for name, comments in cases.items():
+            with self.subTest(name):
+                self.assertEqual(merge_policy.review_reasons(HEAD, comments, since), expected)
+
+    def test_clean_summary_has_no_reason(self):
+        self.assert_reasons([], {"1단 결과와 요약": [stage1_comment(HEAD), summary()]})
 
     def test_verdict_of_another_commit_or_account_does_not_count(self):
-        missing = ["검토 봇이 head 커밋의 판정을 내지 않음"]
         forged = {**summary(), "user": {"login": AUTHOR}}
-        for name, comments in {
-            "요약 없음": [], "옛 커밋": [summary(sha="1" * 40)], "미완료": [summary(incomplete=True)], "봇이 아닌 계정": [forged],
-        }.items():
-            with self.subTest(name):
-                self.assertEqual(self.reasons(comments), missing)
+        self.assert_reasons(self.MISSING, {"요약 없음": [], "옛 커밋": [summary(sha="1" * 40)], "미완료": [summary(incomplete=True)]})
+        self.assert_reasons(self.MISSING + self.COMMENTED, {"봇이 아닌 계정": [forged]})
 
-    def test_bot_result_conditions(self):
-        for name, comments, reason in [
-            ("남은 지적", [summary(verdict="수정 필요")], "검토 봇의 판정이 통과가 아님"),
-            ("1단 미확인 커밋", [summary(stage1=stage1_result(2, ["abc1234"]))], "1단 리뷰를 거치지 않았거나 확인하지 못한 커밋이 있음"),
-            ("대조 실패", [summary(stage1=stage1_result(failed="까닭"))], "1단 리뷰를 거치지 않았거나 확인하지 못한 커밋이 있음"),
-            ("읽지 않은 코멘트", [summary(seen=5), comment(200, AUTHOR, "잠깐")], "검토 봇이 읽지 않은 작성자 코멘트가 있음"),
-        ]:
-            with self.subTest(name):
-                self.assertEqual(self.reasons(comments), [reason])
+    def test_verdict_before_base_change_does_not_count(self):
+        self.assert_reasons(self.MISSING, {"base를 바꾸기 전의 요약": [summary()]}, since="2026-12-20T00:00:01Z")
+        self.assert_reasons([], {"base를 바꾼 뒤의 요약": [summary()]}, since="2026-12-19T23:59:59Z")
 
-    def test_confirmation_items_and_people_stop_merge(self):
+    def test_everything_user_should_read_is_a_reason(self):
+        passed = merge_policy.CLEAN_HEADLINE
+        self.assert_reasons(self.TO_READ, {
+            "지적": [summary(headline="### 봇 판정: 수정 필요 · P1 1", verdict="수정 필요")],
+            "질문": [summary(headline=f"{passed} · 질문 1")],
+            "소명": [summary(headline=f"{passed} · 소명됨 1")],
+            "1단 미확인 커밋": [summary(headline=f"{passed} · 1단 미확인 커밋 1")],
+            "적용하지 못한 지시": [summary(text="\n#### 적용하지 못한 저장소 지시\n- `app/REVIEW.md`")],
+        })
+
+    def test_real_summary_is_read(self):
+        """요약의 형식이 바뀌면 실패한다."""
+        question = {"ask": "TTL이 실제 정책과 같은가", "why": "정책을 찾지 못함"}
+        for questions, expected in (([], []), ([question], self.TO_READ)):
+            with self.subTest(questions):
+                review = build_review({"bug": result(questions=questions)}, None, HEAD, {CODE}, stage1=stage1_result(1))
+                self.assert_reasons(expected, {"요약": [{**summary(), "body": render_summary(review)}]})
+
+    def test_open_comments_are_reasons(self):
         needs = f"{merge_policy.NEEDS_CONFIRMATION}\n"
-        settled = [comment(50, AUTHOR, f"{needs}확인 필요 없음"), summary(seen=50)]
-        waiting = [comment(50, AUTHOR, f"{needs}## 확인 필요 1건\n\n### 1. 이름"), summary(seen=50)]
-        self.assertEqual(self.reasons(settled), [])
-        self.assertEqual(self.reasons(waiting), ["확인 필요 항목이 있음"])
-        self.assertEqual(self.reasons([summary()], [AUTHOR]), ["검토 봇이 아닌 계정의 인라인 코멘트가 있음"])
+        self.assert_reasons([], {"항목 없는 확인 필요": [comment(50, AUTHOR, f"{needs}확인 필요 없음"), summary()]})
+        self.assert_reasons(self.COMMENTED, {
+            "확인 필요 항목": [comment(50, AUTHOR, f"{needs}## 확인 필요 1건\n\n### 1. 이름"), summary()],
+            "작성자": [comment(50, AUTHOR, "병합하지 않는다"), summary(seen=50)],
+            "다른 계정": [comment(50, "someone", "질문"), summary()],
+        })
 
-    def test_latest_review_of_each_account_decides(self):
-        def review(*states):
-            return [{"login": AUTHOR, "state": state} for state in states]
 
-        changes = ["변경을 요청한 리뷰가 있음"]
-        for states, expected in [
-            (("CHANGES_REQUESTED",), changes), (("CHANGES_REQUESTED", "COMMENTED"), changes),
-            (("CHANGES_REQUESTED", "APPROVED"), []), (("CHANGES_REQUESTED", "DISMISSED"), []),
-        ]:
-            with self.subTest(states):
-                self.assertEqual(self.reasons([summary()], [], review(*states)), expected)
+class PeopleReasonTests(unittest.TestCase):
+    def test_bot_comments_and_reviews_have_no_reason(self):
+        self.assertEqual(merge_policy.people_reasons([github_api.BOT_LOGIN], [{"login": github_api.BOT_LOGIN, "state": "COMMENTED"}]), [])
+
+    def test_inline_comment_of_person_is_a_reason(self):
+        self.assertEqual(merge_policy.people_reasons([AUTHOR], []), ["검토 봇이 아닌 계정의 인라인 코멘트가 있음"])
+
+    def test_open_review_of_person_is_a_reason(self):
+        for state, expected in (("COMMENTED", 1), ("CHANGES_REQUESTED", 1), ("APPROVED", 0), ("DISMISSED", 0)):
+            with self.subTest(state):
+                reasons = merge_policy.people_reasons([], [{"login": AUTHOR, "state": state}])
+                self.assertEqual(reasons, ["검토 봇이 아닌 계정의 리뷰가 있음"] * expected)
 
 
 class MainTests(unittest.TestCase):
@@ -222,7 +251,10 @@ class MainTests(unittest.TestCase):
             code = merge_policy.main([
                 "--repo", REPO, "--pr", "7", "--root", str(self.clone), "--policy", str(policy), "--rules", str(rules),
             ])
-        return code, out.getvalue().splitlines(), err.getvalue()
+        decision, *commits = out.getvalue().splitlines()[:3] or [""]
+        if code == 0:
+            self.assertEqual(commits, [f"head={sha}", f"main={gh.main}"])
+        return code, [decision, *out.getvalue().splitlines()[3:]], err.getvalue()
 
     def test_wording_change_is_merged_only_when_active(self):
         sha = self.branch({CODE: "// b\nfun a() = 1\n\nfun b() = 1\n\nfun c() = 1\n"})
@@ -258,12 +290,20 @@ class MainTests(unittest.TestCase):
     def test_check_and_review_reasons_are_listed(self):
         sha = self.branch({CODE: "// b\nfun a() = 1\n\nfun b() = 1\n\nfun c() = 1\n"})
         code, lines, _ = self.run_main(sha, runs=PASSED_RUNS[1:], comments=[])
-        self.assertEqual((code, lines), (0, ["decision=user", "통과하지 않은 검사: harness", "검토 봇이 head 커밋의 판정을 내지 않음"]))
+        self.assertEqual((code, lines), (0, ["decision=user", "통과하지 않은 검사: harness", "검토 봇이 지금 head와 base의 판정을 내지 않음"]))
+
+    def test_base_changed_after_review_is_left_to_user(self):
+        sha = self.branch({CODE: "// b\nfun a() = 1\n\nfun b() = 1\n\nfun c() = 1\n"})
+        for event in merge_policy.BASE_CHANGES:
+            with self.subTest(event):
+                _, lines, _ = self.run_main(sha, events=[{"event": "committed", "created_at": None}, {"event": event, "created_at": "2026-12-21T00:00:00Z"}])
+                self.assertEqual(lines[0], "decision=user")
+                self.assertEqual(len(lines), 5)
 
     def test_failure_is_not_a_decision(self):
         sha = "f" * 40
         code, lines, err = self.run_main(sha)
-        self.assertEqual((code, lines), (2, []))
+        self.assertEqual((code, lines), (2, [""]))
         self.assertTrue(err.startswith("판정하지 못함: "), err)
 
     def test_judging_does_not_move_branches(self):

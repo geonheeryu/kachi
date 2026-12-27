@@ -2,8 +2,7 @@
   "kinds": [
     {
       "id": "kotlin-wording",
-      "mode": "observe",
-      "reason": "Kotlin의 주석과 `@DisplayName`의 테스트 이름만 바꾼 PR"
+      "mode": "observe"
     }
   ]
 }

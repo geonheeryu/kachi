@@ -6,7 +6,7 @@
 정책, 등급 규칙, 이 스크립트는 `main`의 것으로 돌린다. PR의 것으로 돌리면 PR이 자기 판정을 바꿀 수 있다.
 
 Usage: python3 scripts/harness/merge_policy.py --repo O/R --pr N [--root PATH] [--policy PATH] [--rules PATH]
-첫 줄은 decision=merge, decision=observe(병합할 조건을 채웠지만 종류가 observe), decision=user 가운데 하나다. user면 사유를 한 줄에 하나씩 적는다.
+첫 줄은 decision=merge, decision=observe(병합할 조건을 채웠지만 종류가 observe), decision=user 가운데 하나다. 다음 두 줄은 판정한 커밋 head=와 main=이다. user면 사유를 한 줄에 하나씩 적는다.
 exit 0 판정함, 2 판정하지 못함(API나 git 실패)
 """
 from __future__ import annotations
@@ -21,13 +21,17 @@ import github_api
 import pr_risk
 import wording_only
 from _utils import HarnessError, git
-from review_bot.stage1 import latest_author_comment
-from review_bot.state import has_stage1_gap, read_summary, shows_verdict
+from review_bot.stage1 import is_stage1_comment
+from review_bot.state import read_summary, shows_verdict
 
 MODES = ("off", "observe", "active")
 KIND = "kotlin-wording"
 CHECKS = ("harness", "test", "e2e")
-PASSED = "통과"
+# 지적, 질문, 소명, 1단 미확인 커밋이 하나라도 있으면 판정 줄 뒤에 그 수가 붙는다
+CLEAN_HEADLINE = "### 봇 판정: 통과"
+SUMMARY_SECTION = "\n#### "
+BASE_CHANGES = ("base_ref_changed", "automatic_base_change_succeeded")
+SETTLED_REVIEWS = ("APPROVED", "DISMISSED")
 NEEDS_CONFIRMATION = "<!-- needs-confirmation -->"
 # squash 커밋의 글은 PR의 제목과 본문이다. 이 표시가 들면 병합한 커밋의 CI가 돌지 않는다
 SKIP_CI = re.compile(r"\[(?:skip ci|ci skip|no ci|skip actions|actions skip)\]|^skip-checks:\s*true", re.IGNORECASE | re.MULTILINE)
@@ -36,10 +40,10 @@ AGENTS_DIR = Path(__file__).resolve().parents[2] / ".agents"
 
 def load_mode(path: Path) -> str:
     """종류 KIND의 상태."""
-    modes = {kind["id"]: kind["mode"] for kind in json.loads(path.read_text(encoding="utf-8"))["kinds"]}
-    if set(modes) != {KIND} or modes[KIND] not in MODES:
+    kinds = json.loads(path.read_text(encoding="utf-8"))["kinds"]
+    if [kind["id"] for kind in kinds] != [KIND] or kinds[0]["mode"] not in MODES:
         raise ValueError(f"정책 파일의 종류는 {KIND} 하나이고 상태는 {', '.join(MODES)} 가운데 하나다")
-    return modes[KIND]
+    return kinds[0]["mode"]
 
 
 def decide(mode: str, reasons: list[str]) -> str:
@@ -90,57 +94,64 @@ def file_reasons(verdicts: list[wording_only.Verdict] | None, rules: list[dict])
     return reasons + ([f"review-guard 파일 {guarded}개"] if guarded else [])
 
 
-def check_reasons(runs: list[dict]) -> list[str]:
-    """이름마다 가장 최근 실행만 본다."""
+def check_reasons(runs: list[dict], since: str) -> list[str]:
+    """이름마다 since 뒤에 시작한 가장 최근 실행만 본다."""
     latest: dict[str, dict] = {}
     for run in sorted(runs, key=lambda run: run["id"]):
-        if run["app"] == "github-actions":
+        if run["app"] == "github-actions" and run["started_at"] > since:
             latest[run["name"]] = run
     return [f"통과하지 않은 검사: {name}" for name in CHECKS if latest.get(name, {}).get("conclusion") != "success"]
 
 
-def review_reasons(info: dict, comments: list[dict], inlines: list[str], reviews: list[dict]) -> list[str]:
-    head, author = info["head"]["sha"], info["user"]["login"]
-    _, state, _ = read_summary(comments)
-    if not shows_verdict(state, head):
-        reasons = ["검토 봇이 head 커밋의 판정을 내지 않음"]
+def review_reasons(head: str, comments: list[dict], since: str) -> list[str]:
+    """검토 봇의 요약과 일반 코멘트. since는 PR의 base를 마지막으로 바꾼 시각이고, 그 전의 요약은 옛 base와 비교한 판정이다."""
+    summary, state, _ = read_summary(comments)
+    if summary is None or not shows_verdict(state, head) or summary["updated_at"] <= since:
+        reasons = ["검토 봇이 지금 head와 base의 판정을 내지 않음"]
+    elif summary["body"].split("\n")[1] != CLEAN_HEADLINE or SUMMARY_SECTION in summary["body"]:
+        reasons = ["검토 봇의 요약에 사용자가 볼 것이 있음"]
     else:
-        checks = [
-            (state["verdict"] != PASSED, f"검토 봇의 판정이 {PASSED}가 아님"),
-            (has_stage1_gap(state["stage1"]), "1단 리뷰를 거치지 않았거나 확인하지 못한 커밋이 있음"),
-            (latest_author_comment(comments, author) > state["seen"], "검토 봇이 읽지 않은 작성자 코멘트가 있음"),
-        ]
-        reasons = [reason for failed, reason in checks if failed]
-    bodies = [(comment.get("body") or "") for comment in comments]
-    if any(body.startswith(NEEDS_CONFIRMATION) and "\n### " in body for body in bodies):
-        reasons.append("확인 필요 항목이 있음")
-    if any(login != github_api.BOT_LOGIN for login in inlines):
-        reasons.append("검토 봇이 아닌 계정의 인라인 코멘트가 있음")
-    latest = {review["login"]: review["state"] for review in reviews if review["state"] in ("APPROVED", "CHANGES_REQUESTED", "DISMISSED")}
-    if "CHANGES_REQUESTED" in latest.values():
-        reasons.append("변경을 요청한 리뷰가 있음")
-    return reasons
+        reasons = []
+    return reasons + (["사용자가 볼 코멘트가 있음"] if any(is_open_comment(comment) for comment in comments) else [])
+
+
+def is_open_comment(comment: dict) -> bool:
+    """봇의 코멘트, 1단 결과, 항목이 없는 확인 필요 코멘트가 아닌 것."""
+    if comment["user"]["login"] == github_api.BOT_LOGIN or is_stage1_comment(comment):
+        return False
+    body = comment["body"] or ""
+    return not body.startswith(NEEDS_CONFIRMATION) or "\n### " in body
+
+
+def people_reasons(inlines: list[str], reviews: list[dict]) -> list[str]:
+    """사용자의 리뷰는 상태가 COMMENTED여도 센다. GitHub은 자기 PR에 변경 요청을 허용하지 않는다."""
+    open_reviews = [review for review in reviews if review["login"] != github_api.BOT_LOGIN and review["state"] not in SETTLED_REVIEWS]
+    checks = [
+        (any(login != github_api.BOT_LOGIN for login in inlines), "검토 봇이 아닌 계정의 인라인 코멘트가 있음"),
+        (bool(open_reviews), "검토 봇이 아닌 계정의 리뷰가 있음"),
+    ]
+    return [reason for failed, reason in checks if failed]
 
 
 def lines(path: str, query: str) -> list:
     return github_api.json_lines(github_api.gh(path, "--paginate", "--jq", f"{query} | @json"))
 
 
-def judge(root: Path, repo: str, pr: int, rules: list[dict]) -> list[str]:
+def judge(root: Path, repo: str, info: dict, main: str, rules: list[dict]) -> list[str]:
     """사용자가 병합해야 하는 사유. 비어 있으면 종류 KIND의 조건을 모두 채웠다."""
-    info = json.loads(github_api.gh(f"repos/{repo}/pulls/{pr}"))
+    pr, head = info["number"], info["head"]["sha"]
     reasons = pull_reasons(repo, info)
     if reasons:
         return reasons
-    head = info["head"]["sha"]
-    main = json.loads(github_api.gh(f"repos/{repo}/git/ref/heads/main"))["object"]["sha"]
     reasons = file_reasons(merged_verdicts(root, main, head), rules)
     if reasons:
         return reasons
-    runs = lines(f"repos/{repo}/commits/{head}/check-runs", ".check_runs[] | {id, name, conclusion, app: .app.slug}")
+    events = lines(f"repos/{repo}/issues/{pr}/timeline", ".[] | {event, created_at}")
+    since = max((event["created_at"] for event in events if event["event"] in BASE_CHANGES), default="")
+    runs = lines(f"repos/{repo}/commits/{head}/check-runs", ".check_runs[] | {id, name, conclusion, started_at, app: .app.slug}")
     inlines = lines(f"repos/{repo}/pulls/{pr}/comments", ".[] | .user.login")
     reviews = lines(f"repos/{repo}/pulls/{pr}/reviews", ".[] | {login: .user.login, state}")
-    return check_reasons(runs) + review_reasons(info, github_api.issue_comments(repo, pr), inlines, reviews)
+    return check_reasons(runs, since) + review_reasons(head, github_api.issue_comments(repo, pr), since) + people_reasons(inlines, reviews)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -153,11 +164,13 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     try:
         mode = load_mode(args.policy)
-        reasons = judge(args.root, args.repo, args.pr, pr_risk.load_rules(args.rules)["rules"])
+        info = json.loads(github_api.gh(f"repos/{args.repo}/pulls/{args.pr}"))
+        head, main_sha = info["head"]["sha"], json.loads(github_api.gh(f"repos/{args.repo}/git/ref/heads/main"))["object"]["sha"]
+        reasons = judge(args.root, args.repo, info, main_sha, pr_risk.load_rules(args.rules)["rules"])
     except (HarnessError, RuntimeError, OSError, ValueError, KeyError, TypeError) as exc:
         print(f"판정하지 못함: {exc}", file=sys.stderr)
         return 2
-    print(f"decision={decide(mode, reasons)}")
+    print(f"decision={decide(mode, reasons)}\nhead={head}\nmain={main_sha}")
     for reason in reasons or (["종류가 꺼져 있음"] if mode == "off" else []):
         print(reason)
     return 0
