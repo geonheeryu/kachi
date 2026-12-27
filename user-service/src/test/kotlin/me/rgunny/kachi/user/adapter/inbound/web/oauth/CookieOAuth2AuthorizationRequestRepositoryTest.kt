@@ -15,6 +15,7 @@ import org.springframework.mock.web.MockHttpServletRequest
 import org.springframework.mock.web.MockHttpServletResponse
 import org.springframework.security.oauth2.core.endpoint.OAuth2AuthorizationRequest
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 
@@ -120,6 +121,13 @@ class CookieOAuth2AuthorizationRequestRepositoryTest {
         assertNull(repository.loadAuthorizationRequest(signedRequest("not*base64")))
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = ["", "not*base64", "MTIzNDU2Nzg5MDEyMzQ1Njc4OTAxMjM0NTY3ODkwMQ=="])
+    @DisplayName("비밀 값이 base64가 아니거나 32바이트보다 짧으면 만들지 않는다")
+    fun rejectInvalidSecret(secret: String) {
+        assertFailsWith<IllegalArgumentException> { CookieOAuth2AuthorizationRequestRepository(secret) }
+    }
+
     @Test
     @DisplayName("callback 검증에 쓰는 attributes와 추가 parameter를 그대로 복원한다")
     fun restoreAttributesAndParameters() {
@@ -152,7 +160,7 @@ class CookieOAuth2AuthorizationRequestRepositoryTest {
 
     private fun signature(payload: String): String {
         val mac = Mac.getInstance("HmacSHA256")
-        mac.init(SecretKeySpec(SIGNING_SECRET.toByteArray(), "HmacSHA256"))
+        mac.init(SecretKeySpec(Base64.getDecoder().decode(SIGNING_SECRET), "HmacSHA256"))
         return Base64.getUrlEncoder().encodeToString(mac.doFinal(payload.toByteArray()))
     }
 
@@ -167,6 +175,6 @@ class CookieOAuth2AuthorizationRequestRepositoryTest {
     }
 
     companion object {
-        private const val SIGNING_SECRET = "test-signing-secret"
+        private const val SIGNING_SECRET = "dGVzdC1jb29raWUtc2VjcmV0LXRlc3QtY29va2llLXNlY3JldA=="
     }
 }

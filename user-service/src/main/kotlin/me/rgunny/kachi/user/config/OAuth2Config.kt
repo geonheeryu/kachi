@@ -29,8 +29,8 @@ class OAuth2Config {
 
     @Bean
     fun oAuth2AuthorizationRequestRepository(
-        jwtProperties: JwtProperties
+        oAuth2Properties: OAuth2Properties
     ): AuthorizationRequestRepository<OAuth2AuthorizationRequest> {
-        return CookieOAuth2AuthorizationRequestRepository(jwtProperties.secret)
+        return CookieOAuth2AuthorizationRequestRepository(base64Secret = oAuth2Properties.cookieSecret)
     }
 }

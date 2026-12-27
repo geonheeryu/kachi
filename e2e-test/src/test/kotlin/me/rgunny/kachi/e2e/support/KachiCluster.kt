@@ -68,6 +68,7 @@ class KachiCluster private constructor() : AutoCloseable {
                 "SPRING_DATASOURCE_USERNAME" to KachiInfrastructure.MYSQL_USER,
                 "MYSQL_PASSWORD" to KachiInfrastructure.MYSQL_PASSWORD,
                 "KACHI_JWT_SECRET" to jwtSecret,
+                "KACHI_OAUTH2_COOKIE_SECRET" to generateSecret(),
                 "KACHI_USER_BINDING_KEY" to generateSecret(),
                 "KACHI_USER_TELEGRAM_BOT_USERNAME" to TELEGRAM_BOT_USERNAME,
                 // local seed 관리자의 세 채널 주소(형식만 맞춘 값, 발송은 mock sender)
