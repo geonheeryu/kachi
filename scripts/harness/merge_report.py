@@ -29,6 +29,7 @@ HEADLINES = {
     "observe": "### 자동 병합: 조건을 채움",
     "user": "### 자동 병합: 사용자가 병합",
 }
+MERGED_HEADLINE = "### 자동 병합: 병합함"
 
 
 def open_pulls(repo: str) -> list[int]:
@@ -50,8 +51,26 @@ def render(mode: str, head: str, reasons: list[str]) -> str:
     return "\n".join(lines) + "\n"
 
 
-def render_merged(commit: str, result: str, alarm: str) -> str:
-    return "\n".join([MARKER, "### 자동 병합: 병합함", f"커밋 {commit[:7]} · {result} · {alarm}"]) + "\n"
+def alarm(sent: bool) -> str:
+    return "Slack 알림을 보냄" if sent else "Slack 알림을 보내지 못함"
+
+
+def render_merged(commit: str, result: str, sent: bool) -> str:
+    return "\n".join([MARKER, MERGED_HEADLINE, f"커밋 {commit[:7]} · {result} · {alarm(sent)}"]) + "\n"
+
+
+def has_headline(comment: dict | None, headline: str) -> bool:
+    return comment is not None and comment["body"].splitlines()[1:2] == [headline]
+
+
+def is_mergeable(comment: dict | None) -> bool:
+    """자동 병합의 대상으로 판정한 코멘트인지."""
+    return has_headline(comment, HEADLINES["merge"])
+
+
+def is_told(comment: dict | None) -> bool:
+    """병합하고 Slack 알림까지 보낸 코멘트인지."""
+    return has_headline(comment, MERGED_HEADLINE) and comment["body"].rstrip().endswith(alarm(True))
 
 
 def own_comment(comments: list[dict]) -> dict | None:
