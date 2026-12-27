@@ -249,9 +249,8 @@ class AssembleStoryService(
             .mapNotNull { storyArticlePersistencePort.findByNewsId(it.newsId) }
 
         val bestArticle = (recent + hitArticles).maxByOrNull { embedding.cosine(it.embedding) } ?: return null
-        val score = maxOf(story.centroid.cosine(embedding), embedding.cosine(bestArticle.embedding))
 
-        return CandidateStory(story = story, score = score, bestArticle = bestArticle)
+        return CandidateStory(story = story, score = embedding.cosine(bestArticle.embedding), bestArticle = bestArticle)
     }
 
     /**

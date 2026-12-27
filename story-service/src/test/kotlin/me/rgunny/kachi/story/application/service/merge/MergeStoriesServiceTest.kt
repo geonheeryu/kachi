@@ -31,13 +31,14 @@ import me.rgunny.kachi.story.fixture.StoryTestFixture
 import me.rgunny.kachi.story.fixture.StoryTestFixture.NOW
 import me.rgunny.kachi.story.fixture.StoryTestFixture.article
 import me.rgunny.kachi.story.fixture.StoryTestFixture.assemblyPolicy
-import me.rgunny.kachi.story.fixture.StoryTestFixture.embedding
+import me.rgunny.kachi.story.fixture.StoryTestFixture.unitEmbedding
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
 
 /**
  * 병합 규칙을 fake 포트로 검증한다.
  *
+ * 기사 임베딩은 단위 벡터다.
  * 기준 벡터는 (1, 0)이고 가까운 story의 벡터는 그것과의 코사인이 약 0.949다.
  */
 @DisplayName("MergeStoriesService")
@@ -47,13 +48,13 @@ class MergeStoriesServiceTest {
     private val serializer = FakeStoryOutboxEventSerializer()
 
     /** 기준 벡터. */
-    private val base: Embedding = embedding(1f, 0f)
+    private val base: Embedding = unitEmbedding(1f, 0f)
 
     /** 코사인 약 0.949. θ_high 위. */
-    private val near: Embedding = embedding(0.75f, 0.25f)
+    private val near: Embedding = unitEmbedding(0.75f, 0.25f)
 
     /** 코사인 약 0.650. θ_high 아래. */
-    private val far: Embedding = embedding(0.65f, 0.76f)
+    private val far: Embedding = unitEmbedding(0.65f, 0.76f)
 
     @Test
     @DisplayName("가까운 두 OPEN story를 합치고 먼저 연 쪽이 살아남는다")
@@ -114,18 +115,35 @@ class MergeStoriesServiceTest {
     }
 
     @Test
-    @DisplayName("centroid 코사인이 정확히 θ_high인 쌍은 합친다")
-    fun mergeAtExactThetaHigh() = runBlocking {
-        seedStory(base, openedAt = NOW.minus(Duration.ofHours(2)))
-        seedStory(embedding(1f, 1f), openedAt = NOW.minus(Duration.ofHours(1)))
+    @DisplayName("기사 1건짜리 story 둘은 두 기사의 코사인이 θ_high 이상이면 합친다")
+    fun mergeSingleArticleStoriesByArticleCosine() = runBlocking {
+        val thetaHigh = assemblyPolicy().thetaHigh
+        assertTrue(base.cosine(near) >= thetaHigh)
+        val older = seedStory(base, openedAt = NOW.minus(Duration.ofHours(2)))
+        val newer = seedStory(near, openedAt = NOW.minus(Duration.ofHours(1)))
 
-        val result = service(assemblyPolicy(thetaHigh = 1.0 / sqrt(2.0))).mergeOpenStories()
+        val result = service().mergeOpenStories()
 
         assertEquals(1, result.mergedCount)
+        assertEquals(older.id, store.stories.getValue(newer.id).mergedInto)
     }
 
     @Test
-    @DisplayName("centroid 코사인이 θ_high 아래인 쌍은 합치지 않는다")
+    @DisplayName("기사 쌍 평균 코사인이 정확히 θ_high인 쌍은 합친다")
+    fun mergeAtExactThetaHigh() = runBlocking {
+        val older = seedStory(unitEmbedding(1f, 0f), unitEmbedding(0f, 1f), openedAt = NOW.minus(Duration.ofHours(2)))
+        val newer = seedStory(unitEmbedding(1f, 1f), openedAt = NOW.minus(Duration.ofHours(1)))
+        val thetaHigh = older.centroid.meanPairCosine(newer.centroid)
+        assertEquals(1.0 / sqrt(2.0), thetaHigh, 1e-6)
+
+        val result = service(assemblyPolicy(thetaHigh = thetaHigh)).mergeOpenStories()
+
+        assertEquals(1, result.mergedCount)
+        assertEquals(older.id, store.stories.getValue(newer.id).mergedInto)
+    }
+
+    @Test
+    @DisplayName("기사 쌍 평균 코사인이 θ_high 아래인 쌍은 합치지 않는다")
     fun skipPairBelowThetaHigh() = runBlocking {
         seedStory(base, openedAt = NOW.minus(Duration.ofHours(2)))
         seedStory(far, openedAt = NOW.minus(Duration.ofHours(1)))
@@ -135,6 +153,49 @@ class MergeStoriesServiceTest {
         assertEquals(0, result.mergedCount)
         assertTrue(store.stories.values.all { it.status == StoryStatus.OPEN })
         assertTrue(store.outboxes.isEmpty())
+    }
+
+    @Test
+    @DisplayName("centroid 코사인이 θ_high 이상이어도 기사 쌍 평균 코사인이 θ_high 아래인 기사 여럿의 story 쌍은 합치지 않는다")
+    fun skipScatteredPairWithCloseCentroids() = runBlocking {
+        val thetaHigh = assemblyPolicy().thetaHigh
+        val older = seedStory(unitEmbedding(1f, 0f), unitEmbedding(0f, 1f), openedAt = NOW.minus(Duration.ofHours(2)))
+        val newer = seedStory(unitEmbedding(1f, 0.5f), unitEmbedding(0.5f, 1f), openedAt = NOW.minus(Duration.ofHours(1)))
+        assertTrue(older.centroid.cosine(newer.centroid) >= thetaHigh)
+        assertTrue(older.centroid.meanPairCosine(newer.centroid) < thetaHigh)
+
+        val result = service().mergeOpenStories()
+
+        assertEquals(2, result.scannedCount)
+        assertEquals(0, result.mergedCount)
+        assertTrue(store.stories.values.all { it.status == StoryStatus.OPEN })
+        assertTrue(store.mergeCalls.isEmpty())
+        assertTrue(store.outboxes.isEmpty())
+    }
+
+    @Test
+    @DisplayName("후보가 둘이면 centroid 코사인이 아니라 기사 쌍 평균 코사인이 높은 쪽부터 합친다")
+    fun mergeHigherMeanPairCosineFirst() = runBlocking {
+        val thetaHigh = assemblyPolicy().thetaHigh
+        val tight = seedStory(unitEmbedding(3f, 2f), openedAt = NOW.minus(Duration.ofHours(3)))
+        val scattered = seedStory(
+            unitEmbedding(1f, 0f, 0.9f),
+            unitEmbedding(1f, 0f, -0.9f),
+            openedAt = NOW.minus(Duration.ofHours(2))
+        )
+        val subject = seedStory(base, openedAt = NOW.minus(Duration.ofHours(1)))
+        assertTrue(subject.centroid.cosine(scattered.centroid) > subject.centroid.cosine(tight.centroid))
+        assertTrue(subject.centroid.meanPairCosine(tight.centroid) > subject.centroid.meanPairCosine(scattered.centroid))
+        assertTrue(subject.centroid.meanPairCosine(scattered.centroid) >= thetaHigh)
+        assertTrue(tight.centroid.meanPairCosine(scattered.centroid) < thetaHigh)
+
+        val result = service().mergeOpenStories()
+
+        assertEquals(1, result.mergedCount)
+        val (target, source) = store.mergeCalls.first()
+        assertEquals(tight.id, target.id)
+        assertEquals(subject.id, source.id)
+        assertEquals(tight.id, store.stories.getValue(subject.id).mergedInto)
     }
 
     @Test
@@ -198,7 +259,7 @@ class MergeStoriesServiceTest {
     }
 
     @Test
-    @DisplayName("서로를 noMergeWith에 가진 쌍은 centroid가 θ_high 이상이어도 합치지 않는다")
+    @DisplayName("서로를 noMergeWith에 가진 쌍은 기사 쌍 평균 코사인이 θ_high 이상이어도 합치지 않는다")
     fun skipPairBlockedOnBothSides() = runBlocking {
         val older = seedStory(base, openedAt = NOW.minus(Duration.ofHours(2)))
         val newer = seedStory(near, openedAt = NOW.minus(Duration.ofHours(1)))

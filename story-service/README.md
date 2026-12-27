@@ -48,7 +48,7 @@ Kafka ai.story.split-requested (split-request.enabled가 true일 때)
           -> CandidateIndexPort.upsert  -> Qdrant
 ```
 
-판정은 후보 점수 `max(centroid 유사도, 최근 기사 5건과의 최대 유사도)`가 θ_high(0.70) 이상이면 자동 병합,
+판정은 후보 점수(그 story의 최근 기사 5건, 검색이 돌려준 기사와의 최대 코사인)가 θ_high(0.70) 이상이면 자동 병합,
 θ_low(0.60) 미만이면 새 story, 사이면 판정기 점수 θ_judge(0.30)가 정한다. 모델이나 임계값을 바꾸면 골드셋으로 다시 잰다.
 
 소비 실패 중 기사 결함(payload 불량, 모르는 schemaVersion, TEI INPUT 귀속)만 DLT(`story.assembly.dlt`)로 가고,
@@ -147,7 +147,7 @@ kachi:
 ```
 
 - 닫기: `lastArticleAt`이 `close-after` 지난 OPEN story를 닫고 색인에서 그 story의 벡터를 지운다.
-- 병합: `openedAt`이 `scan-window` 안인 OPEN story끼리 centroid 유사도 ≥ θ_high면 합친다. 생존자는 먼저 연 쪽이다.
+- 병합: `openedAt`이 `scan-window` 안인 OPEN story끼리 기사 쌍 평균 코사인이 θ_high 이상이면 합친다. 생존자는 먼저 연 쪽이다.
 - 정리: 후보 창(`assembly.candidate-window`)을 지난 기사 벡터를 지운다. 보관 창 키는 조립의 것을 같이 읽는다.
 - relay: PENDING claim -> 발행 -> finalize CAS. visibility timeout이 지난 PUBLISHING 행을 회수한다.
 
