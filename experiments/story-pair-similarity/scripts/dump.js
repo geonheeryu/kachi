@@ -7,7 +7,7 @@ const numberOf = new Map(stories.map((s, i) => [s._id.toString(), i]));
 const openedWith = new Map();
 stories.forEach((s, i) => openedWith.set(+s.openedAt, [...(openedWith.get(+s.openedAt) ?? []), i]));
 
-database.story_articles.find({}).sort({ attachedAt: 1 }).forEach(d => {
+database.story_articles.find({}).sort({ attachedAt: 1, _id: 1 }).forEach(d => {
   const opened = openedWith.get(+d.attachedAt) ?? [];
   print(JSON.stringify({
     v: bytesOf(d.embedding).toString('base64'),
