@@ -149,7 +149,7 @@ class CheckReasonTests(unittest.TestCase):
 
 
 class ReviewReasonTests(unittest.TestCase):
-    STAGE1 = ["1단의 마지막 회차가 통과가 아님"]
+    STAGE1 = ["1단의 마지막 회차가 지금 head를 통과시키지 않음"]
     MISSING = ["검토 봇이 지금 head의 판정을 내지 않음"]
     TO_READ = ["검토 봇의 요약에 사용자가 볼 것이 있음"]
     COMMENTED = ["사용자가 볼 코멘트가 있음"]
@@ -170,6 +170,7 @@ class ReviewReasonTests(unittest.TestCase):
             ("마지막 회차 수정 필요", "수정 필요".join(body.rsplit("통과", 1)), self.STAGE1),
             ("마지막 회차 차단", "차단".join(body.rsplit("통과", 1)), self.STAGE1),
             ("형식이 틀린 마지막 회차", f"{body}\n- round=3 end={HEAD} verdict=통과", self.STAGE1),
+            ("마지막 회차가 다른 커밋을 통과시킴", body.replace(HEAD, "2" * 40), self.STAGE1),
             ("회차 없음", body.split("\n")[0], self.STAGE1),
         ]:
             self.assert_reasons(expected, {name: [summary()]}, stage1={**passed, "body": text})

@@ -106,7 +106,8 @@ def check_reasons(runs: list[dict]) -> list[str]:
 def review_reasons(head: str, comments: list[dict], author: str) -> list[str]:
     """1단의 마지막 판정, 검토 봇의 요약, 일반 코멘트."""
     last = last_round(stage1_lines(comments, author))
-    reasons = [] if last and last.verdict == "통과" else ["1단의 마지막 회차가 통과가 아님"]
+    passed = last is not None and last.verdict == "통과" and last.end == head
+    reasons = [] if passed else ["1단의 마지막 회차가 지금 head를 통과시키지 않음"]
     summary, state, _ = read_summary(comments)
     if summary is None or not shows_verdict(state, head):
         reasons.append("검토 봇이 지금 head의 판정을 내지 않음")
