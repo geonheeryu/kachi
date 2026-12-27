@@ -2,7 +2,7 @@
 """PR을 사용자 없이 병합해도 되는지 판정한다. 병합하지 않고 결과만 출력한다.
 
 종류와 종류마다의 상태(off, observe, active)는 .agents/merge-policy.json에 있다. 조건은 docs/자동병합.md에 있다.
-지금 `main`과, 그 `main`에 PR의 head를 합친 결과의 파일 내용을 비교한다. 합친 결과는 저장소에 커밋 객체로만 만들고 브랜치는 바꾸지 않는다.
+지금 `main`과, 그 `main`에 PR의 head를 합친 결과의 파일 내용을 비교한다. 충돌하면 `main`과 head의 공통 조상을 head와 비교한다. 합친 결과는 저장소에 커밋 객체로만 만들고 브랜치는 바꾸지 않는다.
 정책, 등급 규칙, 이 스크립트는 `main`의 것으로 돌린다. PR의 것으로 돌리면 PR이 자기 판정을 바꿀 수 있다.
 
 Usage: python3 scripts/harness/merge_policy.py --repo O/R --pr N [--root PATH] [--policy PATH] [--rules PATH]
@@ -15,6 +15,7 @@ import argparse
 import json
 import re
 import sys
+from dataclasses import dataclass
 from pathlib import Path
 
 import github_api
@@ -35,7 +36,17 @@ SETTLED_REVIEWS = ("APPROVED", "DISMISSED")
 NOTHING_TO_CONFIRM = "<!-- needs-confirmation -->\n확인 필요 없음"
 # squash 커밋의 글은 PR의 제목과 본문이다. 이 표시가 들면 병합한 커밋의 CI가 돌지 않는다
 SKIP_CI = re.compile(r"\[(?:skip ci|ci skip|no ci|skip actions|actions skip)\]|^skip-checks:\s*true", re.IGNORECASE | re.MULTILINE)
+UNREADABLE = (HarnessError, RuntimeError, OSError, ValueError, KeyError, TypeError)
 AGENTS_DIR = Path(__file__).resolve().parents[2] / ".agents"
+
+
+@dataclass(frozen=True)
+class Judgement:
+    """PR 하나의 판정. 사유가 없으면 종류 KIND의 조건을 모두 채웠다."""
+
+    reasons: list[str]
+    rewords_only: bool
+    """바뀐 파일이 모두 주석과 테스트 이름만 바뀌었는지. 파일을 비교하지 않은 PR은 False다."""
 
 
 def load_mode(path: Path) -> str:
@@ -69,20 +80,23 @@ def merged_verdicts(root: Path, main: str, head: str) -> list[wording_only.Verdi
 
 
 def pull_reasons(repo: str, info: dict) -> list[str]:
+    """파일을 비교하지 않고 사용자에게 맡길 PR."""
     owner = repo.split("/")[0]
     checks = [
         (info["state"] != "open" or info["draft"], "열린 ready PR이 아님"),
         (info["base"]["ref"] != "main", "base가 main이 아님"),
         ((info["head"]["repo"] or {}).get("full_name") != repo or info["user"]["login"] != owner, "저장소 소유자가 이 저장소의 브랜치로 연 PR이 아님"),
-        (SKIP_CI.search(f"{info['title']}\n\n{info['body'] or ''}") is not None, "제목이나 본문에 CI를 건너뛰는 표시가 있음"),
     ]
     return [reason for failed, reason in checks if failed]
 
 
-def file_reasons(verdicts: list[wording_only.Verdict] | None, rules: list[dict]) -> list[str]:
+def text_reasons(info: dict) -> list[str]:
+    skips = SKIP_CI.search(f"{info['title']}\n\n{info['body'] or ''}")
+    return ["제목이나 본문에 CI를 건너뛰는 표시가 있음"] if skips else []
+
+
+def file_reasons(verdicts: list[wording_only.Verdict], rules: list[dict]) -> list[str]:
     """종류에 들지 않는 파일. 아키텍처 테스트처럼 변경을 판정하는 파일은 주석만 바뀌어도 들지 않는다."""
-    if verdicts is None:
-        return ["`main`과 충돌함"]
     if not verdicts:
         return ["바뀐 파일이 없음"]
     changed = sum(not verdict.same for verdict in verdicts)
@@ -138,23 +152,32 @@ def lines(path: str, query: str) -> list:
     return github_api.json_lines(github_api.gh(path, "--paginate", "--jq", f"{query} | @json"))
 
 
-def judge(root: Path, repo: str, info: dict, main: str, rules: list[dict]) -> list[str]:
-    """사용자가 병합해야 하는 사유. 비어 있으면 종류 KIND의 조건을 모두 채웠다."""
+def judge(root: Path, repo: str, info: dict, main: str, rules: list[dict]) -> Judgement:
     pr, head = info["number"], info["head"]["sha"]
     reasons = pull_reasons(repo, info)
     if reasons:
-        return reasons
-    reasons = file_reasons(merged_verdicts(root, main, head), rules)
-    if reasons:
-        return reasons
+        return Judgement(reasons, rewords_only=False)
+    reasons = text_reasons(info)
+    verdicts = merged_verdicts(root, main, head)
+    if verdicts is None:
+        reasons.append("`main`과 충돌함")
+        verdicts = wording_only.judge(root, main, head)
+    reasons += file_reasons(verdicts, rules)
+    if not verdicts or not all(verdict.same for verdict in verdicts):
+        return Judgement(reasons, rewords_only=False)
     events = lines(f"repos/{repo}/issues/{pr}/timeline", ".[] | .event")
     runs = lines(f"repos/{repo}/commits/{head}/check-runs", ".check_runs[] | {id, name, conclusion, app: .app.slug}")
     inlines = lines(f"repos/{repo}/pulls/{pr}/comments", ".[] | .user.login")
     reviews = lines(f"repos/{repo}/pulls/{pr}/reviews", ".[] | {login: .user.login, state}")
     # 검토 봇의 2회차부터는 직전 검토 뒤의 변경에서만 지적을 내어, 새 base와의 차이를 검토하지 않는다
-    reasons = ["base를 바꾼 PR임"] if any(event in BASE_CHANGES for event in events) else []
+    reasons += ["base를 바꾼 PR임"] if any(event in BASE_CHANGES for event in events) else []
     comments = github_api.issue_comments(repo, pr)
-    return reasons + check_reasons(runs) + review_reasons(head, comments, info["user"]["login"]) + people_reasons(inlines, reviews)
+    reasons += check_reasons(runs) + review_reasons(head, comments, info["user"]["login"]) + people_reasons(inlines, reviews)
+    return Judgement(reasons, rewords_only=True)
+
+
+def main_commit(repo: str) -> str:
+    return json.loads(github_api.gh(f"repos/{repo}/git/ref/heads/main"))["object"]["sha"]
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -168,9 +191,9 @@ def main(argv: list[str] | None = None) -> int:
     try:
         mode = load_mode(args.policy)
         info = json.loads(github_api.gh(f"repos/{args.repo}/pulls/{args.pr}"))
-        head, main_sha = info["head"]["sha"], json.loads(github_api.gh(f"repos/{args.repo}/git/ref/heads/main"))["object"]["sha"]
-        reasons = judge(args.root, args.repo, info, main_sha, pr_risk.load_rules(args.rules)["rules"])
-    except (HarnessError, RuntimeError, OSError, ValueError, KeyError, TypeError) as exc:
+        head, main_sha = info["head"]["sha"], main_commit(args.repo)
+        reasons = judge(args.root, args.repo, info, main_sha, pr_risk.load_rules(args.rules)["rules"]).reasons
+    except UNREADABLE as exc:
         print(f"판정하지 못함: {exc}", file=sys.stderr)
         return 2
     print(f"decision={decide(mode, reasons)}\nhead={head}\nmain={main_sha}")

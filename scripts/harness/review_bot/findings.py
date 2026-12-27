@@ -37,6 +37,7 @@ PRE_EXISTING_LIMIT = 5
 PROTECTED_PATHS = (
     ".github/workflows/pr-review.yml",
     ".github/workflows/pr-risk.yml",
+    ".github/workflows/merge-policy.yml",
     ".github/workflows/ci.yml",
     "harness.json",
     ".agents/pr-review-common.md",
@@ -55,6 +56,7 @@ PROTECTED_PATHS = (
     "scripts/harness/pr_risk.py",
     "scripts/harness/wording_only.py",
     "scripts/harness/merge_policy.py",
+    "scripts/harness/merge_report.py",
     "scripts/harness/check_docs.py",
     "scripts/harness/_utils.py",
     "scripts/harness/hooks/pre_tool_use.py",
