@@ -18,7 +18,8 @@ services:
 
   # Kafka와 Prometheus 사이의 유일한 경로(Prometheus는 app-network에 없음)
   kafka-exporter:
-    image: danielqsj/kafka-exporter:v1.12.0
+    # v1.12.0의 digest(다시 push될 수 있는 태그 대신 고정)
+    image: danielqsj/kafka-exporter@sha256:c3e9a1ee6bdaea3f912e59d6faf2acde71264fa6182823bdd4626dd67fbc3451
     container_name: kachi-kafka-exporter
     networks: [app-network, metrics-network]
     command:

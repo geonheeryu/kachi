@@ -16,7 +16,7 @@ import java.nio.file.Path
  * Prometheus 설정은 서비스 주소와 수집 간격만 바꾼다.
  */
 class KachiObservability(network: Network, kafkaBootstrap: String, private val services: List<KachiServiceContainer>) : AutoCloseable {
-    private val kafkaExporter: GenericContainer<*> = GenericContainer("danielqsj/kafka-exporter:v1.12.0")
+    private val kafkaExporter: GenericContainer<*> = GenericContainer("danielqsj/kafka-exporter@sha256:c3e9a1ee6bdaea3f912e59d6faf2acde71264fa6182823bdd4626dd67fbc3451")
         .withCommand("--kafka.server=$kafkaBootstrap", "--kafka.version=3.9.1", "--topic.exclude=^__.*", "--group.exclude=^console-consumer-.*")
         .withExposedPorts(KAFKA_EXPORTER_PORT)
         .withNetwork(network)
