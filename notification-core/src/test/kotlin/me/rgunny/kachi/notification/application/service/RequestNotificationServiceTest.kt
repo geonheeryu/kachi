@@ -4,6 +4,7 @@ import me.rgunny.kachi.notification.application.port.inbound.request.model.Reque
 import me.rgunny.kachi.notification.domain.Notification
 import me.rgunny.kachi.notification.domain.NotificationChannel
 import me.rgunny.kachi.notification.domain.NotificationStatus
+import me.rgunny.kachi.notification.exception.NotificationRequestInProgressException
 import me.rgunny.kachi.notification.fake.FakeDeduplicationPort
 import me.rgunny.kachi.notification.fake.FakeEventSerializer
 import me.rgunny.kachi.notification.fake.FakeNotificationPersistencePort
@@ -58,15 +59,7 @@ class RequestNotificationServiceTest {
     @Test
     @DisplayName("중복 요청은 기존 notification 결과를 반환하고 새로 저장하지 않는다")
     fun duplicatedRequest() = runSuspend {
-        val existing = Notification.request(
-            requestId = REQUEST_ID,
-            requester = REQUESTER,
-            channel = NotificationChannel.SLACK,
-            recipientId = RECIPIENT_ID,
-            message = MESSAGE,
-            origin = NotificationOrigin.NONE,
-            now = now.minusSeconds(10),
-        )
+        val existing = storedNotification()
         val notificationPersistence = FakeNotificationPersistencePort().also {
             it.put(existing)
         }
@@ -82,6 +75,96 @@ class RequestNotificationServiceTest {
         assertEquals(existing.requestedAt, result.acceptedAt)
         assertTrue(notificationPersistence.saved.isEmpty())
         assertTrue(outboxPersistence.saved.isEmpty())
+    }
+
+    @Test
+    @DisplayName("멱등 마커만 남고 알림이 없는 요청이 다시 오면 알림과 outbox를 저장한다")
+    fun resumeInterruptedRequest() = runSuspend {
+        val notificationPersistence = FakeNotificationPersistencePort()
+        val outboxPersistence = FakeOutboxPersistencePort()
+        val deduplication = FakeDeduplicationPort(acquireResult = false)
+        val service = service(notificationPersistence, outboxPersistence, deduplication, FakeEventSerializer())
+
+        val result = service.request(command())
+
+        assertFalse(result.duplicated)
+        assertEquals(result.notificationId, notificationPersistence.saved.single().id)
+        assertEquals(result.notificationId, outboxPersistence.saved.single().notificationId)
+    }
+
+    @Test
+    @DisplayName("같은 요청이 먼저 저장되면 그 알림으로 응답하고 멱등 마커를 남긴다")
+    fun respondWithNotificationSavedFirst() = runSuspend {
+        val winner = storedNotification()
+        val notificationPersistence = FakeNotificationPersistencePort()
+        val outboxPersistence = FakeOutboxPersistencePort()
+        val requestPersistence = FakeNotificationRequestPersistencePort(notificationPersistence, outboxPersistence).also {
+            it.savedByOther = winner
+        }
+        val deduplication = FakeDeduplicationPort()
+        val service = service(
+            notificationPersistence,
+            outboxPersistence,
+            deduplication,
+            FakeEventSerializer(),
+            requestPersistence,
+        )
+
+        val result = service.request(command())
+
+        assertEquals(winner.id, result.notificationId)
+        assertTrue(result.duplicated)
+        assertTrue(outboxPersistence.saved.isEmpty())
+        assertTrue(deduplication.releasedKeys.isEmpty())
+    }
+
+    @Test
+    @DisplayName("같은 요청을 먼저 저장하던 접수가 끝나지 않았으면 예외로 끝내고 멱등 마커를 해제한다")
+    fun rejectWhileOtherIsSaving() {
+        val notificationPersistence = FakeNotificationPersistencePort()
+        val outboxPersistence = FakeOutboxPersistencePort()
+        val requestPersistence = FakeNotificationRequestPersistencePort(notificationPersistence, outboxPersistence).also {
+            it.savingByOther = true
+        }
+        val deduplication = FakeDeduplicationPort()
+        val service = service(
+            notificationPersistence,
+            outboxPersistence,
+            deduplication,
+            FakeEventSerializer(),
+            requestPersistence,
+        )
+
+        val exception = assertFailsWith<NotificationRequestInProgressException> {
+            runSuspend { service.request(command()) }
+        }
+
+        assertEquals(REQUEST_ID, exception.requestId)
+        assertEquals(1, deduplication.releasedKeys.size)
+    }
+
+    @Test
+    @DisplayName("다른 접수가 잡은 멱등 마커는 저장에 실패해도 해제하지 않는다")
+    fun keepDedupeOfOtherRequest() {
+        val notificationPersistence = FakeNotificationPersistencePort()
+        val outboxPersistence = FakeOutboxPersistencePort()
+        val requestPersistence = FakeNotificationRequestPersistencePort(notificationPersistence, outboxPersistence).also {
+            it.saveFailure = IllegalStateException("db-down")
+        }
+        val deduplication = FakeDeduplicationPort(acquireResult = false)
+        val service = service(
+            notificationPersistence,
+            outboxPersistence,
+            deduplication,
+            FakeEventSerializer(),
+            requestPersistence,
+        )
+
+        assertFailsWith<IllegalStateException> {
+            runSuspend { service.request(command()) }
+        }
+
+        assertTrue(deduplication.releasedKeys.isEmpty())
     }
 
     @Test
@@ -128,6 +211,18 @@ class RequestNotificationServiceTest {
                 dispatchTopic = DISPATCH_TOPIC,
             ),
             clock = clock,
+        )
+    }
+
+    private fun storedNotification(): Notification {
+        return Notification.request(
+            requestId = REQUEST_ID,
+            requester = REQUESTER,
+            channel = NotificationChannel.SLACK,
+            recipientId = RECIPIENT_ID,
+            message = MESSAGE,
+            origin = NotificationOrigin.NONE,
+            now = now.minusSeconds(10),
         )
     }
 

@@ -5,6 +5,7 @@ import me.rgunny.kachi.notification.exception.InvalidNotificationStateException
 import me.rgunny.kachi.notification.exception.NotificationDltMessageNotFoundException
 import me.rgunny.kachi.notification.exception.NotificationNotFoundException
 import me.rgunny.kachi.notification.exception.NotificationOutboxNotFoundException
+import me.rgunny.kachi.notification.exception.NotificationRequestInProgressException
 import me.rgunny.kachi.notification.service.adapter.inbound.web.response.ApiResponse
 import me.rgunny.kachi.notification.service.adapter.inbound.web.response.ErrorCode
 import me.rgunny.kachi.notification.service.adapter.inbound.web.response.ErrorResponse
@@ -110,6 +111,14 @@ class GlobalExceptionHandler {
             exception.currentStatus,
         )
         return error(ErrorCode.DOMAIN_INVARIANT, exception.message)
+    }
+
+    @ExceptionHandler(NotificationRequestInProgressException::class)
+    fun handleNotificationRequestInProgress(
+        exception: NotificationRequestInProgressException
+    ): ResponseEntity<ApiResponse<Unit>> {
+        log.debug("notification request in progress. requestId={}", exception.requestId)
+        return error(ErrorCode.REQUEST_IN_PROGRESS, ErrorCode.REQUEST_IN_PROGRESS.message)
     }
 
     @ExceptionHandler(IllegalStateException::class)

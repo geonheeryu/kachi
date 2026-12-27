@@ -6,6 +6,7 @@ import me.rgunny.kachi.notification.domain.NotificationOutboxId
 import me.rgunny.kachi.notification.exception.InvalidNotificationDltMessageStateException
 import me.rgunny.kachi.notification.exception.NotificationDltMessageNotFoundException
 import me.rgunny.kachi.notification.exception.NotificationOutboxNotFoundException
+import me.rgunny.kachi.notification.exception.NotificationRequestInProgressException
 import me.rgunny.kachi.notification.service.adapter.inbound.web.response.ErrorCode
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
@@ -72,6 +73,20 @@ class GlobalExceptionHandlerTest {
         val error = assertNotNull(body.error)
         assertEquals(false, body.success)
         assertEquals(ErrorCode.NOT_FOUND.name, error.code)
+    }
+
+    @Test
+    @DisplayName("같은 요청을 처리하는 중이면 409로 변환한다")
+    fun handleNotificationRequestInProgress() {
+        val response = handler.handleNotificationRequestInProgress(
+            NotificationRequestInProgressException("request-1")
+        )
+
+        assertEquals(ErrorCode.REQUEST_IN_PROGRESS.status, response.statusCode)
+        val body = assertNotNull(response.body)
+        val error = assertNotNull(body.error)
+        assertEquals(false, body.success)
+        assertEquals(ErrorCode.REQUEST_IN_PROGRESS.name, error.code)
     }
 
     @Test

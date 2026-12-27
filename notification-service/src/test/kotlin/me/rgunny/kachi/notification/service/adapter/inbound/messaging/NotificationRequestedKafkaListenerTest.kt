@@ -6,6 +6,7 @@ import me.rgunny.kachi.notification.application.port.inbound.request.model.Reque
 import me.rgunny.kachi.notification.application.port.inbound.request.RequestNotificationUseCase
 import me.rgunny.kachi.notification.domain.NotificationId
 import me.rgunny.kachi.notification.domain.NotificationStatus
+import me.rgunny.kachi.notification.exception.NotificationRequestInProgressException
 import me.rgunny.kachi.notification.service.adapter.monitoring.NotificationServiceMetricContract
 import me.rgunny.kachi.notification.service.adapter.monitoring.NotificationServiceMetrics
 import org.junit.jupiter.api.DisplayName
@@ -91,12 +92,40 @@ class NotificationRequestedKafkaListenerTest {
         }
     }
 
+    @Test
+    @DisplayName("같은 요청의 앞선 접수가 끝나지 않은 결과는 실패와 구분해 센다")
+    fun recordInProgress() {
+        useCase.failure = NotificationRequestInProgressException("request-1")
+
+        assertFailsWith<NotificationRequestInProgressException> {
+            listener.consume(
+                """
+                {
+                  "schemaVersion": 1,
+                  "requestId": "request-1",
+                  "requester": "collector-service",
+                  "channel": "SLACK",
+                  "recipientId": "user-1",
+                  "message": "hello"
+                }
+                """.trimIndent()
+            )
+        }
+
+        val results = registry.get(NotificationServiceMetricContract.Names.REQUEST)
+            .counters()
+            .map { it.id.getTag("result") }
+        assertEquals(listOf<String?>("in_progress"), results)
+    }
+
     private class CapturingRequestNotificationUseCase : RequestNotificationUseCase {
         var lastCommand: RequestNotificationCommand? = null
             private set
+        var failure: Exception? = null
 
         override suspend fun request(command: RequestNotificationCommand): RequestNotificationResult {
             lastCommand = command
+            failure?.let { throw it }
             return RequestNotificationResult(
                 notificationId = NotificationId.newId(),
                 status = NotificationStatus.REQUESTED,

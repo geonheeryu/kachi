@@ -11,8 +11,13 @@ import me.rgunny.kachi.notification.domain.NotificationOutbox
  */
 interface NotificationRequestPersistencePort {
 
+    /**
+     * 새 알림과 dispatch outbox를 저장하는 함수.
+     *
+     * 같은 requestId의 알림이 이미 있거나 함께 저장하던 쪽에 지면 아무것도 저장하지 않고 null을 돌려준다.
+     */
     suspend fun saveRequested(
         notification: Notification,
         outbox: NotificationOutbox,
-    ): Notification
+    ): Notification?
 }
