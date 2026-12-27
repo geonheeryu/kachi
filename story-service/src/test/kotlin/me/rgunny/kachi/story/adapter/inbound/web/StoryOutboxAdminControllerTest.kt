@@ -20,16 +20,20 @@ import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
+import org.springframework.boot.security.oauth2.server.resource.autoconfigure.reactive.ReactiveOAuth2ResourceServerAutoConfiguration
 import org.springframework.boot.test.context.TestConfiguration
 import org.springframework.boot.webflux.test.autoconfigure.WebFluxTest
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Import
 import org.springframework.test.web.reactive.server.WebTestClient
 
-@WebFluxTest(controllers = [InternalStoryOutboxController::class])
-@Import(ApiVersionConfig::class, InternalStoryOutboxControllerTest.TestBeans::class)
-@DisplayName("InternalStoryOutboxController")
-class InternalStoryOutboxControllerTest {
+@WebFluxTest(
+    controllers = [StoryOutboxAdminController::class],
+    excludeAutoConfiguration = [ReactiveOAuth2ResourceServerAutoConfiguration::class]
+)
+@Import(ApiVersionConfig::class, StoryOutboxAdminControllerTest.TestBeans::class)
+@DisplayName("StoryOutboxAdminController")
+class StoryOutboxAdminControllerTest {
 
     @Autowired
     private lateinit var webTestClient: WebTestClient
@@ -59,7 +63,7 @@ class InternalStoryOutboxControllerTest {
 
         val body = webTestClient.get()
             .uri { builder ->
-                builder.path(ApiPaths.V1_INTERNAL_STORY_OUTBOXES)
+                builder.path(ApiPaths.V1_ADMIN_STORY_OUTBOXES)
                     .queryParam("status", StoryOutboxStatus.DEAD.name)
                     .queryParam("limit", 10)
                     .build()
@@ -81,7 +85,7 @@ class InternalStoryOutboxControllerTest {
     @DisplayName("조회 파라미터를 생략하면 기본 조건을 쓴다")
     fun findOutboxesWithDefaults() {
         webTestClient.get()
-            .uri(ApiPaths.V1_INTERNAL_STORY_OUTBOXES)
+            .uri(ApiPaths.V1_ADMIN_STORY_OUTBOXES)
             .exchange()
             .expectStatus().isOk
 
@@ -93,7 +97,7 @@ class InternalStoryOutboxControllerTest {
     fun rejectInvalidStatus() {
         val body = webTestClient.get()
             .uri { builder ->
-                builder.path(ApiPaths.V1_INTERNAL_STORY_OUTBOXES)
+                builder.path(ApiPaths.V1_ADMIN_STORY_OUTBOXES)
                     .queryParam("status", "UNKNOWN")
                     .build()
             }
@@ -103,7 +107,7 @@ class InternalStoryOutboxControllerTest {
             .returnResult()
             .responseBody
 
-        assertEquals(ErrorCode.INVALID_INTERNAL_REQUEST.name, JsonBody.parse(body).get("error").get("code").asString())
+        assertEquals(ErrorCode.INVALID_REQUEST.name, JsonBody.parse(body).get("error").get("code").asString())
         assertEquals(0, findUseCase.invokeCount)
     }
 
@@ -114,7 +118,7 @@ class InternalStoryOutboxControllerTest {
         recoverUseCase.result = RecoverStoryOutboxResult(outbox = summary, recoveredAt = StoryTestFixture.NOW)
 
         val body = webTestClient.post()
-            .uri(ApiPaths.V1_INTERNAL_STORY_OUTBOX_RECOVER, summary.id.value)
+            .uri(ApiPaths.V1_ADMIN_STORY_OUTBOX_RECOVER, summary.id.value)
             .exchange()
             .expectStatus().isOk
             .expectBody(String::class.java)
@@ -134,7 +138,7 @@ class InternalStoryOutboxControllerTest {
         recoverUseCase.failure = StoryOutboxNotFoundException(outboxId)
 
         val body = webTestClient.post()
-            .uri(ApiPaths.V1_INTERNAL_STORY_OUTBOX_RECOVER, outboxId.value)
+            .uri(ApiPaths.V1_ADMIN_STORY_OUTBOX_RECOVER, outboxId.value)
             .exchange()
             .expectStatus().isNotFound
             .expectBody(String::class.java)
@@ -151,7 +155,7 @@ class InternalStoryOutboxControllerTest {
         recoverUseCase.failure = StoryOutboxNotRecoverableException(outboxId, StoryOutboxStatus.PUBLISHED)
 
         val body = webTestClient.post()
-            .uri(ApiPaths.V1_INTERNAL_STORY_OUTBOX_RECOVER, outboxId.value)
+            .uri(ApiPaths.V1_ADMIN_STORY_OUTBOX_RECOVER, outboxId.value)
             .exchange()
             .expectStatus().isEqualTo(ErrorCode.OUTBOX_NOT_RECOVERABLE.status)
             .expectBody(String::class.java)

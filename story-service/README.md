@@ -13,7 +13,7 @@ collector가 발행한 기사를 소비해 같은 사건 단위의 story로 조�
 - Mongo 트랜잭션(기사·story CAS·outbox) 후 색인 upsert
 - 주기 작업: 닫기(48h), 어린 OPEN story 병합, 색인 정리
 - 병합·닫힘과 색인 사이 실패 창의 조립 자가 수리
-- internal API: 조회·병합·분리·색인 재구축, outbox 조회·복구
+- 운영 API: 조회·병합·분리·색인 재구축, outbox 조회·복구
 - outbox relay의 Kafka 발행 (`story.article.attached`, `story.merged`, `story.split`, `story.split-rejected`)
 - `ai.story.split-requested` 소비와 분리 판정(자동 분리), 처리한 요청의 멱등 기록
 - 자동 분리한 쌍의 병합 금지(`noMergeWith`)와 운영자 병합의 자동 분리 거부 표시(`autoSplitDisabled`)
@@ -79,17 +79,27 @@ ai-service는 요약 중 LLM이 다른 사건으로 판정한 기사들의 분�
 
 ## API
 
-전부 internal이다. 응답은 `ApiResponse`(`success`·`data`·`error`)로 감싼다.
+모두 관리자가 부르는 운영 API다. `Authorization: Bearer <access token>`에 관리자로 로그인해 받은 토큰을 넣는다. 응답은 `ApiResponse`(`success`·`data`·`error`)로 감싼다.
+
+| 요청 | 응답 |
+| --- | --- |
+| 토큰이 없거나 유효하지 않음 | `401` |
+| 관리자의 토큰이 아님 | `403` |
+| 토큰을 확인할 공개 키를 user-service에서 받지 못함 | `500` |
+
+`401`과 `403`에는 본문이 없다.
+
+상태 확인(`/actuator/health`)과 지표(`/actuator/prometheus`)는 토큰 없이 부른다.
 
 | 메서드·경로 | 동작 |
 | --- | --- |
-| `GET /api/v1/internal/stories?status=&from=&limit=` | story 목록. limit 기본 50 |
-| `GET /api/v1/internal/stories/{storyId}` | story와 구성 기사·판정 기록 |
-| `POST /api/v1/internal/stories/{storyId}/merge/{mergedStoryId}` | 운영자 병합. 앞이 뒤를 흡수한다 |
-| `POST /api/v1/internal/stories/{storyId}/split` | body `newsIds[]`를 새 story로 분리. 전체 분리는 거부 |
-| `POST /api/v1/internal/story-index/rebuild` | Mongo 임베딩으로 색인 재구축. started 또는 already-running. 실행 lock을 확인할 수 없으면 503 |
-| `GET /api/v1/internal/story-outboxes?status=&limit=` | outbox 조회. status 기본 DEAD |
-| `POST /api/v1/internal/story-outboxes/{outboxId}/recover` | DEAD 행을 PENDING으로. 발행은 relay가 한다 |
+| `GET /api/v1/admin/stories?status=&from=&limit=` | story 목록. limit 기본 50 |
+| `GET /api/v1/admin/stories/{storyId}` | story와 구성 기사·판정 기록 |
+| `POST /api/v1/admin/stories/{storyId}/merge/{mergedStoryId}` | 운영자 병합. 앞이 뒤를 흡수한다 |
+| `POST /api/v1/admin/stories/{storyId}/split` | body `newsIds[]`를 새 story로 분리. 전체 분리는 거부 |
+| `POST /api/v1/admin/story-index/rebuild` | Mongo 임베딩으로 색인 재구축. started 또는 already-running. 실행 lock을 확인할 수 없으면 503 |
+| `GET /api/v1/admin/story-outboxes?status=&limit=` | outbox 조회. status 기본 DEAD |
+| `POST /api/v1/admin/story-outboxes/{outboxId}/recover` | DEAD 행을 PENDING으로. 발행은 relay가 한다 |
 
 병합·분리는 OPEN story만 받는다. 닫힌 story의 벡터는 색인에 없다는 불변식 때문이다.
 
@@ -172,8 +182,26 @@ Qdrant 컬렉션(`story-articles-bge-m3`)은 파생 캐시다. 점 id는 newsId,
   기동 시 `/info`로 모델 일치를 검사해 부재·불일치는 기동 실패다. 기동 뒤 장애는 서킷이 소비를 멈춘다.
 - **Qdrant** (`infra/docker-compose.qdrant.yml`): gRPC 6334. 공식 클라이언트 `io.qdrant:client`를 쓴다.
 - **Kafka**: `collector.news.collected`·`ai.story.split-requested` 소비, `story.*` 발행. poll당 레코드 10건 제한은 CPU 추론 속도에 맞춘 값이다.
+- **user-service**: 관리자 토큰의 공개 키를 `GET /.well-known/jwks.json`으로 받는다.
 
-user-service·다른 서비스의 API는 부르지 않는다.
+```yaml
+spring:
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          jwk-set-uri: ${kachi.story.jwk-set.user-service-base-url}/.well-known/jwks.json
+          issuer-uri: kachi-user-service
+          audiences: kachi-api
+          authorities-claim-name: role
+          authority-prefix: ROLE_
+
+kachi:
+  story:
+    jwk-set:
+      user-service-base-url: ${KACHI_USER_SERVICE_BASE_URL:}
+      timeout: 3s
+```
 
 ## 실행
 
@@ -182,13 +210,20 @@ user-service·다른 서비스의 API는 부르지 않는다.
 ./scripts/app.sh story-service start
 ```
 
+운영 API 호출(user-service가 떠 있어야 한다):
+
+```sh
+TOKEN="$(./scripts/admin-token.sh)"
+curl -H @<(printf 'Authorization: Bearer %s' "$TOKEN") "http://localhost:8087/api/v1/admin/stories?status=OPEN"
+```
+
 실제 추론 서버를 부르는 테스트는 `src/realTest`에 있고 `test`·`check`에 끼지 않는다.
 
 ```sh
 ./scripts/infra.sh tei start && ./gradlew :story-service:realTest
 ```
 
-TEI·Qdrant 주소는 `.env`의 `KACHI_STORY_TEI_EMBEDDING_BASE_URL`·`KACHI_STORY_TEI_RERANKER_BASE_URL`·`KACHI_STORY_QDRANT_HOST`·`KACHI_STORY_QDRANT_GRPC_PORT`로 바꾼다.
+TEI·Qdrant 주소는 `.env`의 `KACHI_STORY_TEI_EMBEDDING_BASE_URL`·`KACHI_STORY_TEI_RERANKER_BASE_URL`·`KACHI_STORY_QDRANT_HOST`·`KACHI_STORY_QDRANT_GRPC_PORT`로, user-service 주소는 `KACHI_USER_SERVICE_BASE_URL`로 바꾼다.
 포트 배치는 `docs/포트-구성.md`, 통합 테스트 실행 조건은 `docs/테스트전략.md`를 따른다.
 
 ## 다음 작업

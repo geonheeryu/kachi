@@ -22,17 +22,17 @@ import org.springframework.web.bind.annotation.RequestParam
 import org.springframework.web.bind.annotation.RestController
 
 /**
- * 내부 운영용 story 조회·병합·분리 API.
+ * 관리자가 story를 조회하고 병합, 분리하는 API.
  */
 @RestController
-class InternalStoryController(
+class StoryAdminController(
     private val findStoriesUseCase: FindStoriesUseCase,
     private val getStoryUseCase: GetStoryUseCase,
     private val mergeStoryPairUseCase: MergeStoryPairUseCase,
     private val splitStoryUseCase: SplitStoryUseCase
 ) {
 
-    @GetMapping(ApiPaths.INTERNAL_STORIES, version = ApiVersions.V1)
+    @GetMapping(ApiPaths.ADMIN_STORIES, version = ApiVersions.V1)
     suspend fun findStories(
         @RequestParam(required = false) status: StoryStatus?,
         @RequestParam(required = false) from: Instant?,
@@ -49,7 +49,7 @@ class InternalStoryController(
         return ResponseEntity.ok(ApiResponse.success(result.stories.map(StoryResponse::from)))
     }
 
-    @GetMapping(ApiPaths.INTERNAL_STORY, version = ApiVersions.V1)
+    @GetMapping(ApiPaths.ADMIN_STORY, version = ApiVersions.V1)
     suspend fun getStory(
         @PathVariable storyId: UUID
     ): ResponseEntity<ApiResponse<StoryDetailResponse>> {
@@ -58,7 +58,7 @@ class InternalStoryController(
         return ResponseEntity.ok(ApiResponse.success(StoryDetailResponse.from(detail)))
     }
 
-    @PostMapping(ApiPaths.INTERNAL_STORY_MERGE, version = ApiVersions.V1)
+    @PostMapping(ApiPaths.ADMIN_STORY_MERGE, version = ApiVersions.V1)
     suspend fun mergeStories(
         @PathVariable storyId: UUID,
         @PathVariable mergedStoryId: UUID
@@ -73,7 +73,7 @@ class InternalStoryController(
         return ResponseEntity.ok(ApiResponse.success(MergeStoryPairResponse.from(result)))
     }
 
-    @PostMapping(ApiPaths.INTERNAL_STORY_SPLIT, version = ApiVersions.V1)
+    @PostMapping(ApiPaths.ADMIN_STORY_SPLIT, version = ApiVersions.V1)
     suspend fun splitStory(
         @PathVariable storyId: UUID,
         @RequestBody request: SplitStoryRequest

@@ -3,7 +3,7 @@ package me.rgunny.kachi.story.adapter.inbound.web.response
 import org.springframework.http.HttpStatus
 
 /**
- * 내부 API 오류 응답의 코드와 HTTP status.
+ * 운영 API 오류 응답의 코드와 HTTP status.
  */
 enum class ErrorCode(
     val status: HttpStatus,
@@ -18,6 +18,6 @@ enum class ErrorCode(
     OUTBOX_NOT_RECOVERABLE(HttpStatus.CONFLICT, "DEAD 상태의 outbox만 복구할 수 있습니다"),
     INDEX_REBUILD_ALREADY_RUNNING(HttpStatus.CONFLICT, "색인 재구축이 이미 실행 중입니다"),
     INDEX_REBUILD_LOCK_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE, "실행 lock을 확인할 수 없어 색인 재구축을 시작하지 못했습니다"),
-    INVALID_INTERNAL_REQUEST(HttpStatus.BAD_REQUEST, "내부 API 요청이 올바르지 않습니다"),
+    INVALID_REQUEST(HttpStatus.BAD_REQUEST, "요청 값이 올바르지 않습니다"),
     INTERNAL_ERROR(HttpStatus.INTERNAL_SERVER_ERROR, "요청을 처리하지 못했습니다")
 }

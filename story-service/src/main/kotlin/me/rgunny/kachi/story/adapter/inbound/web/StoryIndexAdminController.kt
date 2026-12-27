@@ -12,16 +12,16 @@ import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.RestController
 
 /**
- * 내부 운영용 후보 색인 재구축 API.
+ * 관리자가 후보 색인을 재구축하는 API.
  *
  * 재구축 본체는 요청 밖에서 돌아 응답은 시작 여부만 담는다.
  */
 @RestController
-class InternalStoryIndexController(
+class StoryIndexAdminController(
     private val executor: IndexRebuildExecutor
 ) {
 
-    @PostMapping(ApiPaths.INTERNAL_STORY_INDEX_REBUILD, version = ApiVersions.V1)
+    @PostMapping(ApiPaths.ADMIN_STORY_INDEX_REBUILD, version = ApiVersions.V1)
     suspend fun rebuildIndex(): ResponseEntity<ApiResponse<*>> {
         return when (val execution = executor.start()) {
             is StartedIndexRebuildExecution -> {
@@ -50,6 +50,6 @@ class InternalStoryIndexController(
     }
 
     private companion object {
-        val log = LoggerFactory.getLogger(InternalStoryIndexController::class.java)
+        val log = LoggerFactory.getLogger(StoryIndexAdminController::class.java)
     }
 }

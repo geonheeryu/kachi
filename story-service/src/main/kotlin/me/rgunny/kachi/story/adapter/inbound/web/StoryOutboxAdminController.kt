@@ -16,17 +16,17 @@ import org.springframework.web.bind.annotation.RequestParam
 import org.springframework.web.bind.annotation.RestController
 
 /**
- * 내부 운영용 outbox 조회·복구 API.
+ * 관리자가 outbox를 조회하고 복구하는 API.
  *
  * 복구는 상태 전이까지만 한다. 발행 경로는 relay 하나뿐이라 즉시 발행 API는 두지 않는다.
  */
 @RestController
-class InternalStoryOutboxController(
+class StoryOutboxAdminController(
     private val findStoryOutboxesUseCase: FindStoryOutboxesUseCase,
     private val recoverStoryOutboxUseCase: RecoverStoryOutboxUseCase
 ) {
 
-    @GetMapping(ApiPaths.INTERNAL_STORY_OUTBOXES, version = ApiVersions.V1)
+    @GetMapping(ApiPaths.ADMIN_STORY_OUTBOXES, version = ApiVersions.V1)
     suspend fun findOutboxes(
         @RequestParam(required = false) status: StoryOutboxStatus?,
         @RequestParam(required = false) limit: Int?
@@ -41,7 +41,7 @@ class InternalStoryOutboxController(
         return ResponseEntity.ok(ApiResponse.success(result.outboxes.map(StoryOutboxResponse::from)))
     }
 
-    @PostMapping(ApiPaths.INTERNAL_STORY_OUTBOX_RECOVER, version = ApiVersions.V1)
+    @PostMapping(ApiPaths.ADMIN_STORY_OUTBOX_RECOVER, version = ApiVersions.V1)
     suspend fun recover(
         @PathVariable outboxId: UUID
     ): ResponseEntity<ApiResponse<RecoverStoryOutboxResponse>> {

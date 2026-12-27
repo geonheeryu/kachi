@@ -507,7 +507,7 @@ Schema 변경은 Flyway migration으로 관리하고, JPA `ddl-auto`는 `validat
 
 14일은 refresh token의 유효 시간이다. 개인 키가 샜으면 1, 2단계를 거치지 않고 바로 3단계의 값으로 바꾸고, 토큰을 확인하는 서비스도 다시 띄운다. 사용자는 다시 로그인한다.
 
-토큰을 확인하는 서비스: notification-service, collector-service
+토큰을 확인하는 서비스: notification-service, collector-service, story-service
 
 첫째 명령은 새 개인 키를 만들고, 둘째 명령은 표준 입력으로 받은 개인 키에서 공개 키를 만든다.
 

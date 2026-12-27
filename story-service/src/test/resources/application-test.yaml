@@ -8,6 +8,8 @@ spring:
 
 kachi:
   story:
+    jwk-set:
+      user-service-base-url: http://user-service-test
     outbox:
       relay:
         enabled: false

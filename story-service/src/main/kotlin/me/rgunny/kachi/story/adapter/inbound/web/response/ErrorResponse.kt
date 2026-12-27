@@ -1,7 +1,7 @@
 package me.rgunny.kachi.story.adapter.inbound.web.response
 
 /**
- * 내부 API 오류 응답의 본문.
+ * 운영 API 오류 응답의 본문.
  */
 data class ErrorResponse(
     val code: String,
