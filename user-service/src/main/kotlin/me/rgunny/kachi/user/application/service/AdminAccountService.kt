@@ -49,7 +49,7 @@ class AdminAccountService(
 
     private fun register(command: SyncAdminAccountCommand): UserId {
         val admin = userPersistencePort.save(User.registerAdmin(command.email, Nickname.of(ADMIN_NICKNAME), Instant.now(clock)))
-        // 없는 로그인 정보를 lock으로 조회하면 함께 뜬 인스턴스끼리 gap lock으로 교착
+        // 없는 로그인 정보를 lock으로 조회하면 함께 뜬 인스턴스끼리 gap lock으로 deadlock
         adminCredentialPersistencePort.save(AdminCredential.create(admin.id, passwordHashPort.hash(command.password)))
 
         return admin.id
