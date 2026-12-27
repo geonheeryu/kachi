@@ -1,17 +1,16 @@
 #!/usr/bin/env python3
-"""phase를 시작하기 전에 실행 환경을 검사한다.
+"""작업을 시작하기 전에 실행 환경을 검사한다.
 
-도구, 버전, Docker, 환경 변수를 세션 시작 전에 확인하고, 빠진 항목이 있으면 이유를 남기고 멈춘다.
+도구, 버전, Docker, 환경 변수를 확인하고, 빠진 항목이 있으면 이유를 남기고 실패한다.
 
-항목 문법 (harness.json의 "preflight" 배열, phase의 "requires" 배열):
+항목 문법 (harness.json의 "preflight" 배열):
   name            PATH에서 name을 찾을 수 있다              예: pnpm
   name>=X         name --version 의 첫 숫자열이 X 이상   예: node>=24, python3>=3.11
   name=X          첫 숫자열이 X로 시작한다          예: java=21
   docker          docker 데몬이 응답한다
   DOCKER_HOST     환경 변수가 설정돼 있다
-  git-clean       커밋되지 않은 변경이 없다
 
-Usage: python3 scripts/harness/preflight.py [--items a,b,c] [--require-clean-tree] [--root DIR]
+Usage: python3 scripts/harness/preflight.py [--items a,b,c] [--root DIR]
 exit 0 통과, 1 실패, 2 설정 오류
 """
 
@@ -26,7 +25,6 @@ import sys
 from pathlib import Path
 
 from _utils import HarnessError, fail, find_project_root, load_config
-from scope_check import changed_paths
 
 VERSION_RE = re.compile(r"(\d+(?:\.\d+)*)")
 
@@ -81,35 +79,25 @@ def check_docker() -> tuple[bool, str]:
     return True, f"데몬 {result.stdout.strip()}"
 
 
-def check_clean_tree(root: Path) -> tuple[bool, str]:
-    dirty = changed_paths(root)
-    if dirty:
-        return False, "커밋되지 않은 변경: " + ", ".join(dirty[:3])
-    return True, "변경 없음"
-
-
-def run_item(item: str, root: Path) -> tuple[str, bool, str]:
+def run_item(item: str) -> tuple[str, bool, str]:
     name, op, want = parse_item(item)
     if name == "docker":
         ok, detail = check_docker()
     elif name == "DOCKER_HOST":
         value = os.environ.get("DOCKER_HOST", "")
         ok, detail = (bool(value), value or "설정되지 않았습니다")
-    elif name == "git-clean":
-        ok, detail = check_clean_tree(root)
     else:
         ok, detail = check_tool(name, op, want)
     return item, ok, detail
 
 
-def run_preflight(items: list[str], root: Path) -> list[tuple[str, bool, str]]:
-    return [run_item(item, root) for item in items]
+def run_preflight(items: list[str]) -> list[tuple[str, bool, str]]:
+    return [run_item(item) for item in items]
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--items", help="쉼표로 구분한 항목. 없으면 harness.json의 preflight")
-    parser.add_argument("--require-clean-tree", action="store_true")
     parser.add_argument("--root", type=Path)
     args = parser.parse_args()
 
@@ -119,11 +107,9 @@ def main() -> None:
     except HarnessError as exc:
         fail(str(exc), 2)
         return
-    if args.require_clean_tree:
-        items.append("git-clean")
 
     print("프리플라이트")
-    results = run_preflight(items, root)
+    results = run_preflight(items)
     for item, ok, detail in results:
         print(f"  {'OK  ' if ok else 'FAIL'} {item}: {detail}")
     if not all(ok for _, ok, _ in results):

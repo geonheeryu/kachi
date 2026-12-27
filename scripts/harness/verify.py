@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """harness.json의 verify 명령 묶음을 순서대로 실행한다.
 
-훅(pre-push), 러너, 사람이 같은 명령을 쓰는 진입점이다.
+훅(pre-push)과 사람이 같은 명령을 쓰는 진입점이다.
 
 Usage: python3 scripts/harness/verify.py <fast|full|arch|...> [--root DIR]
 exit 0 전부 통과, 1 하나라도 실패, 2 설정 오류

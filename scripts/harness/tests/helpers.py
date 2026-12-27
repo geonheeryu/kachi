@@ -1,4 +1,4 @@
-"""테스트가 공유하는 임시 git 저장소와 가짜 claude 설정."""
+"""테스트가 공유하는 임시 git 저장소."""
 
 from __future__ import annotations
 
@@ -14,8 +14,6 @@ SCRIPTS_DIR = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(SCRIPTS_DIR))
 
 import github_api  # noqa: E402
-
-FAKE_CLAUDE = Path(__file__).resolve().parent / "fake_claude.py"
 
 # 테스트의 git은 개발자 PC의 설정을 읽지 않는다. core.quotePath, diff.renames 같은 설정에 따라 결과가 달라지면 CI에서만 실패한다.
 os.environ.update(GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_SYSTEM=os.devnull)
@@ -39,15 +37,10 @@ github_api.gh = refuse_gh
 
 BASE_CONFIG = {
     "project": "fixture",
-    "mode": "runner",
-    "model": "fake-model",
     "verify": {"fast": ["true"], "full": ["true"], "arch": ["true"]},
-    "verify_after_phase": "fast",
     "preflight": ["python3>=3.11"],
-    "docs": {"diff_paths": ["docs/", "README.md"], "allowlist": "scripts/doc-paths.json"},
+    "docs": {"allowlist": "scripts/doc-paths.json"},
     "frozen_paths": ["src/domain/"],
-    "limits": {"phase_timeout_s": 60, "budget_usd": 1, "retries": 1},
-    "commit": {"mode": "auto", "language": "en"},
 }
 
 
@@ -79,8 +72,7 @@ class Repo:
         self.write("docs/guide.md", "guide\n")
         self.write(UNUSUAL_DOC, "문서\n")
         self.write("src/domain/rule.txt", "rule\n")
-        self.write("scripts/doc-paths.json", json.dumps({"allowed": ["README.md", "AGENTS.md", "docs/**/*.md", "tasks/*/*.md"], "lineLimits": {"AGENTS.md": 3}}))
-        self.write(".gitignore", "tasks/**/state.json\ntasks/**/*-output.json\n")
+        self.write("scripts/doc-paths.json", json.dumps({"allowed": ["README.md", "AGENTS.md", "docs/**/*.md"], "lineLimits": {"AGENTS.md": 3}}))
         self.commit("init")
 
     def write(self, rel: str, text: str) -> Path:
@@ -93,15 +85,6 @@ class Repo:
         git("add", "-A", cwd=self.root)
         git("commit", "-q", "-m", message, cwd=self.root)
         return head(self)
-
-    def add_task(self, name: str, phases: list[dict]) -> Path:
-        task_dir = self.root / "tasks" / name
-        task_dir.mkdir(parents=True)
-        (task_dir / "index.json").write_text(json.dumps({"project": "fixture", "task": name.split("-", 1)[1], "phases": phases}, indent=2))
-        for phase in phases:
-            (task_dir / f"phase{phase['phase']}.md").write_text(f"# Phase {phase['phase']}\n\ndo {phase['name']}\n")
-        self.commit(f"task {name}")
-        return task_dir
 
     def run_script(self, name: str, *args: str, env: dict | None = None) -> subprocess.CompletedProcess:
         return sh([sys.executable, str(SCRIPTS_DIR / name), *args, "--root", str(self.root)], self.root, env)
@@ -118,19 +101,3 @@ class Repo:
 
 def head(repo: Repo) -> str:
     return git("rev-parse", "HEAD", cwd=repo.root).strip()
-
-
-def log(repo: Repo) -> list[str]:
-    """커밋 제목 목록. 최신이 먼저."""
-    return git("log", "--format=%s", cwd=repo.root).splitlines()
-
-
-def status(repo: Repo) -> str:
-    return git("status", "--porcelain", cwd=repo.root)
-
-
-def fake_claude_env(actions: dict, repo: Repo) -> dict:
-    """HARNESS_PHASE별 가짜 claude 동작을 지정한다. actions: {"0": {"action": "completed", "write": "docs/guide.md"}}"""
-    script = repo.dir / "fake-actions.json"
-    script.write_text(json.dumps(actions))
-    return {"CLAUDE_BIN": str(FAKE_CLAUDE), "FAKE_CLAUDE_ACTIONS": str(script)}

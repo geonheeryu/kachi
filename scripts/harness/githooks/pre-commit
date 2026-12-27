@@ -1,6 +1,6 @@
 #!/bin/sh
 # harness-hook
-# 커밋 전: 문서 허용 목록과 줄 수 상한만 본다. 테스트는 pre-push와 러너가 돈다.
+# 커밋 전: 문서 허용 목록과 줄 수 상한만 본다. 테스트는 pre-push가 돈다.
 set -e
 cd "$(git rev-parse --show-toplevel)"
 py="$(command -v python3 || true)"

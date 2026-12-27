@@ -60,7 +60,6 @@ PROTECTED_PATHS = (
     "scripts/harness/check_docs.py",
     "scripts/harness/_utils.py",
     "scripts/harness/hooks/pre_tool_use.py",
-    "scripts/harness/hooks/stop.py",
     "scripts/harness/githooks/**",
     "**/REVIEW.md",
 )
