@@ -103,7 +103,7 @@ curl -s localhost:<포트>/actuator/health         # {"status":"UP"}가 나올 �
   docker exec -i kachi-kafka /opt/kafka/bin/kafka-console-producer.sh --bootstrap-server localhost:9092 --topic <토픽>
   ```
 - 스케줄로 도는 흐름은 그 작업을 한 번 돌리는 API를 부른다.
-  - 예: `curl -s -X POST localhost:8083/api/v1/internal/ai/story-summaries/run`
+  - 예: `curl -s -X POST localhost:8083/api/v1/admin/ai/story-summaries/run -H @<(printf 'Authorization: Bearer %s' "$(./scripts/admin-token.sh)")`
 - 결과는 응답, 저장된 문서, 로그 줄로 본다.
   - 저장된 문서: `docker exec -i kachi-mongo mongosh --quiet <DB> --eval '<쿼리>'`
   - notification-routing의 저장된 행: `docker exec -i kachi-mysql sh -c 'MYSQL_PWD="$NOTIFICATION_ROUTING_MYSQL_PASSWORD" mysql -u kachi_notification_routing kachi_notification_routing' <<<'<쿼리>'`

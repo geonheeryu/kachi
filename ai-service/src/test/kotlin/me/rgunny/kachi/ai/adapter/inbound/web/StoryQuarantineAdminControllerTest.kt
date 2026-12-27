@@ -15,6 +15,7 @@ import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
+import org.springframework.boot.security.oauth2.server.resource.autoconfigure.reactive.ReactiveOAuth2ResourceServerAutoConfiguration
 import org.springframework.boot.test.context.TestConfiguration
 import org.springframework.boot.webflux.test.autoconfigure.WebFluxTest
 import org.springframework.context.annotation.Bean
@@ -26,10 +27,13 @@ import kotlin.test.assertTrue
 /**
  * story 격리 조회·해제 API의 요청 변환과 오류 응답 규약을 보는 컨트롤러 슬라이스 테스트.
  */
-@WebFluxTest(controllers = [InternalStoryQuarantineController::class])
-@Import(ApiVersionConfig::class, InternalStoryQuarantineControllerTest.TestBeans::class)
-@DisplayName("InternalStoryQuarantineController")
-class InternalStoryQuarantineControllerTest {
+@WebFluxTest(
+    controllers = [StoryQuarantineAdminController::class],
+    excludeAutoConfiguration = [ReactiveOAuth2ResourceServerAutoConfiguration::class]
+)
+@Import(ApiVersionConfig::class, StoryQuarantineAdminControllerTest.TestBeans::class)
+@DisplayName("StoryQuarantineAdminController")
+class StoryQuarantineAdminControllerTest {
 
     @Autowired
     private lateinit var webTestClient: WebTestClient
@@ -62,7 +66,7 @@ class InternalStoryQuarantineControllerTest {
 
         val body = webTestClient.get()
             .uri { builder ->
-                builder.path(ApiPaths.V1_INTERNAL_AI_STORY_QUARANTINES)
+                builder.path(ApiPaths.V1_ADMIN_AI_STORY_QUARANTINES)
                     .queryParam("status", StoryQuarantineStatus.QUARANTINED.name)
                     .build()
             }
@@ -84,7 +88,7 @@ class InternalStoryQuarantineControllerTest {
     @DisplayName("격리를 해제하면 해제된 기록을 응답한다")
     fun releaseQuarantine() {
         val body = webTestClient.post()
-            .uri(ApiPaths.V1_INTERNAL_AI_STORY_QUARANTINE_RELEASE, AiTestFixture.STORY_ID.value)
+            .uri(ApiPaths.V1_ADMIN_AI_STORY_QUARANTINE_RELEASE, AiTestFixture.STORY_ID.value)
             .exchange()
             .expectStatus().isOk
             .expectBody(String::class.java)
@@ -124,7 +128,7 @@ class InternalStoryQuarantineControllerTest {
 
     private fun assertFailureResponse(errorCode: ErrorCode, applicationCode: AiStoryQuarantineErrorCode) {
         val body = webTestClient.post()
-            .uri(ApiPaths.V1_INTERNAL_AI_STORY_QUARANTINE_RELEASE, AiTestFixture.STORY_ID.value)
+            .uri(ApiPaths.V1_ADMIN_AI_STORY_QUARANTINE_RELEASE, AiTestFixture.STORY_ID.value)
             .exchange()
             .expectStatus().isEqualTo(errorCode.status)
             .expectBody(String::class.java)

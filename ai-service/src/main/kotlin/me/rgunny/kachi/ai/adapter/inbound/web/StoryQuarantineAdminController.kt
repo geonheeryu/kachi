@@ -16,17 +16,15 @@ import org.springframework.web.bind.annotation.RequestParam
 import org.springframework.web.bind.annotation.RestController
 
 /**
- * 내부 운영용 story 격리 조회/해제 API.
- *
- * HTTP 요청과 응답 변환만 하고, 조회 조건 해석과 해제 전이는 유스케이스에 맡긴다.
+ * 관리자가 story 격리를 조회하고 해제하는 API.
  */
 @RestController
-class InternalStoryQuarantineController(
+class StoryQuarantineAdminController(
     private val findStoryQuarantinesUseCase: FindStoryQuarantinesUseCase,
     private val releaseStoryQuarantineUseCase: ReleaseStoryQuarantineUseCase
 ) {
 
-    @GetMapping(ApiPaths.INTERNAL_AI_STORY_QUARANTINES, version = ApiVersions.V1)
+    @GetMapping(ApiPaths.ADMIN_AI_STORY_QUARANTINES, version = ApiVersions.V1)
     suspend fun findQuarantines(
         @RequestParam(required = false) status: StoryQuarantineStatus?
     ): ResponseEntity<ApiResponse<List<StoryQuarantineResponse>>> {
@@ -37,7 +35,7 @@ class InternalStoryQuarantineController(
         )
     }
 
-    @PostMapping(ApiPaths.INTERNAL_AI_STORY_QUARANTINE_RELEASE, version = ApiVersions.V1)
+    @PostMapping(ApiPaths.ADMIN_AI_STORY_QUARANTINE_RELEASE, version = ApiVersions.V1)
     suspend fun release(
         @PathVariable storyId: UUID
     ): ResponseEntity<ApiResponse<StoryQuarantineResponse>> {

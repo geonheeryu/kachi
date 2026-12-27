@@ -15,6 +15,7 @@ import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
+import org.springframework.boot.security.oauth2.server.resource.autoconfigure.reactive.ReactiveOAuth2ResourceServerAutoConfiguration
 import org.springframework.boot.test.context.TestConfiguration
 import org.springframework.boot.webflux.test.autoconfigure.WebFluxTest
 import org.springframework.context.annotation.Bean
@@ -24,10 +25,13 @@ import org.springframework.test.web.reactive.server.WebTestClient
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
-@WebFluxTest(controllers = [InternalAiKeywordExpansionController::class])
-@Import(ApiVersionConfig::class, InternalAiKeywordExpansionControllerTest.TestBeans::class)
-@DisplayName("InternalAiKeywordExpansionController")
-class InternalAiKeywordExpansionControllerTest {
+@WebFluxTest(
+    controllers = [AiKeywordExpansionAdminController::class],
+    excludeAutoConfiguration = [ReactiveOAuth2ResourceServerAutoConfiguration::class]
+)
+@Import(ApiVersionConfig::class, AiKeywordExpansionAdminControllerTest.TestBeans::class)
+@DisplayName("AiKeywordExpansionAdminController")
+class AiKeywordExpansionAdminControllerTest {
 
     @Autowired
     private lateinit var webTestClient: WebTestClient
@@ -50,7 +54,7 @@ class InternalAiKeywordExpansionControllerTest {
     @DisplayName("요청 body 없이 호출하면 기본값으로 확장을 실행한다")
     fun expandWithDefaults() {
         val body = webTestClient.post()
-            .uri(ApiPaths.V1_INTERNAL_AI_KEYWORD_EXPANSIONS)
+            .uri(ApiPaths.V1_ADMIN_AI_KEYWORD_EXPANSIONS)
             .exchange()
             .expectStatus().isOk
             .expectBody(String::class.java)
@@ -67,7 +71,7 @@ class InternalAiKeywordExpansionControllerTest {
     @DisplayName("요청 body의 키워드와 확장 개수를 command로 옮긴다")
     fun expandWithRequestedKeywords() {
         webTestClient.post()
-            .uri(ApiPaths.V1_INTERNAL_AI_KEYWORD_EXPANSIONS)
+            .uri(ApiPaths.V1_ADMIN_AI_KEYWORD_EXPANSIONS)
             .contentType(MediaType.APPLICATION_JSON)
             .bodyValue(mapOf("keywords" to listOf("NVIDIA"), "maxExpansionsPerKeyword" to 4))
             .exchange()
@@ -83,7 +87,7 @@ class InternalAiKeywordExpansionControllerTest {
     @DisplayName("생략한 필드는 요청 DTO의 기본값으로 채운다")
     fun applyRequestDefaultsForOmittedFields() {
         webTestClient.post()
-            .uri(ApiPaths.V1_INTERNAL_AI_KEYWORD_EXPANSIONS)
+            .uri(ApiPaths.V1_ADMIN_AI_KEYWORD_EXPANSIONS)
             .contentType(MediaType.APPLICATION_JSON)
             .bodyValue(mapOf("keywords" to listOf("NVIDIA")))
             .exchange()
@@ -102,7 +106,7 @@ class InternalAiKeywordExpansionControllerTest {
     @DisplayName("키워드가 올바르지 않으면 400으로 응답한다")
     fun rejectInvalidKeyword() {
         val body = webTestClient.post()
-            .uri(ApiPaths.V1_INTERNAL_AI_KEYWORD_EXPANSIONS)
+            .uri(ApiPaths.V1_ADMIN_AI_KEYWORD_EXPANSIONS)
             .contentType(MediaType.APPLICATION_JSON)
             .bodyValue(mapOf("keywords" to listOf(" ")))
             .exchange()
@@ -128,7 +132,7 @@ class InternalAiKeywordExpansionControllerTest {
         }
 
         val body = webTestClient.post()
-            .uri(ApiPaths.V1_INTERNAL_AI_KEYWORD_EXPANSIONS)
+            .uri(ApiPaths.V1_ADMIN_AI_KEYWORD_EXPANSIONS)
             .exchange()
             .expectStatus().isEqualTo(ErrorCode.KEYWORD_EXPANSION_ALREADY_RUNNING.status)
             .expectBody(String::class.java)

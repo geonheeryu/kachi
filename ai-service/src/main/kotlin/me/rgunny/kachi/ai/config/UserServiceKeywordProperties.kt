@@ -19,11 +19,13 @@ class UserServiceKeywordProperties(
 ) {
 
     init {
+        require(baseUrl.isNotBlank()) { NO_BASE_URL_MESSAGE }
         require(token.isNotBlank()) { NO_TOKEN_MESSAGE }
     }
 
     companion object {
         const val PREFIX = "kachi.ai.clients.user-service"
+        const val NO_BASE_URL_MESSAGE = "user-service의 주소가 없습니다. `$PREFIX.base-url`을 지정하십시오"
         const val NO_TOKEN_MESSAGE = "user-service에 보낼 서비스 토큰이 없습니다. `$PREFIX.token`을 지정하십시오"
     }
 }

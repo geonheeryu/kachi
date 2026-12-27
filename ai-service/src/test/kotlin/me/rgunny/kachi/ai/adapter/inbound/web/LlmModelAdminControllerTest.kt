@@ -16,6 +16,7 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.ValueSource
 import org.springframework.beans.factory.annotation.Autowired
+import org.springframework.boot.security.oauth2.server.resource.autoconfigure.reactive.ReactiveOAuth2ResourceServerAutoConfiguration
 import org.springframework.boot.test.context.TestConfiguration
 import org.springframework.boot.webflux.test.autoconfigure.WebFluxTest
 import org.springframework.context.annotation.Bean
@@ -25,10 +26,13 @@ import tools.jackson.databind.JsonNode
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
-@WebFluxTest(controllers = [InternalLlmModelController::class])
-@Import(ApiVersionConfig::class, InternalLlmModelControllerTest.TestBeans::class)
-@DisplayName("InternalLlmModelController")
-class InternalLlmModelControllerTest {
+@WebFluxTest(
+    controllers = [LlmModelAdminController::class],
+    excludeAutoConfiguration = [ReactiveOAuth2ResourceServerAutoConfiguration::class]
+)
+@Import(ApiVersionConfig::class, LlmModelAdminControllerTest.TestBeans::class)
+@DisplayName("LlmModelAdminController")
+class LlmModelAdminControllerTest {
 
     @Autowired
     private lateinit var webTestClient: WebTestClient
@@ -56,7 +60,7 @@ class InternalLlmModelControllerTest {
             )
         )
 
-        val json = exchange(webTestClient.get().uri(ApiPaths.V1_INTERNAL_LLM_MODELS), expectedStatus = 200)
+        val json = exchange(webTestClient.get().uri(ApiPaths.V1_ADMIN_LLM_MODELS), expectedStatus = 200)
 
         assertTrue(json.get("success").asBoolean())
 
@@ -76,7 +80,7 @@ class InternalLlmModelControllerTest {
     fun resetModel() {
         adminPort.statuses = listOf(status(MODEL, state = "CLOSED"))
 
-        val json = exchange(webTestClient.post().uri(ApiPaths.V1_INTERNAL_LLM_MODEL_RESET, MODEL.name), expectedStatus = 200)
+        val json = exchange(webTestClient.post().uri(ApiPaths.V1_ADMIN_LLM_MODEL_RESET, MODEL.name), expectedStatus = 200)
 
         assertTrue(json.get("success").asBoolean())
         assertEquals("CLOSED", json.get("data").get("circuitBreakerState").asString())
@@ -89,7 +93,7 @@ class InternalLlmModelControllerTest {
         adminPort.statuses = listOf(status(MODEL, state = "CLOSED"))
 
         val json = exchange(
-            webTestClient.post().uri(ApiPaths.V1_INTERNAL_LLM_MODEL_RESET, OTHER_MODEL.name),
+            webTestClient.post().uri(ApiPaths.V1_ADMIN_LLM_MODEL_RESET, OTHER_MODEL.name),
             expectedStatus = ErrorCode.LLM_MODEL_NOT_CANDIDATE.status.value()
         )
 
@@ -104,7 +108,7 @@ class InternalLlmModelControllerTest {
         adminPort.statuses = listOf(status(MODEL, state = "CLOSED"))
         adminPort.probeResult = AiTestFixture.llmProbeResult(billing = LlmBilling.METERED)
 
-        val json = exchange(webTestClient.post().uri(ApiPaths.V1_INTERNAL_LLM_MODEL_PROBE, MODEL.name), expectedStatus = 200)
+        val json = exchange(webTestClient.post().uri(ApiPaths.V1_ADMIN_LLM_MODEL_PROBE, MODEL.name), expectedStatus = 200)
 
         assertTrue(json.get("success").asBoolean())
         val data = json.get("data")
@@ -130,7 +134,7 @@ class InternalLlmModelControllerTest {
         adminPort.statuses = listOf(status(MODEL, state = "CLOSED"))
 
         val json = exchange(
-            webTestClient.post().uri(ApiPaths.V1_INTERNAL_LLM_MODEL_PROBE, OTHER_MODEL.name),
+            webTestClient.post().uri(ApiPaths.V1_ADMIN_LLM_MODEL_PROBE, OTHER_MODEL.name),
             expectedStatus = ErrorCode.LLM_MODEL_NOT_CANDIDATE.status.value()
         )
 
@@ -144,7 +148,7 @@ class InternalLlmModelControllerTest {
         adminPort.probeFailure = AiTestFixture.llmProviderException(LlmFailureCode.LLM_NOT_PERMITTED)
 
         val json = exchange(
-            webTestClient.post().uri(ApiPaths.V1_INTERNAL_LLM_MODEL_PROBE, MODEL.name),
+            webTestClient.post().uri(ApiPaths.V1_ADMIN_LLM_MODEL_PROBE, MODEL.name),
             expectedStatus = ErrorCode.LLM_CALL_FAILED.status.value()
         )
 
@@ -154,18 +158,18 @@ class InternalLlmModelControllerTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = [ApiPaths.V1_INTERNAL_LLM_MODEL_RESET, ApiPaths.V1_INTERNAL_LLM_MODEL_PROBE])
+    @ValueSource(strings = [ApiPaths.V1_ADMIN_LLM_MODEL_RESET, ApiPaths.V1_ADMIN_LLM_MODEL_PROBE])
     @DisplayName("모델 상수가 아닌 이름은 포트에 닿기 전에 400으로 응답한다")
     fun rejectUnknownModelName(path: String) {
         adminPort.statuses = listOf(status(MODEL, state = "CLOSED"))
 
         val json = exchange(
             webTestClient.post().uri(path, "unknown"),
-            expectedStatus = ErrorCode.INVALID_INTERNAL_REQUEST.status.value()
+            expectedStatus = ErrorCode.INVALID_REQUEST.status.value()
         )
 
         assertEquals(false, json.get("success").asBoolean())
-        assertEquals(ErrorCode.INVALID_INTERNAL_REQUEST.name, json.get("error").get("code").asString())
+        assertEquals(ErrorCode.INVALID_REQUEST.name, json.get("error").get("code").asString())
         assertTrue(adminPort.resetModels.isEmpty())
         assertTrue(adminPort.probedModels.isEmpty())
     }

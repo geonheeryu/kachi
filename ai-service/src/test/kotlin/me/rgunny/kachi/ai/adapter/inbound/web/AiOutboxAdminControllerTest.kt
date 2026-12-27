@@ -16,6 +16,7 @@ import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
+import org.springframework.boot.security.oauth2.server.resource.autoconfigure.reactive.ReactiveOAuth2ResourceServerAutoConfiguration
 import org.springframework.boot.test.context.TestConfiguration
 import org.springframework.boot.webflux.test.autoconfigure.WebFluxTest
 import org.springframework.context.annotation.Bean
@@ -26,10 +27,13 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
-@WebFluxTest(controllers = [InternalAiOutboxController::class])
-@Import(ApiVersionConfig::class, InternalAiOutboxControllerTest.TestBeans::class)
-@DisplayName("InternalAiOutboxController")
-class InternalAiOutboxControllerTest {
+@WebFluxTest(
+    controllers = [AiOutboxAdminController::class],
+    excludeAutoConfiguration = [ReactiveOAuth2ResourceServerAutoConfiguration::class]
+)
+@Import(ApiVersionConfig::class, AiOutboxAdminControllerTest.TestBeans::class)
+@DisplayName("AiOutboxAdminController")
+class AiOutboxAdminControllerTest {
 
     @Autowired
     private lateinit var webTestClient: WebTestClient
@@ -58,7 +62,7 @@ class InternalAiOutboxControllerTest {
 
         val body = webTestClient.get()
             .uri { builder ->
-                builder.path(ApiPaths.V1_INTERNAL_AI_OUTBOXES)
+                builder.path(ApiPaths.V1_ADMIN_AI_OUTBOXES)
                     .queryParam("status", AiOutboxStatus.PENDING.name)
                     .queryParam("limit", 10)
                     .build()
@@ -86,7 +90,7 @@ class InternalAiOutboxControllerTest {
     @DisplayName("조회 조건을 생략하면 DEAD를 기본 개수만큼 조회한다")
     fun findOutboxesWithDefaults() {
         webTestClient.get()
-            .uri(ApiPaths.V1_INTERNAL_AI_OUTBOXES)
+            .uri(ApiPaths.V1_ADMIN_AI_OUTBOXES)
             .exchange()
             .expectStatus().isOk
 
@@ -101,7 +105,7 @@ class InternalAiOutboxControllerTest {
         val outboxId = UUID.randomUUID()
 
         val body = webTestClient.post()
-            .uri(ApiPaths.V1_INTERNAL_AI_OUTBOX_RECOVER, outboxId)
+            .uri(ApiPaths.V1_ADMIN_AI_OUTBOX_RECOVER, outboxId)
             .exchange()
             .expectStatus().isOk
             .expectBody(String::class.java)
@@ -135,7 +139,7 @@ class InternalAiOutboxControllerTest {
     @DisplayName("id가 UUID가 아니면 400으로 응답한다")
     fun rejectInvalidOutboxId() {
         val body = webTestClient.post()
-            .uri(ApiPaths.V1_INTERNAL_AI_OUTBOX_RECOVER, "not-a-uuid")
+            .uri(ApiPaths.V1_ADMIN_AI_OUTBOX_RECOVER, "not-a-uuid")
             .exchange()
             .expectStatus().isBadRequest
             .expectBody(String::class.java)
@@ -144,13 +148,13 @@ class InternalAiOutboxControllerTest {
 
         val json = JsonBody.parse(body)
         assertEquals(false, json.get("success").asBoolean())
-        assertEquals(ErrorCode.INVALID_INTERNAL_REQUEST.name, json.get("error").get("code").asString())
+        assertEquals(ErrorCode.INVALID_REQUEST.name, json.get("error").get("code").asString())
         assertEquals(0, recoverUseCase.invokeCount)
     }
 
     private fun assertFailureResponse(errorCode: ErrorCode) {
         val body = webTestClient.post()
-            .uri(ApiPaths.V1_INTERNAL_AI_OUTBOX_RECOVER, UUID.randomUUID())
+            .uri(ApiPaths.V1_ADMIN_AI_OUTBOX_RECOVER, UUID.randomUUID())
             .exchange()
             .expectStatus().isEqualTo(errorCode.status)
             .expectBody(String::class.java)
