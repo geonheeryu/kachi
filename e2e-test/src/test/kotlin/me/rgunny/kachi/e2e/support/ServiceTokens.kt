@@ -12,7 +12,7 @@ class ServiceTokens {
     val worker = newToken()
     val telegramBinding = newToken()
 
-    /** user-service에 넘기는 토큰 해시의 환경변수. */
+    /** user-service에 넘길 환경변수로 토큰의 해시를 내는 함수. */
     fun hashEnvironment(): Map<String, String> {
         return mapOf(
             "KACHI_SERVICE_TOKEN_HASH_COLLECTOR" to hash(collector),

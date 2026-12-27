@@ -15,7 +15,7 @@ class ServiceTokenHashProperties(
     val ai: List<String>,
     val routing: List<String>,
     val worker: List<String>,
-    /** 비어 있으면 Telegram 연결 API의 요청을 모두 거부한다. */
+    /** Telegram 연결 API를 부르는 호출자의 해시(없으면 그 API의 요청을 모두 거부). */
     val telegramBinding: List<String>
 ) {
 

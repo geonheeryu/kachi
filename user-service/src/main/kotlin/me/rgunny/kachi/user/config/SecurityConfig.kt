@@ -29,7 +29,7 @@ import org.springframework.security.web.authentication.UsernamePasswordAuthentic
 class SecurityConfig {
 
     /**
-     * internal API의 filter chain.
+     * internal API를 서비스 토큰으로만 여는 filter chain을 만드는 함수.
      *
      * 버전을 다르게 적은 경로도 같은 controller로 갈 수 있으므로 모든 버전의 internal 경로를 이 chain이 받는다.
      */

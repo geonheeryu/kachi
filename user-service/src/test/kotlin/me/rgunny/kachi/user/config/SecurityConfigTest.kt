@@ -559,7 +559,7 @@ class SecurityConfigTest @Autowired constructor(
     @TestConfiguration(proxyBeanMethods = false)
     class JwtTestConfig {
 
-        /** 토큰이 호출자의 이름인 해시. */
+        /** 호출자의 이름을 토큰으로 받는 호출자 목록을 만드는 함수. */
         @Bean
         fun serviceTokenCallers(): ServiceTokenCallers {
             return ServiceTokenCallers(
