@@ -9,6 +9,8 @@ kachi:
       encryption-key: dGVzdC1iaW5kaW5nLWtleS10ZXN0LWJpbmRpbmctMzI=
     telegram:
       bot-username: kachi_test_bot
+    kakao-unlink:
+      admin-key: test-kakao-admin-key
 
 spring:
   jpa:
