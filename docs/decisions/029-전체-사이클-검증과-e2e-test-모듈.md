@@ -66,6 +66,10 @@ LLM·user-service 호출은 테스트 JVM 안의 HTTP stub이 받는다.
 
 ### 전체 사이클은 `e2e-test` 모듈이 서비스 컨테이너 일곱 개로 돈다
 
+> ADR 067로 대체
+
+> ADR 070으로 대체
+
 기준은 "우리 서비스와 인프라는 실물, 외부 vendor만 stub"이다.
 
 ```
