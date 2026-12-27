@@ -1129,7 +1129,7 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
-      "description": "최근 30분에 DLT로 보낸 수. article은 story.assembly.dlt로 보낸 기사, split_request는 story.split-request.dlt로 보낸 분리 요청이다. 원인은 story-service 로그에 있다.",
+      "description": "최근 30분에 DLT로 보낸 수. article은 story.assembly.dlt로 보낸 기사, split_request는 story.split-request.dlt로 보낸 분리 요청이다. 원인은 DLT 메시지의 kafka_dlt-exception-stacktrace header에 있다.",
       "fieldConfig": {
         "defaults": {
           "color": {

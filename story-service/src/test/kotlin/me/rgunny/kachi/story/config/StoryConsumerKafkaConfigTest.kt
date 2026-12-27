@@ -151,6 +151,7 @@ class StoryConsumerKafkaConfigTest {
     fun skipSplitRequestListenerWhenDisabled() {
         listenerContextRunner().withPropertyValues("kachi.story.consumer.split-request.enabled=false").run { context ->
             assertEquals(0, context.getBeansOfType(SplitRequestedKafkaListener::class.java).size)
+            assertNull(splitRequestDltCounter(context.getBean(MeterRegistry::class.java)))
         }
         listenerContextRunner().run { context ->
             assertEquals(0, context.getBeansOfType(SplitRequestedKafkaListener::class.java).size)

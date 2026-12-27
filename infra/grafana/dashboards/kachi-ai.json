@@ -2705,7 +2705,7 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
-      "description": "최근 30분에 ai.story.dlt로 보낸 story 이벤트의 수. 원인은 ai-service 로그에 있다.",
+      "description": "최근 30분에 ai.story.dlt로 보낸 story 이벤트의 수. 원인은 DLT 메시지의 kafka_dlt-exception-stacktrace header에 있다.",
       "fieldConfig": {
         "defaults": {
           "color": {

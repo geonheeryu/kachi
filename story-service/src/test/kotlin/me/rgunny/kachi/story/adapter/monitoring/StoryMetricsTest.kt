@@ -281,7 +281,7 @@ class StoryMetricsTest {
     @Test
     @DisplayName("분리 요청 소비를 켜면 자동 분리의 결과와 분리 요청 DLT counter가 0으로 생긴다")
     fun registerSplitCounters() {
-        metrics.registerAutoSplit()
+        metrics.registerSplitRequest()
 
         assertCounter(StoryMetricContract.SPLIT_AUTO, 0.0, "outcome", "accepted", "reason", "none")
         assertCounter(StoryMetricContract.DLT, 0.0, "message", "split_request")

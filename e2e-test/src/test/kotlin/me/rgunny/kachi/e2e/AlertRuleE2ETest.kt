@@ -80,8 +80,8 @@ class AlertRuleE2ETest : KachiObservabilityE2ETestBase() {
         )
 
         /** 셋을 센 프로세스의 수집만 20분부터 10분 끊긴 상태를 만드는 함수. */
-        fun collectionGap(series: String, service: String) = mapOf(
-            series to gauge { if (it in 20..29) null else 3 },
+        fun collectionGap(series: String, service: String, valueAfter: Int = 3) = mapOf(
+            series to gauge { if (it in 20..29) null else if (it < 20) 3 else valueAfter },
             uptime(service) to gauge { if (it in 20..29) null else it * 60 }
         )
 
@@ -268,6 +268,8 @@ class AlertRuleE2ETest : KachiObservabilityE2ETestBase() {
             AlertRuleCase("kachi-message-dlt", "재기동 뒤 보낸 메시지 없음", resetByRestart(AI_DLT, AI_SERVICE), 39, QUIET),
             AlertRuleCase("kachi-message-dlt", "10분 끊긴 수집이 돌아온 직후", collectionGap(AI_DLT, AI_SERVICE), 30, QUIET),
             AlertRuleCase("kachi-message-dlt", "10분 끊긴 수집이 돌아온 지 4분", collectionGap(AI_DLT, AI_SERVICE), 34, QUIET),
+            AlertRuleCase("kachi-message-dlt", "수집이 끊긴 동안 보냄, 수집이 돌아온 직후", collectionGap(AI_DLT, AI_SERVICE, valueAfter = 4), 30, AI_DLT_ALERT),
+            AlertRuleCase("kachi-message-dlt", "수집이 끊긴 동안 보냄, 수집이 돌아온 지 5분", collectionGap(AI_DLT, AI_SERVICE, valueAfter = 4), 35, QUIET),
             AlertRuleCase("kachi-message-dlt", "보낸 적이 있는 서비스가 꺼짐", mapOf(AI_DLT to gauge { if (it < 20) 3 else null }), 22, QUIET),
 
             AlertRuleCase("kachi-routing-dlt", "포기한 뒤 첫 scrape", mapOf(ROUTING_DLT to onceAt(20)), 21, ONE_ALERT),

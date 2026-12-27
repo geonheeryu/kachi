@@ -128,11 +128,11 @@ class StoryMetrics(
     }
 
     /**
-     * 자동 분리와 분리 요청 DLT의 counter를 0으로 등록하는 함수.
+     * 분리 요청의 처리 결과와 DLT counter를 0으로 등록하는 함수.
      *
      * 분리 요청을 소비하지 않는 설정에서는 부르지 않는다.
      */
-    fun registerAutoSplit() {
+    fun registerSplitRequest() {
         splitCounter(StoryMetricContract.SPLIT_ACCEPTED, StoryMetricContract.SPLIT_REASON_NONE)
         splitCounter(StoryMetricContract.SPLIT_REPLAYED, StoryMetricContract.SPLIT_REASON_NONE)
         SplitRejectionReason.entries.forEach { splitCounter(StoryMetricContract.SPLIT_REJECTED, it.name) }
