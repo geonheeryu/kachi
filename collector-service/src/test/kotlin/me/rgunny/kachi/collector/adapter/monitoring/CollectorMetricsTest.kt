@@ -111,13 +111,15 @@ class CollectorMetricsTest {
     }
 
     @Test
-    @DisplayName("adapter가 버린 item 수를 더한다")
+    @DisplayName("adapter가 버린 item 수를 이유별로 더한다")
     fun recordDroppedItems() {
         metrics.recordIncompleteItemsDropped(NewsSource.NAVER, 2)
         metrics.recordIncompleteItemsDropped(NewsSource.NAVER, 0)
         metrics.recordIncompleteItemsDropped(NewsSource.NAVER, 1)
+        metrics.recordExcludedPressItemsDropped(NewsSource.NAVER, 5)
 
         assertCounter(CollectorMetricContract.PROVIDER_ITEMS_DROPPED, 3.0, "provider", "NAVER", "reason", "incomplete")
+        assertCounter(CollectorMetricContract.PROVIDER_ITEMS_DROPPED, 5.0, "provider", "NAVER", "reason", "excluded_press")
     }
 
     @Test
@@ -181,7 +183,8 @@ class CollectorMetricsTest {
         }
         val others = listOf(
             "kachi_collector_provider_call_total{failure_reason=\"NONE\",provider=\"GOOGLE\",result=\"success\"} 0.0",
-            "kachi_collector_provider_items_dropped_total{provider=\"GOOGLE\",reason=\"incomplete\"} 0.0"
+            "kachi_collector_provider_items_dropped_total{provider=\"GOOGLE\",reason=\"incomplete\"} 0.0",
+            "kachi_collector_provider_items_dropped_total{provider=\"GOOGLE\",reason=\"excluded_press\"} 0.0"
         )
         assertEquals(
             (articles + failedCalls + others).sorted(),
@@ -221,6 +224,7 @@ class CollectorMetricsTest {
             target.recordProviderCallSucceeded(source, elapsed)
             ProviderFailureReason.entries.forEach { reason -> target.recordProviderCallFailed(source, reason, elapsed) }
             target.recordIncompleteItemsDropped(source, 1)
+            target.recordExcludedPressItemsDropped(source, 1)
         }
         target.recordRunAlreadyRunning(elapsed)
         target.recordRunLockUnavailable(elapsed)

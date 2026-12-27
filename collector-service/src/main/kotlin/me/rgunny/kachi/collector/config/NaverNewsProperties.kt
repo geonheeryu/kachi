@@ -18,4 +18,18 @@ data class NaverNewsProperties(
     val readTimeout: Duration,
     val writeTimeout: Duration,
     val maxInMemorySize: Int,
-)
+    val excludedPressCodes: List<String>,
+) {
+    init {
+        excludedPressCodes.forEach { code ->
+            require(PRESS_CODE.matches(code)) {
+                "Naver News provider excludedPressCodes must be 3-digit codes: $code"
+            }
+        }
+    }
+
+    private companion object {
+        // Naver 언론사 코드(oid) 형식
+        private val PRESS_CODE = Regex("""^\d{3}$""")
+    }
+}

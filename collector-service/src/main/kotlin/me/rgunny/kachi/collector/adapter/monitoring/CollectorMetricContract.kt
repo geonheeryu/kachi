@@ -37,4 +37,5 @@ object CollectorMetricContract {
     const val CALL_FAILURE_REASON_NONE = "NONE"
 
     const val DROP_INCOMPLETE = "incomplete"
+    const val DROP_EXCLUDED_PRESS = "excluded_press"
 }

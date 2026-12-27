@@ -33,7 +33,7 @@ class CollectorMetrics(
         ProviderFailureReason.entries.forEach { reason ->
             providerCallCounter(source, CollectorMetricContract.CALL_FAILED, reason.name)
         }
-        droppedItemsCounter(source, CollectorMetricContract.DROP_INCOMPLETE)
+        DROP_REASONS.forEach { reason -> droppedItemsCounter(source, reason) }
     }
 
     fun recordRunCompleted(result: CollectionRunResult, elapsed: Duration) {
@@ -83,6 +83,10 @@ class CollectorMetrics(
 
     fun recordIncompleteItemsDropped(source: NewsSource, count: Int) {
         droppedItemsCounter(source, CollectorMetricContract.DROP_INCOMPLETE).increment(count.toDouble())
+    }
+
+    fun recordExcludedPressItemsDropped(source: NewsSource, count: Int) {
+        droppedItemsCounter(source, CollectorMetricContract.DROP_EXCLUDED_PRESS).increment(count.toDouble())
     }
 
     private fun runResult(status: CollectionRunStatus): String {
@@ -162,6 +166,10 @@ class CollectorMetrics(
             CollectorMetricContract.ARTICLES_SAVED,
             CollectorMetricContract.ARTICLES_DUPLICATED,
             CollectorMetricContract.ARTICLES_EXPIRED
+        )
+        val DROP_REASONS = listOf(
+            CollectorMetricContract.DROP_INCOMPLETE,
+            CollectorMetricContract.DROP_EXCLUDED_PRESS
         )
     }
 }
