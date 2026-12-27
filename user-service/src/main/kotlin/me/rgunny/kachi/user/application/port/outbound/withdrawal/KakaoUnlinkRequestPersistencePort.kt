@@ -36,6 +36,7 @@ interface KakaoUnlinkRequestPersistencePort {
      * 같은 카카오 회원번호의 대기를 지우는 함수.
      *
      * 다른 트랜잭션이 잡고 있으면 끝날 때까지 기다린다.
+     * 이 트랜잭션이 처음 조회한 뒤에 커밋된 대기는 찾지 못해 지우지 않는다.
      */
     fun deleteByKakaoMemberId(kakaoMemberId: ProviderUserId)
 }

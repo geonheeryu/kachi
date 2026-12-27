@@ -11,5 +11,5 @@ create table kakao_unlink_requests (
     primary key (user_id),
     constraint uk_kakao_unlink_requests_kakao_member_id unique (kakao_member_id),
     constraint fk_kakao_unlink_requests_user_id foreign key (user_id) references withdrawn_users (user_id),
-    index idx_kakao_unlink_requests_requested_at (requested_at)
+    index ix_kakao_unlink_requests_requested_at (requested_at)
 ) engine=InnoDB default charset=utf8mb4 collate=utf8mb4_unicode_ci;

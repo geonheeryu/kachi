@@ -3,6 +3,7 @@ package me.rgunny.kachi.user.adapter.outbound.persistence.withdrawal
 import jakarta.persistence.PersistenceException
 import java.time.Instant
 import java.util.concurrent.Callable
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.TimeoutException
@@ -10,6 +11,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 import me.rgunny.kachi.user.adapter.outbound.persistence.PersistenceAdapterIntegrationTest
 import me.rgunny.kachi.user.domain.KakaoUnlinkRequest
 import me.rgunny.kachi.user.domain.ProviderUserId
@@ -143,14 +145,17 @@ class KakaoUnlinkRequestPersistenceAdapterIntegrationTest : PersistenceAdapterIn
         @DisplayName("처리 중인 대기를 회원번호로 지우면 처리가 끝날 때까지 기다리고, 둘 다 실패하지 않는다")
         fun waitForLockedRequest() {
             withRequests("1001") { (request) ->
+                val deleting = CountDownLatch(1)
                 Executors.newSingleThreadExecutor().use { executor ->
                     val waiting = transaction.execute {
                         assertNotNull(kakaoUnlinkRequestPersistenceAdapter.findByUserIdForUpdateSkipLocked(request.userId))
                         val delete = executor.submit {
                             transaction.executeWithoutResult {
+                                deleting.countDown()
                                 kakaoUnlinkRequestPersistenceAdapter.deleteByKakaoMemberId(request.kakaoMemberId)
                             }
                         }
+                        assertTrue(deleting.await(10, TimeUnit.SECONDS))
                         assertFailsWith<TimeoutException> { delete.get(1, TimeUnit.SECONDS) }
 
                         kakaoUnlinkRequestPersistenceAdapter.deleteByUserId(request.userId)
