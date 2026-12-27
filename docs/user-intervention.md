@@ -97,7 +97,7 @@ story-service의 `realTest`와 전체 사이클 스모크가 이 컨테이너를
 
 ## 8. 자동 병합과 루프 실행기의 GitHub App, Slack 설정
 
-작은 변경의 자동 병합(이슈 #259)에서 병합과 Slack 알림의 워크플로를 넣기 전:
+주석과 테스트 이름만 바꾼 PR의 자동 병합(이슈 #259)에서 병합과 Slack 알림의 워크플로를 넣기 전:
 
 - [ ] GitHub App을 등록한다: 프로필 사진 > **Settings** > **Developer settings** > **GitHub Apps** > **New GitHub App**.
   - **Homepage URL**은 `https://github.com/geonheeryu/kachi`, Webhook의 **Active**는 해제한다.
@@ -111,16 +111,16 @@ story-service의 `realTest`와 전체 사이클 스모크가 이 컨테이너를
 
 루프 실행기(이슈 #86)를 켜기 전:
 
-- [ ] App 설정의 **Permissions & events**에서 Actions, Pull requests, Issues, Commit statuses를 Read & write로 더하고, 설치된 계정에서 새 권한을 승인한다. Actions는 실행기가 작성 실행을 App 이름으로 띄우고 제한 시간이 지난 실행을 취소하는 데 쓴다. Workflows와 Administration은 No access다.
+- [ ] App 설정의 **Permissions & events**에서 Actions, Pull requests, Issues, Commit statuses만 Read & write로 더하고, 설치된 계정에서 새 권한을 승인한다.
 - [ ] 하루 실행 상한을 변수에 넣는다: `gh variable set LOOP_DAILY_RUNS --body <값>`.
 - [ ] 루프가 쓰는 레이블을 만든다: `gh label create ready`, `gh label create loop:running`, `gh label create outcome:defect`, `gh label create loop:report`.
 
 루프 실행기가 연 PR의 자동 병합(이슈 #86)을 켤 때:
 
-- [ ] Settings > Rules > Rulesets의 `main-protection`에서 필수 status check에 `merge-policy`를 더하고, 출처 app으로 위에서 등록한 App을 고른다.
+- [ ] Settings > Rules > Rulesets의 `main-protection`에서 필수 status check에 `merge-policy`를 더하고, 출처 app으로 Commit statuses의 쓰기 권한이 승인된 App을 고른다.
 - [ ] Settings > General > Pull Requests에서 **Allow auto-merge**를 켠다: `gh api -X PATCH repos/{owner}/{repo} -F allow_auto_merge=true`.
 
-작은 변경의 자동 병합이 맡는 범위는 이슈 #259에, 루프 실행기와 그 병합 정책의 이유는 ADR 047에 있다.
+루프 실행기와 그 병합 정책의 이유는 ADR 047에 있다.
 
 ## 9. 2단 채점 세트의 실행
 
