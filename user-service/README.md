@@ -22,7 +22,7 @@ notification-routing과 notification-worker는 같은 internal API로 키워드�
 
 ## API
 
-HTTP API는 `/api/v1` prefix를 사용한다.
+HTTP API는 `/api/v1` prefix를 사용한다. 토큰의 공개 키를 조회하는 `/.well-known/jwks.json`에는 prefix가 없다.
 
 ### Auth
 
@@ -51,6 +51,22 @@ POST /api/v1/auth/logout
 ```
 
 로그아웃은 refresh token 저장소에서 해당 token을 제거해 추가 재발급을 막는다.
+
+토큰의 서명을 확인할 공개 키 조회:
+
+```http
+GET /.well-known/jwks.json
+```
+
+```json
+{
+  "keys": [
+    { "kty": "RSA", "use": "sig", "alg": "RS256", "kid": "...", "n": "...", "e": "AQAB" }
+  ]
+}
+```
+
+서명 키의 공개 키와 `kachi.jwt.additional-public-keys`의 공개 키를 모두 답한다. 인증 없이 조회한다.
 
 ### User
 
@@ -392,6 +408,25 @@ Schema 변경은 Flyway migration으로 관리하고, JPA `ddl-auto`는 `validat
 3. `./scripts/cycle.sh start`
 
 수신 주소를 지우면 시드 구독자와 관리자의 바인딩은 기동할 때 `KACHI_SUBSCRIBER_*`와 `KACHI_ADMIN_*`의 주소로 다시 만들어진다. 그 밖의 사용자는 채널을 다시 연결해야 한다.
+
+### 토큰 서명 키 교체
+
+키를 바꿔도 사용자가 다시 로그인하지 않게, 새 공개 키를 먼저 제공한 뒤 새 키로 서명한다. 단계마다 user-service 인스턴스를 모두 다시 띄운 뒤 다음으로 넘어간다.
+
+| 단계 | `KACHI_JWT_PRIVATE_KEY` | `KACHI_JWT_ADDITIONAL_PUBLIC_KEYS` |
+| --- | --- | --- |
+| 1. 새 공개 키 제공 | 옛 키 | 새 공개 키 |
+| 2. 새 키로 서명 | 새 키 | 옛 공개 키 |
+| 3. 2단계에서 14일이 지난 뒤 | 새 키 | 비움 |
+
+14일은 refresh token의 유효 시간이다. 개인 키가 샜으면 1, 2단계를 거치지 않고 바로 3단계의 값으로 바꾼다. 사용자는 다시 로그인한다.
+
+첫째 명령은 새 개인 키를 만들고, 둘째 명령은 표준 입력으로 받은 개인 키에서 공개 키를 만든다.
+
+```sh
+openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 | openssl pkcs8 -topk8 -nocrypt -outform DER | openssl base64 -A
+openssl base64 -d -A | openssl pkey -inform DER -pubout -outform DER | openssl base64 -A
+```
 
 ## 실행
 

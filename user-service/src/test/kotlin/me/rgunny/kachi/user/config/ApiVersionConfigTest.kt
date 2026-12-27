@@ -82,5 +82,15 @@ class ApiVersionConfigTest @Autowired constructor(
             }
         }
 
+        @Test
+        @DisplayName("지원하지 않는 버전의 API는 거부한다")
+        fun rejectUnsupportedVersion() {
+            mockMvc.post("/api/v9/auth/logout") {
+                contentType = MediaType.APPLICATION_JSON
+                content = """{"refreshToken": "refresh-token"}"""
+            }.andExpect {
+                status { isBadRequest() }
+            }
+        }
     }
 }
