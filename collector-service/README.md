@@ -365,26 +365,26 @@ TOKEN="$(./scripts/admin-token.sh)"
 Google RSS 연결 확인:
 
 ```sh
-curl -H "Authorization: Bearer $TOKEN" "http://localhost:8082/api/v1/admin/providers/news/GOOGLE/health?keyword=NVIDIA"
+curl -H @<(printf 'Authorization: Bearer %s' "$TOKEN") "http://localhost:8082/api/v1/admin/providers/news/GOOGLE/health?keyword=NVIDIA"
 ```
 
 Naver News Search 연결 확인:
 
 ```sh
-curl -H "Authorization: Bearer $TOKEN" "http://localhost:8082/api/v1/admin/providers/news/NAVER/health?keyword=NVIDIA"
+curl -H @<(printf 'Authorization: Bearer %s' "$TOKEN") "http://localhost:8082/api/v1/admin/providers/news/NAVER/health?keyword=NVIDIA"
 ```
 
 Finnhub Company News 연결 확인:
 
 ```sh
-curl -H "Authorization: Bearer $TOKEN" "http://localhost:8082/api/v1/admin/providers/news/FINNHUB/health?keyword=NVDA"
+curl -H @<(printf 'Authorization: Bearer %s' "$TOKEN") "http://localhost:8082/api/v1/admin/providers/news/FINNHUB/health?keyword=NVDA"
 ```
 
 collector 단독 뉴스 수집 smoke:
 
 ```sh
 curl -X POST "http://localhost:8082/api/v1/admin/collections/news" \
-  -H "Authorization: Bearer $TOKEN" \
+  -H @<(printf 'Authorization: Bearer %s' "$TOKEN") \
   -H "Content-Type: application/json" \
   -d '{"keywords":["NVIDIA"],"sources":["GOOGLE"]}'
 ```
