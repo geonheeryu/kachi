@@ -26,6 +26,10 @@ def read_receivers() -> dict[str, list[str]]:
     return receivers
 
 
+def shell_keys(receivers: dict[str, list[str]]) -> set[str]:
+    return {key for key, names in receivers.items() if names[0] == "shell"}
+
+
 def service_names() -> list[str]:
     text = (REPO / "scripts/app.sh").read_text(encoding="utf-8")
     return re.search(r"(?m)^SERVICES=\((.*)\)$", text).group(1).split()
@@ -35,12 +39,14 @@ class KeyListTest(unittest.TestCase):
     def test_lists_every_key_of_the_example(self):
         example = re.findall(r"(?m)^([A-Z][A-Z0-9_]*)=", (REPO / ".env.example").read_text(encoding="utf-8"))
 
-        self.assertEqual(sorted(example), sorted(read_receivers()))
+        receivers = read_receivers()
+        self.assertEqual(sorted(example), sorted(set(receivers) - shell_keys(receivers)))
 
     def test_receivers_are_services_or_one_marker(self):
         services = set(service_names())
         for key, names in read_receivers().items():
             with self.subTest(key=key):
+                names = names[1:] if names[0] == "shell" else names
                 self.assertTrue(names)
                 self.assertTrue(set(names) <= services or (len(names) == 1 and names[0] in NOT_SERVICES), names)
 
@@ -92,7 +98,7 @@ class ServiceEnvironmentTest(unittest.TestCase):
         (self.root / ".env.local").write_text("".join(f"{key}=value\n" for key in self.receivers), encoding="utf-8")
         for service in service_names():
             with self.subTest(service=service):
-                self.assertEqual(self.expected(service), self.received(service, {}) & set(self.receivers))
+                self.assertEqual(self.expected(service) - shell_keys(self.receivers), self.received(service, {}) & set(self.receivers))
 
     def test_drops_the_secrets_of_other_services_already_exported(self):
         exported = {key: "value" for key in self.receivers}
@@ -107,7 +113,7 @@ class ServiceEnvironmentTest(unittest.TestCase):
 
         self.assertNotIn("UNLISTED_SECRET", received)
         self.assertLessEqual({"SPRING_PROFILES_ACTIVE", "REDIS_PORT"}, received)
-        self.assertEqual("Not passed to ai-service, missing in scripts/env-keys.txt: UNLISTED_SECRET\n", self.stderr)
+        self.assertEqual("Not passed to ai-service, not a file key in scripts/env-keys.txt: UNLISTED_SECRET\n", self.stderr)
 
     def test_does_not_start_without_the_key_list(self):
         (self.root / "scripts/env-keys.txt").unlink()

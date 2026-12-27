@@ -71,15 +71,15 @@ withheld_keys() {
   done <"$ROOT/scripts/env-keys.txt"
 }
 
-# env 파일에 있고 scripts/env-keys.txt에 없는 키의 이름(이 스크립트가 직접 정하는 SPRING_PROFILES_ACTIVE 제외)
-unlisted_keys() {
+# env 파일에 있는데 scripts/env-keys.txt에 없거나 shell로 적힌 키의 이름(이 스크립트가 직접 정하는 SPRING_PROFILES_ACTIVE 제외)
+rejected_file_keys() {
   [[ ${#FILE_KEYS[@]} -gt 0 ]] || return 0
-  printf '%s\n' "${FILE_KEYS[@]}" | sort -u | grep -vxF -e SPRING_PROFILES_ACTIVE -f <(sed -n 's/^\([A-Za-z_][A-Za-z0-9_]*\) .*/\1/p' "$ROOT/scripts/env-keys.txt")
+  printf '%s\n' "${FILE_KEYS[@]}" | sort -u | grep -vxF -e SPRING_PROFILES_ACTIVE -f <(sed -n -e '/^[^ ]* shell /d' -e 's/^\([A-Za-z_][A-Za-z0-9_]*\) .*/\1/p' "$ROOT/scripts/env-keys.txt")
 }
 
 start() {
   local service="$1"
-  local pid missing withheld unlisted key
+  local pid missing withheld rejected key
   local -a run=(env)
   if pid="$(running_pid "$service")"; then
     echo "$service is already running (PID $pid)."
@@ -91,9 +91,9 @@ start() {
     return 1
   fi
   withheld="$(withheld_keys "$service")" || return 1
-  unlisted="$(unlisted_keys)"
-  [[ -z "$unlisted" ]] || echo "Not passed to $service, missing in scripts/env-keys.txt:" $unlisted >&2
-  for key in $withheld $unlisted; do run+=(-u "$key"); done
+  rejected="$(rejected_file_keys)"
+  [[ -z "$rejected" ]] || echo "Not passed to $service, not a file key in scripts/env-keys.txt:" $rejected >&2
+  for key in $withheld $rejected; do run+=(-u "$key"); done
 
   mkdir -p "$ROOT/.run" "$ROOT/logs"
   cd "$ROOT"

@@ -1,5 +1,6 @@
-# .env.example의 키마다 받는 쪽을 적은 목록. 한 줄에 키 하나이고, 키 뒤에 아래 가운데 하나를 적는다.
+# 환경변수로 받는 키마다 받는 쪽을 적은 목록. 한 줄에 키 하나이고, 키 뒤에 아래 가운데 하나를 적는다.
 #   서비스 이름(여럿이면 공백으로 구분): 그 서비스에만 넘기는 비밀 값
+#   shell과 서비스 이름: 서비스마다 값이 달라 env 파일에 적지 않는 비밀 값. 셸에서 export한 값만 그 서비스에 넘긴다
 #   none: 어느 서비스에도 넘기지 않는 비밀 값
 #   public: 모든 서비스에 넘기는 값(비밀 아님)
 
@@ -28,6 +29,10 @@ SPRING_DATA_REDIS_HOST public
 SPRING_DATA_REDIS_PORT public
 SPRING_DATA_REDIS_PASSWORD user-service notification-service notification-worker
 SPRING_KAFKA_BOOTSTRAP_SERVERS public
+SPRING_DATASOURCE_URL shell user-service notification-routing
+SPRING_DATASOURCE_USERNAME shell user-service notification-routing
+SPRING_DATASOURCE_PASSWORD shell user-service notification-routing
+SPRING_MONGODB_URI shell collector-service story-service ai-service notification-service notification-worker
 
 # 서비스 간 호출
 KACHI_USER_SERVICE_BASE_URL public
