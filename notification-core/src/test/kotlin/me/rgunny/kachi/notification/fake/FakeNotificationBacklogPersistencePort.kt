@@ -4,7 +4,7 @@ import java.time.Instant
 import me.rgunny.kachi.notification.application.port.outbound.notification.NotificationBacklogPersistencePort
 import me.rgunny.kachi.notification.domain.NotificationStatus
 
-/** 상태마다 넣어 둔 변경 시각으로 답하는 밀림 조회 포트. */
+/** 상태마다 정해 둔 변경 시각을 돌려주는 알림 대기 현황 조회 포트. */
 class FakeNotificationBacklogPersistencePort : NotificationBacklogPersistencePort {
 
     private val updatedAts = mutableListOf<Pair<NotificationStatus, Instant>>()

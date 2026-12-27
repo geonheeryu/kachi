@@ -47,7 +47,7 @@ class CollectorOutboxBacklogSchedulerTest {
     }
 
     @Test
-    @DisplayName("측정이 실패하면 warn 로그를 남기고 마지막 값을 지켜 나이가 계속 자란다")
+    @DisplayName("측정이 실패하면 warn 로그를 남기고 마지막 측정값을 유지해 경과 시간이 계속 늘어난다")
     fun keepLastValueWhenMeasurementFails() = runBlocking {
         useCase.backlog = CollectorTestFixture.outboxBacklog(oldestPendingAt = CollectorTestFixture.NOW.minusSeconds(60))
         scheduler.measure()

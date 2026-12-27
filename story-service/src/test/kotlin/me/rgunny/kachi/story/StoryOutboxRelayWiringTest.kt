@@ -36,7 +36,7 @@ import org.springframework.test.context.bean.override.convention.TestBean
  *
  * test 프로파일의 기본값은 relay와 events 둘 다 꺼짐이고, 이 테스트는 properties로 relay만 켠다.
  * events는 꺼진 채라 Kafka 발행 어댑터가 없으므로 발행 포트 자리에 fake를 넣고 한 tick을 끝까지 돌린다.
- * 검증 대상은 relay와 밀림 측정 작업의 조립과 완주이지 broker 발행이 아니다.
+ * 검증 대상은 relay와 발행 대기 측정 작업의 조립과 완주이지 broker 발행이 아니다.
  * broker 발행은 relay Kafka 통합 테스트가 본다.
  */
 @ActiveProfiles("test")
@@ -125,7 +125,7 @@ class StoryOutboxRelayWiringTest {
     }
 
     @Test
-    @DisplayName("scheduler 스레드가 @Scheduled 작업 수만큼 있어 relay가 길어져도 밀림 측정이 돈다")
+    @DisplayName("scheduler 스레드가 @Scheduled 작업 수만큼 있어 relay가 길어져도 측정이 돈다")
     fun allocateThreadPerScheduledTask() {
         assertEquals(
             scheduledTaskHolder.scheduledTasks.size,
@@ -134,7 +134,7 @@ class StoryOutboxRelayWiringTest {
     }
 
     @Test
-    @DisplayName("측정 작업은 저장된 행에서 가장 오래된 미발행 행의 나이와 DEAD 행의 수를 낸다")
+    @DisplayName("측정 작업은 저장된 행에서 가장 오래된 미발행 행이 기다린 시간과 DEAD 행의 수를 낸다")
     fun measureOutboxBacklog(): Unit = runBlocking {
         val now = StoryTestFixture.NOW
         listOf(

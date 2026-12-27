@@ -13,7 +13,7 @@ import org.springframework.scheduling.annotation.Scheduled
 class SchedulerPoolSizeTest {
 
     @Test
-    @DisplayName("스레드가 @Scheduled 작업 수만큼 있어 발행이 길어져도 밀림 측정이 돈다")
+    @DisplayName("스레드가 @Scheduled 작업 수만큼 있어 발행이 길어져도 측정이 돈다")
     fun allocateThreadPerScheduledTask() {
         val scheduledMethods = ClassFileImporter()
             .withImportOption(ImportOption.DoNotIncludeTests())

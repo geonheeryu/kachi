@@ -8,7 +8,7 @@ import me.rgunny.kachi.notification.application.port.inbound.backlog.model.Notif
 import me.rgunny.kachi.notification.application.port.outbound.notification.NotificationBacklogPersistencePort
 import me.rgunny.kachi.notification.domain.NotificationStatus
 
-/** 상태마다 알림의 수와 가장 오래 머문 시각을 모아 밀림을 측정하는 application service. */
+/** 상태마다 알림의 수와 가장 오래 머문 시각을 모아 알림 대기 현황을 측정하는 application service. */
 class MeasureNotificationBacklogService(
     private val backlogPersistencePort: NotificationBacklogPersistencePort,
     private val clock: Clock,

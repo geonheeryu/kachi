@@ -9,7 +9,7 @@ import me.rgunny.kachi.story.domain.outbox.StoryOutboxStatus
 import org.springframework.stereotype.Service
 
 /**
- * 가장 오래된 발행 대기 행과 DEAD 행의 수로 outbox 밀림을 측정하는 유스케이스.
+ * 가장 오래된 미발행 행과 DEAD 행의 수로 outbox 발행 대기를 측정하는 유스케이스.
  */
 @Service
 class MeasureStoryOutboxBacklogService(

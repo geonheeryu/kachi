@@ -20,7 +20,7 @@ import org.springframework.data.mongodb.core.mapping.Document
  * story 요약 버전의 MongoDB Document.
  *
  * (storyId, version) unique index가 버전 하나당 문서 하나 계약을 보장한다.
- * (storyId, developmentKind, version) index가 종류별 최신 버전 조회를 받친다.
+ * (storyId, developmentKind, version) index가 종류별 최신 버전 조회에 쓰인다.
  */
 @Document(collection = "story_summaries")
 @CompoundIndexes(

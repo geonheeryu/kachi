@@ -10,7 +10,7 @@ import me.rgunny.kachi.story.application.port.inbound.outbox.model.StoryOutboxBa
 import org.springframework.stereotype.Component
 
 /**
- * outbox 밀림의 마지막 측정값을 [StoryMetricContract]대로 내는 gauge recorder.
+ * outbox 발행 대기의 마지막 측정값을 [StoryMetricContract]대로 내는 gauge recorder.
  *
  * 값이 0이면 밀린 행이 없다는 뜻이라, 첫 측정이 성공하기 전에는 gauge를 등록하지 않는다(ADR 056).
  */

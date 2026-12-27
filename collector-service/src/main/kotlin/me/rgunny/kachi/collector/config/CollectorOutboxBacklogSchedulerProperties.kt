@@ -4,7 +4,7 @@ import java.time.Duration
 import org.springframework.boot.context.properties.ConfigurationProperties
 
 /**
- * outbox 밀림을 측정하는 주기 작업 설정.
+ * outbox 발행 대기를 측정하는 주기 작업 설정.
  */
 @ConfigurationProperties(prefix = CollectorOutboxBacklogSchedulerProperties.PREFIX)
 data class CollectorOutboxBacklogSchedulerProperties(

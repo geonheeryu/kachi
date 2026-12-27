@@ -11,7 +11,7 @@ import org.springframework.data.mongodb.core.query.Criteria
 import org.springframework.data.mongodb.core.query.Query
 import org.springframework.stereotype.Repository
 
-/** 알림의 밀림 조회 MongoDB 구현. */
+/** 알림 대기 현황 조회의 MongoDB 구현. */
 @Repository
 class NotificationMongoBacklogPersistenceAdapter(
     private val mongoTemplate: ReactiveMongoTemplate,
