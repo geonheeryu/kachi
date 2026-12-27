@@ -7,6 +7,8 @@ import me.rgunny.kachi.user.adapter.outbound.persistence.binding.ChannelBindingP
 import me.rgunny.kachi.user.adapter.outbound.persistence.keyword.KeywordPersistenceAdapter
 import me.rgunny.kachi.user.adapter.outbound.persistence.subscription.SubscriptionPersistenceAdapter
 import me.rgunny.kachi.user.adapter.outbound.persistence.user.UserPersistenceAdapter
+import me.rgunny.kachi.user.adapter.outbound.persistence.withdrawal.KakaoUnlinkRequestPersistenceAdapter
+import me.rgunny.kachi.user.adapter.outbound.persistence.withdrawal.WithdrawnUserPersistenceAdapter
 import me.rgunny.kachi.user.application.port.outbound.binding.AddressCipherPort
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest
@@ -30,6 +32,8 @@ import org.springframework.test.context.ActiveProfiles
     KeywordPersistenceAdapter::class,
     SubscriptionPersistenceAdapter::class,
     ChannelBindingPersistenceAdapter::class,
+    WithdrawnUserPersistenceAdapter::class,
+    KakaoUnlinkRequestPersistenceAdapter::class,
     PersistenceAdapterIntegrationTest.CipherTestConfig::class,
     PersistenceAdapterTestContainersConfig::class
 )
