@@ -37,12 +37,6 @@ class KafkaMonitoringTests(unittest.TestCase):
         expr = rule_expression("kachi-consumer-absent")
         self.assertEqual(running_consumer_groups(), set(re.findall(r'"consumergroup", "([a-z-]+)"', expr)))
 
-    def test_dlt_rule_matches_every_dlt_topic(self):
-        pattern = re.search(r'topic=~"([^"]+)"', rule_expression("kachi-dlt-arrived"))[1]
-        topics = [topic for settings in service_settings() for topic in re.findall(r"dlt:\n(?:\s*#.*\n)*\s+topic: ([\w.-]+)", settings)]
-        self.assertTrue(topics)
-        self.assertEqual([], [topic for topic in topics if not re.fullmatch(pattern, topic)])
-
     def test_e2e_runs_the_exporter_of_the_compose_file(self):
         service = COMPOSE.read_text(encoding="utf-8").split("\n  kafka-exporter:\n", 1)[1].split("depends_on:", 1)[0]
         options = [option for option in re.findall(r'- "(--[^"]+)"', service) if not option.startswith("--kafka.server=")]
