@@ -23,6 +23,16 @@ GRAFANA_ADMIN_PASSWORD none
 GRAFANA_SECRET_KEY none
 GRAFANA_ALERT_SLACK_WEBHOOK_URL none
 
+# local이 아닌 프로파일의 접속 정보
+SPRING_DATASOURCE_URL user-service notification-routing
+SPRING_DATASOURCE_USERNAME user-service notification-routing
+SPRING_DATASOURCE_PASSWORD user-service notification-routing
+SPRING_MONGODB_URI collector-service story-service ai-service notification-service notification-worker
+SPRING_DATA_REDIS_HOST public
+SPRING_DATA_REDIS_PORT public
+SPRING_DATA_REDIS_PASSWORD user-service notification-service notification-worker
+SPRING_KAFKA_BOOTSTRAP_SERVERS public
+
 # 서비스 간 호출
 KACHI_USER_SERVICE_BASE_URL public
 KACHI_SERVICE_TOKEN_COLLECTOR collector-service

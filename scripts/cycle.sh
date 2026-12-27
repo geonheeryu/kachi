@@ -22,7 +22,7 @@ load_env() {
   while IFS= read -r line || [[ -n "$line" ]]; do
     [[ "$line" =~ ^[A-Za-z_][A-Za-z0-9_]*= ]] || continue
     key="${line%%=*}"
-    # 값이 빈 줄(KEY=)은 건너뛴다. app.sh도 이 줄을 값이 없는 것으로 읽는다.
+    # 값이 빈 줄(KEY=)은 건너뛴다. 아래에서 쓰는 기본값이 빈 문자열로 바뀌지 않게 한다.
     [[ -n "${line#*=}" ]] || continue
     [[ -n "${!key+x}" ]] || printf -v "$key" '%s' "${line#*=}"
   done <"$1"
