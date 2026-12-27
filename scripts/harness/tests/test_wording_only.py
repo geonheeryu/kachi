@@ -120,6 +120,14 @@ class DisplayNameTests(VerdictAssertions, unittest.TestCase):
         for name, header in (("import 없음", ""), ("다른 import", "import a.DisplayName\n"), ("주석 안의 import", f"/*\n{IMPORT}*/\n"), ("문자열 안의 import", f"val x = {RAW}\n{IMPORT}{RAW}\n")):
             self.assert_changed([(name, header + '@DisplayName("a")\nclass A\n', header + '@DisplayName("b")\nclass A\n')], TEST)
 
+    def test_name_that_the_test_reads_is_different(self):
+        for name, header in (
+            ("이름 순서로 실행", "@TestMethodOrder(MethodOrderer.DisplayName::class)\n"),
+            ("이름을 읽는 인자", "fun f(info: TestInfo) = g(info.displayName)\n"),
+            ("JUnit의 이름을 가리는 선언", "annotation class DisplayName(val v: String)\n"),
+        ):
+            self.assert_changed([(name, IMPORT + header + '@DisplayName("a")\nclass A\n', IMPORT + header + '@DisplayName("b")\nclass A\n')], TEST)
+
     def test_other_test_changes_are_different(self):
         self.assert_changed([(name, IMPORT + old, IMPORT + new) for name, old, new in [
             ("이름의 식", '@DisplayName("a")\nfun t() {}\n', '@DisplayName("a${f()}")\nfun t() {}\n'),
@@ -199,6 +207,21 @@ class JudgeTests(unittest.TestCase):
         git("checkout", "-q", "main", cwd=self.repo.root)
         self.repo.write("README.md", "# b\n")
         self.assertEqual(self.run_main()[0], 0)
+
+    def test_two_common_ancestors_are_not_judged(self):
+        git("checkout", "-q", "main", cwd=self.repo.root)
+        self.repo.write(MAIN, "// a\ng()\n")
+        fix = self.repo.commit("fix code")
+        git("checkout", "-q", "work", cwd=self.repo.root)
+        self.repo.write("README.md", "# b\n")
+        shared = self.repo.commit("shared")
+        git("merge", "-q", "-s", "ours", "-m", "drop the fix", fix, cwd=self.repo.root)
+        git("checkout", "-q", "main", cwd=self.repo.root)
+        git("merge", "-q", "-m", "merge shared", shared, cwd=self.repo.root)
+        git("checkout", "-q", "work", cwd=self.repo.root)
+        self.repo.write(MAIN, "// b\nf()\n")
+
+        self.assertEqual(self.run_main(), (2, ["판정하지 못함: 공통 조상이 2개: main, work"]))
 
     def test_no_change_fails(self):
         self.assertEqual(wording_only.judge(self.repo.root, "main", "work"), [])

@@ -1,14 +1,15 @@
 #!/usr/bin/env python3
 """PR이 바꾼 파일마다 Kotlin의 주석과 `@DisplayName`의 이름만 바뀌었는지 판정한다.
 
-주석과 이름을 뺀 나머지 글을 줄마다 그대로 비교한다. 빈 줄과 줄 끝 공백은 비교하지 않고 들여쓰기는 비교한다.
-내용을 고친 일반 파일(모드 100644)인 `.kt`만 "같음"이 될 수 있다. 글을 끝까지 읽지 못하면 "다름"이다.
-이름은 `src/test/` 아래에서 `org.junit.jupiter.api.DisplayName`을 import한 파일의 한 줄 문자열만 뺀다.
+주석과 이름을 뺀 나머지 글을 줄마다 그대로 비교한다. 들여쓰기는 비교하고, 여러 줄 문자열 밖의 빈 줄과 줄 끝 공백은 비교하지 않는다.
+내용을 고친 일반 파일(모드 100644)인 `.kt`만 "같음"이 될 수 있다. 코드와 주석을 확실하게 나눌 수 없는 글은 "다름"이다.
+이름은 `src/test/` 아래에서 `org.junit.jupiter.api.DisplayName`을 import한 파일의, `$`가 없는 한 줄 문자열만 뺀다.
+이름으로 테스트의 순서나 값을 정하는 파일에서는 이름도 코드처럼 비교한다.
 도구가 읽는 지시가 든 주석은 빼지 않고 코드처럼 비교한다.
 
 Usage: python3 scripts/harness/wording_only.py --base REF --head REF [--root PATH]
 비교하는 두 커밋은 base와 head의 공통 조상, 그리고 head다.
-exit 0 바뀐 파일이 모두 같음, 1 다른 파일이 있거나 바뀐 파일이 없음, 2 git 실패
+exit 0 바뀐 파일이 모두 같음, 1 다른 파일이 있거나 바뀐 파일이 없음, 2 판정하지 못함(git 실패, 공통 조상이 둘 이상)
 """
 from __future__ import annotations
 
@@ -20,11 +21,15 @@ import unicodedata
 from pathlib import Path
 from typing import NamedTuple
 
+from _utils import HarnessError, git, git_paths
+
 REGULAR_FILE = "100644"
 CHANGED_CODE = "코드가 다름"
 DISPLAY_NAME_IMPORT = re.compile(r"^import org\.junit\.jupiter\.api\.DisplayName$", re.MULTILINE)
 TEST_SOURCE = re.compile(r"(?:^|/)src/test/")
 DISPLAY_NAME = re.compile(r"(?:^|\s)@DisplayName\($")
+# 테스트 이름을 읽는 JUnit 타입과, JUnit의 DisplayName을 가리는 선언
+NAME_READER = re.compile(r"\b(?:MethodOrderer|ClassOrderer|TestInfo|DisplayNameGenerator)\b|\bclass\s+DisplayName\b")
 CHAR_LITERAL = re.compile(r"'(?:[^'\\\n]|\\u[0-9a-fA-F]{4}|\\[^\n])'")
 COMMENT_EDGE = re.compile(r"/\*|\*/")
 BACKTICK_NAME = re.compile(r"`[^`\n]+`")
@@ -176,7 +181,7 @@ def code_lines(path: str, text: str) -> list[str]:
         raise Unreadable("코드와 같은 줄의 블록 주석")
     directives = [text[comment.start:comment.end] for comment in found.comments if DIRECTIVE.search(text[comment.start:comment.end])]
     cuts = [(comment.start, comment.end, "") for comment in found.comments if not DIRECTIVE.search(text[comment.start:comment.end])]
-    if TEST_SOURCE.search(path) and imports_display_name(text, found):
+    if TEST_SOURCE.search(path) and imports_display_name(text, found) and not NAME_READER.search(text):
         cuts += [(start, end, NAME_SLOT) for start, end in found.names]
     kept, at = [], 0
     for start, end, slot in sorted(cuts):
@@ -192,25 +197,35 @@ def code_lines(path: str, text: str) -> list[str]:
 
 
 def compare(path: str, old: bytes, new: bytes) -> Verdict:
-    """고치기 전과 뒤의 Kotlin 파일을 비교한다."""
     try:
         same = code_lines(path, old.decode("utf-8")) == code_lines(path, new.decode("utf-8"))
     except UnicodeDecodeError:
         return Verdict(path, False, "읽지 못함: UTF-8이 아님")
     except Unreadable as exc:
         return Verdict(path, False, f"읽지 못함: {exc}")
+    except RecursionError:
+        return Verdict(path, False, "읽지 못함: 너무 깊은 문자열 템플릿")
     return Verdict(path, same, "" if same else CHANGED_CODE)
 
 
-def git_bytes(root: Path, *args: str) -> bytes:
-    return subprocess.run(["git", *args], cwd=str(root), capture_output=True, check=True).stdout
+def read_blob(root: Path, blob: str) -> bytes:
+    done = subprocess.run(["git", "cat-file", "blob", blob], cwd=str(root), capture_output=True)
+    if done.returncode != 0:
+        raise HarnessError(f"git cat-file 실패({done.returncode}): {done.stderr.decode('utf-8', 'replace').strip()}")
+    return done.stdout
+
+
+def common_ancestor(root: Path, base: str, head: str) -> str:
+    """두 커밋의 공통 조상. 둘 이상이면 git이 고른 하나와만 비교해 되돌아간 코드를 놓칠 수 있어 예외를 던진다."""
+    ancestors = git("merge-base", "--all", base, head, cwd=root).stdout.split()
+    if len(ancestors) != 1:
+        raise HarnessError(f"공통 조상이 {len(ancestors)}개: {base}, {head}")
+    return ancestors[0]
 
 
 def judge(root: Path, base: str, head: str) -> list[Verdict]:
-    """base와 head의 공통 조상에서 head까지 바뀐 파일을 하나씩 판정한다."""
-    out = git_bytes(root, "diff", "--raw", "-z", "--no-abbrev", "--no-renames", "--ignore-submodules=none", f"{base}...{head}", "--")
-    fields = out.split(b"\0")[:-1]
-    return [judge_file(root, meta.decode("ascii"), path.decode("utf-8", "backslashreplace")) for meta, path in zip(fields[::2], fields[1::2], strict=True)]
+    fields = git_paths("diff", "--raw", "--no-abbrev", "--ignore-submodules=none", common_ancestor(root, base, head), head, "--", cwd=root)
+    return [judge_file(root, meta, path) for meta, path in zip(fields[::2], fields[1::2], strict=True)]
 
 
 def judge_file(root: Path, meta: str, path: str) -> Verdict:
@@ -221,7 +236,7 @@ def judge_file(root: Path, meta: str, path: str) -> Verdict:
         return Verdict(path, False, "일반 파일이 아니거나 권한을 바꿈")
     if not path.endswith(".kt"):
         return Verdict(path, False, "Kotlin 파일이 아님")
-    return compare(path, git_bytes(root, "cat-file", "blob", old_blob), git_bytes(root, "cat-file", "blob", new_blob))
+    return compare(path, read_blob(root, old_blob), read_blob(root, new_blob))
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -232,8 +247,8 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     try:
         verdicts = judge(args.root, args.base, args.head)
-    except subprocess.CalledProcessError as exc:
-        print(f"git 실패: {exc.stderr.decode('utf-8', 'replace').strip()}", file=sys.stderr)
+    except HarnessError as exc:
+        print(f"판정하지 못함: {exc}", file=sys.stderr)
         return 2
     for verdict in verdicts:
         name = " ".join(verdict.path.splitlines())
