@@ -15,6 +15,7 @@ import argparse
 import json
 import re
 import sys
+from dataclasses import dataclass
 from pathlib import Path
 
 import github_api
@@ -35,7 +36,17 @@ SETTLED_REVIEWS = ("APPROVED", "DISMISSED")
 NOTHING_TO_CONFIRM = "<!-- needs-confirmation -->\n확인 필요 없음"
 # squash 커밋의 글은 PR의 제목과 본문이다. 이 표시가 들면 병합한 커밋의 CI가 돌지 않는다
 SKIP_CI = re.compile(r"\[(?:skip ci|ci skip|no ci|skip actions|actions skip)\]|^skip-checks:\s*true", re.IGNORECASE | re.MULTILINE)
+UNREADABLE = (HarnessError, RuntimeError, OSError, ValueError, KeyError, TypeError)
 AGENTS_DIR = Path(__file__).resolve().parents[2] / ".agents"
+
+
+@dataclass(frozen=True)
+class Judgement:
+    """PR 하나의 판정. 사유가 없으면 종류 KIND의 조건을 모두 채웠다."""
+
+    reasons: list[str]
+    in_kind: bool
+    """바뀐 파일이 모두 종류 KIND에 드는지. 파일을 비교하기 전에 끝난 판정은 False다."""
 
 
 def load_mode(path: Path) -> str:
@@ -138,15 +149,11 @@ def lines(path: str, query: str) -> list:
     return github_api.json_lines(github_api.gh(path, "--paginate", "--jq", f"{query} | @json"))
 
 
-def judge(root: Path, repo: str, info: dict, main: str, rules: list[dict]) -> list[str]:
-    """사용자가 병합해야 하는 사유. 비어 있으면 종류 KIND의 조건을 모두 채웠다."""
+def judge(root: Path, repo: str, info: dict, main: str, rules: list[dict]) -> Judgement:
     pr, head = info["number"], info["head"]["sha"]
-    reasons = pull_reasons(repo, info)
+    reasons = pull_reasons(repo, info) or file_reasons(merged_verdicts(root, main, head), rules)
     if reasons:
-        return reasons
-    reasons = file_reasons(merged_verdicts(root, main, head), rules)
-    if reasons:
-        return reasons
+        return Judgement(reasons, in_kind=False)
     events = lines(f"repos/{repo}/issues/{pr}/timeline", ".[] | .event")
     runs = lines(f"repos/{repo}/commits/{head}/check-runs", ".check_runs[] | {id, name, conclusion, app: .app.slug}")
     inlines = lines(f"repos/{repo}/pulls/{pr}/comments", ".[] | .user.login")
@@ -154,7 +161,12 @@ def judge(root: Path, repo: str, info: dict, main: str, rules: list[dict]) -> li
     # 검토 봇의 2회차부터는 직전 검토 뒤의 변경에서만 지적을 내어, 새 base와의 차이를 검토하지 않는다
     reasons = ["base를 바꾼 PR임"] if any(event in BASE_CHANGES for event in events) else []
     comments = github_api.issue_comments(repo, pr)
-    return reasons + check_reasons(runs) + review_reasons(head, comments, info["user"]["login"]) + people_reasons(inlines, reviews)
+    reasons += check_reasons(runs) + review_reasons(head, comments, info["user"]["login"]) + people_reasons(inlines, reviews)
+    return Judgement(reasons, in_kind=True)
+
+
+def main_commit(repo: str) -> str:
+    return json.loads(github_api.gh(f"repos/{repo}/git/ref/heads/main"))["object"]["sha"]
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -168,9 +180,9 @@ def main(argv: list[str] | None = None) -> int:
     try:
         mode = load_mode(args.policy)
         info = json.loads(github_api.gh(f"repos/{args.repo}/pulls/{args.pr}"))
-        head, main_sha = info["head"]["sha"], json.loads(github_api.gh(f"repos/{args.repo}/git/ref/heads/main"))["object"]["sha"]
-        reasons = judge(args.root, args.repo, info, main_sha, pr_risk.load_rules(args.rules)["rules"])
-    except (HarnessError, RuntimeError, OSError, ValueError, KeyError, TypeError) as exc:
+        head, main_sha = info["head"]["sha"], main_commit(args.repo)
+        reasons = judge(args.root, args.repo, info, main_sha, pr_risk.load_rules(args.rules)["rules"]).reasons
+    except UNREADABLE as exc:
         print(f"판정하지 못함: {exc}", file=sys.stderr)
         return 2
     print(f"decision={decide(mode, reasons)}\nhead={head}\nmain={main_sha}")
