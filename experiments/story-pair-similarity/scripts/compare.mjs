@@ -21,6 +21,28 @@ Object.entries(samples).flatMap(([name, input]) => UNJUDGED.map(([attachUnjudged
     signed(100 * (b.summaries / a.summaries - 1)), `${a.single} -> ${b.single}`];
 })));
 
+const later = samples['첫 1시간 뒤의 기사'];
+table('첫 1시간 뒤의 기사', ['규칙', '판정 없는 기사', ...COLUMNS], ['ADR 033의 규칙', '병합만 기사 쌍 평균', '고른 안'].flatMap(name =>
+  UNJUDGED.map(([attachUnjudged, label]) => [name, label, ...cells(measure(later, assemble(later, RULES[name], attachUnjudged)))])));
+
+// 같은 story에 든 기사 쌍의 집합 둘에서, 합집합 가운데 양쪽에 모두 있는 쌍의 비율
+const agreement = (x, y) => {
+  let both = 0, either = 0;
+  for (const a of articles) for (let j = 0; j < a.i; j++) {
+    const inX = x.storyOf.get(a.i) === x.storyOf.get(j), inY = y.storyOf.get(a.i) === y.storyOf.get(j);
+    if (inX && inY) both++;
+    if (inX || inY) either++;
+  }
+  return 100 * both / either;
+};
+const stored = measure(articles, actual);
+table('저장된 story와 재현의 비교(전체)', ['재현한 규칙', '판정 없는 기사', '같은 story인 쌍의 일치 %', 'story', 'story의 차이 %', '먼 쌍의 차이 %p', '먼 쌍의 비',
+  '가까운 쌍(쌍)의 차이 %p', '가까운 쌍(기사)의 차이 %p', '요약의 증가 %'], ['ADR 033의 규칙', '병합만 기사 쌍 평균', '고른 안'].flatMap(name => UNJUDGED.map(([attachUnjudged, label]) => {
+  const result = assemble(articles, RULES[name], attachUnjudged), m = measure(articles, result);
+  return [name, label, f(agreement(actual, result)), `${m.story} -> ${stored.story}`, signed(100 * (stored.story / m.story - 1)), signed(stored.far - m.far),
+    (stored.far / m.far).toFixed(2), signed(stored.nearByPair - m.nearByPair), signed(stored.nearByArticle - m.nearByArticle), signed(100 * (stored.summaries / m.summaries - 1))];
+})));
+
 table('병합 틱의 시각에 따른 값(전체)', ['늦춘 시간', '판정 없는 기사', 'story', '병합', '가장 큰 story', '먼 쌍 %', '먼 쌍의 비',
   '가까운 쌍 %(쌍)', '차이 %p', '가까운 쌍 %(기사)', '차이 %p', '요약', '증가 %'],
 Array.from({ length: 10 }, (_, n) => n).flatMap(n => UNJUDGED.map(([attachUnjudged, label]) => {

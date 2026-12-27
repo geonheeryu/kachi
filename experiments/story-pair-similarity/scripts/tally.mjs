@@ -12,17 +12,37 @@ const [first, second] = files.map(file => readFileSync(file, 'utf8').trim().spli
 }));
 if (first.length !== key.groups.length || second.length !== key.groups.length) throw new Error('답의 수가 쌍의 수와 다릅니다');
 
-const NAMES = { near: '갈라지는 쌍, 0.70 이상', far: '갈라지는 쌍, 0.70 미만', random: '무작위' };
+const NAMES = { near: '갈라지는 쌍, 0.70 이상', far: '갈라지는 쌍, 0.70 미만', random: '무작위', close: '코사인 0.95 이상' };
 const count = (group, wanted) => key.groups.filter((g, n) => g === group && wanted(first[n], second[n])).length;
 const both = answer => (a, b) => a === answer && b === answer;
-const groups = Object.keys(NAMES).map(group => ({ group, size: count(group, () => true), same: count(group, both('same')), diff: count(group, both('diff')) }));
-const shareOf = same => {
-  const [near, far] = groups.map(same);
-  return key.nearShare * near + (1 - key.nearShare) * far;
-};
+const groups = Object.keys(NAMES).filter(group => key.groups.includes(group)).map(group => ({ group, size: count(group, () => true), same: count(group, both('same')), diff: count(group, both('diff')) }));
+const weighted = (weight, [near, far]) => weight * near + (1 - weight) * far;
+const shareOf = same => weighted(key.nearShare, groups.map(same));
 const ratio = share => share === 0 ? '같은 사건 없음' : ((1 - share) / share).toFixed(1);
 
 table('제목 분류', ['쌍', '수', '둘 다 같은 사건', '둘 다 다른 사건', '나머지'], groups.map(g => [NAMES[g.group], g.size, g.same, g.diff, g.size - g.same - g.diff]));
 table('갈라지는 쌍의 다른 사건 / 같은 사건', ['갈라지는 쌍', '0.70 이상의 비율 %', '답이 같은 쌍으로 구한 비', '나머지를 모두 같은 사건으로 센 비', '두 답이 같은 쌍'],
   [[key.partedPairs, (100 * key.nearShare).toFixed(1), ratio(shareOf(g => g.same / (g.same + g.diff))), ratio(shareOf(g => (g.size - g.diff) / g.size)),
     `${first.filter((answer, n) => answer === second[n]).length} / ${first.length}`]]);
+
+// 갈라지는 쌍의 비를, 같은 답의 비율로 구한 "story를 기사마다 하나씩 모두 쪼갠 경우"의 비로 나눈 배수
+const oddsOf = share => (1 - share) / share;
+const lift = shares => oddsOf(weighted(key.nearShare, shares)) / oddsOf(weighted(key.splitNearShare, shares));
+let seed = 1;
+const random = () => { seed = seed * 48271 % 2147483647; return seed / 2147483647; };
+const redraw = ({ same, diff }) => {
+  let hit = 0;
+  for (let i = 0; i < same + diff; i++) if (random() < same / (same + diff)) hit++;
+  return hit / (same + diff);
+};
+const parted = groups.slice(0, 2);
+const shares = parted.map(g => g.same / (g.same + g.diff));
+const drawn = Array.from({ length: 2000 }, () => parted.map(redraw)).filter(pair => pair.some(share => share > 0));
+const interval = value => {
+  const sorted = drawn.map(value).sort((a, b) => a - b);
+  return [0.05, 0.95].map(q => sorted[Math.floor(q * sorted.length)].toFixed(1)).join('~');
+};
+const partedOdds = pair => oddsOf(weighted(key.nearShare, pair)), splitOdds = pair => oddsOf(weighted(key.splitNearShare, pair));
+table('모두 쪼갠 경우와의 비교(답이 같은 쌍)', ['값', '갈라지는 쌍', '모두 쪼갠 경우', '배수'], [
+  ['비', partedOdds(shares).toFixed(1), splitOdds(shares).toFixed(1), lift(shares).toFixed(1)],
+  ['표본 오차(5~95%)', interval(partedOdds), interval(splitOdds), interval(lift)]]);

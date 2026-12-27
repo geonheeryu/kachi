@@ -8,6 +8,7 @@ if (!['033', '073'].includes(ran) || !RULES[compared]) throw new Error('기동�
 const titles = readFileSync(titleFile, 'utf8').trim().split('\n').map(line => JSON.parse(line)[0]);
 if (titles.length !== articles.length) throw new Error(`제목 ${titles.length}건, 기사 ${articles.length}건`);
 
+const CLOSE = 0.95;
 let seed = Number(start);
 const random = () => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648; };
 const shuffled = list => {
@@ -22,7 +23,14 @@ const apart = ran === '073' ? actual : assemble(articles, NEW, false);
 const parted = articles.map(a => articles.filter(b => a !== b && joined.storyOf.get(a.i) === joined.storyOf.get(b.i) && apart.storyOf.get(a.i) !== apart.storyOf.get(b.i)));
 const affected = articles.filter(a => parted[a.i].length);
 const near = (a, b) => cosine[a.i][b.i] >= HIGH;
-const nearShare = affected.reduce((sum, a) => sum + parted[a.i].filter(b => near(a, b)).length / parted[a.i].length, 0) / affected.length;
+const nearShareOf = partners => {
+  const shares = partners.filter(list => list.length).map(list => list.filter(([a, b]) => near(a, b)).length / list.length);
+  return shares.reduce((sum, share) => sum + share, 0) / shares.length;
+};
+const pairsOf = partners => articles.map(a => partners(a).map(b => [a, b]));
+const nearShare = nearShareOf(pairsOf(a => parted[a.i]));
+// story를 기사마다 하나씩 모두 쪼갠 경우의 비율
+const splitNearShare = nearShareOf(pairsOf(a => articles.filter(b => a !== b && joined.storyOf.get(a.i) === joined.storyOf.get(b.i))));
 
 // 기사를 먼저 고르고 그 기사의 상대를 고름(큰 story 하나가 표본을 채우지 않게 함)
 const used = new Set();
@@ -41,8 +49,10 @@ const groups = {
   near: sample(40, a => parted[a.i].filter(b => near(a, b))),
   far: sample(40, a => parted[a.i].filter(b => !near(a, b))),
   random: sample(20, a => articles.filter(b => b !== a)),
+  // 같은 보도를 옮긴 쌍(1차의 표본에는 없었음)
+  ...(ran === '073' && { close: sample(20, a => a.press ? [] : articles.filter(b => b !== a && !b.press && cosine[a.i][b.i] >= CLOSE)) }),
 };
 const mixed = shuffled(Object.entries(groups).flatMap(([group, pairs]) => pairs.map(pair => [group, shuffled(pair)])));
 mkdirSync(folder, { recursive: true });
 writeFileSync(`${folder}/pairs.txt`, mixed.map(([, [a, b]], n) => `[${n + 1}]\n가: ${titles[a.i]}\n나: ${titles[b.i]}`).join('\n\n'));
-writeFileSync(`${folder}/key.json`, JSON.stringify({ nearShare, partedPairs: parted.flat().length / 2, affected: affected.length, groups: mixed.map(([group]) => group) }));
+writeFileSync(`${folder}/key.json`, JSON.stringify({ nearShare, splitNearShare, partedPairs: parted.flat().length / 2, affected: affected.length, groups: mixed.map(([group]) => group) }));
