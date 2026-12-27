@@ -356,6 +356,10 @@ Schema 변경은 Flyway migration으로 관리하고, JPA `ddl-auto`는 `validat
 | `spring.data.redis.password` | `REDIS_PASSWORD` | local 프로필의 Redis 비밀번호 |
 | `kachi.user.binding.link-token-ttl` | - | Telegram 연결 링크 만료. 기본 `10m` |
 | `kachi.user.telegram.bot-username` | `KACHI_USER_TELEGRAM_BOT_USERNAME` | 연결 링크 `https://t.me/{bot}?start=`의 봇 계정명 |
+| `kachi.user.kakao-unlink.admin-key` | `KAKAO_ADMIN_KEY` | 카카오 서비스 앱의 어드민 키. 비어 있으면 기동하지 않는다 |
+| `kachi.user.kakao-unlink.base-url` | - | 카카오 API 주소. 기본 `https://kapi.kakao.com` |
+| `kachi.user.kakao-unlink.connect-timeout` | - | 카카오에 연결할 때의 제한 시간. 기본 `3s` |
+| `kachi.user.kakao-unlink.read-timeout` | - | 카카오의 응답을 기다리는 제한 시간. 기본 `5s` |
 | `kachi.jwt.secret` | `KACHI_JWT_SECRET` | access token 서명 키 |
 | `kachi.oauth2.success-redirect-uri` | `KACHI_OAUTH2_SUCCESS_REDIRECT_URI` | OAuth2 로그인 성공 뒤 token을 넘길 frontend 주소 |
 | `kachi.user.seed.subscriber-addresses.{slack,discord,telegram}` | `KACHI_SUBSCRIBER_SLACK_WEBHOOK_URL`, `KACHI_SUBSCRIBER_DISCORD_WEBHOOK_URL`, `KACHI_SUBSCRIBER_TELEGRAM_CHAT_ID` | local 프로필에서 시드 구독자(`subscriber@kachi.local`)에게 심는 채널 주소. 비운 채널에는 바인딩과 구독을 심지 않는다 |

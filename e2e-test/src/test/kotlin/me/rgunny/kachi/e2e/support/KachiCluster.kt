@@ -69,6 +69,7 @@ class KachiCluster private constructor() : AutoCloseable {
                 "MYSQL_PASSWORD" to KachiInfrastructure.MYSQL_PASSWORD,
                 "KACHI_JWT_SECRET" to jwtSecret,
                 "KACHI_USER_BINDING_KEY" to generateSecret(),
+                "KAKAO_ADMIN_KEY" to "e2e-kakao-admin-key",
                 "KACHI_USER_TELEGRAM_BOT_USERNAME" to TELEGRAM_BOT_USERNAME,
                 // local seed 관리자의 세 채널 주소(형식만 맞춘 값, 발송은 mock sender)
                 "KACHI_ADMIN_SLACK_WEBHOOK_URL" to "${UserServiceClient.SLACK_WEBHOOK_PREFIX}e2e-seed-admin",

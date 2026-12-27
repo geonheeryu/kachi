@@ -61,6 +61,7 @@ GOOGLE_CLIENT_ID user-service
 GOOGLE_CLIENT_SECRET user-service
 KAKAO_CLIENT_ID user-service
 KAKAO_CLIENT_SECRET user-service
+KAKAO_ADMIN_KEY user-service
 NAVER_CLIENT_ID user-service collector-service
 NAVER_CLIENT_SECRET user-service collector-service
 
