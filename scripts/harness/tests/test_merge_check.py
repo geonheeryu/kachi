@@ -97,7 +97,7 @@ class CheckTests(unittest.TestCase):
         self.run_check()
         self.assertEqual(self.gh.searches, [f"search=repo:{REPO} is:pr is:merged merged:2026-12-03T12:00:00Z..2026-12-10T11:00:00Z"])
 
-    def test_merge_without_told_record_is_compared_and_told_again(self):
+    def test_merge_without_notified_record_is_compared_and_notified_again(self):
         self.gh.merged = [3]
         for name, comments in [
             ("코멘트가 없음", []),
@@ -132,14 +132,14 @@ class CheckTests(unittest.TestCase):
         self.assertEqual(self.sent, [f"PR #7이 자동 병합의 조건을 채웠지만 3시간 동안 병합되지 않음: https://github.com/{REPO}/pull/7"])
 
     def test_workflow_without_recent_success_is_notified(self):
-        for name, succeeded_at, told in [("최근 성공", ago(hours=5), 0), ("오래된 성공", ago(hours=6), 1), ("성공이 없음", None, 1)]:
+        for name, succeeded_at, count in [("최근 성공", ago(hours=5), 0), ("오래된 성공", ago(hours=6), 1), ("성공이 없음", None, 1)]:
             with self.subTest(name):
                 self.sent.clear()
                 self.gh.succeeded_at = succeeded_at
                 self.assertTrue(self.run_check()[0])
-                self.assertEqual(len(self.sent), told)
+                self.assertEqual(len(self.sent), count)
 
-    def test_unsent_alarm_is_a_failure(self):
+    def test_unsent_notification_is_a_failure(self):
         self.slack_works = False
         for name, merged, succeeded_at in [("병합의 알림", [3], ago(minutes=30)), ("찾은 것의 알림", [], None)]:
             with self.subTest(name):
