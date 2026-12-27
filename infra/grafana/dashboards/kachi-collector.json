@@ -952,7 +952,7 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
-      "description": "provider가 준 기사와 그 가운데 이미 있던 기사의 수. 둘이 같으면 새 기사가 없다. 조회가 0이면 아래 \"provider 호출 실패\"를 본다.",
+      "description": "provider가 준 기사, 이미 있던 기사(duplicated), 발행 48시간을 넘겨 저장하지 않은 기사(expired)의 수. 뒤의 둘을 더한 값이 조회와 같으면 새 기사가 없다. 조회가 0이면 아래 \"provider 호출 실패\"를 본다.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -1052,13 +1052,13 @@
             "uid": "prometheus"
           },
           "editorMode": "code",
-          "expr": "sum by (result) (increase(kachi_collector_articles_total{result=~\"fetched|duplicated\"}[30m]))",
+          "expr": "sum by (result) (increase(kachi_collector_articles_total{result=~\"fetched|duplicated|expired\"}[30m]))",
           "legendFormat": "{{result}}",
           "refId": "A",
           "range": true
         }
       ],
-      "title": "조회한 기사와 중복",
+      "title": "조회한 기사와 거른 기사",
       "type": "timeseries"
     },
     {
@@ -1066,7 +1066,7 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
-      "description": "제목, URL, 발췌문, 발행 시각 가운데 하나가 없어 기사로 만들지 않은 item의 수. 갑자기 늘면 provider의 응답 모양이 바뀐 것이다.",
+      "description": "기사로 만들지 않은 item의 수. incomplete는 제목, URL, 발췌문, 발행 시각 가운데 하나가 없는 item이고, 갑자기 늘면 provider의 응답 모양이 바뀐 것이다. excluded_press는 제외하기로 정한 언론사의 item이다.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -1181,8 +1181,8 @@
             "uid": "prometheus"
           },
           "editorMode": "code",
-          "expr": "sum by (provider) (increase(kachi_collector_provider_items_dropped_total[30m]))",
-          "legendFormat": "{{provider}}",
+          "expr": "sum by (provider, reason) (increase(kachi_collector_provider_items_dropped_total[30m]))",
+          "legendFormat": "{{provider}} {{reason}}",
           "refId": "A",
           "range": true
         }
