@@ -1,4 +1,4 @@
-package me.rgunny.kachi.user.adapter.outbound.persistence.admin
+package me.rgunny.kachi.user.adapter.outbound.persistence.auth
 
 import jakarta.persistence.LockModeType
 import java.util.UUID

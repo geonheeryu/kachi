@@ -1,4 +1,4 @@
-package me.rgunny.kachi.user.adapter.outbound.persistence.admin
+package me.rgunny.kachi.user.adapter.outbound.persistence.auth
 
 import me.rgunny.kachi.user.application.port.outbound.auth.AdminCredentialPersistencePort
 import me.rgunny.kachi.user.domain.AdminCredential
