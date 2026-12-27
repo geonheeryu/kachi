@@ -2,6 +2,7 @@ package me.rgunny.kachi.user.adapter.inbound.web
 
 import io.jsonwebtoken.security.Jwks
 import me.rgunny.kachi.user.adapter.outbound.auth.JwtKeySet
+import me.rgunny.kachi.user.adapter.outbound.auth.TokenPublicKeyJwtAdapter
 import me.rgunny.kachi.user.application.service.TokenPublicKeyQueryService
 import me.rgunny.kachi.user.config.ApiVersionConfig
 import me.rgunny.kachi.user.support.TestRsaKeys
@@ -67,6 +68,9 @@ class JwksControllerTest @Autowired constructor(
 
         @Bean
         fun jwtKeySet() = JwtKeySet(TestRsaKeys.privateKeyOf(SIGNING), listOf(TestRsaKeys.publicKeyOf(ADDITIONAL)))
+
+        @Bean
+        fun tokenPublicKeyJwtAdapter(jwtKeySet: JwtKeySet) = TokenPublicKeyJwtAdapter(jwtKeySet)
     }
 
     private companion object {

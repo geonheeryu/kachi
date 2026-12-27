@@ -1,6 +1,6 @@
 package me.rgunny.kachi.user.application.port.outbound.auth
 
-import me.rgunny.kachi.user.application.token.TokenPublicKey
+import me.rgunny.kachi.user.application.port.outbound.auth.model.TokenPublicKey
 
 /**
  * 토큰의 서명을 확인할 공개 키를 읽는 출력 포트.

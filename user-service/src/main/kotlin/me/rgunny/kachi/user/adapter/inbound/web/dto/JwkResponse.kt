@@ -1,6 +1,6 @@
 package me.rgunny.kachi.user.adapter.inbound.web.dto
 
-import me.rgunny.kachi.user.application.token.TokenPublicKey
+import me.rgunny.kachi.user.application.port.outbound.auth.model.TokenPublicKey
 import java.math.BigInteger
 import java.util.Base64
 

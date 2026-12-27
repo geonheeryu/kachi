@@ -2,7 +2,7 @@ package me.rgunny.kachi.user.application.service
 
 import me.rgunny.kachi.user.application.port.inbound.auth.ListTokenPublicKeysUseCase
 import me.rgunny.kachi.user.application.port.outbound.auth.TokenPublicKeyPort
-import me.rgunny.kachi.user.application.token.TokenPublicKey
+import me.rgunny.kachi.user.application.port.outbound.auth.model.TokenPublicKey
 import org.springframework.stereotype.Service
 
 /**

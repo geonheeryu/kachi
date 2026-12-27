@@ -12,6 +12,7 @@ import me.rgunny.kachi.user.adapter.inbound.web.fake.WebMvcFakeOAuth2Config
 import me.rgunny.kachi.user.adapter.inbound.web.fake.WebMvcFakeUseCaseConfig
 import me.rgunny.kachi.user.adapter.outbound.auth.JwtKeySet
 import me.rgunny.kachi.user.adapter.outbound.auth.JwtTokenProvider
+import me.rgunny.kachi.user.adapter.outbound.auth.TokenPublicKeyJwtAdapter
 import me.rgunny.kachi.user.application.port.inbound.auth.AuthenticateAccessTokenUseCase
 import me.rgunny.kachi.user.application.port.inbound.auth.ListTokenPublicKeysUseCase
 import me.rgunny.kachi.user.application.service.AccessTokenAuthenticationService
@@ -466,7 +467,9 @@ class SecurityConfigTest @Autowired constructor(
         fun jwtKeySet(): JwtKeySet = JwtKeySet(TestRsaKeys.privateKeyOf(TestRsaKeys.newKeyPair()))
 
         @Bean
-        fun listTokenPublicKeysUseCase(jwtKeySet: JwtKeySet): ListTokenPublicKeysUseCase = TokenPublicKeyQueryService(jwtKeySet)
+        fun listTokenPublicKeysUseCase(jwtKeySet: JwtKeySet): ListTokenPublicKeysUseCase {
+            return TokenPublicKeyQueryService(TokenPublicKeyJwtAdapter(jwtKeySet))
+        }
 
         @Bean
         fun jwtTokenProvider(jwtKeySet: JwtKeySet): JwtTokenProvider {
