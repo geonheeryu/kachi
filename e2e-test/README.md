@@ -50,7 +50,7 @@
 | 서비스 | 환경변수 | 값 | 이유 |
 | --- | --- | --- | --- |
 | collector-service | `KACHI_COLLECTOR_PROVIDERS_NAVER_ENABLED`, `..._FINNHUB_ENABLED` | `false` | credential이 없으면 기동에 실패하는 provider다. |
-| collector-service | `KACHI_COLLECTOR_SCHEDULER_NEWS_ENABLED` | `false` | 수집은 테스트가 internal API로 일으킨다. 스케줄러 실행과 겹치면 API가 409를 돌려준다. |
+| collector-service | `KACHI_COLLECTOR_SCHEDULER_NEWS_ENABLED` | `false` | 수집은 테스트가 운영 API로 일으킨다. 스케줄러 실행과 겹치면 API가 409를 돌려준다. |
 | collector, story, ai | `KACHI_*_OUTBOX_RELAY_INITIALDELAY`, `..._FIXEDDELAY` | `1s` | 기본값은 15s와 5s다. |
 | ai-service | `KACHI_AI_STORYQUARANTINE_FAILURETHRESHOLD` | `2` | 격리 시나리오가 넣을 기사 수를 이 값으로 정한다. |
 | ai-service | `KACHI_AI_SCHEDULER_KEYWORDEXPANSION_ENABLED` | `false` | 시나리오 밖에서 LLM stub을 부르는 주기 작업이다. |

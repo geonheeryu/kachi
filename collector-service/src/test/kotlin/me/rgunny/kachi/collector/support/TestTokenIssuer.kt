@@ -9,9 +9,10 @@ import com.nimbusds.jose.jwk.gen.RSAKeyGenerator
 import com.nimbusds.jwt.JWTClaimsSet
 import com.nimbusds.jwt.SignedJWT
 import com.sun.net.httpserver.HttpServer
+import me.rgunny.kachi.collector.fixture.CollectorTestFixture.NOW
 import java.net.InetAddress
 import java.net.InetSocketAddress
-import java.time.Instant
+import java.time.Duration
 import java.util.Date
 import java.util.UUID
 import java.util.concurrent.CopyOnWriteArrayList
@@ -49,7 +50,7 @@ class TestTokenIssuer : AutoCloseable {
             .subject(UUID.randomUUID().toString())
             .claim("type", "ACCESS")
             .claim("role", "ADMIN")
-            .issueTime(Date.from(ISSUED_AT))
+            .issueTime(Date.from(NOW))
             .expirationTime(Date.from(EXPIRES_AT))
             .apply(customize)
             .build()
@@ -62,10 +63,9 @@ class TestTokenIssuer : AutoCloseable {
 
     companion object {
         const val KEY_ID = "test-key"
-        private val ISSUED_AT = Instant.EPOCH
 
-        /** 2100-01-01T00:00:00Z. */
-        private val EXPIRES_AT = Instant.ofEpochSecond(4_102_444_800)
+        /** 테스트를 돌리는 시각보다 늦은 만료 시각. */
+        private val EXPIRES_AT = NOW.plus(Duration.ofDays(36_500))
 
         /** [keyId]를 식별자로 갖는 RSA 키를 만드는 함수. */
         fun newKey(keyId: String): RSAKey = RSAKeyGenerator(2048).keyID(keyId).generate()

@@ -18,7 +18,7 @@ import org.springframework.web.bind.annotation.RestController
  * 저장은 하지 않고 provider 호출과 응답 파싱까지만 확인한다.
  */
 @RestController
-class NewsProviderHealthController(
+class NewsProviderHealthAdminController(
     private val newsProviderPorts: List<NewsProviderPort>
 ) {
 
@@ -81,7 +81,7 @@ class NewsProviderHealthController(
         const val DEFAULT_KEYWORD = "NVIDIA"
         const val MAX_LOG_KEYWORD_LENGTH = 80
 
-        val log = LoggerFactory.getLogger(NewsProviderHealthController::class.java)
+        val log = LoggerFactory.getLogger(NewsProviderHealthAdminController::class.java)
 
         fun String.toLogValue(): String {
             val normalized = trim()

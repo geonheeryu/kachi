@@ -39,7 +39,7 @@ class AdminApiExceptionHandler {
 
     /**
      * enum/UUID처럼 타입이 맞지 않는 파라미터는 WebFlux가 자체 오류 body로 응답한다.
-     * 운영 API 응답은 성공/실패가 같은 형식이어야 하므로 여기서 잡아 바꾼다.
+     * 컨트롤러의 응답은 성공/실패가 같은 형식이어야 하므로 여기서 잡아 바꾼다.
      */
     @ExceptionHandler(ServerWebInputException::class)
     fun handleInvalidInput(exception: ServerWebInputException): ResponseEntity<ApiResponse<Unit>> {

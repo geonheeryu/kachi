@@ -5,6 +5,7 @@ import me.rgunny.kachi.collector.adapter.inbound.web.ApiPaths
 import me.rgunny.kachi.collector.adapter.inbound.web.CollectorOutboxAdminController
 import me.rgunny.kachi.collector.fake.RecordingFindCollectorOutboxesUseCase
 import me.rgunny.kachi.collector.fake.RecordingRecoverCollectorOutboxUseCase
+import me.rgunny.kachi.collector.fixture.CollectorTestFixture.NOW
 import me.rgunny.kachi.collector.support.TestTokenIssuer
 import org.junit.jupiter.api.AfterAll
 import org.junit.jupiter.api.DisplayName
@@ -23,7 +24,7 @@ import org.springframework.http.HttpStatus
 import org.springframework.test.context.DynamicPropertyRegistry
 import org.springframework.test.context.DynamicPropertySource
 import org.springframework.test.web.reactive.server.WebTestClient
-import java.time.Instant
+import java.time.Duration
 import java.util.Date
 import kotlin.test.assertEquals
 
@@ -60,7 +61,7 @@ class SecurityConfigTest @Autowired constructor(private val webTestClient: WebTe
             "다른 발급자" to { issuer("other-issuer") },
             "다른 곳에 보낸 토큰" to { audience("other-api") },
             "받을 곳이 없는 토큰" to { audience(emptyList()) },
-            "만료된 토큰" to { expirationTime(Date.from(Instant.EPOCH)) }
+            "만료된 토큰" to { expirationTime(Date.from(NOW.plus(Duration.ofMinutes(15)))) }
         )
 
         customizations.forEach { (name, customize) ->

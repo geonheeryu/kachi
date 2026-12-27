@@ -102,7 +102,7 @@ curl -s localhost:<포트>/actuator/health         # {"status":"UP"}가 나올 �
   ```sh
   docker exec -i kachi-kafka /opt/kafka/bin/kafka-console-producer.sh --bootstrap-server localhost:9092 --topic <토픽>
   ```
-- 스케줄로 도는 흐름은 그 작업을 한 번 돌리는 internal API를 부른다.
+- 스케줄로 도는 흐름은 그 작업을 한 번 돌리는 API를 부른다.
   - 예: `curl -s -X POST localhost:8083/api/v1/internal/ai/story-summaries/run`
 - 결과는 응답, 저장된 문서, 로그 줄로 본다.
   - 저장된 문서: `docker exec -i kachi-mongo mongosh --quiet <DB> --eval '<쿼리>'`

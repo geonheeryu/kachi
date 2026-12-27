@@ -28,12 +28,12 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 @WebFluxTest(
-    controllers = [NewsProviderHealthController::class],
+    controllers = [NewsProviderHealthAdminController::class],
     excludeAutoConfiguration = [ReactiveOAuth2ResourceServerAutoConfiguration::class]
 )
-@Import(ApiVersionConfig::class, NewsProviderHealthControllerTest.TestBeans::class)
-@DisplayName("NewsProviderHealthController")
-class NewsProviderHealthControllerTest {
+@Import(ApiVersionConfig::class, NewsProviderHealthAdminControllerTest.TestBeans::class)
+@DisplayName("NewsProviderHealthAdminController")
+class NewsProviderHealthAdminControllerTest {
 
     @Autowired
     private lateinit var webTestClient: WebTestClient

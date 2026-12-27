@@ -11,7 +11,7 @@ import org.springframework.stereotype.Component
 import java.time.Duration
 
 /**
- * scheduler와 internal API에서 들어온 뉴스 수집 요청을 받아 중복 실행을 막고 수집 유스케이스를 호출하는 executor.
+ * scheduler와 운영 API에서 들어온 뉴스 수집 요청을 받아 중복 실행을 막고 수집 유스케이스를 호출하는 executor.
  *
  * 무엇을 보호하는지는 [CollectorExecutionLock.NEWS_COLLECTION]이 말하고, 그 규칙을 무엇이 지키는지는 알지 않는다.
  */
