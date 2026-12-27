@@ -331,14 +331,16 @@ class AiStorySummaryCycleIntegrationTest {
     }
 
     @Test
-    @DisplayName("계약에 맞지 않는 메시지는 재시도 없이 DLT로 간다")
+    @DisplayName("계약에 맞지 않는 메시지는 재시도 없이 DLT로 가고 DLT 수가 1 오른다")
     fun sendInvalidMessageToDlt() = runBlocking {
         val key = UUID.randomUUID().toString()
+        val dltCountBefore = dltCount()
 
         kafkaTemplate.send(AiTestFixture.EVENT_TOPIC_STORY_ARTICLE_ATTACHED, key, """{"schemaVersion":9}""").get()
 
         val record = recordsOf(DLT_TOPIC, key = key, expected = 1).single()
         assertEquals("""{"schemaVersion":9}""", record.value())
+        awaitCondition("DLT로 보낸 메시지 집계") { dltCount() == dltCountBefore + 1 }
         assertTrue(mongoTemplate.findAll(AiStoryMongoDocument::class.java).collectList().block()!!.isEmpty())
     }
 
@@ -383,6 +385,10 @@ class AiStorySummaryCycleIntegrationTest {
             .tags("kind", kind, "judged", judged)
             .counter()
             .count()
+    }
+
+    private fun dltCount(): Double {
+        return meterRegistry.get(AiMetricContract.DLT).counter().count()
     }
 
     private fun summaryDelayCount(): Long {

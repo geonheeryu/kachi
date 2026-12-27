@@ -1,12 +1,14 @@
 package me.rgunny.kachi.ai.config
 
 import me.rgunny.kachi.ai.adapter.inbound.messaging.exception.InvalidStoryEventMessageException
+import me.rgunny.kachi.ai.adapter.monitoring.DltMetrics
 import org.apache.kafka.common.TopicPartition
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
 import org.springframework.kafka.config.ConcurrentKafkaListenerContainerFactory
 import org.springframework.kafka.core.ConsumerFactory
 import org.springframework.kafka.core.KafkaOperations
+import org.springframework.kafka.listener.ConsumerAwareRecordRecoverer
 import org.springframework.kafka.listener.ContainerProperties
 import org.springframework.kafka.listener.DeadLetterPublishingRecoverer
 import org.springframework.kafka.listener.DefaultErrorHandler
@@ -38,15 +40,29 @@ class StoryEventConsumerKafkaConfig {
     @Bean
     fun storyEventConsumerErrorHandler(
         kafkaTemplate: KafkaOperations<String, String>,
-        properties: StoryEventConsumerProperties
+        properties: StoryEventConsumerProperties,
+        metrics: DltMetrics
     ): DefaultErrorHandler {
-        val recoverer = DeadLetterPublishingRecoverer(kafkaTemplate) { record, _ ->
+        val deadLetterPublisher = DeadLetterPublishingRecoverer(kafkaTemplate) { record, _ ->
             TopicPartition(properties.dlt.topic, record.partition())
         }
+        val recoverer = dltCountingRecoverer(deadLetterPublisher, metrics)
 
         return DefaultErrorHandler(recoverer, storyEventConsumerBackOff(properties.retry)).apply {
             addNotRetryableExceptions(InvalidStoryEventMessageException::class.java)
             setCommitRecovered(true)
+        }
+    }
+
+    /**
+     * DLT 발행이 끝난 레코드를 세는 recoverer를 만드는 함수.
+     *
+     * [DeadLetterPublishingRecoverer]는 broker가 발행을 받지 못하면 예외를 던진다.
+     */
+    fun dltCountingRecoverer(delegate: ConsumerAwareRecordRecoverer, metrics: DltMetrics): ConsumerAwareRecordRecoverer {
+        return ConsumerAwareRecordRecoverer { record, consumer, exception ->
+            delegate.accept(record, consumer, exception)
+            metrics.recordDlt()
         }
     }
 

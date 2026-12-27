@@ -56,6 +56,7 @@ class KafkaSupport(private val bootstrapServers: String) {
 
     companion object {
         val DEFAULT_TIMEOUT: Duration = Duration.ofSeconds(60)
+        const val TOPIC_NEWS_COLLECTED = "collector.news.collected"
         const val TOPIC_STORY_ARTICLE_ATTACHED = "story.article.attached"
         const val TOPIC_SUMMARY_CREATED = "ai.summary.created"
         const val TOPIC_STORY_QUARANTINED = "ai.story.quarantined"

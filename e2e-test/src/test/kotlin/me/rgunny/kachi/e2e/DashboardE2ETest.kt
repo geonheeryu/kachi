@@ -1,6 +1,7 @@
 package me.rgunny.kachi.e2e
 
 import me.rgunny.kachi.e2e.support.DashboardQuery
+import me.rgunny.kachi.e2e.support.KafkaSupport
 import me.rgunny.kachi.e2e.support.NotificationStore
 import me.rgunny.kachi.e2e.support.StoryMarker
 import me.rgunny.kachi.e2e.support.TestKeyword
@@ -83,6 +84,16 @@ class DashboardE2ETest : KachiObservabilityE2ETestBase() {
     }
 
     @Test
+    @DisplayName("story-service와 ai-service가 읽을 수 없는 메시지를 받으면 메시지 처리 포기의 식이 서비스마다 0보다 큰 값을 낸다")
+    fun countDeadLetters() {
+        listOf(KafkaSupport.TOPIC_NEWS_COLLECTED, KafkaSupport.TOPIC_STORY_ARTICLE_ATTACHED).forEach { topic ->
+            kafka.send(topic, key = "unreadable", value = "unreadable")
+        }
+
+        assertEquals(emptyList(), awaitUntilNone(METRICS_TIMEOUT) { listOf("story-service", "ai-service") - jobsAbandoningMessages() })
+    }
+
+    @Test
     @DisplayName("화면과 장애 알람의 식이 쓰는 프레임워크 지표를 서비스와 인프라가 낸다")
     fun exposeFrameworkMetrics() {
         val expressions = observability.dashboardQueries(http).map { it.expression } + observability.alertRuleExpressions(http)
@@ -91,6 +102,13 @@ class DashboardE2ETest : KachiObservabilityE2ETestBase() {
         assertTrue("up" in names, "식에서 읽은 이름: $names")
 
         assertEquals(emptyList(), awaitUntilNone(METRICS_TIMEOUT) { observability.missingMetrics(http, names) })
+    }
+
+    private fun jobsAbandoningMessages(): Set<String> {
+        return observability.alertRuleResult(http, "kachi-message-dlt")
+            .filter { it.path("value").path(1).asString().toDouble() > 0 }
+            .map { it.path("metric").path("job").asString() }
+            .toSet()
     }
 
     private fun awaitScrapeOfEveryService() {
@@ -142,11 +160,11 @@ class DashboardE2ETest : KachiObservabilityE2ETestBase() {
             "기사를 버린 수집의 비율", "버린 item", "발행하지 못한 이벤트가 기다린 시간", "발행 포기", "발행을 포기한 이벤트"
         ) + panels(
             "Kachi story",
-            "열린 서킷", "서킷", "병합한 쌍과 닫은 story", "병합과 닫기의 실행 결과", "소비하지 못하고 남은 메시지",
+            "열린 서킷", "서킷", "병합한 쌍과 닫은 story", "병합과 닫기의 실행 결과", "소비하지 못하고 남은 메시지", "처리를 포기한 메시지",
             "발행하지 못한 이벤트가 기다린 시간", "발행 포기", "발행을 포기한 이벤트"
         ) + panels(
             "Kachi 요약",
-            "주기 요약의 실행 결과", "요약을 기다린 시간", "격리된 story", "가장 오래 격리된 시간", "token을 보고하지 않은 응답", "소비하지 못하고 남은 메시지",
+            "주기 요약의 실행 결과", "요약을 기다린 시간", "격리된 story", "가장 오래 격리된 시간", "token을 보고하지 않은 응답", "소비하지 못하고 남은 메시지", "처리를 포기한 메시지",
             "발행하지 못한 이벤트가 기다린 시간", "발행 포기", "발행을 포기한 이벤트"
         ) + panels(
             "Kachi 알림",

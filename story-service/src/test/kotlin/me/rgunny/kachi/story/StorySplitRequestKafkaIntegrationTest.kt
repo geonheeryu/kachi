@@ -8,6 +8,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import kotlinx.coroutines.runBlocking
 import me.rgunny.kachi.ai.contract.AiStorySplitRequestedEvent
+import me.rgunny.kachi.story.adapter.monitoring.StoryMetricContract
 import me.rgunny.kachi.story.adapter.outbound.persistence.story.StoryArticleMongoDocument
 import me.rgunny.kachi.story.adapter.outbound.persistence.story.StoryMongoDocument
 import me.rgunny.kachi.story.adapter.outbound.persistence.story.StorySplitRequestMongoDocument
@@ -227,13 +228,14 @@ class StorySplitRequestKafkaIntegrationTest {
     }
 
     @Test
-    @DisplayName("JSON이 아닌 payload는 분리 요청 DLT로 가고 뒤이은 정상 요청이 처리된다")
+    @DisplayName("JSON이 아닌 payload는 분리 요청 DLT로 가서 세고 뒤이은 정상 요청이 처리된다")
     fun sendUnreadablePayloadToDlt() {
         val storyId = StoryId.newId()
         val leaving = article(storyId, TESLA_VECTOR, "tesla")
         seedStory(listOf(article(storyId, NVIDIA_VECTOR, "nvidia"), leaving))
         val unreadable = "not-json-${UUID.randomUUID()}"
         val request = request(storyId, listOf(leaving.newsId))
+        val dltCountBefore = splitRequestDltCount()
 
         kafkaTemplate.send(consumerProperties.splitRequest.topic, storyId.value.toString(), unreadable).get()
         publish(request)
@@ -243,6 +245,7 @@ class StorySplitRequestKafkaIntegrationTest {
         val split = jsonMapper.readValue(splitRecordsOf(storyId).single().value(), StorySplitEvent::class.java)
         assertEquals(request.newsIds, split.newsIds)
         assertEquals(2, mongoTemplate.count(Query(), StoryMongoDocument::class.java).block())
+        assertEquals(dltCountBefore + 1.0, splitRequestDltCount())
     }
 
     @Test
@@ -277,6 +280,13 @@ class StorySplitRequestKafkaIntegrationTest {
         val mergedWithoutBlock = runBlocking { mergeOpenStoriesUseCase.mergeOpenStories() }
 
         assertEquals(1, mergedWithoutBlock.mergedCount)
+    }
+
+    private fun splitRequestDltCount(): Double {
+        return meterRegistry.get(StoryMetricContract.DLT)
+            .tags(StoryMetricContract.TAG_MESSAGE, StoryMetricContract.DLT_SPLIT_REQUEST)
+            .counter()
+            .count()
     }
 
     private fun publish(request: AiStorySplitRequestedEvent) {

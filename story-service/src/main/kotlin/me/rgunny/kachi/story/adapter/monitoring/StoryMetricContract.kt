@@ -14,6 +14,7 @@ object StoryMetricContract {
     const val INFERENCE_CALL_DURATION = "kachi.story.inference.call.duration"
     const val INFERENCE_CIRCUIT_OPEN = "kachi.story.inference.circuit.open"
     const val SPLIT_AUTO = "kachi.story.split.auto"
+    const val DLT = "kachi.story.dlt"
     const val OUTBOX_PENDING_OLDEST_AGE = "kachi.story.outbox.pending.oldest.age"
     const val OUTBOX_DEAD_COUNT = "kachi.story.outbox.dead.count"
     const val OUTBOX_BACKLOG_LAST_SUCCESS_TIMESTAMP = "kachi.story.outbox.backlog.last.success.timestamp"
@@ -23,6 +24,7 @@ object StoryMetricContract {
     const val TAG_FAILURE_CODE = "failure_code"
     const val TAG_OUTCOME = "outcome"
     const val TAG_REASON = "reason"
+    const val TAG_MESSAGE = "message"
 
     const val ASSEMBLY_AUTO_MERGED = "auto_merged"
     const val ASSEMBLY_JUDGED_MERGED = "judged_merged"
@@ -54,4 +56,7 @@ object StoryMetricContract {
     const val SPLIT_REJECTED = "rejected"
     const val SPLIT_REPLAYED = "replayed"
     const val SPLIT_REASON_NONE = "none"
+
+    const val DLT_ARTICLE = "article"
+    const val DLT_SPLIT_REQUEST = "split_request"
 }
