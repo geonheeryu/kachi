@@ -54,7 +54,7 @@
 
 ```sh
 (
-  if grep -Eq '^KACHI_(JWT_PRIVATE_KEY|OAUTH2_COOKIE_SECRET|ADMIN_PASSWORD|SERVICE_TOKEN_)' .env.local; then
+  if grep -Eq '^KACHI_(JWT_PRIVATE_KEY|OAUTH2_COOKIE_SECRET|ADMIN_PASSWORD|SERVICE_TOKEN_[A-Z_]+)=.' .env.local; then
     echo "인증 키가 .env.local에 이미 있다" >&2
     exit 1
   fi
@@ -98,7 +98,7 @@ chmod 600 .env.local
 ## 2. Testcontainers 실행 조건
 
 - [ ] Docker Desktop을 켠다.
-- [ ] `DOCKER_HOST=unix://$HOME/.docker/run/docker.sock`을 설정한다.
+- [ ] 셸에 `DOCKER_HOST=unix://$HOME/.docker/run/docker.sock`을 설정한다. env 파일에 적은 값은 테스트에 전달되지 않는다.
 - [ ] Gradle 데몬이 이미 실행 중이었다면 `./gradlew --stop`으로 재시작한다.
 
 세 조건이 모두 맞아야 통합 테스트가 통과한다.
