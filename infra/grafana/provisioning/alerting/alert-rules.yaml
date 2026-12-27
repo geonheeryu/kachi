@@ -121,9 +121,8 @@ groups:
             datasourceUid: prometheus
             model:
               refId: A
-              # 5분 전보다 늘어난 끝 offset(처음 생긴 topic과 Kafka를 비워 줄어든 topic은 지금 값 전부)
-              # 하루 안의 마지막 값과 비교(exporter가 멈췄다 돌아와도 옛 메시지를 새 것으로 세지 않음)
-              expr: 'sum by (topic) ((kafka_topic_partition_current_offset{topic=~".+[.]dlt"} - (last_over_time(kafka_topic_partition_current_offset{topic=~".+[.]dlt"}[1d] offset 5m) or kafka_topic_partition_current_offset{topic=~".+[.]dlt"} * 0)) >= 0 or kafka_topic_partition_current_offset{topic=~".+[.]dlt"})'
+              # Kafka client가 topic마다 보낸 수(첫 메시지를 보낸 뒤에 생겨 처음 생긴 시계열은 지금 값을 셈)
+              expr: 'sum by (job, topic) ((kafka_producer_topic_record_send_total{topic=~".+[.]dlt"} unless last_over_time(kafka_producer_topic_record_send_total{topic=~".+[.]dlt"}[2m] offset 5m)) or increase(kafka_producer_topic_record_send_total{topic=~".+[.]dlt"}[5m]))'
               instant: true
               range: false
           - refId: C
@@ -140,7 +139,7 @@ groups:
         execErrState: Error
         for: 0s
         annotations:
-          summary: '{{ if $values.C }}{{ $labels.topic }}: 최근 5분 안에 처리하지 못한 메시지가 도착했다.{{ else }}Prometheus에서 DLT의 메시지 수를 읽지 못했다.{{ end }}'
+          summary: '{{ if $values.C }}{{ $labels.job }}: 최근 5분 안에 처리하지 못한 메시지를 {{ $labels.topic }}로 보냈다.{{ else }}Prometheus에서 DLT로 보낸 메시지의 수를 읽지 못했다.{{ end }}'
 
       - uid: kachi-collection-stopped
         title: 수집 정지

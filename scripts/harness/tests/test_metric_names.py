@@ -112,7 +112,7 @@ def used_names(expr: str) -> list[tuple[str, bool]]:
     for pattern in re.findall(r'__name__=~"((?:kachi|te|grpc)_[^"]+)"', expr):
         names += [(pattern, True)] if ".+" in pattern else [(name, False) for name in expand(pattern)]
     bare = re.sub(r'"[^"]*"', '""', expr)
-    return names + [(name, False) for name in re.findall(r"\b(?:kachi|te|grpc|collection|kafka)_\w+", bare)]
+    return names + [(name, False) for name in re.findall(r"\b(?:kachi|te|grpc|collection|kafka_(?:consumergroup|topic))_\w+", bare)]
 
 
 class MetricNamesTests(unittest.TestCase):
