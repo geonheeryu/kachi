@@ -63,6 +63,7 @@ kachi:
     refresh-token-ttl: 14d
   oauth2:
     success-redirect-uri: ${KACHI_OAUTH2_SUCCESS_REDIRECT_URI}
+    cookie-secret: ${KACHI_OAUTH2_COOKIE_SECRET}
   user:
     binding:
       encryption-key: ${KACHI_USER_BINDING_KEY}

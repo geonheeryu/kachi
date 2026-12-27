@@ -22,8 +22,14 @@ class ComposeSecretTest(unittest.TestCase):
         "infra/docker-compose.redis.yml": ("REDIS_PASSWORD",),
     }
 
+    ACCOUNT_SECRETS = {
+        "infra/docker-compose.mysql.yml": ("MYSQL_EXPORTER_PASSWORD",),
+        "infra/docker-compose.redis.yml": ("REDIS_EXPORTER_PASSWORD",),
+        "infra/docker-compose.observability.yml": ("MYSQL_EXPORTER_PASSWORD", "REDIS_EXPORTER_PASSWORD"),
+    }
+
     def test_secret_has_no_default(self):
-        for name, keys in self.SECRETS.items():
+        for name, keys in [*self.SECRETS.items(), *self.ACCOUNT_SECRETS.items()]:
             text = (REPO / name).read_text(encoding="utf-8")
             for key in keys:
                 with self.subTest(file=name, key=key):
@@ -64,12 +70,12 @@ class AppStartTest(unittest.TestCase):
         result = self.start("MYSQL_PASSWORD=value\nREDIS_PASSWORD=\n")
 
         self.assertEqual(1, result.returncode)
-        self.assertIn("KACHI_USER_BINDING_KEY KAKAO_ADMIN_KEY REDIS_PASSWORD", result.stderr)
+        self.assertIn("KACHI_OAUTH2_COOKIE_SECRET KACHI_USER_BINDING_KEY KAKAO_ADMIN_KEY REDIS_PASSWORD", result.stderr)
         self.assertNotIn("MYSQL_PASSWORD", result.stderr)
         self.assertFalse((self.root / ".run").exists())
 
     def test_starts_when_every_key_has_a_value(self):
-        result = self.start("MYSQL_PASSWORD=value\nREDIS_PASSWORD=value\nKACHI_USER_BINDING_KEY=value\nKAKAO_ADMIN_KEY=value\n")
+        result = self.start("MYSQL_PASSWORD=value\nREDIS_PASSWORD=value\nKACHI_USER_BINDING_KEY=value\nKACHI_OAUTH2_COOKIE_SECRET=value\nKAKAO_ADMIN_KEY=value\n")
 
         self.assertEqual(0, result.returncode, result.stderr)
         self.assertTrue((self.root / ".run/user-service.pid").exists())

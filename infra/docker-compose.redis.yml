@@ -6,6 +6,8 @@ services:
       REDIS_PASSWORD: ${REDIS_PASSWORD:-}
       # 컨테이너 안의 redis-cli가 읽는 비밀번호
       REDISCLI_AUTH: ${REDIS_PASSWORD:-}
+      # redis-exporter 계정의 비밀번호(비면 그 계정을 만들지 않음)
+      REDIS_EXPORTER_PASSWORD: ${REDIS_EXPORTER_PASSWORD:-}
     ports:
       - "127.0.0.1:${REDIS_PORT:-6379}:6379"
     volumes:
@@ -24,6 +26,11 @@ services:
       - -c
       - |
         [ -n "$$REDIS_PASSWORD" ] || { echo "REDIS_PASSWORD is required" >&2; exit 1; }
-        exec docker-entrypoint.sh "$$@" --requirepass "$$REDIS_PASSWORD"
+        set -- "$$@" --requirepass "$$REDIS_PASSWORD"
+        if [ -n "$$REDIS_EXPORTER_PASSWORD" ]; then
+          hash="$$(printf %s "$$REDIS_EXPORTER_PASSWORD" | sha256sum | cut -d" " -f1)"
+          set -- "$$@" --user exporter on "#$$hash" resetkeys resetchannels -@all +info +ping
+        fi
+        exec docker-entrypoint.sh "$$@"
       - docker-entrypoint.sh
     command: redis-server --appendonly yes

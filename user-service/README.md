@@ -361,6 +361,7 @@ Schema 변경은 Flyway migration으로 관리하고, JPA `ddl-auto`는 `validat
 | `kachi.user.kakao-unlink.connect-timeout` | - | 카카오에 연결할 때의 제한 시간. 기본 `3s` |
 | `kachi.user.kakao-unlink.read-timeout` | - | 카카오의 응답을 기다리는 제한 시간. 기본 `5s` |
 | `kachi.jwt.secret` | `KACHI_JWT_SECRET` | access token 서명 키 |
+| `kachi.oauth2.cookie-secret` | `KACHI_OAUTH2_COOKIE_SECRET` | 소셜 로그인 쿠키를 서명하는 키. base64로 표기한 32바이트 이상 |
 | `kachi.oauth2.success-redirect-uri` | `KACHI_OAUTH2_SUCCESS_REDIRECT_URI` | OAuth2 로그인 성공 뒤 token을 넘길 frontend 주소 |
 | `kachi.user.seed.subscriber-addresses.{slack,discord,telegram}` | `KACHI_SUBSCRIBER_SLACK_WEBHOOK_URL`, `KACHI_SUBSCRIBER_DISCORD_WEBHOOK_URL`, `KACHI_SUBSCRIBER_TELEGRAM_CHAT_ID` | local 프로필에서 시드 구독자(`subscriber@kachi.local`)에게 심는 채널 주소. 비운 채널에는 바인딩과 구독을 심지 않는다 |
 | `kachi.user.seed.admin-addresses.{slack,discord,telegram}` | `KACHI_ADMIN_SLACK_WEBHOOK_URL`, `KACHI_ADMIN_DISCORD_WEBHOOK_URL`, `KACHI_ADMIN_TELEGRAM_CHAT_ID` | local 프로필에서 시드 관리자(`admin@kachi.local`)에게 심는 채널 주소. 비운 채널에는 바인딩을 심지 않는다 |

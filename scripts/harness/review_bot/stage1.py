@@ -14,7 +14,7 @@ import github_api
 
 STAGE1_MARKER = "<!-- stage1-review -->"
 # 1단 결과 코멘트에서 회차마다 하나인 줄. 형식의 원본은 pr-review 스킬의 "1단 결과 코멘트" 절이다
-STAGE1_ROUND = re.compile(r"- round=([0-9]{1,4}) base=([0-9a-f]{40}) end=([0-9a-f]{40}) verdict=(?:통과|수정 필요|차단)")
+STAGE1_ROUND = re.compile(r"- round=([0-9]{1,4}) base=([0-9a-f]{40}) end=([0-9a-f]{40}) verdict=(통과|수정 필요|차단)")
 ROUND_NUMBER = re.compile(r"- round=([0-9]{1,4})")  # 형식이 틀린 회차 줄에서도 읽는 번호. 다섯 자리부터는 앞의 네 자리다
 SHA = re.compile(r"[0-9a-f]{40}")
 NOT_COMPARED = "대조하지 않았다."  # 1단 대조를 하지 않은 실행의 failed
@@ -26,6 +26,7 @@ class Round(NamedTuple):
     number: int
     base: str
     end: str
+    verdict: str
 
 
 def stage1_result(commits: int = 0, unreviewed: list[str] | None = None, failed: str = "") -> dict:
@@ -57,7 +58,7 @@ def stage1_lines(comments: list[dict], author: str) -> list[str]:
 
 def stage1_rounds(lines: list[str]) -> list[Round]:
     """1단 결과 코멘트에 적힌 회차. 판정이 통과가 아닌 회차도 든다."""
-    return [Round(int(match[1]), match[2], match[3]) for line in lines if (match := STAGE1_ROUND.fullmatch(line))]
+    return [Round(int(match[1]), match[2], match[3], match[4]) for line in lines if (match := STAGE1_ROUND.fullmatch(line))]
 
 
 def last_round(lines: list[str]) -> Round | None:

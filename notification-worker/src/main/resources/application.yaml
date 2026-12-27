@@ -65,6 +65,8 @@ kachi:
       cache-ttl: 5m
       user-service:
         base-url: ${KACHI_USER_SERVICE_BASE_URL:}
+        # 기본값이 없으면 빠진 환경변수의 ${...}가 글자 그대로 토큰이 됨
+        token: ${KACHI_SERVICE_TOKEN_WORKER:}
         channel-binding-path: /api/v1/internal/users/{userId}/channel-bindings/{channel}
         timeout: 3s
         max-in-memory-size: 262144

@@ -14,15 +14,25 @@ import tools.jackson.core.JacksonException
 import tools.jackson.databind.json.JsonMapper
 
 /**
- * JWT 기반 stateless API에서 OAuth2 authorization request를 HttpSession 대신 서명된 쿠키에 보관한다.
- *
- * OAuth2 login은 provider로 이동하기 전에 생성한 authorization request를 callback 시점까지 보관해야 한다.
- * Spring Security 기본 구현은 HttpSession을 사용하지만, 이 서비스는 stateless API를 유지하기 위해 쿠키를 사용한다.
- * 쿠키 값은 클라이언트가 보관하므로 HMAC 서명으로 변조 여부를 검증한다.
+ * OAuth2 authorization request를 서명한 쿠키에 보관하는 저장소.
  */
 class CookieOAuth2AuthorizationRequestRepository(
-    private val signingSecret: String
+    base64Secret: String
 ) : AuthorizationRequestRepository<OAuth2AuthorizationRequest> {
+
+    private val signingKey: SecretKeySpec
+
+    init {
+        val secret = try {
+            Base64.getDecoder().decode(base64Secret)
+        } catch (exception: IllegalArgumentException) {
+            throw IllegalArgumentException("쿠키의 비밀 값은 base64 문자열이어야 합니다", exception)
+        }
+
+        require(secret.size >= MIN_SECRET_BYTES) { "쿠키의 비밀 값은 ${MIN_SECRET_BYTES}바이트 이상이어야 합니다" }
+
+        signingKey = SecretKeySpec(secret, HMAC_ALGORITHM)
+    }
 
     override fun loadAuthorizationRequest(request: HttpServletRequest): OAuth2AuthorizationRequest? {
         // callback 요청 쿠키에서 authorization request 값을 찾는다.
@@ -115,7 +125,7 @@ class CookieOAuth2AuthorizationRequestRepository(
 
     private fun signature(payload: String): String {
         val mac = Mac.getInstance(HMAC_ALGORITHM)
-        mac.init(SecretKeySpec(signingSecret.toByteArray(), HMAC_ALGORITHM))
+        mac.init(signingKey)
         return Base64.getUrlEncoder().encodeToString(mac.doFinal(payload.toByteArray()))
     }
 
@@ -128,5 +138,6 @@ class CookieOAuth2AuthorizationRequestRepository(
         private const val COOKIE_VALUE_SEPARATOR = "."
         private const val COOKIE_PATH = "/"
         private const val HMAC_ALGORITHM = "HmacSHA256"
+        private const val MIN_SECRET_BYTES = 32
     }
 }

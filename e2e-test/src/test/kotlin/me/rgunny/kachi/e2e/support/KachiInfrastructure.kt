@@ -25,14 +25,13 @@ class KachiInfrastructure : AutoCloseable {
         .withDatabaseName(MYSQL_DATABASE)
         .withUsername(MYSQL_USER)
         .withPassword(MYSQL_PASSWORD)
-        // 로컬 compose와 같은 초기화 스크립트(알림용 데이터베이스와 계정)
-        .withCopyFileToContainer(
-            MountableFile.forHostPath(notificationDatabaseScript()),
-            DATABASE_SCRIPT_PATH
-        )
+        // 로컬 compose와 같은 초기화 스크립트 둘(알림용 데이터베이스와 계정, exporter 계정)
+        .withCopyFileToContainer(MountableFile.forHostPath(infraPath("mysql/notification-databases.sh")), DATABASE_SCRIPT_PATH)
+        .withCopyFileToContainer(MountableFile.forHostPath(infraPath("mysql/exporter-account.sh")), EXPORTER_SCRIPT_PATH)
         .withEnv("NOTIFICATION_SERVICE_MYSQL_PASSWORD", NOTIFICATION_SERVICE_MYSQL_PASSWORD)
         .withEnv("NOTIFICATION_WORKER_MYSQL_PASSWORD", NOTIFICATION_WORKER_MYSQL_PASSWORD)
         .withEnv("NOTIFICATION_ROUTING_MYSQL_PASSWORD", NOTIFICATION_ROUTING_MYSQL_PASSWORD)
+        .withEnv("MYSQL_EXPORTER_PASSWORD", MYSQL_EXPORTER_PASSWORD)
         .withNetwork(network)
         .withNetworkAliases(MYSQL_ALIAS)
 
@@ -44,7 +43,10 @@ class KachiInfrastructure : AutoCloseable {
         .waitingFor(Wait.forListeningPort())
 
     val redis: GenericContainer<*> = GenericContainer("redis:7-alpine")
-        .withCommand("redis-server", "--requirepass", REDIS_PASSWORD)
+        .withCommand(
+            "redis-server", "--requirepass", REDIS_PASSWORD,
+            "--user", "exporter", "on", ">$REDIS_EXPORTER_PASSWORD", "resetkeys", "resetchannels", "-@all", "+info", "+ping"
+        )
         // redisKeys의 redis-cli가 읽는 비밀번호
         .withEnv("REDISCLI_AUTH", REDIS_PASSWORD)
         .withExposedPorts(REDIS_PORT)
@@ -130,12 +132,14 @@ class KachiInfrastructure : AutoCloseable {
         const val NOTIFICATION_SERVICE_MYSQL_PASSWORD = "e2e-notification-service"
         const val NOTIFICATION_WORKER_MYSQL_PASSWORD = "e2e-notification-worker"
         const val NOTIFICATION_ROUTING_MYSQL_PASSWORD = "e2e-notification-routing"
+        const val MYSQL_EXPORTER_PASSWORD = "e2e-mysql-exporter"
         const val MONGO_ALIAS = "mongo"
         const val MONGO_PORT = 27017
         const val MONGO_REPLICA_SET = "rs0"
         const val REDIS_ALIAS = "redis"
         const val REDIS_PORT = 6379
         const val REDIS_PASSWORD = "e2e-redis"
+        const val REDIS_EXPORTER_PASSWORD = "e2e-redis-exporter"
         const val KAFKA_ALIAS = "kafka"
         const val KAFKA_INTERNAL_PORT = 19092
         const val QDRANT_ALIAS = "qdrant"
@@ -143,11 +147,6 @@ class KachiInfrastructure : AutoCloseable {
         const val QDRANT_GRPC_PORT = 6334
 
         private const val DATABASE_SCRIPT_PATH = "/docker-entrypoint-initdb.d/notification-databases.sh"
-        private const val DATABASE_SCRIPT_PROPERTY = "kachi.e2e.notification-database-script"
-
-        private fun notificationDatabaseScript(): String {
-            return System.getProperty(DATABASE_SCRIPT_PROPERTY)
-                ?: error("시스템 프로퍼티 $DATABASE_SCRIPT_PROPERTY 가 없다. `./gradlew :e2e-test:e2eTest`로 실행한다.")
-        }
+        private const val EXPORTER_SCRIPT_PATH = "/docker-entrypoint-initdb.d/exporter-account.sh"
     }
 }

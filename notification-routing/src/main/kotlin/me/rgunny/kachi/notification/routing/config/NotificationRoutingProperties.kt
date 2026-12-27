@@ -3,12 +3,7 @@ package me.rgunny.kachi.notification.routing.config
 import org.springframework.boot.context.properties.ConfigurationProperties
 import java.time.Duration
 
-/**
- * ai 이벤트 consumer, 접수 topic producer, user-service 클라이언트 설정.
- *
- * user-service base-url이 없으면 기동 시 실패한다.
- * user-service page-size는 1 이상 user-service 상한(100) 이하다.
- */
+/** ai 이벤트 consumer, 접수 topic producer, user-service 클라이언트 설정. */
 @ConfigurationProperties(prefix = NotificationRoutingProperties.PREFIX)
 data class NotificationRoutingProperties(
     val groupId: String,
@@ -24,6 +19,8 @@ data class NotificationRoutingProperties(
         const val MAX_USER_SERVICE_PAGE_SIZE = 100
         const val NO_USER_SERVICE_BASE_URL_MESSAGE =
             "user-service base-url이 없습니다. `$PREFIX.user-service.base-url`을 지정하십시오"
+        const val NO_USER_SERVICE_TOKEN_MESSAGE =
+            "user-service에 보낼 서비스 토큰이 없습니다. `$PREFIX.user-service.token`을 지정하십시오"
     }
 
     init {
@@ -31,6 +28,7 @@ data class NotificationRoutingProperties(
         require(requestTopic.isNotBlank()) { "request-topic은 비어 있을 수 없습니다" }
         require(autoOffsetReset.isNotBlank()) { "auto-offset-reset은 비어 있을 수 없습니다" }
         require(userService.baseUrl.isNotBlank()) { NO_USER_SERVICE_BASE_URL_MESSAGE }
+        require(userService.token.isNotBlank()) { NO_USER_SERVICE_TOKEN_MESSAGE }
     }
 
     data class Topics(
@@ -61,8 +59,15 @@ data class NotificationRoutingProperties(
         }
     }
 
-    data class UserService(
+    /**
+     * user-service 클라이언트의 설정.
+     *
+     * data class면 toString에 [token]이 드러난다.
+     */
+    class UserService(
         val baseUrl: String,
+        /** user-service가 호출자를 알아보는 서비스 토큰. */
+        val token: String,
         val recipientsSearchPath: String,
         val pageSize: Int,
         val usersPath: String,

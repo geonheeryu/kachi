@@ -61,6 +61,8 @@ kachi:
         backoff: 1s
       user-service:
         base-url: ${KACHI_USER_SERVICE_BASE_URL:}
+        # 기본값이 없으면 빠진 환경변수의 ${...}가 글자 그대로 토큰이 됨
+        token: ${KACHI_SERVICE_TOKEN_ROUTING:}
         recipients-search-path: /api/v1/internal/subscriptions/recipients/search
         page-size: 100
         users-path: /api/v1/internal/users

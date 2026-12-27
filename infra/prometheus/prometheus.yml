@@ -82,3 +82,29 @@ scrape_configs:
       - targets: ["kafka-exporter:9308"]
         labels:
           application: kafka-exporter
+
+  - job_name: mysql-exporter
+    static_configs:
+      - targets: ["mysql-exporter:9104"]
+        labels:
+          application: mysql-exporter
+
+  - job_name: mongodb-exporter
+    static_configs:
+      - targets: ["mongodb-exporter:9216"]
+        labels:
+          application: mongodb-exporter
+    # 화면과 알람이 쓰는 지표만 저장(exporter가 한 번에 내는 시계열 8천여 개)
+    metric_relabel_configs:
+      - source_labels: [__name__]
+        regex: "mongodb_(up|ss_(connections|opcounters|opLatencies_(latency|ops)|globalLock_currentQueue|wt_cache_(bytes_currently_in_the_cache|tracked_dirty_bytes_in_the_cache|maximum_bytes_configured)))"
+        action: keep
+      # MongoDB에 접속했을 때만 붙는 label(남겨 두면 mongodb_up의 0과 1이 서로 다른 시계열이 됨)
+      - regex: cluster_role
+        action: labeldrop
+
+  - job_name: redis-exporter
+    static_configs:
+      - targets: ["redis-exporter:9121"]
+        labels:
+          application: redis-exporter

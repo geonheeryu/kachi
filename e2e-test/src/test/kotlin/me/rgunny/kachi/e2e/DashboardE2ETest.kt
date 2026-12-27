@@ -94,6 +94,18 @@ class DashboardE2ETest : KachiObservabilityE2ETestBase() {
     }
 
     @Test
+    @DisplayName("exporter가 MySQL, MongoDB, Redis에 모두 접속한다")
+    fun reachEveryStore() {
+        val stores = listOf("MySQL", "MongoDB", "Redis")
+
+        assertEquals(emptyList(), awaitUntilNone(METRICS_TIMEOUT) {
+            stores - observability.alertRuleResult(http, "kachi-store-unreachable")
+                .filter { it.path("value").path(1).asString() == "1" }
+                .map { it.path("metric").path("store").asString() }.toSet()
+        })
+    }
+
+    @Test
     @DisplayName("화면과 장애 알람의 식이 쓰는 프레임워크 지표를 서비스와 인프라가 낸다")
     fun exposeFrameworkMetrics() {
         val expressions = observability.dashboardQueries(http).map { it.expression } + observability.alertRuleExpressions(http)
@@ -174,7 +186,7 @@ class DashboardE2ETest : KachiObservabilityE2ETestBase() {
         ) + panels(
             "Kachi 플랫폼",
             "남은 메시지", "topic마다 남은 메시지", "최근 10분의 오류 로그", "경고와 오류 로그", "DB 연결 대기", "user-service 5xx 비율",
-            "5분에서 10분마다 도는 작업"
+            "5분에서 10분마다 도는 작업", "MySQL 느린 쿼리와 row lock 대기", "MongoDB에서 기다리는 읽기와 쓰기"
         )
 
         // 규칙의 평가 주기 1분의 두 배와 여유

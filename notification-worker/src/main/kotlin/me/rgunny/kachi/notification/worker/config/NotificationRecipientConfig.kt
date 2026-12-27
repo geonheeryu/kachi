@@ -30,6 +30,7 @@ class NotificationRecipientConfig {
     fun recipientWebClient(properties: NotificationRecipientProperties): WebClient {
         return WebClient.builder()
             .baseUrl(properties.userService.baseUrl)
+            .defaultHeader(INTERNAL_TOKEN_HEADER, properties.userService.token)
             .codecs { it.defaultCodecs().maxInMemorySize(properties.userService.maxInMemorySize) }
             .build()
     }
@@ -66,5 +67,6 @@ class NotificationRecipientConfig {
 
     companion object {
         const val RECIPIENT_WEB_CLIENT = "recipientWebClient"
+        private const val INTERNAL_TOKEN_HEADER = "X-Internal-Token"
     }
 }

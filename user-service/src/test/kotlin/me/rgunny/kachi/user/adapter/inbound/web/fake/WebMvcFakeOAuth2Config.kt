@@ -40,7 +40,7 @@ class WebMvcFakeOAuth2Config {
 
     @Bean
     fun oAuth2AuthorizationRequestRepository(): AuthorizationRequestRepository<OAuth2AuthorizationRequest> {
-        return CookieOAuth2AuthorizationRequestRepository("test-signing-secret")
+        return CookieOAuth2AuthorizationRequestRepository("dGVzdC1jb29raWUtc2VjcmV0LXRlc3QtY29va2llLXNlY3JldA==")
     }
 
     @Bean

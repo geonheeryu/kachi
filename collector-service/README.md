@@ -208,6 +208,7 @@ kachi:
 
 ```text
 GET {KACHI_USER_SERVICE_BASE_URL}/api/v1/internal/keywords/active
+X-Internal-Token: {KACHI_SERVICE_TOKEN_COLLECTOR}
 ```
 
 `user-service` local 프로필은 collector 연동 확인을 위해 기동 시 `TRUMP`, `NVIDIA`, `SPACE-X`, `TESLA`, `이란`
@@ -221,6 +222,7 @@ kachi:
     clients:
       user-service:
         base-url: http://localhost:8080
+        token: ${KACHI_SERVICE_TOKEN_COLLECTOR:}
         active-keywords-path: /api/v1/internal/keywords/active
         timeout: 3s
         max-in-memory-size: 262144

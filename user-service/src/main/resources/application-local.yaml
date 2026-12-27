@@ -6,6 +6,7 @@ kachi:
     secret: ${KACHI_JWT_SECRET:YUCDjV24k7qJu6C82BxdVsEkHfb65UtJDNPSOqjljhA=}
   oauth2:
     success-redirect-uri: ${KACHI_OAUTH2_SUCCESS_REDIRECT_URI:http://localhost:5173/oauth2/callback}
+    cookie-secret: ${KACHI_OAUTH2_COOKIE_SECRET}
   user:
     binding:
       encryption-key: ${KACHI_USER_BINDING_KEY}

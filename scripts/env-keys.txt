@@ -8,8 +8,10 @@
 MYSQL_PORT public
 MYSQL_PASSWORD user-service
 MYSQL_ROOT_PASSWORD none
+MYSQL_EXPORTER_PASSWORD none
 REDIS_PORT public
 REDIS_PASSWORD user-service notification-service notification-worker
+REDIS_EXPORTER_PASSWORD none
 MONGO_PORT public
 KAFKA_PORT public
 TEI_IMAGE_TAG public

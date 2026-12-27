@@ -240,6 +240,7 @@ class NotificationWorkerDispatchFixture(
             cacheTtl = Duration.ofMinutes(5),
             userService = NotificationRecipientProperties.UserService(
                 baseUrl = vendorServer.baseUrl,
+                token = "service-token",
                 channelBindingPath = "/api/v1/internal/users/{userId}/channel-bindings/{channel}",
                 timeout = Duration.ofSeconds(3),
                 maxInMemorySize = 256 * 1024,
