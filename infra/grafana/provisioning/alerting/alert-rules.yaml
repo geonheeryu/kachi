@@ -400,9 +400,9 @@ groups:
             datasourceUid: prometheus
             model:
               refId: A
-              # 첫째 항: 5분 전까지의 마지막 offset보다 큰 partition(수집이 끊긴 동안 보낸 메시지 포함)
-              # 둘째 항: 하루 안의 값이 없던 partition에 쌓인 메시지(첫 메시지와 함께 생긴 topic)
-              expr: 'sum by (topic) (kafka_topic_partition_current_offset{topic=~"(ai[.]story|story[.]assembly|story[.]split-request)[.]dlt"} > last_over_time(kafka_topic_partition_current_offset{topic=~"(ai[.]story|story[.]assembly|story[.]split-request)[.]dlt"}[1d] offset 5m) or (kafka_topic_partition_current_offset{topic=~"(ai[.]story|story[.]assembly|story[.]split-request)[.]dlt"} unless last_over_time(kafka_topic_partition_current_offset{topic=~"(ai[.]story|story[.]assembly|story[.]split-request)[.]dlt"}[1d] offset 5m)) > 0)'
+              # 첫째 항: offset이 5분 전까지의 마지막 값과 다른 partition(수집이 끊긴 동안 보낸 메시지와 Kafka를 비운 뒤의 메시지 포함)
+              # 둘째 항: 하루 안의 값이 없던 partition(첫 메시지와 함께 생긴 topic)
+              expr: 'sum by (topic) ((kafka_topic_partition_current_offset{topic=~"(ai[.]story|story[.]assembly|story[.]split-request)[.]dlt"} != last_over_time(kafka_topic_partition_current_offset{topic=~"(ai[.]story|story[.]assembly|story[.]split-request)[.]dlt"}[1d] offset 5m) or kafka_topic_partition_current_offset{topic=~"(ai[.]story|story[.]assembly|story[.]split-request)[.]dlt"} unless last_over_time(kafka_topic_partition_current_offset{topic=~"(ai[.]story|story[.]assembly|story[.]split-request)[.]dlt"}[1d] offset 5m)) > 0)'
               instant: true
               range: false
           - refId: C

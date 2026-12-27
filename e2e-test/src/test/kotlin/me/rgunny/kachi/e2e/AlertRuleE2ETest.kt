@@ -97,8 +97,8 @@ class AlertRuleE2ETest : KachiObservabilityE2ETestBase() {
         fun offset(topic: String, partition: Int = 0) =
             "kafka_topic_partition_current_offset{topic=\"$topic\",partition=\"$partition\"}"
 
-        /** 메시지 셋이 쌓인 topic의 수집이 20분부터 10분 끊긴 상태를 만드는 함수. */
-        fun collectionGap(valueAfter: Int) = mapOf(
+        /** 메시지 셋이 들어온 topic의 값이 20분부터 10분 동안 없다가 [valueAfter]로 돌아온 상태를 만드는 함수. */
+        fun dltOffsetGap(valueAfter: Int) = mapOf(
             offset(AI_DLT_TOPIC) to gauge { if (it in 20..29) null else if (it < 20) 3 else valueAfter }
         )
 
@@ -254,8 +254,10 @@ class AlertRuleE2ETest : KachiObservabilityE2ETestBase() {
             AlertRuleCase("kachi-message-dlt", "예전에 보낸 메시지만 있음", mapOf(offset(AI_DLT_TOPIC) to constant(3)), 30, QUIET),
             AlertRuleCase("kachi-message-dlt", "첫 메시지와 함께 topic이 생김", mapOf(offset(AI_DLT_TOPIC) to appearedWith(1)), 39, AI_DLT_ALERT),
             AlertRuleCase("kachi-message-dlt", "빈 topic이 생김", mapOf(offset(AI_DLT_TOPIC) to appearedWith(0)), 39, QUIET),
-            AlertRuleCase("kachi-message-dlt", "수집이 끊긴 동안 보냄", collectionGap(valueAfter = 4), 30, AI_DLT_ALERT),
-            AlertRuleCase("kachi-message-dlt", "수집이 끊긴 동안 보내지 않음", collectionGap(valueAfter = 3), 30, QUIET),
+            AlertRuleCase("kachi-message-dlt", "수집이 끊긴 동안 보냄", dltOffsetGap(valueAfter = 4), 30, AI_DLT_ALERT),
+            AlertRuleCase("kachi-message-dlt", "수집이 끊긴 동안 보내지 않음", dltOffsetGap(valueAfter = 3), 30, QUIET),
+            AlertRuleCase("kachi-message-dlt", "Kafka를 비운 뒤 첫 메시지를 보냄", dltOffsetGap(valueAfter = 1), 30, AI_DLT_ALERT),
+            AlertRuleCase("kachi-message-dlt", "Kafka를 비운 뒤 빈 topic이 생김", dltOffsetGap(valueAfter = 0), 30, QUIET),
             AlertRuleCase("kachi-message-dlt", "알리지 않는 topic에 보냄", mapOf(offset("notification.routing.dlt") to onceAt(20)), 21, QUIET),
 
             AlertRuleCase("kachi-routing-dlt", "포기한 뒤 첫 scrape", mapOf(ROUTING_DLT to onceAt(20)), 21, ONE_ALERT),
