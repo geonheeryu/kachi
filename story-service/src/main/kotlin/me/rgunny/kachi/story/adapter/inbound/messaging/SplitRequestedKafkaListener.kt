@@ -30,7 +30,7 @@ class SplitRequestedKafkaListener(
 ) {
 
     init {
-        metrics.registerAutoSplit()
+        metrics.registerSplitRequest()
     }
 
     @KafkaListener(

@@ -389,6 +389,38 @@ groups:
         annotations:
           summary: '{{ if $values.C }}{{ $labels.job }}: 발행을 포기한 이벤트가 남아 있다.{{ else }}Prometheus에서 발행을 포기한 이벤트의 수를 읽지 못했다.{{ end }}'
 
+      - uid: kachi-message-dlt
+        title: 메시지 처리 포기
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 600
+              to: 0
+            datasourceUid: prometheus
+            model:
+              refId: A
+              # 첫째 항: offset이 5분 전까지의 마지막 값과 다른 partition(수집이 끊긴 동안 보낸 메시지와 Kafka를 비운 뒤의 메시지 포함)
+              # 둘째 항: 하루 안의 값이 없던 partition(첫 메시지와 함께 생긴 topic)
+              expr: 'sum by (topic) ((kafka_topic_partition_current_offset{topic=~"(ai[.]story|story[.]assembly|story[.]split-request)[.]dlt"} != last_over_time(kafka_topic_partition_current_offset{topic=~"(ai[.]story|story[.]assembly|story[.]split-request)[.]dlt"}[1d] offset 5m) or kafka_topic_partition_current_offset{topic=~"(ai[.]story|story[.]assembly|story[.]split-request)[.]dlt"} unless last_over_time(kafka_topic_partition_current_offset{topic=~"(ai[.]story|story[.]assembly|story[.]split-request)[.]dlt"}[1d] offset 5m)) > 0)'
+              instant: true
+              range: false
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator:
+                    type: gt
+                    params: [0]
+        noDataState: OK
+        execErrState: Error
+        for: 0s
+        annotations:
+          summary: '{{ if $values.C }}{{ $labels.topic }}: 최근 5분 안에 처리를 포기하고 보낸 메시지가 있다. 그 메시지의 내용은 story나 요약에 반영되지 않았다.{{ else }}Prometheus에서 DLT로 보낸 메시지의 수를 읽지 못했다.{{ end }}'
+
       - uid: kachi-routing-dlt
         title: 라우팅 포기
         condition: C

@@ -197,19 +197,29 @@ class StoryAssemblyKafkaIntegrationTest {
     }
 
     @Test
-    @DisplayName("모르는 schemaVersion은 재시도 없이 DLT로 보내고 아무것도 저장하지 않는다")
+    @DisplayName("모르는 schemaVersion은 재시도 없이 DLT로 보내 세고 아무것도 저장하지 않는다")
     fun sendUnknownSchemaVersionToDlt() {
         val event = event(schemaVersion = CollectorNewsCollectedEvent.CURRENT_SCHEMA_VERSION + 1)
         val payload = jsonMapper.writeValueAsString(event)
         // 컨텍스트를 공유하는 테스트 사이에 누적되는 stub 요청 수의 기준점
         val embedCallsBefore = embeddingStub.requestCount(TeiHttpClient.EMBED_PATH)
+        val dltCountBefore = articleDltCount()
 
         kafkaTemplate.send(properties.topics.newsCollected, event.newsId, payload).get()
 
         val dlt = recordsOf(properties.dlt.topic, expected = 1) { it.key() == event.newsId }
         assertEquals(payload, dlt.single().value())
+        awaitCount(dltCountBefore + 1, ::articleDltCount)
         assertEquals(0, mongoTemplate.count(Query(), StoryArticleMongoDocument::class.java).block())
         assertEquals(embedCallsBefore, embeddingStub.requestCount(TeiHttpClient.EMBED_PATH))
+    }
+
+    private fun articleDltCount(): Long {
+        return meterRegistry.get(StoryMetricContract.DLT)
+            .tags(StoryMetricContract.TAG_MESSAGE, StoryMetricContract.DLT_ARTICLE)
+            .counter()
+            .count()
+            .toLong()
     }
 
     private fun newStoryCount(): Double {

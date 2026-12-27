@@ -2,6 +2,7 @@ package me.rgunny.kachi.story.config
 
 import me.rgunny.kachi.story.adapter.inbound.messaging.exception.InvalidNewsCollectedMessageException
 import me.rgunny.kachi.story.adapter.inbound.messaging.exception.InvalidSplitRequestedMessageException
+import me.rgunny.kachi.story.adapter.monitoring.StoryMetrics
 import org.apache.kafka.clients.consumer.ConsumerRecord
 import org.apache.kafka.common.TopicPartition
 import org.springframework.boot.context.properties.EnableConfigurationProperties
@@ -10,6 +11,7 @@ import org.springframework.context.annotation.Configuration
 import org.springframework.kafka.config.ConcurrentKafkaListenerContainerFactory
 import org.springframework.kafka.core.ConsumerFactory
 import org.springframework.kafka.core.KafkaOperations
+import org.springframework.kafka.listener.ConsumerAwareRecordRecoverer
 import org.springframework.kafka.listener.ContainerProperties
 import org.springframework.kafka.listener.DeadLetterPublishingRecoverer
 import org.springframework.kafka.listener.DefaultErrorHandler
@@ -43,11 +45,13 @@ class StoryConsumerKafkaConfig {
     @Bean
     fun storyConsumerErrorHandler(
         kafkaTemplate: KafkaOperations<String, String>,
-        properties: StoryConsumerProperties
+        properties: StoryConsumerProperties,
+        metrics: StoryMetrics
     ): DefaultErrorHandler {
-        val recoverer = DeadLetterPublishingRecoverer(kafkaTemplate) { record, _ ->
+        val deadLetterPublisher = DeadLetterPublishingRecoverer(kafkaTemplate) { record, _ ->
             TopicPartition(properties.dlt.topic, record.partition())
         }
+        val recoverer = dltCountingRecoverer(deadLetterPublisher, metrics::recordArticleDlt)
 
         return DefaultErrorHandler(recoverer, storyConsumerBackOff(properties.retry)).apply {
             addNotRetryableExceptions(InvalidNewsCollectedMessageException::class.java)
@@ -71,15 +75,29 @@ class StoryConsumerKafkaConfig {
     @Bean
     fun splitRequestErrorHandler(
         kafkaTemplate: KafkaOperations<String, String>,
-        properties: StoryConsumerProperties
+        properties: StoryConsumerProperties,
+        metrics: StoryMetrics
     ): DefaultErrorHandler {
-        val recoverer = DeadLetterPublishingRecoverer(kafkaTemplate) { record, _ ->
+        val deadLetterPublisher = DeadLetterPublishingRecoverer(kafkaTemplate) { record, _ ->
             splitRequestDltDestination(properties.splitRequest, record)
         }
+        val recoverer = dltCountingRecoverer(deadLetterPublisher, metrics::recordSplitRequestDlt)
 
         return DefaultErrorHandler(recoverer, storyConsumerBackOff(properties.retry)).apply {
             addNotRetryableExceptions(InvalidSplitRequestedMessageException::class.java)
             setCommitRecovered(true)
+        }
+    }
+
+    /**
+     * DLT 발행이 끝난 레코드마다 [count]를 부르는 recoverer를 만드는 함수.
+     *
+     * [DeadLetterPublishingRecoverer]는 broker가 발행을 받지 못하면 예외를 던진다.
+     */
+    fun dltCountingRecoverer(delegate: ConsumerAwareRecordRecoverer, count: () -> Unit): ConsumerAwareRecordRecoverer {
+        return ConsumerAwareRecordRecoverer { record, consumer, exception ->
+            delegate.accept(record, consumer, exception)
+            count()
         }
     }
 

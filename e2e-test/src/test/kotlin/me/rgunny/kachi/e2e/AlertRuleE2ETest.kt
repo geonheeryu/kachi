@@ -54,6 +54,9 @@ class AlertRuleE2ETest : KachiObservabilityE2ETestBase() {
         const val AI_OUTBOX_MEASURED = "kachi_ai_outbox_backlog_last_success_timestamp_seconds{$AI_SERVICE}"
         const val AI_STORY_MEASURED = "kachi_ai_story_backlog_last_success_timestamp_seconds{$AI_SERVICE}"
 
+        const val AI_DLT_TOPIC = "ai.story.dlt"
+        const val ASSEMBLY_DLT_TOPIC = "story.assembly.dlt"
+
         /** [minute]분에 한 번 올라 다음 분의 scrape부터 보이는 counter를 만드는 함수. */
         fun onceAt(minute: Int) = counter { if (it == minute) 1 else 0 }
 
@@ -91,6 +94,14 @@ class AlertRuleE2ETest : KachiObservabilityE2ETestBase() {
         fun lag(partition: Int = 0) =
             "kafka_consumergroup_lag{consumergroup=\"notification-routing\",topic=\"ai.summary.created\",partition=\"$partition\"}"
 
+        fun offset(topic: String, partition: Int = 0) =
+            "kafka_topic_partition_current_offset{topic=\"$topic\",partition=\"$partition\"}"
+
+        /** 메시지 셋이 들어온 topic의 값이 20분부터 10분 동안 없다가 [valueAfter]로 돌아온 상태를 만드는 함수. */
+        fun dltOffsetGap(valueAfter: Int) = mapOf(
+            offset(AI_DLT_TOPIC) to gauge { if (it in 20..29) null else if (it < 20) 3 else valueAfter }
+        )
+
         fun members(group: String) = "kafka_consumergroup_members{consumergroup=\"$group\"}"
 
         fun processed(result: String) = "spring_kafka_listener_seconds_count{result=\"$result\",$AI_SERVICE}"
@@ -113,6 +124,9 @@ class AlertRuleE2ETest : KachiObservabilityE2ETestBase() {
             EXPORTER_UP to constant(1), SUMMARY_TOPIC to gauge { if (it < 10) 5 else null },
             members("notification-routing") to gauge { if (it < 10) 1 else null }
         )
+
+        val AI_DLT_ALERT = listOf(mapOf("topic" to AI_DLT_TOPIC))
+        val ASSEMBLY_DLT_ALERT = listOf(mapOf("topic" to ASSEMBLY_DLT_TOPIC))
 
         val AI_SERVICE_DOWN = mapOf("up{$AI_SERVICE}" to gauge { if (it < 20) 1 else 0 })
 
@@ -231,6 +245,20 @@ class AlertRuleE2ETest : KachiObservabilityE2ETestBase() {
             AlertRuleCase("kachi-outbox-dead", "발행을 포기함", mapOf(AI_OUTBOX_DEAD to gauge { if (it < 6) 0 else 2 }), 7, listOf(mapOf("job" to "ai-service"))),
             AlertRuleCase("kachi-outbox-dead", "발행을 포기한 뒤 첫 scrape", mapOf(AI_OUTBOX_DEAD to gauge { if (it < 6) 0 else 2 }), 6, QUIET),
             AlertRuleCase("kachi-outbox-dead", "복구함", mapOf(AI_OUTBOX_DEAD to gauge { if (it in 6..15) 2 else 0 }), 16, QUIET),
+
+            AlertRuleCase("kachi-message-dlt", "보낸 뒤 첫 scrape", mapOf(offset(AI_DLT_TOPIC) to onceAt(20)), 21, AI_DLT_ALERT),
+            AlertRuleCase("kachi-message-dlt", "보낸 지 5분 안", mapOf(offset(AI_DLT_TOPIC) to onceAt(20)), 25, AI_DLT_ALERT),
+            AlertRuleCase("kachi-message-dlt", "보낸 지 5분이 지남", mapOf(offset(AI_DLT_TOPIC) to onceAt(20)), 26, QUIET),
+            AlertRuleCase("kachi-message-dlt", "partition 둘 가운데 하나에 보냄", mapOf(offset(AI_DLT_TOPIC) to constant(3), offset(AI_DLT_TOPIC, partition = 1) to onceAt(20)), 21, AI_DLT_ALERT),
+            AlertRuleCase("kachi-message-dlt", "두 topic에 보냄", mapOf(offset(AI_DLT_TOPIC) to onceAt(20), offset(ASSEMBLY_DLT_TOPIC) to onceAt(20)), 21, AI_DLT_ALERT + ASSEMBLY_DLT_ALERT),
+            AlertRuleCase("kachi-message-dlt", "예전에 보낸 메시지만 있음", mapOf(offset(AI_DLT_TOPIC) to constant(3)), 30, QUIET),
+            AlertRuleCase("kachi-message-dlt", "첫 메시지와 함께 topic이 생김", mapOf(offset(AI_DLT_TOPIC) to appearedWith(1)), 39, AI_DLT_ALERT),
+            AlertRuleCase("kachi-message-dlt", "빈 topic이 생김", mapOf(offset(AI_DLT_TOPIC) to appearedWith(0)), 39, QUIET),
+            AlertRuleCase("kachi-message-dlt", "수집이 끊긴 동안 보냄", dltOffsetGap(valueAfter = 4), 30, AI_DLT_ALERT),
+            AlertRuleCase("kachi-message-dlt", "수집이 끊긴 동안 보내지 않음", dltOffsetGap(valueAfter = 3), 30, QUIET),
+            AlertRuleCase("kachi-message-dlt", "Kafka를 비운 뒤 첫 메시지를 보냄", dltOffsetGap(valueAfter = 1), 30, AI_DLT_ALERT),
+            AlertRuleCase("kachi-message-dlt", "Kafka를 비운 뒤 빈 topic이 생김", dltOffsetGap(valueAfter = 0), 30, QUIET),
+            AlertRuleCase("kachi-message-dlt", "알리지 않는 topic에 보냄", mapOf(offset("notification.routing.dlt") to onceAt(20)), 21, QUIET),
 
             AlertRuleCase("kachi-routing-dlt", "포기한 뒤 첫 scrape", mapOf(ROUTING_DLT to onceAt(20)), 21, ONE_ALERT),
             AlertRuleCase("kachi-routing-dlt", "포기한 지 5분 안", mapOf(ROUTING_DLT to onceAt(20)), 25, ONE_ALERT),

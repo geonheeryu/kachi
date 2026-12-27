@@ -1,18 +1,23 @@
 package me.rgunny.kachi.story.config
 
+import io.micrometer.core.instrument.Counter
 import io.micrometer.core.instrument.MeterRegistry
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry
 import java.time.Duration
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertNull
+import kotlin.test.assertSame
 import me.rgunny.kachi.story.adapter.inbound.messaging.SplitRequestedKafkaListener
 import me.rgunny.kachi.story.adapter.inbound.messaging.exception.InvalidNewsCollectedMessageException
 import me.rgunny.kachi.story.adapter.inbound.messaging.exception.InvalidSplitRequestedMessageException
+import me.rgunny.kachi.story.adapter.monitoring.StoryMetricContract
 import me.rgunny.kachi.story.adapter.monitoring.StoryMetrics
 import me.rgunny.kachi.story.application.exception.StoryAssemblyException
 import me.rgunny.kachi.story.application.port.inbound.split.HandleSplitRequestUseCase
 import me.rgunny.kachi.story.fake.RecordingHandleSplitRequestUseCase
 import org.apache.kafka.clients.consumer.ConsumerRecord
+import org.apache.kafka.clients.consumer.MockConsumer
 import org.apache.kafka.common.TopicPartition
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
@@ -20,6 +25,7 @@ import org.springframework.boot.test.context.runner.ApplicationContextRunner
 import org.springframework.kafka.core.DefaultKafkaConsumerFactory
 import org.springframework.kafka.core.DefaultKafkaProducerFactory
 import org.springframework.kafka.core.KafkaTemplate
+import org.springframework.kafka.listener.ConsumerAwareRecordRecoverer
 import org.springframework.kafka.listener.ContainerProperties
 import org.springframework.kafka.listener.DefaultErrorHandler
 import org.springframework.util.backoff.ExponentialBackOff
@@ -33,6 +39,9 @@ import tools.jackson.databind.json.JsonMapper
 @DisplayName("StoryConsumerKafkaConfig")
 class StoryConsumerKafkaConfigTest {
     private val config = StoryConsumerKafkaConfig()
+    private val record = ConsumerRecord("collector.news.collected", 0, 7L, "news-1", "{}")
+    private val consumer = MockConsumer<String, String>("earliest")
+    private val failure = IllegalStateException("assembly failed")
 
     @Test
     @DisplayName("listener factory는 레코드마다 offset을 커밋한다")
@@ -62,7 +71,8 @@ class StoryConsumerKafkaConfigTest {
     fun classifyOnlyInvalidMessageAsNotRetryable() {
         val handler = config.storyConsumerErrorHandler(
             kafkaTemplate = KafkaTemplate(DefaultKafkaProducerFactory<String, String>(emptyMap<String, Any>())),
-            properties = properties()
+            properties = properties(),
+            metrics = StoryMetrics(SimpleMeterRegistry())
         )
 
         // removeClassification 반환값: false = 재시도 불가로 등록, null = 미등록
@@ -70,6 +80,34 @@ class StoryConsumerKafkaConfigTest {
         assertNull(handler.removeClassification(StoryAssemblyException::class.java))
         assertNull(handler.removeClassification(IllegalStateException::class.java))
         assertNull(handler.removeClassification(InvalidSplitRequestedMessageException::class.java))
+    }
+
+    @Test
+    @DisplayName("DLT 발행이 끝나면 받은 인자를 그대로 넘기고 한 번 센다")
+    fun countAfterDltPublished() {
+        var received = emptyList<Any?>()
+        val delegate = ConsumerAwareRecordRecoverer { record, consumer, exception -> received = listOf(record, consumer, exception) }
+        var count = 0
+
+        config.dltCountingRecoverer(delegate) { count++ }.accept(record, consumer, failure)
+
+        assertEquals(listOf<Any?>(record, consumer, failure), received)
+        assertEquals(1, count)
+    }
+
+    @Test
+    @DisplayName("DLT 발행이 실패하면 같은 예외를 전파하고 세지 않는다")
+    fun doNotCountWhenDltPublishFails() {
+        val publishFailure = IllegalStateException("dlt publish failed")
+        val delegate = ConsumerAwareRecordRecoverer { _, _, _ -> throw publishFailure }
+        var count = 0
+
+        val thrown = assertFailsWith<IllegalStateException> {
+            config.dltCountingRecoverer(delegate) { count++ }.accept(record, consumer, failure)
+        }
+
+        assertSame(publishFailure, thrown)
+        assertEquals(0, count)
     }
 
     @Test
@@ -88,7 +126,8 @@ class StoryConsumerKafkaConfigTest {
     fun classifyOnlyInvalidSplitRequestAsNotRetryable() {
         val handler = config.splitRequestErrorHandler(
             kafkaTemplate = KafkaTemplate(DefaultKafkaProducerFactory<String, String>(emptyMap<String, Any>())),
-            properties = properties()
+            properties = properties(),
+            metrics = StoryMetrics(SimpleMeterRegistry())
         )
 
         assertEquals(false, handler.removeClassification(InvalidSplitRequestedMessageException::class.java))
@@ -108,23 +147,32 @@ class StoryConsumerKafkaConfigTest {
     }
 
     @Test
-    @DisplayName("split-request.enabled가 false이거나 없으면 분리 요청 listener 빈이 없다")
+    @DisplayName("split-request.enabled가 false이거나 없으면 분리 요청 listener 빈과 분리 요청 DLT counter가 없다")
     fun skipSplitRequestListenerWhenDisabled() {
         listenerContextRunner().withPropertyValues("kachi.story.consumer.split-request.enabled=false").run { context ->
             assertEquals(0, context.getBeansOfType(SplitRequestedKafkaListener::class.java).size)
+            assertNull(splitRequestDltCounter(context.getBean(MeterRegistry::class.java)))
         }
         listenerContextRunner().run { context ->
             assertEquals(0, context.getBeansOfType(SplitRequestedKafkaListener::class.java).size)
+            assertNull(splitRequestDltCounter(context.getBean(MeterRegistry::class.java)))
         }
     }
 
     @Test
-    @DisplayName("split-request.enabled가 true면 분리 요청 listener 빈이 있다")
+    @DisplayName("split-request.enabled가 true면 분리 요청 listener 빈이 있고 분리 요청 DLT counter가 0이다")
     fun registerSplitRequestListenerWhenEnabled() {
         listenerContextRunner().withPropertyValues("kachi.story.consumer.split-request.enabled=true").run { context ->
             assertNull(context.startupFailure)
             assertEquals(1, context.getBeansOfType(SplitRequestedKafkaListener::class.java).size)
+            assertEquals(0.0, splitRequestDltCounter(context.getBean(MeterRegistry::class.java))?.count())
         }
+    }
+
+    private fun splitRequestDltCounter(registry: MeterRegistry): Counter? {
+        return registry.find(StoryMetricContract.DLT)
+            .tags(StoryMetricContract.TAG_MESSAGE, StoryMetricContract.DLT_SPLIT_REQUEST)
+            .counter()
     }
 
     private fun listenerContextRunner(): ApplicationContextRunner {

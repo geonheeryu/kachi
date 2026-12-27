@@ -18,7 +18,7 @@ import org.springframework.stereotype.Component
 import java.time.Duration
 
 /**
- * 조립, 병합, 닫기, 자동 분리, 추론 호출 결과와 서킷 상태를 [StoryMetricContract]대로 기록하는 recorder.
+ * 조립, 병합, 닫기, 자동 분리, 추론 호출 결과, 서킷 상태, DLT로 보낸 메시지를 [StoryMetricContract]대로 기록하는 recorder.
  *
  * 값 1로 처음 생긴 counter 시리즈의 첫 건은 Prometheus `increase()`가 세지 못한다.
  */
@@ -58,6 +58,7 @@ class StoryMetrics(
             mergeRunCounter(result)
             closeRunCounter(result)
         }
+        dltCounter(StoryMetricContract.DLT_ARTICLE)
     }
 
     /**
@@ -127,14 +128,15 @@ class StoryMetrics(
     }
 
     /**
-     * 자동 분리 counter를 0으로 등록하는 함수.
+     * 분리 요청의 처리 결과와 DLT counter를 0으로 등록하는 함수.
      *
      * 분리 요청을 소비하지 않는 설정에서는 부르지 않는다.
      */
-    fun registerAutoSplit() {
+    fun registerSplitRequest() {
         splitCounter(StoryMetricContract.SPLIT_ACCEPTED, StoryMetricContract.SPLIT_REASON_NONE)
         splitCounter(StoryMetricContract.SPLIT_REPLAYED, StoryMetricContract.SPLIT_REASON_NONE)
         SplitRejectionReason.entries.forEach { splitCounter(StoryMetricContract.SPLIT_REJECTED, it.name) }
+        dltCounter(StoryMetricContract.DLT_SPLIT_REQUEST)
     }
 
     fun recordAutoSplit(result: HandleSplitRequestResult) {
@@ -149,6 +151,14 @@ class StoryMetrics(
         result.rejectedArticleCounts.keys.forEach { reason ->
             splitCounter(StoryMetricContract.SPLIT_REJECTED, reason.name).increment()
         }
+    }
+
+    fun recordArticleDlt() {
+        dltCounter(StoryMetricContract.DLT_ARTICLE).increment()
+    }
+
+    fun recordSplitRequestDlt() {
+        dltCounter(StoryMetricContract.DLT_SPLIT_REQUEST).increment()
     }
 
     /** 추론 서버 역할 하나의 호출 결과 counter를 0으로 등록하는 함수. */
@@ -233,6 +243,10 @@ class StoryMetrics(
             StoryMetricContract.TAG_OUTCOME, outcome,
             StoryMetricContract.TAG_REASON, reason
         )
+    }
+
+    private fun dltCounter(message: String): Counter {
+        return registry.counter(StoryMetricContract.DLT, StoryMetricContract.TAG_MESSAGE, message)
     }
 
     private fun inferenceCallCounter(target: InferenceTarget, result: String, failureCode: String): Counter {

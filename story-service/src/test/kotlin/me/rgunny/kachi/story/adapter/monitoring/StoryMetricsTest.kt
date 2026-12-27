@@ -164,6 +164,16 @@ class StoryMetricsTest {
     }
 
     @Test
+    @DisplayName("DLT로 보낸 기사와 분리 요청을 따로 센다")
+    fun recordDltByMessage() {
+        metrics.recordArticleDlt()
+        repeat(2) { metrics.recordSplitRequestDlt() }
+
+        assertCounter(StoryMetricContract.DLT, 1.0, "message", "article")
+        assertCounter(StoryMetricContract.DLT, 2.0, "message", "split_request")
+    }
+
+    @Test
     @DisplayName("추론 호출을 성공, 실패, 서킷이 막은 호출로 가르고 실패 코드를 tag로 단다")
     fun recordInferenceCalls() {
         metrics.recordInferenceCallSucceeded(InferenceTarget.EMBEDDING, elapsed)
@@ -221,6 +231,7 @@ class StoryMetricsTest {
         assertTagKeys(StoryMetricContract.INFERENCE_CALL_DURATION, setOf("target", "result"))
         assertTagKeys(StoryMetricContract.INFERENCE_CIRCUIT_OPEN, setOf("target"))
         assertTagKeys(StoryMetricContract.SPLIT_AUTO, setOf("outcome", "reason"))
+        assertTagKeys(StoryMetricContract.DLT, setOf("message"))
     }
 
     @Test
@@ -243,13 +254,14 @@ class StoryMetricsTest {
             "kachi_story_inference_call_duration_seconds_count",
             "kachi_story_inference_circuit_open",
             "kachi_story_split_auto_total",
+            "kachi_story_dlt_total",
         ).forEach { prometheusName ->
             assertTrue(scrape.contains(prometheusName), "missing Prometheus metric: $prometheusName")
         }
     }
 
     @Test
-    @DisplayName("생성 직후 조립, 병합, 닫기의 결과마다 counter가 0으로 있고 자동 분리와 추론 호출은 없다")
+    @DisplayName("생성 직후 조립, 병합, 닫기의 결과마다 counter가 0으로 있고 기사 DLT도 0으로 있으며 자동 분리, 분리 요청 DLT, 추론 호출은 없다")
     fun registerCountersAtConstruction() {
         assertEquals(
             setOf("auto_merged", "judged_merged", "judged_new_story", "new_story", "replayed", "invalid", "failed"),
@@ -260,8 +272,19 @@ class StoryMetricsTest {
         val runResults = setOf("completed", "already_running", "lock_unavailable", "error")
         assertEquals(runResults, zeroResults(StoryMetricContract.MERGE_RUN))
         assertEquals(runResults, zeroResults(StoryMetricContract.CLOSE_RUN))
+        assertCounter(StoryMetricContract.DLT, 0.0, "message", "article")
+        assertNull(registry.find(StoryMetricContract.DLT).tags("message", "split_request").counter())
         assertNull(registry.find(StoryMetricContract.SPLIT_AUTO).counter())
         assertNull(registry.find(StoryMetricContract.INFERENCE_CALL).counter())
+    }
+
+    @Test
+    @DisplayName("분리 요청 소비를 켜면 자동 분리의 결과와 분리 요청 DLT counter가 0으로 생긴다")
+    fun registerSplitCounters() {
+        metrics.registerSplitRequest()
+
+        assertCounter(StoryMetricContract.SPLIT_AUTO, 0.0, "outcome", "accepted", "reason", "none")
+        assertCounter(StoryMetricContract.DLT, 0.0, "message", "split_request")
     }
 
     private fun recordAll(target: StoryMetrics) {
@@ -275,6 +298,8 @@ class StoryMetricsTest {
             CloseIdleStoriesResult(threshold = NOW, closedCount = 1, conflictedCount = 1, indexDeleteFailureCount = 1)
         )
         target.recordAutoSplit(HandleSplitRequestResult.replayed())
+        target.recordArticleDlt()
+        target.recordSplitRequestDlt()
         target.recordInferenceCallSucceeded(InferenceTarget.EMBEDDING, elapsed)
         target.recordInferenceCallFailed(InferenceTarget.JUDGE, InferenceFailureCode.INFERENCE_TIMEOUT, elapsed)
         target.registerInferenceCircuit(InferenceTarget.EMBEDDING) { false }
