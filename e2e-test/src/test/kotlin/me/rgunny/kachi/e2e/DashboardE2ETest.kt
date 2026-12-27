@@ -84,13 +84,13 @@ class DashboardE2ETest : KachiObservabilityE2ETestBase() {
     }
 
     @Test
-    @DisplayName("story-service와 ai-service가 읽을 수 없는 메시지를 받으면 메시지 처리 포기의 식이 서비스마다 0보다 큰 값을 낸다")
+    @DisplayName("story-service와 ai-service가 읽을 수 없는 메시지를 받으면 메시지 처리 포기의 식이 DLT topic마다 0보다 큰 값을 낸다")
     fun countDeadLetters() {
         listOf(KafkaSupport.TOPIC_NEWS_COLLECTED, KafkaSupport.TOPIC_STORY_ARTICLE_ATTACHED).forEach { topic ->
             kafka.send(topic, key = "unreadable", value = "unreadable")
         }
 
-        assertEquals(emptyList(), awaitUntilNone(METRICS_TIMEOUT) { listOf("story-service", "ai-service") - jobsAbandoningMessages() })
+        assertEquals(emptyList(), awaitUntilNone(METRICS_TIMEOUT) { listOf("story.assembly.dlt", "ai.story.dlt") - alertedDltTopics() })
     }
 
     @Test
@@ -104,10 +104,10 @@ class DashboardE2ETest : KachiObservabilityE2ETestBase() {
         assertEquals(emptyList(), awaitUntilNone(METRICS_TIMEOUT) { observability.missingMetrics(http, names) })
     }
 
-    private fun jobsAbandoningMessages(): Set<String> {
+    private fun alertedDltTopics(): Set<String> {
         return observability.alertRuleResult(http, "kachi-message-dlt")
             .filter { it.path("value").path(1).asString().toDouble() > 0 }
-            .map { it.path("metric").path("job").asString() }
+            .map { it.path("metric").path("topic").asString() }
             .toSet()
     }
 
