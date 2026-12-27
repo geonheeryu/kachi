@@ -1,5 +1,5 @@
 // 저장된 기사로 story 조립을 다시 돌려 규칙을 비교하고, 저장된 story의 값을 같은 정의로 계산한다.
-// 실행: node compare.mjs <dump.js의 출력> <기동마다 첫 병합 틱의 시각, 쉼표로 구분> <앱을 멈춘 시각>
+// 실행: node compare.mjs <dump.js의 출력> <기동마다 첫 병합 틱의 시각, 쉼표로 구분> <틱 간격(밀리초)> <앱을 멈춘 시각>
 import { readFileSync } from 'node:fs';
 
 const HOUR = 3_600_000, MINUTE = 60_000;
@@ -7,8 +7,7 @@ const HIGH = 0.7, LOW = 0.6;
 const POLICY = {
   candidates: 10, recent: 5, maxArticles: 500, candidateWindow: 72 * HOUR,
   closeAfter: 48 * HOUR, closeLimit: 100, closeBeforeMerge: MINUTE,
-  // 설정값 10분에 틱 하나의 처리 시간을 더한, 저장된 병합 시각의 간격
-  mergeEvery: 601_400, scanWindow: 24 * HOUR, scanLimit: 200,
+  scanWindow: 24 * HOUR, scanLimit: 200,
 };
 const SUMMARY = { articles: 3, wait: HOUR };
 const RULES = {
@@ -20,12 +19,12 @@ const RULES = {
 };
 const OLD = RULES['ADR 033의 규칙'], NEW = RULES['고른 안'];
 
-const [file, firstMerges = '', stopped] = process.argv.slice(2);
-const STARTS = firstMerges.split(',').map(Date.parse), STOPPED = Date.parse(stopped);
-if ([...STARTS, STOPPED].some(Number.isNaN)) throw new Error('첫 병합 틱과 앱을 멈춘 시각이 필요합니다');
+const [file, firstMerges = '', interval, stopped] = process.argv.slice(2);
+const STARTS = firstMerges.split(',').map(Date.parse), MERGE_EVERY = Number(interval), STOPPED = Date.parse(stopped);
+if ([...STARTS, STOPPED].some(Number.isNaN) || !(MERGE_EVERY > 0)) throw new Error('첫 병합 틱, 틱 간격, 앱을 멈춘 시각이 필요합니다');
 const ticksOf = delay => STARTS.flatMap((start, n) => {
   const ticks = [];
-  for (let at = start + delay; at < (STARTS[n + 1] ?? STOPPED + 1 - delay) + delay; at += POLICY.mergeEvery) ticks.push(at);
+  for (let at = start + delay; at < (STARTS[n + 1] ?? STOPPED + 1 - delay) + delay; at += MERGE_EVERY) ticks.push(at);
   return ticks;
 });
 const rows = readFileSync(file, 'utf8').trim().split('\n').map(line => JSON.parse(line));
@@ -68,8 +67,7 @@ const absorb = (survivor, source) => {
 function assemble(input, rule, attachUnjudged, delay = 0) {
   const stories = [], indexed = [], storyOf = new Map();
   const mergeAt = rule.mergeAt ?? HIGH;
-  const ticks = ticksOf(delay);
-  let merges = 0;
+  const closenesses = [];
 
   // 색인 검색. 닫힌 story의 기사는 색인에서 지워져 없음
   const nearest = (score, since) => {
@@ -105,12 +103,13 @@ function assemble(input, rule, attachUnjudged, delay = 0) {
         const [survivor, source] = s.openedAt <= o.openedAt ? [s, o] : [o, s];
         for (const x of source.articles) storyOf.set(x.i, survivor);
         absorb(survivor, source);
-        merges++;
+        closenesses.push(value);
       }
     }
   };
+  const jobs = ticksOf(delay).flatMap(at => [{ at: at - POLICY.closeBeforeMerge, run: closeIdle }, { at, run: mergeOpen }]);
   const runJobsUntil = now => {
-    while (ticks.length && ticks[0] <= now) { const tick = ticks.shift(); closeIdle(tick - POLICY.closeBeforeMerge); mergeOpen(tick); }
+    while (jobs.length && jobs[0].at <= now) { const { at, run } = jobs.shift(); run(at); }
   };
 
   const attachScore = (a, s, found) => {
@@ -132,7 +131,7 @@ function assemble(input, rule, attachUnjudged, delay = 0) {
     add(best, a); storyOf.set(a.i, best); indexed.push(a);
   }
   if (input.at(-1) === articles.at(-1)) runJobsUntil(STOPPED);
-  return { stories: stories.filter(s => !s.absorbed), storyOf, merges };
+  return { stories: stories.filter(s => !s.absorbed), storyOf, merges: closenesses.length, closenesses };
 }
 
 // 저장된 story. 기사가 처음 붙은 story와 병합 기록을 시각 순서로 다시 적용함
@@ -225,20 +224,37 @@ Object.entries(samples).flatMap(([name, input]) => UNJUDGED.map(([attachUnjudged
     signed(100 * (b.summaries / a.summaries - 1)), `${a.single} -> ${b.single}`];
 })));
 
-table('병합 틱의 시각에 따른 값(전체, 붙이지 않음)', ['늦춘 시간', 'story', '병합', '가장 큰 story', '먼 쌍 %', '먼 쌍의 비', '가까운 쌍 %(기사)', '요약'],
-  Array.from({ length: 10 }, (_, n) => {
-    const [a, b] = [OLD, NEW].map(rule => measure(articles, assemble(articles, rule, false, n * MINUTE)));
-    return [`${n}분`, `${a.story} -> ${b.story}`, `${a.merges} -> ${b.merges}`, `${a.largest} -> ${b.largest}`, `${f(a.far)} -> ${f(b.far)}`,
-      (b.far / a.far).toFixed(2), `${f(a.nearByArticle)} -> ${f(b.nearByArticle)}`, `${a.summaries} -> ${b.summaries}`];
-  }));
+table('병합 틱의 시각에 따른 값(전체)', ['늦춘 시간', '판정 없는 기사', 'story', '병합', '가장 큰 story', '먼 쌍 %', '먼 쌍의 비',
+  '가까운 쌍 %(쌍)', '차이 %p', '가까운 쌍 %(기사)', '차이 %p', '요약', '증가 %'],
+Array.from({ length: 10 }, (_, n) => n).flatMap(n => UNJUDGED.map(([attachUnjudged, label]) => {
+  const [a, b] = [OLD, NEW].map(rule => measure(articles, assemble(articles, rule, attachUnjudged, n * MINUTE)));
+  return [`${n}분`, label, `${a.story} -> ${b.story}`, `${a.merges} -> ${b.merges}`, `${a.largest} -> ${b.largest}`, `${f(a.far)} -> ${f(b.far)}`,
+    (b.far / a.far).toFixed(2), `${f(a.nearByPair)} -> ${f(b.nearByPair)}`, signed(b.nearByPair - a.nearByPair),
+    `${f(a.nearByArticle)} -> ${f(b.nearByArticle)}`, signed(b.nearByArticle - a.nearByArticle), `${a.summaries} -> ${b.summaries}`,
+    signed(100 * (b.summaries / a.summaries - 1))];
+})));
 
 table('비교한 안(전체)', ['안', '판정 없는 기사', ...COLUMNS],
   Object.entries({ ...RULES, 'ADR 033의 규칙, 병합 기준값 0.80': { ...OLD, mergeAt: 0.8 } })
     .flatMap(([name, rule]) => UNJUDGED.map(([attachUnjudged, label]) => [name, label, ...cells(measure(articles, assemble(articles, rule, attachUnjudged)))])));
 
-table('고른 안의 병합 기준값(필터한 기사, 붙이지 않음)', ['기준값', ...COLUMNS],
-  [0.7, 0.65, 0.6].map(mergeAt => [mergeAt.toFixed(2), ...cells(measure(filtered, assemble(filtered, { ...NEW, mergeAt }, false)))]));
+table('고른 안의 병합 기준값(필터한 기사, 붙이지 않음)', ['기준값', ...COLUMNS, '0.60 이상 0.65 미만으로 합쳐진 쌍'],
+  [0.7, 0.65, 0.6].map(mergeAt => {
+    const result = assemble(filtered, { ...NEW, mergeAt }, false);
+    return [mergeAt.toFixed(2), ...cells(measure(filtered, result)), result.closenesses.filter(value => value < 0.65).length];
+  }));
 
-const split = splitOne(assemble(articles, NEW, false));
+const farOf = s => {
+  let far = 0;
+  for (const x of s.articles) for (const y of s.articles) if (x.i < y.i && cosine[x.i][y.i] < LOW) far++;
+  return 100 * far / (s.articles.length * (s.articles.length - 1) / 2);
+};
+const chosen = assemble(articles, NEW, false);
+table('기사가 많은 story', ['결과', '순위', '기사', '먼 쌍 %', '사진 설명 기사'],
+  [['저장된 story', actual], ['고른 안(전체, 붙이지 않음)', chosen]].flatMap(([name, { stories }]) =>
+    [...stories].sort((x, y) => y.articles.length - x.articles.length).slice(0, 5)
+      .map((s, n) => [name, n + 1, s.articles.length, f(farOf(s)), s.articles.filter(a => a.press).length])));
+
+const split = splitOne(chosen);
 table('기사 한 건을 떼는 분리 요청의 거절(고른 안, 전체, 붙이지 않음)', ['경우', 'centroid 코사인', '기사 쌍 평균 코사인'], [
   [`전체 ${split.all}`, split.byCentroid, split.byPair], [`나머지와의 평균이 0.60 미만인 ${split.far}`, split.farByCentroid, 0]]);
