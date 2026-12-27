@@ -30,6 +30,9 @@ import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
+import org.springframework.beans.factory.annotation.Qualifier
+import org.springframework.boot.ApplicationRunner
+import org.springframework.boot.DefaultApplicationArguments
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.context.annotation.Import
 import org.springframework.test.context.ActiveProfiles
@@ -46,6 +49,7 @@ class AdminAccountServiceIntegrationTest @Autowired constructor(
     private val channelBindingPersistencePort: ChannelBindingPersistencePort,
     private val passwordHashPort: PasswordHashPort,
     private val transactionTemplate: TransactionTemplate,
+    @param:Qualifier("adminAccountInitializer") private val adminAccountInitializer: ApplicationRunner,
     adminProperties: AdminProperties
 ) {
 
@@ -121,12 +125,25 @@ class AdminAccountServiceIntegrationTest @Autowired constructor(
         val admin = admin()
         transactionTemplate.executeWithoutResult { adminCredentialPersistencePort.deleteByUserId(admin.id) }
 
-        Executors.newFixedThreadPool(2).use { executor ->
-            executor.invokeAll(List(2) { Callable { sync(configuredEmail, configuredPassword) } }).forEach { it.get() }
-        }
+        startTwoInstances()
 
         assertEquals(admin.id, admin().id)
         assertEquals(true, passwordHashPort.matches(configuredPassword, credential(admin.id).passwordHash))
+    }
+
+    @Test
+    @DisplayName("관리자가 없을 때 인스턴스 둘이 함께 떠도 모두 성공하고 관리자는 하나다")
+    fun registerConcurrently() {
+        val old = admin()
+        transactionTemplate.executeWithoutResult {
+            adminCredentialPersistencePort.deleteByUserId(old.id)
+            userPersistencePort.deleteById(old.id)
+        }
+
+        startTwoInstances()
+
+        assertNotEquals(old.id, admin().id)
+        assertEquals(true, passwordHashPort.matches(configuredPassword, credential(admin().id).passwordHash))
     }
 
     @Test
@@ -142,6 +159,13 @@ class AdminAccountServiceIntegrationTest @Autowired constructor(
 
     private fun sync(email: Email, password: AdminPassword) {
         adminAccountService.sync(SyncAdminAccountCommand(email, password))
+    }
+
+    private fun startTwoInstances() {
+        Executors.newFixedThreadPool(2).use { executor ->
+            executor.invokeAll(List(2) { Callable { adminAccountInitializer.run(DefaultApplicationArguments()) } })
+                .forEach { it.get() }
+        }
     }
 
     private fun admin(): User = userPersistencePort.findAllByRole(UserRole.ADMIN).single()

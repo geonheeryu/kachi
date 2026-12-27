@@ -22,7 +22,7 @@ class AdminConfig {
     /**
      * 기동할 때 관리자 계정을 설정에 맞추는 runner.
      *
-     * 함께 뜬 다른 인스턴스가 같은 관리자를 먼저 만들면 유일 제약에 걸리므로 한 번 더 맞춘다.
+     * 함께 뜬 다른 인스턴스가 같은 관리자를 먼저 만들면 unique 제약에 걸리므로 한 번 더 맞춘다.
      */
     @Bean
     @Order(Ordered.HIGHEST_PRECEDENCE)

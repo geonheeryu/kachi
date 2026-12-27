@@ -12,7 +12,6 @@ import me.rgunny.kachi.user.application.port.outbound.subscription.SubscriptionP
 import me.rgunny.kachi.user.application.port.outbound.user.UserPersistencePort
 import me.rgunny.kachi.user.domain.AdminCredential
 import me.rgunny.kachi.user.domain.AdminPassword
-import me.rgunny.kachi.user.domain.Email
 import me.rgunny.kachi.user.domain.Nickname
 import me.rgunny.kachi.user.domain.User
 import me.rgunny.kachi.user.domain.UserId
@@ -36,36 +35,39 @@ class AdminAccountService(
 
     @Transactional
     override fun sync(command: SyncAdminAccountCommand) {
-        // 1. 설정의 이메일로 관리자를 찾아 잠그고, 없으면 만든다.
-        val admin = findOrRegister(command.email)
+        // 1. 설정의 이메일을 쓰는 사용자를 찾아 lock을 잡는다.
+        val user = userPersistencePort.findByEmail(command.email)?.let { userPersistencePort.findByIdForUpdate(it.id) }
 
-        // 2. 비밀번호를 설정에 맞춘다.
-        syncPassword(admin.id, command.password)
+        // 2. 없으면 관리자를 만들고, 있으면 비밀번호를 설정에 맞춘다.
+        val adminId = if (user == null) register(command) else update(user, command.password)
 
         // 3. 설정에 없는 관리자를 지운다.
         userPersistencePort.findAllByRole(UserRole.ADMIN)
-            .filter { it.id != admin.id }
+            .filter { it.id != adminId }
             .forEach { delete(it.id) }
     }
 
-    private fun findOrRegister(email: Email): User {
-        val existing = userPersistencePort.findByEmail(email)
-            ?.let { userPersistencePort.findByIdForUpdate(it.id) }
-            ?: return userPersistencePort.save(User.registerAdmin(email, Nickname.of(ADMIN_NICKNAME), Instant.now(clock)))
-        if (existing.role != UserRole.ADMIN) {
+    private fun register(command: SyncAdminAccountCommand): UserId {
+        val admin = userPersistencePort.save(User.registerAdmin(command.email, Nickname.of(ADMIN_NICKNAME), Instant.now(clock)))
+        // 없는 로그인 정보를 lock으로 조회하면 함께 뜬 인스턴스끼리 gap lock으로 교착
+        adminCredentialPersistencePort.save(AdminCredential.create(admin.id, passwordHashPort.hash(command.password)))
+
+        return admin.id
+    }
+
+    private fun update(user: User, password: AdminPassword): UserId {
+        if (user.role != UserRole.ADMIN) {
             throw AdminEmailInUseException()
         }
 
-        return existing
-    }
-
-    private fun syncPassword(userId: UserId, password: AdminPassword) {
-        val credential = adminCredentialPersistencePort.findByUserIdForUpdate(userId)
+        val credential = adminCredentialPersistencePort.findByUserIdForUpdate(user.id)
         if (credential == null) {
-            adminCredentialPersistencePort.save(AdminCredential.create(userId, passwordHashPort.hash(password)))
+            adminCredentialPersistencePort.save(AdminCredential.create(user.id, passwordHashPort.hash(password)))
         } else if (!passwordHashPort.matches(password, credential.passwordHash)) {
             adminCredentialPersistencePort.save(credential.changePassword(passwordHashPort.hash(password)))
         }
+
+        return user.id
     }
 
     private fun delete(userId: UserId) {
