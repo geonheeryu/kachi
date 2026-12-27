@@ -25,7 +25,7 @@ class JwtKeySetTest {
     }
 
     @Test
-    @DisplayName("함께 제공할 공개 키를 그 키로 서명할 때와 같은 이름으로 제공한다")
+    @DisplayName("함께 쓸 공개 키를 그 키로 서명할 때와 같은 이름으로 제공한다")
     fun addPublicKeys() {
         val other = TestRsaKeys.newKeyPair()
 
@@ -35,7 +35,7 @@ class JwtKeySetTest {
     }
 
     @Test
-    @DisplayName("함께 제공할 공개 키가 셋이면 만들지 않는다")
+    @DisplayName("함께 쓸 공개 키가 셋이면 만들지 않는다")
     fun rejectThreePublicKeys() {
         val publicKeys = List(3) { publicKeyOf(TestRsaKeys.newKeyPair()) }
 

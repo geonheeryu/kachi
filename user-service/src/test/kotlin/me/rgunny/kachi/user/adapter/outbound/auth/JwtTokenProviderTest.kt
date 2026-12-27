@@ -101,7 +101,7 @@ class JwtTokenProviderTest {
         }
 
         @Test
-        @DisplayName("함께 제공하는 공개 키로 확인되는 token이면 true를 반환한다")
+        @DisplayName("함께 쓸 공개 키로 확인되는 token이면 true를 반환한다")
         fun additionalPublicKey() {
             val token = tokenProvider(OTHER_KEYS).createAccessToken(UserId.newId(), UserRole.USER)
             val keys = JwtKeySet(TestRsaKeys.privateKeyOf(KEY_PAIR), listOf(TestRsaKeys.publicKeyOf(OTHER_KEY_PAIR)))

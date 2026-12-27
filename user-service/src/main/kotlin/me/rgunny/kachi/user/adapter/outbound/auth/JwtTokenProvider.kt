@@ -111,13 +111,6 @@ class JwtTokenProvider(
         )
     }
 
-    /** 서명을 확인할 공개 키를 찾는 함수(RS256이 아니거나 모르는 키면 null). */
-    private fun verificationKey(header: Header): RSAPublicKey? {
-        return (header as? JwsHeader)
-            ?.takeIf { it.algorithm == Jwts.SIG.RS256.id }
-            ?.let { keys.publicKeys[it.keyId] }
-    }
-
     private fun createToken(
         userId: UserId,
         type: JwtTokenType,
@@ -147,6 +140,12 @@ class JwtTokenProvider(
             value = token,
             expiresAt = expiresAt
         )
+    }
+
+    private fun verificationKey(header: Header): RSAPublicKey? {
+        return (header as? JwsHeader)
+            ?.takeIf { it.algorithm == Jwts.SIG.RS256.id }
+            ?.let { keys.publicKeys[it.keyId] }
     }
 
     companion object {

@@ -14,7 +14,7 @@ import java.util.UUID
  *
  * user-service에는 OAuth2 로그인밖에 없어 HTTP만으로는 토큰을 받을 수 없다.
  * 테스트가 user-service 컨테이너에 넘긴 개인 키로 서명하고,
- * header와 claim 모양(`kid`, `iss`, `aud`, `sub`=userId, `type`=ACCESS, `role`)은 user-service의 `JwtTokenProvider`와 맞춘다.
+ * header와 claim 모양은 user-service의 `JwtTokenProvider`와 맞춘다.
  */
 class JwtSupport(private val keyPair: KeyPair) {
     private val keyId: String = Jwks.builder().key(keyPair.public as RSAPublicKey).idFromThumbprint().build().id

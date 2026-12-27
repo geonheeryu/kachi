@@ -327,7 +327,7 @@ OAuth2 authorization request는 서버 세션 대신 서명된 쿠키에 저장�
 | Access Token | 15분 | 저장하지 않음 | API 요청 인증 |
 | Refresh Token | 14일 | Redis | access token 재발급 |
 
-토큰은 RS256으로 서명한다. header에 `kid`, claim에 `iss`(`kachi-user-service`), `aud`(`kachi-api`), `jti`, `sub`, `type`, `role`을 넣고, 확인할 때 서명, 만료 시각, `iss`, `aud`를 본다.
+토큰은 RS256으로 서명한다. header에 `kid`, claim에 `iss`(`kachi-user-service`), `aud`(`kachi-api`), `jti`, `sub`, `type`을 넣고, access token에는 `role`도 넣는다.
 Refresh token은 Redis에 저장되며, 재발급 시 기존 token을 폐기하고 새 token으로 회전한다.
 
 ## 저장소

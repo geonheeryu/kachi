@@ -28,7 +28,7 @@ class JwtKeySet(
     val publicKeys: Map<String, RSAPublicKey>
 
     init {
-        require(base64AdditionalPublicKeys.size <= MAX_ADDITIONAL_PUBLIC_KEYS) { "함께 제공할 공개 키는 ${MAX_ADDITIONAL_PUBLIC_KEYS}개까지입니다" }
+        require(base64AdditionalPublicKeys.size <= MAX_ADDITIONAL_PUBLIC_KEYS) { "함께 쓸 공개 키는 ${MAX_ADDITIONAL_PUBLIC_KEYS}개까지입니다" }
 
         signingKey = parse(base64PrivateKey, "개인 키") { rsa.generatePrivate(PKCS8EncodedKeySpec(it)) as RSAPrivateCrtKey }
 
