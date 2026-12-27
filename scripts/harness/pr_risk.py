@@ -33,7 +33,7 @@ RISK_LABELS = {f"risk:{tier}" for tier in TIERS}
 FILE_LIMIT = 30
 UNDECIDED = "판정 불가"
 WORDING_ONLY = "바뀐 파일이 모두 주석과 테스트 이름만 바뀌었다."
-MIXED_NOTICE = "표현 수정과 다른 변경이 함께 들었다. 주석과 테스트 이름만 고친 파일은 PR을 따로 연다"
+MIXED_NOTICE = "주석과 테스트 이름만 바뀐 파일이 다른 변경과 함께 있다. 다른 변경 때문에 고친 것이 아니면 PR을 따로 연다(`prompts/issue-create.md` 7절)"
 DEFAULT_RULES = Path(__file__).resolve().parents[2] / ".agents" / "pr-risk-rules.json"
 
 
