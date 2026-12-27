@@ -9,6 +9,7 @@ import kotlin.test.assertNotEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import me.rgunny.kachi.user.UserServiceApplicationTestContainersConfig
+import me.rgunny.kachi.user.adapter.outbound.persistence.withdrawal.WithdrawnUserJpaRepository
 import me.rgunny.kachi.user.application.exception.AdminEmailInUseException
 import me.rgunny.kachi.user.application.port.inbound.auth.model.SyncAdminAccountCommand
 import me.rgunny.kachi.user.application.port.outbound.auth.AdminCredentialPersistencePort
@@ -47,6 +48,7 @@ class AdminAccountServiceIntegrationTest @Autowired constructor(
     private val userPersistencePort: UserPersistencePort,
     private val adminCredentialPersistencePort: AdminCredentialPersistencePort,
     private val channelBindingPersistencePort: ChannelBindingPersistencePort,
+    private val withdrawnUserJpaRepository: WithdrawnUserJpaRepository,
     private val passwordHashPort: PasswordHashPort,
     private val transactionTemplate: TransactionTemplate,
     @param:Qualifier("adminAccountInitializer") private val adminAccountInitializer: ApplicationRunner,
@@ -100,7 +102,7 @@ class AdminAccountServiceIntegrationTest @Autowired constructor(
     }
 
     @Test
-    @DisplayName("이메일을 바꾸면 옛 관리자의 계정, 로그인 정보, 채널 바인딩을 지우고, 되돌리면 새 계정을 만든다")
+    @DisplayName("이메일을 바꾸면 옛 관리자의 계정, 로그인 정보, 채널 바인딩을 지우고 탈퇴한 사용자로 저장하며, 되돌리면 새 계정을 만든다")
     fun replaceAdmin() {
         val old = admin()
         channelBindingPersistencePort.save(UserTestFixture.activeBinding(old.id, SubscriptionChannel.SLACK))
@@ -112,6 +114,7 @@ class AdminAccountServiceIntegrationTest @Autowired constructor(
         assertNull(userPersistencePort.findById(old.id))
         assertNull(transactionTemplate.execute { adminCredentialPersistencePort.findByUserIdForUpdate(old.id) })
         assertEquals(emptyList(), channelBindingPersistencePort.findAllByUserId(old.id))
+        assertEquals(true, withdrawnUserJpaRepository.existsById(old.id.value))
 
         sync(configuredEmail, configuredPassword)
 

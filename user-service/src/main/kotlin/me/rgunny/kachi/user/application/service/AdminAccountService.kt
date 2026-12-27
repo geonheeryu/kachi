@@ -10,12 +10,14 @@ import me.rgunny.kachi.user.application.port.outbound.auth.PasswordHashPort
 import me.rgunny.kachi.user.application.port.outbound.binding.ChannelBindingPersistencePort
 import me.rgunny.kachi.user.application.port.outbound.subscription.SubscriptionPersistencePort
 import me.rgunny.kachi.user.application.port.outbound.user.UserPersistencePort
+import me.rgunny.kachi.user.application.port.outbound.withdrawal.WithdrawnUserPersistencePort
 import me.rgunny.kachi.user.domain.AdminCredential
 import me.rgunny.kachi.user.domain.AdminPassword
 import me.rgunny.kachi.user.domain.Nickname
 import me.rgunny.kachi.user.domain.User
 import me.rgunny.kachi.user.domain.UserId
 import me.rgunny.kachi.user.domain.UserRole
+import me.rgunny.kachi.user.domain.WithdrawnUser
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
@@ -29,6 +31,7 @@ class AdminAccountService(
     private val adminCredentialPersistencePort: AdminCredentialPersistencePort,
     private val subscriptionPersistencePort: SubscriptionPersistencePort,
     private val channelBindingPersistencePort: ChannelBindingPersistencePort,
+    private val withdrawnUserPersistencePort: WithdrawnUserPersistencePort,
     private val passwordHashPort: PasswordHashPort,
     private val clock: Clock
 ) : SyncAdminAccountUseCase {
@@ -75,6 +78,7 @@ class AdminAccountService(
         subscriptionPersistencePort.deleteAllByUserId(userId)
         channelBindingPersistencePort.deleteAllByUserId(userId)
         userPersistencePort.deleteById(userId)
+        withdrawnUserPersistencePort.save(WithdrawnUser.create(userId, Instant.now(clock)))
         log.info("Deleted admin account missing from settings userId={}", userId)
     }
 

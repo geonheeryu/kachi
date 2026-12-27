@@ -10,6 +10,7 @@ import me.rgunny.kachi.user.application.service.fake.FakeChannelBindingPersisten
 import me.rgunny.kachi.user.application.service.fake.FakePasswordHashPort
 import me.rgunny.kachi.user.application.service.fake.FakeSubscriptionPersistencePort
 import me.rgunny.kachi.user.application.service.fake.FakeUserPersistencePort
+import me.rgunny.kachi.user.application.service.fake.FakeWithdrawnUserPersistencePort
 import me.rgunny.kachi.user.domain.AdminPassword
 import me.rgunny.kachi.user.domain.Email
 import me.rgunny.kachi.user.domain.KeywordId
@@ -30,8 +31,11 @@ class AdminAccountServiceTest {
     private val credentials = FakeAdminCredentialPersistencePort()
     private val subscriptions = FakeSubscriptionPersistencePort()
     private val bindings = FakeChannelBindingPersistencePort()
+    private val withdrawnUsers = FakeWithdrawnUserPersistencePort()
     private val passwordHash = FakePasswordHashPort()
-    private val service = AdminAccountService(users, credentials, subscriptions, bindings, passwordHash, UserTestFixture.CLOCK)
+    private val service = AdminAccountService(
+        users, credentials, subscriptions, bindings, withdrawnUsers, passwordHash, UserTestFixture.CLOCK
+    )
 
     @Test
     @DisplayName("설정의 이메일을 쓰는 사용자가 없으면 관리자와 로그인 정보를 만든다")
@@ -86,6 +90,19 @@ class AdminAccountServiceTest {
         assertEquals(ordinaryUser, users.findById(ordinaryUser.id))
         assertEquals(1, subscriptions.findAllByUserId(ordinaryUser.id).size)
         assertEquals(1, bindings.findAllByUserId(ordinaryUser.id).size)
+    }
+
+    @Test
+    @DisplayName("지운 관리자의 식별자와 지운 시각을 탈퇴한 사용자로 저장한다")
+    fun saveDeletedAdminAsWithdrawnUser() {
+        sync(ADMIN_EMAIL)
+        val old = admin()
+
+        sync("other-admin@kachi.com")
+
+        val withdrawnUser = withdrawnUsers.findAll().single()
+        assertEquals(old.id, withdrawnUser.userId)
+        assertEquals(UserTestFixture.NOW, withdrawnUser.withdrawnAt)
     }
 
     @Test
