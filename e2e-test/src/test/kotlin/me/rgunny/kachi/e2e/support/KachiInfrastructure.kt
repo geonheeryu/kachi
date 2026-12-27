@@ -44,6 +44,9 @@ class KachiInfrastructure : AutoCloseable {
         .waitingFor(Wait.forListeningPort())
 
     val redis: GenericContainer<*> = GenericContainer("redis:7-alpine")
+        .withCommand("redis-server", "--requirepass", REDIS_PASSWORD)
+        // redisKeys의 redis-cli가 읽는 비밀번호
+        .withEnv("REDISCLI_AUTH", REDIS_PASSWORD)
         .withExposedPorts(REDIS_PORT)
         .withNetwork(network)
         .withNetworkAliases(REDIS_ALIAS)
@@ -123,7 +126,7 @@ class KachiInfrastructure : AutoCloseable {
         const val MYSQL_ALIAS = "mysql"
         const val MYSQL_DATABASE = "kachi"
         const val MYSQL_USER = "rgunny"
-        const val MYSQL_PASSWORD = "rgunny"
+        const val MYSQL_PASSWORD = "e2e-user-service"
         const val NOTIFICATION_SERVICE_MYSQL_PASSWORD = "e2e-notification-service"
         const val NOTIFICATION_WORKER_MYSQL_PASSWORD = "e2e-notification-worker"
         const val NOTIFICATION_ROUTING_MYSQL_PASSWORD = "e2e-notification-routing"
@@ -132,6 +135,7 @@ class KachiInfrastructure : AutoCloseable {
         const val MONGO_REPLICA_SET = "rs0"
         const val REDIS_ALIAS = "redis"
         const val REDIS_PORT = 6379
+        const val REDIS_PASSWORD = "e2e-redis"
         const val KAFKA_ALIAS = "kafka"
         const val KAFKA_INTERNAL_PORT = 19092
         const val QDRANT_ALIAS = "qdrant"

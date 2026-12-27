@@ -49,12 +49,27 @@ running_pid() {
   echo "$pid"
 }
 
+# 프로파일 설정이 기본값 없이 요구하는 환경변수 가운데 값이 없는 것의 이름
+missing_env() {
+  local file="$ROOT/$1/src/main/resources/application-$PROFILE.yaml"
+  local key
+  [[ -f "$file" ]] || return 0
+  grep -oE '\$\{[A-Z][A-Z0-9_]*\}' "$file" | tr -d '${}' | sort -u | while read -r key; do
+    [[ -n "${!key:-}" ]] || echo "$key"
+  done
+}
+
 start() {
   local service="$1"
-  local pid
+  local pid missing
   if pid="$(running_pid "$service")"; then
     echo "$service is already running (PID $pid)."
     return
+  fi
+  missing="$(missing_env "$service")"
+  if [[ -n "$missing" ]]; then
+    echo "$service requires" $missing "in .env.$PROFILE." >&2
+    return 1
   fi
 
   mkdir -p "$ROOT/.run" "$ROOT/logs"

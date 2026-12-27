@@ -3,10 +3,10 @@ services:
     image: mysql:8.4
     container_name: kachi-mysql
     environment:
-      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-root}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-}
       MYSQL_DATABASE: ${MYSQL_DATABASE:-kachi}
       MYSQL_USER: ${MYSQL_USER:-rgunny}
-      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-rgunny}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-}
       # 알림용 계정의 비밀번호(비면 그 계정을 만들지 않음)
       NOTIFICATION_SERVICE_MYSQL_PASSWORD: ${NOTIFICATION_SERVICE_MYSQL_PASSWORD:-}
       NOTIFICATION_WORKER_MYSQL_PASSWORD: ${NOTIFICATION_WORKER_MYSQL_PASSWORD:-}
@@ -25,6 +25,15 @@ services:
       interval: 10s
       timeout: 5s
       retries: 10
+    # 기동 전 필수 env 검사(공식 이미지는 빈 volume을 초기화할 때 root 비밀번호만 검사)
+    entrypoint:
+      - sh
+      - -c
+      - |
+        [ -n "$$MYSQL_ROOT_PASSWORD" ] || { echo "MYSQL_ROOT_PASSWORD is required" >&2; exit 1; }
+        [ -n "$$MYSQL_PASSWORD" ] || { echo "MYSQL_PASSWORD is required" >&2; exit 1; }
+        exec docker-entrypoint.sh "$$@"
+      - docker-entrypoint.sh
     command:
       - --character-set-server=utf8mb4
       - --collation-server=utf8mb4_unicode_ci
