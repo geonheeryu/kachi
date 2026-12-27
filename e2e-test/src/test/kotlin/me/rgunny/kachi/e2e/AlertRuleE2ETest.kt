@@ -29,6 +29,10 @@ class AlertRuleE2ETest : KachiObservabilityE2ETestBase() {
         val ONE_ALERT = listOf(emptyMap<String, String>())
         val QUIET = emptyList<Map<String, String>>()
 
+        /** 프로세스의 시작 시각(epoch 초). 두 값은 재기동 전과 뒤의 프로세스를 구분한다. */
+        const val FIRST_START = 1_000
+        const val SECOND_START = 5_000
+
         /** 시계열을 내는 서비스를 나타내는 label. */
         const val AI_SERVICE = "job=\"ai-service\",instance=\"ai-service\""
         const val COLLECTOR_SERVICE = "job=\"collector-service\",instance=\"collector-service\""
@@ -64,25 +68,41 @@ class AlertRuleE2ETest : KachiObservabilityE2ETestBase() {
         /** 39분에 뜬 프로세스의 실행 시간과 첫 scrape 전에 이미 한 번 오른 counter를 만드는 함수. */
         fun raisedBeforeFirstScrape(series: String, service: String = WORKER) = mapOf(
             series to gauge { if (it < 39) null else 1 },
-            uptime(service) to gauge { if (it < 39) null else (it - 39) * 60 + 30 }
+            uptime(service) to gauge { if (it < 39) null else (it - 39) * 60 + 30 },
+            startTime(service) to gauge { if (it < 39) null else SECOND_START }
         )
 
         /** 하나를 센 프로세스가 38분에 꺼지고 39분에 다시 떠 첫 scrape 전에 또 하나를 센 상태를 만드는 함수. */
         fun raisedAgainAfterRestart(series: String, service: String) = mapOf(
             series to gauge { if (it == 38) null else 1 },
-            uptime(service) to gauge { if (it < 38) it * 60 else if (it == 38) null else (it - 39) * 60 + 30 }
+            uptime(service) to gauge { if (it < 38) it * 60 else if (it == 38) null else (it - 39) * 60 + 30 },
+            startTime(service) to gauge { if (it < 38) FIRST_START else if (it == 38) null else SECOND_START }
         )
 
         /** 38분에 꺼진 프로세스가 39분에 0부터 다시 세는 상태를 만드는 함수. */
         fun resetByRestart(series: String, service: String) = mapOf(
             series to gauge { if (it < 38) 1 else if (it == 38) null else 0 },
-            uptime(service) to gauge { if (it < 38) it * 60 else if (it == 38) null else (it - 39) * 60 + 30 }
+            uptime(service) to gauge { if (it < 38) it * 60 else if (it == 38) null else (it - 39) * 60 + 30 },
+            startTime(service) to gauge { if (it < 38) FIRST_START else if (it == 38) null else SECOND_START }
         )
 
         /** 셋을 센 프로세스의 수집만 20분부터 10분 끊긴 상태를 만드는 함수. */
         fun collectionGap(series: String, service: String, valueAfter: Int = 3) = mapOf(
             series to gauge { if (it in 20..29) null else if (it < 20) 3 else valueAfter },
-            uptime(service) to gauge { if (it in 20..29) null else it * 60 }
+            uptime(service) to gauge { if (it in 20..29) null else it * 60 },
+            startTime(service) to gauge { if (it in 20..29) null else FIRST_START }
+        )
+
+        /** 다섯을 센 프로세스가 수집이 끊긴 20분부터 10분 사이에 다시 떠 [valueAfter]를 센 상태를 만드는 함수. */
+        fun restartInCollectionGap(series: String, service: String, valueAfter: Int) = mapOf(
+            series to gauge { if (it in 20..29) null else if (it < 20) 5 else valueAfter },
+            startTime(service) to gauge { if (it in 20..29) null else if (it < 20) FIRST_START else SECOND_START }
+        )
+
+        /** 셋을 센 프로세스가 20분에 하나를 더 센 직후 꺼진 상태를 만드는 함수([restarted]면 21분에 0부터 다시 셈). */
+        fun stoppedAfterRaise(series: String, service: String, restarted: Boolean) = mapOf(
+            series to gauge { if (it < 20) 3 else if (it == 20) 4 else if (restarted) 0 else null },
+            startTime(service) to gauge { if (it <= 20) FIRST_START else if (restarted) SECOND_START else null }
         )
 
         /** 수집 주기 10분마다 한 번 오르는 counter를 만드는 함수. */
@@ -95,6 +115,11 @@ class AlertRuleE2ETest : KachiObservabilityE2ETestBase() {
         fun appearedWith(value: Int) = gauge { if (it < 39) null else value }
 
         fun uptime(service: String) = "process_uptime_seconds{$service}"
+
+        fun startTime(service: String) = "process_start_time_seconds{$service}"
+
+        /** 꺼지지 않은 두 서비스의 시작 시각. */
+        val STARTED_ONCE = mapOf(startTime(AI_SERVICE) to constant(FIRST_START), startTime(STORY_SERVICE) to constant(FIRST_START))
 
         fun providerFailure(provider: String) = "kachi_collector_provider_call_total{result=\"failed\",provider=\"$provider\"}"
 
@@ -257,11 +282,11 @@ class AlertRuleE2ETest : KachiObservabilityE2ETestBase() {
             AlertRuleCase("kachi-outbox-dead", "발행을 포기한 뒤 첫 scrape", mapOf(AI_OUTBOX_DEAD to gauge { if (it < 6) 0 else 2 }), 6, QUIET),
             AlertRuleCase("kachi-outbox-dead", "복구함", mapOf(AI_OUTBOX_DEAD to gauge { if (it in 6..15) 2 else 0 }), 16, QUIET),
 
-            AlertRuleCase("kachi-message-dlt", "기사를 보낸 뒤 첫 scrape", mapOf(ARTICLE_DLT to onceAt(20), SPLIT_REQUEST_DLT to constant(0), AI_DLT to constant(0)), 21, STORY_DLT_ALERT),
-            AlertRuleCase("kachi-message-dlt", "기사와 분리 요청을 함께 보냄", mapOf(ARTICLE_DLT to onceAt(20), SPLIT_REQUEST_DLT to onceAt(20)), 21, STORY_DLT_ALERT),
-            AlertRuleCase("kachi-message-dlt", "두 서비스가 함께 보냄", mapOf(ARTICLE_DLT to onceAt(20), AI_DLT to onceAt(20)), 21, STORY_DLT_ALERT + AI_DLT_ALERT),
-            AlertRuleCase("kachi-message-dlt", "보낸 지 5분 안", mapOf(AI_DLT to onceAt(20)), 25, AI_DLT_ALERT),
-            AlertRuleCase("kachi-message-dlt", "보낸 지 5분이 지남", mapOf(AI_DLT to onceAt(20)), 26, QUIET),
+            AlertRuleCase("kachi-message-dlt", "기사를 보낸 뒤 첫 scrape", mapOf(ARTICLE_DLT to onceAt(20), SPLIT_REQUEST_DLT to constant(0), AI_DLT to constant(0)) + STARTED_ONCE, 21, STORY_DLT_ALERT),
+            AlertRuleCase("kachi-message-dlt", "기사와 분리 요청을 함께 보냄", mapOf(ARTICLE_DLT to onceAt(20), SPLIT_REQUEST_DLT to onceAt(20)) + STARTED_ONCE, 21, STORY_DLT_ALERT),
+            AlertRuleCase("kachi-message-dlt", "두 서비스가 함께 보냄", mapOf(ARTICLE_DLT to onceAt(20), AI_DLT to onceAt(20)) + STARTED_ONCE, 21, STORY_DLT_ALERT + AI_DLT_ALERT),
+            AlertRuleCase("kachi-message-dlt", "보낸 지 5분 안", mapOf(AI_DLT to onceAt(20)) + STARTED_ONCE, 25, AI_DLT_ALERT),
+            AlertRuleCase("kachi-message-dlt", "보낸 지 5분이 지남", mapOf(AI_DLT to onceAt(20)) + STARTED_ONCE, 26, QUIET),
             AlertRuleCase("kachi-message-dlt", "기동 5분 안, 첫 scrape 전에 보냄", raisedBeforeFirstScrape(AI_DLT, AI_SERVICE), 43, AI_DLT_ALERT),
             AlertRuleCase("kachi-message-dlt", "기동 5분 뒤, 첫 scrape 전에 보냄", raisedBeforeFirstScrape(AI_DLT, AI_SERVICE), 44, QUIET),
             AlertRuleCase("kachi-message-dlt", "재기동 직후 보낸 수가 재기동 전의 누계와 같음", raisedAgainAfterRestart(AI_DLT, AI_SERVICE), 39, AI_DLT_ALERT),
@@ -270,6 +295,10 @@ class AlertRuleE2ETest : KachiObservabilityE2ETestBase() {
             AlertRuleCase("kachi-message-dlt", "10분 끊긴 수집이 돌아온 지 4분", collectionGap(AI_DLT, AI_SERVICE), 34, QUIET),
             AlertRuleCase("kachi-message-dlt", "수집이 끊긴 동안 보냄, 수집이 돌아온 직후", collectionGap(AI_DLT, AI_SERVICE, valueAfter = 4), 30, AI_DLT_ALERT),
             AlertRuleCase("kachi-message-dlt", "수집이 끊긴 동안 보냄, 수집이 돌아온 지 5분", collectionGap(AI_DLT, AI_SERVICE, valueAfter = 4), 35, QUIET),
+            AlertRuleCase("kachi-message-dlt", "수집이 끊긴 동안 재기동하고 보냄", restartInCollectionGap(AI_DLT, AI_SERVICE, valueAfter = 1), 30, AI_DLT_ALERT),
+            AlertRuleCase("kachi-message-dlt", "수집이 끊긴 동안 재기동하고 보내지 않음", restartInCollectionGap(AI_DLT, AI_SERVICE, valueAfter = 0), 30, QUIET),
+            AlertRuleCase("kachi-message-dlt", "보낸 직후 꺼짐", stoppedAfterRaise(AI_DLT, AI_SERVICE, restarted = false), 21, AI_DLT_ALERT),
+            AlertRuleCase("kachi-message-dlt", "보낸 직후 재기동함", stoppedAfterRaise(AI_DLT, AI_SERVICE, restarted = true), 21, AI_DLT_ALERT),
             AlertRuleCase("kachi-message-dlt", "보낸 적이 있는 서비스가 꺼짐", mapOf(AI_DLT to gauge { if (it < 20) 3 else null }), 22, QUIET),
 
             AlertRuleCase("kachi-routing-dlt", "포기한 뒤 첫 scrape", mapOf(ROUTING_DLT to onceAt(20)), 21, ONE_ALERT),

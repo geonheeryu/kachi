@@ -400,9 +400,10 @@ groups:
             datasourceUid: prometheus
             model:
               refId: A
-              # 기동 5분 안: counter의 지금 값(첫 scrape 전에 오른 값에는 비교할 앞 값이 없음)
-              # 그 밖: 5분 전까지의 마지막 값보다 큰 counter(수집이 끊긴 동안 오른 값 포함)
-              expr: 'sum by (job) ((({__name__=~"kachi_(story|ai)_dlt_total"} and on (job, instance) (process_uptime_seconds < 300)) > 0) or ({__name__=~"kachi_(story|ai)_dlt_total"} > last_over_time({__name__=~"kachi_(story|ai)_dlt_total"}[1d] offset 5m)))'
+              # 첫째 항: 5분 전에 없던 프로세스의 지금 값
+              # 둘째 항: 5분 증가분(발행 직후 꺼진 프로세스의 값 포함)
+              # 셋째 항: 5분 전까지의 마지막 값보다 큰 counter(수집이 끊긴 동안 오른 값 포함)
+              expr: 'sum by (job) (({__name__=~"kachi_(story|ai)_dlt_total"} unless on (job, instance) (process_start_time_seconds == last_over_time(process_start_time_seconds[1d] offset 5m))) > 0 or increase({__name__=~"kachi_(story|ai)_dlt_total"}[5m]) > 0 or {__name__=~"kachi_(story|ai)_dlt_total"} > last_over_time({__name__=~"kachi_(story|ai)_dlt_total"}[1d] offset 5m))'
               instant: true
               range: false
           - refId: C
