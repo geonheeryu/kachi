@@ -1,6 +1,7 @@
 package me.rgunny.kachi.e2e
 
 import me.rgunny.kachi.e2e.support.DashboardQuery
+import me.rgunny.kachi.e2e.support.KafkaSupport
 import me.rgunny.kachi.e2e.support.NotificationStore
 import me.rgunny.kachi.e2e.support.StoryMarker
 import me.rgunny.kachi.e2e.support.TestKeyword
@@ -80,6 +81,16 @@ class DashboardE2ETest : KachiObservabilityE2ETestBase() {
         val rules = listOf("kachi-consumer-absent", "kachi-kafka-unreadable")
 
         assertEquals(emptyList(), awaitUntilNone(METRICS_TIMEOUT) { rules.flatMap { observability.alertRuleResult(http, it) } })
+    }
+
+    @Test
+    @DisplayName("처리하지 못한 발송 메시지를 DLT로 보내면 DLT 메시지 도착의 식이 그 서비스와 topic을 낸다")
+    fun countDeadLetter() {
+        val deadLetter = mapOf("job" to "notification-worker", "topic" to "notification.dispatch.dlt")
+
+        kafka.send(KafkaSupport.TOPIC_NOTIFICATION_DISPATCH, key = "unreadable", value = "unreadable")
+
+        assertEquals(emptyList(), awaitUntilNone(METRICS_TIMEOUT) { listOf(deadLetter) - observability.alertingLabels(http, "kachi-dlt-arrived") })
     }
 
     @Test

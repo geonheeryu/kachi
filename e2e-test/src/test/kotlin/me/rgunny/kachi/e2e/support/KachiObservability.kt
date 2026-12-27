@@ -118,6 +118,13 @@ class KachiObservability(network: Network, kafkaBootstrap: String, private val s
         return query(http, expressionOf(provisionedRules(http).single { it.path("uid").asString() == uid }))
     }
 
+    /** 장애 알람 규칙의 식이 0보다 큰 값을 낸 시계열의 label을 모으는 함수. */
+    fun alertingLabels(http: JsonHttp, uid: String): List<Map<String, String>> {
+        return alertRuleResult(http, uid)
+            .filter { it.path("value").path(1).asString().toDouble() > 0 }
+            .map { series -> series.path("metric").properties().associate { (name, value) -> name to value.asString() } }
+    }
+
     fun alertRuleExpressions(http: JsonHttp): List<String> = provisionedRules(http).map(::expressionOf)
 
     /** 장애 알람 규칙마다 마지막 평가의 결과를 읽는 함수. */

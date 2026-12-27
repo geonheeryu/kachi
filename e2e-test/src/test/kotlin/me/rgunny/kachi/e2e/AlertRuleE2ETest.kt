@@ -113,6 +113,21 @@ class AlertRuleE2ETest : KachiObservabilityE2ETestBase() {
             members("notification-routing") to gauge { if (it < 10) 1 else null }
         )
 
+        /** 오래 떠 있던 worker가 39분에 DLT로 첫 메시지를 보낸 상태. */
+        val FIRST_DLT = mapOf(DISPATCH_DLT to appearedWith(1), uptime(WORKER) to aging())
+
+        /** DLT로 한 번 보낸 worker가 39분에 다시 떠서 첫 scrape 전에 또 한 번 보낸 상태. */
+        val DLT_AFTER_RESTART = mapOf(
+            DISPATCH_DLT to gauge { if (it == 38) null else 1 },
+            uptime(WORKER) to gauge { if (it < 38) it * 60 else if (it == 38) null else (it - 39) * 60 + 30 }
+        )
+
+        /** DLT로 보낸 적이 있는 worker의 수집만 20분부터 10분 끊긴 상태. */
+        val COLLECTION_GAP = mapOf(
+            DISPATCH_DLT to gauge { if (it in 20..29) null else 3 },
+            uptime(WORKER) to gauge { if (it in 20..29) null else it * 60 }
+        )
+
         val AI_SERVICE_DOWN = mapOf("up{$AI_SERVICE}" to gauge { if (it < 20) 1 else 0 })
 
         val INFERENCE_DOWN = mapOf(inferenceCall("EMBEDDING", "failed", "INFERENCE_TIMEOUT") to counter { if (it >= 50) 1 else 0 })
@@ -142,8 +157,12 @@ class AlertRuleE2ETest : KachiObservabilityE2ETestBase() {
             AlertRuleCase("kachi-recovery-dead", "기동 5분 안, 첫 scrape 전의 DEAD", raisedBeforeFirstScrape(RECOVERY_DEAD), 43, ONE_ALERT),
             AlertRuleCase("kachi-recovery-dead", "기동 5분 뒤, 첫 scrape 전의 DEAD", raisedBeforeFirstScrape(RECOVERY_DEAD), 44, QUIET),
 
-            AlertRuleCase("kachi-dlt-arrived", "첫 메시지를 보냄", mapOf(DISPATCH_DLT to appearedWith(1)), 39, DISPATCH_DLT_ALERT),
-            AlertRuleCase("kachi-dlt-arrived", "첫 메시지를 보낸 지 5분이 지남", mapOf(DISPATCH_DLT to appearedWith(1)), 44, QUIET),
+            AlertRuleCase("kachi-dlt-arrived", "첫 메시지를 보냄", FIRST_DLT, 39, DISPATCH_DLT_ALERT),
+            AlertRuleCase("kachi-dlt-arrived", "첫 메시지를 보낸 지 5분이 지남", FIRST_DLT, 44, QUIET),
+            AlertRuleCase("kachi-dlt-arrived", "재기동 직후 보낸 수가 재기동 전의 누계와 같음", DLT_AFTER_RESTART, 39, DISPATCH_DLT_ALERT),
+            AlertRuleCase("kachi-dlt-arrived", "재기동 직후 보낸 지 5분이 지남", DLT_AFTER_RESTART, 45, QUIET),
+            AlertRuleCase("kachi-dlt-arrived", "10분 끊긴 수집이 돌아온 직후", COLLECTION_GAP, 30, QUIET),
+            AlertRuleCase("kachi-dlt-arrived", "10분 끊긴 수집이 돌아온 지 4분", COLLECTION_GAP, 34, QUIET),
             AlertRuleCase("kachi-dlt-arrived", "다음 메시지를 보냄", mapOf(DISPATCH_DLT to gauge { if (it < 20) 3 else 4 }), 20, DISPATCH_DLT_ALERT),
             AlertRuleCase("kachi-dlt-arrived", "보낸 적이 있는 서비스가 꺼짐", mapOf(DISPATCH_DLT to gauge { if (it < 20) 3 else null }), 30, QUIET),
 

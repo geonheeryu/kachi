@@ -121,8 +121,11 @@ groups:
             datasourceUid: prometheus
             model:
               refId: A
-              # Kafka client가 topic마다 보낸 수(첫 메시지를 보낸 뒤에 생겨 처음 생긴 시계열은 지금 값을 셈)
-              expr: 'sum by (job, topic) ((kafka_producer_topic_record_send_total{topic=~".+[.]dlt"} unless last_over_time(kafka_producer_topic_record_send_total{topic=~".+[.]dlt"}[2m] offset 5m)) or increase(kafka_producer_topic_record_send_total{topic=~".+[.]dlt"}[5m]))'
+              # Kafka client가 topic마다 보낸 수(첫 메시지를 보낸 뒤에야 생기는 시계열)
+              # 기동 5분 30초 안: 지금 값(재기동 전의 누계와 같으면 increase가 세지 못함, 30초는 다음 줄의 조건과 이어지는 여유)
+              # 그 뒤 처음 생긴 시계열: 지금 값(수집이 끊겼다 돌아온 시계열과 구분하려고 5분 전에도 그 서비스를 수집했는지 봄)
+              # 그 밖: 5분 증가분
+              expr: 'sum by (job, topic) ((kafka_producer_topic_record_send_total{topic=~".+[.]dlt"} and on (job, instance) (process_uptime_seconds < 330)) or ((kafka_producer_topic_record_send_total{topic=~".+[.]dlt"} unless kafka_producer_topic_record_send_total{topic=~".+[.]dlt"} offset 5m) and on (job, instance) (process_uptime_seconds offset 5m)) or increase(kafka_producer_topic_record_send_total{topic=~".+[.]dlt"}[5m]))'
               instant: true
               range: false
           - refId: C
