@@ -48,7 +48,7 @@
 
 이슈 #260에서 소셜 로그인 쿠키를 `KACHI_OAUTH2_COOKIE_SECRET`으로 서명하는 PR을 병합하기 전에 모두 넣는다. 쿠키의 비밀 값은 그 PR부터, 나머지 필수 값은 그 값을 읽는 PR부터 없으면 `local`에서도 받는 서비스가 기동하지 않는다.
 
-1. 저장소 루트에서 아래 명령을 한 번 실행한다. `KACHI_ADMIN_EMAIL`과 `KACHI_JWT_ADDITIONAL_PUBLIC_KEYS`를 뺀 15개를 만들어 `.env.local` 끝에 붙이고, 파일을 본인만 읽을 수 있게 한다. 값은 화면에 나오지 않는다. 만들 키가 파일에 이미 있으면 붙이지 않는다.
+1. 저장소 루트에서 아래 명령을 한 번 실행한다. `KACHI_ADMIN_EMAIL`과 `KACHI_JWT_ADDITIONAL_PUBLIC_KEYS`를 뺀 15개를 만들어 `.env.local` 끝에 붙이고, 파일을 본인만 읽을 수 있게 한다. 값은 화면에 나오지 않는다. 만들 키 가운데 하나라도 값이 이미 있으면 붙이지 않는다.
 2. `.env.local`에 `KACHI_ADMIN_EMAIL`을 적는다. 소셜 로그인에 쓰지 않는 이메일을 넣는다.
    - 예: `KACHI_ADMIN_EMAIL=admin@kachi.local`
 
@@ -98,7 +98,7 @@ chmod 600 .env.local
 ## 2. Testcontainers 실행 조건
 
 - [ ] Docker Desktop을 켠다.
-- [ ] 셸에 `DOCKER_HOST=unix://$HOME/.docker/run/docker.sock`을 설정한다. env 파일에 적은 값은 테스트에 전달되지 않는다.
+- [ ] 셸에 `DOCKER_HOST=unix://$HOME/.docker/run/docker.sock`을 설정한다. env 파일에 적은 `DOCKER_HOST`는 읽지 않는다.
 - [ ] Gradle 데몬이 이미 실행 중이었다면 `./gradlew --stop`으로 재시작한다.
 
 세 조건이 모두 맞아야 통합 테스트가 통과한다.
