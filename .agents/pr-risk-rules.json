@@ -74,6 +74,13 @@
       "paths": ["docs/README.md", "docs/개발가이드.md", "docs/패키지구조.md", "docs/아키텍처.md", "docs/테스트전략.md", "docs/알림-멱등-가드.md", "docs/도메인모델*.md", "docs/용어사전.md", "docs/decisions/**", "docs/user-intervention.md", "docs/SDD.md"]
     },
     {
+      "id": "current-doc",
+      "tier": "low",
+      "reason": "지금 동작을 적은 문서를 바꾼다",
+      "paths": ["docs/*.md", "README.md", "*/README.md"],
+      "read": true
+    },
+    {
       "id": "docs",
       "tier": "low",
       "reason": "문서만 바꾼다",
