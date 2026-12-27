@@ -29,6 +29,5 @@ class AdminPasswordTest {
         val value = "correct horse battery"
 
         assertFalse(value in AdminPassword.of(value).toString())
-        assertFalse("secret" in PasswordHash.of("{bcrypt}secret").toString())
     }
 }

@@ -11,7 +11,7 @@ class AdminCredential private constructor(
     val passwordHash: PasswordHash,
     /** 마지막 성공이나 거부 뒤에 비밀번호를 확인한 횟수. */
     val attemptCount: Int,
-    /** 이 시각 전까지 로그인을 거부함(거부하지 않았으면 null). */
+    /** 로그인 거부가 끝나는 시각(시도 횟수를 다 쓰지 않았으면 null). */
     val lockedUntil: Instant?
 ) {
 
@@ -25,7 +25,12 @@ class AdminCredential private constructor(
         val LOCK_DURATION: Duration = Duration.ofMinutes(15)
 
         fun create(userId: UserId, passwordHash: PasswordHash): AdminCredential {
-            return AdminCredential(userId, passwordHash, attemptCount = 0, lockedUntil = null)
+            return AdminCredential(
+                userId = userId,
+                passwordHash = passwordHash,
+                attemptCount = 0,
+                lockedUntil = null
+            )
         }
 
         fun restore(
@@ -34,7 +39,12 @@ class AdminCredential private constructor(
             attemptCount: Int,
             lockedUntil: Instant?
         ): AdminCredential {
-            return AdminCredential(userId, passwordHash, attemptCount, lockedUntil)
+            return AdminCredential(
+                userId = userId,
+                passwordHash = passwordHash,
+                attemptCount = attemptCount,
+                lockedUntil = lockedUntil
+            )
         }
     }
 
@@ -48,17 +58,30 @@ class AdminCredential private constructor(
 
         val attempts = if (attemptCount == MAX_ATTEMPTS) 1 else attemptCount + 1
 
-        return AdminCredential(
-            userId = userId,
-            passwordHash = passwordHash,
+        return copy(
             attemptCount = attempts,
             lockedUntil = if (attempts == MAX_ATTEMPTS) now.plus(LOCK_DURATION) else null
         )
     }
 
-    fun succeed(): AdminCredential = create(userId, passwordHash)
+    fun succeed(): AdminCredential = copy(attemptCount = 0, lockedUntil = null)
 
-    fun changePassword(passwordHash: PasswordHash): AdminCredential = create(userId, passwordHash)
+    fun changePassword(passwordHash: PasswordHash): AdminCredential {
+        return copy(passwordHash = passwordHash, attemptCount = 0, lockedUntil = null)
+    }
 
     fun isLocked(now: Instant): Boolean = lockedUntil != null && now.isBefore(lockedUntil)
+
+    private fun copy(
+        passwordHash: PasswordHash = this.passwordHash,
+        attemptCount: Int,
+        lockedUntil: Instant?
+    ): AdminCredential {
+        return AdminCredential(
+            userId = userId,
+            passwordHash = passwordHash,
+            attemptCount = attemptCount,
+            lockedUntil = lockedUntil
+        )
+    }
 }

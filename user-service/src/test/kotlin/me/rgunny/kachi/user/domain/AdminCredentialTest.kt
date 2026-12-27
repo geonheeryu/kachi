@@ -24,6 +24,7 @@ class AdminCredentialTest {
         val attempted = attempt(credential, times = 9)
 
         assertEquals(9, attempted.attemptCount)
+        assertEquals(0, credential.attemptCount)
         assertFalse(attempted.isLocked(now))
     }
 
@@ -56,21 +57,26 @@ class AdminCredentialTest {
     @Test
     @DisplayName("열 번째 시도의 비밀번호가 맞으면 횟수와 거부를 지운다")
     fun clearAttemptsOnSuccess() {
-        val succeeded = attempt(credential, times = 10).succeed()
+        val locked = attempt(credential, times = 10)
+        val succeeded = locked.succeed()
 
         assertEquals(0, succeeded.attemptCount)
         assertFalse(succeeded.isLocked(now))
         assertEquals(hash, succeeded.passwordHash)
+        assertTrue(locked.isLocked(now))
     }
 
     @Test
     @DisplayName("비밀번호를 바꾸면 횟수와 거부를 지운다")
     fun clearAttemptsOnPasswordChange() {
-        val changed = attempt(credential, times = 10).changePassword(PasswordHash.of("{bcrypt}second"))
+        val locked = attempt(credential, times = 10)
+        val changed = locked.changePassword(PasswordHash.of("{bcrypt}second"))
 
-        assertEquals("{bcrypt}second", changed.passwordHash.value)
+        assertEquals(PasswordHash.of("{bcrypt}second"), changed.passwordHash)
         assertEquals(0, changed.attemptCount)
         assertNull(changed.lockedUntil)
+        assertEquals(hash, locked.passwordHash)
+        assertEquals(10, locked.attemptCount)
     }
 
     @Test
