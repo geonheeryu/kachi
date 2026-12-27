@@ -40,6 +40,10 @@ class AlertRuleE2ETest : KachiObservabilityE2ETestBase() {
         const val DLT_PERSISTED = "kachi_notification_dlt_persist_total{result=\"persisted\",$WORKER}"
         const val ROUTING_DLT = "kachi_notification_routing_dlt_total{$ROUTING}"
 
+        /** broker가 살아 있으면 늘 나오는 시계열. */
+        const val SUMMARY_TOPIC = "kafka_topic_partition_current_offset{topic=\"ai.summary.created\",partition=\"0\"}"
+        const val EXPORTER_UP = "up{job=\"kafka-exporter\",instance=\"kafka-exporter\"}"
+
         const val COLLECTION_RUN = "kachi_collector_run_total{result=\"succeeded\"}"
         const val COLLECTION_PARTIAL_RUN = "kachi_collector_run_total{result=\"partially_failed\"}"
         const val PENDING_AGE = "kachi_ai_story_pending_oldest_age_seconds"
@@ -84,9 +88,31 @@ class AlertRuleE2ETest : KachiObservabilityE2ETestBase() {
 
         fun inProgressAge(status: String) = "kachi_notification_in_progress_oldest_age_seconds{status=\"$status\"}"
 
-        fun lag(topic: String) = "kafka_consumer_fetch_manager_records_lag{topic=\"$topic\",partition=\"0\",$ROUTING}"
+        fun lag(partition: Int = 0) =
+            "kafka_consumergroup_lag{consumergroup=\"notification-routing\",topic=\"ai.summary.created\",partition=\"$partition\"}"
+
+        fun members(group: String) = "kafka_consumergroup_members{consumergroup=\"$group\"}"
 
         fun processed(result: String) = "spring_kafka_listener_seconds_count{result=\"$result\",$AI_SERVICE}"
+
+        val SUMMARY_LAG_ALERT = listOf(mapOf("consumergroup" to "notification-routing", "topic" to "ai.summary.created"))
+
+        fun absent(group: String) = mapOf("consumergroup" to group)
+
+        /** 10분부터 [lost]의 값만 [after]로 바뀌고 나머지 소비 그룹에는 소비자가 있는 상태를 만드는 함수. */
+        fun consumerLost(lost: String, after: Int?) = CONSUMER_GROUPS.associate { group ->
+            members(group) to gauge { if (group == lost && it >= 10) after else 1 }
+        } + (SUMMARY_TOPIC to constant(5))
+
+        val CONSUMER_GROUPS = listOf(
+            "story-service", "ai-service", "notification-routing", "notification-service", "notification-worker", "notification-worker-dlt"
+        )
+
+        /** 10분부터 broker가 응답하지 않는 상태. */
+        val BROKER_DOWN = mapOf(
+            EXPORTER_UP to constant(1), SUMMARY_TOPIC to gauge { if (it < 10) 5 else null },
+            members("notification-routing") to gauge { if (it < 10) 1 else null }
+        )
 
         val AI_SERVICE_DOWN = mapOf("up{$AI_SERVICE}" to gauge { if (it < 20) 1 else 0 })
 
@@ -221,9 +247,19 @@ class AlertRuleE2ETest : KachiObservabilityE2ETestBase() {
             AlertRuleCase("kachi-notification-stuck", "한 상태에 5분 넘게 멈춤", mapOf(inProgressAge("RETRY_WAIT") to aging(), inProgressAge("PROCESSING") to gauge { it % 3 * 10 }), 7, listOf(mapOf("status" to "RETRY_WAIT"))),
             AlertRuleCase("kachi-notification-stuck", "5분을 머묾", mapOf(inProgressAge("RETRY_WAIT") to aging()), 5, QUIET),
 
-            AlertRuleCase("kachi-consumer-late", "30분 동안 다 읽지 못함", mapOf(lag("ai.summary.created") to gauge { if (it < 11) 0 else 5 }), 41, listOf(mapOf("job" to "notification-routing", "topic" to "ai.summary.created"))),
-            AlertRuleCase("kachi-consumer-late", "다 읽지 못한 지 29분", mapOf(lag("ai.summary.created") to gauge { if (it < 11) 0 else 5 }), 40, QUIET),
-            AlertRuleCase("kachi-consumer-late", "가끔 다 읽음", mapOf(lag("ai.summary.created") to gauge { if (it % 6 == 5) 0 else 5 }), 60, QUIET),
+            AlertRuleCase("kachi-consumer-late", "30분 동안 다 처리하지 못함", mapOf(lag() to gauge { if (it < 11) 0 else 5 }), 41, SUMMARY_LAG_ALERT),
+            AlertRuleCase("kachi-consumer-late", "다 처리하지 못한 지 29분", mapOf(lag() to gauge { if (it < 11) 0 else 5 }), 40, QUIET),
+            AlertRuleCase("kachi-consumer-late", "가끔 다 처리함", mapOf(lag() to gauge { if (it % 6 == 5) 0 else 5 }), 60, QUIET),
+            AlertRuleCase("kachi-consumer-late", "commit한 적 없는 partition이 함께 있음", mapOf(lag() to constant(1), lag(partition = 1) to constant(-1)), 40, SUMMARY_LAG_ALERT),
+
+            AlertRuleCase("kachi-consumer-absent", "한 그룹의 소비자가 없어진 지 5분", consumerLost("notification-worker-dlt", after = 0), 15, listOf(absent("notification-worker-dlt"))),
+            AlertRuleCase("kachi-consumer-absent", "한 그룹의 소비자가 없어진 지 4분", consumerLost("notification-worker-dlt", after = 0), 14, QUIET),
+            AlertRuleCase("kachi-consumer-absent", "Kafka가 소비자 없는 그룹을 지움", consumerLost("notification-routing", after = null), 60, listOf(absent("notification-routing"))),
+            AlertRuleCase("kachi-consumer-absent", "broker가 죽음", BROKER_DOWN, 60, QUIET),
+
+            AlertRuleCase("kachi-kafka-unreadable", "broker가 죽은 지 2분", BROKER_DOWN, 12, listOf(mapOf("job" to "kafka-exporter", "instance" to "kafka-exporter"))),
+            AlertRuleCase("kachi-kafka-unreadable", "broker가 죽은 지 1분", BROKER_DOWN, 11, QUIET),
+            AlertRuleCase("kachi-kafka-unreadable", "exporter가 죽음", mapOf(EXPORTER_UP to constant(0)), 60, QUIET),
 
             AlertRuleCase("kachi-consumer-failing", "메시지 하나에 걸린 지 26분", CONSUMER_STUCK, 47, listOf(mapOf("job" to "ai-service"))),
             AlertRuleCase("kachi-consumer-failing", "메시지 하나에 걸린 지 25분", CONSUMER_STUCK, 46, QUIET),

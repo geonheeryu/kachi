@@ -11,11 +11,18 @@ import java.nio.file.Files
 import java.nio.file.Path
 
 /**
- * 저장소의 설정 파일로 띄운 Prometheus와 Grafana.
+ * 저장소의 설정 파일로 띄운 Prometheus와 Grafana, Kafka의 지표를 내는 exporter.
  *
  * Prometheus 설정은 서비스 주소와 수집 간격만 바꾼다.
  */
-class KachiObservability(network: Network, private val services: List<KachiServiceContainer>) : AutoCloseable {
+class KachiObservability(network: Network, kafkaBootstrap: String, private val services: List<KachiServiceContainer>) : AutoCloseable {
+    private val kafkaExporter: GenericContainer<*> = GenericContainer("danielqsj/kafka-exporter@sha256:c3e9a1ee6bdaea3f912e59d6faf2acde71264fa6182823bdd4626dd67fbc3451")
+        .withCommand("--kafka.server=$kafkaBootstrap", "--kafka.version=3.9.1", "--topic.exclude=^__.*", "--group.exclude=^console-consumer-.*")
+        .withExposedPorts(KAFKA_EXPORTER_PORT)
+        .withNetwork(network)
+        .withNetworkAliases(KAFKA_EXPORTER_ALIAS)
+        .waitingFor(Wait.forHttp("/healthz").forPort(KAFKA_EXPORTER_PORT).forStatusCode(200))
+
     private val prometheus: GenericContainer<*> = GenericContainer("prom/prometheus:v2.55.1")
         .withCopyToContainer(Transferable.of(prometheusConfig(services)), "/etc/prometheus/prometheus.yml")
         .withExposedPorts(PROMETHEUS_PORT)
@@ -41,6 +48,7 @@ class KachiObservability(network: Network, private val services: List<KachiServi
         get() = "http://${grafana.host}:${grafana.getMappedPort(GRAFANA_PORT)}"
 
     fun start() {
+        kafkaExporter.start()
         prometheus.start()
         grafana.start()
     }
@@ -105,6 +113,11 @@ class KachiObservability(network: Network, private val services: List<KachiServi
         }
     }
 
+    /** 장애 알람 규칙의 식을 Prometheus에 보내 나온 시계열을 모으는 함수. */
+    fun alertRuleResult(http: JsonHttp, uid: String): List<JsonNode> {
+        return query(http, expressionOf(provisionedRules(http).single { it.path("uid").asString() == uid }))
+    }
+
     fun alertRuleExpressions(http: JsonHttp): List<String> = provisionedRules(http).map(::expressionOf)
 
     /** 장애 알람 규칙마다 마지막 평가의 결과를 읽는 함수. */
@@ -147,6 +160,7 @@ class KachiObservability(network: Network, private val services: List<KachiServi
     override fun close() {
         grafana.stop()
         prometheus.stop()
+        kafkaExporter.stop()
     }
 
     private fun provisionedRules(http: JsonHttp): List<JsonNode> {
@@ -191,6 +205,10 @@ class KachiObservability(network: Network, private val services: List<KachiServi
         /** datasource 파일의 주소에 든 이름. */
         const val PROMETHEUS_ALIAS = "prometheus"
         const val PROMETHEUS_PORT = 9090
+
+        /** Prometheus 설정의 주소에 든 이름과 포트. */
+        const val KAFKA_EXPORTER_ALIAS = "kafka-exporter"
+        const val KAFKA_EXPORTER_PORT = 9308
         const val GRAFANA_PORT = 3000
         const val NEVER_EVALUATED = "0001-01-01"
         const val RULE_TEST_DIRECTORY = "/tmp/rule-test"

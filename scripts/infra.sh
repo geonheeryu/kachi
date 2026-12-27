@@ -18,9 +18,10 @@ usage() {
 Usage: ./scripts/infra.sh <target> <start|stop|restart|status|logs|reset>
 
 Targets:
-  mysql, redis, mongo, kafka, tei, qdrant, prometheus, grafana, observability
+  mysql, redis, mongo, kafka, tei, qdrant, prometheus, grafana, kafka-exporter, observability
   user, collector, ai, notification, story, core, all
 
+  kafka-exporter와 observability의 start는 Kafka가 꺼져 있으면 함께 띄운다.
   reset은 컨테이너와 데이터 volume을 지운다. tei는 모델 가중치라 reset 대상에서 뺀다.
 EOF
 }
@@ -56,16 +57,16 @@ reset_services() {
 
 services() {
   case "$1" in
-    mysql|redis|mongo|kafka|qdrant|prometheus|grafana) echo "$1" ;;
+    mysql|redis|mongo|kafka|qdrant|prometheus|grafana|kafka-exporter) echo "$1" ;;
     tei) echo "tei-embedding tei-reranker" ;;
-    observability) echo "prometheus grafana" ;;
+    observability) echo "prometheus kafka-exporter grafana" ;;
     user) echo "mysql redis" ;;
     collector) echo "mongo" ;;
     ai) echo "mongo kafka" ;;
     notification) echo "mysql mongo redis kafka" ;;
     story) echo "mongo kafka tei-embedding tei-reranker qdrant" ;;
     core) echo "mysql redis mongo kafka" ;;
-    all) echo "mysql redis mongo kafka tei-embedding tei-reranker qdrant prometheus grafana" ;;
+    all) echo "mysql redis mongo kafka tei-embedding tei-reranker qdrant prometheus kafka-exporter grafana" ;;
     *) return 1 ;;
   esac
 }

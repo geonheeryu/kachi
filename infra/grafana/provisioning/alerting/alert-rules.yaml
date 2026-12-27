@@ -495,8 +495,9 @@ groups:
             datasourceUid: prometheus
             model:
               refId: A
-              # 최근 10분 동안 한 번도 다 읽지 못한 topic(순간의 수는 한 번의 수집으로도 커짐)
-              expr: 'sum by (job, topic) (max by (job, topic, partition) (min_over_time(kafka_consumer_fetch_manager_records_lag{topic=~".+[.].+"}[10m])))'
+              # 최근 10분 동안 한 번도 다 처리하지 못한 topic(순간의 수는 한 번의 수집으로도 커짐)
+              # -1은 그 partition에 commit한 적이 없다는 표시
+              expr: 'sum by (consumergroup, topic) (clamp_min(min_over_time(kafka_consumergroup_lag[10m]), 0))'
               instant: true
               range: false
           - refId: C
@@ -513,7 +514,70 @@ groups:
         execErrState: Error
         for: 20m
         annotations:
-          summary: '{{ if $values.C }}{{ $labels.job }}: {{ $labels.topic }}의 메시지를 30분 넘게 다 읽지 못하고 있다.{{ else }}Prometheus에서 소비하지 못한 메시지의 수를 읽지 못했다.{{ end }}'
+          summary: '{{ if $values.C }}{{ $labels.consumergroup }}: {{ $labels.topic }}의 메시지를 30분 넘게 다 처리하지 못하고 있다.{{ else }}Prometheus에서 남은 메시지의 수를 읽지 못했다.{{ end }}'
+
+      - uid: kachi-consumer-absent
+        title: 소비자 없음
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 600
+              to: 0
+            datasourceUid: prometheus
+            model:
+              refId: A
+              # 있어야 할 소비 그룹(Kafka는 소비자가 없는 그룹을 7일 뒤에 지움)
+              # Kafka를 읽지 못하는 동안은 제외(Kafka 응답 없음이 알림)
+              expr: '(label_replace(vector(1), "consumergroup", "story-service", "", "") or label_replace(vector(1), "consumergroup", "ai-service", "", "") or label_replace(vector(1), "consumergroup", "notification-routing", "", "") or label_replace(vector(1), "consumergroup", "notification-service", "", "") or label_replace(vector(1), "consumergroup", "notification-worker", "", "") or label_replace(vector(1), "consumergroup", "notification-worker-dlt", "", "")) unless on (consumergroup) (kafka_consumergroup_members > 0) and on () (count(kafka_topic_partition_current_offset) > 0)'
+              instant: true
+              range: false
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator:
+                    type: gt
+                    params: [0]
+        noDataState: OK
+        execErrState: Error
+        for: 5m
+        annotations:
+          summary: '{{ if $values.C }}{{ $labels.consumergroup }}: 메시지를 읽는 소비자가 5분 넘게 없다.{{ else }}Prometheus에서 소비자의 수를 읽지 못했다.{{ end }}'
+
+      - uid: kachi-kafka-unreadable
+        title: Kafka 응답 없음
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 600
+              to: 0
+            datasourceUid: prometheus
+            model:
+              refId: A
+              # exporter는 broker가 죽어도 응답하고 topic의 값만 내지 않음
+              expr: 'up{job="kafka-exporter"} unless on () (count(kafka_topic_partition_current_offset) > 0)'
+              instant: true
+              range: false
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator:
+                    type: gt
+                    params: [0]
+        noDataState: OK
+        execErrState: Error
+        for: 2m
+        annotations:
+          summary: '{{ if $values.C }}Kafka에서 topic을 2분 넘게 읽지 못하고 있다.{{ else }}Prometheus에서 Kafka의 상태를 읽지 못했다.{{ end }}'
 
       - uid: kachi-consumer-failing
         title: 소비 실패 반복

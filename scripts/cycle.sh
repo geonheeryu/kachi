@@ -33,7 +33,6 @@ load_env "$ROOT/.env"
 export SPRING_PROFILES_ACTIVE="$PROFILE"
 
 MONGO_CONTAINER="${MONGO_CONTAINER:-kachi-mongo}"
-KAFKA_CONTAINER="${KAFKA_CONTAINER:-kachi-kafka}"
 PROMETHEUS_CONTAINER="${PROMETHEUS_CONTAINER:-kachi-prometheus}"
 USER_SERVICE_URL="${KACHI_USER_SERVICE_BASE_URL:-http://localhost:8080}"
 HEALTH_TIMEOUT="${HEALTH_TIMEOUT:-180}"
@@ -52,7 +51,7 @@ usage() {
 Usage: ./scripts/cycle.sh <start|stop|status|reset>
 
   start   TEI(tei-embedding tei-reranker) -> 인프라(mysql redis mongo kafka qdrant)
-          -> Mongo index -> prometheus -> user-service -> 나머지 6개 -> grafana 순으로 띄운다.
+          -> Mongo index -> kafka-exporter -> prometheus -> user-service -> 나머지 6개 -> grafana 순으로 띄운다.
           health 확인에 실패한 서비스가 있으면 grafana를 띄우지 않고 실패한다.
   stop    observability를 먼저 내리고 서비스 7개, 인프라, TEI를 내린다.
   status  서비스, 인프라, TEI, observability 상태를 본다.
@@ -83,20 +82,6 @@ wait_for_health() {
     sleep 1
   done
   echo "$name did not become healthy in ${HEALTH_TIMEOUT}s: $url" >&2
-  return 1
-}
-
-# compose의 kafka에는 healthcheck가 없어 --wait가 broker를 기다리지 않는다. 토픽 목록이 나올 때까지 기다린다.
-wait_for_kafka() {
-  local i
-  for ((i = 0; i < 60; i++)); do
-    if docker exec "$KAFKA_CONTAINER" /opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --list >/dev/null 2>&1; then
-      echo "kafka is ready."
-      return 0
-    fi
-    sleep 1
-  done
-  echo "kafka did not become ready in 60s" >&2
   return 1
 }
 
@@ -197,8 +182,8 @@ start() {
   wait_for_tei || return 1
   "$INFRA" core start || return 1
   "$INFRA" qdrant start || return 1
-  wait_for_kafka || return 1
   create_mongo_indexes || return 1
+  "$INFRA" kafka-exporter start || return 1
   start_prometheus || return 1
   compile_all || return 1
 

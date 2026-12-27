@@ -76,3 +76,9 @@ scrape_configs:
       - targets: ["qdrant:6333"]
         labels:
           application: qdrant
+
+  - job_name: kafka-exporter
+    static_configs:
+      - targets: ["kafka-exporter:9308"]
+        labels:
+          application: kafka-exporter

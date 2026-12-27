@@ -16,6 +16,23 @@ services:
       - ./prometheus:/etc/prometheus:ro
       - prometheus-data:/prometheus
 
+  # Kafka와 Prometheus 사이의 유일한 경로(Prometheus는 app-network에 없음)
+  kafka-exporter:
+    # v1.12.0의 digest(다시 push될 수 있는 태그 대신 고정)
+    image: danielqsj/kafka-exporter@sha256:c3e9a1ee6bdaea3f912e59d6faf2acde71264fa6182823bdd4626dd67fbc3451
+    container_name: kachi-kafka-exporter
+    networks: [app-network, metrics-network]
+    command:
+      - "--kafka.server=kafka:29092"
+      - "--kafka.version=3.9.1"
+      - "--topic.exclude=^__.*"
+      # 콘솔 도구가 남긴 소비 그룹(종료한 뒤에도 남은 메시지로 셈)
+      - "--group.exclude=^console-consumer-.*"
+    # 접속할 broker가 없으면 종료됨
+    depends_on:
+      kafka:
+        condition: service_healthy
+
   grafana:
     image: grafana/grafana:11.4.0
     container_name: kachi-grafana

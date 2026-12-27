@@ -75,6 +75,14 @@ class DashboardE2ETest : KachiObservabilityE2ETestBase() {
     }
 
     @Test
+    @DisplayName("소비자가 모두 접속해 있으면 소비자 없음과 Kafka 응답 없음의 식이 아무것도 내지 않는다")
+    fun findEveryConsumer() {
+        val rules = listOf("kachi-consumer-absent", "kachi-kafka-unreadable")
+
+        assertEquals(emptyList(), awaitUntilNone(METRICS_TIMEOUT) { rules.flatMap { observability.alertRuleResult(http, it) } })
+    }
+
+    @Test
     @DisplayName("화면과 장애 알람의 식이 쓰는 프레임워크 지표를 서비스와 인프라가 낸다")
     fun exposeFrameworkMetrics() {
         val expressions = observability.dashboardQueries(http).map { it.expression } + observability.alertRuleExpressions(http)
@@ -122,7 +130,7 @@ class DashboardE2ETest : KachiObservabilityE2ETestBase() {
             panels("Kachi story", "추론 호출 실패", "TEI 대기열", "TEI 처리 시간 p95") +
             panels("Kachi 요약", "요약하지 않은 이유", "호출 실패의 원인", "막힌 모델") +
             panels("Kachi 알림", "채널 호출 실패의 원인") +
-            panels("Kachi 플랫폼", "메시지 처리 실패", "MongoDB 명령 실패", "드물게 도는 작업")
+            panels("Kachi 플랫폼", "메시지 처리 실패", "DLT에 쌓인 메시지", "MongoDB 명령 실패", "드물게 도는 작업")
 
         /** 정상 흐름에서 0인 패널(실패, 대기, 테스트가 일으키지 않는 작업, 5분에서 10분마다 도는 작업). */
         val ZERO_IN_NORMAL_FLOW = panels(
