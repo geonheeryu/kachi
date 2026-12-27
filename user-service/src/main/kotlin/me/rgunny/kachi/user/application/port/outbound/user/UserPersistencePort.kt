@@ -21,9 +21,13 @@ interface UserPersistencePort {
 
     fun findByAuthProviderAndProviderUserId(authProvider: AuthProvider, providerUserId: ProviderUserId): User?
 
+    fun findByEmail(email: Email): User?
+
     fun existsByEmail(email: Email): Boolean
 
     fun findAllByRole(role: UserRole): List<User>
 
     fun save(user: User): User
+
+    fun deleteById(userId: UserId)
 }

@@ -91,6 +91,8 @@ class UserQueryServiceTest {
             return null
         }
 
+        override fun findByEmail(email: Email): User? = null
+
         override fun existsByEmail(email: Email): Boolean {
             return false
         }
@@ -101,6 +103,8 @@ class UserQueryServiceTest {
         override fun save(user: User): User {
             return user
         }
+
+        override fun deleteById(userId: UserId) = Unit
     }
 
     private fun user(status: UserStatus = UserStatus.ACTIVE): User {

@@ -6,6 +6,7 @@ import me.rgunny.kachi.user.domain.AuthProvider
 import me.rgunny.kachi.user.domain.UserRole
 import org.springframework.data.jpa.repository.JpaRepository
 import org.springframework.data.jpa.repository.Lock
+import org.springframework.data.jpa.repository.Modifying
 import org.springframework.data.jpa.repository.Query
 import org.springframework.data.repository.query.Param
 
@@ -21,4 +22,8 @@ interface UserJpaRepository : JpaRepository<UserJpaEntity, UUID> {
     fun existsByEmail(email: String): Boolean
 
     fun findAllByRole(role: UserRole): List<UserJpaEntity>
+
+    @Modifying
+    @Query("delete from UserJpaEntity u where u.id = :id")
+    fun deleteByUserId(@Param("id") id: UUID)
 }

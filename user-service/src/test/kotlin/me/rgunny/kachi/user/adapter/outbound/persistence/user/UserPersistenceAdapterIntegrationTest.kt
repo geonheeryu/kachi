@@ -4,6 +4,7 @@ import jakarta.persistence.PersistenceException
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import me.rgunny.kachi.user.adapter.outbound.persistence.PersistenceAdapterIntegrationTest
 import me.rgunny.kachi.user.domain.AuthProvider
@@ -54,6 +55,55 @@ class UserPersistenceAdapterIntegrationTest : PersistenceAdapterIntegrationTest(
             assertFailsWith<PersistenceException> {
                 flushAndClear()
             }
+        }
+
+        @Test
+        @DisplayName("소셜 계정의 권한은 MySQL check 제약으로 관리자가 될 수 없다")
+        fun rejectOAuthAdmin() {
+            val saved = userPersistenceAdapter.save(oauthUser("oauth@kachi.com", "google-12345"))
+            flushAndClear()
+
+            assertFailsWith<PersistenceException> {
+                entityManager.createNativeQuery("update users set role = 'ADMIN' where id = :id")
+                    .setParameter("id", saved.id.value)
+                    .executeUpdate()
+            }
+        }
+    }
+
+    @Nested
+    @DisplayName("findByEmail()")
+    inner class FindByEmail {
+
+        @Test
+        @DisplayName("email로 User를 조회한다")
+        fun findUser() {
+            val saved = userPersistenceAdapter.save(localUser(email = "rgunny@kachi.com"))
+            flushAndClear()
+
+            assertEquals(saved.id, userPersistenceAdapter.findByEmail(Email.of("rgunny@kachi.com"))?.id)
+            assertNull(userPersistenceAdapter.findByEmail(Email.of("none@kachi.com")))
+        }
+    }
+
+    @Nested
+    @DisplayName("deleteById()")
+    inner class DeleteById {
+
+        @Test
+        @DisplayName("그 User만 지우고, 지운 email로 다시 저장할 수 있다")
+        fun deleteOnlyUser() {
+            val deleted = userPersistenceAdapter.save(localUser(email = "rgunny@kachi.com"))
+            val other = userPersistenceAdapter.save(localUser(email = "other@kachi.com"))
+            flushAndClear()
+
+            userPersistenceAdapter.deleteById(deleted.id)
+            val saved = userPersistenceAdapter.save(localUser(email = "rgunny@kachi.com"))
+            flushAndClear()
+
+            assertNull(userPersistenceAdapter.findById(deleted.id))
+            assertNotNull(userPersistenceAdapter.findById(saved.id))
+            assertNotNull(userPersistenceAdapter.findById(other.id))
         }
     }
 
