@@ -1,0 +1,8 @@
+{
+  "kinds": [
+    {
+      "id": "kotlin-wording",
+      "mode": "observe"
+    }
+  ]
+}
