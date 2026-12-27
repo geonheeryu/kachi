@@ -64,7 +64,9 @@ class FakeGitHub:
         self.before_merge = lambda: None
         self.refused = False
         self.lost_response = False
+        self.failing_rechecks = 0
         self.merged_by = None
+        self.failing_reads = 0
 
     def __call__(self, path, *args, stdin=None, check=True, token=None):
         if path == f"repos/{REPO}/pulls/7/merge":
@@ -75,7 +77,7 @@ class FakeGitHub:
             self.origin.write(CODE, self.origin.root.joinpath(CODE).read_text(encoding="utf-8").replace("// a", "// b"))
             commit = self.origin.commit("병합")
             if self.lost_response:
-                self.merged_by = "Bot"
+                self.merged_by, self.failing_reads = "Bot", self.failing_rechecks
                 raise RuntimeError("gh api 실패: 502")
             return json.dumps({"sha": commit, "merged": True})
         if stdin is not None:
@@ -84,6 +86,9 @@ class FakeGitHub:
         if path == f"repos/{REPO}/git/ref/heads/main":
             return json.dumps({"object": {"sha": head(self.origin)}})
         if path == f"repos/{REPO}/pulls/7":
+            if self.failing_reads:
+                self.failing_reads -= 1
+                raise RuntimeError("gh api 실패: 502")
             return json.dumps({
                 "number": 7, "state": self.state, "title": self.title, "body": "본문", "head": {"sha": HEAD},
                 "merged": self.merged_by is not None, "merged_by": {"type": self.merged_by}, "merge_commit_sha": head(self.origin),
@@ -203,7 +208,8 @@ class MergeTests(unittest.TestCase):
         self.assertIn("Slack 알림을 보내지 못함", self.gh.writes[0][2])
 
     def test_merge_without_response_is_compared_and_told(self):
-        self.gh.lost_response = True
+        # 첫 재확인도 실패
+        self.gh.lost_response, self.gh.failing_rechecks = True, 1
         self.assertEqual(self.run_main()[0], 0)
         self.assertEqual((len(self.gh.merges), len(self.slack.received), len(self.gh.writes)), (1, 1, 1))
 

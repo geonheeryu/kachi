@@ -92,8 +92,12 @@ class ReportTests(unittest.TestCase):
                 self.assertIn(expected, body)
 
     def test_reason_for_not_merging_is_told(self):
-        for halt, mode, expected in [("", "observe", "정책의 `mode`가 `observe`라"), ("true", "active", "저장소 변수 `LOOP_MERGE_HALT`로")]:
-            with self.subTest(expected), mock.patch.dict(os.environ, {"LOOP_MERGE_HALT": halt}):
+        for halt, mode, expected in [
+            ("", "observe", "정책의 `mode`가 `observe`라"),
+            ("true", "observe", "정책의 `mode`가 `observe`라"),
+            ("true", "active", "저장소 변수 `LOOP_MERGE_HALT`로"),
+        ]:
+            with self.subTest(halt=halt, mode=mode), mock.patch.dict(os.environ, {"LOOP_MERGE_HALT": halt}):
                 self.assertIn(expected, self.body(self.CLEAN, mode))
 
     def test_other_pull_request_gets_no_comment(self):

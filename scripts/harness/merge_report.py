@@ -35,10 +35,11 @@ def open_pulls(repo: str) -> list[int]:
     return merge_policy.lines(f"repos/{repo}/pulls?state=open&per_page=100", ".[] | .number")
 
 
-def render(decision: str, head: str, reasons: list[str]) -> str:
+def render(mode: str, head: str, reasons: list[str]) -> str:
+    decision = merge_policy.decide(mode, reasons)
     lines = [MARKER, HEADLINES[decision], f"판정 커밋 {head[:7]} · 조건은 `docs/자동병합.md`에 있다.", ""]
     if decision == "observe":
-        cause = "저장소 변수 `LOOP_MERGE_HALT`로 자동 병합을 멈춰 두어" if merge_policy.halted() else "정책의 `mode`가 `observe`라"
+        cause = "저장소 변수 `LOOP_MERGE_HALT`로 자동 병합을 멈춰 두어" if mode == merge_policy.HALTED else "정책의 `mode`가 `observe`라"
         lines.append(f"주석과 테스트 이름만 바꾼 PR이고 조건을 모두 채웠다. {cause} 사용자가 병합한다.")
     elif decision == "merge":
         lines.append("주석과 테스트 이름만 바꾼 PR이고 조건을 모두 채웠다.")
@@ -59,9 +60,9 @@ def own_comment(comments: list[dict]) -> dict | None:
     return mine[-1] if mine else None
 
 
-def report(repo: str, pull: dict, decision: str, judgement: merge_policy.Judgement) -> None:
+def report(repo: str, pull: dict, mode: str, judgement: merge_policy.Judgement) -> None:
     own = own_comment(github_api.issue_comments(repo, pull["number"]))
-    body = render(decision, pull["head"]["sha"], judgement.reasons)
+    body = render(mode, pull["head"]["sha"], judgement.reasons)
     if own is None and not judgement.rewords_only or own is not None and own["body"].strip() == body.strip():
         return
     put_comment(repo, pull["number"], own, body)
@@ -82,8 +83,8 @@ def judge_and_report(root: Path, repo: str, number: int, mode: str, rules: list[
     if judged is None:
         return "user", "이미 닫힘"
     pull, judgement = judged
+    report(repo, pull, mode, judgement)
     decision = merge_policy.decide(mode, judgement.reasons)
-    report(repo, pull, decision, judgement)
     return decision, " / ".join([decision, *judgement.reasons])
 
 

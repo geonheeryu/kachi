@@ -28,6 +28,7 @@ from review_bot.state import read_summary, shows_verdict
 
 MODES = ("off", "observe", "active")
 KIND = "kotlin-wording"
+HALTED = "halted"
 CHECKS = ("harness", "test", "e2e")
 # 지적, 질문, 소명, 1단 미확인 커밋이 하나라도 있으면 판정 줄 뒤에 그 수가 붙는다
 CLEAN_HEADLINE = "### 봇 판정: 통과"
@@ -58,15 +59,13 @@ def load_mode(path: Path) -> str:
     return kinds[0]["mode"]
 
 
-def halted() -> bool:
-    """저장소 변수 LOOP_MERGE_HALT로 자동 병합을 멈췄는지. 워크플로가 변수를 같은 이름의 환경 변수로 넘긴다."""
-    return os.environ.get("LOOP_MERGE_HALT") == "true"
-
-
 def current_mode(path: Path) -> str:
-    """종류 KIND의 상태. 멈췄으면 active 대신 observe다."""
+    """종류 KIND의 상태. active인 종류를 저장소 변수 LOOP_MERGE_HALT로 멈췄으면 HALTED다.
+
+    워크플로가 변수를 같은 이름의 환경 변수로 넘긴다.
+    """
     mode = load_mode(path)
-    return "observe" if mode == "active" and halted() else mode
+    return HALTED if mode == "active" and os.environ.get("LOOP_MERGE_HALT") == "true" else mode
 
 
 def decide(mode: str, reasons: list[str]) -> str:

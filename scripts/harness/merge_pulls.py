@@ -12,6 +12,7 @@ exit 0 대상을 모두 병합하고 알림, 1 병합·비교·알림·코멘트
 from __future__ import annotations
 
 import argparse
+import contextlib
 import json
 import os
 import sys
@@ -46,11 +47,12 @@ def merge(repo: str, pull: dict, token: str) -> str:
     """squash로 병합한 커밋. GitHub이 병합하고도 오류로 응답할 수 있어, 실패하면 PR을 다시 읽어 확인한다."""
     try:
         return request_merge(repo, pull, token)
-    except RuntimeError:
+    except merge_policy.UNREADABLE:
         for delay in RECHECK_DELAYS_SECONDS:
             time.sleep(delay)
-            if commit := merged_by_app(repo, pull):
-                return commit
+            with contextlib.suppress(*merge_policy.UNREADABLE):
+                if commit := merged_by_app(repo, pull):
+                    return commit
         raise
 
 
