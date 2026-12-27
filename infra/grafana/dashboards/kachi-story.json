@@ -1047,7 +1047,7 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
-      "description": "story-service가 아직 읽지 않은 수집 이벤트의 수. 서비스가 죽으면 이 값도 사라지므로 \"Kachi 플랫폼\"의 서비스 상태를 함께 본다.",
+      "description": "story-service가 처리를 끝내지 못한 이벤트의 수. Kafka에서 읽은 값이라 서비스가 죽어도 나온다.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -1115,7 +1115,7 @@
             "uid": "prometheus"
           },
           "editorMode": "code",
-          "expr": "sum by (topic) (max by (topic, partition) (kafka_consumer_fetch_manager_records_lag{job=\"story-service\", topic=~\".+\\\\..+\"}))",
+          "expr": "sum by (topic) (clamp_min(kafka_consumergroup_lag{consumergroup=~\"story-service.*\"}, 0))",
           "legendFormat": "{{topic}}",
           "refId": "A",
           "range": true
