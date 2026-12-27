@@ -99,6 +99,9 @@ scrape_configs:
       - source_labels: [__name__]
         regex: "mongodb_(up|ss_(connections|opcounters|opLatencies_(latency|ops)|globalLock_currentQueue|wt_cache_(bytes_currently_in_the_cache|tracked_dirty_bytes_in_the_cache|maximum_bytes_configured)))"
         action: keep
+      # MongoDB에 접속했을 때만 붙는 label(남겨 두면 mongodb_up의 0과 1이 서로 다른 시계열이 됨)
+      - regex: cluster_role
+        action: labeldrop
 
   - job_name: redis-exporter
     static_configs:
