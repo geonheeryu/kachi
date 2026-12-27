@@ -1,6 +1,6 @@
 # 이슈 작성 규격
 
-변경 하나의 스펙은 GitHub Issue다. 위험 등급 `low`인 PR은 이슈 없이 연다(7절). 흐름과 역할, 확정을 고른 까닭은 `docs/SDD.md`에, 분기와 쌓기의 규칙과 까닭은 `docs/브랜치전략.md`에, 형식을 정한 이유는 ADR 043, ADR 044, ADR 048에 있다. 이슈는 사용자가 쓰지 않는다. 사용자의 지시("검토해서 올려")를 받은 에이전트가 쓴다. 신호 이슈를 쓰는 스크립트는 미구현이다(이슈 #56). 규칙 값은 `.agents/issue-rules.json`에 있고, `.github/workflows/issue-check.yml`이 이슈 이벤트마다 `main`의 `scripts/harness/issue_check.py`로 형식을 다시 검사한다.
+변경 하나의 스펙은 GitHub Issue다. 위험 등급 `low`인 PR과 표현 PR은 이슈 없이 연다(7절). 흐름과 역할, 확정을 고른 까닭은 `docs/SDD.md`에, 분기와 쌓기의 규칙과 까닭은 `docs/브랜치전략.md`에, 형식을 정한 이유는 ADR 043, ADR 044, ADR 048에 있다. 이슈는 사용자가 쓰지 않는다. 사용자의 지시("검토해서 올려")를 받은 에이전트가 쓴다. 신호 이슈를 쓰는 스크립트는 미구현이다(이슈 #56). 규칙 값은 `.agents/issue-rules.json`에 있고, `.github/workflows/issue-check.yml`이 이슈 이벤트마다 `main`의 `scripts/harness/issue_check.py`로 형식을 다시 검사한다.
 
 ## 1. 종류
 
@@ -223,7 +223,10 @@ PR이 둘 이상인 일에만 쓴다. PR 하나로 끝나는 일은 `kind:change
 ## 7. 이슈 없이 여는 PR
 
 - PR 본문의 이슈 줄은 `Closes #<이슈 번호>`이고, 부모 이슈의 단계인 PR은 5절의 `Refs`나 `Closes` 줄이다. 두 줄이 모두 없는 PR이 이슈 없는 PR이다.
-- 사용자가 이슈나 부모 이슈의 단계를 가리키지 않고 변경을 지시하면, 세션은 그 PR의 등급이 `low`일 때만 이슈 없이 연다. `low`는 `.agents/pr-risk-rules.json`으로 계산한 등급이고, 바뀐 파일이 모두 `docs/`의 문서나 `README.md` 파일(루트와 모듈)이며 그 가운데 규칙 `rule-source-doc`의 경로(ADR 포함)가 없는 PR이다.
-- 세션은 PR을 열기 전에 바뀐 경로를 그 규칙에 대어 등급을 정한다. `low`가 아니면 이슈 없이 열지 않고 사용자에게 보고한다. 이슈는 사용자의 "올려" 지시로 쓴다.
-- 연 뒤 `pr-risk` 워크플로가 단 `risk:` 레이블이 `risk:low`가 아니면 세션은 이슈를 만들지 않고 draft로 둔 채 사용자에게 보고한다.
+- 사용자가 이슈나 부모 이슈의 단계를 가리키지 않고 변경을 지시하면, 세션은 그 PR의 등급이 `low`이거나 표현 PR일 때만 이슈 없이 연다. `low`는 `.agents/pr-risk-rules.json`으로 계산한 등급이고, 바뀐 파일이 모두 `docs/`의 문서나 `README.md` 파일(루트와 모듈)이며 그 가운데 규칙 `rule-source-doc`의 경로(ADR 포함)가 없는 PR이다.
+- 표현 PR은 Kotlin의 주석과 `@DisplayName`의 테스트 이름만 바꾸는 PR이다. 커밋한 뒤 `python3 scripts/harness/wording_only.py --base origin/main --head HEAD`가 exit 0이면 표현 PR이고, 등급은 보지 않는다.
+- 주석과 테스트 이름만 고치는 파일은 다른 변경의 PR에 섞지 않고 표현 PR로 연다. 다른 변경 때문에 틀리게 된 주석과 테스트 이름은 그 변경의 PR에서 고친다.
+- 이슈나 단계의 작업에서 나눈 표현 PR은 그 작업의 지시로 연다. 작업과 무관한 파일의 표현은 사용자가 지시할 때만 고친다.
+- 세션은 PR을 열기 전에 바뀐 경로를 `.agents/pr-risk-rules.json`에 대어 등급을 정한다. `low`도 표현 PR도 아니면 이슈 없이 열지 않고 사용자에게 보고한다. 이슈는 사용자의 "올려" 지시로 쓴다.
+- 연 뒤 `pr-risk` 워크플로가 단 `risk:` 레이블이 `risk:low`가 아니면 세션은 이슈를 만들지 않고 draft로 둔 채 사용자에게 보고한다. 표현 PR의 예외는 `pr-review` 스킬의 `pr` 8단계에 있다.
 - 이슈 없는 PR은 `## 개요`에 무엇을 왜 바꾸는지 적어 이슈의 목표와 출처를 대신한다.
