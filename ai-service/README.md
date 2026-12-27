@@ -332,6 +332,7 @@ MongoDB 문서에는 LLM provider, model, prompt version, token usage, 생성 �
 
 ```text
 GET {KACHI_USER_SERVICE_BASE_URL}/api/v1/internal/keywords/active
+X-Internal-Token: {KACHI_SERVICE_TOKEN_AI}
 ```
 
 ### story-service

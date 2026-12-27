@@ -42,7 +42,7 @@
 
 직접 만드는 값은 MySQL과 Redis의 비밀번호, JWT secret, 바인딩 키, Grafana의 비밀번호와 암호화 키, 인증에 쓰는 값이다. 외부 서비스 계정에서 발급받는 값은 OAuth 클라이언트(Google, Kakao), 뉴스 provider(Naver, Finnhub), LLM provider(OpenRouter, Groq, Together, Cerebras, Mistral), 알림 채널(Slack·Discord 웹훅, Telegram 봇 토큰과 chat id)의 키와 주소다. 에이전트는 `.env.example`과 `scripts/`만 작성하고 실제 값은 넣지 않는다(`AGENTS.md` 작업 방식). 전역 훅이 `.env*` 편집을 막는다.
 
-`local` 프로파일에서는 story-service와 ai-service만 값 없이 기동한다. 다른 프로파일은 값이 없으면 기동에 실패한다(README 6장).
+`local` 프로파일에서는 story-service만 값 없이 기동한다. 다른 프로파일은 값이 없으면 기동에 실패한다(README 6장).
 
 ### 인증에 쓰는 값
 

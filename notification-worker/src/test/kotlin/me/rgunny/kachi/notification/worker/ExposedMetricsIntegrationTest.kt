@@ -110,6 +110,7 @@ class ExposedMetricsIntegrationTest {
         @DynamicPropertySource
         fun stubUrls(registry: DynamicPropertyRegistry) {
             registry.add("kachi.notification.recipient.user-service.base-url") { vendorServer.baseUrl }
+            registry.add("kachi.notification.recipient.user-service.token") { "test-service-token" }
             registry.add("kachi.notification.sender.telegram.base-url") { vendorServer.baseUrl }
             registry.add("kachi.notification.sender.telegram.bot-token") { BOT_TOKEN }
         }

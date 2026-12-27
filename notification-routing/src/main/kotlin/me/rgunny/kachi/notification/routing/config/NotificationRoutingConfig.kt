@@ -35,6 +35,7 @@ class NotificationRoutingConfig {
     fun userServiceWebClient(properties: NotificationRoutingProperties): WebClient {
         return WebClient.builder()
             .baseUrl(properties.userService.baseUrl)
+            .defaultHeader(INTERNAL_TOKEN_HEADER, properties.userService.token)
             .codecs { it.defaultCodecs().maxInMemorySize(properties.userService.maxInMemorySize) }
             .build()
     }
@@ -87,5 +88,6 @@ class NotificationRoutingConfig {
 
     private companion object {
         const val ROUTING_REQUESTER = "notification-routing"
+        const val INTERNAL_TOKEN_HEADER = "X-Internal-Token"
     }
 }
