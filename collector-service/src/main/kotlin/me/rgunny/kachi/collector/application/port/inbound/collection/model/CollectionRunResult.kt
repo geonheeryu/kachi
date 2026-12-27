@@ -16,7 +16,8 @@ data class CollectionRunResult(
     val collectedCount: Int,
     val duplicateCount: Int,
     val failureCount: Int,
-    val failureReason: String?
+    val failureReason: String?,
+    val providerResults: List<ProviderRunResult>
 ) {
 
     companion object {
@@ -32,7 +33,8 @@ data class CollectionRunResult(
                 collectedCount = collectionRun.collectedCount,
                 duplicateCount = collectionRun.duplicateCount,
                 failureCount = collectionRun.failureCount,
-                failureReason = collectionRun.failureReason
+                failureReason = collectionRun.failureReason,
+                providerResults = collectionRun.providerResults.map(ProviderRunResult::from)
             )
         }
     }

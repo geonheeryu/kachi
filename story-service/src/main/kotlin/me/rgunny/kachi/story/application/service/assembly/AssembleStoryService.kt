@@ -67,8 +67,9 @@ class AssembleStoryService(
         repeat(policy.maxCasRetries + 1) { attempt ->
             val placement = decide(command, embedding, now)
             val article = articleOf(command, embedding, placement, now)
+            val story = storyOf(placement, article, now)
 
-            when (write(placement, article, now)) {
+            when (write(placement, story, article, now)) {
                 AttachOutcome.ATTACHED -> {
                     candidateIndexPort.upsert(listOf(IndexedArticle.from(article)))
                     logAttached(article, attempt)
@@ -77,7 +78,8 @@ class AssembleStoryService(
                         newsId = article.newsId,
                         storyId = article.storyId,
                         decision = article.decision,
-                        replayed = false
+                        replayed = false,
+                        storyArticleCount = story.articleCount
                     )
                 }
 
@@ -253,23 +255,19 @@ class AssembleStoryService(
     }
 
     /**
-     * 기사·story·outbox를 한 트랜잭션으로 쓴다.
+     * 기사·story·outbox를 한 트랜잭션으로 쓰는 함수.
+     *
+     * [story]는 이 기사를 붙이거나 이 기사로 연 뒤의 story다.
      */
-    private suspend fun write(placement: ArticlePlacement, article: StoryArticle, now: Instant): AttachOutcome {
+    private suspend fun write(placement: ArticlePlacement, story: Story, article: StoryArticle, now: Instant): AttachOutcome {
         val target = placement.target
-            ?: run {
-                val story = Story.open(article, now, placement.parentStoryId)
-
-                return storyAssemblyPersistencePort.openStory(story, article, outboxOf(story, article, now))
-            }
-
-        val updated = target.attach(article, now)
+            ?: return storyAssemblyPersistencePort.openStory(story, article, outboxOf(story, article, now))
 
         return storyAssemblyPersistencePort.attach(
             article = article,
-            story = updated,
+            story = story,
             expectedVersion = target.version,
-            outbox = outboxOf(updated, article, now)
+            outbox = outboxOf(story, article, now)
         )
     }
 
@@ -300,7 +298,8 @@ class AssembleStoryService(
             newsId = stored.newsId,
             storyId = stored.storyId,
             decision = stored.decision,
-            replayed = true
+            replayed = true,
+            storyArticleCount = null
         )
     }
 
@@ -333,6 +332,12 @@ class AssembleStoryService(
             decision = placement.decision,
             attachedAt = now
         )
+    }
+
+    private fun storyOf(placement: ArticlePlacement, article: StoryArticle, now: Instant): Story {
+        val target = placement.target ?: return Story.open(article, now, placement.parentStoryId)
+
+        return target.attach(article, now)
     }
 
     private fun outboxOf(story: Story, article: StoryArticle, now: Instant): StoryOutbox {

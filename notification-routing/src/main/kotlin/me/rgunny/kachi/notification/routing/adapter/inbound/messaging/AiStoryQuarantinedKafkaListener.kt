@@ -5,6 +5,7 @@ import kotlinx.coroutines.runBlocking
 import me.rgunny.kachi.ai.contract.AiStoryQuarantinedEvent
 import me.rgunny.kachi.notification.routing.application.port.inbound.routing.RouteQuarantineNotificationUseCase
 import me.rgunny.kachi.notification.routing.domain.RoutingJobKind
+import me.rgunny.kachi.notification.routing.exception.routing.RoutingJobTransitionConflictException
 import me.rgunny.kachi.notification.routing.adapter.monitoring.NotificationRoutingMetrics
 import org.slf4j.LoggerFactory
 import org.springframework.kafka.annotation.KafkaListener
@@ -47,6 +48,9 @@ class AiStoryQuarantinedKafkaListener(
         val result = try {
             routeQuarantineNotificationUseCase.routeQuarantine(command)
         } catch (exception: CancellationException) {
+            throw exception
+        } catch (exception: RoutingJobTransitionConflictException) {
+            metrics.recordRoutingConflict(RoutingJobKind.QUARANTINE, elapsed(startedAt))
             throw exception
         } catch (exception: Exception) {
             metrics.recordRoutingFailure(RoutingJobKind.QUARANTINE, elapsed(startedAt))

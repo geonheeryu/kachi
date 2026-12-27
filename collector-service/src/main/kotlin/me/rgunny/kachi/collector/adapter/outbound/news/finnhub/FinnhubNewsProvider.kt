@@ -1,6 +1,7 @@
 package me.rgunny.kachi.collector.adapter.outbound.news.finnhub
 
 import kotlinx.coroutines.reactor.awaitSingle
+import me.rgunny.kachi.collector.adapter.monitoring.CollectorMetrics
 import me.rgunny.kachi.collector.adapter.outbound.news.NewsProviderFailureClassifier
 import me.rgunny.kachi.collector.application.port.outbound.news.model.CollectedArticle
 import me.rgunny.kachi.collector.application.port.outbound.news.NewsProviderPort
@@ -14,7 +15,8 @@ import java.time.LocalDate
 class FinnhubNewsProvider(
     private val webClient: WebClient,
     private val settings: FinnhubNewsSettings,
-    private val clock: Clock
+    private val clock: Clock,
+    private val metrics: CollectorMetrics
 ) : NewsProviderPort {
 
     override val source: NewsSource = NewsSource.FINNHUB
@@ -44,7 +46,11 @@ class FinnhubNewsProvider(
             .awaitSingle()
 
         // 2. headline과 URL이 없는 item은 adapter 안에서 제외한다.
-        return response.mapNotNull { toCollectedArticleOrNull(it) }
+        val articles = response.mapNotNull { toCollectedArticleOrNull(it) }
+
+        // 3. 뺀 item 수를 센다.
+        metrics.recordIncompleteItemsDropped(source, response.size - articles.size)
+        return articles
     }
 
     /**

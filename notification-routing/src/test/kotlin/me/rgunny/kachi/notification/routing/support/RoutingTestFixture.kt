@@ -71,6 +71,7 @@ object RoutingTestFixture {
             provider = "groq",
             model = "llama",
             promptVersion = "v1",
+            earliestCollectedAt = NOW.minusSeconds(600),
             createdAt = NOW,
         )
     }
@@ -105,6 +106,7 @@ object RoutingTestFixture {
           "provider": "groq",
           "model": "llama",
           "promptVersion": "v1",
+          "earliestCollectedAt": "2026-06-12T23:50:00Z",
           "createdAt": "2026-06-13T00:00:00Z"
         }
     """

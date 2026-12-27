@@ -18,14 +18,15 @@ class NotificationDocumentMapperTest {
     @Test
     @DisplayName("Notification aggregate와 document를 상호 변환할 때 상태 snapshot을 보존한다")
     fun roundTrip() {
+        val requestedAt = Instant.parse("2026-06-16T00:00:00Z")
         val origin = NotificationOrigin(
             summaryId = "summary-1",
             storyId = "story-1",
             version = 2,
             keywords = listOf("tesla", "nvidia"),
             userId = "user-1",
+            earliestCollectedAt = requestedAt.minusSeconds(600),
         )
-        val requestedAt = Instant.parse("2026-06-16T00:00:00Z")
         val claimedAt = requestedAt.plusSeconds(10)
         val sentAt = requestedAt.plusSeconds(20)
         val notification = Notification.request(
@@ -54,6 +55,7 @@ class NotificationDocumentMapperTest {
         assertEquals(2L, document.version)
         assertEquals(listOf("tesla", "nvidia"), document.keywords)
         assertEquals("user-1", document.userId)
+        assertEquals(requestedAt.minusSeconds(600), document.earliestCollectedAt)
         assertEquals(origin, restored.origin)
         assertEquals(requestedAt, restored.requestedAt)
         assertEquals(NotificationStatus.SENT, restored.status)

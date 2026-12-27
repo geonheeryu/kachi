@@ -1,7 +1,11 @@
 package me.rgunny.kachi.collector.adapter.outbound.news.google
 
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry
 import kotlinx.coroutines.runBlocking
+import me.rgunny.kachi.collector.adapter.monitoring.CollectorMetricContract
+import me.rgunny.kachi.collector.adapter.monitoring.CollectorMetrics
 import me.rgunny.kachi.collector.application.exception.NewsProviderException
+import me.rgunny.kachi.collector.application.port.outbound.news.NewsProviderPort
 import me.rgunny.kachi.collector.domain.CollectedKeyword
 import me.rgunny.kachi.collector.domain.NewsSource
 import me.rgunny.kachi.collector.domain.ProviderFailureReason
@@ -36,6 +40,7 @@ class GoogleNewsRssProviderTest {
     )
 
     private val keyword = CollectedKeyword.of("NVIDIA")
+    private val registry = SimpleMeterRegistry()
 
     @Nested
     @DisplayName("collect()")
@@ -162,12 +167,68 @@ class GoogleNewsRssProviderTest {
 
             assertEquals(ProviderFailureReason.INVALID_RESPONSE, thrown.failureReason)
         }
+
+        @Test
+        @DisplayName("parseRss가 건너뛴 item과 변환에서 빠진 item을 결손으로 센다")
+        fun countDroppedItems() = runBlocking {
+            val provider = providerOf(
+                """
+                <rss>
+                  <channel>
+                    <item>
+                      <link>https://kachi.com/news/1</link>
+                      <description>제목 없음</description>
+                      <pubDate>Wed, 27 May 2026 10:00:00 GMT</pubDate>
+                    </item>
+                    <item>
+                      <title>NVIDIA 날짜 형식 오류</title>
+                      <link>https://kachi.com/news/2</link>
+                      <description>설명</description>
+                      <pubDate>not-a-date</pubDate>
+                    </item>
+                    <item>
+                      <title>NVIDIA 정상 뉴스</title>
+                      <link>https://kachi.com/news/3</link>
+                      <description>설명</description>
+                      <pubDate>Wed, 27 May 2026 10:00:00 GMT</pubDate>
+                    </item>
+                  </channel>
+                </rss>
+                """.trimIndent()
+            )
+
+            val articles = provider.collect(keyword)
+
+            assertEquals(listOf("https://kachi.com/news/3"), articles.map { it.url })
+            assertEquals(2.0, droppedCount())
+        }
+
+        @Test
+        @DisplayName("호출이 실패하면 버린 item 수를 세지 않는다")
+        fun countNothingWhenCallFails() {
+            val provider = providerOf(xml = "", status = HttpStatus.INTERNAL_SERVER_ERROR)
+
+            assertThrows<NewsProviderException> { runBlocking { provider.collect(keyword) } }
+
+            assertEquals(0.0, droppedCount())
+        }
     }
 
-    private fun providerOf(xml: String, status: HttpStatus = HttpStatus.OK): GoogleNewsRssProvider {
+    private fun droppedCount(): Double {
+        return registry.get(CollectorMetricContract.PROVIDER_ITEMS_DROPPED)
+            .tags(
+                CollectorMetricContract.TAG_PROVIDER, NewsSource.GOOGLE.name,
+                CollectorMetricContract.TAG_REASON, CollectorMetricContract.DROP_INCOMPLETE
+            )
+            .counter()
+            .count()
+    }
+
+    private fun providerOf(xml: String, status: HttpStatus = HttpStatus.OK): NewsProviderPort {
         return GoogleNewsConfig().googleNewsRssProvider(
             googleNewsWebClient = webClientReturning(xml, status),
-            properties = properties
+            properties = properties,
+            metrics = CollectorMetrics(registry)
         )
     }
 

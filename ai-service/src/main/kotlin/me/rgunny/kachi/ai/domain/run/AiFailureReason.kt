@@ -1,5 +1,7 @@
 package me.rgunny.kachi.ai.domain.run
 
+import me.rgunny.kachi.ai.domain.llm.LlmFailureCode
+
 /**
  * AI 처리 실패 사유.
  */
@@ -22,5 +24,27 @@ enum class AiFailureReason {
     /** 제공자 계정 문제. */
     ACCOUNT_ERROR,
 
-    UNKNOWN
+    UNKNOWN;
+
+    companion object {
+
+        fun of(code: LlmFailureCode): AiFailureReason {
+            return when (code) {
+                LlmFailureCode.LLM_TIMEOUT -> TIMEOUT
+                LlmFailureCode.LLM_RATE_LIMITED -> RATE_LIMITED
+                LlmFailureCode.LLM_REQUEST_REJECTED -> CLIENT_ERROR
+                LlmFailureCode.LLM_SERVER_ERROR -> SERVER_ERROR
+                LlmFailureCode.LLM_NETWORK_ERROR -> NETWORK_ERROR
+                LlmFailureCode.LLM_INVALID_RESPONSE -> INVALID_RESPONSE
+                LlmFailureCode.LLM_NOT_PERMITTED -> PROVIDER_UNAVAILABLE
+                LlmFailureCode.LLM_MODEL_NOT_FOUND -> MODEL_NOT_FOUND
+
+                LlmFailureCode.LLM_UNAUTHORIZED,
+                LlmFailureCode.LLM_PAYMENT_REQUIRED,
+                LlmFailureCode.LLM_FORBIDDEN -> ACCOUNT_ERROR
+
+                LlmFailureCode.LLM_UNKNOWN_ERROR -> UNKNOWN
+            }
+        }
+    }
 }

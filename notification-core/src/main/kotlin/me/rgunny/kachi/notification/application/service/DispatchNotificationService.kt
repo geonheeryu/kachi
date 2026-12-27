@@ -6,6 +6,7 @@ import me.rgunny.kachi.notification.application.port.inbound.dispatch.DispatchNo
 import me.rgunny.kachi.notification.application.port.inbound.dispatch.model.DispatchFailureClassification
 import me.rgunny.kachi.notification.application.port.inbound.dispatch.model.DispatchNotificationCommand
 import me.rgunny.kachi.notification.application.port.inbound.dispatch.model.DispatchNotificationResult
+import me.rgunny.kachi.notification.application.port.inbound.dispatch.model.NotificationArrival
 import me.rgunny.kachi.notification.application.port.outbound.idempotency.NotificationDeduplicationPort
 import me.rgunny.kachi.notification.application.port.outbound.idempotency.NotificationIdempotencyKeyPort
 import me.rgunny.kachi.notification.application.port.outbound.notification.NotificationDispatchPersistencePort
@@ -184,6 +185,7 @@ class DispatchNotificationService(
         return when (sendResult) {
             is SendNotificationResult.Success -> completeAsSent(
                 claimed = claimedNotification,
+                arrivedAt = Instant.now(clock),
                 now = now,
             )
             is SendNotificationResult.RateLimited -> completeAsRetryableFailure(
@@ -225,6 +227,7 @@ class DispatchNotificationService(
 
     private suspend fun completeAsSent(
         claimed: Notification,
+        arrivedAt: Instant,
         now: Instant,
     ): DispatchNotificationResult {
         // 1. vendor 발송 성공이 확인된 뒤에만 domain 상태를 SENT로 확정한다.
@@ -242,6 +245,11 @@ class DispatchNotificationService(
             duplicated = false,
             dispatchAttempted = true,
             dispatchCompletedAt = now,
+            arrival = NotificationArrival(
+                requestedAt = savedNotification.requestedAt,
+                earliestCollectedAt = savedNotification.origin.earliestCollectedAt,
+                arrivedAt = arrivedAt,
+            ),
         )
     }
 

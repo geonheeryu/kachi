@@ -1,6 +1,7 @@
 package me.rgunny.kachi.collector.adapter.outbound.news.naver
 
 import kotlinx.coroutines.reactor.awaitSingle
+import me.rgunny.kachi.collector.adapter.monitoring.CollectorMetrics
 import me.rgunny.kachi.collector.application.port.outbound.news.model.CollectedArticle
 import me.rgunny.kachi.collector.application.port.outbound.news.NewsProviderPort
 import me.rgunny.kachi.collector.domain.CollectedKeyword
@@ -14,7 +15,8 @@ import java.time.format.DateTimeFormatter
 
 class NaverNewsSearchProvider(
     private val webClient: WebClient,
-    private val settings: NaverNewsSettings
+    private val settings: NaverNewsSettings,
+    private val metrics: CollectorMetrics
 ) : NewsProviderPort {
 
     override val source: NewsSource = NewsSource.NAVER
@@ -42,8 +44,12 @@ class NaverNewsSearchProvider(
             .awaitSingle()
 
         // 2. 제목·URL·발췌문·발행 시각 중 하나라도 없는 item은 adapter 안에서 제외한다. 도메인 News는 넷을 모두 요구한다.
-        return response.items.orEmpty()
-            .mapNotNull { toCollectedArticleOrNull(it) }
+        val items = response.items.orEmpty()
+        val articles = items.mapNotNull { toCollectedArticleOrNull(it) }
+
+        // 3. 뺀 item 수를 센다.
+        metrics.recordIncompleteItemsDropped(source, items.size - articles.size)
+        return articles
     }
 
     private fun toCollectedArticleOrNull(item: NaverNewsItem): CollectedArticle? {

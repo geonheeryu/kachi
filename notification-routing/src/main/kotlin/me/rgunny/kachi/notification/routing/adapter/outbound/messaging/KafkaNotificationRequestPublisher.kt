@@ -42,6 +42,7 @@ class KafkaNotificationRequestPublisher(
                 version = request.origin.version,
                 keywords = request.origin.keywords,
                 userId = request.origin.userId,
+                earliestCollectedAt = request.origin.earliestCollectedAt,
             ),
         )
     }

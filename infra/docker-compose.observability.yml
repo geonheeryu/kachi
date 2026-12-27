@@ -2,13 +2,13 @@ services:
   prometheus:
     image: prom/prometheus:v2.55.1
     container_name: kachi-prometheus
-    networks: [obs-network]
+    networks: [obs-network, metrics-network]
     extra_hosts:
       - "host.docker.internal:host-gateway"
     command:
       - "--config.file=/etc/prometheus/prometheus.yml"
       - "--storage.tsdb.path=/prometheus"
-      - "--storage.tsdb.retention.time=24h"
+      - "--storage.tsdb.retention.time=15d"
     ports:
       - "9094:9090"
     volumes:

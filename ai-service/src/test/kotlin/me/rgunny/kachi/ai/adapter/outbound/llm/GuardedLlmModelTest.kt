@@ -7,6 +7,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.yield
+import me.rgunny.kachi.ai.adapter.monitoring.LlmBlockReason
 import me.rgunny.kachi.ai.application.exception.LlmProviderException
 import me.rgunny.kachi.ai.config.LlmCircuitBreakerConfig
 import me.rgunny.kachi.ai.config.LlmCircuitBreakerProperties
@@ -685,6 +686,45 @@ class GuardedLlmModelTest {
         val opened = guarded(delegate = openDelegate)
         openCircuit(opened, openDelegate)
         assertEquals("open", opened.exclusionReason(clock.instant()))
+    }
+
+    @Test
+    @DisplayName("막는 장치가 없으면 차단 이유가 비어 있고, 열린 회로는 CIRCUIT_OPEN이다")
+    fun blockReasonOfOpenCircuit() = runBlocking {
+        val circuitBreaker = circuitBreaker()
+        val provider = guarded(circuitBreaker = circuitBreaker)
+        assertEquals(emptySet(), provider.blockReasons(clock.instant()))
+
+        openCircuit(provider)
+        assertEquals(setOf(LlmBlockReason.CIRCUIT_OPEN), provider.blockReasons(clock.instant()))
+
+        circuitBreaker.transitionToForcedOpenState()
+        assertEquals(setOf(LlmBlockReason.CIRCUIT_OPEN), provider.blockReasons(clock.instant()))
+
+        circuitBreaker.transitionToHalfOpenState()
+        assertEquals(emptySet(), provider.blockReasons(clock.instant()))
+    }
+
+    @Test
+    @DisplayName("cooldown, 모델 hold, 제공자 hold가 함께 걸리면 차단 이유에 모두 있고 지난 것은 빠진다")
+    fun blockReasonsOfHolds() = runBlocking {
+        val provider = guarded(circuitBreaker = wideCircuitBreaker())
+        delegate.failures += AiTestFixture.llmProviderException(LlmFailureCode.LLM_MODEL_NOT_FOUND)
+        assertFailsWith<LlmProviderException> { provider.summarizeStory(KEYWORDS, null, ARTICLES) }
+        assertEquals(setOf(LlmBlockReason.MODEL_HOLD), provider.blockReasons(clock.instant()))
+
+        providerHolds.hold(MODEL.provider, LlmFailureCode.LLM_FORBIDDEN, clock.instant().plusSeconds(10))
+        assertEquals(
+            setOf(LlmBlockReason.MODEL_HOLD, LlmBlockReason.PROVIDER_HOLD),
+            provider.blockReasons(clock.instant())
+        )
+
+        clock.advance(REPROBE_AFTER)
+        assertEquals(emptySet(), provider.blockReasons(clock.instant()))
+
+        delegate.failures += AiTestFixture.rateLimitedException(retryAfterMillis = 30_000)
+        assertFailsWith<LlmProviderException> { provider.summarizeStory(KEYWORDS, null, ARTICLES) }
+        assertEquals(setOf(LlmBlockReason.COOLDOWN), provider.blockReasons(clock.instant()))
     }
 
     @Test

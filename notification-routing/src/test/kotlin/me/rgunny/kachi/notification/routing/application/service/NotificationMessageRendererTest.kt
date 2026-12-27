@@ -125,6 +125,7 @@ class NotificationMessageRendererTest {
             content = content,
             sentiment = sentiment,
             sourceNewsCount = 3,
+            earliestCollectedAt = NOW.minusSeconds(600),
             createdAt = NOW,
         )
     }

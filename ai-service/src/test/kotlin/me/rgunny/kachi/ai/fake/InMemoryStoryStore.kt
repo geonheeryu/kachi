@@ -58,6 +58,13 @@ class InMemoryStoryStore :
             .take(limit)
     }
 
+    override suspend fun findOldestPendingAt(excluded: Set<StoryId>): Instant? {
+        return stories.values
+            .filter { it.storyId !in excluded }
+            .mapNotNull { it.oldestPendingAt }
+            .minOrNull()
+    }
+
     override suspend fun merge(
         absorbed: AiStory,
         expectedAbsorbedVersion: Long,

@@ -1,5 +1,7 @@
 package me.rgunny.kachi.ai.support
 
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry
+import me.rgunny.kachi.ai.adapter.monitoring.LlmMetrics
 import me.rgunny.kachi.ai.adapter.outbound.llm.GuardedLlmModel
 import me.rgunny.kachi.ai.adapter.outbound.llm.openai.OpenAiWebClients
 import me.rgunny.kachi.ai.config.LlmCircuitBreakerConfig
@@ -104,6 +106,7 @@ class LlmProfileCandidates(
             circuitBreakerRegistry = LlmCircuitBreakerConfig().llmCircuitBreakerRegistry(properties),
             providerHoldRegistry = config.providerHoldRegistry(),
             jsonMapper = JsonMapper.builder().addModule(KotlinModule.Builder().build()).build(),
+            metrics = LlmMetrics(SimpleMeterRegistry()),
             clock = Clock.systemUTC()
         )
     }

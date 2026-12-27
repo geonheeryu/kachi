@@ -31,6 +31,10 @@ import org.springframework.data.mongodb.core.mapping.Document
     CompoundIndex(
         name = "ix_story_outboxes_status_claimed_at",
         def = "{'status': 1, 'claimedAt': 1}"
+    ),
+    CompoundIndex(
+        name = "ix_story_outboxes_status_created_at",
+        def = "{'status': 1, 'createdAt': 1}"
     )
 )
 data class StoryOutboxMongoDocument(

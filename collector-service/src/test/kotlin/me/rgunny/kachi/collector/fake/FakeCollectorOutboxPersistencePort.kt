@@ -78,6 +78,16 @@ class FakeCollectorOutboxPersistencePort : CollectorOutboxPersistencePort {
             .take(batchSize)
     }
 
+    override suspend fun findOldestCreatedAt(statuses: Set<CollectorOutboxStatus>): Instant? {
+        return outboxes.values
+            .filter { it.status in statuses }
+            .minOfOrNull { it.createdAt }
+    }
+
+    override suspend fun countByStatus(status: CollectorOutboxStatus): Long {
+        return outboxes.values.count { it.status == status }.toLong()
+    }
+
     override suspend fun claimPublishing(id: CollectorOutboxId, claimedBy: String, now: Instant): CollectorOutbox? {
         claimCalls.add(Triple(id, claimedBy, now))
         callOrder.add(CALL_CLAIM)

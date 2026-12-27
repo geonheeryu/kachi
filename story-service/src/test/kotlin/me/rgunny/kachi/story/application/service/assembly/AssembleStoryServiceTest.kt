@@ -92,6 +92,7 @@ class AssembleStoryServiceTest {
             assertFalse(result.replayed)
             assertEquals(NEWS_ID, result.newsId)
             assertEquals(NewStoryLinkDecision(candidateStoryId = null, similarity = null), result.decision)
+            assertEquals(1, result.storyArticleCount)
 
             val story = store.stories.getValue(result.storyId)
             assertEquals(1, story.articleCount)
@@ -175,6 +176,8 @@ class AssembleStoryServiceTest {
             assertEquals(1, written.version)
             val stored = store.stories.getValue(target.id)
             assertEquals(2, stored.articleCount)
+            assertEquals(stored.articleCount, result.storyArticleCount)
+            assertEquals(target.articleCount + 1, result.storyArticleCount)
             assertEquals(embedding(0.875f, 0.125f), stored.centroid)
             assertEquals(target.id, index.points.getValue(NEWS_ID).storyId)
         }
@@ -226,6 +229,8 @@ class AssembleStoryServiceTest {
             assertEquals(0.8, decision.judgeScore)
             assertEquals(0.65, decision.similarity, TOLERANCE)
             assertEquals(target.id, result.storyId)
+            assertEquals(store.stories.getValue(target.id).articleCount, result.storyArticleCount)
+            assertEquals(target.articleCount + 1, result.storyArticleCount)
 
             assertEquals(command.embeddingText, judge.scoredSubjects.single())
             val candidate = judge.scoredCandidates.single().single()
@@ -282,6 +287,7 @@ class AssembleStoryServiceTest {
             val result = service().assemble(command)
 
             assertTrue(result.replayed)
+            assertNull(result.storyArticleCount)
             assertEquals(target.id, result.storyId)
             assertEquals(stored.decision, result.decision)
             assertTrue(embeddingPort.embeddedTexts.isEmpty())
@@ -333,6 +339,7 @@ class AssembleStoryServiceTest {
             val result = service().assemble(command)
 
             assertTrue(result.replayed)
+            assertNull(result.storyArticleCount)
             assertEquals(target.id, result.storyId)
             assertEquals(target.id, index.points.getValue(NEWS_ID).storyId)
             assertTrue(store.outboxes.isEmpty())

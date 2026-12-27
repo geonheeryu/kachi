@@ -1,7 +1,9 @@
 package me.rgunny.kachi.collector.adapter.inbound.web
 
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry
 import kotlinx.coroutines.async
 import me.rgunny.kachi.collector.adapter.inbound.collection.NewsCollectionExecutor
+import me.rgunny.kachi.collector.adapter.monitoring.CollectorMetrics
 import me.rgunny.kachi.collector.adapter.inbound.web.response.ApiResponse
 import me.rgunny.kachi.collector.application.port.inbound.collection.model.CollectNewsCommand
 import me.rgunny.kachi.collector.application.port.inbound.collection.CollectNewsUseCase
@@ -25,7 +27,8 @@ class InternalCollectionControllerTest {
     @DisplayName("수동 뉴스 수집 요청을 command로 변환해 실행한다")
     fun collectNews() = kotlinx.coroutines.runBlocking {
         val useCase = CountingCollectNewsUseCase()
-        val controller = InternalCollectionController(NewsCollectionExecutor(useCase, CollectorTestFixture.executionLock()))
+        val executor = NewsCollectionExecutor(useCase, CollectorTestFixture.executionLock(), CollectorMetrics(SimpleMeterRegistry()))
+        val controller = InternalCollectionController(executor)
 
         val response = controller.collectNews(
             CollectNewsRequest(
@@ -48,7 +51,8 @@ class InternalCollectionControllerTest {
     @DisplayName("요청 body가 없으면 전체 활성 키워드 수집 command로 실행한다")
     fun collectNewsWithEmptyBody() = kotlinx.coroutines.runBlocking {
         val useCase = CountingCollectNewsUseCase()
-        val controller = InternalCollectionController(NewsCollectionExecutor(useCase, CollectorTestFixture.executionLock()))
+        val executor = NewsCollectionExecutor(useCase, CollectorTestFixture.executionLock(), CollectorMetrics(SimpleMeterRegistry()))
+        val controller = InternalCollectionController(executor)
 
         val response = controller.collectNews(null)
 
@@ -61,7 +65,7 @@ class InternalCollectionControllerTest {
     @DisplayName("수집 실행 중이면 409 응답을 반환한다")
     fun returnConflictWhenCollectionIsAlreadyRunning() = kotlinx.coroutines.runBlocking {
         val useCase = AlwaysSuspendingCollectNewsUseCase()
-        val executor = NewsCollectionExecutor(useCase, CollectorTestFixture.executionLock())
+        val executor = NewsCollectionExecutor(useCase, CollectorTestFixture.executionLock(), CollectorMetrics(SimpleMeterRegistry()))
         val controller = InternalCollectionController(executor)
         val running = async { controller.collectNews(null) }
 
@@ -110,7 +114,8 @@ class InternalCollectionControllerTest {
                 collectedCount = 3,
                 duplicateCount = 1,
                 failureCount = 0,
-                failureReason = null
+                failureReason = null,
+                providerResults = emptyList()
             )
         }
     }

@@ -1,9 +1,11 @@
 package me.rgunny.kachi.story.adapter.inbound.scheduler
 
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry
 import java.time.Duration
 import kotlin.test.assertEquals
 import kotlinx.coroutines.runBlocking
 import me.rgunny.kachi.story.adapter.inbound.merge.StoryMergeExecutor
+import me.rgunny.kachi.story.adapter.monitoring.StoryMetrics
 import me.rgunny.kachi.story.application.port.inbound.merge.MergeOpenStoriesUseCase
 import me.rgunny.kachi.story.application.port.inbound.merge.model.MergeOpenStoriesResult
 import me.rgunny.kachi.story.fixture.StoryTestFixture
@@ -45,7 +47,7 @@ class StoryMergeSchedulerTest {
 
     private fun scheduler(useCase: MergeOpenStoriesUseCase, enabled: Boolean): StoryMergeScheduler {
         return StoryMergeScheduler(
-            executor = StoryMergeExecutor(useCase, StoryTestFixture.executionLock()),
+            executor = StoryMergeExecutor(useCase, StoryTestFixture.executionLock(), StoryMetrics(SimpleMeterRegistry())),
             settings = StoryMergeSchedulerSettings(
                 enabled = enabled,
                 interval = Duration.ofMinutes(10),

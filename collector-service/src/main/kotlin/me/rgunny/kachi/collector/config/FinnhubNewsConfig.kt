@@ -3,8 +3,11 @@ package me.rgunny.kachi.collector.config
 import io.netty.channel.ChannelOption
 import io.netty.handler.timeout.ReadTimeoutHandler
 import io.netty.handler.timeout.WriteTimeoutHandler
+import me.rgunny.kachi.collector.adapter.monitoring.CollectorMetrics
+import me.rgunny.kachi.collector.adapter.outbound.news.MeteredNewsProvider
 import me.rgunny.kachi.collector.adapter.outbound.news.finnhub.FinnhubNewsProvider
 import me.rgunny.kachi.collector.adapter.outbound.news.finnhub.FinnhubNewsSettings
+import me.rgunny.kachi.collector.application.port.outbound.news.NewsProviderPort
 import org.springframework.beans.factory.annotation.Qualifier
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 import org.springframework.boot.context.properties.EnableConfigurationProperties
@@ -44,7 +47,7 @@ class FinnhubNewsConfig {
     }
 
     /**
-     * Finnhub News provider를 application 출력 포트 구현체로 등록한다.
+     * 호출 결과를 지표로 기록하는 Finnhub News provider를 만드는 함수.
      */
     @Bean
     @ConditionalOnProperty(
@@ -56,16 +59,21 @@ class FinnhubNewsConfig {
         @Qualifier("finnhubNewsWebClient")
         finnhubNewsWebClient: WebClient,
         properties: FinnhubNewsProperties,
-        clock: Clock
-    ): FinnhubNewsProvider {
-        return FinnhubNewsProvider(
-            webClient = finnhubNewsWebClient,
-            settings = FinnhubNewsSettings(
-                companyNewsPath = properties.companyNewsPath,
-                apiKey = properties.apiKey,
-                lookbackDays = properties.lookbackDays
+        clock: Clock,
+        metrics: CollectorMetrics
+    ): NewsProviderPort {
+        return MeteredNewsProvider(
+            delegate = FinnhubNewsProvider(
+                webClient = finnhubNewsWebClient,
+                settings = FinnhubNewsSettings(
+                    companyNewsPath = properties.companyNewsPath,
+                    apiKey = properties.apiKey,
+                    lookbackDays = properties.lookbackDays
+                ),
+                clock = clock,
+                metrics = metrics
             ),
-            clock = clock
+            metrics = metrics
         )
     }
 

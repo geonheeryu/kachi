@@ -1,6 +1,11 @@
 package me.rgunny.kachi.collector.adapter.outbound.news.finnhub
 
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry
 import kotlinx.coroutines.runBlocking
+import me.rgunny.kachi.collector.adapter.monitoring.CollectorMetricContract
+import me.rgunny.kachi.collector.adapter.monitoring.CollectorMetrics
+import me.rgunny.kachi.collector.application.exception.NewsProviderException
+import me.rgunny.kachi.collector.application.port.outbound.news.NewsProviderPort
 import me.rgunny.kachi.collector.domain.CollectedKeyword
 import me.rgunny.kachi.collector.domain.NewsSource
 import me.rgunny.kachi.collector.fixture.CollectorTestFixture
@@ -9,6 +14,7 @@ import me.rgunny.kachi.collector.config.FinnhubNewsProperties
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Nested
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.assertThrows
 import org.springframework.http.HttpStatus
 import org.springframework.web.reactive.function.client.ClientRequest
 import org.springframework.web.reactive.function.client.ClientResponse
@@ -36,6 +42,7 @@ class FinnhubNewsProviderTest {
 
     private val clock = CollectorTestFixture.CLOCK
     private val keyword = CollectedKeyword.of(" nvda ")
+    private val registry = SimpleMeterRegistry()
 
     @Nested
     @DisplayName("collect()")
@@ -160,16 +167,70 @@ class FinnhubNewsProviderTest {
 
             assertEquals(0, articles.size)
         }
+
+        @Test
+        @DisplayName("결손으로 뺀 item을 센다")
+        fun countDroppedItems() = runBlocking {
+            val provider = providerOf(
+                CapturingExchangeFunction(
+                    """
+                    [
+                      {
+                        "datetime": 1779789600,
+                        "summary": "제목 없음",
+                        "url": "https://kachi.com/news/1"
+                      },
+                      {
+                        "datetime": 1779789600,
+                        "headline": "NVIDIA 정상 뉴스",
+                        "summary": "정상 요약",
+                        "url": "https://kachi.com/news/2"
+                      }
+                    ]
+                    """.trimIndent()
+                )
+            )
+
+            val articles = provider.collect(keyword)
+
+            assertEquals(listOf("https://kachi.com/news/2"), articles.map { it.url })
+            assertEquals(1.0, droppedCount())
+        }
+
+        @Test
+        @DisplayName("호출이 실패하면 버린 item 수를 세지 않는다")
+        fun countNothingWhenCallFails() {
+            val provider = providerOf(
+                ExchangeFunction {
+                    Mono.just(ClientResponse.create(HttpStatus.INTERNAL_SERVER_ERROR).build())
+                }
+            )
+
+            assertThrows<NewsProviderException> { runBlocking { provider.collect(keyword) } }
+
+            assertEquals(0.0, droppedCount())
+        }
     }
 
-    private fun providerOf(exchangeFunction: ExchangeFunction): FinnhubNewsProvider {
+    private fun droppedCount(): Double {
+        return registry.get(CollectorMetricContract.PROVIDER_ITEMS_DROPPED)
+            .tags(
+                CollectorMetricContract.TAG_PROVIDER, NewsSource.FINNHUB.name,
+                CollectorMetricContract.TAG_REASON, CollectorMetricContract.DROP_INCOMPLETE
+            )
+            .counter()
+            .count()
+    }
+
+    private fun providerOf(exchangeFunction: ExchangeFunction): NewsProviderPort {
         return FinnhubNewsConfig().finnhubNewsProvider(
             finnhubNewsWebClient = WebClient.builder()
                 .baseUrl(properties.baseUrl)
                 .exchangeFunction(exchangeFunction)
                 .build(),
             properties = properties,
-            clock = clock
+            clock = clock,
+            metrics = CollectorMetrics(registry)
         )
     }
 

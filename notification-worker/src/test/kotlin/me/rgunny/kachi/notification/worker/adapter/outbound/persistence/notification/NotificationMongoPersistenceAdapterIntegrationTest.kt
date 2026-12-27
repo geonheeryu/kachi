@@ -58,7 +58,7 @@ class NotificationMongoPersistenceAdapterIntegrationTest : PersistenceAdapterInt
         }
 
         @Test
-        @DisplayName("story 출처의 storyId·version·keywords를 저장하고 복원한다")
+        @DisplayName("story 출처의 storyId·version·keywords·수집 시각을 저장하고 복원한다")
         fun saveAndFindStoryOrigin() = runBlocking {
             val origin = NotificationOrigin(
                 summaryId = "summary-1",
@@ -66,6 +66,7 @@ class NotificationMongoPersistenceAdapterIntegrationTest : PersistenceAdapterInt
                 version = 2,
                 keywords = listOf("tesla", "nvidia"),
                 userId = "user-1",
+                earliestCollectedAt = requestedAt.minusSeconds(600),
             )
             val notification = notification(origin = origin)
 

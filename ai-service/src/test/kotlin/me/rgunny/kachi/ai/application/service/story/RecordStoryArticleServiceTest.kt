@@ -1,5 +1,6 @@
 package me.rgunny.kachi.ai.application.service.story
 
+import java.time.Instant
 import java.util.UUID
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -46,6 +47,7 @@ class RecordStoryArticleServiceTest {
             excerpt = "발췌문",
             url = "https://news.example.com/1",
             publishedAt = AiTestFixture.NOW,
+            collectedAt = COLLECTED_AT,
             storyKeywords = keywords.map(AiKeyword::of),
             storyArticleCount = articleCount,
             attachedAt = AiTestFixture.NOW
@@ -62,7 +64,7 @@ class RecordStoryArticleServiceTest {
         assertFalse(result.replayed)
         assertEquals(AiTestFixture.STORY_ID, result.storyId)
         assertEquals(1, store.stories.getValue(AiTestFixture.STORY_ID).pendingCount)
-        assertEquals(1, store.articles.size)
+        assertEquals(COLLECTED_AT, store.articles.values.single().collectedAt)
         assertNull(result.summary)
         assertTrue(summarizer.commands.isEmpty())
     }
@@ -122,5 +124,9 @@ class RecordStoryArticleServiceTest {
         assertFailsWith<StoryRecordConflictException> {
             service.record(command(newsId = newsId(1)))
         }
+    }
+
+    private companion object {
+        val COLLECTED_AT: Instant = AiTestFixture.NOW.minusSeconds(60)
     }
 }

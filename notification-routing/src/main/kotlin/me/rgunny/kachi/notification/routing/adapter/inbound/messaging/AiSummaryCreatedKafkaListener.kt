@@ -4,14 +4,17 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
 import me.rgunny.kachi.ai.contract.AiSummaryCreatedEvent
 import me.rgunny.kachi.notification.routing.application.port.inbound.routing.RouteSummaryNotificationUseCase
+import me.rgunny.kachi.notification.routing.application.port.inbound.routing.model.RouteNotificationOutcome
 import me.rgunny.kachi.notification.routing.application.service.RoutingEventKey
 import me.rgunny.kachi.notification.routing.domain.RoutingJobKind
+import me.rgunny.kachi.notification.routing.exception.routing.RoutingJobTransitionConflictException
 import me.rgunny.kachi.notification.routing.adapter.monitoring.NotificationRoutingMetrics
 import org.slf4j.LoggerFactory
 import org.springframework.kafka.annotation.KafkaListener
 import org.springframework.messaging.handler.annotation.Payload
 import org.springframework.stereotype.Component
 import tools.jackson.databind.json.JsonMapper
+import java.time.Clock
 import java.time.Duration
 
 /**
@@ -25,6 +28,7 @@ class AiSummaryCreatedKafkaListener(
     private val routeSummaryNotificationUseCase: RouteSummaryNotificationUseCase,
     private val jsonMapper: JsonMapper,
     private val metrics: NotificationRoutingMetrics,
+    private val clock: Clock,
 ) {
 
     @KafkaListener(
@@ -49,11 +53,17 @@ class AiSummaryCreatedKafkaListener(
             routeSummaryNotificationUseCase.routeSummary(command)
         } catch (exception: CancellationException) {
             throw exception
+        } catch (exception: RoutingJobTransitionConflictException) {
+            metrics.recordRoutingConflict(RoutingJobKind.SUMMARY, elapsed(startedAt))
+            throw exception
         } catch (exception: Exception) {
             metrics.recordRoutingFailure(RoutingJobKind.SUMMARY, elapsed(startedAt))
             throw exception
         }
         metrics.recordRouting(RoutingJobKind.SUMMARY, result, elapsed(startedAt))
+        if (result.outcome == RouteNotificationOutcome.ROUTED) {
+            metrics.recordRoutingDelay(Duration.between(command.createdAt, clock.instant()))
+        }
 
         log.info(
             "ai summary routed eventKey={} outcome={} targets={} published={}",

@@ -1,6 +1,8 @@
 package me.rgunny.kachi.ai.config
 
 import me.rgunny.kachi.ai.adapter.inbound.scheduler.AiKeywordExpansionSchedulerSettings
+import me.rgunny.kachi.ai.adapter.inbound.scheduler.AiOutboxBacklogSchedulerSettings
+import me.rgunny.kachi.ai.adapter.inbound.scheduler.AiStoryBacklogSchedulerSettings
 import me.rgunny.kachi.ai.adapter.inbound.scheduler.AiStorySummarySchedulerSettings
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
@@ -32,6 +34,26 @@ class AiSchedulerConfig {
             fixedDelay = properties.fixedDelay,
             initialDelay = properties.initialDelay,
             maxStoriesPerTick = properties.maxStoriesPerTick
+        )
+    }
+
+    @Bean
+    fun aiStoryBacklogSchedulerSettings(
+        properties: AiStoryBacklogSchedulerProperties
+    ): AiStoryBacklogSchedulerSettings {
+        return AiStoryBacklogSchedulerSettings(
+            fixedDelay = properties.fixedDelay,
+            initialDelay = properties.initialDelay
+        )
+    }
+
+    @Bean
+    fun aiOutboxBacklogSchedulerSettings(
+        properties: AiOutboxBacklogSchedulerProperties
+    ): AiOutboxBacklogSchedulerSettings {
+        return AiOutboxBacklogSchedulerSettings(
+            fixedDelay = properties.fixedDelay,
+            initialDelay = properties.initialDelay
         )
     }
 }

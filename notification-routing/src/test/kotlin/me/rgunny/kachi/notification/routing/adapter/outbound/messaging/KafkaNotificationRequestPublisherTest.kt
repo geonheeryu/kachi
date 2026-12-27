@@ -5,6 +5,7 @@ import me.rgunny.kachi.notification.contract.NotificationChannel
 import me.rgunny.kachi.notification.contract.NotificationRequestedEvent
 import me.rgunny.kachi.notification.routing.application.port.outbound.messaging.model.NotificationRequest
 import me.rgunny.kachi.notification.routing.application.port.outbound.messaging.model.NotificationRequestOrigin
+import me.rgunny.kachi.notification.routing.support.RoutingTestFixture.NOW
 import org.apache.kafka.clients.producer.ProducerRecord
 import org.apache.kafka.clients.producer.RecordMetadata
 import org.apache.kafka.common.TopicPartition
@@ -48,6 +49,7 @@ class KafkaNotificationRequestPublisherTest {
         assertEquals(2L, origin.version)
         assertEquals(listOf("nvidia", "tsmc"), origin.keywords)
         assertEquals("user-1", origin.userId)
+        assertEquals(NOW, origin.earliestCollectedAt)
     }
 
     @Test
@@ -59,7 +61,14 @@ class KafkaNotificationRequestPublisherTest {
         publisher.publish(
             request().copy(
                 requestId = "qrt:quarantine-1:1700000000000:u:user-1:c:SLACK",
-                origin = NotificationRequestOrigin(summaryId = null, storyId = "story-1", version = null, keywords = emptyList(), userId = "user-1"),
+                origin = NotificationRequestOrigin(
+                    summaryId = null,
+                    storyId = "story-1",
+                    version = null,
+                    keywords = emptyList(),
+                    userId = "user-1",
+                    earliestCollectedAt = null,
+                ),
             )
         )
 
@@ -69,6 +78,7 @@ class KafkaNotificationRequestPublisherTest {
         assertNull(origin.version)
         assertEquals(emptyList(), origin.keywords)
         assertEquals("user-1", origin.userId)
+        assertNull(origin.earliestCollectedAt)
     }
 
     @Test
@@ -101,6 +111,7 @@ class KafkaNotificationRequestPublisherTest {
                 version = 2,
                 keywords = listOf("nvidia", "tsmc"),
                 userId = "user-1",
+                earliestCollectedAt = NOW,
             ),
         )
     }

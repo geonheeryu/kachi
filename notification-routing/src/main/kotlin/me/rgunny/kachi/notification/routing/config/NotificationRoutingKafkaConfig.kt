@@ -1,12 +1,14 @@
 package me.rgunny.kachi.notification.routing.config
 
 import me.rgunny.kachi.notification.routing.adapter.inbound.messaging.InvalidAiEventMessageException
+import me.rgunny.kachi.notification.routing.adapter.monitoring.NotificationRoutingMetrics
 import org.apache.kafka.common.TopicPartition
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
 import org.springframework.kafka.config.ConcurrentKafkaListenerContainerFactory
 import org.springframework.kafka.core.ConsumerFactory
 import org.springframework.kafka.core.KafkaOperations
+import org.springframework.kafka.listener.ConsumerAwareRecordRecoverer
 import org.springframework.kafka.listener.DeadLetterPublishingRecoverer
 import org.springframework.kafka.listener.DefaultErrorHandler
 import org.springframework.util.backoff.FixedBackOff
@@ -33,14 +35,17 @@ class NotificationRoutingKafkaConfig {
     }
 
     /**
-     * FixedBackOff의 maxAttempts는 재시도 횟수라서, 설정의 maxAttempts가 전체 처리 시도 횟수가 되도록 1을 뺀다.
+     * 재시도를 다 쓴 레코드를 DLT로 보내는 error handler를 만드는 함수.
+     *
+     * [FixedBackOff]의 maxAttempts는 첫 시도를 뺀 재시도 횟수다.
      */
     @Bean
     fun notificationRoutingErrorHandler(
         kafkaTemplate: KafkaOperations<String, String>,
         properties: NotificationRoutingProperties,
+        metrics: NotificationRoutingMetrics,
     ): DefaultErrorHandler {
-        val recoverer = DeadLetterPublishingRecoverer(kafkaTemplate) { record, _ ->
+        val deadLetterPublisher = DeadLetterPublishingRecoverer(kafkaTemplate) { record, _ ->
             TopicPartition(properties.dlt.topic, record.partition())
         }
         val backOff = FixedBackOff(
@@ -48,8 +53,23 @@ class NotificationRoutingKafkaConfig {
             (properties.retry.maxAttempts - 1).coerceAtLeast(0),
         )
 
-        return DefaultErrorHandler(recoverer, backOff).apply {
+        return DefaultErrorHandler(dltCountingRecoverer(deadLetterPublisher, metrics), backOff).apply {
             addNotRetryableExceptions(InvalidAiEventMessageException::class.java)
+        }
+    }
+
+    /**
+     * DLT 발행이 끝난 레코드를 세는 recoverer를 만드는 함수.
+     *
+     * [DeadLetterPublishingRecoverer]는 broker가 발행을 받지 못하면 예외를 던진다.
+     */
+    fun dltCountingRecoverer(
+        delegate: ConsumerAwareRecordRecoverer,
+        metrics: NotificationRoutingMetrics,
+    ): ConsumerAwareRecordRecoverer {
+        return ConsumerAwareRecordRecoverer { record, consumer, exception ->
+            delegate.accept(record, consumer, exception)
+            metrics.recordDlt()
         }
     }
 }

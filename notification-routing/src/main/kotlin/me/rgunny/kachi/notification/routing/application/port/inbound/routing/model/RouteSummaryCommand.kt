@@ -18,6 +18,7 @@ data class RouteSummaryCommand(
     val content: String,
     val sentiment: SummarySentiment,
     val sourceNewsCount: Int,
+    val earliestCollectedAt: Instant,
     val createdAt: Instant,
 ) {
     init {

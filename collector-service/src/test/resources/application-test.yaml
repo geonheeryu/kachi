@@ -11,6 +11,9 @@ kachi:
     outbox:
       relay:
         enabled: false
+      # 측정하는 테스트가 scheduler를 직접 부름
+      backlog:
+        initial-delay: 1h
     events:
       enabled: false
     scheduler:

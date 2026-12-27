@@ -13,6 +13,13 @@ spring:
         # 로컬 Ollama의 요약 한 건이 모델 timeout까지 걸릴 수 있어 한 poll의 처리 시간이 길다
         max.poll.interval.ms: 600000
 
+management:
+  metrics:
+    distribution:
+      slo:
+        # 120s, 150s 경계의 근거(Ollama 후보의 slow-after 120s, timeout 150s)
+        "[kachi.ai.llm.call.duration]": 500ms,1s,2s,5s,8s,10s,30s,60s,120s,150s
+
 kachi:
   ai:
     scheduler:

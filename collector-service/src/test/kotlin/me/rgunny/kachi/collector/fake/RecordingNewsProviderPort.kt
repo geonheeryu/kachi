@@ -1,6 +1,5 @@
 package me.rgunny.kachi.collector.fake
 
-import me.rgunny.kachi.collector.application.exception.NewsProviderException
 import me.rgunny.kachi.collector.application.port.outbound.news.NewsProviderPort
 import me.rgunny.kachi.collector.application.port.outbound.news.model.CollectedArticle
 import me.rgunny.kachi.collector.domain.CollectedKeyword
@@ -16,7 +15,7 @@ class RecordingNewsProviderPort(
 ) : NewsProviderPort {
     var lastKeyword: CollectedKeyword? = null
     var articles: List<CollectedArticle> = emptyList()
-    var failure: NewsProviderException? = null
+    var failure: Exception? = null
 
     override suspend fun collect(keyword: CollectedKeyword): List<CollectedArticle> {
         lastKeyword = keyword

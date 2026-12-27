@@ -30,6 +30,7 @@ class AiSummaryCreatedEventMapperTest {
                 content = "NVIDIA and TSMC announced a new plant.",
                 sentiment = SummarySentiment.POSITIVE,
                 sourceNewsCount = 3,
+                earliestCollectedAt = NOW.minusSeconds(600),
                 createdAt = NOW,
             ),
             command,

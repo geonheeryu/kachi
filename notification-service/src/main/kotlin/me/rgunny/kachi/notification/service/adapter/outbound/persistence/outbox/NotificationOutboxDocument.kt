@@ -19,6 +19,10 @@ import org.springframework.data.mongodb.core.mapping.Document
     CompoundIndex(
         name = "idx_notification_outboxes_stale_publishing",
         def = "{'outboxStatus': 1, 'claimedAt': 1}"
+    ),
+    CompoundIndex(
+        name = "idx_notification_outboxes_status_created_at",
+        def = "{'outboxStatus': 1, 'createdAt': 1}"
     )
 )
 data class NotificationOutboxDocument(

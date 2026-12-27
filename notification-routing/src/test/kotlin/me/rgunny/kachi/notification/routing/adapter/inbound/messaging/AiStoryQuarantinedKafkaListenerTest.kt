@@ -8,6 +8,7 @@ import me.rgunny.kachi.notification.routing.application.port.inbound.routing.mod
 import me.rgunny.kachi.notification.routing.application.port.inbound.routing.model.RouteNotificationResult
 import me.rgunny.kachi.notification.routing.application.port.inbound.routing.model.RouteQuarantineCommand
 import me.rgunny.kachi.notification.routing.domain.RoutingJobId
+import me.rgunny.kachi.notification.routing.exception.routing.RoutingJobTransitionConflictException
 import me.rgunny.kachi.notification.routing.support.RoutingTestFixture
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
@@ -15,6 +16,7 @@ import tools.jackson.databind.json.JsonMapper
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertNull
+import kotlin.test.assertSame
 
 @DisplayName("AiStoryQuarantinedKafkaListener")
 class AiStoryQuarantinedKafkaListenerTest {
@@ -69,9 +71,24 @@ class AiStoryQuarantinedKafkaListenerTest {
         assertCounter("QUARANTINE", "failed")
     }
 
-    private fun assertCounter(kind: String, result: String) {
+    @Test
+    @DisplayName("routing job 전이 어긋남은 전파하고 failed 대신 conflict를 계측한다")
+    fun recordConflictAndPropagate() {
+        val conflict = RoutingJobTransitionConflictException(eventKey = "event-key-1", expectedCursor = null)
+        useCase.failure = conflict
+
+        val thrown = assertFailsWith<RoutingJobTransitionConflictException> {
+            listener.consume(RoutingTestFixture.STORY_QUARANTINED_JSON)
+        }
+
+        assertSame(conflict, thrown)
+        assertCounter("QUARANTINE", "conflict")
+        assertCounter("QUARANTINE", "failed", expected = 0.0)
+    }
+
+    private fun assertCounter(kind: String, result: String, expected: Double = 1.0) {
         assertEquals(
-            1.0,
+            expected,
             registry.get(NotificationRoutingMetricContract.Names.ROUTING)
                 .tags("kind", kind, "result", result)
                 .counter()

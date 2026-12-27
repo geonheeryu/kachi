@@ -7,11 +7,15 @@ import me.rgunny.kachi.notification.application.port.outbound.outbox.Notificatio
 import me.rgunny.kachi.notification.domain.NotificationOutbox
 import me.rgunny.kachi.notification.domain.NotificationOutboxId
 import me.rgunny.kachi.notification.domain.NotificationOutboxStatus
+import me.rgunny.kachi.notification.domain.NotificationStatus
+import me.rgunny.kachi.notification.service.adapter.outbound.persistence.notification.NotificationDocument
 import me.rgunny.kachi.notification.service.adapter.outbound.persistence.outbox.NotificationOutboxDocument
 import me.rgunny.kachi.notification.service.adapter.outbound.persistence.outbox.NotificationOutboxDocumentMapper
+import org.bson.Document
 import org.springframework.data.domain.Sort
 import org.springframework.data.mongodb.core.FindAndModifyOptions
 import org.springframework.data.mongodb.core.ReactiveMongoTemplate
+import org.springframework.data.mongodb.core.aggregation.Aggregation
 import org.springframework.data.mongodb.core.query.Criteria
 import org.springframework.data.mongodb.core.query.Query
 import org.springframework.data.mongodb.core.query.Update
@@ -47,6 +51,30 @@ class NotificationMongoOutboxPersistenceAdapter(
             .map(mapper::toDomain)
             .collectList()
             .awaitSingle()
+    }
+
+    override suspend fun findOldestCreatedAt(statuses: Set<NotificationOutboxStatus>): Instant? {
+        return mongoTemplate.findOne(oldestCreatedQuery(statuses), NotificationOutboxDocument::class.java)
+            .awaitSingleOrNull()
+            ?.createdAt
+    }
+
+    override suspend fun countDead(notificationStatuses: Set<NotificationStatus>): Long {
+        val aggregation = Aggregation.newAggregation(
+            Aggregation.match(Criteria.where(FIELD_OUTBOX_STATUS).`is`(NotificationOutboxStatus.DEAD.name)),
+            Aggregation.project(FIELD_NOTIFICATION_ID),
+            Aggregation.lookup(notificationCollection(), FIELD_NOTIFICATION_ID, FIELD_ID, JOINED_NOTIFICATION),
+            Aggregation.match(
+                Criteria.where("$JOINED_NOTIFICATION.$FIELD_NOTIFICATION_STATUS").`in`(notificationStatuses.map { it.name })
+            ),
+            Aggregation.count().`as`(FIELD_COUNT),
+        )
+
+        return mongoTemplate.aggregate(aggregation, NotificationOutboxDocument::class.java, Document::class.java)
+            .next()
+            .awaitSingleOrNull()
+            ?.let { (it[FIELD_COUNT] as Number).toLong() }
+            ?: 0
     }
 
     override suspend fun findPublishable(now: Instant, batchSize: Int): List<NotificationOutbox> {
@@ -143,15 +171,30 @@ class NotificationMongoOutboxPersistenceAdapter(
             .set(FIELD_CLAIMED_BY, null)
     }
 
+    private fun notificationCollection(): String {
+        return mongoTemplate.getCollectionName(NotificationDocument::class.java)
+    }
+
     private companion object {
         const val FIELD_ID = "_id"
-        const val FIELD_OUTBOX_STATUS = "outboxStatus"
+        const val FIELD_NOTIFICATION_ID = "notificationId"
+        const val FIELD_NOTIFICATION_STATUS = "status"
+        const val FIELD_COUNT = "count"
+        const val JOINED_NOTIFICATION = "notification"
         const val FIELD_RETRY_COUNT = "retryCount"
         const val FIELD_NEXT_RETRY_AT = "nextRetryAt"
         const val FIELD_LAST_ERROR = "lastError"
         const val FIELD_PUBLISHED_AT = "publishedAt"
-        const val FIELD_CREATED_AT = "createdAt"
         const val FIELD_CLAIMED_AT = "claimedAt"
         const val FIELD_CLAIMED_BY = "claimedBy"
     }
+}
+
+private const val FIELD_OUTBOX_STATUS = "outboxStatus"
+private const val FIELD_CREATED_AT = "createdAt"
+
+internal fun oldestCreatedQuery(statuses: Set<NotificationOutboxStatus>): Query {
+    return Query(Criteria.where(FIELD_OUTBOX_STATUS).`in`(statuses.map { it.name }))
+        .with(Sort.by(Sort.Order.asc(FIELD_CREATED_AT)))
+        .limit(1)
 }

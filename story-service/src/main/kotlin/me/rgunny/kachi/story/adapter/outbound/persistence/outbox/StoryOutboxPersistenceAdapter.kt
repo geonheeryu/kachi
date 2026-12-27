@@ -64,6 +64,17 @@ class StoryOutboxPersistenceAdapter(
         return findAll(query)
     }
 
+    override suspend fun findOldestCreatedAt(statuses: Set<StoryOutboxStatus>): Instant? {
+        return mongoTemplate.findOne(oldestCreatedQuery(statuses), StoryOutboxMongoDocument::class.java)
+            .awaitSingleOrNull()
+            ?.createdAt
+    }
+
+    override suspend fun countByStatus(status: StoryOutboxStatus): Long {
+        return mongoTemplate.count(statusQuery(status), StoryOutboxMongoDocument::class.java)
+            .awaitSingle()
+    }
+
     override suspend fun claimPublishing(id: StoryOutboxId, claimedBy: String, now: Instant): StoryOutbox? {
         val query = Query.query(
             Criteria.where(FIELD_ID).`is`(id.value)
@@ -131,7 +142,6 @@ class StoryOutboxPersistenceAdapter(
 
     private companion object {
         const val FIELD_ID = "_id"
-        const val FIELD_STATUS = "status"
         const val FIELD_RETRY_COUNT = "retryCount"
         const val FIELD_NEXT_RETRY_AT = "nextRetryAt"
         const val FIELD_LAST_ERROR = "lastError"
@@ -139,9 +149,27 @@ class StoryOutboxPersistenceAdapter(
         const val FIELD_CLAIMED_BY = "claimedBy"
         const val FIELD_CLAIMED_AT = "claimedAt"
         const val FIELD_UPDATED_AT = "updatedAt"
-        const val FIELD_CREATED_AT = "createdAt"
 
         // 오래 기다린 행이 먼저 나간다. 같은 시각이면 먼저 만들어진 행이 앞선다.
         val PUBLISH_ORDER: Sort = Sort.by(Sort.Direction.ASC, FIELD_NEXT_RETRY_AT, FIELD_CREATED_AT)
     }
+}
+
+private const val FIELD_STATUS = "status"
+private const val FIELD_CREATED_AT = "createdAt"
+
+/**
+ * 주어진 상태의 행 가운데 가장 먼저 만들어진 하나를 찾는 조회문을 만드는 함수.
+ */
+internal fun oldestCreatedQuery(statuses: Set<StoryOutboxStatus>): Query {
+    return Query(Criteria.where(FIELD_STATUS).`in`(statuses.map { it.name }))
+        .with(Sort.by(Sort.Direction.ASC, FIELD_CREATED_AT))
+        .limit(1)
+}
+
+/**
+ * 한 상태의 행을 모두 고르는 조회문을 만드는 함수.
+ */
+internal fun statusQuery(status: StoryOutboxStatus): Query {
+    return Query(Criteria.where(FIELD_STATUS).`is`(status.name))
 }

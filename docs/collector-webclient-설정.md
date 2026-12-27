@@ -43,13 +43,18 @@ provider bean에는 `@Qualifier`로 주입 대상을 명시한다.
 fun googleNewsRssProvider(
     @Qualifier("googleNewsWebClient") googleNewsWebClient: WebClient,
     properties: GoogleNewsProperties,
-): GoogleNewsRssProvider = GoogleNewsRssProvider(
-    webClient = googleNewsWebClient,
-    settings = GoogleNewsSettings(
-        rssSearchPath = properties.rssSearchPath,
-        languageCode = properties.languageCode,
-        countryCode = properties.countryCode
-    )
+    metrics: CollectorMetrics,
+): NewsProviderPort = MeteredNewsProvider(
+    delegate = GoogleNewsRssProvider(
+        webClient = googleNewsWebClient,
+        settings = GoogleNewsSettings(
+            rssSearchPath = properties.rssSearchPath,
+            languageCode = properties.languageCode,
+            countryCode = properties.countryCode
+        ),
+        metrics = metrics
+    ),
+    metrics = metrics
 )
 ```
 

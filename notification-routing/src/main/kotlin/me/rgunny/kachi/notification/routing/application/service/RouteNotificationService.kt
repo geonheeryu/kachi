@@ -134,6 +134,7 @@ class RouteNotificationService(
                 version = command.version,
                 keywords = recipient.keywords.map { it.canonicalKey },
                 userId = recipient.recipientId,
+                earliestCollectedAt = command.earliestCollectedAt,
             ),
         )
     }
@@ -150,6 +151,7 @@ class RouteNotificationService(
                 version = null,
                 keywords = emptyList(),
                 userId = recipient.recipientId,
+                earliestCollectedAt = null,
             ),
         )
     }

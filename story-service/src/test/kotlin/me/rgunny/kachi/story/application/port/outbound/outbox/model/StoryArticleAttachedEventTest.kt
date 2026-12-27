@@ -16,10 +16,10 @@ import org.junit.jupiter.api.Test
 class StoryArticleAttachedEventTest {
 
     @Test
-    @DisplayName("기사 내용과 붙인 뒤 story의 version·키워드·기사 수를 싣는다")
+    @DisplayName("기사 내용, 수집 시각과 붙인 뒤 story의 version·키워드·기사 수를 싣는다")
     fun snapshotOfStoryAfterAttach() {
         val first = article(keywords = listOf("nvidia"))
-        val second = article(newsId = NewsId.of(UUID.randomUUID()), keywords = listOf("ai"))
+        val second = article(newsId = NewsId.of(UUID.randomUUID()), collectedAt = NOW.minusSeconds(30), keywords = listOf("ai"))
         val story = story(first).attach(second, NOW)
 
         val event = StoryArticleAttachedEvent.from(story, second)
@@ -33,6 +33,7 @@ class StoryArticleAttachedEventTest {
         assertEquals(1L, event.storyVersion)
         assertEquals(listOf("ai", "nvidia"), event.storyKeywords)
         assertEquals(2, event.storyArticleCount)
+        assertEquals(NOW.minusSeconds(30), event.collectedAt)
         assertEquals(second.attachedAt, event.attachedAt)
     }
 

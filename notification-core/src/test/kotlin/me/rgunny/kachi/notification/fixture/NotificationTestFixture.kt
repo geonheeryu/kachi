@@ -23,5 +23,6 @@ object NotificationTestFixture {
         version = 1,
         keywords = listOf("tesla"),
         userId = "user-1",
+        earliestCollectedAt = NOW.minusSeconds(600),
     )
 }

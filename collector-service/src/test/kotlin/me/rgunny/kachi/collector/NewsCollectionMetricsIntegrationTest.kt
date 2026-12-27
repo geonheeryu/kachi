@@ -1,0 +1,105 @@
+package me.rgunny.kachi.collector
+
+import io.micrometer.core.instrument.MeterRegistry
+import kotlinx.coroutines.runBlocking
+import me.rgunny.kachi.collector.adapter.inbound.collection.NewsCollectionExecutor
+import me.rgunny.kachi.collector.adapter.monitoring.CollectorMetricContract
+import me.rgunny.kachi.collector.application.port.inbound.collection.model.CollectNewsCommand
+import me.rgunny.kachi.collector.domain.CollectedKeyword
+import org.junit.jupiter.api.DisplayName
+import org.junit.jupiter.api.Test
+import org.springframework.beans.factory.annotation.Autowired
+import org.springframework.boot.test.context.SpringBootTest
+import org.springframework.context.annotation.Import
+import org.springframework.http.HttpStatus
+import org.springframework.test.context.ActiveProfiles
+import org.springframework.test.context.bean.override.convention.TestBean
+import org.springframework.web.reactive.function.client.ClientResponse
+import org.springframework.web.reactive.function.client.WebClient
+import reactor.core.publisher.Mono
+import kotlin.test.assertEquals
+
+@ActiveProfiles("test")
+@SpringBootTest
+@Import(CollectorServiceTestContainersConfig::class)
+@DisplayName("수집 지표의 배선")
+class NewsCollectionMetricsIntegrationTest {
+
+    @TestBean(name = "googleNewsWebClient", methodName = "stubGoogleNewsWebClient")
+    private lateinit var googleNewsWebClient: WebClient
+
+    @Autowired
+    private lateinit var executor: NewsCollectionExecutor
+
+    @Autowired
+    private lateinit var meterRegistry: MeterRegistry
+
+    @Test
+    @DisplayName("test 프로파일에서 켜진 provider의 시리즈만 등록한다")
+    fun registerSeriesOnlyForEnabledProviders() {
+        listOf(
+            CollectorMetricContract.ARTICLES,
+            CollectorMetricContract.PROVIDER_CALL,
+            CollectorMetricContract.PROVIDER_ITEMS_DROPPED
+        ).forEach { name ->
+            assertEquals(
+                setOf("GOOGLE"),
+                meterRegistry.get(name).meters()
+                    .map { it.id.getTag(CollectorMetricContract.TAG_PROVIDER) }
+                    .toSet(),
+                name
+            )
+        }
+    }
+
+    @Test
+    @DisplayName("수집 한 번이 실행, 기사 수, provider 호출, 버린 item 지표에 기록된다")
+    fun recordOneCollection(): Unit = runBlocking {
+        executor.execute(CollectNewsCommand(keywords = listOf(CollectedKeyword.of("NVIDIA"))))
+
+        assertCounter(1.0, CollectorMetricContract.RUN, "result", "succeeded")
+        assertTimerCount(1, CollectorMetricContract.RUN_DURATION, "result", "succeeded")
+        assertCounter(1.0, CollectorMetricContract.ARTICLES, "provider", "GOOGLE", "result", "fetched")
+        assertCounter(1.0, CollectorMetricContract.ARTICLES, "provider", "GOOGLE", "result", "saved")
+        assertCounter(0.0, CollectorMetricContract.ARTICLES, "provider", "GOOGLE", "result", "duplicated")
+        assertCounter(1.0, CollectorMetricContract.PROVIDER_CALL, "provider", "GOOGLE", "result", "success")
+        assertTimerCount(1, CollectorMetricContract.PROVIDER_CALL_DURATION, "provider", "GOOGLE", "result", "success")
+        assertCounter(1.0, CollectorMetricContract.PROVIDER_ITEMS_DROPPED, "provider", "GOOGLE", "reason", "incomplete")
+    }
+
+    private fun assertCounter(expected: Double, name: String, vararg tags: String) {
+        assertEquals(expected, meterRegistry.get(name).tags(*tags).counter().count(), "$name ${tags.toList()}")
+    }
+
+    private fun assertTimerCount(expected: Long, name: String, vararg tags: String) {
+        assertEquals(expected, meterRegistry.get(name).tags(*tags).timer().count(), "$name ${tags.toList()}")
+    }
+
+    private companion object {
+        // 기사로 만들 수 있는 item 하나와 제목이 없는 item 하나
+        val RSS_BODY = """
+            <rss>
+              <channel>
+                <item>
+                  <title>NVIDIA 실적 발표</title>
+                  <link>https://kachi.com/news/metrics-wiring-1</link>
+                  <description>엔비디아가 2분기 실적을 발표했다</description>
+                  <pubDate>Wed, 27 May 2026 10:00:00 GMT</pubDate>
+                </item>
+                <item>
+                  <link>https://kachi.com/news/metrics-wiring-2</link>
+                  <description>제목 없음</description>
+                  <pubDate>Wed, 27 May 2026 10:00:00 GMT</pubDate>
+                </item>
+              </channel>
+            </rss>
+        """.trimIndent()
+
+        @JvmStatic
+        fun stubGoogleNewsWebClient(): WebClient {
+            return WebClient.builder()
+                .exchangeFunction { Mono.just(ClientResponse.create(HttpStatus.OK).body(RSS_BODY).build()) }
+                .build()
+        }
+    }
+}

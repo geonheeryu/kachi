@@ -50,6 +50,7 @@ class JacksonAiOutboxEventSerializer(
             provider = event.provider,
             model = event.model,
             promptVersion = event.promptVersion,
+            earliestCollectedAt = event.earliestCollectedAt,
             createdAt = event.createdAt
         )
     }

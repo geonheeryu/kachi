@@ -28,6 +28,11 @@ interface AiStoryPersistencePort {
     suspend fun findSummaryDue(threshold: Instant, limit: Int): List<AiStory>
 
     /**
+     * [excluded]에 없는 story에서 요약되지 않은 기사가 붙은 가장 이른 시각(기다리는 기사가 없으면 null)을 찾는 함수.
+     */
+    suspend fun findOldestPendingAt(excluded: Set<StoryId>): Instant?
+
+    /**
      * 흡수된 story와 흡수한 story의 전이, 미요약 기사의 소속 이동을 한 트랜잭션으로 쓴다.
      *
      * 두 story 중 하나라도 CAS에 실패하면 아무것도 쓰지 않고 false를 돌려준다.

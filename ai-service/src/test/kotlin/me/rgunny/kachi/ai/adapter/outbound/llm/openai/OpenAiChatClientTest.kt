@@ -12,6 +12,7 @@ import me.rgunny.kachi.ai.domain.llm.LlmFailureCode
 import me.rgunny.kachi.ai.domain.llm.LlmModel
 import me.rgunny.kachi.ai.domain.llm.LlmProvider
 import me.rgunny.kachi.ai.domain.llm.StorySummaryPrompt
+import me.rgunny.kachi.ai.domain.llm.LlmUse
 import me.rgunny.kachi.ai.domain.summary.NewsSummarySentiment
 import me.rgunny.kachi.ai.fixture.AiTestFixture
 import me.rgunny.kachi.ai.support.CapturingExchangeFunction
@@ -81,6 +82,22 @@ class OpenAiChatClientTest {
         assertEquals("served-model", completion.servedModel)
         assertEquals(12, completion.usage.inputTokens)
         assertEquals(8, completion.usage.outputTokens)
+        assertTrue(completion.usageReported)
+    }
+
+    @ParameterizedTest
+    @CsvSource(value = ["{}| 0| 0", "{\"prompt_tokens\":12}| 12| 0", "{\"completion_tokens\":8}| 0| 8", "null| 0| 0"], delimiter = '|')
+    @DisplayName("응답이 token 수를 하나라도 보고하지 않으면 그 항목은 0이고 사용량을 모르는 응답이다")
+    fun markUnreportedUsage(
+        usage: String,
+        inputTokens: Int,
+        outputTokens: Int
+    ) = runBlocking {
+        val completion = clientOf(CapturingExchangeFunction("""{"choices":[],"usage":$usage}""")).complete(REQUEST)
+
+        assertFalse(completion.usageReported)
+        assertEquals(inputTokens, completion.usage.inputTokens)
+        assertEquals(outputTokens, completion.usage.outputTokens)
     }
 
     @Test
@@ -92,6 +109,7 @@ class OpenAiChatClientTest {
         assertEquals(MODEL.code, completion.servedModel)
         assertEquals(0, completion.usage.inputTokens)
         assertEquals(0, completion.usage.outputTokens)
+        assertFalse(completion.usageReported)
     }
 
     @Test
@@ -377,6 +395,7 @@ class OpenAiChatClientTest {
         val MODEL: LlmModel = LlmModel.GROQ_QWEN3_27B
         val JSON: JsonMapper = JsonMapper.builder().build()
         val REQUEST = LlmCompletionRequest(
+            use = LlmUse.KEYWORD_EXPANSION,
             system = "system prompt",
             user = """{"keyword":"NVIDIA"}""",
             maxOutputTokens = 64

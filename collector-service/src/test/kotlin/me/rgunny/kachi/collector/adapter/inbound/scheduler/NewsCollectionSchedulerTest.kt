@@ -1,8 +1,10 @@
 package me.rgunny.kachi.collector.adapter.inbound.scheduler
 
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import me.rgunny.kachi.collector.adapter.inbound.collection.NewsCollectionExecutor
+import me.rgunny.kachi.collector.adapter.monitoring.CollectorMetrics
 import me.rgunny.kachi.collector.application.port.inbound.collection.model.CollectNewsCommand
 import me.rgunny.kachi.collector.application.port.inbound.collection.CollectNewsUseCase
 import me.rgunny.kachi.collector.application.port.inbound.collection.model.CollectionRunResult
@@ -23,7 +25,7 @@ class NewsCollectionSchedulerTest {
     fun doNotCollectWhenDisabled() = runBlocking {
         val useCase = CountingCollectNewsUseCase()
         val scheduler = NewsCollectionScheduler(
-            executor = NewsCollectionExecutor(useCase, CollectorTestFixture.executionLock()),
+            executor = NewsCollectionExecutor(useCase, CollectorTestFixture.executionLock(), CollectorMetrics(SimpleMeterRegistry())),
             settings = schedulerSettings(enabled = false)
         )
 
@@ -37,7 +39,7 @@ class NewsCollectionSchedulerTest {
     fun collectWhenEnabled() = runBlocking {
         val useCase = CountingCollectNewsUseCase()
         val scheduler = NewsCollectionScheduler(
-            executor = NewsCollectionExecutor(useCase, CollectorTestFixture.executionLock()),
+            executor = NewsCollectionExecutor(useCase, CollectorTestFixture.executionLock(), CollectorMetrics(SimpleMeterRegistry())),
             settings = schedulerSettings(enabled = true)
         )
 
@@ -53,7 +55,7 @@ class NewsCollectionSchedulerTest {
     fun swallowCollectionFailure() = runBlocking {
         val useCase = FailingCollectNewsUseCase()
         val scheduler = NewsCollectionScheduler(
-            executor = NewsCollectionExecutor(useCase, CollectorTestFixture.executionLock()),
+            executor = NewsCollectionExecutor(useCase, CollectorTestFixture.executionLock(), CollectorMetrics(SimpleMeterRegistry())),
             settings = schedulerSettings(enabled = true)
         )
 
@@ -105,7 +107,8 @@ class NewsCollectionSchedulerTest {
                 collectedCount = 0,
                 duplicateCount = 0,
                 failureCount = 0,
-                failureReason = null
+                failureReason = null,
+                providerResults = emptyList()
             )
         }
     }

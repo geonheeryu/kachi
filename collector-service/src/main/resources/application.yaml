@@ -3,6 +3,11 @@ spring:
     name: collector-service
   lifecycle:
     timeout-per-shutdown-phase: 30s
+  task:
+    scheduling:
+      pool:
+        # @Scheduled 작업 수(뉴스 수집, outbox relay, outbox 발행 대기 측정)
+        size: 3
   mongodb:
     representation:
       uuid: standard
@@ -26,6 +31,11 @@ management:
     web:
       exposure:
         include: health,prometheus
+  metrics:
+    distribution:
+      slo:
+        # 2s와 5s 경계의 근거(provider의 connect-timeout 2s, response-timeout 5s)
+        "[kachi.collector.provider.call.duration]": 100ms,250ms,500ms,1s,2s,5s
 
 kachi:
   collector:
@@ -42,6 +52,9 @@ kachi:
           base-delay: 1s
           max-delay: 1m
           multiplier: 2.0
+      backlog:
+        fixed-delay: 30s
+        initial-delay: 15s
     events:
       enabled: true
       topics:

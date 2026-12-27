@@ -45,6 +45,7 @@ class JacksonStoryOutboxEventSerializerTest {
             url = "https://kachi.com/news/2",
             source = ArticleSource.GOOGLE,
             publishedAt = StoryTestFixture.NOW.minus(Duration.ofMinutes(30)),
+            collectedAt = StoryTestFixture.NOW.minus(Duration.ofMinutes(1)),
             keywords = listOf("nvidia", "실적")
         )
         val story = StoryTestFixture.story(first).attach(second, StoryTestFixture.NOW)
@@ -53,7 +54,7 @@ class JacksonStoryOutboxEventSerializerTest {
         val payload = parse(serializer.serialize(event))
 
         assertEquals(
-            setOf("schemaVersion", "storyId", "newsId", "title", "excerpt", "url", "source", "publishedAt", "storyVersion", "storyKeywords", "storyArticleCount", "attachedAt"),
+            setOf("schemaVersion", "storyId", "newsId", "title", "excerpt", "url", "source", "publishedAt", "collectedAt", "storyVersion", "storyKeywords", "storyArticleCount", "attachedAt"),
             payload.keys
         )
         assertEquals(2, payload["schemaVersion"])
@@ -64,6 +65,7 @@ class JacksonStoryOutboxEventSerializerTest {
         assertEquals("https://kachi.com/news/2", payload["url"])
         assertEquals("GOOGLE", payload["source"])
         assertEquals("2026-05-29T23:30:00Z", payload["publishedAt"])
+        assertEquals("2026-05-29T23:59:00Z", payload["collectedAt"])
         assertEquals(1, payload["storyVersion"])
         assertEquals(listOf("nvidia", "실적"), payload["storyKeywords"])
         assertEquals(2, payload["storyArticleCount"])

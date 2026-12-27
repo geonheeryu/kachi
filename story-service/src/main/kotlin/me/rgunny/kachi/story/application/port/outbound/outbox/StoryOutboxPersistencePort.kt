@@ -29,6 +29,16 @@ interface StoryOutboxPersistencePort {
     suspend fun findByStatus(status: StoryOutboxStatus, batchSize: Int): List<StoryOutbox>
 
     /**
+     * [statuses]의 행 가운데 가장 이른 생성 시각(그런 행이 없으면 null)을 찾는 함수.
+     */
+    suspend fun findOldestCreatedAt(statuses: Set<StoryOutboxStatus>): Instant?
+
+    /**
+     * 상태의 행을 모두 세는 함수.
+     */
+    suspend fun countByStatus(status: StoryOutboxStatus): Long
+
+    /**
      * PENDING 행을 PUBLISHING으로 옮기고 소유권을 잡는다. 못 잡으면 null이다.
      */
     suspend fun claimPublishing(id: StoryOutboxId, claimedBy: String, now: Instant): StoryOutbox?

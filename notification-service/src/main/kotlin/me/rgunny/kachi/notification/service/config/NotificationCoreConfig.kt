@@ -4,6 +4,8 @@ import java.time.Clock
 import me.rgunny.kachi.notification.application.port.inbound.admin.NotificationAdminUseCase
 import me.rgunny.kachi.notification.application.port.inbound.dispatch.PublishNotificationDispatchUseCase
 import me.rgunny.kachi.notification.application.port.inbound.dlt.NotificationDltMessageAdminUseCase
+import me.rgunny.kachi.notification.application.port.inbound.backlog.MeasureNotificationBacklogUseCase
+import me.rgunny.kachi.notification.application.port.inbound.outbox.MeasureNotificationOutboxBacklogUseCase
 import me.rgunny.kachi.notification.application.port.inbound.outbox.NotificationOutboxAdminUseCase
 import me.rgunny.kachi.notification.application.port.inbound.request.RequestNotificationUseCase
 import me.rgunny.kachi.notification.application.port.outbound.dlt.NotificationDltMessageAdminPersistencePort
@@ -11,6 +13,7 @@ import me.rgunny.kachi.notification.application.port.outbound.idempotency.Notifi
 import me.rgunny.kachi.notification.application.port.outbound.outbox.NotificationDispatchPublisher
 import me.rgunny.kachi.notification.application.port.outbound.outbox.NotificationEventSerializer
 import me.rgunny.kachi.notification.application.port.outbound.notification.NotificationAdminPersistencePort
+import me.rgunny.kachi.notification.application.port.outbound.notification.NotificationBacklogPersistencePort
 import me.rgunny.kachi.notification.application.port.outbound.notification.NotificationPersistencePort
 import me.rgunny.kachi.notification.application.port.outbound.notification.NotificationRepublishPersistencePort
 import me.rgunny.kachi.notification.application.port.outbound.notification.NotificationRequestPersistencePort
@@ -22,6 +25,8 @@ import me.rgunny.kachi.notification.application.service.OutboxPublishPolicy
 import me.rgunny.kachi.notification.application.service.PublishNotificationDispatchService
 import me.rgunny.kachi.notification.application.service.RequestNotificationPolicy
 import me.rgunny.kachi.notification.application.service.RequestNotificationService
+import me.rgunny.kachi.notification.application.service.backlog.MeasureNotificationBacklogService
+import me.rgunny.kachi.notification.application.service.outbox.MeasureNotificationOutboxBacklogService
 import me.rgunny.kachi.notification.domain.retry.RetryPolicy
 import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.context.annotation.Bean
@@ -100,6 +105,28 @@ class NotificationCoreConfig {
             outboxPersistencePort = outboxPersistencePort,
             dispatchPublisher = dispatchPublisher,
             policy = outboxPublishPolicy,
+            clock = clock,
+        )
+    }
+
+    @Bean
+    fun measureNotificationBacklogUseCase(
+        backlogPersistencePort: NotificationBacklogPersistencePort,
+        clock: Clock,
+    ): MeasureNotificationBacklogUseCase {
+        return MeasureNotificationBacklogService(
+            backlogPersistencePort = backlogPersistencePort,
+            clock = clock,
+        )
+    }
+
+    @Bean
+    fun measureNotificationOutboxBacklogUseCase(
+        outboxPersistencePort: NotificationOutboxPersistencePort,
+        clock: Clock,
+    ): MeasureNotificationOutboxBacklogUseCase {
+        return MeasureNotificationOutboxBacklogService(
+            outboxPersistencePort = outboxPersistencePort,
             clock = clock,
         )
     }

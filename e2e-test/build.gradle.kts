@@ -52,7 +52,7 @@ dependencies {
 tasks.bootJar { enabled = false }
 tasks.jar { enabled = false }
 
-// 평소의 `./gradlew test`에는 끼지 않는다. 컨테이너 열두 개를 띄우는 데 몇 분이 걸려 커밋마다 도는 루프와 맞지 않는다(ADR 029).
+// 평소의 `./gradlew test`에는 끼지 않는다. 컨테이너를 띄우는 데 몇 분이 걸려 커밋마다 도는 루프와 맞지 않는다(ADR 029).
 tasks.test { enabled = false }
 
 tasks.register<Test>("e2eTest") {
@@ -62,6 +62,7 @@ tasks.register<Test>("e2eTest") {
     classpath = sourceSets.test.get().runtimeClasspath
     useJUnitPlatform()
     outputs.upToDateWhen { false }
+    systemProperty("kachi.e2e.infra", rootProject.file("infra").absolutePath)
 
     serviceModules.forEach { module ->
         dependsOn(":$module:bootJar")

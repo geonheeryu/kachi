@@ -78,6 +78,16 @@ class FakeAiOutboxPersistencePort : AiOutboxPersistencePort {
             .take(batchSize)
     }
 
+    override suspend fun findOldestCreatedAt(statuses: Set<AiOutboxStatus>): Instant? {
+        return outboxes.values
+            .filter { it.status in statuses }
+            .minOfOrNull { it.createdAt }
+    }
+
+    override suspend fun countByStatus(status: AiOutboxStatus): Long {
+        return outboxes.values.count { it.status == status }.toLong()
+    }
+
     override suspend fun claimPublishing(id: AiOutboxId, claimedBy: String, now: Instant): AiOutbox? {
         claimCalls.add(Triple(id, claimedBy, now))
         callOrder.add(CALL_CLAIM)

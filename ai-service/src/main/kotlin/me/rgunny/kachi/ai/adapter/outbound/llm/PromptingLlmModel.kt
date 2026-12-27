@@ -18,6 +18,7 @@ import me.rgunny.kachi.ai.domain.llm.LlmFailure
 import me.rgunny.kachi.ai.domain.llm.LlmFailureCode
 import me.rgunny.kachi.ai.domain.llm.LlmModel
 import me.rgunny.kachi.ai.domain.llm.LlmPrompt
+import me.rgunny.kachi.ai.domain.llm.LlmUse
 import me.rgunny.kachi.ai.domain.llm.StorySummaryPrompt
 import tools.jackson.databind.DeserializationFeature
 import tools.jackson.databind.json.JsonMapper
@@ -50,6 +51,7 @@ class PromptingLlmModel(
         maxExpansions: Int
     ): LlmKeywordExpansionResult {
         val completion = complete(
+            use = LlmUse.KEYWORD_EXPANSION,
             prompt = KeywordExpansionPrompt,
             input = KeywordExpansionPrompt.input(keyword, maxExpansions)
         )
@@ -77,6 +79,7 @@ class PromptingLlmModel(
         require(articles.isNotEmpty()) { "story summary articles are required" }
 
         val completion = complete(
+            use = LlmUse.STORY_SUMMARY,
             prompt = StorySummaryPrompt,
             input = StorySummaryPrompt.input(
                 keywords = keywords,
@@ -102,11 +105,13 @@ class PromptingLlmModel(
      * 프롬프트의 system 메시지와 JSON으로 직렬화한 [input]을 user 메시지로 보낸다.
      */
     private suspend fun complete(
+        use: LlmUse,
         prompt: LlmPrompt,
         input: Any
     ): LlmCompletion {
         return client.complete(
             LlmCompletionRequest(
+                use = use,
                 system = prompt.system,
                 user = jsonMapper.writeValueAsString(input),
                 maxOutputTokens = prompt.maxTokens

@@ -19,6 +19,7 @@ services:
       - tei-data:/data
     networks:
       - app-network
+      - metrics-network
     healthcheck:
       test: ["CMD", "curl", "-fs", "http://127.0.0.1:80/health"]
       interval: 10s
@@ -42,6 +43,7 @@ services:
       - tei-data:/data
     networks:
       - app-network
+      - metrics-network
     healthcheck:
       test: ["CMD", "curl", "-fs", "http://127.0.0.1:80/health"]
       interval: 10s

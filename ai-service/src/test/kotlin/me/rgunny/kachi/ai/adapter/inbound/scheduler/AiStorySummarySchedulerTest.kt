@@ -1,12 +1,14 @@
 package me.rgunny.kachi.ai.adapter.inbound.scheduler
 
 import ch.qos.logback.classic.Level
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry
 import java.time.Duration
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
 import me.rgunny.kachi.ai.adapter.inbound.story.AiStorySummaryExecutor
+import me.rgunny.kachi.ai.adapter.monitoring.StorySummaryMetrics
 import me.rgunny.kachi.ai.application.port.inbound.story.SummarizeDueStoriesUseCase
 import me.rgunny.kachi.ai.application.port.inbound.story.model.SummarizeDueStoriesCommand
 import me.rgunny.kachi.ai.application.port.inbound.story.model.SummarizeDueStoriesResult
@@ -33,7 +35,7 @@ class AiStorySummarySchedulerTest {
         executionLock: ExecutionLockPort = AiTestFixture.executionLock()
     ): AiStorySummaryScheduler {
         return AiStorySummaryScheduler(
-            executor = AiStorySummaryExecutor(useCase, executionLock),
+            executor = AiStorySummaryExecutor(useCase, executionLock, StorySummaryMetrics(SimpleMeterRegistry())),
             settings = AiSchedulerConfig().aiStorySummarySchedulerSettings(properties)
         )
     }

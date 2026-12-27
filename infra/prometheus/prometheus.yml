@@ -58,3 +58,21 @@ scrape_configs:
       - targets: ["host.docker.internal:8087"]
         labels:
           application: story-service
+
+  - job_name: tei-embedding
+    static_configs:
+      - targets: ["tei-embedding:80"]
+        labels:
+          application: tei-embedding
+
+  - job_name: tei-reranker
+    static_configs:
+      - targets: ["tei-reranker:80"]
+        labels:
+          application: tei-reranker
+
+  - job_name: qdrant
+    static_configs:
+      - targets: ["qdrant:6333"]
+        labels:
+          application: qdrant

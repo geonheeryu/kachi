@@ -2,6 +2,7 @@ package me.rgunny.kachi.ai.adapter.outbound.llm
 
 import io.github.resilience4j.circuitbreaker.CircuitBreaker
 import kotlinx.coroutines.CancellationException
+import me.rgunny.kachi.ai.adapter.monitoring.LlmBlockReason
 import me.rgunny.kachi.ai.application.exception.LlmProviderException
 import me.rgunny.kachi.ai.application.port.outbound.llm.LlmProviderPort
 import me.rgunny.kachi.ai.application.port.outbound.llm.model.LlmHold
@@ -147,6 +148,18 @@ class GuardedLlmModel(
     }
 
     /**
+     * 지금 이 모델의 호출을 막는 차단 장치를 모두 모으는 함수(없으면 빈 집합).
+     */
+    fun blockReasons(now: Instant): Set<LlmBlockReason> {
+        return buildSet {
+            if (circuitBreaker.state in OPEN_STATES) add(LlmBlockReason.CIRCUIT_OPEN)
+            if (coolingDownUntil(now) != null) add(LlmBlockReason.COOLDOWN)
+            if (activeModelHold(now) != null) add(LlmBlockReason.MODEL_HOLD)
+            if (providerHolds.holdOf(model.provider, now) != null) add(LlmBlockReason.PROVIDER_HOLD)
+        }
+    }
+
+    /**
      * 호출되지 못한 이유.
      *
      * 상태로 특정되지 않으면(half-open의 probe 초과) [NOT_PERMITTED]다.
@@ -271,5 +284,6 @@ class GuardedLlmModel(
     private companion object {
         val log = LoggerFactory.getLogger(GuardedLlmModel::class.java)
         const val NOT_PERMITTED = "not-permitted"
+        val OPEN_STATES = setOf(CircuitBreaker.State.OPEN, CircuitBreaker.State.FORCED_OPEN)
     }
 }

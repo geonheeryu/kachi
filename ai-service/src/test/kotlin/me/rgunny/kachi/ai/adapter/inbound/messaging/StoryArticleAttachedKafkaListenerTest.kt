@@ -26,7 +26,7 @@ class StoryArticleAttachedKafkaListenerTest {
              "storyId":"${AiTestFixture.STORY_ID.value}",
              "newsId":"${AiTestFixture.NEWS_ID}",
              "title":"기사","excerpt":"발췌문","url":"https://news.example.com/1",
-             "source":"GOOGLE","publishedAt":"2026-06-02T23:00:00Z",
+             "source":"GOOGLE","publishedAt":"2026-06-02T23:00:00Z","collectedAt":"2026-06-02T23:59:00Z",
              "storyVersion":1,"storyKeywords":["NVIDIA"],"storyArticleCount":1,
              "attachedAt":"2026-06-03T00:00:00Z"}
         """.trimIndent()
@@ -47,6 +47,9 @@ class StoryArticleAttachedKafkaListenerTest {
     fun rejectInvalidPayload() {
         assertFailsWith<InvalidStoryEventMessageException> { listener.consume("not-json") }
         assertFailsWith<InvalidStoryEventMessageException> { listener.consume(payload(schemaVersion = 9)) }
+        assertFailsWith<InvalidStoryEventMessageException> {
+            listener.consume(payload().replace(""""collectedAt":"2026-06-02T23:59:00Z",""", ""))
+        }
         assertTrue(useCase.commands.isEmpty())
     }
 

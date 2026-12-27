@@ -7,11 +7,13 @@ import me.rgunny.kachi.ai.adapter.outbound.persistence.PersistenceAdapterIntegra
 import me.rgunny.kachi.ai.domain.quarantine.StoryQuarantineStatus
 import me.rgunny.kachi.ai.fixture.AiTestFixture
 import me.rgunny.kachi.ai.support.AiOutboxCollection
+import me.rgunny.kachi.ai.support.MongoIndexes
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.data.mongodb.core.ReactiveMongoTemplate
+import org.springframework.data.mongodb.core.query.Criteria
 import org.springframework.data.mongodb.core.query.Query
 
 @DisplayName("StoryQuarantinePersistenceAdapter 통합 테스트")
@@ -55,6 +57,20 @@ class StoryQuarantinePersistenceAdapterIntegrationTest : PersistenceAdapterInteg
             listOf(AiTestFixture.STORY_ID),
             adapter.findAll(status = StoryQuarantineStatus.QUARANTINED).map { it.storyId }
         )
+    }
+
+    @Test
+    @DisplayName("상태 조건의 조회는 status index를 쓴다")
+    fun useStatusIndex() = runBlocking {
+        val indexes = MongoIndexes(mongoTemplate)
+        indexes.createDeclared(StoryQuarantineMongoDocument::class)
+
+        val chosen = indexes.chosenFor(
+            StoryQuarantineMongoDocument::class,
+            Query(Criteria.where("status").`is`(StoryQuarantineStatus.QUARANTINED.name))
+        )
+
+        assertEquals(listOf("ix_ai_story_quarantines_status"), chosen)
     }
 
     @Test
