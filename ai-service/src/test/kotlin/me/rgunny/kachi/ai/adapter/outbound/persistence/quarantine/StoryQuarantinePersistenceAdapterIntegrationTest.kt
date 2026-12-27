@@ -63,7 +63,6 @@ class StoryQuarantinePersistenceAdapterIntegrationTest : PersistenceAdapterInteg
     @DisplayName("상태 조건의 조회는 status index를 쓴다")
     fun useStatusIndex() = runBlocking {
         val indexes = MongoIndexes(mongoTemplate)
-        indexes.createDeclared(StoryQuarantineMongoDocument::class)
 
         val chosen = indexes.chosenFor(
             StoryQuarantineMongoDocument::class,

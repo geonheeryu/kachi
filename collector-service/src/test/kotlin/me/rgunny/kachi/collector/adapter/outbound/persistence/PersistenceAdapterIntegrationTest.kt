@@ -5,8 +5,12 @@ import me.rgunny.kachi.collector.adapter.outbound.persistence.collection.Collect
 import me.rgunny.kachi.collector.adapter.outbound.persistence.news.NewsPersistenceAdapter
 import me.rgunny.kachi.collector.adapter.outbound.persistence.outbox.CollectorOutboxPersistenceAdapter
 import me.rgunny.kachi.collector.config.CollectorMongoTransactionConfig
+import me.rgunny.kachi.collector.support.MongoIndexes
+import org.junit.jupiter.api.BeforeEach
+import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.data.mongodb.test.autoconfigure.DataMongoTest
 import org.springframework.context.annotation.Import
+import org.springframework.data.mongodb.core.ReactiveMongoTemplate
 import org.springframework.test.context.ActiveProfiles
 
 @ActiveProfiles("test")
@@ -18,4 +22,13 @@ import org.springframework.test.context.ActiveProfiles
     CollectorMongoTransactionConfig::class,
     CollectorServiceTestContainersConfig::class
 )
-abstract class PersistenceAdapterIntegrationTest
+abstract class PersistenceAdapterIntegrationTest {
+
+    @Autowired
+    private lateinit var indexTemplate: ReactiveMongoTemplate
+
+    @BeforeEach
+    fun createDeclaredIndexes() {
+        MongoIndexes(indexTemplate).createDeclared()
+    }
+}
