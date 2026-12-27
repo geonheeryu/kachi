@@ -15,7 +15,9 @@ import argparse
 import json
 import os
 import sys
+import time
 import urllib.request
+from http.client import HTTPException
 from pathlib import Path
 
 import github_api
@@ -28,10 +30,31 @@ from review_bot.text import log_line, plain
 
 TITLE_MAX = 200
 SLACK_TIMEOUT_SECONDS = 10
+# 병합 요청이 실패한 뒤 PR을 다시 읽기까지 기다리는 시간
+RECHECK_DELAYS_SECONDS = (2, 8)
+
+
+def merged_by_app(repo: str, pull: dict) -> str | None:
+    """App이 판정한 head로 병합한 커밋. 병합되지 않았거나 사용자가 병합했으면 None이다."""
+    now = json.loads(github_api.gh(f"repos/{repo}/pulls/{pull['number']}"))
+    if now["merged"] and now["merged_by"]["type"] == "Bot" and now["head"]["sha"] == pull["head"]["sha"]:
+        return now["merge_commit_sha"]
+    return None
 
 
 def merge(repo: str, pull: dict, token: str) -> str:
-    """squash로 병합한 커밋."""
+    """squash로 병합한 커밋. GitHub이 병합하고도 오류로 응답할 수 있어, 실패하면 PR을 다시 읽어 확인한다."""
+    try:
+        return request_merge(repo, pull, token)
+    except RuntimeError:
+        for delay in RECHECK_DELAYS_SECONDS:
+            time.sleep(delay)
+            if commit := merged_by_app(repo, pull):
+                return commit
+        raise
+
+
+def request_merge(repo: str, pull: dict, token: str) -> str:
     request = {
         "merge_method": "squash", "sha": pull["head"]["sha"],
         "commit_title": f"{pull['title']} (#{pull['number']})", "commit_message": pull["body"] or "",
@@ -71,7 +94,7 @@ def notify(url: str, text: str) -> bool:
         request = urllib.request.Request(url, json.dumps({"text": text}).encode("utf-8"), {"Content-Type": "application/json"})
         with urllib.request.urlopen(request, timeout=SLACK_TIMEOUT_SECONDS):
             return True
-    except (OSError, ValueError) as exc:
+    except (OSError, ValueError, HTTPException) as exc:
         # 예외의 글에는 주소가 들어 있을 수 있다
         print(f"Slack 알림을 보내지 못함: {type(exc).__name__}", file=sys.stderr)
         return False

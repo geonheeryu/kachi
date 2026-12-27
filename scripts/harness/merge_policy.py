@@ -6,7 +6,7 @@
 정책, 등급 규칙, 이 스크립트는 `main`의 것으로 돌린다. PR의 것으로 돌리면 PR이 자기 판정을 바꿀 수 있다.
 
 Usage: python3 scripts/harness/merge_policy.py --repo O/R --pr N [--root PATH] [--policy PATH] [--rules PATH]
-첫 줄은 decision=merge, decision=observe(병합할 조건을 채웠지만 종류가 observe), decision=user 가운데 하나다. 다음 두 줄은 판정한 커밋 head=와 main=이다. user면 사유를 한 줄에 하나씩 적는다.
+첫 줄은 decision=merge, decision=observe(병합할 조건을 채웠지만 종류가 observe이거나 환경 변수 LOOP_MERGE_HALT가 true), decision=user 가운데 하나다. 다음 두 줄은 판정한 커밋 head=와 main=이다. user면 사유를 한 줄에 하나씩 적는다.
 exit 0 판정함, 2 판정하지 못함(API나 git 실패)
 """
 from __future__ import annotations
@@ -58,10 +58,15 @@ def load_mode(path: Path) -> str:
     return kinds[0]["mode"]
 
 
+def halted() -> bool:
+    """저장소 변수 LOOP_MERGE_HALT로 자동 병합을 멈췄는지. 워크플로가 변수를 같은 이름의 환경 변수로 넘긴다."""
+    return os.environ.get("LOOP_MERGE_HALT") == "true"
+
+
 def current_mode(path: Path) -> str:
-    """저장소 변수 LOOP_MERGE_HALT가 true면 active인 종류도 병합하지 않는다."""
+    """종류 KIND의 상태. 멈췄으면 active 대신 observe다."""
     mode = load_mode(path)
-    return "observe" if mode == "active" and os.environ.get("LOOP_MERGE_HALT") == "true" else mode
+    return "observe" if mode == "active" and halted() else mode
 
 
 def decide(mode: str, reasons: list[str]) -> str:

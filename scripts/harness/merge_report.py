@@ -38,7 +38,8 @@ def open_pulls(repo: str) -> list[int]:
 def render(decision: str, head: str, reasons: list[str]) -> str:
     lines = [MARKER, HEADLINES[decision], f"판정 커밋 {head[:7]} · 조건은 `docs/자동병합.md`에 있다.", ""]
     if decision == "observe":
-        lines.append("주석과 테스트 이름만 바꾼 PR이고 조건을 모두 채웠다. 자동 병합을 켜지 않았거나 멈춰 두어 사용자가 병합한다.")
+        cause = "저장소 변수 `LOOP_MERGE_HALT`로 자동 병합을 멈춰 두어" if merge_policy.halted() else "정책의 `mode`가 `observe`라"
+        lines.append(f"주석과 테스트 이름만 바꾼 PR이고 조건을 모두 채웠다. {cause} 사용자가 병합한다.")
     elif decision == "merge":
         lines.append("주석과 테스트 이름만 바꾼 PR이고 조건을 모두 채웠다.")
     elif reasons:

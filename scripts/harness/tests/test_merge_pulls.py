@@ -7,6 +7,7 @@ import os
 import tempfile
 import threading
 import unittest
+from http.client import BadStatusLine
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 from unittest import mock
@@ -62,6 +63,8 @@ class FakeGitHub:
         self.merges, self.writes = [], []
         self.before_merge = lambda: None
         self.refused = False
+        self.lost_response = False
+        self.merged_by = None
 
     def __call__(self, path, *args, stdin=None, check=True, token=None):
         if path == f"repos/{REPO}/pulls/7/merge":
@@ -70,14 +73,21 @@ class FakeGitHub:
             self.merges.append((token, args[1], json.loads(stdin)))
             self.before_merge()
             self.origin.write(CODE, self.origin.root.joinpath(CODE).read_text(encoding="utf-8").replace("// a", "// b"))
-            return json.dumps({"sha": self.origin.commit("병합"), "merged": True})
+            commit = self.origin.commit("병합")
+            if self.lost_response:
+                self.merged_by = "Bot"
+                raise RuntimeError("gh api 실패: 502")
+            return json.dumps({"sha": commit, "merged": True})
         if stdin is not None:
             self.writes.append((path, args[1], json.loads(stdin)["body"]))
             return ""
         if path == f"repos/{REPO}/git/ref/heads/main":
             return json.dumps({"object": {"sha": head(self.origin)}})
         if path == f"repos/{REPO}/pulls/7":
-            return json.dumps({"number": 7, "state": self.state, "title": self.title, "body": "본문", "head": {"sha": HEAD}})
+            return json.dumps({
+                "number": 7, "state": self.state, "title": self.title, "body": "본문", "head": {"sha": HEAD},
+                "merged": self.merged_by is not None, "merged_by": {"type": self.merged_by}, "merge_commit_sha": head(self.origin),
+            })
         if path.startswith(f"repos/{REPO}/commits/"):
             parent = git("rev-parse", f"{path.rsplit('/', 1)[1]}^", cwd=self.origin.root).strip()
             return json.dumps({"parents": [{"sha": parent}]})
@@ -111,6 +121,7 @@ class MergeTests(unittest.TestCase):
         with (
             mock.patch.object(github_api, "gh", self.gh),
             mock.patch.object(merge_policy, "judge", side_effect=[judgement]),
+            mock.patch.object(merge_pulls, "RECHECK_DELAYS_SECONDS", (0, 0)),
             mock.patch.dict(os.environ, variables),
             contextlib.redirect_stdout(out),
             contextlib.redirect_stderr(out),
@@ -176,14 +187,33 @@ class MergeTests(unittest.TestCase):
         self.assertNotIn("secret-path", out + self.gh.writes[0][2])
 
     def test_wrong_address_is_not_printed(self):
-        code, out = self.run_main(SLACK_WEBHOOK_URL="secret-path")
-        self.assertEqual((code, len(self.gh.merges)), (1, 1))
-        self.assertNotIn("secret-path", out)
+        for number, address in enumerate(("secret-path", f"{self.slack.url} #채널", f"{self.slack.url}\nhttps://example.com")):
+            with self.subTest(address):
+                self.gh.writes.clear()
+                self.origin.write(CODE, f"// a{number}\nfun a() = 1\n")
+                self.origin.commit("코드")
+                code, out = self.run_main(SLACK_WEBHOOK_URL=address)
+                self.assertEqual(code, 1)
+                self.assertIn("Slack 알림을 보내지 못함", self.gh.writes[0][2])
+                self.assertNotIn("secret-path", out + self.gh.writes[0][2])
+
+    def test_broken_slack_response_is_written_to_pull_request(self):
+        with mock.patch.object(merge_pulls.urllib.request, "urlopen", side_effect=BadStatusLine("")):
+            self.assertEqual(self.run_main()[0], 1)
+        self.assertIn("Slack 알림을 보내지 못함", self.gh.writes[0][2])
+
+    def test_merge_without_response_is_compared_and_told(self):
+        self.gh.lost_response = True
+        self.assertEqual(self.run_main()[0], 0)
+        self.assertEqual((len(self.gh.merges), len(self.slack.received), len(self.gh.writes)), (1, 1, 1))
 
     def test_refused_merge_is_a_failure(self):
         self.gh.refused = True
-        self.assertEqual(self.run_main()[0], 1)
-        self.assertEqual((self.gh.writes, self.slack.received), ([], []))
+        for name, merged_by in [("병합되지 않음", None), ("그 사이 사용자가 병합함", "User")]:
+            with self.subTest(name):
+                self.gh.merged_by = merged_by
+                self.assertEqual(self.run_main()[0], 1)
+                self.assertEqual((self.gh.writes, self.slack.received), ([], []))
 
     def test_missing_secret_stops_before_merge(self):
         for name in ("MERGE_TOKEN", "SLACK_WEBHOOK_URL"):
