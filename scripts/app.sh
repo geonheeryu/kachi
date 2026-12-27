@@ -16,8 +16,9 @@ load_env() {
     key="${line%%=*}"
     # 값이 빈 줄(KEY=)은 건너뛴다. 빈 문자열을 export하면 Spring이 그것을 값으로 채택해 yaml의 ${KEY:default}가 default 대신 빈 값이 된다.
     [[ -n "${line#*=}" ]] || continue
+    [[ -z "${!key+x}" ]] || continue
     FILE_KEYS+=("$key")
-    [[ -n "${!key+x}" ]] || export "$line"
+    export "$line"
   done <"$1"
 }
 
@@ -71,7 +72,7 @@ withheld_keys() {
   done <"$ROOT/scripts/env-keys.txt"
 }
 
-# env 파일에 있는데 scripts/env-keys.txt에 없거나 shell로 적힌 키의 이름(이 스크립트가 직접 정하는 SPRING_PROFILES_ACTIVE 제외)
+# env 파일에서 읽었는데 scripts/env-keys.txt에 없거나 shell로 적힌 키의 이름(이 스크립트가 직접 정하는 SPRING_PROFILES_ACTIVE 제외)
 rejected_file_keys() {
   [[ ${#FILE_KEYS[@]} -gt 0 ]] || return 0
   printf '%s\n' "${FILE_KEYS[@]}" | sort -u | grep -vxF -e SPRING_PROFILES_ACTIVE -f <(sed -n -e '/^[^ ]* shell /d' -e 's/^\([A-Za-z_][A-Za-z0-9_]*\) .*/\1/p' "$ROOT/scripts/env-keys.txt")
@@ -92,7 +93,7 @@ start() {
   fi
   withheld="$(withheld_keys "$service")" || return 1
   rejected="$(rejected_file_keys)"
-  [[ -z "$rejected" ]] || echo "Not passed to $service, not a file key in scripts/env-keys.txt:" $rejected >&2
+  [[ -z "$rejected" ]] || echo "Not passed to $service, export in the shell instead of the env file (scripts/env-keys.txt):" $rejected >&2
   for key in $withheld $rejected; do run+=(-u "$key"); done
 
   mkdir -p "$ROOT/.run" "$ROOT/logs"

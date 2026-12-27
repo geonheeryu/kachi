@@ -26,7 +26,7 @@ def read_receivers() -> dict[str, list[str]]:
     return receivers
 
 
-def shell_keys(receivers: dict[str, list[str]]) -> set[str]:
+def shell_only_keys(receivers: dict[str, list[str]]) -> set[str]:
     return {key for key, names in receivers.items() if names[0] == "shell"}
 
 
@@ -40,7 +40,7 @@ class KeyListTest(unittest.TestCase):
         example = re.findall(r"(?m)^([A-Z][A-Z0-9_]*)=", (REPO / ".env.example").read_text(encoding="utf-8"))
 
         receivers = read_receivers()
-        self.assertEqual(sorted(example), sorted(set(receivers) - shell_keys(receivers)))
+        self.assertEqual(sorted(example), sorted(set(receivers) - shell_only_keys(receivers)))
 
     def test_receivers_are_services_or_one_marker(self):
         services = set(service_names())
@@ -98,7 +98,7 @@ class ServiceEnvironmentTest(unittest.TestCase):
         (self.root / ".env.local").write_text("".join(f"{key}=value\n" for key in self.receivers), encoding="utf-8")
         for service in service_names():
             with self.subTest(service=service):
-                self.assertEqual(self.expected(service) - shell_keys(self.receivers), self.received(service, {}) & set(self.receivers))
+                self.assertEqual(self.expected(service) - shell_only_keys(self.receivers), self.received(service, {}) & set(self.receivers))
 
     def test_drops_the_secrets_of_other_services_already_exported(self):
         exported = {key: "value" for key in self.receivers}
@@ -106,14 +106,22 @@ class ServiceEnvironmentTest(unittest.TestCase):
             with self.subTest(service=service):
                 self.assertEqual(self.expected(service), self.received(service, exported) & set(self.receivers))
 
-    def test_drops_the_keys_missing_in_the_list_and_prints_their_names(self):
-        (self.root / ".env.local").write_text("UNLISTED_SECRET=hidden\nSPRING_PROFILES_ACTIVE=local\nREDIS_PORT=6379\n", encoding="utf-8")
+    def test_drops_the_file_keys_not_allowed_in_the_file_and_prints_their_names(self):
+        (self.root / ".env.local").write_text("UNLISTED_SECRET=hidden\nSPRING_MONGODB_URI=hidden\nSPRING_PROFILES_ACTIVE=local\nREDIS_PORT=6379\n", encoding="utf-8")
 
-        received = self.received("ai-service", {"UNLISTED_SECRET": "hidden"})
+        received = self.received("ai-service", {})
 
-        self.assertNotIn("UNLISTED_SECRET", received)
+        self.assertFalse({"UNLISTED_SECRET", "SPRING_MONGODB_URI"} & received)
         self.assertLessEqual({"SPRING_PROFILES_ACTIVE", "REDIS_PORT"}, received)
-        self.assertEqual("Not passed to ai-service, not a file key in scripts/env-keys.txt: UNLISTED_SECRET\n", self.stderr)
+        self.assertEqual("Not passed to ai-service, export in the shell instead of the env file (scripts/env-keys.txt): SPRING_MONGODB_URI UNLISTED_SECRET\n", self.stderr)
+
+    def test_passes_the_exported_value_of_a_key_also_in_the_file(self):
+        (self.root / ".env.local").write_text("SPRING_MONGODB_URI=file\nDOCKER_HOST=file\n", encoding="utf-8")
+
+        received = self.received("ai-service", {"SPRING_MONGODB_URI": "shell", "DOCKER_HOST": "shell"})
+
+        self.assertLessEqual({"SPRING_MONGODB_URI", "DOCKER_HOST"}, received)
+        self.assertEqual("", self.stderr)
 
     def test_does_not_start_without_the_key_list(self):
         (self.root / "scripts/env-keys.txt").unlink()
