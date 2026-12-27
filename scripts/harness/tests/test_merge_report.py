@@ -53,10 +53,10 @@ class FakeGitHub:
 
 
 class ReportTests(unittest.TestCase):
-    CLEAN = Judgement([], in_kind=True)
-    WAITING = Judgement(["통과하지 않은 검사: e2e"], in_kind=True)
-    CODE = Judgement(["주석과 테스트 이름 말고도 바뀐 파일 1개"], in_kind=False)
-    DRAFT = Judgement(["열린 ready PR이 아님"], in_kind=False)
+    CLEAN = Judgement([], rewords_only=True)
+    WAITING = Judgement(["통과하지 않은 검사: e2e"], rewords_only=True)
+    CODE = Judgement(["주석과 테스트 이름 말고도 바뀐 파일 1개"], rewords_only=False)
+    DRAFT = Judgement(["열린 ready PR이 아님"], rewords_only=False)
 
     def run_main(self, gh, judgements, mode="observe"):
         with tempfile.TemporaryDirectory() as folder:

@@ -55,7 +55,7 @@ def own_comment(comments: list[dict]) -> dict | None:
 def report(repo: str, pull: dict, decision: str, judgement: merge_policy.Judgement) -> None:
     own = own_comment(github_api.issue_comments(repo, pull["number"]))
     body = render(decision, pull["head"]["sha"], judgement.reasons)
-    if own is None and not judgement.in_kind or own is not None and own["body"].strip() == body.strip():
+    if own is None and not judgement.rewords_only or own is not None and own["body"].strip() == body.strip():
         return
     path, method = (f"repos/{repo}/issues/comments/{own['id']}", "PATCH") if own else (f"repos/{repo}/issues/{pull['number']}/comments", "POST")
     github_api.gh(path, "-X", method, "--input", "-", stdin=json.dumps({"body": body}))

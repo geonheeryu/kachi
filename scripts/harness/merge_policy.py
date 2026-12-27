@@ -2,7 +2,7 @@
 """PR을 사용자 없이 병합해도 되는지 판정한다. 병합하지 않고 결과만 출력한다.
 
 종류와 종류마다의 상태(off, observe, active)는 .agents/merge-policy.json에 있다. 조건은 docs/자동병합.md에 있다.
-지금 `main`과, 그 `main`에 PR의 head를 합친 결과의 파일 내용을 비교한다. 합친 결과는 저장소에 커밋 객체로만 만들고 브랜치는 바꾸지 않는다.
+지금 `main`과, 그 `main`에 PR의 head를 합친 결과의 파일 내용을 비교한다. 충돌하면 `main`과 갈라진 커밋과 head를 비교한다. 합친 결과는 저장소에 커밋 객체로만 만들고 브랜치는 바꾸지 않는다.
 정책, 등급 규칙, 이 스크립트는 `main`의 것으로 돌린다. PR의 것으로 돌리면 PR이 자기 판정을 바꿀 수 있다.
 
 Usage: python3 scripts/harness/merge_policy.py --repo O/R --pr N [--root PATH] [--policy PATH] [--rules PATH]
@@ -45,7 +45,7 @@ class Judgement:
     """PR 하나의 판정. 사유가 없으면 종류 KIND의 조건을 모두 채웠다."""
 
     reasons: list[str]
-    in_kind: bool
+    rewords_only: bool
     """바뀐 파일이 모두 주석과 테스트 이름만 바뀌었는지. 파일을 비교하지 않은 PR은 False다."""
 
 
@@ -156,7 +156,7 @@ def judge(root: Path, repo: str, info: dict, main: str, rules: list[dict]) -> Ju
     pr, head = info["number"], info["head"]["sha"]
     reasons = pull_reasons(repo, info)
     if reasons:
-        return Judgement(reasons, in_kind=False)
+        return Judgement(reasons, rewords_only=False)
     reasons = text_reasons(info)
     verdicts = merged_verdicts(root, main, head)
     if verdicts is None:
@@ -164,7 +164,7 @@ def judge(root: Path, repo: str, info: dict, main: str, rules: list[dict]) -> Ju
         verdicts = wording_only.judge(root, main, head)
     reasons += file_reasons(verdicts, rules)
     if not verdicts or not all(verdict.same for verdict in verdicts):
-        return Judgement(reasons, in_kind=False)
+        return Judgement(reasons, rewords_only=False)
     events = lines(f"repos/{repo}/issues/{pr}/timeline", ".[] | .event")
     runs = lines(f"repos/{repo}/commits/{head}/check-runs", ".check_runs[] | {id, name, conclusion, app: .app.slug}")
     inlines = lines(f"repos/{repo}/pulls/{pr}/comments", ".[] | .user.login")
@@ -173,7 +173,7 @@ def judge(root: Path, repo: str, info: dict, main: str, rules: list[dict]) -> Ju
     reasons += ["base를 바꾼 PR임"] if any(event in BASE_CHANGES for event in events) else []
     comments = github_api.issue_comments(repo, pr)
     reasons += check_reasons(runs) + review_reasons(head, comments, info["user"]["login"]) + people_reasons(inlines, reviews)
-    return Judgement(reasons, in_kind=True)
+    return Judgement(reasons, rewords_only=True)
 
 
 def main_commit(repo: str) -> str:

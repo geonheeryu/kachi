@@ -305,20 +305,20 @@ class MainTests(unittest.TestCase):
         self.origin.commit("다른 변경")
         self.assertEqual(self.run_main(sha), (0, ["decision=user", "`main`과 충돌함"], ""))
 
-    def test_kind_is_decided_by_changed_files_only(self):
+    def test_rewording_is_decided_by_changed_files_only(self):
         """다른 조건을 채우지 못해도 주석과 테스트 이름만 바꾼 PR로 센다."""
         wording = "// b\nfun a() = 1\n\nfun b() = 1\n\nfun c() = 1\n"
         sha = self.branch({CODE: wording, ARCHITECTURE: "// b\nclass ArchitectureTest\n"})
-        self.assertEqual(self.judge(sha), Judgement(["review-guard 파일 1개"], in_kind=True))
-        self.assertEqual(self.judge(sha, body="[skip ci]"), Judgement(["제목이나 본문에 CI를 건너뛰는 표시가 있음", "review-guard 파일 1개"], in_kind=True))
-        self.assertEqual(self.judge(sha, draft=True), Judgement(["열린 ready PR이 아님"], in_kind=False))
+        self.assertEqual(self.judge(sha), Judgement(["review-guard 파일 1개"], rewords_only=True))
+        self.assertEqual(self.judge(sha, body="[skip ci]"), Judgement(["제목이나 본문에 CI를 건너뛰는 표시가 있음", "review-guard 파일 1개"], rewords_only=True))
+        self.assertEqual(self.judge(sha, draft=True), Judgement(["열린 ready PR이 아님"], rewords_only=False))
         self.origin.write(CODE, wording.replace("// b", "// c"))
         self.origin.commit("다른 변경")
-        self.assertEqual(self.judge(sha), Judgement(["`main`과 충돌함", "review-guard 파일 1개"], in_kind=True))
+        self.assertEqual(self.judge(sha), Judgement(["`main`과 충돌함", "review-guard 파일 1개"], rewords_only=True))
 
-    def test_code_change_is_not_in_kind(self):
+    def test_code_change_is_not_rewording(self):
         sha = self.branch({CODE: "// b\nfun a() = 2\n\nfun b() = 1\n\nfun c() = 1\n"})
-        self.assertFalse(self.judge(sha).in_kind)
+        self.assertFalse(self.judge(sha).rewords_only)
 
     def test_check_and_review_reasons_are_listed(self):
         sha = self.branch({CODE: "// b\nfun a() = 1\n\nfun b() = 1\n\nfun c() = 1\n"})
