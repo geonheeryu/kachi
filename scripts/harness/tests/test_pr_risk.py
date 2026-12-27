@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import contextlib
+import io
 import json
 import tempfile
 import unittest
@@ -9,7 +11,7 @@ from unittest import mock
 import github_api
 import pr_risk
 from check_docs import glob_to_regex
-from helpers import SCRIPTS_DIR
+from helpers import SCRIPTS_DIR, Repo, head
 from review_bot.findings import PROTECTED_PATHS, protecting_glob
 from review_bot.state import MARKER
 
@@ -38,6 +40,10 @@ def notices_of(*files):
     return pr_risk.classify(list(files), CONFIG)["notices"]
 
 
+def read_of(*files, same=frozenset()):
+    return pr_risk.classify(list(files), CONFIG, same)["read"]
+
+
 def rules_of(item):
     return {rule["id"] for rule in pr_risk.matched_rules(item, CONFIG["rules"])}
 
@@ -48,7 +54,7 @@ class RuleFileTests(unittest.TestCase):
         self.assertEqual(raw["default"], "medium")
         for rule in raw["rules"]:
             with self.subTest(rule=rule.get("id")):
-                self.assertLessEqual(set(rule), {"id", "tier", "reason", "paths", "statuses", "notice"})
+                self.assertLessEqual(set(rule), {"id", "tier", "reason", "paths", "statuses", "notice", "read"})
                 self.assertIn(rule["tier"], pr_risk.TIERS)
 
     def test_rule_without_required_key_is_rejected(self):
@@ -95,6 +101,7 @@ class ClassifyTests(unittest.TestCase):
         item = changed("docs/decisions/037-코드-리뷰-2단-구성.md")
         self.assertEqual(rules_of(item), {"docs", "rule-source-doc"})
         self.assertEqual(tier_of(item), "medium")
+        self.assertEqual(read_of(item), 0)
 
     def test_docs_only_pr_is_low(self):
         self.assertEqual(tier_of(changed("docs/운영.md"), changed("ai-service/README.md"), changed("README.md")), "low")
@@ -187,9 +194,55 @@ class ClassifyTests(unittest.TestCase):
         self.assertTrue(any(":ai-service:realTest" in notice for notice in result["notices"]))
 
 
+class ReadFileTests(unittest.TestCase):
+    CORE = "notification-core/src/main/kotlin/A.kt"
+    STORY = "story-service/src/main/kotlin/story/A.kt"
+    ARCH = "ai-service/src/test/kotlin/me/rgunny/kachi/ai/architecture/ArchitectureTest.kt"
+
+    def test_current_docs_are_read_at_any_tier(self):
+        for path in ("docs/모니터링.md", "docs/용어사전.md", "ai-service/README.md", "README.md"):
+            with self.subTest(path=path):
+                self.assertEqual(read_of(changed(path)), 1)
+        for path in ("docs/images/x.svg", "docs/decisions/041-pr-위험-등급과-레이블.md", self.STORY):
+            with self.subTest(path=path):
+                self.assertEqual(read_of(changed(path)), 0)
+
+    def test_file_matching_two_read_rules_is_counted_once(self):
+        self.assertEqual(read_of(changed(".agents/README.md")), 1)
+
+    def test_wording_only_file_is_folded_and_keeps_the_tier(self):
+        result = pr_risk.classify([changed(self.CORE), changed(self.STORY)], CONFIG, {self.CORE, self.STORY})
+        self.assertEqual((result["tier"], result["read"], result["groups"]), ("high", 0, []))
+        self.assertEqual(result["wording"], [self.CORE, self.STORY])
+        self.assertEqual(result["notices"], [])
+        body = pr_risk.render(result)
+        self.assertIn(pr_risk.WORDING_ONLY, body)
+        self.assertIn("<details><summary>주석과 테스트 이름만 바뀐 파일 2건</summary>\n\n- `" + self.CORE, body)
+
+    def test_wording_only_file_brings_no_notice(self):
+        path = "ai-service/src/main/kotlin/ai/llm/Client.kt"
+        self.assertEqual(pr_risk.classify([changed(path)], CONFIG, {path})["notices"], [])
+
+    def test_review_guard_file_is_not_folded(self):
+        result = pr_risk.classify([changed(self.ARCH)], CONFIG, {self.ARCH})
+        self.assertEqual((result["read"], result["wording"]), (1, []))
+        self.assertNotIn(pr_risk.WORDING_ONLY, pr_risk.render(result))
+
+    def test_wording_with_another_change_is_noted(self):
+        result = pr_risk.classify([changed(self.CORE), changed(self.STORY)], CONFIG, {self.CORE})
+        self.assertEqual(result["notices"], [pr_risk.MIXED_NOTICE])
+        self.assertNotIn(pr_risk.WORDING_ONLY, pr_risk.render(result))
+
+    def test_failed_comparison_folds_nothing_and_says_so(self):
+        result = pr_risk.classify([changed(self.CORE)], CONFIG, None)
+        self.assertEqual((result["read"], result["wording"]), (1, []))
+        self.assertIn("가려내지 못했다", pr_risk.render(result))
+        self.assertNotIn("가려내지 못했다", pr_risk.render(pr_risk.classify([changed(self.CORE)], CONFIG)))
+
+
 class RenderTests(unittest.TestCase):
     def test_first_two_lines(self):
-        files = [changed("gradlew"), changed("docs/운영.md"), changed("harness.json")]
+        files = [changed("gradlew"), changed("docs/images/x.svg"), changed("harness.json")]
         lines = pr_risk.render(pr_risk.classify(files, CONFIG)).splitlines()
         self.assertEqual(lines[0], pr_risk.MARKER)
         self.assertEqual(lines[1], "등급: review-guard · 사람이 읽을 파일 2 / 전체 3")
@@ -204,13 +257,13 @@ class RenderTests(unittest.TestCase):
         self.assertEqual(sum(1 for line in body.splitlines() if "scripts/harness/f" in line), pr_risk.FILE_LIMIT)
         self.assertIn("그 밖 10건", body)
 
-    def test_group_head_carries_the_file_count_past_the_cap(self):
-        files = [changed(f"scripts/harness/f{i}.py") for i in range(pr_risk.FILE_LIMIT)]
-        files += [changed(f"notification-core/src/main/kotlin/E{i}.kt") for i in range(5)]
+    def test_cap_applies_to_each_group(self):
+        files = [changed(f"scripts/harness/f{i}.py") for i in range(pr_risk.FILE_LIMIT + 1)]
+        files += [changed(f"docs/문서{i}.md") for i in range(5)]
         body = pr_risk.render(pr_risk.classify(files, CONFIG))
-        self.assertIn(f"**review-guard** (review-guard, {pr_risk.FILE_LIMIT}건)", body)
-        self.assertIn("**notification** (high, 5건)", body)
-        self.assertIn("그 밖 5건", body)
+        self.assertIn(f"**review-guard** (review-guard, {pr_risk.FILE_LIMIT + 1}건)", body)
+        self.assertIn("그 밖 1건", body)
+        self.assertEqual(sum(1 for line in body.splitlines() if "docs/문서" in line), 5)
 
     def test_backtick_in_file_name_stays_inside_the_code_span(self):
         body = pr_risk.render(pr_risk.classify([changed("scripts/harness/a` @someone `b.py")], CONFIG))
@@ -251,7 +304,31 @@ class FetchTests(unittest.TestCase):
             self.assertIsNone(pr_risk.fetch_files("o/r", 1))
 
 
+class WordingOnlyFilesTests(unittest.TestCase):
+    MAIN = "app/src/main/kotlin/A.kt"
+    CODE = "app/src/main/kotlin/B.kt"
+
+    def test_returns_only_files_whose_code_is_the_same(self):
+        with Repo() as repo:
+            repo.write(self.MAIN, "// a\nclass A\n")
+            repo.write(self.CODE, "class B\n")
+            repo.commit("base")
+            base = head(repo)
+            repo.write(self.MAIN, "// b\nclass A\n")
+            repo.write(self.CODE, "class C\n")
+            repo.commit("change")
+            self.assertEqual(pr_risk.wording_only_files(repo.root, base, head(repo)), {self.MAIN})
+
+    def test_missing_commit_is_none(self):
+        with Repo() as repo, contextlib.redirect_stderr(io.StringIO()):
+            self.assertIsNone(pr_risk.wording_only_files(repo.root, "0" * 40, head(repo)))
+
+
 class MainTests(unittest.TestCase):
+    def test_base_without_head_is_rejected(self):
+        with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+            pr_risk.main(["--repo", "o/r", "--pr", "1", "--base", "a"])
+
     def test_unreadable_comment_listing_ends_with_exit_1(self):
         with mock.patch.object(pr_risk, "fetch_files", return_value=[]), \
                 mock.patch.object(pr_risk, "apply", side_effect=ValueError("bad json")):

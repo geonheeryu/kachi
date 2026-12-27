@@ -1,12 +1,15 @@
 #!/usr/bin/env python3
-"""PR이 건드린 경로와 파일 상태만 보고 위험 등급을 낸다. 파일 내용은 읽지 않는다.
+"""PR이 건드린 경로와 파일 상태만 보고 위험 등급을 내고, 사람이 읽을 파일을 고른다.
 
 규칙은 .agents/pr-risk-rules.json에 있다. 경로의 등급은 맞은 규칙 가운데 가장 엄한 것이고 맞은 규칙이 없으면 기본 등급이다.
 파일 등급은 경로 등급 가운데 엄한 쪽이고(이름을 바꾼 파일은 옛 경로와 새 경로) PR 등급은 파일 등급의 최댓값이다.
 파일 목록이나 규칙을 읽지 못하면 PR 등급은 high다. --apply가 없으면 결과를 출력만 한다.
 --apply면 risk: 레이블 넷 가운데 계산한 등급 하나만 남기고, 등급 코멘트 하나를 덮어쓴다.
 
-Usage: python3 scripts/harness/pr_risk.py --repo O/R --pr N [--rules PATH] [--apply]
+읽을 파일은 등급이 high 이상인 규칙이나 read가 true인 규칙에 맞은 파일이다.
+--base와 --head를 주면 두 커밋의 파일 내용을 읽어, 주석과 테스트 이름만 바뀐 파일을 읽을 파일에서 빼고 따로 적는다. 등급은 바뀌지 않는다.
+
+Usage: python3 scripts/harness/pr_risk.py --repo O/R --pr N [--base REF --head REF] [--root PATH] [--rules PATH] [--apply]
 exit 0 완료, 1 레이블이나 코멘트를 쓰지 못함
 """
 from __future__ import annotations
@@ -18,6 +21,8 @@ from pathlib import Path
 from urllib.parse import quote
 
 import github_api
+import wording_only
+from _utils import HarnessError
 from check_docs import glob_to_regex
 from review_bot.text import clean
 
@@ -27,6 +32,8 @@ READ_TIERS = ("high", "review-guard")
 RISK_LABELS = {f"risk:{tier}" for tier in TIERS}
 FILE_LIMIT = 30
 UNDECIDED = "판정 불가"
+WORDING_ONLY = "바뀐 파일이 모두 주석과 테스트 이름만 바뀌었다."
+MIXED_NOTICE = "표현 수정과 다른 변경이 함께 들었다. 주석과 테스트 이름만 고친 파일은 PR을 따로 연다"
 DEFAULT_RULES = Path(__file__).resolve().parents[2] / ".agents" / "pr-risk-rules.json"
 
 
@@ -58,32 +65,48 @@ def strictest(tiers: list[str], default: str) -> str:
     return max(tiers, key=TIERS.index) if tiers else default
 
 
-def classify(files: list[dict] | None, config: dict | None) -> dict:
-    """PR 등급, 사람이 읽을 파일(등급이 high 이상인 파일을 규칙별로 묶음), 안내문을 정한다."""
+def is_read(rule: dict) -> bool:
+    return rule["tier"] in READ_TIERS or bool(rule.get("read"))
+
+
+def classify(files: list[dict] | None, config: dict | None, same: set[str] | None = frozenset()) -> dict:
+    """PR 등급, 사람이 읽을 파일(규칙별로 묶음), 표현만 바뀐 파일, 안내문을 정한다.
+
+    same은 주석과 테스트 이름만 바뀐 파일의 경로이고, 가려내지 못했으면 None이다.
+    review-guard 파일은 same에 있어도 읽을 파일에 남긴다.
+    """
     if files is None or config is None:
-        return {"tier": "high", "reason": UNDECIDED, "total": 0, "read": 0, "groups": [], "notices": []}
+        return {"tier": "high", "reason": UNDECIDED, "total": 0, "read": 0, "groups": [], "wording": [], "unsorted": False, "notices": []}
     groups: dict[str, dict] = {}
     notices: list[str] = []
+    wording: list[str] = []
     file_tiers = []
+    read = 0
     for item in files:
         matched = matched_rules(item, config["rules"])
         # 경로마다 등급을 내고 엄한 쪽을 쓴다. 규칙에 맞지 않는 경로의 기본 등급이 다른 경로의 낮은 등급에 묻히지 않는다.
         per_path = matched_by_path(item, config["rules"])
         tier = strictest([strictest([rule["tier"] for rule in found], config["default"]) for found in per_path], config["default"])
         file_tiers.append(tier)
-        for rule in matched:
-            if rule.get("notice") and rule["notice"] not in notices:
-                notices.append(rule["notice"])
-            if rule["tier"] in READ_TIERS:
-                group = groups.setdefault(rule["id"], {"rule": rule, "files": []})
-                group["files"].append(str(item.get("filename", "")))
+        name = str(item.get("filename", ""))
+        if name in (same or ()) and tier != "review-guard":
+            wording.append(name)
+            continue
+        notices += [rule["notice"] for rule in matched if rule.get("notice") and rule["notice"] not in notices]
+        read += any(is_read(rule) for rule in matched)
+        for rule in filter(is_read, matched):
+            groups.setdefault(rule["id"], {"rule": rule, "files": []})["files"].append(name)
+    if wording and len(wording) < len(files):
+        notices.append(MIXED_NOTICE)
     ordered = sorted(groups.values(), key=lambda group: -TIERS.index(group["rule"]["tier"]))
     return {
         "tier": strictest(file_tiers, config["default"]),
         "reason": "",
         "total": len(files),
-        "read": sum(1 for tier in file_tiers if tier in READ_TIERS),
+        "read": read,
         "groups": ordered,
+        "wording": wording,
+        "unsorted": same is None,
         "notices": notices,
     }
 
@@ -97,21 +120,24 @@ def render(result: dict) -> str:
     lines = [MARKER, head, "", "경로와 파일 상태만 보고 정한 등급이다. 규칙은 `.agents/pr-risk-rules.json`에 있다."]
     if result["reason"]:
         lines.append("파일 목록이나 규칙을 읽지 못했다. 등급을 high로 둔다.")
-    written, skipped = 0, 0
+    if result["unsorted"]:
+        lines.append("주석과 테스트 이름만 바뀐 파일을 가려내지 못했다. 그런 파일도 읽을 파일에 들어 있다.")
+    if result["wording"] and len(result["wording"]) == result["total"]:
+        lines.append(WORDING_ONLY)
     for group in result["groups"]:
         rule = group["rule"]
-        lines += ["", f"**{rule['id']}** ({rule['tier']}, {len(group['files'])}건) {rule['reason']}"]
-        for name in group["files"]:
-            if written < FILE_LIMIT:
-                lines.append("- `" + clean(name, 300).replace("`", "'") + "`")
-                written += 1
-            else:
-                skipped += 1
-    if skipped:
-        lines += ["", f"그 밖 {skipped}건은 적지 않았다."]
+        lines += ["", f"**{rule['id']}** ({rule['tier']}, {len(group['files'])}건) {rule['reason']}", *file_lines(group["files"])]
+    if result["wording"]:
+        summary = f"<details><summary>주석과 테스트 이름만 바뀐 파일 {len(result['wording'])}건</summary>"
+        lines += ["", summary, "", *file_lines(result["wording"]), "", "</details>"]
     if result["notices"]:
         lines += ["", "**안내**"] + [f"- {notice}" for notice in result["notices"]]
     return "\n".join(lines) + "\n"
+
+
+def file_lines(names: list[str]) -> list[str]:
+    lines = ["- `" + clean(name, 300).replace("`", "'") + "`" for name in names[:FILE_LIMIT]]
+    return lines + ([f"- 그 밖 {len(names) - FILE_LIMIT}건은 적지 않았다."] if len(names) > FILE_LIMIT else [])
 
 
 def label_changes(current: set[str], tier: str) -> tuple[list[str], list[str]]:
@@ -141,6 +167,15 @@ def fetch_files(repo: str, pr: int) -> list[dict] | None:
     return files if len(files) == expected else None
 
 
+def wording_only_files(root: Path, base: str, head: str) -> set[str] | None:
+    """주석과 테스트 이름만 바뀐 파일의 경로. 두 커밋을 비교하지 못하면 None이다."""
+    try:
+        return {verdict.path for verdict in wording_only.judge(root, base, head) if verdict.same}
+    except (HarnessError, ValueError) as exc:
+        print(f"주석과 테스트 이름만 바뀐 파일을 가려내지 못했다: {exc}", file=sys.stderr)
+        return None
+
+
 def apply(repo: str, pr: int, result: dict) -> None:
     gh = github_api.gh
     current = {line for line in gh(f"repos/{repo}/issues/{pr}/labels", "--paginate", "--jq", ".[].name").split("\n") if line}
@@ -161,14 +196,20 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--repo", required=True)
     parser.add_argument("--pr", required=True, type=int)
+    parser.add_argument("--base")
+    parser.add_argument("--head")
+    parser.add_argument("--root", type=Path, default=Path.cwd())
     parser.add_argument("--rules", type=Path, default=DEFAULT_RULES)
     parser.add_argument("--apply", action="store_true")
     args = parser.parse_args(argv)
+    if bool(args.base) != bool(args.head):
+        parser.error("--base와 --head는 함께 준다")
     try:
         config = load_rules(args.rules)
     except (OSError, ValueError, KeyError, TypeError):
         config = None
-    result = classify(fetch_files(args.repo, args.pr), config)
+    same = wording_only_files(args.root, args.base, args.head) if args.base else frozenset()
+    result = classify(fetch_files(args.repo, args.pr), config, same)
     if not args.apply:
         print(render(result), end="")
         return 0
