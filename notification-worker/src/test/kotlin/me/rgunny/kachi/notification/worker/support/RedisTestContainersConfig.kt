@@ -1,4 +1,4 @@
-package me.rgunny.kachi.notification.worker.adapter.outbound.recipient
+package me.rgunny.kachi.notification.worker.support
 
 import org.springframework.boot.test.context.TestConfiguration
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection
