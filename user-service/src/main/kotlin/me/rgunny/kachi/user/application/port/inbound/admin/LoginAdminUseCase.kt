@@ -1,7 +1,7 @@
-package me.rgunny.kachi.user.application.port.inbound.auth
+package me.rgunny.kachi.user.application.port.inbound.admin
 
-import me.rgunny.kachi.user.application.port.inbound.auth.model.LoginAdminCommand
-import me.rgunny.kachi.user.application.port.inbound.auth.model.LoginAdminResult
+import me.rgunny.kachi.user.application.port.inbound.admin.model.LoginAdminCommand
+import me.rgunny.kachi.user.application.port.inbound.admin.model.LoginAdminResult
 
 /**
  * 이메일과 비밀번호로 관리자를 확인하고 access token을 발급하는 유스케이스 포트.

@@ -1,7 +1,7 @@
 package me.rgunny.kachi.user.config
 
-import me.rgunny.kachi.user.application.port.inbound.auth.SyncAdminAccountUseCase
-import me.rgunny.kachi.user.application.port.inbound.auth.model.SyncAdminAccountCommand
+import me.rgunny.kachi.user.application.port.inbound.admin.SyncAdminAccountUseCase
+import me.rgunny.kachi.user.application.port.inbound.admin.model.SyncAdminAccountCommand
 import me.rgunny.kachi.user.domain.AdminPassword
 import me.rgunny.kachi.user.domain.Email
 import org.springframework.boot.ApplicationRunner

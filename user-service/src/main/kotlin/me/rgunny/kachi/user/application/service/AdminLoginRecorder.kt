@@ -10,7 +10,6 @@ import me.rgunny.kachi.user.domain.Email
 import me.rgunny.kachi.user.domain.User
 import me.rgunny.kachi.user.domain.UserRole
 import me.rgunny.kachi.user.domain.UserStatus
-import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 
@@ -33,20 +32,10 @@ class AdminLoginRecorder(
             ?.takeUnless { it.isLocked(now) }
             ?: return null
 
-        val attempted = credential.attempt(now)
-        adminCredentialPersistencePort.save(attempted)
-        if (attempted.isLocked(now)) {
-            log.warn("Admin login locked userId={} until={}", admin.id, attempted.lockedUntil)
-        }
-
-        return attempted
+        return credential.attempt(now).also(adminCredentialPersistencePort::save)
     }
 
-    /**
-     * 시도 횟수를 지우고 로그인 시각을 기록하는 함수.
-     *
-     * 비밀번호를 확인하는 동안 관리자가 지워졌거나 해시가 바뀌었으면 [AdminLoginFailedException]을 던진다.
-     */
+    /** 시도 횟수를 지우고 로그인 시각을 기록하는 함수. */
     @Transactional
     fun recordSuccess(verified: AdminCredential): User {
         val admin = userPersistencePort.findByIdForUpdate(verified.userId)?.takeIf(::canLogin)
@@ -61,8 +50,4 @@ class AdminLoginRecorder(
     }
 
     private fun canLogin(user: User): Boolean = user.role == UserRole.ADMIN && user.status == UserStatus.ACTIVE
-
-    companion object {
-        private val log = LoggerFactory.getLogger(AdminLoginRecorder::class.java)
-    }
 }

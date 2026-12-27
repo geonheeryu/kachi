@@ -4,7 +4,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertNull
 import me.rgunny.kachi.user.application.exception.AdminEmailInUseException
-import me.rgunny.kachi.user.application.port.inbound.auth.model.SyncAdminAccountCommand
+import me.rgunny.kachi.user.application.port.inbound.admin.model.SyncAdminAccountCommand
 import me.rgunny.kachi.user.application.service.fake.FakeChannelBindingPersistencePort
 import me.rgunny.kachi.user.application.service.fake.FakeSubscriptionPersistencePort
 import me.rgunny.kachi.user.application.service.fake.FakeUserPersistencePort

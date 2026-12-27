@@ -3,8 +3,8 @@ package me.rgunny.kachi.user.application.service
 import java.time.Clock
 import java.time.Instant
 import me.rgunny.kachi.user.application.exception.AdminEmailInUseException
-import me.rgunny.kachi.user.application.port.inbound.auth.SyncAdminAccountUseCase
-import me.rgunny.kachi.user.application.port.inbound.auth.model.SyncAdminAccountCommand
+import me.rgunny.kachi.user.application.port.inbound.admin.SyncAdminAccountUseCase
+import me.rgunny.kachi.user.application.port.inbound.admin.model.SyncAdminAccountCommand
 import me.rgunny.kachi.user.application.port.outbound.auth.AdminCredentialPersistencePort
 import me.rgunny.kachi.user.application.port.outbound.auth.PasswordHashPort
 import me.rgunny.kachi.user.application.port.outbound.binding.ChannelBindingPersistencePort

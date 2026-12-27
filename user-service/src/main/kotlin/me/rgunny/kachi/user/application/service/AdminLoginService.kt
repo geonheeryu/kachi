@@ -1,9 +1,9 @@
 package me.rgunny.kachi.user.application.service
 
 import me.rgunny.kachi.user.application.exception.AdminLoginFailedException
-import me.rgunny.kachi.user.application.port.inbound.auth.LoginAdminUseCase
-import me.rgunny.kachi.user.application.port.inbound.auth.model.LoginAdminCommand
-import me.rgunny.kachi.user.application.port.inbound.auth.model.LoginAdminResult
+import me.rgunny.kachi.user.application.port.inbound.admin.LoginAdminUseCase
+import me.rgunny.kachi.user.application.port.inbound.admin.model.LoginAdminCommand
+import me.rgunny.kachi.user.application.port.inbound.admin.model.LoginAdminResult
 import me.rgunny.kachi.user.application.port.outbound.auth.PasswordHashPort
 import me.rgunny.kachi.user.application.port.outbound.auth.TokenPort
 import me.rgunny.kachi.user.domain.AdminPassword
@@ -34,6 +34,7 @@ class AdminLoginService(
         val password = passwordOf(command)
         val matched = passwordHashPort.matches(password ?: decoyPassword, credential?.passwordHash ?: decoyHash)
         if (credential == null || password == null || !matched) {
+            credential?.lockedUntil?.let { log.warn("Admin login locked userId={} until={}", credential.userId, it) }
             throw AdminLoginFailedException()
         }
 

@@ -6,21 +6,17 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import me.rgunny.kachi.user.application.exception.AdminLoginFailedException
-import me.rgunny.kachi.user.application.port.inbound.auth.model.LoginAdminCommand
-import me.rgunny.kachi.user.application.port.inbound.auth.model.LoginAdminResult
-import me.rgunny.kachi.user.application.port.outbound.auth.TokenPort
-import me.rgunny.kachi.user.application.service.fake.FakeAdminCredentialPersistencePort
-import me.rgunny.kachi.user.application.service.fake.FakePasswordHashPort
+import me.rgunny.kachi.user.application.port.inbound.admin.model.LoginAdminCommand
+import me.rgunny.kachi.user.application.port.inbound.admin.model.LoginAdminResult
 import me.rgunny.kachi.user.application.service.fake.FakeUserPersistencePort
-import me.rgunny.kachi.user.application.token.IssuedToken
-import me.rgunny.kachi.user.application.token.ParsedToken
 import me.rgunny.kachi.user.domain.AdminCredential
 import me.rgunny.kachi.user.domain.AdminPassword
 import me.rgunny.kachi.user.domain.Email
 import me.rgunny.kachi.user.domain.Nickname
 import me.rgunny.kachi.user.domain.User
-import me.rgunny.kachi.user.domain.UserId
-import me.rgunny.kachi.user.domain.UserRole
+import me.rgunny.kachi.user.fake.FakeAdminCredentialPersistencePort
+import me.rgunny.kachi.user.fake.FakePasswordHashPort
+import me.rgunny.kachi.user.fake.FakeTokenPort
 import me.rgunny.kachi.user.fixture.UserTestFixture
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
@@ -119,20 +115,6 @@ class AdminLoginServiceTest {
     }
 
     private fun attemptCount(): Int? = credentials.findByUserIdForUpdate(admin.id)?.attemptCount
-
-    /** 사용자 id와 역할을 이은 값을 access token으로 돌려주는 가짜 토큰 포트. */
-    private class FakeTokenPort : TokenPort {
-
-        override fun issueAccessToken(userId: UserId, role: UserRole): IssuedToken {
-            return IssuedToken(id = "access-token-id", value = "$userId:$role", expiresAt = UserTestFixture.NOW)
-        }
-
-        override fun issueRefreshToken(userId: UserId): IssuedToken = error("관리자에게 refresh token을 발급하지 않는다")
-
-        override fun parseToken(token: String): ParsedToken = error("토큰을 읽지 않는다")
-
-        override fun isValid(token: String): Boolean = error("토큰을 읽지 않는다")
-    }
 
     private companion object {
         const val ADMIN_EMAIL = "admin@kachi.com"

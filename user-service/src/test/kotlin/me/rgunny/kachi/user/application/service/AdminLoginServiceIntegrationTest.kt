@@ -7,7 +7,7 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertNotNull
 import me.rgunny.kachi.user.UserServiceApplicationTestContainersConfig
 import me.rgunny.kachi.user.application.exception.AdminLoginFailedException
-import me.rgunny.kachi.user.application.port.inbound.auth.model.LoginAdminCommand
+import me.rgunny.kachi.user.application.port.inbound.admin.model.LoginAdminCommand
 import me.rgunny.kachi.user.application.port.outbound.auth.AdminCredentialPersistencePort
 import me.rgunny.kachi.user.application.port.outbound.auth.TokenPort
 import me.rgunny.kachi.user.application.port.outbound.user.UserPersistencePort

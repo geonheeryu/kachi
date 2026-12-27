@@ -1,6 +1,6 @@
-package me.rgunny.kachi.user.application.port.inbound.auth
+package me.rgunny.kachi.user.application.port.inbound.admin
 
-import me.rgunny.kachi.user.application.port.inbound.auth.model.SyncAdminAccountCommand
+import me.rgunny.kachi.user.application.port.inbound.admin.model.SyncAdminAccountCommand
 
 /**
  * 관리자 계정을 설정에 적힌 하나로 맞추는 유스케이스 포트.

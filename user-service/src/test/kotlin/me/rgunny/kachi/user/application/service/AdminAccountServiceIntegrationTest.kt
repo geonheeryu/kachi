@@ -11,7 +11,7 @@ import kotlin.test.assertNull
 import me.rgunny.kachi.user.UserServiceApplicationTestContainersConfig
 import me.rgunny.kachi.user.adapter.outbound.persistence.withdrawal.WithdrawnUserJpaRepository
 import me.rgunny.kachi.user.application.exception.AdminEmailInUseException
-import me.rgunny.kachi.user.application.port.inbound.auth.model.SyncAdminAccountCommand
+import me.rgunny.kachi.user.application.port.inbound.admin.model.SyncAdminAccountCommand
 import me.rgunny.kachi.user.application.port.outbound.auth.AdminCredentialPersistencePort
 import me.rgunny.kachi.user.application.port.outbound.auth.PasswordHashPort
 import me.rgunny.kachi.user.application.port.outbound.binding.ChannelBindingPersistencePort

@@ -1,4 +1,4 @@
-package me.rgunny.kachi.user.application.port.inbound.auth.model
+package me.rgunny.kachi.user.application.port.inbound.admin.model
 
 import java.time.Instant
 
