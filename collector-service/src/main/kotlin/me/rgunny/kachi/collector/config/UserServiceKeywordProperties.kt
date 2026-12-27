@@ -11,7 +11,7 @@ import java.time.Duration
 @ConfigurationProperties(prefix = UserServiceKeywordProperties.PREFIX)
 class UserServiceKeywordProperties(
     val baseUrl: String,
-    /** user-service가 호출자를 알아보는 서비스 토큰(ADR 068). */
+    /** user-service가 호출자를 알아보는 서비스 토큰. */
     val token: String,
     val activeKeywordsPath: String,
     val timeout: Duration,

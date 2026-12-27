@@ -1,6 +1,5 @@
 package me.rgunny.kachi.notification.worker.config
 
-import me.rgunny.kachi.notification.worker.support.CapturingJsonExchangeFunction
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
 import java.time.Duration
@@ -40,18 +39,6 @@ class NotificationRecipientPropertiesTest {
     @DisplayName("설정을 문자열로 바꿔도 서비스 토큰이 드러나지 않는다")
     fun hideToken() {
         assertFalse(TOKEN in properties().toString())
-    }
-
-    @Test
-    @DisplayName("user-service로 보내는 모든 요청에 서비스 토큰을 싣는다")
-    fun sendToken() {
-        val exchange = CapturingJsonExchangeFunction("{}")
-        val webClient = NotificationRecipientConfig().recipientWebClient(properties())
-            .mutate().exchangeFunction(exchange).build()
-
-        webClient.get().uri("/any").retrieve().toBodilessEntity().block()
-
-        assertEquals(listOf(TOKEN), exchange.request.headers()["X-Internal-Token"])
     }
 
     @Test

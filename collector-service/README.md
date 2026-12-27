@@ -222,6 +222,7 @@ kachi:
     clients:
       user-service:
         base-url: http://localhost:8080
+        token: ${KACHI_SERVICE_TOKEN_COLLECTOR:}
         active-keywords-path: /api/v1/internal/keywords/active
         timeout: 3s
         max-in-memory-size: 262144

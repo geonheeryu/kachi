@@ -1,5 +1,6 @@
 package me.rgunny.kachi.ai.config
 
+import me.rgunny.kachi.ai.support.CapturingExchangeFunction
 import java.time.Duration
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -8,9 +9,6 @@ import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.ValueSource
-import org.springframework.http.HttpStatus
-import org.springframework.web.reactive.function.client.ClientResponse
-import reactor.core.publisher.Mono
 
 @DisplayName("UserServiceClientConfig")
 class UserServiceClientConfigTest {
@@ -18,17 +16,13 @@ class UserServiceClientConfigTest {
     @Test
     @DisplayName("user-service로 보내는 모든 요청에 서비스 토큰을 싣는다")
     fun sendToken() {
-        val sent = mutableListOf<List<String>>()
-        val webClient = UserServiceClientConfig().userServiceWebClient(properties()).mutate()
-            .exchangeFunction { request ->
-                sent += request.headers()["X-Internal-Token"].orEmpty()
-                Mono.just(ClientResponse.create(HttpStatus.OK).build())
-            }
-            .build()
+        val exchange = CapturingExchangeFunction("{}")
+        val webClient = UserServiceClientConfig().userServiceWebClient(properties())
+            .mutate().exchangeFunction(exchange).build()
 
         webClient.get().uri("/any").retrieve().toBodilessEntity().block()
 
-        assertEquals(listOf(listOf(TOKEN)), sent)
+        assertEquals(listOf(TOKEN), exchange.request.headers()["X-Internal-Token"])
     }
 
     @ParameterizedTest

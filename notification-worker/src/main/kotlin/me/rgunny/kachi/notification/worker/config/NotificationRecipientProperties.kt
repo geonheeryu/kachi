@@ -3,11 +3,7 @@ package me.rgunny.kachi.notification.worker.config
 import org.springframework.boot.context.properties.ConfigurationProperties
 import java.time.Duration
 
-/**
- * 수신 주소 조회 설정. 캐시 TTL과 user-service 클라이언트다.
- *
- * user-service base-url이나 서비스 토큰이 없으면 기동 시 실패한다.
- */
+/** 수신 주소 조회의 캐시 TTL과 user-service 클라이언트 설정. */
 @ConfigurationProperties(prefix = NotificationRecipientProperties.PREFIX)
 data class NotificationRecipientProperties(
     val cacheTtl: Duration,
@@ -36,7 +32,7 @@ data class NotificationRecipientProperties(
      */
     class UserService(
         val baseUrl: String,
-        /** user-service가 호출자를 알아보는 서비스 토큰(ADR 068). */
+        /** user-service가 호출자를 알아보는 서비스 토큰. */
         val token: String,
         val channelBindingPath: String,
         val timeout: Duration,

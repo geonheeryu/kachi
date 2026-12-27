@@ -3,12 +3,7 @@ package me.rgunny.kachi.notification.routing.config
 import org.springframework.boot.context.properties.ConfigurationProperties
 import java.time.Duration
 
-/**
- * ai 이벤트 consumer, 접수 topic producer, user-service 클라이언트 설정.
- *
- * user-service base-url이나 서비스 토큰이 없으면 기동 시 실패한다.
- * user-service page-size는 1 이상 user-service 상한(100) 이하다.
- */
+/** ai 이벤트 consumer, 접수 topic producer, user-service 클라이언트 설정. */
 @ConfigurationProperties(prefix = NotificationRoutingProperties.PREFIX)
 data class NotificationRoutingProperties(
     val groupId: String,
@@ -71,7 +66,7 @@ data class NotificationRoutingProperties(
      */
     class UserService(
         val baseUrl: String,
-        /** user-service가 호출자를 알아보는 서비스 토큰(ADR 068). */
+        /** user-service가 호출자를 알아보는 서비스 토큰. */
         val token: String,
         val recipientsSearchPath: String,
         val pageSize: Int,
