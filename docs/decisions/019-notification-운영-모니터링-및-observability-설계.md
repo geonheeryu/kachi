@@ -59,6 +59,8 @@ metric 이름과 tag는 runtime module의 metric contract에 정의한다. adapt
 
 ## metric 계약
 
+> ADR 060으로 대체
+
 Prometheus에서는 Micrometer 이름의 점(`.`)이 underscore(`_`)로 변환되고 Counter에는 `_total`, Timer에는 `_seconds` suffix가 붙는다.
 
 | metric | type | tag | 값 |

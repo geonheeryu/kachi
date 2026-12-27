@@ -31,6 +31,8 @@ ADR 012, 013, 014, 017, 024, 029에 적힌 흐름 가운데 relay가 알림을 `
 
 ### 멈춘 알림의 재발행 조건
 
+> ADR 062로 대체
+
 > 미구현. 이슈 #166. 지금 동작은 docs/README-notification.md
 
 - 재발행과 기한 종료의 대상은 `REQUESTED`와 `RETRY_WAIT`에 오래 머문 알림이다. `PENDING`이나 `PUBLISHING` outbox가 있는 알림은 뺀다.
