@@ -8,7 +8,7 @@ if (!['033', '073'].includes(ran) || !RULES[compared]) throw new Error('기동�
 const titles = readFileSync(titleFile, 'utf8').trim().split('\n').map(line => JSON.parse(line)[0]);
 if (titles.length !== articles.length) throw new Error(`제목 ${titles.length}건, 기사 ${articles.length}건`);
 
-const CLOSE = 0.95;
+const CLOSE = 0.95, WANTED = { near: 40, far: 40, random: 20, close: 20 };
 let seed = Number(start);
 const random = () => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648; };
 const shuffled = list => {
@@ -46,12 +46,13 @@ const sample = (count, partnersOf) => {
   return pairs;
 };
 const groups = {
-  near: sample(40, a => parted[a.i].filter(b => near(a, b))),
-  far: sample(40, a => parted[a.i].filter(b => !near(a, b))),
-  random: sample(20, a => articles.filter(b => b !== a)),
+  near: sample(WANTED.near, a => parted[a.i].filter(b => near(a, b))),
+  far: sample(WANTED.far, a => parted[a.i].filter(b => !near(a, b))),
+  random: sample(WANTED.random, a => articles.filter(b => b !== a)),
   // 같은 보도를 옮긴 쌍(1차의 표본에는 없었음)
-  ...(ran === '073' && { close: sample(20, a => a.press ? [] : articles.filter(b => b !== a && !b.press && cosine[a.i][b.i] >= CLOSE)) }),
+  ...(ran === '073' && { close: sample(WANTED.close, a => a.press ? [] : articles.filter(b => b !== a && !b.press && cosine[a.i][b.i] >= CLOSE)) }),
 };
+for (const [group, pairs] of Object.entries(groups)) if (pairs.length < WANTED[group]) console.error(`${group}: ${WANTED[group]}쌍 가운데 ${pairs.length}쌍만 뽑음`);
 const mixed = shuffled(Object.entries(groups).flatMap(([group, pairs]) => pairs.map(pair => [group, shuffled(pair)])));
 mkdirSync(folder, { recursive: true });
 writeFileSync(`${folder}/pairs.txt`, mixed.map(([, [a, b]], n) => `[${n + 1}]\n가: ${titles[a.i]}\n나: ${titles[b.i]}`).join('\n\n'));

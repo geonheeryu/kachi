@@ -15,6 +15,7 @@ if (first.length !== key.groups.length || second.length !== key.groups.length) t
 const NAMES = { near: '갈라지는 쌍, 0.70 이상', far: '갈라지는 쌍, 0.70 미만', random: '무작위', close: '코사인 0.95 이상' };
 const count = (group, wanted) => key.groups.filter((g, n) => g === group && wanted(first[n], second[n])).length;
 const both = answer => (a, b) => a === answer && b === answer;
+if (!['near', 'far'].every(group => key.groups.includes(group))) throw new Error('갈라지는 쌍이 없는 구간이 있습니다');
 const groups = Object.keys(NAMES).filter(group => key.groups.includes(group)).map(group => ({ group, size: count(group, () => true), same: count(group, both('same')), diff: count(group, both('diff')) }));
 const weighted = (weight, [near, far]) => weight * near + (1 - weight) * far;
 const shareOf = same => weighted(key.nearShare, groups.map(same));
@@ -39,6 +40,7 @@ const parted = groups.slice(0, 2);
 const shares = parted.map(g => g.same / (g.same + g.diff));
 const drawn = Array.from({ length: 2000 }, () => parted.map(redraw)).filter(pair => pair.some(share => share > 0));
 const interval = value => {
+  if (!drawn.length) return '구할 수 없음';
   const sorted = drawn.map(value).sort((a, b) => a - b);
   return [0.05, 0.95].map(q => sorted[Math.floor(q * sorted.length)].toFixed(1)).join('~');
 };
