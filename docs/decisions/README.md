@@ -7,7 +7,7 @@ ADR 번호의 원장이다. `docs/decisions/`에 있는 ADR과 `geonheeryu/kachi
 | [001. user-service에 Keyword 포함](001-user-service에-keyword-포함.md) | Keyword 경계 결정 |
 | [002. ArchUnit으로 아키텍처 검증](002-archunit으로-아키텍처-검증.md) | 아키텍처 규칙 자동 검증 결정 |
 | [003. UUID v7과 ID Value Object 사용](003-uuid-v7과-id-value-object-사용.md) | 식별자 생성 전략과 타입 분리 결정 |
-| [004. JWT Access/Refresh Token 정책](004-jwt-access-refresh-token-정책.md) | 토큰 분리, TTL, secret 관리, claim 범위 결정 |
+| [004. JWT Access/Refresh Token 정책](004-jwt-access-refresh-token-정책.md) | 토큰 분리, TTL, secret 관리, claim 범위 결정(일부 ADR 067로 대체) |
 | [005. 로컬 인프라 Docker Compose 구성](005-로컬-인프라-docker-compose-구성.md) | 로컬 MySQL/Redis/MongoDB 실행 구성과 Docker Compose 분리 기준(일부 ADR 053으로 대체) |
 | [006. OAuth2 로그인 흐름](006-oauth2-로그인-흐름.md) | OAuth2 provider 응답 정규화, 사용자 식별, token 발급 흐름 |
 | [007. user-service 운영성 기본 설정](007-user-service-운영성-기본설정.md) | health endpoint, graceful shutdown 기본 설정(일부 ADR 052로 대체) |
@@ -23,21 +23,21 @@ ADR 번호의 원장이다. `docs/decisions/`에 있는 ADR과 `geonheeryu/kachi
 | [017. MongoDB replica set 전환과 트랜잭션 전제](017-mongodb-replica-set-전환과-트랜잭션-전제.md) | MongoDB multi-document transaction을 위한 로컬 replica set 전환과 transaction boundary 원칙(일부 ADR 053으로 대체) |
 | [018. 재시도 폭주 방지와 복구 트래픽 제어](018-재시도-폭주-방지와-복구-트래픽-제어.md) | retry storm, retry budget, 서킷 브레이커, slow start, bulkhead 공통 설계 원칙(일부 ADR 061로 대체) |
 | [019. notification 운영 모니터링 및 관측성 설계](019-notification-운영-모니터링-및-observability-설계.md) | notification metric contract, Prometheus/Grafana, 후속 trace/log 설계(일부 ADR 056으로 대체)(일부 ADR 057로 대체)(일부 ADR 060으로 대체) |
-| [020. ai-service scheduler 실행 모델과 요약 window](020-ai-service-scheduler-실행-모델과-요약-window.md) | scheduler/internal API 실행 모델, 중복 실행 방지, 반복 실패 대상 격리와 해제, 요약 window를 두지 않음 |
+| [020. ai-service scheduler 실행 모델과 요약 window](020-ai-service-scheduler-실행-모델과-요약-window.md) | scheduler/internal API 실행 모델, 중복 실행 방지, 반복 실패 대상 격리와 해제, 요약 window를 두지 않음(일부 ADR 069로 대체) |
 | [021. ai-service LLM 실패 분류와 서킷 브레이커, failover, 요약 대상 격리](021-ai-service-llm-실패-분류와-provider-circuit-breaker.md) | 실패의 책임·지속 두 축을 소비처가 쓰는 규칙: 서킷 기록, hold, cooldown, 전 후보 합의 격리, tick 조기 중단, 순차 failover |
-| [022. ai-service outbox와 이벤트 발행 보장](022-ai-service-outbox와-이벤트-발행-보장.md) | 요약/격리 이벤트 outbox, claim/finalize CAS, publish 실패 분류와 재시도 |
+| [022. ai-service outbox와 이벤트 발행 보장](022-ai-service-outbox와-이벤트-발행-보장.md) | 요약/격리 이벤트 outbox, claim/finalize CAS, publish 실패 분류와 재시도(일부 ADR 069로 대체) |
 | [023. ai-service 도메인 이벤트 발행과 ai-contract](023-ai-service-도메인-이벤트-발행과-ai-contract.md) | `ai.*` topic과 계약 모듈, Kafka 발행 실패 분류, producer timeout, relay와 발행 어댑터 스위치 분리 |
 | [024. 상태 전이 aggregate 불변화와 finalize CAS](024-상태-전이-aggregate-불변화와-finalize-cas.md) | notification aggregate 불변 전환, outbox finalize의 claim CAS, ai-service와 남기는 차이 |
 | [025. 키워드 구독과 알림 라우팅](025-키워드-구독과-알림-라우팅.md) | 구독·채널 바인딩 소유권, 키워드 identity 정규화, notification routing fan-out, 홉별 멱등 키, 주소 참조 |
-| [026. 키워드 identity와 구독, 채널 바인딩](026-키워드-identity와-구독-채널-바인딩.md) | canonical 키워드와 구독 분리, 정규화 규칙, 채널 바인딩 생명주기와 주소 암호화, internal API 계약 |
-| [027. 알림 라우팅 서비스](027-알림-라우팅.md) | routing을 독립 모듈·프로세스로, `notification.requested` 계약 연결, RoutingJob 멱등과 진행 커서, 결정적 requestId, 수신자별 본문, 격리 알림 수신자(일부 ADR 053으로 대체) |
+| [026. 키워드 identity와 구독, 채널 바인딩](026-키워드-identity와-구독-채널-바인딩.md) | canonical 키워드와 구독 분리, 정규화 규칙, 채널 바인딩 생명주기와 주소 암호화, internal API 계약(일부 ADR 068로 대체) |
+| [027. 알림 라우팅 서비스](027-알림-라우팅.md) | routing을 독립 모듈·프로세스로, `notification.requested` 계약 연결, RoutingJob 멱등과 진행 커서, 결정적 requestId, 수신자별 본문, 격리 알림 수신자(일부 ADR 053으로 대체)(일부 ADR 070으로 대체) |
 | [028. 발송 직전 주소 조회와 스킵](028-발송-직전-주소-조회와-스킵.md) | worker의 `(recipientId, channel)` 주소 조회와 Redis 캐시, 없는 수신자의 스킵(SUPPRESSED), `sent:{requestId}` 발송 직전 가드, 전역 webhook 설정 삭제(일부 ADR 060으로 대체) |
-| [029. 전체 사이클 검증과 e2e-test 모듈](029-전체-사이클-검증과-e2e-test-모듈.md) | 모듈별 Kafka 계약 통합 테스트, 서비스 일곱 개를 컨테이너로 띄우는 `e2e-test` 모듈과 별도 task, skip/실패 규칙, 스모크 절차 |
-| [030. ai-service LLM 호출 단위, 실패 분류, 실호출 검증](030-ai-service-llm-호출-단위와-실패-분류와-실호출-검증.md) | API 규격·제공자·모델·용도 enum과 yaml의 경계, 전략·데코레이터·컴포지트 세 층 조립, 실패의 책임·지속 두 축, 프롬프트 버전을 코드에, `src/realTest` 소스셋과 운영 API |
+| [029. 전체 사이클 검증과 e2e-test 모듈](029-전체-사이클-검증과-e2e-test-모듈.md) | 모듈별 Kafka 계약 통합 테스트, 서비스 일곱 개를 컨테이너로 띄우는 `e2e-test` 모듈과 별도 task, skip/실패 규칙, 스모크 절차(일부 ADR 067로 대체)(일부 ADR 070으로 대체) |
+| [030. ai-service LLM 호출 단위, 실패 분류, 실호출 검증](030-ai-service-llm-호출-단위와-실패-분류와-실호출-검증.md) | API 규격·제공자·모델·용도 enum과 yaml의 경계, 전략·데코레이터·컴포지트 세 층 조립, 실패의 책임·지속 두 축, 프롬프트 버전을 코드에, `src/realTest` 소스셋과 운영 API(일부 ADR 069로 대체) |
 | [031. 요약 단위를 키워드에서 story로](031-요약-단위를-키워드에서-story로.md) | TDT 틀에서 같은 사건의 기사를 story로 묶는 방향, 세 층의 중복 제거, 모델 네 종류(임베딩·판정기·생성형·벡터 저장소)의 역할, 서비스 경계와 데이터 소유, 벡터 색인은 파생 캐시 |
 | [032. collector 기사 이벤트 발행과 collector-contract](032-collector-기사-이벤트-발행과-collector-contract.md) | 발췌문·URL 정규화 기사 모델, collector outbox와 relay, `collector.news.collected` 계약과 compact+delete topic, 발행·relay 스위치 분리 |
 | [033. story-service 조립](033-story-service-조립.md) | story·기사 사본 도메인, 골드셋으로 정한 2단계 판정 임계값, Mongo 먼저 색인 다음의 이중 쓰기, 닫기·병합·정리와 색인 자가 수리, Qdrant gRPC 채택 측정, delete 정책 topic 둘 |
-| [034. ai-service story 요약](034-ai-service-story-요약.md) | story·기사 사본으로 요약, 미요약 수 즉시 트리거와 대기 상한 tick, `(storyId, version)` 멱등과 story CAS, `developmentKind`별 발행, story 격리, `ai.summary.created` schemaVersion 2(일부 ADR 045로 대체)(일부 ADR 056으로 대체)(일부 ADR 059로 대체) |
+| [034. ai-service story 요약](034-ai-service-story-요약.md) | story·기사 사본으로 요약, 미요약 수 즉시 트리거와 대기 상한 tick, `(storyId, version)` 멱등과 story CAS, `developmentKind`별 발행, story 격리, `ai.summary.created` schemaVersion 2(일부 ADR 045로 대체)(일부 ADR 056으로 대체)(일부 ADR 059로 대체)(일부 ADR 069로 대체) |
 | [035. notification-routing의 story 요약 소비와 storyId 멱등](035-notification-routing-story-요약-소비와-storyId-멱등.md) | schemaVersion 2만 소비, `{storyId}:{version}` 멱등, 구독 수신자 페이지 조회와 진행 커서의 조건부 저장, 수신자별 본문, story 격리 알림, 발행 스위치, 키워드 요약 경로 폐지(일부 ADR 059로 대체) |
 | [036. 실행 lock 포트 분리와 lock 범위](036-실행-lock-포트-분리와-lock-범위.md) | 중복 실행 방지를 `ExecutionLockPort`로 분리, 실행 단위마다 `INSTANCE`·`CLUSTER` 범위 선언, outbox relay가 `INSTANCE`인 이유 |
 | [037. 코드 리뷰 2단 구성](037-코드-리뷰-2단-구성.md) | PR 전 지침 리뷰어와 결함 리뷰어, PR 뒤 CI 검토 봇, 등급과 소명, PR 본문 형식, 2회차 왕복 상한, 승인 없는 기능 브랜치 push와 사람만 하는 병합, 워크플로 보안 기준(일부 ADR 042로 대체)(일부 ADR 047로 대체)(일부 ADR 049로 대체) |
@@ -64,3 +64,7 @@ ADR 번호의 원장이다. `docs/decisions/`에 있는 ADR과 `geonheeryu/kachi
 | [062. 운영자 재발송은 새 알림으로 접수](062-운영자-재발송은-새-알림으로-접수.md) | 원래 알림의 내용으로 새 알림을 만들어 자동 발송의 중복 방지를 그대로 둠, `SENT`도 다시 보냄, `DEAD` 복구를 없앰 |
 | [063. 알림 저장소의 SQL은 jOOQ로 작성](063-알림-저장소의-SQL은-jOOQ로-작성.md) | Flyway를 적용한 MySQL 컨테이너에서 만든 타입으로 SQL을 씀, `JdbcClient`와 JPA를 고르지 않은 까닭, 만든 코드를 커밋하지 않는 까닭 |
 | [064. 알림 저장소는 JDBC를 전용 platform thread로 부름](064-알림-저장소는-JDBC를-전용-platform-thread로-부름.md) | R2DBC와 virtual thread를 재서 견준 결과, 취소했을 때의 안전, HikariCP `autoCommit`을 끄는 까닭 |
+| [067. 로그인 토큰은 user-service의 개인 키로 서명](067-로그인-토큰은-user-service의-개인-키로-서명.md) | RSA 개인 키는 user-service만 갖고 검증하는 서비스는 공개 키를 주소로 받음, `kid`·`iss`·`aud` 확인, 키를 바꾸는 순서 |
+| [068. 서비스 간 호출은 호출자마다 다른 토큰으로 인증](068-서비스-간-호출은-호출자마다-다른-토큰으로-인증.md) | 호출자마다 다른 `X-Internal-Token`과 허락한 경로, 받는 서비스는 해시만 가짐, 모두 같은 값과 짧은 토큰과 mTLS를 고르지 않은 이유 |
+| [069. 운영 API는 /admin 아래에 두고 서비스마다 관리자 토큰을 확인](069-운영-API는-admin-아래에-두고-서비스마다-관리자-토큰을-확인.md) | 사람이 부르는 API는 `/admin`, 서비스가 부르는 API는 `/internal`, 서비스마다 `ADMIN` 역할을 확인하고 적지 않은 경로는 거부 |
+| [070. 관리자는 이메일과 비밀번호로 로그인](070-관리자는-이메일과-비밀번호로-로그인.md) | `users`의 `LOCAL` 계정과 `admin_credentials`, 설정의 이메일과 비밀번호로 기동할 때 계정을 맞춤, 이어서 실패하면 거부 |
