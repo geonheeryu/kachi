@@ -59,9 +59,19 @@ missing_env() {
   done
 }
 
+# scripts/env-keys.txt에서 이 서비스에 넘기지 않는 비밀 키의 이름
+withheld_keys() {
+  local key receivers
+  while read -r key receivers; do
+    [[ -n "$key" && "$key" != \#* && "$receivers" != public ]] || continue
+    [[ " $receivers " == *" $1 "* ]] || echo "$key"
+  done <"$ROOT/scripts/env-keys.txt"
+}
+
 start() {
   local service="$1"
-  local pid missing
+  local pid missing withheld key
+  local -a run=(env)
   if pid="$(running_pid "$service")"; then
     echo "$service is already running (PID $pid)."
     return
@@ -71,10 +81,12 @@ start() {
     echo "$service requires" $missing "in .env.$PROFILE." >&2
     return 1
   fi
+  withheld="$(withheld_keys "$service")" || return 1
+  for key in $withheld; do run+=(-u "$key"); done
 
   mkdir -p "$ROOT/.run" "$ROOT/logs"
   cd "$ROOT"
-  nohup ./gradlew --no-daemon ":$service:bootRun" >"$(log_file "$service")" 2>&1 &
+  nohup "${run[@]}" ./gradlew --no-daemon ":$service:bootRun" >"$(log_file "$service")" 2>&1 &
   echo $! >"$(pid_file "$service")"
   echo "$service started (PID $!, profile $PROFILE). Log: $(log_file "$service")"
 }

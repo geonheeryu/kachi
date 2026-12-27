@@ -46,7 +46,8 @@ class AppStartTest(unittest.TestCase):
         self.root = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, self.root)
         (self.root / "scripts").mkdir()
-        shutil.copy(REPO / "scripts/app.sh", self.root / "scripts/app.sh")
+        for name in ("app.sh", "env-keys.txt"):
+            shutil.copy(REPO / "scripts" / name, self.root / "scripts")
         write_executable(self.root / "gradlew", "#!/bin/sh\n")
         resources = Path("user-service/src/main/resources")
         (self.root / resources).mkdir(parents=True)
