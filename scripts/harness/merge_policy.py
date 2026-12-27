@@ -21,7 +21,7 @@ import github_api
 import pr_risk
 import wording_only
 from _utils import HarnessError, git
-from review_bot.stage1 import is_stage1_comment
+from review_bot.stage1 import is_stage1_comment, last_round, stage1_lines
 from review_bot.state import read_summary, shows_verdict
 
 MODES = ("off", "observe", "active")
@@ -32,7 +32,7 @@ CLEAN_HEADLINE = "### 봇 판정: 통과"
 SUMMARY_SECTION = "\n#### "
 BASE_CHANGES = ("base_ref_changed", "automatic_base_change_succeeded")
 SETTLED_REVIEWS = ("APPROVED", "DISMISSED")
-NEEDS_CONFIRMATION = "<!-- needs-confirmation -->"
+NOTHING_TO_CONFIRM = "<!-- needs-confirmation -->\n확인 필요 없음"
 # squash 커밋의 글은 PR의 제목과 본문이다. 이 표시가 들면 병합한 커밋의 CI가 돌지 않는다
 SKIP_CI = re.compile(r"\[(?:skip ci|ci skip|no ci|skip actions|actions skip)\]|^skip-checks:\s*true", re.IGNORECASE | re.MULTILINE)
 AGENTS_DIR = Path(__file__).resolve().parents[2] / ".agents"
@@ -94,33 +94,33 @@ def file_reasons(verdicts: list[wording_only.Verdict] | None, rules: list[dict])
     return reasons + ([f"review-guard 파일 {guarded}개"] if guarded else [])
 
 
-def check_reasons(runs: list[dict], since: str) -> list[str]:
-    """이름마다 since 뒤에 시작한 가장 최근 실행만 본다."""
+def check_reasons(runs: list[dict]) -> list[str]:
+    """이름마다 가장 최근 실행만 본다."""
     latest: dict[str, dict] = {}
     for run in sorted(runs, key=lambda run: run["id"]):
-        if run["app"] == "github-actions" and run["started_at"] > since:
+        if run["app"] == "github-actions":
             latest[run["name"]] = run
     return [f"통과하지 않은 검사: {name}" for name in CHECKS if latest.get(name, {}).get("conclusion") != "success"]
 
 
-def review_reasons(head: str, comments: list[dict], since: str) -> list[str]:
-    """검토 봇의 요약과 일반 코멘트. since는 PR의 base를 마지막으로 바꾼 시각이고, 그 전의 요약은 옛 base와 비교한 판정이다."""
+def review_reasons(head: str, comments: list[dict], author: str) -> list[str]:
+    """1단의 마지막 판정, 검토 봇의 요약, 일반 코멘트."""
+    last = last_round(stage1_lines(comments, author))
+    reasons = [] if last and last.verdict == "통과" else ["1단의 마지막 회차가 통과가 아님"]
     summary, state, _ = read_summary(comments)
-    if summary is None or not shows_verdict(state, head) or summary["updated_at"] <= since:
-        reasons = ["검토 봇이 지금 head와 base의 판정을 내지 않음"]
+    if summary is None or not shows_verdict(state, head):
+        reasons.append("검토 봇이 지금 head의 판정을 내지 않음")
     elif summary["body"].split("\n")[1] != CLEAN_HEADLINE or SUMMARY_SECTION in summary["body"]:
-        reasons = ["검토 봇의 요약에 사용자가 볼 것이 있음"]
-    else:
-        reasons = []
-    return reasons + (["사용자가 볼 코멘트가 있음"] if any(is_open_comment(comment) for comment in comments) else [])
+        reasons.append("검토 봇의 요약에 사용자가 볼 것이 있음")
+    return reasons + (["사용자가 볼 코멘트가 있음"] if any(is_open_comment(comment, author) for comment in comments) else [])
 
 
-def is_open_comment(comment: dict) -> bool:
-    """봇의 코멘트, 1단 결과, 항목이 없는 확인 필요 코멘트가 아닌 것."""
-    if comment["user"]["login"] == github_api.BOT_LOGIN or is_stage1_comment(comment):
+def is_open_comment(comment: dict, author: str) -> bool:
+    """봇의 코멘트, 작성자의 1단 결과, 항목이 없는 확인 필요 코멘트가 아닌 것."""
+    login = comment["user"]["login"]
+    if login == github_api.BOT_LOGIN or (login == author and is_stage1_comment(comment)):
         return False
-    body = comment["body"] or ""
-    return not body.startswith(NEEDS_CONFIRMATION) or "\n### " in body
+    return (comment["body"] or "").split() != NOTHING_TO_CONFIRM.split()
 
 
 def people_reasons(inlines: list[str], reviews: list[dict]) -> list[str]:
@@ -146,12 +146,14 @@ def judge(root: Path, repo: str, info: dict, main: str, rules: list[dict]) -> li
     reasons = file_reasons(merged_verdicts(root, main, head), rules)
     if reasons:
         return reasons
-    events = lines(f"repos/{repo}/issues/{pr}/timeline", ".[] | {event, created_at}")
-    since = max((event["created_at"] for event in events if event["event"] in BASE_CHANGES), default="")
-    runs = lines(f"repos/{repo}/commits/{head}/check-runs", ".check_runs[] | {id, name, conclusion, started_at, app: .app.slug}")
+    events = lines(f"repos/{repo}/issues/{pr}/timeline", ".[] | .event")
+    runs = lines(f"repos/{repo}/commits/{head}/check-runs", ".check_runs[] | {id, name, conclusion, app: .app.slug}")
     inlines = lines(f"repos/{repo}/pulls/{pr}/comments", ".[] | .user.login")
     reviews = lines(f"repos/{repo}/pulls/{pr}/reviews", ".[] | {login: .user.login, state}")
-    return check_reasons(runs, since) + review_reasons(head, github_api.issue_comments(repo, pr), since) + people_reasons(inlines, reviews)
+    # 검토 봇의 2회차부터는 직전 검토 뒤의 변경에서만 지적을 내어, 새 base와의 차이를 검토하지 않는다
+    reasons = ["base를 바꾼 PR임"] if any(event in BASE_CHANGES for event in events) else []
+    comments = github_api.issue_comments(repo, pr)
+    return reasons + check_reasons(runs) + review_reasons(head, comments, info["user"]["login"]) + people_reasons(inlines, reviews)
 
 
 def main(argv: list[str] | None = None) -> int:
