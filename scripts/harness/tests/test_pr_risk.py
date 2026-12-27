@@ -3,6 +3,8 @@ from __future__ import annotations
 import contextlib
 import io
 import json
+import re
+import shlex
 import tempfile
 import unittest
 from pathlib import Path
@@ -321,9 +323,9 @@ class WordingOnlyFilesTests(unittest.TestCase):
         """지금 head의 파일 목록. GitHub의 파일 목록처럼 head의 blob을 함께 준다."""
         return [{**changed(path), "sha": git("rev-parse", f"HEAD:{path}", cwd=repo.root).strip()} for path in (self.MAIN, self.CODE)]
 
-    def judge(self, repo, files, head_sha):
+    def judge(self, repo, files, head_sha, root=None):
         with mock.patch.object(github_api, "gh", return_value=json.dumps(["main", head_sha])):
-            return pr_risk.wording_only_files(repo.root, "o/r", 1, files)
+            return pr_risk.wording_only_files(root or repo.root, "o/r", 1, files)
 
     def test_returns_only_files_whose_code_is_the_same(self):
         with Repo() as repo:
@@ -331,6 +333,7 @@ class WordingOnlyFilesTests(unittest.TestCase):
             git("update-ref", "refs/remotes/origin/main", "HEAD", cwd=repo.root)
             self.change(repo, "// b\nclass A\n", "class C\n")
             self.assertEqual(self.judge(repo, self.listing(repo), head(repo)), {self.MAIN})
+            self.assertEqual(self.judge(repo, self.listing(repo), head(repo), root=repo.root / "app/src"), {self.MAIN})
 
     def test_file_changed_after_the_compared_head_is_left_out(self):
         with Repo() as repo:
@@ -350,9 +353,12 @@ class WordingOnlyFilesTests(unittest.TestCase):
 
 class MainTests(unittest.TestCase):
     def test_workflow_arguments_are_accepted(self):
-        """워크플로는 PR의 것이, 스크립트는 main의 것이 돈다. 인자를 더하면 그 PR의 등급 실행이 실패한다."""
         workflow = (SCRIPTS_DIR.parents[1] / ".github/workflows/pr-risk.yml").read_text(encoding="utf-8")
-        self.assertIn('pr_risk.py --repo "$REPO" --pr "$PR" --apply\n', workflow)
+        arguments = shlex.split(re.search(r"pr_risk\.py (.*)", workflow).group(1).replace("$PR", "1"))
+        with mock.patch.object(pr_risk, "fetch_files", return_value=[]), mock.patch.object(pr_risk, "apply") as apply, \
+                contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(pr_risk.main(arguments), 0)
+        apply.assert_called_once()
 
     def test_unreadable_comment_listing_ends_with_exit_1(self):
         with mock.patch.object(pr_risk, "fetch_files", return_value=[]), \

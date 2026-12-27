@@ -180,7 +180,7 @@ def wording_only_files(root: Path, repo: str, pr: int, files: list[dict]) -> set
     try:
         base, head = json.loads(github_api.gh(f"repos/{repo}/pulls/{pr}", "--jq", "[.base.ref, .head.sha] | @json"))
         same = {verdict.path for verdict in wording_only.judge(root, f"refs/remotes/origin/{base}", head) if verdict.same}
-        blobs = {path: meta.split(" ")[2] for meta, path in (entry.split("\t", 1) for entry in git_paths("ls-tree", "-r", head, cwd=root))}
+        blobs = {path: meta.split(" ")[2] for meta, path in (entry.split("\t", 1) for entry in git_paths("ls-tree", "-r", "--full-tree", head, cwd=root))}
         return {item["filename"] for item in files if item["filename"] in same and item.get("sha") == blobs[item["filename"]]}
     except (HarnessError, RuntimeError, ValueError) as exc:
         print(f"주석과 테스트 이름만 바뀐 파일을 가려내지 못했다: {exc}", file=sys.stderr)
