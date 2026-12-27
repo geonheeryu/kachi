@@ -185,17 +185,6 @@ Qdrant 컬렉션(`story-articles-bge-m3`)은 파생 캐시다. 점 id는 newsId,
 - **user-service**: 관리자 토큰의 공개 키를 `GET /.well-known/jwks.json`으로 받는다.
 
 ```yaml
-spring:
-  security:
-    oauth2:
-      resourceserver:
-        jwt:
-          jwk-set-uri: ${kachi.story.jwk-set.user-service-base-url}/.well-known/jwks.json
-          issuer-uri: kachi-user-service
-          audiences: kachi-api
-          authorities-claim-name: role
-          authority-prefix: ROLE_
-
 kachi:
   story:
     jwk-set:

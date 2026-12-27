@@ -18,7 +18,7 @@ import org.springframework.web.bind.annotation.RestController
 /**
  * 관리자가 outbox를 조회하고 복구하는 API.
  *
- * 복구는 상태 전이까지만 한다. 발행 경로는 relay 하나뿐이라 즉시 발행 API는 두지 않는다.
+ * 복구는 상태 전이까지만 하고, 발행은 relay가 한다.
  */
 @RestController
 class StoryOutboxAdminController(

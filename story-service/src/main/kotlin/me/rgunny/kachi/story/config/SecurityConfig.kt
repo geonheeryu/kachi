@@ -50,8 +50,6 @@ class SecurityConfig {
     /** 공개 키를 받는 요청에 제한 시간을 거는 customizer를 만드는 함수. */
     @Bean
     fun jwkSetTimeoutCustomizer(properties: JwkSetProperties): JwkSetUriReactiveJwtDecoderBuilderCustomizer {
-        require(properties.userServiceBaseUrl.isNotBlank()) { "kachi.story.jwk-set.user-service-base-url is required" }
-
         val httpClient = HttpClient.create()
             .option(ChannelOption.CONNECT_TIMEOUT_MILLIS, properties.timeout.toMillis().toInt())
             .responseTimeout(properties.timeout)

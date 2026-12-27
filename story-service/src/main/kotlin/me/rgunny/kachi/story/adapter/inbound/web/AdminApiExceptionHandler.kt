@@ -25,7 +25,7 @@ class AdminApiExceptionHandler {
     fun handleStoryException(exception: StoryException): ResponseEntity<ApiResponse<Unit>> {
         val errorCode = ERROR_CODES[exception.errorCode]
 
-        // 매핑이 없는 실패는 응답 규약을 정하지 않은 경로다. 200으로 새지 않게 500으로 막고 원인을 남긴다.
+        // 응답 코드를 정하지 않은 실패
         if (errorCode == null) {
             log.error("Unmapped admin API failure: code={}", exception.errorCode.code, exception)
             return failure(ErrorCode.INTERNAL_ERROR, message = null)
@@ -35,8 +35,9 @@ class AdminApiExceptionHandler {
     }
 
     /**
-     * enum/UUID처럼 타입이 맞지 않는 파라미터는 WebFlux가 자체 오류 body로 응답한다.
-     * 컨트롤러의 응답은 성공/실패가 같은 형식이어야 하므로 여기서 잡아 바꾼다.
+     * 타입이 맞지 않는 파라미터의 오류를 `ApiResponse` 오류 응답으로 옮기는 함수.
+     *
+     * 여기서 잡지 않으면 WebFlux가 자체 형식의 body로 응답한다.
      */
     @ExceptionHandler(ServerWebInputException::class)
     fun handleInvalidInput(exception: ServerWebInputException): ResponseEntity<ApiResponse<Unit>> {

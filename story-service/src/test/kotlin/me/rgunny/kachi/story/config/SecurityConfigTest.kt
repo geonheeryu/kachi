@@ -27,7 +27,6 @@ import org.springframework.test.web.reactive.server.WebTestClient
 import java.time.Duration
 import java.util.Date
 import kotlin.test.assertEquals
-import kotlin.test.assertFailsWith
 
 @WebFluxTest(controllers = [StoryOutboxAdminController::class])
 @ImportAutoConfiguration(ReactiveWebSecurityAutoConfiguration::class)
@@ -91,14 +90,6 @@ class SecurityConfigTest @Autowired constructor(private val webTestClient: WebTe
         } finally {
             issuer.available = true
         }
-    }
-
-    @Test
-    @DisplayName("공개 키를 받을 user-service의 주소가 비어 있으면 실패한다")
-    fun rejectBlankUserServiceBaseUrl() {
-        val properties = JwkSetProperties(userServiceBaseUrl = " ", timeout = Duration.ofSeconds(3))
-
-        assertFailsWith<IllegalArgumentException> { SecurityConfig().jwkSetTimeoutCustomizer(properties) }
     }
 
     @ParameterizedTest
