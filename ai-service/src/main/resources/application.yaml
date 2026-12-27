@@ -101,6 +101,8 @@ kachi:
     clients:
       user-service:
         base-url: ${KACHI_USER_SERVICE_BASE_URL:}
+        # 기본값이 없으면 빠진 환경변수의 ${...}가 글자 그대로 토큰이 됨
+        token: ${KACHI_SERVICE_TOKEN_AI:}
         active-keywords-path: /api/v1/internal/keywords/active
         timeout: 3s
         max-in-memory-size: 262144

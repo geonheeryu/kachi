@@ -22,6 +22,7 @@ kachi:
     clients:
       user-service:
         base-url: http://user-service-test
+        token: test-service-token
     providers:
       naver:
         enabled: false

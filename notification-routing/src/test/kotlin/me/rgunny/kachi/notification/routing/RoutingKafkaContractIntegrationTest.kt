@@ -245,6 +245,7 @@ class RoutingKafkaContractIntegrationTest {
         @DynamicPropertySource
         fun stubUrls(registry: DynamicPropertyRegistry) {
             registry.add("kachi.notification.routing.user-service.base-url") { userService.baseUrl }
+            registry.add("kachi.notification.routing.user-service.token") { "test-service-token" }
         }
 
         @JvmStatic

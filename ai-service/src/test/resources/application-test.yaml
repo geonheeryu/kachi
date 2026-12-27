@@ -30,6 +30,7 @@ kachi:
     clients:
       user-service:
         base-url: http://user-service-test
+        token: test-service-token
         active-keywords-path: /api/v1/internal/keywords/active
         timeout: 3s
         max-in-memory-size: 262144

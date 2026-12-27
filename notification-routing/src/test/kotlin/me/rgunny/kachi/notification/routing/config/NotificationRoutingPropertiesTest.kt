@@ -8,6 +8,7 @@ import org.springframework.boot.context.properties.source.MapConfigurationProper
 import java.time.Duration
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 
 @DisplayName("NotificationRoutingProperties")
 class NotificationRoutingPropertiesTest {
@@ -26,6 +27,7 @@ class NotificationRoutingPropertiesTest {
                 "kachi.notification.routing.retry.max-attempts" to "3",
                 "kachi.notification.routing.retry.backoff" to "1s",
                 "kachi.notification.routing.user-service.base-url" to "http://localhost:8080",
+                "kachi.notification.routing.user-service.token" to "service-token",
                 "kachi.notification.routing.user-service.recipients-search-path" to "/api/v1/internal/subscriptions/recipients/search",
                 "kachi.notification.routing.user-service.page-size" to "100",
                 "kachi.notification.routing.user-service.users-path" to "/api/v1/internal/users",
@@ -47,6 +49,7 @@ class NotificationRoutingPropertiesTest {
         assertEquals(3, properties.retry.maxAttempts)
         assertEquals(Duration.ofSeconds(1), properties.retry.backoff)
         assertEquals("http://localhost:8080", properties.userService.baseUrl)
+        assertEquals("service-token", properties.userService.token)
         assertEquals("/api/v1/internal/subscriptions/recipients/search", properties.userService.recipientsSearchPath)
         assertEquals(100, properties.userService.pageSize)
         assertEquals("/api/v1/internal/users", properties.userService.usersPath)
@@ -88,5 +91,21 @@ class NotificationRoutingPropertiesTest {
         }
 
         assertEquals(NotificationRoutingProperties.NO_USER_SERVICE_BASE_URL_MESSAGE, exception.message)
+    }
+
+    @Test
+    @DisplayName("서비스 토큰이 없으면 기동 실패 메시지로 거부한다")
+    fun rejectWithoutToken() {
+        val exception = assertFailsWith<IllegalArgumentException> {
+            RoutingTestFixture.properties(token = "")
+        }
+
+        assertEquals(NotificationRoutingProperties.NO_USER_SERVICE_TOKEN_MESSAGE, exception.message)
+    }
+
+    @Test
+    @DisplayName("설정을 문자열로 바꿔도 서비스 토큰이 드러나지 않는다")
+    fun hideToken() {
+        assertFalse("service-token" in RoutingTestFixture.properties().toString())
     }
 }

@@ -5,6 +5,7 @@ import org.junit.jupiter.api.Test
 import java.time.Duration
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 
 @DisplayName("NotificationRecipientProperties")
 class NotificationRecipientPropertiesTest {
@@ -24,6 +25,20 @@ class NotificationRecipientPropertiesTest {
         val exception = assertFailsWith<IllegalArgumentException> { properties(baseUrl = " ") }
 
         assertEquals(NotificationRecipientProperties.NO_USER_SERVICE_BASE_URL_MESSAGE, exception.message)
+    }
+
+    @Test
+    @DisplayName("서비스 토큰이 비어 있으면 거부한다")
+    fun rejectBlankToken() {
+        val exception = assertFailsWith<IllegalArgumentException> { properties(token = " ") }
+
+        assertEquals(NotificationRecipientProperties.NO_USER_SERVICE_TOKEN_MESSAGE, exception.message)
+    }
+
+    @Test
+    @DisplayName("설정을 문자열로 바꿔도 서비스 토큰이 드러나지 않는다")
+    fun hideToken() {
+        assertFalse(TOKEN in properties().toString())
     }
 
     @Test
@@ -54,6 +69,7 @@ class NotificationRecipientPropertiesTest {
     private fun properties(
         cacheTtl: Duration = Duration.ofMinutes(5),
         baseUrl: String = "http://localhost:8080",
+        token: String = TOKEN,
         channelBindingPath: String = "/api/v1/internal/users/{userId}/channel-bindings/{channel}",
         timeout: Duration = Duration.ofSeconds(3),
         maxInMemorySize: Int = 256 * 1024,
@@ -62,10 +78,15 @@ class NotificationRecipientPropertiesTest {
             cacheTtl = cacheTtl,
             userService = NotificationRecipientProperties.UserService(
                 baseUrl = baseUrl,
+                token = token,
                 channelBindingPath = channelBindingPath,
                 timeout = timeout,
                 maxInMemorySize = maxInMemorySize,
             ),
         )
+    }
+
+    private companion object {
+        const val TOKEN = "service-token"
     }
 }

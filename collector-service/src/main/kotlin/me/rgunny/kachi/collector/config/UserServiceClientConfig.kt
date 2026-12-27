@@ -20,6 +20,7 @@ class UserServiceClientConfig {
     ): WebClient {
         return WebClient.builder()
             .baseUrl(properties.baseUrl)
+            .defaultHeader(INTERNAL_TOKEN_HEADER, properties.token)
             .codecs { it.defaultCodecs().maxInMemorySize(properties.maxInMemorySize) }
             .build()
     }
@@ -38,5 +39,9 @@ class UserServiceClientConfig {
             activeKeywordsPath = properties.activeKeywordsPath,
             timeout = properties.timeout
         )
+    }
+
+    private companion object {
+        const val INTERNAL_TOKEN_HEADER = "X-Internal-Token"
     }
 }
