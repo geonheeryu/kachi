@@ -179,7 +179,7 @@ story-service의 `realTest`와 전체 사이클 스모크가 이 컨테이너를
 - [ ] App 설정의 **Install App**에서 이 계정에 설치하고, **Only select repositories**에서 kachi 하나만 고른다.
 - [ ] Slack incoming webhook을 만든다: Slack 앱 관리 화면에서 **Create New App** > 앱 이름과 workspace 선택 > **Incoming Webhooks** > **Activate Incoming Webhooks** 켬 > **Add New Webhook to Workspace** > 받을 채널 선택 > **Authorize**. 생긴 URL을 `loop` Environment의 secret에 넣는다: `gh secret set LOOP_SLACK_WEBHOOK_URL --env loop`. 앱 설정의 `KACHI_ADMIN_SLACK_WEBHOOK_URL`과 다른 채널을 쓴다.
 
-자동 병합을 급하게 멈추는 방법은 [자동병합.md](자동병합.md)의 "설정"에 있다.
+자동 병합을 바로 중지하는 방법은 [자동병합.md](자동병합.md)의 "긴급 중지"에 있다.
 
 루프 실행기(이슈 #86)를 켜기 전:
 
