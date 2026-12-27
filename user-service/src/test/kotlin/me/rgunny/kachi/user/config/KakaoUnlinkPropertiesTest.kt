@@ -38,6 +38,12 @@ class KakaoUnlinkPropertiesTest {
         assertFailsWith<BindException> { bind(emptyMap()) }
     }
 
+    @Test
+    @DisplayName("KAKAO_ADMIN_KEY가 비어 있으면 바인딩에 실패한다")
+    fun rejectEmptyAdminKey() {
+        assertFailsWith<BindException> { bind(mapOf("KAKAO_ADMIN_KEY" to "")) }
+    }
+
     @ParameterizedTest
     @ValueSource(strings = [" ", "key with space", "secret\r", "비밀 값"])
     @DisplayName("HTTP 헤더에 넣을 수 없는 어드민 키를 거부하고, 예외에 값을 적지 않는다")

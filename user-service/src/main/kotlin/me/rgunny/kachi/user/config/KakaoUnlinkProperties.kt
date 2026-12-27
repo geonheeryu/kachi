@@ -17,9 +17,11 @@ class KakaoUnlinkProperties(
     val readTimeout: Duration
 ) {
     init {
-        // 헤더에 넣을 수 없는 글자가 있으면 HTTP client의 예외 메시지에 키가 드러남
-        require(adminKey.isNotEmpty() && adminKey.all { it in '!'..'~' }) {
-            "KAKAO_ADMIN_KEY는 공백 없는 ASCII 문자열이어야 합니다"
-        }
+        // 환경변수가 없으면 값이 `${KAKAO_ADMIN_KEY}` 글자 그대로 들어옴
+        require(ADMIN_KEY.matches(adminKey)) { "KAKAO_ADMIN_KEY는 영문자, 숫자, -, _로 이루어져야 합니다" }
+    }
+
+    companion object {
+        private val ADMIN_KEY = Regex("[0-9A-Za-z_-]+")
     }
 }

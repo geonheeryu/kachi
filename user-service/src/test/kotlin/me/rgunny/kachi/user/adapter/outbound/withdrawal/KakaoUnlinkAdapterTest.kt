@@ -15,6 +15,7 @@ import org.springframework.http.MediaType
 import org.springframework.test.web.client.MockRestServiceServer
 import org.springframework.test.web.client.ResponseCreator
 import org.springframework.test.web.client.match.MockRestRequestMatchers.content
+import org.springframework.test.web.client.match.MockRestRequestMatchers.header
 import org.springframework.test.web.client.match.MockRestRequestMatchers.method
 import org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo
 import org.springframework.test.web.client.response.MockRestResponseCreators.withException
@@ -32,13 +33,14 @@ class KakaoUnlinkAdapterTest {
 
     private val builder = RestClient.builder().baseUrl("https://kapi.example.com")
     private val server = MockRestServiceServer.bindTo(builder).build()
-    private val adapter = KakaoUnlinkAdapter(builder.build())
+    private val adapter = KakaoUnlinkAdapter(builder.build(), ADMIN_KEY)
 
     @Test
-    @DisplayName("회원번호를 form으로 보내고, 카카오가 연결을 끊으면 UNLINKED를 반환한다")
+    @DisplayName("어드민 키와 회원번호를 보내고, 카카오가 연결을 끊으면 UNLINKED를 반환한다")
     fun unlinkMember() {
         server.expect(requestTo("https://kapi.example.com/v1/user/unlink"))
             .andExpect(method(HttpMethod.POST))
+            .andExpect(header("Authorization", "KakaoAK $ADMIN_KEY"))
             .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_FORM_URLENCODED))
             .andExpect(content().formDataContains(mapOf("target_id_type" to "user_id", "target_id" to MEMBER_ID)))
             .andRespond(withSuccess("""{"id":$MEMBER_ID}""", MediaType.APPLICATION_JSON))
@@ -107,6 +109,7 @@ class KakaoUnlinkAdapterTest {
     private fun unlink(): KakaoUnlinkResult = adapter.unlink(ProviderUserId.of(MEMBER_ID))
 
     companion object {
+        private const val ADMIN_KEY = "test-kakao-admin-key"
         private const val MEMBER_ID = "3141592653"
     }
 }

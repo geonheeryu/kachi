@@ -5,6 +5,7 @@ import me.rgunny.kachi.user.application.port.outbound.withdrawal.KakaoUnlinkPort
 import me.rgunny.kachi.user.application.port.outbound.withdrawal.model.KakaoUnlinkResult
 import me.rgunny.kachi.user.domain.ProviderUserId
 import org.slf4j.LoggerFactory
+import org.springframework.http.HttpHeaders
 import org.springframework.http.MediaType
 import org.springframework.util.LinkedMultiValueMap
 import org.springframework.web.client.RestClient
@@ -14,10 +15,11 @@ import org.springframework.web.client.RestClientException
 /**
  * 카카오 연결 해제 API를 어드민 키로 부르는 어댑터.
  *
- * 로그에는 HTTP 상태와 카카오의 오류 코드만 적는다. 응답의 `msg`에는 회원번호가 있을 수 있다.
+ * 카카오의 오류 본문에 회원번호가 있을 수 있어 본문을 로그에 적지 않는다.
  */
 class KakaoUnlinkAdapter(
-    private val restClient: RestClient
+    private val restClient: RestClient,
+    private val adminKey: String
 ) : KakaoUnlinkPort {
 
     override fun unlink(kakaoMemberId: ProviderUserId): KakaoUnlinkResult {
@@ -28,6 +30,7 @@ class KakaoUnlinkAdapter(
         return try {
             restClient.post()
                 .uri(UNLINK_PATH)
+                .header(HttpHeaders.AUTHORIZATION, "KakaoAK $adminKey")
                 .contentType(MediaType.APPLICATION_FORM_URLENCODED)
                 .body(form)
                 .exchangeForRequiredValue { _, response -> classify(response) }

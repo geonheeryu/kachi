@@ -40,8 +40,8 @@
 - [ ] Grafana를 띄운 적이 있는 머신에서 위의 비밀번호나 `GRAFANA_SECRET_KEY`를 처음 넣거나 바꿨으면 `./scripts/infra.sh grafana reset`을 한 번 실행한다. 옛 비밀번호와 옛 키로 저장한 값이 남은 Grafana volume을 지우는 명령이다.
 - [ ] `.env.local`에 `KAKAO_ADMIN_KEY`를 넣는다. 값이 비면 `local`에서도 user-service가 기동하지 않는다.
   - [카카오 개발자 콘솔](https://developers.kakao.com/console/app)에서 카카오 로그인에 쓰는 앱을 고르고 **[앱]** > **[어드민 키]**의 키를 복사한다. 앱의 소유자만 볼 수 있다.
-  - 그 키의 설정에서 호출할 수 있는 API에 카카오 로그인의 연결 해제가 들어 있어야 한다.
-  - 배포한 서버의 IP를 그 키의 호출 허용 IP에 등록한다. 등록하면 다른 IP에서는 이 키로 호출하지 못한다.
+  - 키마다 호출할 수 있는 API와 호출 허용 IP를 따로 정한다. 호출할 수 있는 API에 카카오 로그인의 연결 해제가 들어 있어야 한다.
+  - 배포한 서버에는 키를 하나 더 만들어 넣고, 그 키의 호출 허용 IP에 서버의 IP를 등록한다. 등록한 키는 다른 IP에서 쓸 수 없다.
 - [ ] `.env.local`에 로그인 토큰, 소셜 로그인 쿠키, 서비스 토큰, 관리자 계정의 값을 넣는다. 만드는 명령과 키 목록은 아래 "인증에 쓰는 값"에 있다.
 
 직접 만드는 값은 MySQL과 Redis의 비밀번호, JWT secret, 바인딩 키, Grafana의 비밀번호와 암호화 키, 인증에 쓰는 값이다. 외부 서비스 계정에서 발급받는 값은 OAuth 클라이언트(Google, Kakao)와 카카오 어드민 키, 뉴스 provider(Naver, Finnhub), LLM provider(OpenRouter, Groq, Together, Cerebras, Mistral), 알림 채널(Slack·Discord 웹훅, Telegram 봇 토큰과 chat id)의 키와 주소다. 에이전트는 `.env.example`과 `scripts/`만 작성하고 실제 값은 넣지 않는다(`AGENTS.md` 작업 방식). 전역 훅이 `.env*` 편집을 막는다.

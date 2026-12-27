@@ -5,7 +5,6 @@ import me.rgunny.kachi.user.application.port.outbound.withdrawal.KakaoUnlinkPort
 import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
-import org.springframework.http.HttpHeaders
 import org.springframework.http.client.JdkClientHttpRequestFactory
 import org.springframework.web.client.RestClient
 import java.net.http.HttpClient
@@ -24,8 +23,7 @@ class KakaoUnlinkConfig {
         val restClient = RestClient.builder()
             .baseUrl(properties.baseUrl)
             .requestFactory(requestFactory)
-            .defaultHeader(HttpHeaders.AUTHORIZATION, "KakaoAK ${properties.adminKey}")
             .build()
-        return KakaoUnlinkAdapter(restClient)
+        return KakaoUnlinkAdapter(restClient, properties.adminKey)
     }
 }

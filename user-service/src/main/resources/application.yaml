@@ -71,6 +71,6 @@ kachi:
       bot-username: ${KACHI_USER_TELEGRAM_BOT_USERNAME}
     kakao-unlink:
       base-url: https://kapi.kakao.com
-      admin-key: ${KAKAO_ADMIN_KEY:}
+      admin-key: ${KAKAO_ADMIN_KEY}
       connect-timeout: 3s
       read-timeout: 5s

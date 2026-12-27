@@ -30,8 +30,8 @@ class KakaoUnlinkConfigTest {
     }
 
     @Test
-    @DisplayName("어드민 키를 Authorization 헤더로 보낸다")
-    fun sendAdminKey() {
+    @DisplayName("설정한 주소에 설정한 어드민 키로 요청한다")
+    fun requestWithProperties() {
         var authorization: String? = null
         server.createContext("/v1/user/unlink") { exchange ->
             authorization = exchange.requestHeaders.getFirst("Authorization")
