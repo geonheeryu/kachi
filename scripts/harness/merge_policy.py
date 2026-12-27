@@ -46,7 +46,7 @@ class Judgement:
 
     reasons: list[str]
     in_kind: bool
-    """바뀐 파일이 모두 종류 KIND에 드는지. 파일을 비교하기 전에 끝난 판정은 False다."""
+    """바뀐 파일이 모두 주석과 테스트 이름만 바뀌었는지. 파일을 비교하지 않은 PR은 False다."""
 
 
 def load_mode(path: Path) -> str:
@@ -80,20 +80,23 @@ def merged_verdicts(root: Path, main: str, head: str) -> list[wording_only.Verdi
 
 
 def pull_reasons(repo: str, info: dict) -> list[str]:
+    """파일을 비교하지 않고 사용자에게 맡길 PR."""
     owner = repo.split("/")[0]
     checks = [
         (info["state"] != "open" or info["draft"], "열린 ready PR이 아님"),
         (info["base"]["ref"] != "main", "base가 main이 아님"),
         ((info["head"]["repo"] or {}).get("full_name") != repo or info["user"]["login"] != owner, "저장소 소유자가 이 저장소의 브랜치로 연 PR이 아님"),
-        (SKIP_CI.search(f"{info['title']}\n\n{info['body'] or ''}") is not None, "제목이나 본문에 CI를 건너뛰는 표시가 있음"),
     ]
     return [reason for failed, reason in checks if failed]
 
 
-def file_reasons(verdicts: list[wording_only.Verdict] | None, rules: list[dict]) -> list[str]:
+def text_reasons(info: dict) -> list[str]:
+    skips = SKIP_CI.search(f"{info['title']}\n\n{info['body'] or ''}")
+    return ["제목이나 본문에 CI를 건너뛰는 표시가 있음"] if skips else []
+
+
+def file_reasons(verdicts: list[wording_only.Verdict], rules: list[dict]) -> list[str]:
     """종류에 들지 않는 파일. 아키텍처 테스트처럼 변경을 판정하는 파일은 주석만 바뀌어도 들지 않는다."""
-    if verdicts is None:
-        return ["`main`과 충돌함"]
     if not verdicts:
         return ["바뀐 파일이 없음"]
     changed = sum(not verdict.same for verdict in verdicts)
@@ -151,15 +154,23 @@ def lines(path: str, query: str) -> list:
 
 def judge(root: Path, repo: str, info: dict, main: str, rules: list[dict]) -> Judgement:
     pr, head = info["number"], info["head"]["sha"]
-    reasons = pull_reasons(repo, info) or file_reasons(merged_verdicts(root, main, head), rules)
+    reasons = pull_reasons(repo, info)
     if reasons:
+        return Judgement(reasons, in_kind=False)
+    reasons = text_reasons(info)
+    verdicts = merged_verdicts(root, main, head)
+    if verdicts is None:
+        reasons.append("`main`과 충돌함")
+        verdicts = wording_only.judge(root, main, head)
+    reasons += file_reasons(verdicts, rules)
+    if not verdicts or not all(verdict.same for verdict in verdicts):
         return Judgement(reasons, in_kind=False)
     events = lines(f"repos/{repo}/issues/{pr}/timeline", ".[] | .event")
     runs = lines(f"repos/{repo}/commits/{head}/check-runs", ".check_runs[] | {id, name, conclusion, app: .app.slug}")
     inlines = lines(f"repos/{repo}/pulls/{pr}/comments", ".[] | .user.login")
     reviews = lines(f"repos/{repo}/pulls/{pr}/reviews", ".[] | {login: .user.login, state}")
     # 검토 봇의 2회차부터는 직전 검토 뒤의 변경에서만 지적을 내어, 새 base와의 차이를 검토하지 않는다
-    reasons = ["base를 바꾼 PR임"] if any(event in BASE_CHANGES for event in events) else []
+    reasons += ["base를 바꾼 PR임"] if any(event in BASE_CHANGES for event in events) else []
     comments = github_api.issue_comments(repo, pr)
     reasons += check_reasons(runs) + review_reasons(head, comments, info["user"]["login"]) + people_reasons(inlines, reviews)
     return Judgement(reasons, in_kind=True)

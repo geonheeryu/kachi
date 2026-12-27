@@ -13,6 +13,7 @@ import merge_policy
 import pr_risk
 from _utils import HarnessError
 from helpers import Repo, git, head
+from merge_policy import Judgement
 from review_bot.findings import build_review
 from review_bot.stage1 import stage1_result
 from review_bot.state import MARKER, hidden_state
@@ -123,10 +124,10 @@ class PullReasonTests(unittest.TestCase):
             {"body": "[actions skip]"}, {"body": "본문\n\nskip-checks: true"}, {"body": "본문\r\n\r\nskip-checks:true\r\n"},
         ):
             with self.subTest(changes):
-                self.assertEqual(merge_policy.pull_reasons(REPO, pull(**changes)), ["제목이나 본문에 CI를 건너뛰는 표시가 있음"])
+                self.assertEqual(merge_policy.text_reasons(pull(**changes)), ["제목이나 본문에 CI를 건너뛰는 표시가 있음"])
 
     def test_empty_body_is_readable(self):
-        self.assertEqual(merge_policy.pull_reasons(REPO, pull(body=None)), [])
+        self.assertEqual(merge_policy.text_reasons(pull(body=None)), [])
 
 
 class CheckReasonTests(unittest.TestCase):
@@ -239,6 +240,8 @@ class MainTests(unittest.TestCase):
         git("config", "uploadpack.allowAnySHA1InWant", "true", cwd=self.origin.root)
         self.files = tempfile.TemporaryDirectory()
         self.addCleanup(self.files.cleanup)
+        self.rules = Path(self.files.name) / "rules.json"
+        self.rules.write_text(json.dumps(RULES), encoding="utf-8")
         self.clone = Path(self.files.name) / "clone"
         git("clone", "-q", str(self.origin.root), str(self.clone), cwd=self.origin.root)
 
@@ -251,20 +254,25 @@ class MainTests(unittest.TestCase):
         return sha
 
     def run_main(self, sha, mode="active", **pages):
-        policy, rules = Path(self.files.name) / "policy.json", Path(self.files.name) / "rules.json"
+        policy = Path(self.files.name) / "policy.json"
         policy.write_text(json.dumps({"kinds": [{"id": merge_policy.KIND, "mode": mode}]}), encoding="utf-8")
-        rules.write_text(json.dumps(RULES), encoding="utf-8")
         info = pull(head={"sha": sha, "repo": {"full_name": REPO}})
         gh = FakeGitHub(info, head(self.origin), **{"comments": [stage1_comment(sha), summary(sha=sha)], **pages})
         out, err = io.StringIO(), io.StringIO()
         with mock.patch.object(github_api, "gh", gh), contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
             code = merge_policy.main([
-                "--repo", REPO, "--pr", "7", "--root", str(self.clone), "--policy", str(policy), "--rules", str(rules),
+                "--repo", REPO, "--pr", "7", "--root", str(self.clone), "--policy", str(policy), "--rules", str(self.rules),
             ])
         decision, *commits = out.getvalue().splitlines()[:3] or [""]
         if code == 0:
             self.assertEqual(commits, [f"head={sha}", f"main={gh.main}"])
         return code, [decision, *out.getvalue().splitlines()[3:]], err.getvalue()
+
+    def judge(self, sha, **changes):
+        info = pull(head={"sha": sha, "repo": {"full_name": REPO}}, **changes)
+        gh = FakeGitHub(info, head(self.origin), comments=[stage1_comment(sha), summary(sha=sha)])
+        with mock.patch.object(github_api, "gh", gh):
+            return merge_policy.judge(self.clone, REPO, info, gh.main, pr_risk.load_rules(self.rules)["rules"])
 
     def test_wording_change_is_merged_only_when_active(self):
         sha = self.branch({CODE: "// b\nfun a() = 1\n\nfun b() = 1\n\nfun c() = 1\n"})
@@ -296,6 +304,21 @@ class MainTests(unittest.TestCase):
         self.origin.write(CODE, text.replace("// b", "// c"))
         self.origin.commit("다른 변경")
         self.assertEqual(self.run_main(sha), (0, ["decision=user", "`main`과 충돌함"], ""))
+
+    def test_kind_is_decided_by_changed_files_only(self):
+        """다른 조건을 채우지 못해도 주석과 테스트 이름만 바꾼 PR로 센다."""
+        wording = "// b\nfun a() = 1\n\nfun b() = 1\n\nfun c() = 1\n"
+        sha = self.branch({CODE: wording, ARCHITECTURE: "// b\nclass ArchitectureTest\n"})
+        self.assertEqual(self.judge(sha), Judgement(["review-guard 파일 1개"], in_kind=True))
+        self.assertEqual(self.judge(sha, body="[skip ci]"), Judgement(["제목이나 본문에 CI를 건너뛰는 표시가 있음", "review-guard 파일 1개"], in_kind=True))
+        self.assertEqual(self.judge(sha, draft=True), Judgement(["열린 ready PR이 아님"], in_kind=False))
+        self.origin.write(CODE, wording.replace("// b", "// c"))
+        self.origin.commit("다른 변경")
+        self.assertEqual(self.judge(sha), Judgement(["`main`과 충돌함", "review-guard 파일 1개"], in_kind=True))
+
+    def test_code_change_is_not_in_kind(self):
+        sha = self.branch({CODE: "// b\nfun a() = 2\n\nfun b() = 1\n\nfun c() = 1\n"})
+        self.assertFalse(self.judge(sha).in_kind)
 
     def test_check_and_review_reasons_are_listed(self):
         sha = self.branch({CODE: "// b\nfun a() = 1\n\nfun b() = 1\n\nfun c() = 1\n"})

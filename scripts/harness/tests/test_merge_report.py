@@ -22,9 +22,9 @@ REPO = f"{AUTHOR}/kachi"
 WORKFLOW = (helpers.SCRIPTS_DIR.parents[1] / ".github" / "workflows" / "merge-policy.yml").read_text(encoding="utf-8").splitlines()
 
 
-def pull(number=7, sha="a" * 40, draft=False):
+def pull(number=7, sha="a" * 40, draft=False, state="open"):
     return {
-        "number": number, "state": "open", "draft": draft, "title": "docs: 주석 수정", "body": "본문",
+        "number": number, "state": state, "draft": draft, "title": "docs: 주석 수정", "body": "본문",
         "user": {"login": AUTHOR}, "base": {"ref": "main"}, "head": {"sha": sha, "repo": {"full_name": REPO}},
     }
 
@@ -40,8 +40,11 @@ class FakeGitHub:
         if stdin is not None:
             self.writes.append((path, args[1], json.loads(stdin)["body"]))
             return ""
-        if path == f"repos/{REPO}/pulls?state=open&base=main&per_page=100":
-            return "\n".join(json.dumps(item) for item in self.pulls)
+        if path == f"repos/{REPO}/pulls?state=open&per_page=100":
+            return "\n".join(str(item["number"]) for item in self.pulls)
+        for item in self.pulls:
+            if path == f"repos/{REPO}/pulls/{item['number']}":
+                return json.dumps(item)
         if path == f"repos/{REPO}/git/ref/heads/main":
             return json.dumps({"object": {"sha": "m" * 40}})
         if path.endswith("/comments"):
@@ -53,6 +56,7 @@ class ReportTests(unittest.TestCase):
     CLEAN = Judgement([], in_kind=True)
     WAITING = Judgement(["통과하지 않은 검사: e2e"], in_kind=True)
     CODE = Judgement(["주석과 테스트 이름 말고도 바뀐 파일 1개"], in_kind=False)
+    DRAFT = Judgement(["열린 ready PR이 아님"], in_kind=False)
 
     def run_main(self, gh, judgements, mode="observe"):
         with tempfile.TemporaryDirectory() as folder:
@@ -87,17 +91,21 @@ class ReportTests(unittest.TestCase):
                 self.assertIn(expected, body)
 
     def test_other_pull_request_gets_no_comment(self):
-        gh = FakeGitHub([pull()])
-        code, out = self.run_main(gh, [self.CODE])
-        self.assertEqual((code, gh.writes), (0, []))
-        self.assertIn("PR #7: user / 주석과 테스트 이름 말고도 바뀐 파일 1개", out)
+        for judgement in (self.CODE, self.DRAFT):
+            with self.subTest(judgement):
+                gh = FakeGitHub([pull()])
+                code, out = self.run_main(gh, [judgement])
+                self.assertEqual((code, gh.writes), (0, []))
+                self.assertIn(f"PR #7: user / {judgement.reasons[0]}", out)
 
     def test_existing_comment_is_changed_only_when_decision_changes(self):
-        written = comment(50, github_api.BOT_LOGIN, self.body(self.WAITING))
+        # GitHub이 본문 끝의 줄바꿈을 지운 코멘트
+        written = comment(50, github_api.BOT_LOGIN, self.body(self.WAITING).rstrip("\n"))
         for name, judgement, expected in [
             ("같은 판정", self.WAITING, None),
             ("조건을 채움", self.CLEAN, "### 자동 병합: 조건을 채움"),
             ("코드가 더해짐", self.CODE, "- 주석과 테스트 이름 말고도 바뀐 파일 1개"),
+            ("draft로 되돌림", self.DRAFT, "- 열린 ready PR이 아님"),
         ]:
             with self.subTest(name):
                 gh = FakeGitHub([pull()], [written])
@@ -111,9 +119,11 @@ class ReportTests(unittest.TestCase):
         self.run_main(gh, [self.CLEAN])
         self.assertEqual([method for _, method, _ in gh.writes], ["POST"])
 
-    def test_draft_is_not_judged(self):
-        gh = FakeGitHub([pull(draft=True)])
-        self.assertEqual(self.run_main(gh, []), (0, ""))
+    def test_pull_request_merged_after_listing_is_skipped(self):
+        written = comment(50, github_api.BOT_LOGIN, self.body(self.CLEAN))
+        gh = FakeGitHub([pull(state="closed")], [written])
+        self.assertEqual(self.run_main(gh, []), (0, "PR #7: 이미 닫힘\n"))
+        self.assertEqual(gh.writes, [])
 
     def test_failure_does_not_stop_other_pull_requests(self):
         gh = FakeGitHub([pull(7), pull(8)])

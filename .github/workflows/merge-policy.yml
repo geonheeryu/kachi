@@ -1,4 +1,4 @@
-# 열린 ready PR 가운데 주석과 테스트 이름만 바꾼 PR에 자동 병합의 판정을 코멘트로 쓴다. 병합하지 않는다.
+# 주석과 테스트 이름만 바꾼 열린 PR에 자동 병합의 판정을 코멘트로 쓴다. 병합하지 않는다.
 # workflow_run과 schedule에서는 기본 브랜치의 워크플로 파일이 돈다. PR이 이 파일을 고쳐도 병합 전에는 효력이 없다.
 # PR의 커밋은 내용을 비교하려고 받기만 하고 checkout하거나 실행하지 않는다. secret과 모델을 쓰지 않는다.
 # 조건과 이렇게 짠 이유는 docs/자동병합.md에 있다.
@@ -7,7 +7,7 @@ on:
   workflow_run:
     workflows: [ci, pr-review]
     types: [completed]
-  # 코멘트와 리뷰는 위의 이벤트를 일으키지 않는다.
+  # 코멘트, 리뷰, 제목과 본문의 수정, draft 전환은 위의 이벤트를 일으키지 않는다.
   schedule:
     - cron: "*/30 * * * *"
 permissions: {}
