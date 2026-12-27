@@ -327,7 +327,7 @@ OAuth2 authorization request는 서버 세션 대신 서명된 쿠키에 저장�
 | Access Token | 15분 | 저장하지 않음 | API 요청 인증 |
 | Refresh Token | 14일 | Redis | access token 재발급 |
 
-JWT claim은 `jti`, `sub`, `type`, `role` 중심으로 최소화한다.
+토큰은 RS256으로 서명한다. header에 `kid`, claim에 `iss`(`kachi-user-service`), `aud`(`kachi-api`), `jti`, `sub`, `type`, `role`을 넣고, 확인할 때 서명, 만료 시각, `iss`, `aud`를 본다.
 Refresh token은 Redis에 저장되며, 재발급 시 기존 token을 폐기하고 새 token으로 회전한다.
 
 ## 저장소
@@ -360,7 +360,8 @@ Schema 변경은 Flyway migration으로 관리하고, JPA `ddl-auto`는 `validat
 | `kachi.user.kakao-unlink.base-url` | - | 카카오 API 주소. 기본 `https://kapi.kakao.com` |
 | `kachi.user.kakao-unlink.connect-timeout` | - | 카카오에 연결할 때의 제한 시간. 기본 `3s` |
 | `kachi.user.kakao-unlink.read-timeout` | - | 카카오의 응답을 기다리는 제한 시간. 기본 `5s` |
-| `kachi.jwt.secret` | `KACHI_JWT_SECRET` | access token 서명 키 |
+| `kachi.jwt.private-key` | `KACHI_JWT_PRIVATE_KEY` | 토큰을 서명하는 RSA 개인 키(2048비트 이상). PKCS#8 DER을 base64로 표기 |
+| `kachi.jwt.additional-public-keys` | `KACHI_JWT_ADDITIONAL_PUBLIC_KEYS` | 서명 키를 바꾸는 동안 함께 쓸 공개 키. SubjectPublicKeyInfo DER을 base64로 표기하고 쉼표로 이어 둘까지 |
 | `kachi.oauth2.cookie-secret` | `KACHI_OAUTH2_COOKIE_SECRET` | 소셜 로그인 쿠키를 서명하는 키. base64로 표기한 32바이트 이상 |
 | `kachi.oauth2.success-redirect-uri` | `KACHI_OAUTH2_SUCCESS_REDIRECT_URI` | OAuth2 로그인 성공 뒤 token을 넘길 frontend 주소 |
 | `kachi.user.seed.subscriber-addresses.{slack,discord,telegram}` | `KACHI_SUBSCRIBER_SLACK_WEBHOOK_URL`, `KACHI_SUBSCRIBER_DISCORD_WEBHOOK_URL`, `KACHI_SUBSCRIBER_TELEGRAM_CHAT_ID` | local 프로필에서 시드 구독자(`subscriber@kachi.local`)에게 심는 채널 주소. 비운 채널에는 바인딩과 구독을 심지 않는다 |

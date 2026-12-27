@@ -41,7 +41,7 @@ abstract class KachiCycleE2ETestBase {
     @BeforeAll
     fun connectCluster() {
         cluster = KachiCluster.shared()
-        users = UserServiceClient(cluster.userService.baseUrl, http, JwtSupport(cluster.jwtSecret))
+        users = UserServiceClient(cluster.userService.baseUrl, http, JwtSupport(cluster.jwtKeyPair))
         kafka = KafkaSupport(cluster.infrastructure.kafka.bootstrapServers)
         notifications = NotificationStore(
             cluster.infrastructure.mongoUriFromHost(KachiCluster.NOTIFICATION_DATABASE),

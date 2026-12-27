@@ -58,7 +58,8 @@ management:
 
 kachi:
   jwt:
-    secret: ${KACHI_JWT_SECRET}
+    private-key: ${KACHI_JWT_PRIVATE_KEY}
+    additional-public-keys: ${KACHI_JWT_ADDITIONAL_PUBLIC_KEYS:}
     access-token-ttl: 15m
     refresh-token-ttl: 14d
   oauth2:

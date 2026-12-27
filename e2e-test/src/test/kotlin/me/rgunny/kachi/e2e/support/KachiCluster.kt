@@ -2,6 +2,8 @@ package me.rgunny.kachi.e2e.support
 
 import org.testcontainers.Testcontainers
 import org.testcontainers.lifecycle.Startables
+import java.security.KeyPair
+import java.security.KeyPairGenerator
 import java.security.SecureRandom
 import java.util.Base64
 
@@ -22,7 +24,7 @@ class KachiCluster private constructor() : AutoCloseable {
     val llm = TestLlmServer()
     val teiEmbedding = TestTeiServer(TestTeiRole.EMBEDDING)
     val teiReranker = TestTeiServer(TestTeiRole.RERANKER)
-    val jwtSecret: String = generateSecret()
+    val jwtKeyPair: KeyPair = KeyPairGenerator.getInstance("RSA").apply { initialize(2048) }.generateKeyPair()
 
     lateinit var userService: KachiServiceContainer
         private set
@@ -67,7 +69,7 @@ class KachiCluster private constructor() : AutoCloseable {
                 "SPRING_DATASOURCE_URL" to infrastructure.mysqlJdbcUrlInNetwork(KachiInfrastructure.MYSQL_DATABASE),
                 "SPRING_DATASOURCE_USERNAME" to KachiInfrastructure.MYSQL_USER,
                 "MYSQL_PASSWORD" to KachiInfrastructure.MYSQL_PASSWORD,
-                "KACHI_JWT_SECRET" to jwtSecret,
+                "KACHI_JWT_PRIVATE_KEY" to Base64.getEncoder().encodeToString(jwtKeyPair.private.encoded),
                 "KACHI_OAUTH2_COOKIE_SECRET" to generateSecret(),
                 "KACHI_USER_BINDING_KEY" to generateSecret(),
                 "KAKAO_ADMIN_KEY" to "e2e-kakao-admin-key",
