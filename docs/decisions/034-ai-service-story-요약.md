@@ -277,6 +277,8 @@ LLM은 초안과 묶음을 받아 요약과 `developmentKind`를 돌려준다.
 
 ### 운영 API
 
+> ADR 069로 대체
+
 | 동작 | 경로 |
 | --- | --- |
 | 격리 목록, 상세 | `GET /internal/ai/story-quarantines`, `GET /internal/ai/story-quarantines/{storyId}` |

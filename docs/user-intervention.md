@@ -13,7 +13,7 @@
 | 5 | 전체 사이클 스모크의 수신 확인 | 사이클 구성이 바뀔 때 |
 | 6 | PR 검토 봇의 secret, `main` 보호, 병합 설정 | 저장소마다 한 번 |
 | 7 | 이슈 입력 통제와 ADR 보관 저장소 | 6개월마다, 이관마다 |
-| 8 | 루프 실행기의 GitHub App, Slack, 자동 병합 설정 | App은 한 번, 자동 병합은 자동 병합 단계에서 |
+| 8 | 자동 병합과 루프 실행기의 GitHub App, Slack 설정 | 저장소마다 한 번 |
 | 9 | 2단 채점 세트의 실행 | 2단의 지침, 모델, 구성을 바꾸는 PR마다 |
 
 ## 1. `.env`·`.env.<profile>`의 실제 값
@@ -38,10 +38,62 @@
   - `GRAFANA_ADMIN_PASSWORD`, `GRAFANA_SECRET_KEY`: 만드는 명령은 `.env.example`에 있다.
   - `GRAFANA_ALERT_SLACK_WEBHOOK_URL`: Slack 앱 관리 화면의 **Incoming Webhooks** > **Add New Webhook to Workspace**에서 장애 알람을 받을 채널을 골라 발급받는다. 관리자 알림과 한 채널에서 보려면 `KACHI_ADMIN_SLACK_WEBHOOK_URL`과 같은 값을 넣는다.
 - [ ] Grafana를 띄운 적이 있는 머신에서 위의 비밀번호나 `GRAFANA_SECRET_KEY`를 처음 넣거나 바꿨으면 `./scripts/infra.sh grafana reset`을 한 번 실행한다. 옛 비밀번호와 옛 키로 저장한 값이 남은 Grafana volume을 지우는 명령이다.
+- [ ] `.env.local`에 로그인 토큰, 소셜 로그인 쿠키, 서비스 토큰, 관리자 계정의 값을 넣는다. 만드는 명령과 키 목록은 아래 "인증에 쓰는 값"에 있다.
 
-직접 만드는 값은 MySQL과 Redis의 비밀번호, JWT secret, 바인딩 키, Grafana의 비밀번호와 암호화 키다. 외부 서비스 계정에서 발급받는 값은 OAuth 클라이언트(Google, Kakao), 뉴스 provider(Naver, Finnhub), LLM provider(OpenRouter, Groq, Together, Cerebras, Mistral), 알림 채널(Slack·Discord 웹훅, Telegram 봇 토큰과 chat id)의 키와 주소다. 에이전트는 `.env.example`과 `scripts/`만 작성하고 실제 값은 넣지 않는다(`AGENTS.md` 작업 방식). 전역 훅이 `.env*` 편집을 막는다.
+직접 만드는 값은 MySQL과 Redis의 비밀번호, JWT secret, 바인딩 키, Grafana의 비밀번호와 암호화 키, 인증에 쓰는 값이다. 외부 서비스 계정에서 발급받는 값은 OAuth 클라이언트(Google, Kakao), 뉴스 provider(Naver, Finnhub), LLM provider(OpenRouter, Groq, Together, Cerebras, Mistral), 알림 채널(Slack·Discord 웹훅, Telegram 봇 토큰과 chat id)의 키와 주소다. 에이전트는 `.env.example`과 `scripts/`만 작성하고 실제 값은 넣지 않는다(`AGENTS.md` 작업 방식). 전역 훅이 `.env*` 편집을 막는다.
 
 `local` 프로파일에서는 story-service와 ai-service만 값 없이 기동한다. 다른 프로파일은 값이 없으면 기동에 실패한다(README 6장).
+
+### 인증에 쓰는 값
+
+이슈 #260에서 소셜 로그인 쿠키를 `KACHI_OAUTH2_COOKIE_SECRET`으로 서명하는 PR을 병합하기 전에 모두 넣는다. 쿠키의 비밀 값은 그 PR부터, 나머지 필수 값은 그 값을 읽는 PR부터 없으면 `local`에서도 받는 서비스가 기동하지 않는다.
+
+1. 저장소 루트에서 아래 명령을 한 번 실행한다. `KACHI_ADMIN_EMAIL`과 `KACHI_JWT_ADDITIONAL_PUBLIC_KEYS`를 뺀 15개를 만들어 `.env.local` 끝에 붙이고, 파일을 본인만 읽을 수 있게 한다. 값은 화면에 나오지 않는다. 만들 키가 파일에 이미 있으면 붙이지 않는다.
+2. `.env.local`에 `KACHI_ADMIN_EMAIL`을 적는다. 소셜 로그인에 쓰지 않는 이메일을 넣는다.
+   - 예: `KACHI_ADMIN_EMAIL=admin@kachi.local`
+
+```sh
+(
+  if grep -Eq '^KACHI_(JWT_PRIVATE_KEY|OAUTH2_COOKIE_SECRET|ADMIN_PASSWORD|SERVICE_TOKEN_)' .env.local; then
+    echo "인증 키가 .env.local에 이미 있다" >&2
+    exit 1
+  fi
+  echo
+  echo "KACHI_JWT_PRIVATE_KEY=$(openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 2>/dev/null | openssl pkcs8 -topk8 -nocrypt -outform DER | openssl base64 -A)"
+  echo "KACHI_OAUTH2_COOKIE_SECRET=$(openssl rand -base64 32)"
+  echo "KACHI_ADMIN_PASSWORD=$(openssl rand -base64 24)"
+  for caller in COLLECTOR AI ROUTING WORKER TELEGRAM_BINDING NOTIFICATION_REQUEST; do
+    token="$(openssl rand -hex 32)"
+    echo "KACHI_SERVICE_TOKEN_$caller=$token"
+    echo "KACHI_SERVICE_TOKEN_HASH_$caller=$(printf %s "$token" | openssl dgst -sha256 -r | cut -d ' ' -f 1)"
+  done
+) >> .env.local
+chmod 600 .env.local
+```
+
+값을 다시 만들 때는 옛 줄을 지운 뒤 실행한다.
+
+| 키 | 값 | 받는 쪽 | 필수 |
+| --- | --- | --- | --- |
+| `KACHI_JWT_PRIVATE_KEY` | 로그인 토큰을 서명하는 RSA 개인 키 | user-service | 필수 |
+| `KACHI_JWT_ADDITIONAL_PUBLIC_KEYS` | 서명 키를 바꾸는 동안 함께 제공할 공개 키 | user-service | 키를 바꾸는 동안만 |
+| `KACHI_OAUTH2_COOKIE_SECRET` | 소셜 로그인 쿠키를 서명하는 비밀 값 | user-service | 필수 |
+| `KACHI_ADMIN_EMAIL` | 관리자의 로그인 이메일 | user-service, 관리자 토큰을 받는 스크립트 | 필수 |
+| `KACHI_ADMIN_PASSWORD` | 관리자의 비밀번호 | user-service, 관리자 토큰을 받는 스크립트 | 필수 |
+| `KACHI_SERVICE_TOKEN_COLLECTOR` | collector-service의 서비스 토큰 | collector-service | 필수 |
+| `KACHI_SERVICE_TOKEN_AI` | ai-service의 서비스 토큰 | ai-service | 필수 |
+| `KACHI_SERVICE_TOKEN_ROUTING` | notification-routing의 서비스 토큰 | notification-routing | 필수 |
+| `KACHI_SERVICE_TOKEN_WORKER` | notification-worker의 서비스 토큰 | notification-worker | 필수 |
+| `KACHI_SERVICE_TOKEN_TELEGRAM_BINDING` | Telegram 연결 API의 서비스 토큰 | Telegram 연결 API를 부르는 쪽 | 선택 |
+| `KACHI_SERVICE_TOKEN_NOTIFICATION_REQUEST` | `POST /notifications`의 서비스 토큰 | `POST /notifications`를 부르는 쪽 | 선택 |
+| `KACHI_SERVICE_TOKEN_HASH_COLLECTOR` | `KACHI_SERVICE_TOKEN_COLLECTOR`의 해시 | user-service | 필수 |
+| `KACHI_SERVICE_TOKEN_HASH_AI` | `KACHI_SERVICE_TOKEN_AI`의 해시 | user-service | 필수 |
+| `KACHI_SERVICE_TOKEN_HASH_ROUTING` | `KACHI_SERVICE_TOKEN_ROUTING`의 해시 | user-service | 필수 |
+| `KACHI_SERVICE_TOKEN_HASH_WORKER` | `KACHI_SERVICE_TOKEN_WORKER`의 해시 | user-service | 필수 |
+| `KACHI_SERVICE_TOKEN_HASH_TELEGRAM_BINDING` | `KACHI_SERVICE_TOKEN_TELEGRAM_BINDING`의 해시 | user-service | 선택 |
+| `KACHI_SERVICE_TOKEN_HASH_NOTIFICATION_REQUEST` | `KACHI_SERVICE_TOKEN_NOTIFICATION_REQUEST`의 해시 | notification-service | 선택 |
+
+개인 키는 PKCS#8 DER을, 공개 키는 SubjectPublicKeyInfo DER을 Base64 한 줄로 적은 것이다. 쿠키의 비밀 값은 32바이트 난수의 Base64다. 서비스 토큰은 32바이트 난수의 16진수 문자열이고, 해시는 그 문자열의 SHA-256을 16진수로 적은 것이다. 해시와 공개 키는 쉼표로 이어 둘까지 넣을 수 있다.
 
 ## 2. Testcontainers 실행 조건
 
@@ -106,28 +158,32 @@ story-service의 `realTest`와 전체 사이클 스모크가 이 컨테이너를
 
 이관의 조건과 절차는 `docs/README.md`의 ADR 규칙에 있고, 입력 통제의 이유는 ADR 044, 보관 PR 자동 병합의 이유는 ADR 046에 있다.
 
-## 8. 루프 실행기의 GitHub App, Slack, 자동 병합 설정
+## 8. 자동 병합과 루프 실행기의 GitHub App, Slack 설정
 
-관찰 단계(실행기, `observe`, 알림)를 시작하기 전:
+주석과 테스트 이름만 바꾼 PR의 자동 병합(이슈 #259)에서 병합과 Slack 알림의 워크플로를 넣기 전:
 
 - [ ] GitHub App을 등록한다: 프로필 사진 > **Settings** > **Developer settings** > **GitHub Apps** > **New GitHub App**.
   - **Homepage URL**은 `https://github.com/geonheeryu/kachi`, Webhook의 **Active**는 해제한다.
-  - Repository permissions는 Actions, Contents, Pull requests, Issues, Commit statuses를 Read & write로 둔다. Actions는 실행기가 작성 실행을 App 이름으로 띄우고 제한 시간이 지난 실행을 취소하는 데 쓴다. Workflows와 Administration은 No access다. 필수 check의 출처로 고를 app은 `statuses:write` 권한으로 설치되어 있어야 한다.
+  - Repository permissions는 PR을 병합하는 권한인 Contents만 Read & write로 둔다.
   - **Where can this GitHub App be installed?**는 **Only on this account**다.
-- [ ] Settings > Environments > **New environment**로 `loop`를 만들고, **Deployment branches and tags**를 **Selected branches and tags**로 바꿔 `main` 하나만 더한다.
-- [ ] App 설정 화면에서 private key를 만들고, 내려받은 파일 전체(BEGIN·END 줄 포함)를 `loop` Environment의 secret에 넣는다: `gh secret set LOOP_APP_PRIVATE_KEY --env loop < <내려받은 .pem 경로>`. 넣은 뒤 `.pem` 파일은 지운다.
+- [ ] Settings > Environments > **New environment**로 `loop`를 만들고, **Deployment branches**를 **Selected branches and tags**로 바꾼 뒤 **Add deployment branch or tag rule**로 `main` 하나만 더한다.
+- [ ] App 설정의 **Credentials** > **Key pairs** > **New key**로 private key를 만들고, 내려받은 파일 전체(BEGIN·END 줄 포함)를 `loop` Environment의 secret에 넣는다: `gh secret set LOOP_APP_PRIVATE_KEY --env loop < <내려받은 .pem 경로>`. 넣은 뒤 `.pem` 파일은 지운다.
 - [ ] App의 Client ID(App ID와 다른 값)를 변수에 넣는다: `gh variable set LOOP_APP_CLIENT_ID --body <Client ID>`.
-- [ ] App 설정의 **Install App**에서 이 계정에 설치하고 저장소는 kachi 하나만 고른다.
-- [ ] 하루 실행 상한을 변수에 넣는다: `gh variable set LOOP_DAILY_RUNS --body <값>`.
+- [ ] App 설정의 **Install App**에서 이 계정에 설치하고, **Only select repositories**에서 kachi 하나만 고른다.
 - [ ] Slack incoming webhook을 만든다: Slack 앱 관리 화면에서 **Create New App** > 앱 이름과 workspace 선택 > **Incoming Webhooks** > **Activate Incoming Webhooks** 켬 > **Add New Webhook to Workspace** > 받을 채널 선택 > **Authorize**. 생긴 URL을 `loop` Environment의 secret에 넣는다: `gh secret set LOOP_SLACK_WEBHOOK_URL --env loop`. 앱 설정의 `KACHI_ADMIN_SLACK_WEBHOOK_URL`과 다른 채널을 쓴다.
+
+루프 실행기(이슈 #86)를 켜기 전:
+
+- [ ] App 설정의 **Permissions & events**에서 Actions, Pull requests, Issues, Commit statuses만 Read & write로 더하고, 설치된 계정에서 새 권한을 승인한다.
+- [ ] 하루 실행 상한을 변수에 넣는다: `gh variable set LOOP_DAILY_RUNS --body <값>`.
 - [ ] 루프가 쓰는 레이블을 만든다: `gh label create ready`, `gh label create loop:running`, `gh label create outcome:defect`, `gh label create loop:report`.
 
-종류 하나를 `active`로 바꾸는 자동 병합 단계에서:
+루프 실행기가 연 PR의 자동 병합(이슈 #86)을 켤 때:
 
-- [ ] Settings > Rules > Rulesets의 `main-protection`에서 필수 status check에 `merge-policy`를 더하고, 출처 app으로 위에서 등록한 App을 고른다.
+- [ ] Settings > Rules > Rulesets의 `main-protection`에서 필수 status check에 `merge-policy`를 더하고, 출처 app으로 Commit statuses의 쓰기 권한이 승인된 App을 고른다.
 - [ ] Settings > General > Pull Requests에서 **Allow auto-merge**를 켠다: `gh api -X PATCH repos/{owner}/{repo} -F allow_auto_merge=true`.
 
-실행기와 병합 정책의 이유는 ADR 047에 있다.
+루프 실행기와 그 병합 정책의 이유는 ADR 047에 있다.
 
 ## 9. 2단 채점 세트의 실행
 

@@ -15,6 +15,8 @@ API 서버가 아무것도 저장하지않도록 stateless하게 운영하는 �
 
 ## 결정
 
+> ADR 067로 대체
+
 `user-service`는 access token과 refresh token을 분리해서 발급한다.
 
 | 토큰 | 만료 시간 | 용도 |
@@ -89,6 +91,8 @@ Refresh token은 사용자가 로그인 상태를 유지하는 기간을 결정�
 
 ### Claim 최소화
 
+> ADR 067로 대체
+
 JWT payload는 클라이언트에서 디코딩 가능하다.
 서명은 위변조를 막지만 내용을 숨기지는 않는다.
 
@@ -130,6 +134,8 @@ access token까지 즉시 회수하려면 요청마다 blacklist 저장소를 �
 계정 탈퇴, 관리자 강제 로그아웃, 보안 사고 대응처럼 즉시 access token 회수가 필요한 요구가 생기면 blacklist 또는 token version 정책을 별도로 결정한다.
 
 ## 결과
+
+> ADR 067로 대체
 
 - user-service는 서버 세션 없이 API 인증을 처리할 수 있다.
 - Access token 만료 시간이 짧아 refresh token 재발급 흐름이 필요하다.

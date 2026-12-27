@@ -86,6 +86,8 @@ MongoDB는 시각을 밀리초로 잘라 저장하고 CAS는 동등 비교이므
 
 ### 실패 분류와 재시도 (ADR 018 §구현 지침)
 
+> ADR 069로 대체
+
 | 질문 | 답 |
 | --- | --- |
 | retryable | broker 일시 장애, timeout, network (ADR 023의 매핑표). 분류되지 않은 예외도 retryable |

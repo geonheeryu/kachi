@@ -1159,7 +1159,7 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
-      "description": "story-service가 아직 읽지 않은 메시지 수. partition마다 최근 10분의 최솟값을 구해 더한 값이라, 그 사이에 한 번이라도 다 읽은 partition은 0으로 센다. 0이 아니면 이 단계가 앞 단계를 따라가지 못하는 것이다. 읽어 간 뒤 처리하다 멈춘 메시지는 세지 않으므로 0이어도 아래 \"단계별 처리량\"을 함께 본다. 서비스가 죽었거나 기동한 뒤 partition을 받지 못했으면 \"없음\"으로 나온다. 읽던 중에 Kafka가 죽으면 마지막 값이 남는다.",
+      "description": "story-service가 처리를 끝내지 못한 메시지 수. partition마다 최근 10분의 최솟값을 구해 더한 값이라, 그 사이에 한 번이라도 다 처리한 partition은 0으로 센다. 0이 아니면 이 단계가 앞 단계를 따라가지 못하거나 메시지 하나에 걸려 멈춘 것이다. Kafka에서 읽은 값이라 서비스가 죽어도 나온다. 메시지를 한 번도 처리하지 못했거나 Kafka를 읽지 못하면 \"없음\"으로 나온다.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -1218,7 +1218,7 @@
             "uid": "prometheus"
           },
           "editorMode": "code",
-          "expr": "sum(max by (topic, partition) (min_over_time(kafka_consumer_fetch_manager_records_lag{job=\"story-service\", topic=~\".+\\\\..+\"}[10m]))) and on() (max(up{job=\"story-service\"}) == 1)",
+          "expr": "sum(clamp_min(min_over_time(kafka_consumergroup_lag{consumergroup=~\"story-service.*\"}[10m]), 0))",
           "legendFormat": "__auto",
           "refId": "A",
           "instant": true,
@@ -1240,7 +1240,7 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
-      "description": "ai-service가 아직 읽지 않은 메시지 수. partition마다 최근 10분의 최솟값을 구해 더한 값이라, 그 사이에 한 번이라도 다 읽은 partition은 0으로 센다. 0이 아니면 이 단계가 앞 단계를 따라가지 못하는 것이다. 읽어 간 뒤 처리하다 멈춘 메시지는 세지 않으므로 0이어도 아래 \"단계별 처리량\"을 함께 본다. 서비스가 죽었거나 기동한 뒤 partition을 받지 못했으면 \"없음\"으로 나온다. 읽던 중에 Kafka가 죽으면 마지막 값이 남는다.",
+      "description": "ai-service가 처리를 끝내지 못한 메시지 수. partition마다 최근 10분의 최솟값을 구해 더한 값이라, 그 사이에 한 번이라도 다 처리한 partition은 0으로 센다. 0이 아니면 이 단계가 앞 단계를 따라가지 못하거나 메시지 하나에 걸려 멈춘 것이다. Kafka에서 읽은 값이라 서비스가 죽어도 나온다. 메시지를 한 번도 처리하지 못했거나 Kafka를 읽지 못하면 \"없음\"으로 나온다.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -1299,7 +1299,7 @@
             "uid": "prometheus"
           },
           "editorMode": "code",
-          "expr": "sum(max by (topic, partition) (min_over_time(kafka_consumer_fetch_manager_records_lag{job=\"ai-service\", topic=~\".+\\\\..+\"}[10m]))) and on() (max(up{job=\"ai-service\"}) == 1)",
+          "expr": "sum(clamp_min(min_over_time(kafka_consumergroup_lag{consumergroup=~\"ai-service.*\"}[10m]), 0))",
           "legendFormat": "__auto",
           "refId": "A",
           "instant": true,
@@ -1321,7 +1321,7 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
-      "description": "notification-routing이 아직 읽지 않은 메시지 수. partition마다 최근 10분의 최솟값을 구해 더한 값이라, 그 사이에 한 번이라도 다 읽은 partition은 0으로 센다. 0이 아니면 이 단계가 앞 단계를 따라가지 못하는 것이다. 읽어 간 뒤 처리하다 멈춘 메시지는 세지 않으므로 0이어도 아래 \"단계별 처리량\"을 함께 본다. 서비스가 죽었거나 기동한 뒤 partition을 받지 못했으면 \"없음\"으로 나온다. 읽던 중에 Kafka가 죽으면 마지막 값이 남는다.",
+      "description": "notification-routing이 처리를 끝내지 못한 메시지 수. partition마다 최근 10분의 최솟값을 구해 더한 값이라, 그 사이에 한 번이라도 다 처리한 partition은 0으로 센다. 0이 아니면 이 단계가 앞 단계를 따라가지 못하거나 메시지 하나에 걸려 멈춘 것이다. Kafka에서 읽은 값이라 서비스가 죽어도 나온다. 메시지를 한 번도 처리하지 못했거나 Kafka를 읽지 못하면 \"없음\"으로 나온다.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -1380,7 +1380,7 @@
             "uid": "prometheus"
           },
           "editorMode": "code",
-          "expr": "sum(max by (topic, partition) (min_over_time(kafka_consumer_fetch_manager_records_lag{job=\"notification-routing\", topic=~\".+\\\\..+\"}[10m]))) and on() (max(up{job=\"notification-routing\"}) == 1)",
+          "expr": "sum(clamp_min(min_over_time(kafka_consumergroup_lag{consumergroup=~\"notification-routing.*\"}[10m]), 0))",
           "legendFormat": "__auto",
           "refId": "A",
           "instant": true,
@@ -1402,7 +1402,7 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
-      "description": "notification-service가 아직 읽지 않은 메시지 수. partition마다 최근 10분의 최솟값을 구해 더한 값이라, 그 사이에 한 번이라도 다 읽은 partition은 0으로 센다. 0이 아니면 이 단계가 앞 단계를 따라가지 못하는 것이다. 읽어 간 뒤 처리하다 멈춘 메시지는 세지 않으므로 0이어도 아래 \"단계별 처리량\"을 함께 본다. 서비스가 죽었거나 기동한 뒤 partition을 받지 못했으면 \"없음\"으로 나온다. 읽던 중에 Kafka가 죽으면 마지막 값이 남는다.",
+      "description": "notification-service가 처리를 끝내지 못한 메시지 수. partition마다 최근 10분의 최솟값을 구해 더한 값이라, 그 사이에 한 번이라도 다 처리한 partition은 0으로 센다. 0이 아니면 이 단계가 앞 단계를 따라가지 못하거나 메시지 하나에 걸려 멈춘 것이다. Kafka에서 읽은 값이라 서비스가 죽어도 나온다. 메시지를 한 번도 처리하지 못했거나 Kafka를 읽지 못하면 \"없음\"으로 나온다.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -1461,7 +1461,7 @@
             "uid": "prometheus"
           },
           "editorMode": "code",
-          "expr": "sum(max by (topic, partition) (min_over_time(kafka_consumer_fetch_manager_records_lag{job=\"notification-service\", topic=~\".+\\\\..+\"}[10m]))) and on() (max(up{job=\"notification-service\"}) == 1)",
+          "expr": "sum(clamp_min(min_over_time(kafka_consumergroup_lag{consumergroup=~\"notification-service.*\"}[10m]), 0))",
           "legendFormat": "__auto",
           "refId": "A",
           "instant": true,
@@ -1483,7 +1483,7 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
-      "description": "notification-worker가 아직 읽지 않은 메시지 수. partition마다 최근 10분의 최솟값을 구해 더한 값이라, 그 사이에 한 번이라도 다 읽은 partition은 0으로 센다. 0이 아니면 이 단계가 앞 단계를 따라가지 못하는 것이다. 읽어 간 뒤 처리하다 멈춘 메시지는 세지 않으므로 0이어도 아래 \"단계별 처리량\"을 함께 본다. 서비스가 죽었거나 기동한 뒤 partition을 받지 못했으면 \"없음\"으로 나온다. 읽던 중에 Kafka가 죽으면 마지막 값이 남는다.",
+      "description": "notification-worker가 처리를 끝내지 못한 메시지 수. partition마다 최근 10분의 최솟값을 구해 더한 값이라, 그 사이에 한 번이라도 다 처리한 partition은 0으로 센다. 0이 아니면 이 단계가 앞 단계를 따라가지 못하거나 메시지 하나에 걸려 멈춘 것이다. Kafka에서 읽은 값이라 서비스가 죽어도 나온다. 메시지를 한 번도 처리하지 못했거나 Kafka를 읽지 못하면 \"없음\"으로 나온다.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -1542,7 +1542,7 @@
             "uid": "prometheus"
           },
           "editorMode": "code",
-          "expr": "sum(max by (topic, partition) (min_over_time(kafka_consumer_fetch_manager_records_lag{job=\"notification-worker\", topic=~\".+\\\\..+\"}[10m]))) and on() (max(up{job=\"notification-worker\"}) == 1)",
+          "expr": "sum(clamp_min(min_over_time(kafka_consumergroup_lag{consumergroup=~\"notification-worker.*\"}[10m]), 0))",
           "legendFormat": "__auto",
           "refId": "A",
           "instant": true,

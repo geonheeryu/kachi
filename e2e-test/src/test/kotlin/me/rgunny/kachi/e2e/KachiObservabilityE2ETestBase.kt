@@ -13,7 +13,7 @@ abstract class KachiObservabilityE2ETestBase : KachiCycleE2ETestBase() {
 
     @BeforeAll
     fun startObservability() {
-        observability = KachiObservability(cluster.infrastructure.network, cluster.services())
+        observability = KachiObservability(cluster.infrastructure.network, cluster.infrastructure.kafkaBootstrapInNetwork, cluster.services())
         observability.start()
         assertEquals(emptyList(), awaitUntilNone(METRICS_TIMEOUT) { observability.alertRuleFileUids() - observability.alertRuleUids(http) })
     }
@@ -34,7 +34,7 @@ abstract class KachiObservabilityE2ETestBase : KachiCycleE2ETestBase() {
     }
 
     protected companion object {
-        // Kafka consumer가 뜨고 1분쯤 지나야 나오는 지표(남은 메시지의 수)를 기다리는 시간
+        // 처음 뜬 서비스와 exporter의 지표가 모두 나오기를 기다리는 시간
         val METRICS_TIMEOUT: Duration = Duration.ofMinutes(3)
         val POLL_INTERVAL: Duration = Duration.ofSeconds(5)
     }

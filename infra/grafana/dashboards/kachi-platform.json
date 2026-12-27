@@ -115,7 +115,7 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
-      "description": "모든 소비자가 아직 읽지 않은 메시지의 합. 죽은 서비스의 값은 포함하지 않는다.",
+      "description": "모든 소비자가 처리를 끝내지 못한 메시지의 합. Kafka에서 읽은 값이라 서비스가 죽어도 나온다.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -178,7 +178,7 @@
             "uid": "prometheus"
           },
           "editorMode": "code",
-          "expr": "sum(max by (job, topic, partition) (kafka_consumer_fetch_manager_records_lag{topic=~\".+\\\\..+\"}))",
+          "expr": "sum(clamp_min(kafka_consumergroup_lag, 0))",
           "legendFormat": "__auto",
           "refId": "A",
           "instant": true,
@@ -1162,7 +1162,7 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
-      "description": "소비자가 아직 읽지 않은 메시지의 수. 계속 늘면 소비가 발행을 따라가지 못한다. 죽은 서비스의 선은 끊긴다.",
+      "description": "소비 그룹이 처리를 끝내지 못한 메시지의 수. 계속 늘면 소비가 발행을 따라가지 못한다. Kafka에서 읽은 값이라 서비스가 죽어도 나온다. 메시지를 한 번도 처리하지 못한 소비 그룹은 나오지 않는다.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -1230,8 +1230,8 @@
             "uid": "prometheus"
           },
           "editorMode": "code",
-          "expr": "sum by (job, topic) (max by (job, topic, partition) (kafka_consumer_fetch_manager_records_lag{topic=~\".+\\\\..+\"}))",
-          "legendFormat": "{{job}} {{topic}}",
+          "expr": "sum by (consumergroup, topic) (clamp_min(kafka_consumergroup_lag, 0))",
+          "legendFormat": "{{consumergroup}} {{topic}}",
           "refId": "A",
           "range": true
         }
@@ -1536,12 +1536,176 @@
       "type": "timeseries"
     },
     {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "description": "소비 그룹마다 Kafka에 접속해 있는 소비자의 수. 0이면 그 그룹의 메시지를 아무도 읽지 않는다. 죽은 소비자는 세션이 끝나는 45초 뒤에 빠진다.",
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "fillOpacity": 0,
+            "showPoints": "never",
+            "spanNulls": false,
+            "stacking": {
+              "group": "A",
+              "mode": "none"
+            },
+            "thresholdsStyle": {
+              "mode": "off"
+            },
+            "axisSoftMax": 2
+          },
+          "unit": "short",
+          "mappings": [],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "transparent",
+                "value": null
+              }
+            ]
+          },
+          "min": 0
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 39
+      },
+      "id": 34,
+      "options": {
+        "legend": {
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ],
+          "displayMode": "table",
+          "placement": "right",
+          "showLegend": true,
+          "sortBy": "Max",
+          "sortDesc": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "editorMode": "code",
+          "expr": "sum by (consumergroup) (kafka_consumergroup_members)",
+          "legendFormat": "{{consumergroup}}",
+          "refId": "A",
+          "range": true
+        }
+      ],
+      "title": "소비자 수",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "description": "재시도를 끝내고 DLT로 보낸 메시지 가운데 Kafka에 남아 있는 수. 읽어 저장한 메시지도 보관 기간 7일이 지날 때까지 센다.",
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "fillOpacity": 0,
+            "showPoints": "never",
+            "spanNulls": false,
+            "stacking": {
+              "group": "A",
+              "mode": "none"
+            },
+            "thresholdsStyle": {
+              "mode": "off"
+            },
+            "axisSoftMax": 2
+          },
+          "unit": "short",
+          "mappings": [],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "transparent",
+                "value": null
+              }
+            ]
+          },
+          "min": 0
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 39
+      },
+      "id": 35,
+      "options": {
+        "legend": {
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ],
+          "displayMode": "table",
+          "placement": "right",
+          "showLegend": true,
+          "sortBy": "Max",
+          "sortDesc": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "editorMode": "code",
+          "expr": "sum by (topic) (kafka_topic_partition_current_offset{topic=~\".+[.]dlt\"} - kafka_topic_partition_oldest_offset{topic=~\".+[.]dlt\"})",
+          "legendFormat": "{{topic}}",
+          "refId": "A",
+          "range": true
+        }
+      ],
+      "title": "DLT에 쌓인 메시지",
+      "type": "timeseries"
+    },
+    {
       "collapsed": false,
       "gridPos": {
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 39
+        "y": 47
       },
       "id": 17,
       "panels": [],
@@ -1594,7 +1758,7 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 40
+        "y": 48
       },
       "id": 18,
       "maxDataPoints": 4400,
@@ -1677,7 +1841,7 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 40
+        "y": 48
       },
       "id": 19,
       "maxDataPoints": 750,
@@ -1760,7 +1924,7 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 48
+        "y": 56
       },
       "id": 20,
       "options": {
@@ -1841,7 +2005,7 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 48
+        "y": 56
       },
       "id": 21,
       "options": {
@@ -1883,7 +2047,7 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 56
+        "y": 64
       },
       "id": 22,
       "panels": [],
@@ -2041,7 +2205,7 @@
         "h": 8,
         "w": 8,
         "x": 0,
-        "y": 57
+        "y": 65
       },
       "id": 23,
       "options": {
@@ -2227,7 +2391,7 @@
         "h": 8,
         "w": 8,
         "x": 8,
-        "y": 57
+        "y": 65
       },
       "id": 24,
       "options": {
@@ -2410,7 +2574,7 @@
         "h": 8,
         "w": 8,
         "x": 16,
-        "y": 57
+        "y": 65
       },
       "id": 25,
       "options": {
@@ -2447,7 +2611,7 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 65
+        "y": 73
       },
       "id": 26,
       "panels": [],
@@ -2605,7 +2769,7 @@
         "h": 8,
         "w": 8,
         "x": 0,
-        "y": 66
+        "y": 74
       },
       "id": 27,
       "options": {
@@ -2788,7 +2952,7 @@
         "h": 8,
         "w": 8,
         "x": 8,
-        "y": 66
+        "y": 74
       },
       "id": 28,
       "options": {
@@ -2981,7 +3145,7 @@
         "h": 8,
         "w": 8,
         "x": 16,
-        "y": 66
+        "y": 74
       },
       "id": 29,
       "options": {
@@ -3074,7 +3238,7 @@
         "h": 6,
         "w": 24,
         "x": 0,
-        "y": 74
+        "y": 82
       },
       "id": 30,
       "maxDataPoints": 2200,
@@ -3127,7 +3291,7 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 80
+        "y": 88
       },
       "id": 31,
       "panels": [],
@@ -3240,7 +3404,7 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 81
+        "y": 89
       },
       "id": 32,
       "options": {
@@ -3321,7 +3485,7 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 81
+        "y": 89
       },
       "id": 33,
       "options": {
