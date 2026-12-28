@@ -6,6 +6,7 @@ import me.rgunny.kachi.user.application.exception.InactiveUserException
 import me.rgunny.kachi.user.application.exception.SubscriptionAccessDeniedException
 import me.rgunny.kachi.user.application.exception.SubscriptionNotFoundException
 import me.rgunny.kachi.user.application.exception.UserNotFoundException
+import me.rgunny.kachi.user.application.port.inbound.subscription.model.DeleteSubscriptionCommand
 import me.rgunny.kachi.user.application.port.inbound.subscription.model.RegisterSubscriptionCommand
 import me.rgunny.kachi.user.application.port.inbound.subscription.model.UpdateSubscriptionCommand
 import me.rgunny.kachi.user.application.service.fake.FakeChannelBindingPersistencePort
@@ -29,6 +30,8 @@ import org.junit.jupiter.api.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 @DisplayName("SubscriptionCommandService")
@@ -268,6 +271,51 @@ class SubscriptionCommandServiceTest {
             }
 
             assertTrue(subscriptionPort.savedSubscriptions.isEmpty())
+        }
+    }
+
+    @Nested
+    @DisplayName("delete()")
+    inner class Delete {
+        private val subscription = subscription(userId, keyword("Tesla").id)
+
+        @Test
+        @DisplayName("소유자의 구독을 지운다")
+        fun delete() {
+            val subscriptionPort = FakeSubscriptionPersistencePort(listOf(subscription))
+
+            service(FakeKeywordPersistencePort(), subscriptionPort)
+                .delete(DeleteSubscriptionCommand(subscription.id, userId))
+
+            assertNull(subscriptionPort.findById(subscription.id))
+        }
+
+        @Test
+        @DisplayName("구독이 없으면 실패한다")
+        fun rejectMissingSubscription() {
+            val service = service(FakeKeywordPersistencePort(), FakeSubscriptionPersistencePort())
+
+            assertFailsWith<SubscriptionNotFoundException> {
+                service.delete(DeleteSubscriptionCommand(subscription.id, userId))
+            }
+        }
+
+        @Test
+        @DisplayName("소유자가 아니면 지울 수 없다")
+        fun rejectNonOwner() {
+            val otherUserId = UserId.newId()
+            val subscriptionPort = FakeSubscriptionPersistencePort(listOf(subscription))
+            val service = service(
+                FakeKeywordPersistencePort(),
+                subscriptionPort,
+                users = mapOf(userId to user(userId), otherUserId to user(otherUserId))
+            )
+
+            assertFailsWith<SubscriptionAccessDeniedException> {
+                service.delete(DeleteSubscriptionCommand(subscription.id, otherUserId))
+            }
+
+            assertNotNull(subscriptionPort.findById(subscription.id))
         }
     }
 
