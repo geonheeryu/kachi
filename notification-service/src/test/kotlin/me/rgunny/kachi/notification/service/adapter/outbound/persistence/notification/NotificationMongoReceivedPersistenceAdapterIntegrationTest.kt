@@ -10,7 +10,6 @@ import me.rgunny.kachi.notification.domain.NotificationChannel
 import me.rgunny.kachi.notification.domain.NotificationId
 import me.rgunny.kachi.notification.domain.NotificationOrigin
 import me.rgunny.kachi.notification.service.adapter.outbound.persistence.PersistenceAdapterIntegrationTest
-import me.rgunny.kachi.notification.service.adapter.outbound.persistence.notification.NotificationMongoReceivedPersistenceAdapter.Companion.receivedQuery
 import me.rgunny.kachi.notification.service.fixture.NotificationServiceTestFixture.NOW
 import me.rgunny.kachi.notification.service.support.MongoIndexes
 import org.junit.jupiter.api.BeforeEach

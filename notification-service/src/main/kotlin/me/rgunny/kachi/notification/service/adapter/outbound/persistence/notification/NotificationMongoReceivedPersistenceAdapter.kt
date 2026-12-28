@@ -30,28 +30,25 @@ class NotificationMongoReceivedPersistenceAdapter(
             .collectList()
             .awaitSingle()
     }
+}
 
-    companion object {
+private const val FIELD_RECIPIENT_ID = "recipientId"
+private const val FIELD_STATUS = "status"
+private const val FIELD_REQUESTED_AT = "requestedAt"
+private const val FIELD_ID = "_id"
 
-        private const val FIELD_RECIPIENT_ID = "recipientId"
-        private const val FIELD_STATUS = "status"
-        private const val FIELD_REQUESTED_AT = "requestedAt"
-        private const val FIELD_ID = "_id"
-
-        fun receivedQuery(recipientId: String, after: ReceivedNotificationCursor?, size: Int): Query {
-            val criteria = Criteria.where(FIELD_RECIPIENT_ID).`is`(recipientId)
-                .and(FIELD_STATUS).`is`(NotificationStatus.SENT.name)
-            if (after != null) {
-                criteria.and(FIELD_REQUESTED_AT).lte(after.requestedAt)
-                    .orOperator(
-                        Criteria.where(FIELD_REQUESTED_AT).lt(after.requestedAt),
-                        Criteria.where(FIELD_ID).lt(after.notificationId.id.toString())
-                    )
-            }
-
-            return Query.query(criteria)
-                .with(Sort.by(Sort.Direction.DESC, FIELD_REQUESTED_AT, FIELD_ID))
-                .limit(size)
-        }
+internal fun receivedQuery(recipientId: String, after: ReceivedNotificationCursor?, size: Int): Query {
+    val criteria = Criteria.where(FIELD_RECIPIENT_ID).`is`(recipientId)
+        .and(FIELD_STATUS).`is`(NotificationStatus.SENT.name)
+    if (after != null) {
+        criteria.and(FIELD_REQUESTED_AT).lte(after.requestedAt)
+            .orOperator(
+                Criteria.where(FIELD_REQUESTED_AT).lt(after.requestedAt),
+                Criteria.where(FIELD_ID).lt(after.notificationId.id.toString())
+            )
     }
+
+    return Query.query(criteria)
+        .with(Sort.by(Sort.Direction.DESC, FIELD_REQUESTED_AT, FIELD_ID))
+        .limit(size)
 }
