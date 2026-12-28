@@ -2,15 +2,14 @@ package me.rgunny.kachi.e2e.support
 
 import org.testcontainers.Testcontainers
 import org.testcontainers.lifecycle.Startables
-import java.security.KeyPair
 import java.security.KeyPairGenerator
 import java.security.SecureRandom
 import java.util.Base64
 
 /**
- * e2e 전체가 공유하는 실행 환경: 인프라 다섯 개, 테스트 JVM 안의 외부 vendor stub 넷, 서비스 컨테이너 일곱 개.
+ * e2e 전체가 공유하는 실행 환경: 인프라 다섯 개, 테스트 JVM 안의 외부 vendor stub 다섯, 서비스 컨테이너 일곱 개.
  *
- * stub은 Google News RSS, LLM, TEI 임베딩 서버, TEI judge 서버다. 발송 vendor는 worker의 mock sender다.
+ * stub은 Google News RSS, Google OAuth2, LLM, TEI 임베딩 서버, TEI judge 서버다. 발송 vendor는 worker의 mock sender다.
  * Slack·Discord 주소는 user-service가 실제 vendor 접두사를 강제해 stub URL을 바인딩에 넣을 수 없다(ADR 029).
  * 서비스는 local 프로파일로 뜨고, 환경변수로 덮는 것은 인프라·stub 주소, 비밀번호와 키, 관리자의 이메일, 주기 작업의 대기 시간, 시나리오가 정하는 격리 임계치,
  * 시나리오 밖에서 stub을 부르는 주기 작업의 스위치, 관리자의 채널 주소다.
@@ -21,10 +20,10 @@ import java.util.Base64
 class KachiCluster private constructor() : AutoCloseable {
     val infrastructure = KachiInfrastructure()
     val news = TestGoogleNewsServer()
+    val googleOAuth = TestGoogleOAuthServer()
     val llm = TestLlmServer()
     val teiEmbedding = TestTeiServer(TestTeiRole.EMBEDDING)
     val teiReranker = TestTeiServer(TestTeiRole.RERANKER)
-    val jwtKeyPair: KeyPair = KeyPairGenerator.getInstance("RSA").apply { initialize(2048) }.generateKeyPair()
 
     lateinit var userService: KachiServiceContainer
         private set
@@ -54,13 +53,13 @@ class KachiCluster private constructor() : AutoCloseable {
     override fun close() {
         services.asReversed().forEach { it.stop() }
         services.clear()
-        listOf(news, llm, teiEmbedding, teiReranker).forEach { it.close() }
+        listOf(news, googleOAuth, llm, teiEmbedding, teiReranker).forEach { it.close() }
         infrastructure.close()
     }
 
     private fun start() {
         infrastructure.start()
-        Testcontainers.exposeHostPorts(news.port, llm.port, teiEmbedding.port, teiReranker.port)
+        Testcontainers.exposeHostPorts(news.port, googleOAuth.port, llm.port, teiEmbedding.port, teiReranker.port)
 
         userService = service(
             module = "user-service",
@@ -69,8 +68,15 @@ class KachiCluster private constructor() : AutoCloseable {
                 "SPRING_DATASOURCE_URL" to infrastructure.mysqlJdbcUrlInNetwork(KachiInfrastructure.MYSQL_DATABASE),
                 "SPRING_DATASOURCE_USERNAME" to KachiInfrastructure.MYSQL_USER,
                 "MYSQL_PASSWORD" to KachiInfrastructure.MYSQL_PASSWORD,
-                "KACHI_JWT_PRIVATE_KEY" to Base64.getEncoder().encodeToString(jwtKeyPair.private.encoded),
+                "KACHI_JWT_PRIVATE_KEY" to generatePrivateKey(),
                 "KACHI_OAUTH2_COOKIE_SECRET" to generateSecret(),
+                // 인가 주소는 브라우저 역할의 테스트 JVM이, 나머지 둘은 컨테이너가 부르는 주소
+                "SPRING_SECURITY_OAUTH2_CLIENT_PROVIDER_GOOGLE_AUTHORIZATIONURI" to
+                    "http://localhost:${googleOAuth.port}${TestGoogleOAuthServer.AUTHORIZE_PATH}",
+                "SPRING_SECURITY_OAUTH2_CLIENT_PROVIDER_GOOGLE_TOKENURI" to
+                    "${hostUrl(googleOAuth.port)}${TestGoogleOAuthServer.TOKEN_PATH}",
+                "SPRING_SECURITY_OAUTH2_CLIENT_PROVIDER_GOOGLE_USERINFOURI" to
+                    "${hostUrl(googleOAuth.port)}${TestGoogleOAuthServer.USER_INFO_PATH}",
                 "KACHI_USER_BINDING_KEY" to generateSecret(),
                 "KAKAO_ADMIN_KEY" to "e2e-kakao-admin-key",
                 "KACHI_ADMIN_LOGIN_ID" to ADMIN_LOGIN_ID,
@@ -178,6 +184,11 @@ class KachiCluster private constructor() : AutoCloseable {
     }
 
     private fun hostUrl(port: Int): String = "http://host.testcontainers.internal:$port"
+
+    private fun generatePrivateKey(): String {
+        val keyPair = KeyPairGenerator.getInstance("RSA").apply { initialize(2048) }.generateKeyPair()
+        return Base64.getEncoder().encodeToString(keyPair.private.encoded)
+    }
 
     private fun generateSecret(): String {
         val bytes = ByteArray(32).also { SecureRandom().nextBytes(it) }

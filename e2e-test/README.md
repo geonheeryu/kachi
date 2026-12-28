@@ -1,6 +1,6 @@
 # e2e-test
 
-서비스 일곱 개의 bootJar를 컨테이너로 실행해 기사 수집, story 조립, 요약, 라우팅, 발송 사이클을 끝까지 확인하는 모듈이다. 외부 vendor인 Google News RSS, LLM, TEI 추론 서버 둘은 테스트 JVM 안의 stub이 받고, 발송 vendor는 worker의 mock sender다. 다른 모듈은 이 모듈에 의존하지 않고, 이 모듈은 각 서비스의 bootJar와 계약 모듈만 사용한다.
+서비스 일곱 개의 bootJar를 컨테이너로 실행해 기사 수집, story 조립, 요약, 라우팅, 발송 사이클을 끝까지 확인하는 모듈이다. 외부 vendor인 Google News RSS, Google OAuth2, LLM, TEI 추론 서버 둘은 테스트 JVM 안의 stub이 받고, 발송 vendor는 worker의 mock sender다. 다른 모듈은 이 모듈에 의존하지 않고, 이 모듈은 각 서비스의 bootJar와 계약 모듈만 사용한다.
 
 ## 실행
 
@@ -17,11 +17,12 @@
 - `KachiCycleE2ETestBase`: 공유 클러스터 연결, 기사 게시, 수집 API 호출, story와 요약 레코드 대기.
 - `StorySummaryNotificationE2ETest`: 3채널 발송, 수신자당 한 통, 요약 이벤트 재전달 멱등, 바인딩 없는 수신자 스킵.
 - `StoryQuarantineNotificationE2ETest`: story 격리 알림의 관리자 채널 발송.
+- `OAuthLoginE2ETest`: Google 계정의 가입과 재로그인.
 - `NotificationDatabaseE2ETest`: 알림용 MySQL 데이터베이스 둘과 서비스 계정 셋의 권한.
 - `support/KachiCluster`, `KachiInfrastructure`, `KachiServiceContainer`: 인프라 컨테이너(MySQL, Redis, MongoDB, Kafka, Qdrant)와 서비스 컨테이너. 클러스터는 JVM 하나에 한 번 뜨고 모든 테스트 클래스가 공유한다.
-- `support/TestGoogleNewsServer`, `TestLlmServer`, `TestTeiServer`, `TestStubServer`: 외부 vendor stub. 실제 vendor 호출은 각 서비스의 `realTest`에서 검증한다.
+- `support/TestGoogleNewsServer`, `TestGoogleOAuthServer`, `TestLlmServer`, `TestTeiServer`, `TestStubServer`: 외부 vendor stub. 실제 vendor 호출은 각 서비스의 `realTest`에서 검증한다.
 - `support/StoryMarker`, `TestKeyword`: 테스트마다 새로 만드는 story 표지와 키워드.
-- `support/NotificationStore`, `PrometheusMetrics`, `UserServiceClient`, `JwtSupport`, `KafkaSupport`, `JsonHttp`, `ServiceLogsOnFailure`: 단언과 호출 도우미.
+- `support/NotificationStore`, `PrometheusMetrics`, `UserServiceClient`, `OAuthLoginBrowser`, `KafkaSupport`, `JsonHttp`, `ServiceLogsOnFailure`: 단언과 호출 도우미.
 
 ## 테스트 격리
 
@@ -39,6 +40,7 @@
 
 | 서비스 | 환경변수 | 값 | 이유 |
 | --- | --- | --- | --- |
+| user-service | `SPRING_SECURITY_OAUTH2_CLIENT_PROVIDER_GOOGLE_*URI` | Google OAuth2 stub의 주소 | 테스트가 실제 계정 없이 가입하고 로그인한다. |
 | collector-service | `KACHI_COLLECTOR_PROVIDERS_NAVER_ENABLED`, `..._FINNHUB_ENABLED` | `false` | credential이 없으면 기동에 실패하는 provider다. |
 | collector-service | `KACHI_COLLECTOR_SCHEDULER_NEWS_ENABLED` | `false` | 수집은 테스트가 internal API로 일으킨다. 스케줄러 실행과 겹치면 API가 409를 돌려준다. |
 | collector, story, ai | `KACHI_*_OUTBOX_RELAY_INITIALDELAY`, `..._FIXEDDELAY` | `1s` | 기본값은 15s와 5s다. |

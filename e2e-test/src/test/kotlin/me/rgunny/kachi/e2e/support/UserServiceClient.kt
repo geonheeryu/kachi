@@ -1,5 +1,6 @@
 package me.rgunny.kachi.e2e.support
 
+import tools.jackson.databind.JsonNode
 import java.util.UUID
 
 /**
@@ -8,22 +9,26 @@ import java.util.UUID
 class UserServiceClient(
     private val baseUrl: String,
     private val http: JsonHttp,
-    private val jwt: JwtSupport
+    private val googleOAuth: TestGoogleOAuthServer
 ) {
+    private val browser = OAuthLoginBrowser(baseUrl)
 
-    /** 사용자를 등록하고 id와 그 사용자의 access token을 돌려준다. */
+    /** 새 Google 계정으로 로그인해 가입한 사용자의 id와 access token을 돌려주는 함수. */
     fun registerUser(label: String): RegisteredUser {
         val suffix = UUID.randomUUID().toString().take(8)
-        val response = http.post(
-            "$baseUrl/api/v1/users",
-            mapOf(
-                "email" to "$label-$suffix@kachi.e2e",
-                "nickname" to "$label-$suffix",
-                "authProvider" to "LOCAL"
-            )
-        ).expect(201)
-        val userId = response.data.path("id").asText()
-        return RegisteredUser(userId = userId, accessToken = jwt.accessToken(userId))
+        val account = TestGoogleAccount(
+            id = UUID.randomUUID().toString(),
+            email = "$label-$suffix@kachi.e2e",
+            name = "$label-$suffix"
+        )
+        googleOAuth.addAccount(account)
+        val accessToken = browser.loginWithGoogle(account)
+        return RegisteredUser(userId = me(accessToken).path("id").asText(), accessToken = accessToken)
+    }
+
+    /** [accessToken]의 사용자 정보를 조회하는 함수. */
+    fun me(accessToken: String): JsonNode {
+        return http.get("$baseUrl/api/v1/me", accessToken).expect(200).data
     }
 
     fun bindSlack(user: RegisteredUser, path: String = UUID.randomUUID().toString()) {
@@ -78,6 +83,6 @@ class UserServiceClient(
 }
 
 /**
- * 등록된 사용자 id와 그 사용자로 서명된 access token.
+ * 가입한 사용자의 id와 로그인해 받은 access token.
  */
 data class RegisteredUser(val userId: String, val accessToken: String)
