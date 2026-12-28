@@ -6,9 +6,6 @@ import java.time.Duration
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 
-/**
- * [NewsCollectionConfig]가 properties로 수집 정책을 조립하는지 보는 단위 테스트.
- */
 @DisplayName("NewsCollectionConfig")
 class NewsCollectionConfigTest {
 

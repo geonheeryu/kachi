@@ -19,6 +19,9 @@ import org.springframework.web.reactive.function.client.ClientResponse
 import org.springframework.web.reactive.function.client.WebClient
 import reactor.core.publisher.Mono
 import java.time.Clock
+import java.time.Duration
+import java.time.ZoneOffset
+import java.time.format.DateTimeFormatter
 import kotlin.test.assertEquals
 
 @ActiveProfiles("test")
@@ -90,22 +93,27 @@ class NewsCollectionMetricsIntegrationTest {
                   <title>NVIDIA 실적 발표</title>
                   <link>https://kachi.com/news/metrics-wiring-1</link>
                   <description>엔비디아가 2분기 실적을 발표했다</description>
-                  <pubDate>Fri, 29 May 2026 10:00:00 GMT</pubDate>
+                  <pubDate>${pubDate(hoursAgo = 14)}</pubDate>
                 </item>
                 <item>
                   <title>NVIDIA 신제품 공개</title>
                   <link>https://kachi.com/news/metrics-wiring-3</link>
                   <description>엔비디아가 새 GPU를 공개했다</description>
-                  <pubDate>Wed, 27 May 2026 10:00:00 GMT</pubDate>
+                  <pubDate>${pubDate(hoursAgo = 49)}</pubDate>
                 </item>
                 <item>
                   <link>https://kachi.com/news/metrics-wiring-2</link>
                   <description>제목 없음</description>
-                  <pubDate>Fri, 29 May 2026 10:00:00 GMT</pubDate>
+                  <pubDate>${pubDate(hoursAgo = 14)}</pubDate>
                 </item>
               </channel>
             </rss>
         """.trimIndent()
+
+        private fun pubDate(hoursAgo: Long): String {
+            val publishedAt = CollectorTestFixture.NOW.minus(Duration.ofHours(hoursAgo))
+            return DateTimeFormatter.RFC_1123_DATE_TIME.format(publishedAt.atOffset(ZoneOffset.UTC))
+        }
 
         @JvmStatic
         fun fixedClock(): Clock = CollectorTestFixture.CLOCK

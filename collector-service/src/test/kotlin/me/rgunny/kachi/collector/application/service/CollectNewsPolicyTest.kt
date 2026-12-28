@@ -9,9 +9,6 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
-/**
- * [CollectNewsPolicy]의 기사 판정과 생성 검증 단위 테스트.
- */
 @DisplayName("CollectNewsPolicy")
 class CollectNewsPolicyTest {
     private val collectedAt = CollectorTestFixture.NOW
