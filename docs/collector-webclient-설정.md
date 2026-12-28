@@ -140,7 +140,7 @@ kachi:
 | `write-timeout` | `5s` | 공통 기본값을 따른다. GET 요청이라 영향은 작다. |
 | `max-in-memory-size` | `524288` | RSS XML body를 문자열로 받으므로 512KB 상한을 둔다. |
 
-검색어에는 `kachi.collector.news.max-age`를 시간 단위로 올림한 기간 조건을 붙인다(ADR 076).
+검색어에는 `kachi.collector.news.max-age`를 시간 단위로 올림한 기간 조건을 붙인다. 조건을 붙이는 이유는 ADR 076에 있다.
 
 ```text
 q={키워드} when:48h
