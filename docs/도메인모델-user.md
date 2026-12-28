@@ -145,7 +145,7 @@ _Value Object_
 
 _Aggregate Root_
 
-운영 API를 부르는 계정이다. `User`와 `AdminCredential`에 나뉜 관리자의 값과 규칙을 모은다.
+운영 API를 부르는 계정이다. 불변이며 전이마다 새 인스턴스를 돌려준다.
 
 #### 속성(Attributes)
 
@@ -153,12 +153,31 @@ _Aggregate Root_
 - `loginId`: `AdminLoginId` 로그인 아이디 - Natural ID
 - `passwordHash`: `PasswordHash` 비밀번호의 해시
 - `attemptCount`: 마지막 성공이나 거부 뒤에 비밀번호를 확인한 횟수
-- `lockedUntil`: 로그인 거부가 끝나는 시각
+- `lockedUntil`: 로그인 거부가 끝나는 시각. `attemptCount`가 10일 때만 있다
+
+#### 행위(Behaviors)
+
+- `static create(loginId, passwordHash)`: 새 식별자와 시도 횟수 0으로 만든다
+- `static restore(...)`: 저장소 snapshot을 복원한다
+- `attempt(now)`: 비밀번호를 확인하기 전에 시도 한 번을 센다. 열 번째 시도이면 거부도 시작한다
+- `succeed()`: 비밀번호가 맞았다. 횟수와 거부를 지운다
+- `changeLogin(loginId, passwordHash)`: 로그인 아이디와 해시를 바꾸고 횟수와 거부를 지운다
+- `isLocked(now)`: 로그인을 거부하는 중인지 답한다
 
 #### 규칙(Rules)
 
 - 관리자는 한 명이다 (저장소 제약으로 방어한다).
 - 설정의 로그인 아이디나 비밀번호를 바꿔도 식별자와 채널 바인딩은 유지한다.
+- 10번 이어서 실패하면 15분 동안 로그인을 거부한다.
+- 거부하는 동안에는 시도를 셀 수 없다.
+- 거부가 끝난 뒤의 시도는 1부터 센다.
+
+### 관리자 로그인 아이디(AdminLoginId) (계획, 미구현)
+
+_Value Object_
+
+- `value`: 관리자가 로그인할 때 쓰는 아이디
+- `of()`: trim 후 소문자로 정규화한다. 영문자, 숫자, `.`, `_`, `-`만 받는다. 빈 값 불가, 50자 이하.
 
 ## 관리자 로그인 정보 애그리거트
 
