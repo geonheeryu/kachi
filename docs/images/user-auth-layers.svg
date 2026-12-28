@@ -1,0 +1,60 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1060 560" width="1200" font-family="Apple SD Gothic Neo, Pretendard, Noto Sans KR, Malgun Gothic, sans-serif" font-size="13">
+<title>user-service의 HTTP 요청이 지나는 확인 단계</title>
+<rect width="1060" height="560" fill="#ffffff"/>
+<defs>
+  <marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#44546b"/></marker>
+  <marker id="ahr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#c0392b"/></marker>
+</defs>
+<rect x="15" y="60" width="1030" height="130" rx="10" fill="#f7f8fb"/><text x="300" y="84" font-size="12" font-weight="700" fill="#8a97ab">1. 필터 (Spring Security)</text>
+<rect x="40" y="98" width="210" height="76" rx="8" fill="#ffffff" stroke="#8a97ab"/>
+<text x="145" y="124" text-anchor="middle" font-weight="700" fill="#101c30">소셜 로그인 필터</text>
+<text x="145" y="143" text-anchor="middle" font-size="11" fill="#44546b">provider 이동과 callback 처리</text>
+<text x="145" y="159" text-anchor="middle" font-size="11" fill="#44546b">이 경로는 여기서 응답함</text>
+<rect x="300" y="98" width="210" height="76" rx="8" fill="#e8edfd" stroke="#2b55e0"/>
+<text x="405" y="124" text-anchor="middle" font-weight="700" fill="#1b3aa8">JwtAuthenticationFilter</text>
+<text x="405" y="143" text-anchor="middle" font-size="11" fill="#44546b">토큰의 서명·만료·종류 확인</text>
+<text x="405" y="159" text-anchor="middle" font-size="11" fill="#44546b">사용자 id와 역할을 담음</text>
+<rect x="560" y="98" width="210" height="76" rx="8" fill="#ffffff" stroke="#8a97ab"/>
+<text x="665" y="124" text-anchor="middle" font-weight="700" fill="#101c30">AuthorizationFilter</text>
+<text x="665" y="143" text-anchor="middle" font-size="11" fill="#44546b">SecurityConfig의 경로 규칙</text>
+<text x="665" y="159" text-anchor="middle" font-size="11" fill="#44546b">공개 경로인지, 로그인했는지</text>
+<rect x="830" y="98" width="200" height="76" rx="8" fill="#fbe9e6" stroke="#c0392b"/>
+<text x="930" y="124" text-anchor="middle" font-weight="700" fill="#8e271c">403</text><text x="930" y="143" text-anchor="middle" font-size="11" fill="#44546b">토큰 없음 · 만료 · 위조</text><text x="930" y="159" text-anchor="middle" font-size="11" fill="#44546b">본문 없음</text>
+<g stroke="#44546b" stroke-width="1.6" fill="none" marker-end="url(#ah)"><path d="M250 136 H298"/><path d="M510 136 H558"/></g>
+<path d="M770 136 H828" stroke="#c0392b" stroke-width="1.6" fill="none" marker-end="url(#ahr)"/><text x="798" y="129" text-anchor="middle" font-size="11" fill="#8e271c">막힘</text>
+<rect x="15" y="220" width="1030" height="130" rx="10" fill="#f7f8fb"/><text x="300" y="244" font-size="12" font-weight="700" fill="#8a97ab">2. Spring MVC</text>
+<rect x="40" y="258" width="210" height="76" rx="8" fill="#ffffff" stroke="#8a97ab"/>
+<text x="145" y="284" text-anchor="middle" font-weight="700" fill="#101c30">DispatcherServlet</text>
+<text x="145" y="303" text-anchor="middle" font-size="11" fill="#44546b">경로와 API 버전으로</text>
+<text x="145" y="319" text-anchor="middle" font-size="11" fill="#44546b">컨트롤러를 찾음</text>
+<rect x="300" y="258" width="210" height="76" rx="8" fill="#ffffff" stroke="#8a97ab" stroke-dasharray="5 4"/>
+<text x="405" y="292" text-anchor="middle" font-weight="700" fill="#8a97ab">인터셉터</text>
+<text x="405" y="311" text-anchor="middle" font-size="11" fill="#44546b">kachi가 만든 것은 없음</text>
+<rect x="560" y="258" width="210" height="76" rx="8" fill="#e8edfd" stroke="#2b55e0"/>
+<text x="665" y="284" text-anchor="middle" font-weight="700" fill="#1b3aa8">컨트롤러</text>
+<text x="665" y="303" text-anchor="middle" font-size="11" fill="#44546b">입력 형식 확인</text>
+<text x="665" y="319" text-anchor="middle" font-size="11" fill="#44546b">사용자 id를 유스케이스에 넘김</text>
+<rect x="830" y="258" width="200" height="76" rx="8" fill="#fbe9e6" stroke="#c0392b"/>
+<text x="930" y="284" text-anchor="middle" font-weight="700" fill="#8e271c">400</text><text x="930" y="303" text-anchor="middle" font-size="11" fill="#44546b">입력 형식이 틀림</text><text x="930" y="319" text-anchor="middle" font-size="11" fill="#44546b">오류 코드와 메시지</text>
+<g stroke="#44546b" stroke-width="1.6" fill="none" marker-end="url(#ah)"><path d="M250 296 H298"/><path d="M510 296 H558"/></g>
+<path d="M770 296 H828" stroke="#c0392b" stroke-width="1.6" fill="none" marker-end="url(#ahr)"/><text x="798" y="289" text-anchor="middle" font-size="11" fill="#8e271c">막힘</text>
+<rect x="15" y="380" width="1030" height="130" rx="10" fill="#f7f8fb"/><text x="300" y="404" font-size="12" font-weight="700" fill="#8a97ab">3. 유스케이스 (유스케이스마다 필요한 것만 확인)</text>
+<rect x="40" y="418" width="210" height="76" rx="8" fill="#e8edfd" stroke="#2b55e0"/>
+<text x="145" y="444" text-anchor="middle" font-weight="700" fill="#1b3aa8">사용자 상태</text>
+<text x="145" y="463" text-anchor="middle" font-size="11" fill="#44546b">ActiveUserValidator</text>
+<text x="145" y="479" text-anchor="middle" font-size="11" fill="#44546b">탈퇴하지 않은 사용자인지</text>
+<rect x="300" y="418" width="210" height="76" rx="8" fill="#e8edfd" stroke="#2b55e0"/>
+<text x="405" y="444" text-anchor="middle" font-weight="700" fill="#1b3aa8">소유자</text>
+<text x="405" y="463" text-anchor="middle" font-size="11" fill="#44546b">SubscriptionCommandService</text>
+<text x="405" y="479" text-anchor="middle" font-size="11" fill="#44546b">자기 구독인지</text>
+<rect x="560" y="418" width="210" height="76" rx="8" fill="#e8edfd" stroke="#2b55e0"/>
+<text x="665" y="452" text-anchor="middle" font-weight="700" fill="#1b3aa8">업무 규칙</text>
+<text x="665" y="471" text-anchor="middle" font-size="11" fill="#44546b">중복 구독, 연결된 채널</text>
+<rect x="830" y="418" width="200" height="76" rx="8" fill="#fbe9e6" stroke="#c0392b"/>
+<text x="930" y="444" text-anchor="middle" font-weight="700" fill="#8e271c">403 · 404 · 409</text><text x="930" y="463" text-anchor="middle" font-size="11" fill="#44546b">권한 없음 · 없음 · 충돌</text><text x="930" y="479" text-anchor="middle" font-size="11" fill="#44546b">오류 코드와 메시지</text>
+<path d="M770 456 H828" stroke="#c0392b" stroke-width="1.6" fill="none" marker-end="url(#ahr)"/><text x="798" y="449" text-anchor="middle" font-size="11" fill="#8e271c">막힘</text>
+<path d="M665 174 V205 H145 V256" stroke="#44546b" stroke-width="1.6" fill="none" marker-end="url(#ah)"/><text x="405" y="201" text-anchor="middle" font-size="11" fill="#44546b">통과</text>
+<path d="M665 334 V365 H145 V416" stroke="#44546b" stroke-width="1.6" fill="none" marker-end="url(#ah)"/><text x="405" y="361" text-anchor="middle" font-size="11" fill="#44546b">통과</text>
+<rect x="95" y="14" width="100" height="28" rx="14" fill="#101c30"/><text x="145" y="32" text-anchor="middle" font-weight="700" fill="#ffffff">HTTP 요청</text><path d="M145 42 V96" stroke="#44546b" stroke-width="1.6" fill="none" marker-end="url(#ah)"/>
+<g font-size="11" fill="#44546b"><rect x="40" y="526" width="22" height="14" rx="4" fill="#e8edfd" stroke="#2b55e0"/><text x="70" y="537">kachi의 코드</text><rect x="160" y="526" width="22" height="14" rx="4" fill="#ffffff" stroke="#8a97ab"/><text x="190" y="537">Spring이 제공하는 코드</text></g>
+</svg>
