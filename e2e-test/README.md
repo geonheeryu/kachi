@@ -24,6 +24,13 @@
 - `support/StoryMarker`, `TestKeyword`: 테스트마다 새로 만드는 story 표지와 키워드.
 - `support/NotificationStore`, `PrometheusMetrics`, `UserServiceClient`, `OAuthLoginBrowser`, `KafkaSupport`, `JsonHttp`, `ServiceLogsOnFailure`: 단언과 호출 도우미.
 
+## 사용자 가입과 로그인
+
+모든 시나리오의 사용자는 Google OAuth2 stub으로 로그인해 가입하고, user-service가 발급한 access token을 쓴다. 토큰의 서명, claim, 발급 순서가 바뀌어도 테스트가 따로 흉내 낼 것이 없다.
+
+- 반려한 안: user-service에 넘긴 키로 테스트가 access token을 만든다. 로그인을 거치지 않아 빠르지만, 토큰의 모양이 바뀔 때마다 테스트도 고쳐야 하고 로그인이 깨져도 드러나지 않는다.
+- 반려한 안: 테스트용 로그인 API를 user-service에 둔다. 토큰을 쉽게 받지만, 인증을 건너뛰는 경로가 배포하는 코드에 들어간다.
+
 ## 테스트 격리
 
 테스트는 고유 키워드와 story 표지(`e2e-story-` 뒤에 16진수 12자)를 만들고, 표지를 기사 제목에 넣는다. stub은 요청에 든 표지로 응답을 정한다.
