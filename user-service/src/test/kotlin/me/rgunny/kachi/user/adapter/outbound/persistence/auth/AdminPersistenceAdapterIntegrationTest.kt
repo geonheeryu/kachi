@@ -38,9 +38,10 @@ class AdminPersistenceAdapterIntegrationTest : PersistenceAdapterIntegrationTest
     private val now = UserTestFixture.NOW
 
     @Test
-    @DisplayName("관리자가 없으면 식별자와 관리자가 모두 null이다")
+    @DisplayName("관리자가 없으면 모든 조회가 null이다")
     fun empty() {
         assertNull(adminPersistenceAdapter.findId())
+        assertNull(adminPersistenceAdapter.find())
         assertNull(adminPersistenceAdapter.findForUpdate())
     }
 
@@ -133,6 +134,29 @@ class AdminPersistenceAdapterIntegrationTest : PersistenceAdapterIntegrationTest
             assertEquals(emptyList(), failures)
             val found = transaction.execute { adminPersistenceAdapter.findForUpdate() }
             assertEquals(CONCURRENT_ATTEMPTS, found?.attemptCount)
+        } finally {
+            adminJpaRepository.deleteAll()
+        }
+    }
+
+    @Test
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    @DisplayName("다른 트랜잭션이 관리자의 lock을 잡고 있어도 기다리지 않고 조회한다")
+    fun findWhileLocked() {
+        val transaction = TransactionTemplate(transactionManager)
+        val saved = admin("kachi-ops")
+
+        try {
+            transaction.executeWithoutResult { adminPersistenceAdapter.save(saved) }
+
+            val found = transaction.execute {
+                assertNotNull(adminPersistenceAdapter.findForUpdate())
+                Executors.newSingleThreadExecutor().use { executor ->
+                    executor.submit(Callable { adminPersistenceAdapter.find() }).get(10, TimeUnit.SECONDS)
+                }
+            }
+
+            assertEquals(saved.id, found?.id)
         } finally {
             adminJpaRepository.deleteAll()
         }
