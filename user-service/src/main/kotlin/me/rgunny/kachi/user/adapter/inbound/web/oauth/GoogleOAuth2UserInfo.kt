@@ -10,6 +10,9 @@ class GoogleOAuth2UserInfo(
     override val email: String
         get() = attributes["email"] as String
 
+    override val emailVerified: Boolean
+        get() = attributes["email_verified"].toString().toBoolean()
+
     override val nickname: String
         get() = attributes["name"] as? String ?: email.substringBefore("@")
 }

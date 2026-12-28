@@ -13,6 +13,10 @@ class KakaoOAuth2UserInfo(
     override val email: String
         get() = kakaoAccount["email"] as String
 
+    override val emailVerified: Boolean
+        // 다른 카카오계정이 쓰게 되어 is_email_valid가 false가 된 이메일 제외
+        get() = kakaoAccount["is_email_verified"] == true && kakaoAccount["is_email_valid"] == true
+
     override val nickname: String
         get() {
             val profile = kakaoAccount["profile"] as? Map<*, *>

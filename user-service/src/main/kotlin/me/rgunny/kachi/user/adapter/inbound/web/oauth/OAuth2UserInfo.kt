@@ -6,5 +6,12 @@ package me.rgunny.kachi.user.adapter.inbound.web.oauth
 interface OAuth2UserInfo {
     val providerId: String
     val email: String
+
+    /**
+     * 이메일이 로그인한 사람의 것임을 provider가 확인했는지 여부.
+     * 응답에 확인한 표시가 없으면 false다.
+     */
+    val emailVerified: Boolean
+
     val nickname: String
 }
