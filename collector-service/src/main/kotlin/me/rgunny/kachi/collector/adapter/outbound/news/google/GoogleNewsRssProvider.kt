@@ -107,13 +107,13 @@ class GoogleNewsRssProvider(
     }
 
     /**
-     * Google RSS item을 application 계층이 사용하는 수집 기사 DTO로 변환한다.
+     * Google RSS item을 application 계층이 사용하는 수집 기사 DTO로 변환하는 함수.
      *
-     * 발췌문은 RSS description의 평문이다. 기사 하나면 제목과 매체명, 묶인 기사면 관련 제목 목록이 들어 있다.
+     * 발췌문은 RSS description의 평문이다. 기사 하나면 제목과 매체 이름, 묶인 기사면 관련 제목 목록이 들어 있다.
      * 언어는 요청에 보낸 `hl` 값이다.
      */
     private fun toCollectedArticleOrNull(item: GoogleRssItem): CollectedArticle? {
-        val title = item.title.trim()
+        val title = item.titleWithoutPublisher()
         val url = item.link.trim()
         val excerpt = HtmlText.toPlain(item.description.orEmpty())
         val publishedAt = parsePublishedAt(item.pubDate) ?: return null
@@ -130,6 +130,17 @@ class GoogleNewsRssProvider(
             language = settings.languageCode,
             publishedAt = publishedAt
         )
+    }
+
+    /**
+     * 제목 끝에 Google이 붙인 ` - 매체 이름`을 뗀 제목을 만드는 함수.
+     *
+     * 기사 제목에도 ` - `가 있어 `source`의 매체 이름과 같을 때만 뗀다.
+     */
+    private fun GoogleRssItem.titleWithoutPublisher(): String {
+        val publisher = sourceName?.trim() ?: return title.trim()
+
+        return title.trim().removeSuffix(" - $publisher").trim()
     }
 
     /**
