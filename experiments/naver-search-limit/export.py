@@ -1,10 +1,11 @@
-"""되풀이 측정의 원본(rounds/*.json)에서 제목과 주소를 뺀 표를 만든다.
+"""되풀이 측정(rounds/*.json)과 제목 검색(titlequery-*.json)의 원본에서 제목과 주소를 뺀 표를 만든다.
 
 사용: python3 export.py <원본 폴더>
 articles.csv: 최신순에 한 번이라도 나온 기사마다 발행 시각과, 방식마다 처음 나온 시각(첫 회차부터 센 분, 나오지 않았으면 빈 값)
 google-new.csv: Google에 처음 나온 제목마다 그 시각(키워드가 달라도 제목이 같으면 한 건)
 unique.csv: 두 키워드에 걸린 기사를 한 번만 센 표. Naver는 주소, Google은 제목으로 구분하고, Google 기사는 최신순에 같은 제목이 없는 것만 싣는다. 방식의 열은 한 번이라도 나왔으면 1이다
 rounds.csv: 회차의 시각, 상태 코드마다의 요청 수, 최신순 100건이 앞 회차와 겹치지 않은 키워드 수
+title-search.csv: 제목 검색 한 번마다 받은 기사 수, 같은 제목을 찾은 방법(exact 또는 cut), 순위, 제목을 뺀 발췌문의 글자 수, 키워드 검색 10쪽에 있었는지
 """
 import collections, csv, datetime as D, email.utils, glob, html, json, os, re, sys
 
@@ -19,6 +20,7 @@ def norm(title, source=None):
 
 
 rounds = [json.load(open(path)) for path in sorted(glob.glob(SRC + '/rounds/*.json'))]
+assert rounds, '원본이 없음: ' + SRC + '/rounds'
 at = [D.datetime.fromisoformat(r['at']) for r in rounds]
 minute = lambda t: round((t - at[0]).total_seconds() / 60, 1)
 published, titles, seen, google, google_published = {}, {}, collections.defaultdict(dict), {}, {}
@@ -67,3 +69,8 @@ unique += [[minute(time), 0, 0, 0, 0, 1] for title, time in google_published.ite
 write('unique.csv', ['published', 'date', 'sim1', 'sim3', 'sim10', 'google'], sorted(unique))
 write('google-new.csv', ['first'], sorted([minute(t)] for t in google.values()))
 write('rounds.csv', ['at', 'naver', 'google', 'gaps'], summary)
+lookups = sorted(glob.glob(SRC + '/titlequery-*.json'))
+if lookups:
+    blank = lambda value: '' if value is None else value
+    write('title-search.csv', ['keyword', 'returned', 'kind', 'rank', 'excerpt_chars', 'in_keyword_10_pages'],
+          [[r['q'], r['returned'], blank(r['kind']), blank(r['rank']), blank(r['extra']), int(r['inSim'])] for r in json.load(open(lookups[0]))])

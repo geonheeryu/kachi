@@ -1,7 +1,7 @@
-"""한 회차: 키워드 9개를 Naver 최신순 100건, 관련도순 20건씩 10쪽, Google when:48h로 검색해 rounds/에 저장한다."""
+"""한 회차: 키워드 9개를 Naver 최신순 100건, 관련도순 20건씩 10쪽, Google when:48h로 검색해 원본 폴더의 rounds/에 저장한다. 인자: env 파일, 저장소 밖의 원본 폴더"""
 import json, os, sys, time, urllib.parse, urllib.request, urllib.error, datetime as D
 import xml.etree.ElementTree as E
-HERE = os.path.dirname(os.path.abspath(__file__))
+OUT = os.path.abspath(sys.argv[2])
 env = {}
 for l in open(sys.argv[1]):
     if l.startswith(('NAVER_CLIENT_ID=', 'NAVER_CLIENT_SECRET=')):
@@ -34,7 +34,7 @@ for q in KW:
     s, b, ms = fetch('https://news.google.com/rss/search?' + urllib.parse.urlencode(dict(q=q + ' when:48h', hl='ko', gl='KR', ceid='KR:ko')), {'User-Agent': 'Mozilla/5.0'})
     items = [{'title': i.findtext('title'), 'source': i.findtext('source'), 'pubDate': i.findtext('pubDate')} for i in E.fromstring(b).iter('item')] if s == 200 else []
     out['google'].append(dict(q=q, status=s, sec=round(ms, 3), items=items))
-os.makedirs(HERE + '/rounds', exist_ok=True)
-json.dump(out, open(HERE + '/rounds/' + out['at'].replace(':', '')[:17] + '.json', 'w'), ensure_ascii=False)
+os.makedirs(OUT + '/rounds', exist_ok=True)
+json.dump(out, open(OUT + '/rounds/' + out['at'].replace(':', '')[:17] + '.json', 'w'), ensure_ascii=False)
 import collections
 print(out['at'], 'naver', dict(collections.Counter(str(r['status']) for r in out['naver'])), 'google', dict(collections.Counter(str(r['status']) for r in out['google'])), 'google 건수', [len(r['items']) for r in out['google']], flush=True)
