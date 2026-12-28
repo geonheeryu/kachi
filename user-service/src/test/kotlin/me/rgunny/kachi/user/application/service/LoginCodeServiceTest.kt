@@ -2,17 +2,15 @@ package me.rgunny.kachi.user.application.service
 
 import me.rgunny.kachi.user.application.exception.InactiveUserException
 import me.rgunny.kachi.user.application.exception.InvalidLoginCodeException
-import me.rgunny.kachi.user.application.port.inbound.auth.IssueAuthTokensUseCase
 import me.rgunny.kachi.user.application.port.inbound.auth.model.ExchangeLoginCodeCommand
-import me.rgunny.kachi.user.application.port.inbound.auth.model.IssueAuthTokensCommand
-import me.rgunny.kachi.user.application.port.inbound.auth.model.IssueAuthTokensResult
 import me.rgunny.kachi.user.application.port.inbound.auth.model.IssueLoginCodeCommand
-import me.rgunny.kachi.user.application.port.outbound.auth.LoginCodeStorePort
 import me.rgunny.kachi.user.application.port.outbound.auth.model.StoredLoginCode
 import me.rgunny.kachi.user.application.service.fake.FakeUserPersistencePort
 import me.rgunny.kachi.user.application.token.BrowserKeyHash
 import me.rgunny.kachi.user.domain.UserId
 import me.rgunny.kachi.user.domain.UserStatus
+import me.rgunny.kachi.user.fake.FakeIssueAuthTokensUseCase
+import me.rgunny.kachi.user.fake.FakeLoginCodeStorePort
 import me.rgunny.kachi.user.fixture.UserTestFixture
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Nested
@@ -107,33 +105,6 @@ class LoginCodeServiceTest {
             activeUserValidator = ActiveUserValidator(FakeUserPersistencePort(mapOf(userId to UserTestFixture.user(userId, status)))),
             issueAuthTokensUseCase = issueAuthTokens
         )
-    }
-
-    private class FakeLoginCodeStorePort : LoginCodeStorePort {
-        val codes = mutableMapOf<String, StoredLoginCode>()
-        var ttl: Duration? = null
-
-        override fun save(code: String, loginCode: StoredLoginCode, ttl: Duration) {
-            codes[code] = loginCode
-            this.ttl = ttl
-        }
-
-        override fun consume(code: String): StoredLoginCode? = codes.remove(code)
-    }
-
-    private class FakeIssueAuthTokensUseCase : IssueAuthTokensUseCase {
-        var command: IssueAuthTokensCommand? = null
-
-        override fun issue(command: IssueAuthTokensCommand): IssueAuthTokensResult {
-            this.command = command
-
-            return IssueAuthTokensResult(
-                accessToken = "access-token",
-                accessTokenExpiresAt = UserTestFixture.NOW.plus(Duration.ofMinutes(15)),
-                refreshToken = "refresh-token",
-                refreshTokenExpiresAt = UserTestFixture.NOW.plus(Duration.ofDays(14))
-            )
-        }
     }
 
     private companion object {
