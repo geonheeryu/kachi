@@ -7,8 +7,6 @@ import java.util.concurrent.ConcurrentHashMap
 
 /**
  * user-service가 부르는 Google OAuth2의 인가, 토큰, 사용자 정보 endpoint를 흉내 내는 stub.
- *
- * 인가 endpoint는 로그인 화면 없이 `login_hint`의 계정으로 바로 동의한다.
  */
 class TestGoogleOAuthServer : AutoCloseable {
     private val server = TestStubServer()

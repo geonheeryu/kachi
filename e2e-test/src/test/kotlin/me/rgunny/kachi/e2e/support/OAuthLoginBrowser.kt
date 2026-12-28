@@ -14,11 +14,7 @@ import java.time.Duration
  */
 class OAuthLoginBrowser(private val userServiceUrl: String) {
 
-    /**
-     * [account]로 Google 로그인을 마치고 user-service가 돌려준 access token을 꺼내는 함수.
-     *
-     * 호출마다 쿠키가 없는 새 브라우저로 시작한다.
-     */
+    /** [account]로 Google 로그인을 마치고 user-service가 돌려준 access token을 꺼내는 함수. */
     fun loginWithGoogle(account: TestGoogleAccount): String {
         val client = HttpClient.newBuilder()
             .cookieHandler(CookieManager())
