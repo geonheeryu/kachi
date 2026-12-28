@@ -19,8 +19,6 @@ interface ChannelBindingPersistencePort {
 
     fun findAllByUserId(userId: UserId): List<ChannelBinding>
 
-    fun findAllByUserIds(userIds: Set<UserId>): List<ChannelBinding>
-
     /**
      * [userIds]의 ACTIVE 바인딩 `(userId, channel)`.
      *

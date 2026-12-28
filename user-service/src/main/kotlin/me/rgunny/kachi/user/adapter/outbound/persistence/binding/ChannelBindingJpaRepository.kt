@@ -16,8 +16,6 @@ interface ChannelBindingJpaRepository : JpaRepository<ChannelBindingJpaEntity, U
 
     fun findAllByUserId(userId: UUID): List<ChannelBindingJpaEntity>
 
-    fun findAllByUserIdIn(userIds: Collection<UUID>): List<ChannelBindingJpaEntity>
-
     /** [status] 바인딩의 `user_id`, `channel` projection. */
     @Query(
         """

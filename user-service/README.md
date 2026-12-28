@@ -283,7 +283,7 @@ GET /api/v1/internal/users?role=ADMIN
 ```
 
 `userId`는 관리자의 식별자이고, `channels`는 `ACTIVE` 바인딩이 있는 채널이다.
-그런 채널이 없으면 빈 목록이다. `role`이 `ADMIN`이 아니면 400이다.
+관리자가 없거나 `ACTIVE` 바인딩이 하나도 없으면 `data`가 빈 목록이다. `role`이 `ADMIN`이 아니면 400이다.
 
 수신 주소 조회 — notification-worker가 발송 직전에 호출한다:
 
@@ -358,7 +358,7 @@ MySQL:
 - `keywords` (canonical)
 - `subscriptions`, `subscription_channels`
 - `channel_bindings` (주소는 AES-256-GCM 암호문, `key_version`으로 키 교체 대비)
-- `withdrawn_users` (탈퇴한 사용자의 id와 탈퇴 일시)
+- `withdrawn_users` (탈퇴한 사용자의 id와 탈퇴 일시. 미사용)
 - `kakao_unlink_requests` (카카오 연결 해제를 기다리는 회원번호)
 
 Redis:
