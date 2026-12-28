@@ -256,6 +256,22 @@ class NaverNewsSearchProviderTest {
         }
 
         @Test
+        @DisplayName("URI로 읽을 수 없는 link는 언론사 코드 없이 통과시킨다")
+        fun keepItemWithMalformedLink() = runBlocking {
+            val provider = providerOf(
+                CapturingExchangeFunction(
+                    searchResponseOf(
+                        "https://press.example.com/news/1" to "https://n.news.naver.com/mnews/article/077/0001234567?q=a b"
+                    )
+                )
+            )
+
+            val articles = provider.collect(keyword)
+
+            assertEquals(listOf("https://press.example.com/news/1"), articles.map { it.url })
+        }
+
+        @Test
         @DisplayName("제외 목록이 비면 어떤 언론사의 item도 제외하지 않는다")
         fun keepAllItemsWhenNoPressExcluded() = runBlocking {
             val provider = providerOf(
