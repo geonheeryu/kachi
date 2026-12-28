@@ -72,6 +72,8 @@ story-service를 조회하지 않으므로 story-service가 내려가 있어도 
 
 ### 요약 예정 시각은 story 문서에 저장한다
 
+> ADR 082로 대체
+
 `AiStory.summaryDueAt`은 워커가 이 story를 집을 시각이다. 상태가 바뀌는 전이마다 계산해 저장하고, 워커는 이 값의 오름차순으로 집는다.
 
 | 상태 | `summaryDueAt` |

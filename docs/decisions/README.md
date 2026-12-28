@@ -37,7 +37,7 @@ ADR 번호의 원장이다. `docs/decisions/`에 있는 ADR과 `geonheeryu/kachi
 | [031. 요약 단위를 키워드에서 story로](031-요약-단위를-키워드에서-story로.md) | TDT 틀에서 같은 사건의 기사를 story로 묶는 방향, 세 층의 중복 제거, 모델 네 종류(임베딩·판정기·생성형·벡터 저장소)의 역할, 서비스 경계와 데이터 소유, 벡터 색인은 파생 캐시 |
 | [032. collector 기사 이벤트 발행과 collector-contract](032-collector-기사-이벤트-발행과-collector-contract.md) | 발췌문·URL 정규화 기사 모델, collector outbox와 relay, `collector.news.collected` 계약과 compact+delete topic, 발행·relay 스위치 분리 |
 | [033. story-service 조립](033-story-service-조립.md) | story·기사 사본 도메인, 골드셋으로 정한 2단계 판정 임계값, Mongo 먼저 색인 다음의 이중 쓰기, 닫기·병합·정리와 색인 자가 수리, Qdrant gRPC 채택 측정, delete 정책 topic 둘(일부 ADR 069로 대체) |
-| [034. ai-service story 요약](034-ai-service-story-요약.md) | story·기사 사본으로 요약, 미요약 수 즉시 트리거와 대기 상한 tick, `(storyId, version)` 멱등과 story CAS, `developmentKind`별 발행, story 격리, `ai.summary.created` schemaVersion 2(일부 ADR 045로 대체)(일부 ADR 056으로 대체)(일부 ADR 059로 대체)(일부 ADR 069로 대체) |
+| [034. ai-service story 요약](034-ai-service-story-요약.md) | story·기사 사본으로 요약, 미요약 수 즉시 트리거와 대기 상한 tick, `(storyId, version)` 멱등과 story CAS, `developmentKind`별 발행, story 격리, `ai.summary.created` schemaVersion 2(일부 ADR 045로 대체)(일부 ADR 056으로 대체)(일부 ADR 059로 대체)(일부 ADR 069로 대체)(일부 ADR 082로 대체) |
 | [035. notification-routing의 story 요약 소비와 storyId 멱등](035-notification-routing-story-요약-소비와-storyId-멱등.md) | schemaVersion 2만 소비, `{storyId}:{version}` 멱등, 구독 수신자 페이지 조회와 진행 커서의 조건부 저장, 수신자별 본문, story 격리 알림, 발행 스위치, 키워드 요약 경로 폐지(일부 ADR 059로 대체) |
 | [036. 실행 lock 포트 분리와 lock 범위](036-실행-lock-포트-분리와-lock-범위.md) | 중복 실행 방지를 `ExecutionLockPort`로 분리, 실행 단위마다 `INSTANCE`·`CLUSTER` 범위 선언, outbox relay가 `INSTANCE`인 이유 |
 | [037. 코드 리뷰 2단 구성](037-코드-리뷰-2단-구성.md) | PR 전 지침 리뷰어와 결함 리뷰어, PR 뒤 CI 검토 봇, 등급과 소명, PR 본문 형식, 2회차 왕복 상한, 승인 없는 기능 브랜치 push와 사람만 하는 병합, 워크플로 보안 기준(일부 ADR 042로 대체)(일부 ADR 047로 대체)(일부 ADR 049로 대체) |
@@ -78,3 +78,5 @@ ADR 번호의 원장이다. `docs/decisions/`에 있는 ADR과 `geonheeryu/kachi
 | [079. 로그인 결과는 한 번만 쓰는 코드로 gateway에 전달](079-로그인-결과는-한-번만-쓰는-코드로-gateway에-전달.md) | 토큰을 주소에 싣지 않음, 코드를 로그인한 브라우저에 묶음, authorization server와 응답 헤더로 넘기는 안을 고르지 않은 이유 |
 | [080. 웹 화면은 React와 TypeScript로 작성](080-웹-화면은-React와-TypeScript로-작성.md) | `web/`의 React와 TypeScript, Gradle task로 빌드와 검사, Next.js와 Thymeleaf를 고르지 않은 이유 |
 | [081. 화면 파일은 gateway가 API와 같은 출처에서 제공](081-화면-파일은-gateway가-API와-같은-출처에서-제공.md) | 다른 출처의 요청을 허용하지 않음, CDN을 고르지 않은 이유 |
+| [082. 첫 요약은 10분만 기다림](082-첫-요약은-10분만-기다림.md) | 버전이 없는 story의 대기 상한 10분, 60분과 30분과 기다리지 않는 안을 고르지 않은 이유 |
+| [083. story에 같은 제목이 있는 기사는 요약하지 않음](083-story에-같은-제목이-있는-기사는-요약하지-않음.md) | 새 키워드가 없는 같은 제목의 기사는 저장만 함, 제목의 비교 규칙, collector의 제목 중복 제거와 임베딩 유사도를 고르지 않은 이유 |
