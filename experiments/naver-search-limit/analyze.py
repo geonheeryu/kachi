@@ -1,4 +1,4 @@
-"""articles.csv, google-new.csv, rounds.csv를 읽어 README의 표를 낸다.
+"""articles.csv, unique.csv, google-new.csv, rounds.csv를 읽어 README의 표를 낸다.
 
 기준 기사: 첫 회차 뒤에 발행됐고 마지막 회차보다 1시간 넘게 앞서 발행된 기사 가운데 최신순에 나온 것
 """
@@ -34,5 +34,11 @@ print('\n| 키워드 | 기준 기사 | ' + ' | '.join(label for label, _ in meth
 for q in keywords:
     rows = [row for row in base if row['keyword'] == q]
     print('| %s | %d | %s |' % (q, len(rows), ' | '.join('%.0f%%' % share(rows, m) for _, m in methods)))
+unique = [{k: float(v) for k, v in row.items()} for row in read('unique.csv')]
+unique = [row for row in unique if 0 < row['published'] < last - 60]
+print('\n| 받는 방법(기사를 한 번만 셈) | 받은 새 기사 | 지금과 비교 |\n| --- | --- | --- |')
+for label, picked in [('최신순 + Google', ('date', 'google')), ('관련도순 1쪽 + Google', ('sim1', 'google')), ('관련도순 10쪽 + Google', ('sim10', 'google')), ('최신순', ('date',)), ('관련도순 1쪽', ('sim1',)), ('관련도순 10쪽', ('sim10',))]:
+    count = sum(any(row[m] for m in picked) for row in unique)
+    print('| %s | %d | %.1f%% |' % (label, count, 100 * count / len(unique)))
 new = sum(float(row['first']) > 0 for row in read('google-new.csv'))
 print('\nGoogle의 새 제목 %d건(%.1f시간), 하루로 어림하면 %.0f건' % (new, last / 60, new * 1440 / last))
