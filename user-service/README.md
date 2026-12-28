@@ -337,6 +337,7 @@ token을 발급하기 전에 실패하면 같은 redirect URI에 `error` 파라�
 | --- | --- |
 | `cancelled` | provider의 화면에서 로그인이나 동의를 취소함 |
 | `email_in_use` | 다른 방법으로 가입한 사용자가 이미 쓰는 이메일 |
+| `email_unverified` | provider가 확인하지 않은 이메일 |
 | `login_failed` | 그 밖의 실패 |
 
 ## 인증 정책

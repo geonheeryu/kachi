@@ -89,6 +89,19 @@ class OAuthUserServiceTest {
         }
 
         @Test
+        @DisplayName("확인하지 않은 이메일이 이미 쓰는 이메일이어도 중복을 알리지 않는다")
+        fun hideDuplicateOfUnverifiedEmail() {
+            val userPersistencePort = FakeUserPersistencePort(
+                existingEmails = setOf(Email.of("rgunny@kachi.com"))
+            )
+            val service = OAuthUserService(userPersistencePort, clock)
+
+            assertFailsWith<UnverifiedEmailException> {
+                service.resolve(command(emailVerified = false))
+            }
+        }
+
+        @Test
         @DisplayName("이미 가입한 사용자는 provider가 이메일을 확인하지 않아도 로그인한다")
         fun resolveExistingUserWithUnverifiedEmail() {
             val existingUser = user()

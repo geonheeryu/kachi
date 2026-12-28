@@ -2,6 +2,7 @@ package me.rgunny.kachi.user.adapter.inbound.web.oauth
 
 import me.rgunny.kachi.user.adapter.inbound.web.exception.OAuth2LoginRejectedException
 import me.rgunny.kachi.user.application.exception.DuplicateEmailException
+import me.rgunny.kachi.user.application.exception.UnverifiedEmailException
 import me.rgunny.kachi.user.application.port.inbound.auth.model.ResolveOAuthUserCommand
 import me.rgunny.kachi.user.application.port.inbound.auth.model.ResolveOAuthUserResult
 import me.rgunny.kachi.user.application.port.inbound.auth.ResolveOAuthUserUseCase
@@ -54,6 +55,20 @@ class OAuth2UserResolverTest {
         }
 
         assertEquals(OAuth2LoginFailureReason.EMAIL_IN_USE, exception.reason)
+    }
+
+    @Test
+    @DisplayName("provider가 확인하지 않은 이메일로 가입하면 그 사유로 로그인을 거부한다")
+    fun rejectUnverifiedEmail() {
+        val resolver = OAuth2UserResolver(
+            FakeResolveOAuthUserUseCase(failure = UnverifiedEmailException(AuthProvider.GOOGLE))
+        )
+
+        val exception = assertFailsWith<OAuth2LoginRejectedException> {
+            resolver.resolve("google", mapOf("sub" to "google-123", "email" to "rgunny@kachi.com"))
+        }
+
+        assertEquals(OAuth2LoginFailureReason.EMAIL_UNVERIFIED, exception.reason)
     }
 
     @Test

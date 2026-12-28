@@ -2,6 +2,7 @@ package me.rgunny.kachi.user.adapter.inbound.web.oauth
 
 import me.rgunny.kachi.user.adapter.inbound.web.exception.OAuth2LoginRejectedException
 import me.rgunny.kachi.user.application.exception.DuplicateEmailException
+import me.rgunny.kachi.user.application.exception.UnverifiedEmailException
 import me.rgunny.kachi.user.application.port.inbound.auth.model.ResolveOAuthUserCommand
 import me.rgunny.kachi.user.application.port.inbound.auth.ResolveOAuthUserUseCase
 import org.springframework.security.authentication.InternalAuthenticationServiceException
@@ -23,6 +24,8 @@ class OAuth2UserResolver(
             resolveUser(registrationId, attributes)
         } catch (exception: DuplicateEmailException) {
             throw OAuth2LoginRejectedException(OAuth2LoginFailureReason.EMAIL_IN_USE, exception)
+        } catch (exception: UnverifiedEmailException) {
+            throw OAuth2LoginRejectedException(OAuth2LoginFailureReason.EMAIL_UNVERIFIED, exception)
         } catch (exception: RuntimeException) {
             throw InternalAuthenticationServiceException("소셜 로그인 사용자를 처리하지 못했습니다", exception)
         }
