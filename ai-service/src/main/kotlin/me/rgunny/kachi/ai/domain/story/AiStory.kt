@@ -52,6 +52,32 @@ class AiStory private constructor(
     }
 
     /**
+     * 요약하지 않는 기사 하나를 받은 상태를 만드는 함수.
+     *
+     * story에 없던 키워드가 붙은 기사는 [accept]로 받는다.
+     */
+    fun acceptExcluded(
+        keywords: List<AiKeyword>,
+        articleCount: Int,
+        now: Instant
+    ): AiStory {
+        require(!merged) { "흡수된 story는 기사를 받을 수 없습니다: ${storyId.value}" }
+        require(!addsKeyword(keywords)) { "새 키워드가 붙은 기사는 요약에서 뺄 수 없습니다: ${storyId.value}" }
+
+        return copy(
+            articleCount = maxOf(this.articleCount, articleCount),
+            updatedAt = now
+        )
+    }
+
+    /**
+     * story에 없던 키워드가 [keywords]에 있는지 판정하는 함수.
+     */
+    fun addsKeyword(keywords: List<AiKeyword>): Boolean {
+        return !this.keywords.containsAll(keywords)
+    }
+
+    /**
      * 요약 한 버전이 만들어진 뒤의 상태.
      *
      * [remainingOldestPendingAt]은 이번 버전에 실리지 않고 남은 미요약 기사 중 가장 오래된 attachedAt이다.

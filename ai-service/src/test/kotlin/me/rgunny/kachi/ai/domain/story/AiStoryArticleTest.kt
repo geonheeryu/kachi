@@ -2,6 +2,7 @@ package me.rgunny.kachi.ai.domain.story
 
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import me.rgunny.kachi.ai.fixture.AiTestFixture
@@ -48,6 +49,19 @@ class AiStoryArticleTest {
         assertEquals(1L, summarized.summarizedInVersion)
         assertEquals(article.collectedAt, summarized.collectedAt)
         assertFailsWith<IllegalArgumentException> { summarized.summarizedIn(2) }
+    }
+
+    @Test
+    @DisplayName("요약에서 뺀 기사는 미요약이 아니고 버전에 실리거나 소속을 옮기지 않는다")
+    fun excludePendingArticle() {
+        val excluded = AiTestFixture.storyArticle().exclude()
+
+        assertTrue(excluded.excluded)
+        assertFalse(excluded.pending)
+        assertNull(excluded.summarizedInVersion)
+        assertFailsWith<IllegalArgumentException> { excluded.summarizedIn(1) }
+        assertFailsWith<IllegalArgumentException> { excluded.reassign(AiTestFixture.OTHER_STORY_ID) }
+        assertFailsWith<IllegalArgumentException> { AiTestFixture.storyArticle().summarizedIn(1).exclude() }
     }
 
     @Test

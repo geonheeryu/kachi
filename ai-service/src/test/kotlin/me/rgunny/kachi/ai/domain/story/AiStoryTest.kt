@@ -196,4 +196,36 @@ class AiStoryTest {
             assertEquals(AiTestFixture.STORY_ID, placeholder.mergedInto)
         }
     }
+
+    @Nested
+    @DisplayName("acceptExcluded()")
+    inner class AcceptExcluded {
+
+        @Test
+        @DisplayName("요약하지 않는 기사는 기사 수만 올리고 미요약 수와 기준 시각을 그대로 둔다")
+        fun keepPending() {
+            val story = AiTestFixture.aiStory(attachedAt = now)
+
+            val accepted = story.acceptExcluded(listOf(AiKeyword.of("NVIDIA")), 2, now.plusSeconds(10))
+
+            assertEquals(2, accepted.articleCount)
+            assertEquals(1, accepted.pendingCount)
+            assertEquals(now, accepted.oldestPendingAt)
+            assertEquals(now.plusSeconds(10), accepted.updatedAt)
+            assertEquals(story.version + 1, accepted.version)
+        }
+
+        @Test
+        @DisplayName("새 키워드가 붙은 기사와 흡수된 story는 거부한다")
+        fun rejectNewKeywordOrMerged() {
+            val story = AiTestFixture.aiStory()
+
+            assertFailsWith<IllegalArgumentException> {
+                story.acceptExcluded(listOf(AiKeyword.of("NVIDIA"), AiKeyword.of("GPU")), 2, now)
+            }
+            assertFailsWith<IllegalArgumentException> {
+                story.mergeInto(AiTestFixture.OTHER_STORY_ID, now).acceptExcluded(listOf(AiKeyword.of("NVIDIA")), 2, now)
+            }
+        }
+    }
 }
