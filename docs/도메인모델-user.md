@@ -139,6 +139,27 @@ _Value Object_
 - `value`: OAuth provider가 발급한 사용자 식별 문자열
 - `of()`: trim 정규화. 빈 값 불가, 255자 이하.
 
+## 관리자 애그리거트
+
+### 관리자(Admin) (계획, 미구현)
+
+_Aggregate Root_
+
+운영 API를 부르는 계정이다. `User`와 `AdminCredential`에 나뉜 관리자의 값과 규칙을 모은다.
+
+#### 속성(Attributes)
+
+- `id`: `UserId` 관리자 식별자. 채널 바인딩과 알림의 수신자, 토큰의 subject에 쓴다
+- `loginId`: `AdminLoginId` 로그인 아이디 - Natural ID
+- `passwordHash`: `PasswordHash` 비밀번호의 해시
+- `attemptCount`: 마지막 성공이나 거부 뒤에 비밀번호를 확인한 횟수
+- `lockedUntil`: 로그인 거부가 끝나는 시각
+
+#### 규칙(Rules)
+
+- 관리자는 한 명이다 (저장소 제약으로 방어한다).
+- 설정의 로그인 아이디나 비밀번호를 바꿔도 식별자와 채널 바인딩은 유지한다.
+
 ## 관리자 로그인 정보 애그리거트
 
 ### 관리자 로그인 정보(AdminCredential)
