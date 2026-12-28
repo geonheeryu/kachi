@@ -9,7 +9,7 @@
 - 원본에서 센 값 넷은 `events.csv`로 확인할 수 없다.
   - 제목 번호 777은 `Trump`다.
   - 기사 788건은 발행하고 하루가 지나 수집했다(`kachi_story.story_articles`의 `collectedAt`과 `publishedAt`의 차이).
-  - 그 기동에서 저장한 버전은 807개다(`kachi_ai.story_summaries`의 문서 수). 지금 규칙으로 계산한 요약은 817회다.
+  - 그 기동에서 저장한 버전은 807개다(`kachi_ai.story_summaries`의 document 수). 지금 규칙으로 계산한 요약은 817회다.
   - 합쳐진 story 가운데 28개는 두 story에 모두 `DEVELOPMENT` 버전이 있다(`kachi_ai.stories`의 `mergedInto`와 `story_summaries`).
 - 기사 1,063건은 처음 2시간에 들어왔다. 빈 상태에서 기동하면 그동안 쌓인 기사가 한꺼번에 들어오기 때문이다. 그래서 결과를 구간으로 나눈다.
 - 제목 번호는 글자와 숫자만 남긴 제목이 같으면 같다. ADR 083은 부호와 소수점도 비교하므로 실제로 빠지는 기사는 이보다 많지 않다.
