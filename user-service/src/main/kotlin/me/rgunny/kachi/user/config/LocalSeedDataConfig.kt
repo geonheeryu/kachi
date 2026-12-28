@@ -23,9 +23,7 @@ import me.rgunny.kachi.user.domain.Nickname
 import me.rgunny.kachi.user.domain.Subscription
 import me.rgunny.kachi.user.domain.SubscriptionChannel
 import me.rgunny.kachi.user.domain.User
-import me.rgunny.kachi.user.domain.UserId
 import me.rgunny.kachi.user.domain.UserRole
-import me.rgunny.kachi.user.domain.UserStatus
 import org.slf4j.LoggerFactory
 import org.springframework.boot.ApplicationRunner
 import org.springframework.boot.context.properties.EnableConfigurationProperties
@@ -36,13 +34,13 @@ import org.springframework.context.annotation.Profile
 /**
  * 로컬 개발용 시드 데이터.
  *
- * `local` 프로파일에서 기동할 때 시드 키워드와 시드 사용자 둘(구독자, 관리자)을 심는다.
+ * `local` 프로파일에서 기동할 때 시드 키워드와 시드 구독자를 심고, 구독자와 관리자의 채널 바인딩을 맞춘다.
  * 구독자(`subscriber@kachi.local`, USER)는 [UserSeedProperties.subscriberAddresses]에 주소가 설정된 채널의 바인딩을 갖고, 그 채널들로 시드 키워드를 구독한다.
- * 관리자(`admin@kachi.local`, ADMIN)는 [UserSeedProperties.adminAddresses]에 주소가 설정된 채널의 바인딩만 갖고, 시드는 관리자의 구독을 만들거나 고치지 않는다.
+ * 관리자([AdminConfig]가 먼저 만든 계정)는 [UserSeedProperties.adminAddresses]에 주소가 설정된 채널의 바인딩만 갖고, 시드는 관리자의 구독을 만들거나 고치지 않는다.
  * 재기동하면 두 사용자의 바인딩을 각자의 설정에 다시 맞춘다.
  * 주소가 바뀐 채널은 새 주소로 바꾸고, 주소를 비운 채널은 바인딩을 해지한다.
  * 구독자의 구독은 주소가 설정된 채널로 맞추고, 그런 채널이 없으면 비활성화한다.
- * 키워드와 두 사용자는 find-or-create라 재기동해도 중복이 생기지 않는다.
+ * 키워드와 구독자는 find-or-create라 재기동해도 중복이 생기지 않는다.
  * 유스케이스를 거치지 않고 JPA repository를 직접 쓴다.
  */
 @Configuration
@@ -73,14 +71,14 @@ class LocalSeedDataConfig {
                 syncSubscription(subscriptionJpaRepository, subscriber, it, subscriberChannels, now)
             }
 
-            val admin = findOrCreateUser(userJpaRepository, SEED_ADMIN_EMAIL) { newAdmin(now) }
+            val admin = userJpaRepository.findAllByRole(UserRole.ADMIN).single().toDomain()
             val adminChannels = syncBindings(channelBindingJpaRepository, addressCipherPort, admin, adminAddresses, now)
 
             if (subscriberChannels.isEmpty()) {
                 log.warn("Local seed subscriber has no configured address, so no keyword is active and news collection does not run")
             }
             if (adminChannels.isEmpty()) {
-                log.warn("Local seed admin has no configured address, so admin notifications are not sent")
+                log.warn("Admin has no configured address, so admin notifications are not sent")
             }
             log.info(
                 "Local seed data initialized keywords={} subscriberUserId={} subscriberChannels={} subscriberSubscriptionCount={} adminUserId={} adminChannels={}",
@@ -249,29 +247,11 @@ class LocalSeedDataConfig {
         )
     }
 
-    /** `User.restore`로 조립한 ADMIN 역할의 LOCAL 관리자. */
-    private fun newAdmin(registeredAt: Instant): User {
-        return User.restore(
-            id = UserId.newId(),
-            email = Email.of(SEED_ADMIN_EMAIL),
-            nickname = Nickname.of(SEED_ADMIN_NICKNAME),
-            status = UserStatus.ACTIVE,
-            role = UserRole.ADMIN,
-            authProvider = AuthProvider.LOCAL,
-            providerUserId = null,
-            registeredAt = registeredAt,
-            lastLoginAt = null,
-            deactivatedAt = null
-        )
-    }
-
     companion object {
         private val log = LoggerFactory.getLogger(LocalSeedDataConfig::class.java)
 
         private val SEED_KEYWORD_NAMES = listOf("TRUMP", "NVIDIA", "SPACE-X", "TESLA", "이란")
         private const val SEED_SUBSCRIBER_EMAIL = "subscriber@kachi.local"
         private const val SEED_SUBSCRIBER_NICKNAME = "subscriber"
-        private const val SEED_ADMIN_EMAIL = "admin@kachi.local"
-        private const val SEED_ADMIN_NICKNAME = "admin"
     }
 }

@@ -30,7 +30,7 @@ class StoryQuarantineNotificationE2ETest : KachiCycleE2ETestBase() {
         users.bindSlack(user)
         users.subscribe(user, keyword.displayName, setOf(SLACK))
         val admins = users.admins()
-        assertTrue(admins.isNotEmpty(), "local seed 관리자가 있어야 한다")
+        assertTrue(admins.isNotEmpty(), "관리자가 있어야 한다")
         cluster.llm.rejectRequests(marker)
         // 미요약 기사가 MIN_NEW_ARTICLES에 닿은 뒤로 기사 하나마다 즉시 트리거가 한 번 돈다.
         val articleCount = MIN_NEW_ARTICLES + KachiCluster.QUARANTINE_FAILURE_THRESHOLD - 1
