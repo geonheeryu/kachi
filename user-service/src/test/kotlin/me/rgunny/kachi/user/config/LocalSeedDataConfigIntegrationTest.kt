@@ -2,34 +2,33 @@ package me.rgunny.kachi.user.config
 
 import java.time.Clock
 import java.time.Duration
-import java.util.UUID
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import me.rgunny.kachi.user.adapter.outbound.persistence.PersistenceAdapterIntegrationTest
+import me.rgunny.kachi.user.adapter.outbound.persistence.auth.AdminJpaRepository
 import me.rgunny.kachi.user.adapter.outbound.persistence.binding.ChannelBindingJpaRepository
 import me.rgunny.kachi.user.adapter.outbound.persistence.keyword.KeywordJpaRepository
 import me.rgunny.kachi.user.adapter.outbound.persistence.subscription.SubscriptionJpaRepository
-import me.rgunny.kachi.user.adapter.outbound.persistence.user.UserJpaEntity
 import me.rgunny.kachi.user.adapter.outbound.persistence.user.UserJpaRepository
 import me.rgunny.kachi.user.application.port.inbound.internal.model.FindSubscriptionRecipientsQuery
-import me.rgunny.kachi.user.application.port.inbound.internal.model.FindUsersByRoleQuery
+import me.rgunny.kachi.user.application.port.outbound.auth.AdminPersistencePort
 import me.rgunny.kachi.user.application.port.outbound.binding.AddressCipherPort
 import me.rgunny.kachi.user.application.port.outbound.binding.ChannelBindingPersistencePort
 import me.rgunny.kachi.user.application.port.outbound.keyword.KeywordPersistencePort
 import me.rgunny.kachi.user.application.port.outbound.subscription.SubscriptionPersistencePort
-import me.rgunny.kachi.user.application.port.outbound.user.UserPersistencePort
+import me.rgunny.kachi.user.application.service.AdminChannelsQueryService
 import me.rgunny.kachi.user.application.service.SubscriptionRecipientQueryService
-import me.rgunny.kachi.user.application.service.UserChannelsQueryService
+import me.rgunny.kachi.user.domain.Admin
+import me.rgunny.kachi.user.domain.AdminLoginId
 import me.rgunny.kachi.user.domain.ChannelBinding
 import me.rgunny.kachi.user.domain.ChannelBindingStatus
-import me.rgunny.kachi.user.domain.Email
-import me.rgunny.kachi.user.domain.Nickname
+import me.rgunny.kachi.user.domain.PasswordHash
 import me.rgunny.kachi.user.domain.Subscription
 import me.rgunny.kachi.user.domain.SubscriptionChannel
-import me.rgunny.kachi.user.domain.User
+import me.rgunny.kachi.user.domain.UserId
 import me.rgunny.kachi.user.domain.UserRole
 import me.rgunny.kachi.user.fixture.UserTestFixture
 import org.junit.jupiter.api.BeforeEach
@@ -60,7 +59,10 @@ class LocalSeedDataConfigIntegrationTest : PersistenceAdapterIntegrationTest() {
     private lateinit var addressCipherPort: AddressCipherPort
 
     @Autowired
-    private lateinit var userPersistencePort: UserPersistencePort
+    private lateinit var adminJpaRepository: AdminJpaRepository
+
+    @Autowired
+    private lateinit var adminPersistencePort: AdminPersistencePort
 
     @Autowired
     private lateinit var keywordPersistencePort: KeywordPersistencePort
@@ -71,10 +73,11 @@ class LocalSeedDataConfigIntegrationTest : PersistenceAdapterIntegrationTest() {
     @Autowired
     private lateinit var channelBindingPersistencePort: ChannelBindingPersistencePort
 
+    private val admin = Admin.create(AdminLoginId.of("kachi-ops"), PasswordHash.of("{bcrypt}hash"))
+
     @BeforeEach
     fun saveAdmin() {
-        val admin = User.registerAdmin(Email.of(ADMIN_EMAIL), Nickname.of("admin"), UserTestFixture.NOW)
-        userJpaRepository.save(UserJpaEntity.from(admin))
+        adminPersistencePort.save(admin)
         flushAndClear()
     }
 
@@ -86,22 +89,20 @@ class LocalSeedDataConfigIntegrationTest : PersistenceAdapterIntegrationTest() {
         flushAndClear()
 
         assertEquals(UserRole.USER, assertNotNull(userJpaRepository.findByEmail(SUBSCRIBER_EMAIL)).role)
-        assertTrue(SubscriptionChannel.entries.all { binding(SUBSCRIBER_EMAIL, it).status == ChannelBindingStatus.ACTIVE })
-        assertEquals(keywordJpaRepository.findAll().size, subscriptions(SUBSCRIBER_EMAIL).size)
-        assertTrue(subscriptions(SUBSCRIBER_EMAIL).all { it.enabled && it.channels == SubscriptionChannel.entries.toSet() })
-        assertEquals(2, userJpaRepository.findAll().size)
+        assertTrue(SubscriptionChannel.entries.all { binding(subscriberId(), it).status == ChannelBindingStatus.ACTIVE })
+        assertEquals(keywordJpaRepository.findAll().size, subscriptions(subscriberId()).size)
+        assertTrue(subscriptions(subscriberId()).all { it.enabled && it.channels == SubscriptionChannel.entries.toSet() })
+        assertEquals(1, userJpaRepository.count())
     }
 
     @Test
-    @DisplayName("관리자는 ADMIN 역할로 설정된 세 채널의 바인딩만 갖고 구독은 없다")
+    @DisplayName("관리자는 설정된 세 채널의 바인딩만 갖고 구독은 없다")
     fun seedAdminBindingsOnly() {
         runSeed(configured(), UserTestFixture.CLOCK)
         flushAndClear()
 
-        assertEquals(UserRole.ADMIN, assertNotNull(userJpaRepository.findByEmail(ADMIN_EMAIL)).role)
-        assertEquals(listOf(ADMIN_EMAIL), userJpaRepository.findAllByRole(UserRole.ADMIN).map { it.email })
-        assertTrue(SubscriptionChannel.entries.all { binding(ADMIN_EMAIL, it).status == ChannelBindingStatus.ACTIVE })
-        assertEquals(0, subscriptionJpaRepository.findAllByUserId(userId(ADMIN_EMAIL)).size)
+        assertTrue(SubscriptionChannel.entries.all { binding(admin.id, it).status == ChannelBindingStatus.ACTIVE })
+        assertTrue(subscriptions(admin.id).isEmpty())
     }
 
     @Test
@@ -110,12 +111,12 @@ class LocalSeedDataConfigIntegrationTest : PersistenceAdapterIntegrationTest() {
         runSeed(configured(), UserTestFixture.CLOCK)
         flushAndClear()
 
-        assertEquals(SUBSCRIBER_SLACK, binding(SUBSCRIBER_EMAIL, SubscriptionChannel.SLACK).address?.value)
-        assertEquals(SUBSCRIBER_DISCORD, binding(SUBSCRIBER_EMAIL, SubscriptionChannel.DISCORD).address?.value)
-        assertEquals(SUBSCRIBER_TELEGRAM, binding(SUBSCRIBER_EMAIL, SubscriptionChannel.TELEGRAM).address?.value)
-        assertEquals(ADMIN_SLACK, binding(ADMIN_EMAIL, SubscriptionChannel.SLACK).address?.value)
-        assertEquals(ADMIN_DISCORD, binding(ADMIN_EMAIL, SubscriptionChannel.DISCORD).address?.value)
-        assertEquals(ADMIN_TELEGRAM, binding(ADMIN_EMAIL, SubscriptionChannel.TELEGRAM).address?.value)
+        assertEquals(SUBSCRIBER_SLACK, binding(subscriberId(), SubscriptionChannel.SLACK).address?.value)
+        assertEquals(SUBSCRIBER_DISCORD, binding(subscriberId(), SubscriptionChannel.DISCORD).address?.value)
+        assertEquals(SUBSCRIBER_TELEGRAM, binding(subscriberId(), SubscriptionChannel.TELEGRAM).address?.value)
+        assertEquals(ADMIN_SLACK, binding(admin.id, SubscriptionChannel.SLACK).address?.value)
+        assertEquals(ADMIN_DISCORD, binding(admin.id, SubscriptionChannel.DISCORD).address?.value)
+        assertEquals(ADMIN_TELEGRAM, binding(admin.id, SubscriptionChannel.TELEGRAM).address?.value)
     }
 
     @Test
@@ -123,25 +124,22 @@ class LocalSeedDataConfigIntegrationTest : PersistenceAdapterIntegrationTest() {
     fun separateAdminAndKeywordRecipients() {
         runSeed(configured(), UserTestFixture.CLOCK)
         flushAndClear()
-        val usersByRole = UserChannelsQueryService(userPersistencePort, channelBindingPersistencePort)
+        val adminChannels = AdminChannelsQueryService(adminPersistencePort, channelBindingPersistencePort)
         val keywordRecipients = SubscriptionRecipientQueryService(keywordPersistencePort, subscriptionPersistencePort, channelBindingPersistencePort)
 
-        val adminIds = usersByRole.findUsersByRole(FindUsersByRoleQuery(UserRole.ADMIN))
-            .map { it.userId.value }
-            .toSet()
+        val adminId = adminChannels.findAdminChannels()?.userId?.value
         val recipientPage = keywordRecipients.findRecipients(
             FindSubscriptionRecipientsQuery(keywords = SEED_KEYWORDS, cursor = null, limit = FindSubscriptionRecipientsQuery.MAX_LIMIT)
         )
         val recipientIds = recipientPage.recipients.map { it.userId.value }.toSet()
 
         assertEquals(SEED_KEYWORDS.size, recipientPage.keywords.size)
-        assertEquals(setOf(userId(ADMIN_EMAIL)), adminIds)
-        assertEquals(setOf(userId(SUBSCRIBER_EMAIL)), recipientIds)
-        assertTrue(adminIds.intersect(recipientIds).isEmpty())
+        assertEquals(admin.id.value, adminId)
+        assertEquals(setOf(subscriberId().value), recipientIds)
     }
 
     @Test
-    @DisplayName("주소가 설정된 채널에만 사용자별 바인딩을 심고 구독자는 그 채널들로만 구독한다")
+    @DisplayName("주소가 설정된 채널에만 구독자와 관리자의 바인딩을 심고 구독자는 그 채널들로만 구독한다")
     fun seedOnlyConfiguredChannels() {
         runSeed(
             properties(
@@ -152,11 +150,11 @@ class LocalSeedDataConfigIntegrationTest : PersistenceAdapterIntegrationTest() {
         )
         flushAndClear()
 
-        assertEquals(listOf(SubscriptionChannel.TELEGRAM), channelBindingJpaRepository.findAllByUserId(userId(SUBSCRIBER_EMAIL)).map { it.channel })
-        assertEquals(listOf(SubscriptionChannel.SLACK), channelBindingJpaRepository.findAllByUserId(userId(ADMIN_EMAIL)).map { it.channel })
-        assertEquals(keywordJpaRepository.findAll().size, subscriptions(SUBSCRIBER_EMAIL).size)
-        assertTrue(subscriptions(SUBSCRIBER_EMAIL).all { it.channels == setOf(SubscriptionChannel.TELEGRAM) })
-        assertTrue(subscriptions(ADMIN_EMAIL).isEmpty())
+        assertEquals(listOf(SubscriptionChannel.TELEGRAM), channelBindingJpaRepository.findAllByUserId(subscriberId().value).map { it.channel })
+        assertEquals(listOf(SubscriptionChannel.SLACK), channelBindingJpaRepository.findAllByUserId(admin.id.value).map { it.channel })
+        assertEquals(keywordJpaRepository.findAll().size, subscriptions(subscriberId()).size)
+        assertTrue(subscriptions(subscriberId()).all { it.channels == setOf(SubscriptionChannel.TELEGRAM) })
+        assertTrue(subscriptions(admin.id).isEmpty())
     }
 
     @Test
@@ -166,7 +164,7 @@ class LocalSeedDataConfigIntegrationTest : PersistenceAdapterIntegrationTest() {
         flushAndClear()
 
         assertTrue(keywordJpaRepository.findAll().isNotEmpty())
-        assertEquals(setOf(SUBSCRIBER_EMAIL, ADMIN_EMAIL), userJpaRepository.findAll().map { it.email }.toSet())
+        assertEquals(listOf(SUBSCRIBER_EMAIL), userJpaRepository.findAll().map { it.email })
         assertTrue(channelBindingJpaRepository.findAll().isEmpty())
         assertTrue(subscriptionJpaRepository.findAll().isEmpty())
         assertTrue(keywordJpaRepository.findAllWithEnabledSubscription().isEmpty())
@@ -182,9 +180,9 @@ class LocalSeedDataConfigIntegrationTest : PersistenceAdapterIntegrationTest() {
         flushAndClear()
 
         assertTrue(keywordJpaRepository.findAllWithEnabledSubscription().isEmpty())
-        assertTrue(SubscriptionChannel.entries.all { binding(SUBSCRIBER_EMAIL, it).status == ChannelBindingStatus.REVOKED })
-        assertTrue(SubscriptionChannel.entries.all { binding(ADMIN_EMAIL, it).status == ChannelBindingStatus.ACTIVE })
-        assertEquals(ADMIN_SLACK, binding(ADMIN_EMAIL, SubscriptionChannel.SLACK).address?.value)
+        assertTrue(SubscriptionChannel.entries.all { binding(subscriberId(), it).status == ChannelBindingStatus.REVOKED })
+        assertTrue(SubscriptionChannel.entries.all { binding(admin.id, it).status == ChannelBindingStatus.ACTIVE })
+        assertEquals(ADMIN_SLACK, binding(admin.id, SubscriptionChannel.SLACK).address?.value)
     }
 
     @Test
@@ -197,16 +195,16 @@ class LocalSeedDataConfigIntegrationTest : PersistenceAdapterIntegrationTest() {
         runSeed(properties(subscriber = subscriberAddresses()), later)
         flushAndClear()
 
-        assertTrue(SubscriptionChannel.entries.all { binding(ADMIN_EMAIL, it).status == ChannelBindingStatus.REVOKED })
-        assertTrue(SubscriptionChannel.entries.all { binding(SUBSCRIBER_EMAIL, it).status == ChannelBindingStatus.ACTIVE })
-        assertEquals(UserTestFixture.NOW, binding(SUBSCRIBER_EMAIL, SubscriptionChannel.SLACK).boundAt)
-        assertEquals(SUBSCRIBER_SLACK, binding(SUBSCRIBER_EMAIL, SubscriptionChannel.SLACK).address?.value)
-        assertTrue(subscriptions(SUBSCRIBER_EMAIL).all { it.enabled && it.channels == SubscriptionChannel.entries.toSet() })
+        assertTrue(SubscriptionChannel.entries.all { binding(admin.id, it).status == ChannelBindingStatus.REVOKED })
+        assertTrue(SubscriptionChannel.entries.all { binding(subscriberId(), it).status == ChannelBindingStatus.ACTIVE })
+        assertEquals(UserTestFixture.NOW, binding(subscriberId(), SubscriptionChannel.SLACK).boundAt)
+        assertEquals(SUBSCRIBER_SLACK, binding(subscriberId(), SubscriptionChannel.SLACK).address?.value)
+        assertTrue(subscriptions(subscriberId()).all { it.enabled && it.channels == SubscriptionChannel.entries.toSet() })
         assertEquals(keywordJpaRepository.findAll().size, keywordJpaRepository.findAllWithEnabledSubscription().size)
     }
 
     @Test
-    @DisplayName("주소를 더하고 다시 실행하면 두 사용자 모두 그 채널의 바인딩을 심고, 구독자는 구독 채널에 더한다")
+    @DisplayName("주소를 더하고 다시 실행하면 구독자와 관리자 모두 그 채널의 바인딩을 심고, 구독자는 구독 채널에 더한다")
     fun addChannelOnRerun() {
         runSeed(telegramOnly(), UserTestFixture.CLOCK)
         flushAndClear()
@@ -214,14 +212,14 @@ class LocalSeedDataConfigIntegrationTest : PersistenceAdapterIntegrationTest() {
         runSeed(configured(), UserTestFixture.CLOCK)
         flushAndClear()
 
-        assertTrue(SubscriptionChannel.entries.all { binding(SUBSCRIBER_EMAIL, it).status == ChannelBindingStatus.ACTIVE })
-        assertTrue(SubscriptionChannel.entries.all { binding(ADMIN_EMAIL, it).status == ChannelBindingStatus.ACTIVE })
-        assertTrue(subscriptions(SUBSCRIBER_EMAIL).all { it.enabled && it.channels == SubscriptionChannel.entries.toSet() })
-        assertTrue(subscriptions(ADMIN_EMAIL).isEmpty())
+        assertTrue(SubscriptionChannel.entries.all { binding(subscriberId(), it).status == ChannelBindingStatus.ACTIVE })
+        assertTrue(SubscriptionChannel.entries.all { binding(admin.id, it).status == ChannelBindingStatus.ACTIVE })
+        assertTrue(subscriptions(subscriberId()).all { it.enabled && it.channels == SubscriptionChannel.entries.toSet() })
+        assertTrue(subscriptions(admin.id).isEmpty())
     }
 
     @Test
-    @DisplayName("주소를 비우고 다시 실행하면 두 사용자 모두 그 채널의 바인딩을 해지하고, 구독자는 구독 채널에서 뺀다")
+    @DisplayName("주소를 비우고 다시 실행하면 구독자와 관리자 모두 그 채널의 바인딩을 해지하고, 구독자는 구독 채널에서 뺀다")
     fun removeChannelOnRerun() {
         runSeed(configured(), UserTestFixture.CLOCK)
         flushAndClear()
@@ -229,18 +227,18 @@ class LocalSeedDataConfigIntegrationTest : PersistenceAdapterIntegrationTest() {
         runSeed(telegramOnly(), UserTestFixture.CLOCK)
         flushAndClear()
 
-        listOf(SUBSCRIBER_EMAIL, ADMIN_EMAIL).forEach { email ->
-            assertEquals(ChannelBindingStatus.REVOKED, binding(email, SubscriptionChannel.SLACK).status)
-            assertNull(binding(email, SubscriptionChannel.SLACK).address)
-            assertEquals(ChannelBindingStatus.REVOKED, binding(email, SubscriptionChannel.DISCORD).status)
-            assertEquals(ChannelBindingStatus.ACTIVE, binding(email, SubscriptionChannel.TELEGRAM).status)
+        listOf(subscriberId(), admin.id).forEach { userId ->
+            assertEquals(ChannelBindingStatus.REVOKED, binding(userId, SubscriptionChannel.SLACK).status)
+            assertNull(binding(userId, SubscriptionChannel.SLACK).address)
+            assertEquals(ChannelBindingStatus.REVOKED, binding(userId, SubscriptionChannel.DISCORD).status)
+            assertEquals(ChannelBindingStatus.ACTIVE, binding(userId, SubscriptionChannel.TELEGRAM).status)
         }
-        assertTrue(subscriptions(SUBSCRIBER_EMAIL).all { it.enabled && it.channels == setOf(SubscriptionChannel.TELEGRAM) })
-        assertTrue(subscriptions(ADMIN_EMAIL).isEmpty())
+        assertTrue(subscriptions(subscriberId()).all { it.enabled && it.channels == setOf(SubscriptionChannel.TELEGRAM) })
+        assertTrue(subscriptions(admin.id).isEmpty())
     }
 
     @Test
-    @DisplayName("주소를 모두 비우고 다시 실행하면 두 사용자의 바인딩을 해지하고 구독자의 구독을 비활성화하며, 주소를 다시 넣으면 되살린다")
+    @DisplayName("주소를 모두 비우고 다시 실행하면 구독자와 관리자의 바인딩을 해지하고 구독자의 구독을 비활성화하며, 주소를 다시 넣으면 되살린다")
     fun disableAndRestoreOnRerun() {
         runSeed(configured(), UserTestFixture.CLOCK)
         flushAndClear()
@@ -248,22 +246,22 @@ class LocalSeedDataConfigIntegrationTest : PersistenceAdapterIntegrationTest() {
         runSeed(UserSeedProperties(), UserTestFixture.CLOCK)
         flushAndClear()
 
-        assertTrue(SubscriptionChannel.entries.all { binding(SUBSCRIBER_EMAIL, it).status == ChannelBindingStatus.REVOKED })
-        assertTrue(SubscriptionChannel.entries.all { binding(ADMIN_EMAIL, it).status == ChannelBindingStatus.REVOKED })
-        assertTrue(subscriptions(SUBSCRIBER_EMAIL).none { it.enabled })
+        assertTrue(SubscriptionChannel.entries.all { binding(subscriberId(), it).status == ChannelBindingStatus.REVOKED })
+        assertTrue(SubscriptionChannel.entries.all { binding(admin.id, it).status == ChannelBindingStatus.REVOKED })
+        assertTrue(subscriptions(subscriberId()).none { it.enabled })
         assertTrue(keywordJpaRepository.findAllWithEnabledSubscription().isEmpty())
 
         runSeed(configured(), UserTestFixture.CLOCK)
         flushAndClear()
 
-        assertTrue(SubscriptionChannel.entries.all { binding(SUBSCRIBER_EMAIL, it).status == ChannelBindingStatus.ACTIVE })
-        assertTrue(SubscriptionChannel.entries.all { binding(ADMIN_EMAIL, it).status == ChannelBindingStatus.ACTIVE })
-        assertTrue(subscriptions(SUBSCRIBER_EMAIL).all { it.enabled && it.channels == SubscriptionChannel.entries.toSet() })
-        assertTrue(subscriptions(ADMIN_EMAIL).isEmpty())
+        assertTrue(SubscriptionChannel.entries.all { binding(subscriberId(), it).status == ChannelBindingStatus.ACTIVE })
+        assertTrue(SubscriptionChannel.entries.all { binding(admin.id, it).status == ChannelBindingStatus.ACTIVE })
+        assertTrue(subscriptions(subscriberId()).all { it.enabled && it.channels == SubscriptionChannel.entries.toSet() })
+        assertTrue(subscriptions(admin.id).isEmpty())
     }
 
     @Test
-    @DisplayName("이미 있는 바인딩의 주소가 설정값과 다르면 사용자마다 자기 설정값으로 바꾼다")
+    @DisplayName("이미 있는 바인딩의 주소가 설정값과 다르면 각자의 설정값으로 바꾼다")
     fun rebindWhenConfiguredAddressDiffers() {
         runSeed(
             properties(
@@ -278,19 +276,19 @@ class LocalSeedDataConfigIntegrationTest : PersistenceAdapterIntegrationTest() {
         runSeed(configured(), later)
         flushAndClear()
 
-        val subscriberBinding = binding(SUBSCRIBER_EMAIL, SubscriptionChannel.SLACK)
-        val adminBinding = binding(ADMIN_EMAIL, SubscriptionChannel.SLACK)
+        val subscriberBinding = binding(subscriberId(), SubscriptionChannel.SLACK)
+        val adminBinding = binding(admin.id, SubscriptionChannel.SLACK)
         assertEquals(SUBSCRIBER_SLACK, subscriberBinding.address?.value)
         assertEquals(ADMIN_SLACK, adminBinding.address?.value)
         assertEquals(later.instant(), subscriberBinding.boundAt)
         assertEquals(later.instant(), adminBinding.boundAt)
-        listOf(SUBSCRIBER_EMAIL, ADMIN_EMAIL).forEach { email ->
-            assertEquals(1, channelBindingJpaRepository.findAllByUserId(userId(email)).count { it.channel == SubscriptionChannel.SLACK })
+        listOf(subscriberId(), admin.id).forEach { userId ->
+            assertEquals(1, channelBindingJpaRepository.findAllByUserId(userId.value).count { it.channel == SubscriptionChannel.SLACK })
         }
     }
 
     @Test
-    @DisplayName("주소가 같으면 다시 저장하지 않아 두 사용자의 boundAt이 그대로다")
+    @DisplayName("주소가 같으면 다시 저장하지 않아 구독자와 관리자의 boundAt이 그대로다")
     fun keepBindingWhenAddressIsSame() {
         runSeed(configured(), UserTestFixture.CLOCK)
         flushAndClear()
@@ -299,8 +297,8 @@ class LocalSeedDataConfigIntegrationTest : PersistenceAdapterIntegrationTest() {
         runSeed(configured(), later)
         flushAndClear()
 
-        assertEquals(UserTestFixture.NOW, binding(SUBSCRIBER_EMAIL, SubscriptionChannel.SLACK).boundAt)
-        assertEquals(UserTestFixture.NOW, binding(ADMIN_EMAIL, SubscriptionChannel.SLACK).boundAt)
+        assertEquals(UserTestFixture.NOW, binding(subscriberId(), SubscriptionChannel.SLACK).boundAt)
+        assertEquals(UserTestFixture.NOW, binding(admin.id, SubscriptionChannel.SLACK).boundAt)
     }
 
     @Test
@@ -322,6 +320,7 @@ class LocalSeedDataConfigIntegrationTest : PersistenceAdapterIntegrationTest() {
     private fun runSeed(properties: UserSeedProperties, clock: Clock) {
         LocalSeedDataConfig().localSeedDataInitializer(
             userJpaRepository = userJpaRepository,
+            adminJpaRepository = adminJpaRepository,
             channelBindingJpaRepository = channelBindingJpaRepository,
             keywordJpaRepository = keywordJpaRepository,
             subscriptionJpaRepository = subscriptionJpaRepository,
@@ -331,17 +330,17 @@ class LocalSeedDataConfigIntegrationTest : PersistenceAdapterIntegrationTest() {
         ).run(DefaultApplicationArguments())
     }
 
-    private fun userId(email: String): UUID {
-        return assertNotNull(userJpaRepository.findByEmail(email)).id
+    private fun subscriberId(): UserId {
+        return assertNotNull(userJpaRepository.findByEmail(SUBSCRIBER_EMAIL)).toDomain().id
     }
 
-    private fun binding(email: String, channel: SubscriptionChannel): ChannelBinding {
-        val entity = assertNotNull(channelBindingJpaRepository.findByUserIdAndChannel(userId(email), channel))
+    private fun binding(userId: UserId, channel: SubscriptionChannel): ChannelBinding {
+        val entity = assertNotNull(channelBindingJpaRepository.findByUserIdAndChannel(userId.value, channel))
         return entity.toDomain(addressCipherPort)
     }
 
-    private fun subscriptions(email: String): List<Subscription> {
-        return subscriptionJpaRepository.findAllByUserId(userId(email)).map { it.toDomain() }
+    private fun subscriptions(userId: UserId): List<Subscription> {
+        return subscriptionJpaRepository.findAllByUserId(userId.value).map { it.toDomain() }
     }
 
     private fun configured(): UserSeedProperties {
@@ -373,7 +372,6 @@ class LocalSeedDataConfigIntegrationTest : PersistenceAdapterIntegrationTest() {
     private companion object {
         val SEED_KEYWORDS = listOf("TRUMP", "NVIDIA", "SPACE-X", "TESLA", "이란")
         const val SUBSCRIBER_EMAIL = "subscriber@kachi.local"
-        const val ADMIN_EMAIL = "admin@kachi.local"
         const val PREVIOUS_SUBSCRIBER_SLACK = "https://hooks.slack.com/services/LOCAL/SEED/subscriber-previous"
         const val PREVIOUS_ADMIN_SLACK = "https://hooks.slack.com/services/LOCAL/SEED/admin-previous"
         const val SUBSCRIBER_SLACK = "https://hooks.slack.com/services/T111/B222/subscriber"

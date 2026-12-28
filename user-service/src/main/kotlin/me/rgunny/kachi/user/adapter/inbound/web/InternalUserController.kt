@@ -1,10 +1,9 @@
 package me.rgunny.kachi.user.adapter.inbound.web
 
+import me.rgunny.kachi.user.adapter.inbound.web.dto.RecipientRole
 import me.rgunny.kachi.user.adapter.inbound.web.dto.UserChannelsResponse
 import me.rgunny.kachi.user.adapter.inbound.web.response.ApiResponse
-import me.rgunny.kachi.user.application.port.inbound.internal.FindUsersByRoleUseCase
-import me.rgunny.kachi.user.application.port.inbound.internal.model.FindUsersByRoleQuery
-import me.rgunny.kachi.user.domain.UserRole
+import me.rgunny.kachi.user.application.port.inbound.internal.FindAdminChannelsUseCase
 import org.springframework.http.ResponseEntity
 import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.RequestParam
@@ -17,15 +16,16 @@ import org.springframework.web.bind.annotation.RestController
  */
 @RestController
 class InternalUserController(
-    private val findUsersByRoleUseCase: FindUsersByRoleUseCase
+    private val findAdminChannelsUseCase: FindAdminChannelsUseCase
 ) {
 
     @GetMapping(ApiPaths.INTERNAL_USERS, version = ApiVersions.V1)
     fun findUsersByRole(
-        @RequestParam role: UserRole
+        @RequestParam role: RecipientRole
     ): ResponseEntity<ApiResponse<List<UserChannelsResponse>>> {
-        val response = findUsersByRoleUseCase.findUsersByRole(FindUsersByRoleQuery(role))
-            .map(UserChannelsResponse::from)
+        val response = when (role) {
+            RecipientRole.ADMIN -> listOfNotNull(findAdminChannelsUseCase.findAdminChannels())
+        }.map(UserChannelsResponse::from)
 
         return ResponseEntity.ok(ApiResponse.success(response))
     }

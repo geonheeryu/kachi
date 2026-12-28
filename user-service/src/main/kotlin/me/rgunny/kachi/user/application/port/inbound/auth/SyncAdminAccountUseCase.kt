@@ -3,14 +3,14 @@ package me.rgunny.kachi.user.application.port.inbound.auth
 import me.rgunny.kachi.user.application.port.inbound.auth.model.SyncAdminAccountCommand
 
 /**
- * 관리자 계정을 설정에 적힌 하나로 맞추는 유스케이스 포트.
+ * 관리자를 설정에 맞추는 유스케이스 포트.
  */
 interface SyncAdminAccountUseCase {
 
     /**
-     * 설정의 관리자를 만들거나 비밀번호를 맞추고, 설정에 없는 관리자를 지우는 함수.
+     * 관리자를 만들거나 로그인 아이디와 비밀번호를 설정으로 바꾸는 함수.
      *
-     * 지운 관리자의 구독과 채널 바인딩은 되살릴 수 없다.
+     * 함께 뜬 다른 인스턴스가 관리자를 먼저 만들면 저장소 제약 위반으로 실패하고, 다시 부르면 그 관리자를 맞춘다.
      */
     fun sync(command: SyncAdminAccountCommand)
 }
