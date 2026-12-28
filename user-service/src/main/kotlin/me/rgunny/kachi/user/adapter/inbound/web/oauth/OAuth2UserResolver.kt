@@ -35,6 +35,7 @@ class OAuth2UserResolver(
                 authProvider = OAuth2UserInfoFactory.authProvider(registrationId),
                 providerUserId = userInfo.providerId,
                 email = userInfo.email,
+                emailVerified = userInfo.emailVerified,
                 nickname = userInfo.nickname
             )
         )

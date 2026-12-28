@@ -26,6 +26,7 @@ class OAuth2UserResolverTest {
         val attributes = mapOf(
             "sub" to "google-123",
             "email" to "rgunny@kachi.com",
+            "email_verified" to true,
             "name" to "rgunny"
         )
 
@@ -37,6 +38,7 @@ class OAuth2UserResolverTest {
         assertEquals(AuthProvider.GOOGLE, useCase.command?.authProvider)
         assertEquals("google-123", useCase.command?.providerUserId)
         assertEquals("rgunny@kachi.com", useCase.command?.email)
+        assertEquals(true, useCase.command?.emailVerified)
         assertEquals("rgunny", useCase.command?.nickname)
     }
 

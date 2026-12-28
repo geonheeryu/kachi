@@ -35,6 +35,7 @@ _Aggregate Root_
 #### 규칙(Rules)
 
 - 이메일은 중복될 수 없다 (저장소 unique 제약으로 방어한다).
+- OAuth 사용자는 provider가 확인한 이메일로만 등록한다 (application 계층에서 강제한다).
 - `LOCAL` 사용자는 provider user id를 가질 수 없고, OAuth 사용자는 반드시 가져야 한다.
 - `ADMIN`은 `LOCAL` 사용자만 될 수 있다.
 - 관리자는 탈퇴할 수 없다 (계획, 미구현).
