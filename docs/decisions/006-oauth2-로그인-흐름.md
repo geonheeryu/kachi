@@ -83,6 +83,8 @@ email에는 별도 unique 제약을 유지한다.
 
 ### token 발급 책임 분리
 
+> ADR 079로 대체
+
 OAuth2 성공 handler가 직접 JWT를 만들고 Redis에 refresh token을 저장하면 인증 adapter에 token 정책이 섞인다.
 
 token 발급과 refresh token 저장은 이미 application 계층의 `IssueAuthTokensUseCase`가 담당한다.
