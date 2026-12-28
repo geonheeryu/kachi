@@ -8,7 +8,7 @@ import me.rgunny.kachi.user.domain.UserId
  */
 interface AdminPersistencePort {
 
-    /** 관리자의 식별자(관리자가 없으면 null). */
+    /** 관리자의 식별자를 조회하는 함수(관리자가 없으면 null). */
     fun findId(): UserId?
 
     /**

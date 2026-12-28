@@ -106,7 +106,7 @@ class AdminPersistenceAdapterIntegrationTest : PersistenceAdapterIntegrationTest
                 }
             }
 
-            assertEquals(List(CREATORS - 1) { true }, failures.map { it is DataIntegrityViolationException })
+            assertEquals(List(CREATORS - 1) { DataIntegrityViolationException::class }, failures.map { it::class })
             assertEquals(1, adminJpaRepository.count())
         } finally {
             adminJpaRepository.deleteAll()
@@ -124,7 +124,7 @@ class AdminPersistenceAdapterIntegrationTest : PersistenceAdapterIntegrationTest
 
             val failures = runConcurrently(CONCURRENT_ATTEMPTS) {
                 transaction.executeWithoutResult {
-                    // 잠그기 전에 식별자를 읽어도 다른 트랜잭션이 커밋한 횟수를 받는지 확인
+                    // lock을 잡기 전에 식별자를 읽어도 다른 트랜잭션이 커밋한 횟수를 받는지 확인
                     assertNotNull(adminPersistenceAdapter.findId())
                     adminPersistenceAdapter.save(assertNotNull(adminPersistenceAdapter.findForUpdate()).attempt(now))
                 }
@@ -138,7 +138,6 @@ class AdminPersistenceAdapterIntegrationTest : PersistenceAdapterIntegrationTest
         }
     }
 
-    /** [count]개의 thread로 [task]를 함께 돌리고 실패한 것의 예외를 돌려주는 함수. */
     private fun runConcurrently(count: Int, task: (Int) -> Unit): List<Throwable> {
         return Executors.newFixedThreadPool(count).use { executor ->
             executor.invokeAll(List(count) { index -> Callable { runCatching { task(index) }.exceptionOrNull() } })
