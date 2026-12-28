@@ -353,6 +353,7 @@ Refresh token은 Redis에 저장되며, 재발급 시 기존 token을 폐기하�
 MySQL:
 
 - `users`
+- `admins` (미사용. 관리자의 로그인 정보는 `admin_credentials`에 저장)
 - `admin_credentials` (관리자 비밀번호의 해시와 로그인 시도 횟수)
 - `keywords` (canonical)
 - `subscriptions`, `subscription_channels`
