@@ -215,7 +215,7 @@ GET {KACHI_USER_SERVICE_BASE_URL}/api/v1/internal/keywords/active
 X-Internal-Token: {KACHI_SERVICE_TOKEN_COLLECTOR}
 ```
 
-`user-service`는 local 프로필로 기동할 때 활성 키워드 `TRUMP`, `NVIDIA`, `SPACE-X`, `TESLA`, `이란`, `쿠바`, `호르무즈`, `브렌트유`, `국제유가`를 만든다.
+`user-service`는 local 프로필로 기동할 때 키워드 `TRUMP`, `NVIDIA`, `SPACE-X`, `TESLA`, `이란`, `쿠바`, `호르무즈`, `브렌트유`, `국제유가`를 만든다. 구독자의 채널 주소(`KACHI_SUBSCRIBER_*`)가 하나라도 있으면 이 키워드들이 활성 키워드가 된다.
 
 설정:
 
