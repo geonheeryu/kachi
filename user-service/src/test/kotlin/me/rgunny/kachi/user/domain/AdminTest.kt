@@ -58,25 +58,30 @@ class AdminTest {
     @Test
     @DisplayName("열 번째 시도의 비밀번호가 맞으면 횟수와 거부를 지운다")
     fun clearAttemptsOnSuccess() {
-        val succeeded = attempt(admin, times = 10).succeed()
+        val locked = attempt(admin, times = 10)
+        val succeeded = locked.succeed()
 
         assertEquals(0, succeeded.attemptCount)
         assertNull(succeeded.lockedUntil)
         assertEquals(loginId, succeeded.loginId)
         assertEquals(hash, succeeded.passwordHash)
+        assertTrue(locked.isLocked(now))
     }
 
     @Test
     @DisplayName("로그인 아이디와 비밀번호를 바꾸면 식별자는 그대로이고 횟수와 거부를 지운다")
     fun keepIdOnLoginChange() {
-        val changed = attempt(admin, times = 10)
-            .changeLogin(AdminLoginId.of("kachi-ops-2"), PasswordHash.of("{bcrypt}second"))
+        val locked = attempt(admin, times = 10)
+        val changed = locked.changeLogin(AdminLoginId.of("kachi-ops-2"), PasswordHash.of("{bcrypt}second"))
 
         assertEquals(admin.id, changed.id)
         assertEquals(AdminLoginId.of("kachi-ops-2"), changed.loginId)
         assertEquals(PasswordHash.of("{bcrypt}second"), changed.passwordHash)
         assertEquals(0, changed.attemptCount)
         assertNull(changed.lockedUntil)
+        assertEquals(loginId, locked.loginId)
+        assertEquals(hash, locked.passwordHash)
+        assertEquals(10, locked.attemptCount)
     }
 
     @Test

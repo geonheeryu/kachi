@@ -17,7 +17,7 @@ class AdminLoginIdTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = ["", "   ", "kachi ops", "admin@kachi.test", "관리자", "ádmin"])
+    @ValueSource(strings = ["", "   ", "kachi ops", "admin@kachi.test", "관리자", "ádmin", "\u212Aachi"])
     @DisplayName("로그인 아이디는 빈 값이나 허용하지 않은 문자를 가질 수 없다")
     fun rejectInvalidCharacters(value: String) {
         assertFailsWith<IllegalArgumentException> { AdminLoginId.of(value) }
