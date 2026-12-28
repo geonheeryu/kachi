@@ -29,8 +29,9 @@ import java.time.Instant
 /**
  * 구독 등록·수정·삭제.
  *
- * 등록은 원문을 정규화해 canonical 키워드를 찾거나 만들고, 그 키워드에 사용자의 구독을 건다. 키워드 생성과 구독 저장이
- * 한 트랜잭션이라 키워드만 남고 구독이 없는 상태가 생기지 않는다. 같은 사용자의 같은 canonical 키워드는 한 번만 구독된다.
+ * 등록은 원문을 정규화해 canonical 키워드를 찾거나 만들고, 그 키워드에 사용자의 구독을 건다.
+ * 키워드 생성과 구독 저장이 한 트랜잭션이라 키워드만 남고 구독이 없는 상태가 생기지 않는다.
+ * 같은 사용자의 같은 canonical 키워드는 한 번만 구독된다.
  * 구독 채널은 등록·변경 시점에 그 사용자의 바인딩이 ACTIVE여야 한다.
  * 바인딩이 나중에 해지돼도 구독은 그대로 두고, 수신처 조회가 그 채널을 걸러낸다.
  */
@@ -69,7 +70,11 @@ class SubscriptionCommandService(
         return SubscriptionResult.of(subscriptionPersistencePort.save(subscription), keyword)
     }
 
-    /** 소유자만 수정할 수 있고, 채널과 활성 여부를 각각 독립적으로 바꾼다. 응답에 키워드 이름을 싣기 위해 키워드를 다시 읽는다. */
+    /**
+     * 구독의 채널과 활성 여부를 각각 바꾸는 함수.
+     *
+     * 응답에 이름을 싣기 위해 키워드를 다시 읽는다.
+     */
     override fun update(command: UpdateSubscriptionCommand): SubscriptionResult {
         val subscription = getOwnedForUpdate(command.subscriptionId, command.userId)
 

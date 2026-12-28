@@ -317,6 +317,23 @@ class SubscriptionCommandServiceTest {
 
             assertNotNull(subscriptionPort.findById(subscription.id))
         }
+
+        @Test
+        @DisplayName("소유자가 활성 사용자가 아니면 지울 수 없다")
+        fun rejectInactiveOwner() {
+            val subscriptionPort = FakeSubscriptionPersistencePort(listOf(subscription))
+            val service = service(
+                FakeKeywordPersistencePort(),
+                subscriptionPort,
+                users = mapOf(userId to user(userId, UserStatus.DELETED))
+            )
+
+            assertFailsWith<InactiveUserException> {
+                service.delete(DeleteSubscriptionCommand(subscription.id, userId))
+            }
+
+            assertNotNull(subscriptionPort.findById(subscription.id))
+        }
     }
 
     /** 기본값은 사용자가 SLACK·DISCORD 바인딩을 모두 가진 상태다. 바인딩 검증 시나리오만 [bindings]를 바꾼다. */
