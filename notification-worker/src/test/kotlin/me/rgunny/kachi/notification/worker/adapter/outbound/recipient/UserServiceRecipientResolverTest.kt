@@ -11,10 +11,14 @@ import me.rgunny.kachi.notification.worker.support.CapturingJsonExchangeFunction
 import me.rgunny.kachi.notification.worker.support.jsonExchangeFunction
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.ValueSource
 import org.springframework.http.HttpMethod
 import org.springframework.http.HttpStatus
+import org.springframework.web.reactive.function.client.ClientResponse
 import org.springframework.web.reactive.function.client.ExchangeFunction
 import org.springframework.web.reactive.function.client.WebClient
+import reactor.core.publisher.Mono
 import java.time.Duration
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -82,11 +86,48 @@ class UserServiceRecipientResolverTest {
     }
 
     @Test
-    @DisplayName("404는 Unavailable(NOT_FOUND)이다")
+    @DisplayName("바인딩이 없다는 404는 Unavailable(NOT_FOUND)이다")
     fun notFound() = runBlocking {
         val resolver = resolverOf(jsonExchangeFunction(errorBody("CHANNEL_BINDING_NOT_FOUND"), HttpStatus.NOT_FOUND))
 
         assertEquals(UnavailableRecipient(RecipientUnavailableReason.NOT_FOUND), resolver.resolve(RECIPIENT_ID, NotificationChannel.SLACK))
+    }
+
+    @ParameterizedTest
+    @ValueSource(
+        strings = [
+            """{"success":false,"data":null,"error":{"code":"USER_NOT_FOUND","message":"error"}}""",
+            """{"timestamp":"2026-05-20T00:00:00Z","status":404,"error":"Not Found","path":"/api/v1/internal"}""",
+            "",
+        ],
+    )
+    @DisplayName("바인딩이 없다는 코드가 아닌 404는 RECIPIENT_RESOLVE_FAILED 예외다")
+    fun otherNotFound(body: String) {
+        val resolver = resolverOf(jsonExchangeFunction(body, HttpStatus.NOT_FOUND))
+
+        val exception = assertFailsWith<RecipientResolveException> {
+            runBlocking { resolver.resolve(RECIPIENT_ID, NotificationChannel.SLACK) }
+        }
+
+        assertEquals(RetryFailureCode.RECIPIENT_RESOLVE_FAILED.code, exception.failure.code)
+        assertEquals(404, exception.failure.statusCode)
+    }
+
+    @Test
+    @DisplayName("HTML 본문의 404는 RECIPIENT_RESOLVE_FAILED 예외다")
+    fun htmlNotFound() {
+        val response = ClientResponse.create(HttpStatus.NOT_FOUND)
+            .header("Content-Type", "text/html")
+            .body("<html>Not Found</html>")
+            .build()
+        val resolver = resolverOf(ExchangeFunction { Mono.just(response) })
+
+        val exception = assertFailsWith<RecipientResolveException> {
+            runBlocking { resolver.resolve(RECIPIENT_ID, NotificationChannel.SLACK) }
+        }
+
+        assertEquals(RetryFailureCode.RECIPIENT_RESOLVE_FAILED.code, exception.failure.code)
+        assertEquals(404, exception.failure.statusCode)
     }
 
     @Test

@@ -13,6 +13,7 @@ import me.rgunny.kachi.notification.domain.retry.RetryFailure
 import me.rgunny.kachi.notification.domain.retry.RetryFailureCode
 import org.springframework.core.ParameterizedTypeReference
 import org.springframework.http.HttpStatus
+import org.springframework.http.HttpStatusCode
 import org.springframework.web.reactive.function.client.ClientResponse
 import org.springframework.web.reactive.function.client.WebClient
 import reactor.core.publisher.Mono
@@ -44,7 +45,7 @@ class UserServiceRecipientResolver(
     }
 
     /**
-     * 200이면 본문을, 404면 null을 돌려준다. 그 밖의 응답은 예외다.
+     * 채널 바인딩을 조회하는 함수(바인딩이 없으면 null).
      */
     private suspend fun fetch(userId: UUID, channel: NotificationChannel): UserServiceChannelBindingResponse? {
         val detail = "recipientId=$userId, channel=$channel"
@@ -97,23 +98,16 @@ class UserServiceRecipientResolver(
         val status = clientResponse.statusCode()
         return when {
             status.value() == HttpStatus.NOT_FOUND.value() ->
-                clientResponse.releaseBody().thenReturn(UserServiceChannelBindingLookup.NOT_FOUND)
+                clientResponse.bodyToMono(RESPONSE_TYPE)
+                    // user-service가 아닌 서버의 404 (JSON이 아닌 본문, 형식이 다른 본문)
+                    .onErrorResume { Mono.empty() }
+                    .filter { it.error?.code == CHANNEL_BINDING_NOT_FOUND }
+                    .map { UserServiceChannelBindingLookup.NOT_FOUND }
+                    .switchIfEmpty(Mono.error { statusException(status, userId, channel) })
             status.is2xxSuccessful ->
                 clientResponse.bodyToMono(RESPONSE_TYPE).map { UserServiceChannelBindingLookup.found(it) }
             else ->
-                clientResponse.releaseBody().then(
-                    Mono.error(
-                        RecipientResolveException(
-                            recipientId = userId.toString(),
-                            channel = channel,
-                            failure = RetryFailure.of(
-                                code = RetryFailureCode.RECIPIENT_RESOLVE_FAILED,
-                                message = "recipient resolve failed. recipientId=$userId, channel=$channel, status=${status.value()}",
-                                statusCode = status.value(),
-                            ),
-                        )
-                    )
-                )
+                clientResponse.releaseBody().then(Mono.error { statusException(status, userId, channel) })
         }
     }
 
@@ -147,6 +141,22 @@ class UserServiceRecipientResolver(
         }
     }
 
+    private fun statusException(
+        status: HttpStatusCode,
+        userId: UUID,
+        channel: NotificationChannel,
+    ): RecipientResolveException {
+        return RecipientResolveException(
+            recipientId = userId.toString(),
+            channel = channel,
+            failure = RetryFailure.of(
+                code = RetryFailureCode.RECIPIENT_RESOLVE_FAILED,
+                message = "recipient resolve failed. recipientId=$userId, channel=$channel, status=${status.value()}",
+                statusCode = status.value(),
+            ),
+        )
+    }
+
     private fun resolveException(
         code: RetryFailureCode,
         detail: String,
@@ -167,6 +177,7 @@ class UserServiceRecipientResolver(
     }
 
     private companion object {
+        const val CHANNEL_BINDING_NOT_FOUND = "CHANNEL_BINDING_NOT_FOUND"
         const val STATUS_ACTIVE = "ACTIVE"
         const val STATUS_PENDING = "PENDING"
         const val STATUS_REVOKED = "REVOKED"
