@@ -18,7 +18,7 @@ import kotlin.test.assertContains
 import kotlin.test.assertEquals
 
 /**
- * 서블릿 컨테이너의 오류 dispatch까지 거친 응답 상태를 실제 서버로 확인한다.
+ * 서블릿 컨테이너의 오류 dispatch까지 거친 응답 상태의 통합 테스트.
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @ActiveProfiles("test")
@@ -60,6 +60,12 @@ class ErrorStatusIntegrationTest @Autowired constructor(
         val response = send(request("/api/v1/auth/token/refresh").POST(body("{")))
 
         assertEquals(400, response.statusCode())
+    }
+
+    @Test
+    @DisplayName("토큰 없이 오류 경로를 직접 호출하면 401을 받는다")
+    fun respondUnauthorizedForDirectErrorRequest() {
+        assertEquals(401, send(request("/error").GET()).statusCode())
     }
 
     private fun accessToken(): String = jwtTokenProvider.createAccessToken(UserId.newId(), UserRole.USER).value
