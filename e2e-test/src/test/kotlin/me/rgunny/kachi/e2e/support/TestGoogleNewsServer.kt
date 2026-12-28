@@ -9,7 +9,6 @@ import java.util.concurrent.CopyOnWriteArrayList
  * collector-service가 부르는 Google News RSS 검색(`GET /rss/search?q=`)을 흉내 내는 stub.
  *
  * 응답은 Google News RSS 2.0 문서이고 item의 description은 HTML 링크·매체명을 escape한 문자열이다.
- * `q`에서 기간 조건(` when:48h`)을 뺀 키워드로 기사를 찾고, [publish]한 기사가 없으면 item 없는 문서를 돌려준다.
  */
 class TestGoogleNewsServer : AutoCloseable {
     private val server = TestStubServer()
@@ -28,7 +27,7 @@ class TestGoogleNewsServer : AutoCloseable {
         }
     }
 
-    /** [keyword]의 검색에 [articles]를 더한다. */
+    /** [keyword]의 검색 결과에 [articles]를 더하는 함수. */
     fun publish(keyword: String, articles: List<TestNewsArticle>) {
         articlesByKeyword.getOrPut(keyword) { CopyOnWriteArrayList() } += articles
     }
