@@ -46,6 +46,10 @@ class UserControllerTest {
             assertEquals(userId.value.toString(), response.body?.data?.id)
             assertEquals("rgunny@kachi.com", response.body?.data?.email)
             assertEquals("rgunny", response.body?.data?.nickname)
+            assertEquals("ACTIVE", response.body?.data?.status)
+            assertEquals("USER", response.body?.data?.role)
+            assertEquals("GOOGLE", response.body?.data?.authProvider)
+            assertEquals(registeredAt, response.body?.data?.registeredAt)
         }
     }
 
