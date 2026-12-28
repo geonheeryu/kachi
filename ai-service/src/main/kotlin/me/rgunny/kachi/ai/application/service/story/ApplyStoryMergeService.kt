@@ -19,7 +19,7 @@ import org.springframework.stereotype.Service
  * story 병합 이벤트를 받아 흡수된 story의 미요약 기사와 키워드를 흡수한 story로 옮기는 유스케이스.
  *
  * 흡수된 story의 상태가 없으면 자리표시만 남긴다.
- * 옮긴 뒤 미요약 수가 즉시 트리거를 충족하면 그 자리에서 요약한다.
+ * 옮긴 뒤 story가 즉시 트리거를 충족하면 그 자리에서 요약한다.
  */
 @Service
 class ApplyStoryMergeService(

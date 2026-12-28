@@ -67,9 +67,7 @@ class SummarizeDueStoriesService(
     }
 
     /**
-     * story 하나를 요약하고 예외를 여기서 가둔다.
-     *
-     * 예외로 끝난 실행은 null을 돌려준다.
+     * story 하나를 요약하고 예외로 끝나면 null을 돌려주는 함수.
      */
     private suspend fun summarizeDueStory(
         story: AiStory,
