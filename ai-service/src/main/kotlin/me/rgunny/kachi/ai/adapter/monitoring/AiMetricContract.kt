@@ -53,7 +53,7 @@ object AiMetricContract {
     const val BLOCKED_PROVIDER_HOLD = "provider_hold"
 
     const val ARTICLES_PENDING = "pending"
-    const val ARTICLES_EXCLUDED = "excluded"
+    const val ARTICLES_REPEATED = "repeated"
 
     const val SUMMARY_CREATED = "created"
     const val SUMMARY_SKIPPED = "skipped"

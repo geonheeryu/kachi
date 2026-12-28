@@ -12,13 +12,13 @@ class StoryArticleMetrics(
     registry: MeterRegistry
 ) {
     private val pendingCounter: Counter = registry.articleCounter(AiMetricContract.ARTICLES_PENDING)
-    private val excludedCounter: Counter = registry.articleCounter(AiMetricContract.ARTICLES_EXCLUDED)
+    private val repeatedCounter: Counter = registry.articleCounter(AiMetricContract.ARTICLES_REPEATED)
 
     /**
      * 새로 기록한 기사 하나를 세는 함수.
      */
-    fun recordRecorded(excluded: Boolean) {
-        (if (excluded) excludedCounter else pendingCounter).increment()
+    fun recordRecorded(repeated: Boolean) {
+        (if (repeated) repeatedCounter else pendingCounter).increment()
     }
 
     private fun MeterRegistry.articleCounter(result: String): Counter {

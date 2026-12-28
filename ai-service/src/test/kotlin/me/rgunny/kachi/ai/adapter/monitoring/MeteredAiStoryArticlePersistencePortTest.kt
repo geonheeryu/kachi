@@ -23,16 +23,16 @@ class MeteredAiStoryArticlePersistencePortTest {
     @Test
     @DisplayName("기록하기 전에도 두 결과의 counter가 0으로 있다")
     fun registerCountersAtZero() {
-        assertEquals(mapOf("pending" to 0.0, "excluded" to 0.0), counts())
+        assertEquals(mapOf("pending" to 0.0, "repeated" to 0.0), counts())
     }
 
     @Test
-    @DisplayName("새로 저장한 기사를 요약할 기사와 요약하지 않는 기사로 나눠 센다")
+    @DisplayName("새로 저장한 기사를 요약할 기사와 같은 제목의 기사로 나눠 센다")
     fun countRecorded() = runBlocking {
         port.openStory(story, AiTestFixture.storyArticle(newsId = UUID.randomUUID()))
-        attach(AiTestFixture.storyArticle(newsId = UUID.randomUUID()).exclude())
+        attach(AiTestFixture.storyArticle(newsId = UUID.randomUUID()).markRepeated())
 
-        assertEquals(mapOf("pending" to 1.0, "excluded" to 1.0), counts())
+        assertEquals(mapOf("pending" to 1.0, "repeated" to 1.0), counts())
     }
 
     @Test
@@ -48,7 +48,7 @@ class MeteredAiStoryArticlePersistencePortTest {
 
         assertEquals(RecordStoryArticleOutcome.DUPLICATED, duplicated)
         assertEquals(RecordStoryArticleOutcome.STORY_CHANGED, changed)
-        assertEquals(mapOf("pending" to 0.0, "excluded" to 0.0), counts())
+        assertEquals(mapOf("pending" to 0.0, "repeated" to 0.0), counts())
     }
 
     private suspend fun attach(article: AiStoryArticle): RecordStoryArticleOutcome {

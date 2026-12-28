@@ -11,9 +11,11 @@ import kotlin.test.assertTrue
 import kotlinx.coroutines.runBlocking
 import me.rgunny.kachi.ai.application.exception.StoryRecordConflictException
 import me.rgunny.kachi.ai.application.port.inbound.story.model.RecordStoryArticleCommand
+import me.rgunny.kachi.ai.application.port.outbound.story.AiStoryArticlePersistencePort
 import me.rgunny.kachi.ai.application.port.outbound.story.model.RecordStoryArticleOutcome
 import me.rgunny.kachi.ai.domain.keyword.AiKeyword
 import me.rgunny.kachi.ai.domain.story.AiStory
+import me.rgunny.kachi.ai.domain.story.AiStoryArticle
 import me.rgunny.kachi.ai.domain.story.StoryId
 import me.rgunny.kachi.ai.fake.InMemoryStoryStore
 import me.rgunny.kachi.ai.fake.RecordingSummarizeStoryUseCase
@@ -26,13 +28,17 @@ class RecordStoryArticleServiceTest {
 
     private val store = InMemoryStoryStore()
     private val summarizer = RecordingSummarizeStoryUseCase()
-    private val service = RecordStoryArticleService(
-        aiStoryPersistencePort = store,
-        aiStoryArticlePersistencePort = store,
-        summarizeStoryUseCase = summarizer,
-        policy = AiTestFixture.storySummaryPolicy(minNewArticles = 3),
-        clock = AiTestFixture.CLOCK
-    )
+    private val service = service(store)
+
+    private fun service(articlePort: AiStoryArticlePersistencePort): RecordStoryArticleService {
+        return RecordStoryArticleService(
+            aiStoryPersistencePort = store,
+            aiStoryArticlePersistencePort = articlePort,
+            summarizeStoryUseCase = summarizer,
+            policy = AiTestFixture.storySummaryPolicy(minNewArticles = 3),
+            clock = AiTestFixture.CLOCK
+        )
+    }
 
     private fun command(
         storyId: StoryId = AiTestFixture.STORY_ID,
@@ -120,7 +126,7 @@ class RecordStoryArticleServiceTest {
         val result = service.record(command(newsId = newsId(2), title = "실적 발표 - B일보", articleCount = 2))
 
         assertFalse(result.replayed)
-        assertTrue(store.articles.getValue(newsId(2)).excluded)
+        assertTrue(store.articles.getValue(newsId(2)).repeated)
         val story = store.stories.getValue(AiTestFixture.STORY_ID)
         assertEquals(1, story.pendingCount)
         assertEquals(2, story.articleCount)
@@ -147,10 +153,54 @@ class RecordStoryArticleServiceTest {
             command(newsId = newsId(2), title = "실적 발표", articleCount = 2, keywords = listOf("NVIDIA", "GPU"))
         )
 
-        assertFalse(store.articles.getValue(newsId(2)).excluded)
+        assertFalse(store.articles.getValue(newsId(2)).repeated)
         val story = store.stories.getValue(AiTestFixture.STORY_ID)
         assertEquals(2, story.pendingCount)
         assertEquals(listOf(AiKeyword.of("NVIDIA"), AiKeyword.of("GPU")), story.keywords)
+    }
+
+    @Test
+    @DisplayName("병합으로 들어온 키워드가 아직 버전에 없으면 제목이 같아도 미요약으로 센다")
+    fun acceptRepeatedTitleWithMergedKeyword() = runBlocking {
+        service.record(command(newsId = newsId(1), title = "실적 발표"))
+        store.stories[AiTestFixture.STORY_ID] = store.stories.getValue(AiTestFixture.STORY_ID)
+            .summarized(1, null, AiTestFixture.NOW)
+            .absorb(0, null, listOf(AiKeyword.of("GPU")), AiTestFixture.NOW)
+
+        service.record(
+            command(newsId = newsId(2), title = "실적 발표", articleCount = 2, keywords = listOf("NVIDIA", "GPU"))
+        )
+
+        assertFalse(store.articles.getValue(newsId(2)).repeated)
+        assertEquals(1, store.stories.getValue(AiTestFixture.STORY_ID).pendingCount)
+    }
+
+    @Test
+    @DisplayName("기록이 경합으로 밀리면 그사이 붙은 기사와 제목을 다시 비교한다")
+    fun compareTitleAgainAfterConflict() = runBlocking {
+        service.record(command(newsId = newsId(1)))
+        val racingPort = object : AiStoryArticlePersistencePort by store {
+            private var raced = false
+
+            override suspend fun attach(
+                article: AiStoryArticle,
+                story: AiStory,
+                expectedVersion: Long
+            ): RecordStoryArticleOutcome {
+                if (!raced) {
+                    raced = true
+                    service.record(command(newsId = newsId(2), title = "실적 발표", articleCount = 2))
+                }
+
+                return store.attach(article, story, expectedVersion)
+            }
+        }
+
+        service(racingPort).record(command(newsId = newsId(3), title = "실적 발표", articleCount = 3))
+
+        assertFalse(store.articles.getValue(newsId(2)).repeated)
+        assertTrue(store.articles.getValue(newsId(3)).repeated)
+        assertEquals(2, store.stories.getValue(AiTestFixture.STORY_ID).pendingCount)
     }
 
     @Test
@@ -161,7 +211,7 @@ class RecordStoryArticleServiceTest {
 
         service.record(command(storyId = AiTestFixture.OTHER_STORY_ID, newsId = newsId(3), title = "실적 발표"))
 
-        assertFalse(store.articles.getValue(newsId(3)).excluded)
+        assertFalse(store.articles.getValue(newsId(3)).repeated)
         assertEquals(2, store.stories.getValue(AiTestFixture.OTHER_STORY_ID).pendingCount)
     }
 

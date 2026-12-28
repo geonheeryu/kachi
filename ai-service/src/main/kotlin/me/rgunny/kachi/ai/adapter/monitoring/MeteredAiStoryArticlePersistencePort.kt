@@ -27,7 +27,7 @@ class MeteredAiStoryArticlePersistencePort(
 
     private fun recorded(article: AiStoryArticle, outcome: RecordStoryArticleOutcome): RecordStoryArticleOutcome {
         if (outcome == RecordStoryArticleOutcome.RECORDED) {
-            metrics.recordRecorded(article.excluded)
+            metrics.recordRecorded(article.repeated)
         }
 
         return outcome

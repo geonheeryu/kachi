@@ -23,7 +23,6 @@ import org.springframework.stereotype.Service
  *
  * 흡수된 story로 온 늦은 기사는 흡수한 story로 귀속을 옮겨 기록한다.
  * 같은 기사의 재전달은 newsId unique가 걸러내고, 그때도 트리거는 다시 평가한다(요약 직전에 끊긴 앞선 기록의 이어받기).
- * 새 키워드 없이 같은 제목이 이미 있는 기사는 요약하지 않는 기사로 기록하고 트리거를 평가하지 않는다.
  */
 @Service
 class RecordStoryArticleService(
@@ -51,8 +50,8 @@ class RecordStoryArticleService(
             return RecordStoryArticleResult(
                 storyId = targetStoryId,
                 replayed = replayed,
-                // 재전달된 기사는 저장된 자신의 제목과 같아 excluded가 저장된 값과 다를 수 있음
-                summary = if (article.excluded && !replayed) null else summarizeIfTriggered(targetStoryId)
+                // 저장된 값과 다를 수 있는 재전달 기사의 repeated(저장된 자신의 제목과 같음)
+                summary = if (article.repeated && !replayed) null else summarizeIfTriggered(targetStoryId)
             )
         }
 
@@ -106,8 +105,8 @@ class RecordStoryArticleService(
         story: AiStory,
         now: Instant
     ): AiStory {
-        return if (article.excluded) {
-            story.acceptExcluded(
+        return if (article.repeated) {
+            story.acceptRepeated(
                 keywords = command.storyKeywords,
                 articleCount = command.storyArticleCount,
                 now = now
@@ -142,9 +141,6 @@ class RecordStoryArticleService(
         return summarizeStoryUseCase.summarize(SummarizeStoryCommand(storyId = story.storyId))
     }
 
-    /**
-     * [story]에 붙일 기사 사본을 만드는 함수.
-     */
     private suspend fun articleOf(
         command: RecordStoryArticleCommand,
         story: AiStory?,
@@ -161,11 +157,11 @@ class RecordStoryArticleService(
             collectedAt = command.collectedAt,
             attachedAt = command.attachedAt
         )
-        val repeated = story != null &&
+        val titleRepeated = story != null &&
             !story.addsKeyword(command.storyKeywords) &&
             aiStoryArticlePersistencePort.existsTitle(targetStoryId, article.titleKey)
 
-        return if (repeated) article.exclude() else article
+        return if (titleRepeated) article.markRepeated() else article
     }
 
     private companion object {
