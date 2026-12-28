@@ -13,7 +13,7 @@
 - gateway는 세션의 access token을 `Authorization` 헤더에 넣어 전달하고, 서비스는 세션 없이 그 토큰을 직접 확인한다(ADR 004, 069).
 - 세션은 Redis에 저장해 모든 gateway 인스턴스가 함께 쓴다.
 - Redis 계정은 서비스마다 나누고, 세션은 gateway의 계정만 읽을 수 있게 한다. 다른 서비스의 Redis 비밀번호가 새도 토큰이 나가지 않는다.
-- Redis에 저장하는 토큰은 암호화하지 않는다. 세션 식별자도 원문이라, Redis를 읽을 수 있으면 토큰을 풀지 않고도 그 사용자로 접속할 수 있다.
+- Redis에 저장하는 토큰은 암호화하지 않는다. 세션 식별자도 원문으로 저장돼, 토큰만 암호화하면 세션을 훔쳐 쓰는 것은 막지 못한다.
 - 사용자의 세션은 refresh token과 수명이 같다. 14일 동안 쓰지 않으면 끝나고, refresh token을 더 쓸 수 없으면 gateway가 세션을 지운다. refresh token이 없는 관리자의 세션(ADR 070)은 access token과 함께 끝난다.
 - 한 세션에서 겹친 재발급은 한 번만 하고 결과를 함께 쓴다. refresh token은 한 번만 쓸 수 있어(ADR 004), 요청마다 재발급하면 하나만 성공하고 나머지는 로그인이 풀린다.
 - 세션 쿠키에는 `Secure`, `HttpOnly`, `SameSite=Strict`를 모두 켠다.
@@ -42,5 +42,5 @@ gateway는 Spring Cloud Gateway의 Servlet 방식으로 만든다. user-service�
 - 재발급 응답을 받지 못하거나, 받은 토큰을 저장하기 전에 gateway나 Redis가 멈추면 그 사용자는 다시 로그인해야 한다.
 - 악성 스크립트는 토큰을 가져가지 못해도 화면이 열려 있는 동안 그 사용자로 요청을 보낼 수 있다.
 - 서비스에는 모든 요청이 gateway의 주소에서 온 것으로 보인다. 주소별로 요청 수를 제한하려면 gateway에서 한다.
-- 쿠키 이름의 접두어는 Chrome 140과 Firefox 143부터 검사한다([MDN](https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Set-Cookie)). 그보다 낮은 버전에서는 이 방어가 없다.
-- Safari는 HTTPS가 아니면 `localhost`에서도 `Secure` 쿠키를 저장하지 않는다. HTTPS가 없는 로컬에서는 Safari로 로그인할 수 없다.
+- 스크립트가 쿠키를 심는 것은 Chrome 140과 Firefox 143부터 막힌다([MDN](https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Set-Cookie)). 그 전 버전과 Safari는 이름의 앞부분인 `__Host-`의 규칙만 검사해 다른 host가 심는 것만 막는다.
+- HTTPS가 없는 로컬에서는 Safari로 로그인할 수 없다. Safari는 `localhost`에서도 HTTPS가 아니면 이 쿠키를 저장하지 않는다([WebKit 232088](https://bugs.webkit.org/show_bug.cgi?id=232088)).

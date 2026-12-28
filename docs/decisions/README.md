@@ -74,4 +74,4 @@ ADR 번호의 원장이다. `docs/decisions/`에 있는 ADR과 `geonheeryu/kachi
 | [078. 로그인 토큰은 gateway가 세션에 보관](078-로그인-토큰은-gateway가-세션에-보관.md) | 브라우저에는 토큰을 주지 않고 Redis의 세션에 저장, 세션은 gateway의 Redis 계정만 읽음, 세션마다 재발급을 하나로 묶음, 정해 둔 경로만 전달, 암호화한 쿠키와 서비스가 직접 주는 쿠키를 고르지 않은 이유 |
 | [079. 로그인 결과는 한 번만 쓰는 코드로 gateway에 전달](079-로그인-결과는-한-번만-쓰는-코드로-gateway에-전달.md) | 토큰을 주소에 싣지 않음, 코드를 로그인한 브라우저에 묶음, authorization server와 응답 헤더로 넘기는 안을 고르지 않은 이유 |
 | [080. 웹 화면은 React와 TypeScript로 작성](080-웹-화면은-React와-TypeScript로-작성.md) | `web/`의 React와 TypeScript, Gradle task로 빌드와 검사, Next.js와 Thymeleaf를 고르지 않은 이유 |
-| [081. 화면 파일은 gateway가 API와 같은 출처에서 제공](081-화면-파일은-gateway가-API와-같은-출처에서-제공.md) | 다른 출처의 요청을 허용하지 않음, 사용자 화면과 관리자 화면의 주소와 쿠키를 나눔, CDN을 고르지 않은 이유 |
+| [081. 화면 파일은 gateway가 API와 같은 출처에서 제공](081-화면-파일은-gateway가-API와-같은-출처에서-제공.md) | 다른 출처의 요청을 허용하지 않음, CDN을 고르지 않은 이유 |
