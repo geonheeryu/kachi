@@ -14,6 +14,8 @@ import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Nested
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
+import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.CsvSource
 import org.springframework.http.HttpStatus
 import org.springframework.web.reactive.function.client.ClientRequest
 import org.springframework.web.reactive.function.client.ClientResponse
@@ -95,6 +97,22 @@ class NaverNewsSearchProviderTest {
             assertEquals("client-secret", request.headers().getFirst("X-Naver-Client-Secret"))
             assertEquals("/v1/search/news.json", request.url().path)
             assertEquals("query=NVIDIA&display=100&start=1&sort=date", request.url().query)
+        }
+
+        @ParameterizedTest
+        @CsvSource(
+            "S&P 500, S%26P%20500",
+            "C++, C%2B%2B",
+            "50%, 50%25",
+            "{TESLA}, %7BTESLA%7D"
+        )
+        @DisplayName("키워드의 특수 문자를 인코딩해 검색어 하나로 보낸다")
+        fun encodeKeyword(value: String, encoded: String) = runBlocking {
+            val exchange = CapturingExchangeFunction("""{"items": []}""")
+
+            providerOf(exchange).collect(CollectedKeyword.of(value))
+
+            assertEquals("query=$encoded&display=100&start=1&sort=date", exchange.request.url().rawQuery)
         }
 
         @Test
