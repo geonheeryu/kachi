@@ -83,17 +83,6 @@ class SecurityConfigTest @Autowired constructor(
     inner class PermitAll {
 
         @Test
-        @DisplayName("사용자 등록 API는 인증 없이 접근할 수 있다")
-        fun permitRegisterUserApi() {
-            mockMvc.post("/api/v1/users") {
-                contentType = MediaType.APPLICATION_JSON
-                content = registerUserBody()
-            }.andExpect {
-                status { isCreated() }
-            }
-        }
-
-        @Test
         @DisplayName("토큰 갱신 API는 인증 없이 접근할 수 있다")
         fun permitRefreshTokenApi() {
             mockMvc.post("/api/v1/auth/token/refresh") {
@@ -397,16 +386,6 @@ class SecurityConfigTest @Autowired constructor(
                 status { isForbidden() }
             }
         }
-    }
-
-    private fun registerUserBody(): String {
-        return """
-            {
-              "email": "rgunny@kachi.com",
-              "nickname": "rgunny",
-              "authProvider": "GOOGLE"
-            }
-        """.trimIndent()
     }
 
     private fun registerSubscriptionBody(): String {

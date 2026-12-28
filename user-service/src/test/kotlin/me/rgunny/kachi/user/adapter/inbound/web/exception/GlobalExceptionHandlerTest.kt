@@ -10,7 +10,6 @@ import me.rgunny.kachi.user.adapter.inbound.web.fake.FakeCompleteTelegramLinkUse
 import me.rgunny.kachi.user.adapter.inbound.web.fake.FakeRegisterSubscriptionUseCase
 import me.rgunny.kachi.user.adapter.inbound.web.fake.FakeRegisterWebhookBindingUseCase
 import me.rgunny.kachi.user.adapter.inbound.web.fake.FakeResolveChannelBindingUseCase
-import me.rgunny.kachi.user.adapter.inbound.web.fake.FakeRegisterUserUseCase
 import me.rgunny.kachi.user.adapter.inbound.web.fake.FakeRefreshTokenUseCase
 import me.rgunny.kachi.user.adapter.inbound.web.fake.FakeRevokeChannelBindingUseCase
 import me.rgunny.kachi.user.adapter.inbound.web.fake.FakeUpdateSubscriptionUseCase
@@ -18,7 +17,6 @@ import me.rgunny.kachi.user.adapter.inbound.web.fake.WebMvcFakeUseCaseConfig
 import me.rgunny.kachi.user.adapter.inbound.web.security.AuthenticatedUser
 import me.rgunny.kachi.user.application.exception.ChannelBindingNotActiveException
 import me.rgunny.kachi.user.application.exception.ChannelBindingNotFoundException
-import me.rgunny.kachi.user.application.exception.DuplicateEmailException
 import me.rgunny.kachi.user.application.exception.DuplicateSubscriptionException
 import me.rgunny.kachi.user.application.exception.InvalidChannelAddressException
 import me.rgunny.kachi.user.application.exception.InvalidTokenException
@@ -27,7 +25,6 @@ import me.rgunny.kachi.user.application.exception.SubscriptionAccessDeniedExcept
 import me.rgunny.kachi.user.application.exception.SubscriptionNotFoundException
 import me.rgunny.kachi.user.config.ApiVersionConfig
 import me.rgunny.kachi.user.domain.ChannelBindingId
-import me.rgunny.kachi.user.domain.Email
 import me.rgunny.kachi.user.domain.SubscriptionId
 import me.rgunny.kachi.user.domain.KeywordName
 import me.rgunny.kachi.user.domain.SubscriptionChannel
@@ -79,7 +76,6 @@ import kotlin.test.assertTrue
 class GlobalExceptionHandlerTest @Autowired constructor(
     private val mockMvc: MockMvc,
     private val refreshTokenUseCase: FakeRefreshTokenUseCase,
-    private val registerUserUseCase: FakeRegisterUserUseCase,
     private val registerSubscriptionUseCase: FakeRegisterSubscriptionUseCase,
     private val updateSubscriptionUseCase: FakeUpdateSubscriptionUseCase,
     private val registerWebhookBindingUseCase: FakeRegisterWebhookBindingUseCase,
@@ -90,7 +86,6 @@ class GlobalExceptionHandlerTest @Autowired constructor(
 
     @BeforeEach
     fun setUp() {
-        registerUserUseCase.exception = null
         refreshTokenUseCase.exception = null
         registerSubscriptionUseCase.exception = null
         updateSubscriptionUseCase.exception = null
@@ -103,25 +98,6 @@ class GlobalExceptionHandlerTest @Autowired constructor(
     @Nested
     @DisplayName("application exception")
     inner class ApplicationException {
-
-        @Test
-        @DisplayName("중복 이메일 예외는 409 응답으로 변환한다")
-        fun handleDuplicateEmail() {
-            registerUserUseCase.exception = DuplicateEmailException(Email.of("rgunny@kachi.com"))
-
-            val response = mockMvc.post("/api/v1/users") {
-                contentType = MediaType.APPLICATION_JSON
-                content = registerUserBody(email = "rgunny@kachi.com")
-            }.andExpect {
-                status { isConflict() }
-            }.andReturn().response
-
-            assertErrorResponse(
-                actual = response.contentAsString,
-                code = "DUPLICATE_EMAIL",
-                message = "이미 사용 중인 이메일입니다: rgunny@kachi.com"
-            )
-        }
 
         @Test
         @DisplayName("중복 구독 예외는 409 응답으로 변환한다")
@@ -341,9 +317,9 @@ class GlobalExceptionHandlerTest @Autowired constructor(
         @Test
         @DisplayName("요청 검증 실패는 400 응답으로 변환한다")
         fun handleValidationFailure() {
-            val response = mockMvc.post("/api/v1/users") {
+            val response = mockMvc.post("/api/v1/auth/token/refresh") {
                 contentType = MediaType.APPLICATION_JSON
-                content = registerUserBody(email = "invalid-email")
+                content = """{"refreshToken": ""}"""
             }.andExpect {
                 status { isBadRequest() }
             }.andReturn().response
@@ -374,16 +350,6 @@ class GlobalExceptionHandlerTest @Autowired constructor(
             """{"success":false,"data":null,"error":{"code":"$code","message":"$message"}}""",
             actual
         )
-    }
-
-    private fun registerUserBody(email: String): String {
-        return """
-            {
-              "email": "$email",
-              "nickname": "rgunny",
-              "authProvider": "GOOGLE"
-            }
-        """.trimIndent()
     }
 
     private fun registerSubscriptionBody(name: String): String {

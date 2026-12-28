@@ -49,10 +49,9 @@ class SecurityConfig {
                     .requestMatchers(HttpMethod.GET, ApiPaths.JWKS).permitAll()
                     // OAuth2 provider 이동과 callback endpoint는 Spring Security OAuth2 filter가 처리한다.
                     .requestMatchers("/oauth2/**", "/login/oauth2/**").permitAll()
-                    // 사용자 등록과 refresh token 기반 인증 API만 공개한다.
+                    // refresh token을 받는 인증 API는 access token 없이 연다.
                     .requestMatchers(HttpMethod.POST, ApiPaths.V1_AUTH_TOKEN_REFRESH).permitAll()
                     .requestMatchers(HttpMethod.POST, ApiPaths.V1_AUTH_LOGOUT).permitAll()
-                    .requestMatchers(HttpMethod.POST, ApiPaths.V1_USERS).permitAll()
                     // internal API는 같은 호스트의 서비스끼리만 호출하므로 인증 없이 연다 (ADR 026).
                     .requestMatchers(ApiPaths.V1_INTERNAL_ANY).permitAll()
                     // 그 외 API는 access token 인증을 요구한다.

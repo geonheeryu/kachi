@@ -6,7 +6,6 @@ import me.rgunny.kachi.user.adapter.inbound.web.response.ErrorResponse
 import me.rgunny.kachi.user.application.exception.ChannelBindingNotActiveException
 import me.rgunny.kachi.user.application.exception.ChannelBindingNotFoundException
 import me.rgunny.kachi.user.application.exception.InactiveUserException
-import me.rgunny.kachi.user.application.exception.DuplicateEmailException
 import me.rgunny.kachi.user.application.exception.DuplicateSubscriptionException
 import me.rgunny.kachi.user.application.exception.InvalidChannelAddressException
 import me.rgunny.kachi.user.application.exception.InvalidTokenException
@@ -21,11 +20,6 @@ import org.springframework.web.bind.annotation.RestControllerAdvice
 
 @RestControllerAdvice
 class GlobalExceptionHandler {
-
-    @ExceptionHandler(DuplicateEmailException::class)
-    fun handleDuplicateEmail(exception: DuplicateEmailException): ResponseEntity<ApiResponse<Unit>> {
-        return error(ErrorCode.DUPLICATE_EMAIL, exception.message)
-    }
 
     @ExceptionHandler(UserNotFoundException::class)
     fun handleUserNotFound(exception: UserNotFoundException): ResponseEntity<ApiResponse<Unit>> {

@@ -36,23 +36,6 @@ class ApiVersionConfigTest @Autowired constructor(
     inner class PathSegmentVersion {
 
         @Test
-        @DisplayName("v1 사용자 등록 API를 매핑한다")
-        fun mapV1RegisterUserApi() {
-            mockMvc.post("/api/v1/users") {
-                contentType = MediaType.APPLICATION_JSON
-                content = """
-                    {
-                      "email": "rgunny@kachi.com",
-                      "nickname": "rgunny",
-                      "authProvider": "GOOGLE"
-                    }
-                """.trimIndent()
-            }.andExpect {
-                status { isCreated() }
-            }
-        }
-
-        @Test
         @DisplayName("v1 토큰 갱신 API를 매핑한다")
         fun mapV1RefreshTokenApi() {
             mockMvc.post("/api/v1/auth/token/refresh") {
