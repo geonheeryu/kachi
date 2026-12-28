@@ -9,7 +9,7 @@ ADR 번호의 원장이다. `docs/decisions/`에 있는 ADR과 `geonheeryu/kachi
 | [003. UUID v7과 ID Value Object 사용](003-uuid-v7과-id-value-object-사용.md) | 식별자 생성 전략과 타입 분리 결정 |
 | [004. JWT Access/Refresh Token 정책](004-jwt-access-refresh-token-정책.md) | 토큰 분리, TTL, secret 관리, claim 범위 결정(일부 ADR 067로 대체) |
 | [005. 로컬 인프라 Docker Compose 구성](005-로컬-인프라-docker-compose-구성.md) | 로컬 MySQL/Redis/MongoDB 실행 구성과 Docker Compose 분리 기준(일부 ADR 053으로 대체) |
-| [006. OAuth2 로그인 흐름](006-oauth2-로그인-흐름.md) | OAuth2 provider 응답 정규화, 사용자 식별, token 발급 흐름 |
+| [006. OAuth2 로그인 흐름](006-oauth2-로그인-흐름.md) | OAuth2 provider 응답 정규화, 사용자 식별, token 발급 흐름(일부 ADR 079로 대체) |
 | [007. user-service 운영성 기본 설정](007-user-service-운영성-기본설정.md) | health endpoint, graceful shutdown 기본 설정(일부 ADR 052로 대체) |
 | [008. collector-service 뉴스 수집 실행 모델](008-collector-service-뉴스-수집-실행-모델.md) | scheduler/internal API 진입점과 단일 인스턴스 lock 결정 |
 | [009. 외부 뉴스 provider 연동 기준](009-외부-뉴스-provider-연동-기준.md) | Google RSS, Naver, Finnhub provider 설정과 credential 기본 정책 |
@@ -71,3 +71,6 @@ ADR 번호의 원장이다. `docs/decisions/`에 있는 ADR과 `geonheeryu/kachi
 | [069. 운영 API는 /admin 아래에 두고 서비스마다 관리자 토큰을 확인](069-운영-API는-admin-아래에-두고-서비스마다-관리자-토큰을-확인.md) | 사람이 부르는 API는 `/admin`, 서비스가 부르는 API는 `/internal`, 서비스마다 `ADMIN` 역할을 확인하고 적지 않은 경로는 거부 |
 | [070. 관리자는 이메일과 비밀번호로 로그인](070-관리자는-이메일과-비밀번호로-로그인.md) | `users`의 `LOCAL` 계정과 `admin_credentials`, 설정의 이메일과 비밀번호로 기동할 때 계정을 맞춤, 연속으로 실패하면 거부(일부 ADR 074로 대체) |
 | [074. 관리자는 전용 테이블에 두고 아이디와 비밀번호로 로그인](074-관리자는-전용-테이블에-두고-아이디와-비밀번호로-로그인.md) | `users`와 나눈 `admins`, 이메일 대신 로그인 아이디, 설정을 바꿔도 유지되는 식별자와 채널 바인딩, 관리자의 이메일을 비우는 안과 지어내는 안을 고르지 않은 이유 |
+| [078. 로그인 토큰은 gateway가 세션에 보관](078-로그인-토큰은-gateway가-세션에-보관.md) | 브라우저에는 토큰을 주지 않고 Redis의 세션에 저장, 세션은 gateway의 Redis 계정만 읽음, 세션마다 재발급을 하나로 묶음, 정해 둔 경로만 전달, 암호화한 쿠키와 서비스가 직접 주는 쿠키를 고르지 않은 이유 |
+| [079. 로그인 결과는 한 번만 쓰는 코드로 gateway에 전달](079-로그인-결과는-한-번만-쓰는-코드로-gateway에-전달.md) | 토큰을 주소에 싣지 않음, 코드를 로그인한 브라우저에 묶음, 인가 서버와 응답 헤더로 넘기는 안을 고르지 않은 이유 |
+| [080. 웹 화면은 React로 만들고 gateway가 제공](080-웹-화면은-React로-만들고-gateway가-제공.md) | `web/`의 React와 TypeScript, 사용자와 관리자 앱을 나눔, API와 같은 출처에서 정적 파일 제공, Next.js와 Thymeleaf와 CDN을 고르지 않은 이유 |
