@@ -16,8 +16,6 @@ class OAuth2UserResolver(
 
     /**
      * provider의 응답으로 내부 사용자를 찾거나 등록하는 함수.
-     *
-     * 로그인 필터가 실패로 처리하도록 모든 예외를 `AuthenticationException`으로 바꾼다.
      */
     fun resolve(registrationId: String, attributes: Map<String, Any>): OAuth2AuthenticatedUser {
         return try {

@@ -9,7 +9,7 @@ import org.springframework.boot.context.properties.ConfigurationProperties
  */
 @ConfigurationProperties(prefix = "kachi.oauth2")
 class OAuth2Properties(
-    /** 로그인이 끝난 브라우저를 돌려보낼 frontend 주소. 실패한 때에도 쓴다. */
+    /** 로그인에 성공하거나 실패한 브라우저를 돌려보낼 frontend 주소. */
     val successRedirectUri: String,
     /** base64로 표기한 32바이트 이상의 쿠키 서명 키. */
     val cookieSecret: String
