@@ -62,6 +62,7 @@ ai-service가 요약 대상으로 추적하는 story의 상태다. 요약 시점
 - `keywords`: `List<AiKeyword>` story에 붙은 키워드
 - `articleCount`: story의 기사 수
 - `latestVersion`: 마지막으로 만든 요약 버전 (요약이 없으면 0) / `latestVersionAt`: 그 시각
+- `summarizedKeywords`: 마지막 버전에 실린 키워드 (요약이 없으면 빈 목록)
 - `pendingCount`: 미요약 기사 수 / `oldestPendingAt`: 가장 오래된 미요약 기사의 `attachedAt`
 - `mergedInto`: `StoryId?` 이 story를 흡수한 story (흡수되지 않았으면 null)
 - `version`: 저장 CAS의 기대값. 전이마다 1씩 커진다
@@ -74,8 +75,8 @@ ai-service가 요약 대상으로 추적하는 story의 상태다. 요약 시점
 - `static trackMerged(storyId, mergedInto, now)`: 기사 사본 없이 흡수 사실만 기록하는 자리표시를 만든다
 - `static restore(...)`: 저장소 snapshot을 복원한다
 - `accept(keywords, articleCount, attachedAt, now)`: 기사 스냅샷 하나를 받아 미요약 수를 올린다
-- `acceptExcluded(keywords, articleCount, now)`: 요약하지 않는 기사를 받는다. 미요약 수는 그대로다
-- `addsKeyword(keywords)`: story에 없던 키워드가 있는지 판정한다
+- `acceptRepeated(keywords, articleCount, now)`: 같은 제목이 이미 있는 기사를 받는다. 미요약 수는 그대로다
+- `addsKeyword(keywords)`: 만들었거나 만들 요약 버전에 실리지 않는 키워드가 있는지 판정한다
 - `summarized(summarizedCount, remainingOldestPendingAt, now)`: 요약 한 버전이 만들어진 뒤의 상태로 옮긴다
 - `mergeInto(target, now)`: 이 story가 `target`에 흡수된 것으로 표시한다
 - `absorb(movedPendingCount, movedOldestPendingAt, mergedKeywords, now)`: 흡수된 story의 미요약 기사와 키워드를 넘겨받는다
@@ -87,6 +88,7 @@ ai-service가 요약 대상으로 추적하는 story의 상태다. 요약 시점
 - 흡수된 story는 기사를 받지 않고 다른 story를 흡수하지도 않는다.
 - story는 자신에게 흡수될 수 없다.
 - 새 키워드가 붙은 기사는 요약에서 뺄 수 없다.
+- 새 키워드는 story에 없던 키워드와, 병합으로 들어왔으나 아직 버전에 실리지 않은 키워드다. 미요약 기사가 있으면 다음 버전이 story의 키워드를 모두 싣는다.
 - 요약된 기사 수는 1 이상 미요약 수 이하여야 한다.
 - 남은 미요약이 0일 때만 `oldestPendingAt`이 null이다.
 - 자리표시는 키워드가 비어 있고 기사 수와 미요약 수가 0이다. `story.merged`가 흡수된 story의 기사보다 먼저 온 경우에 만든다.
@@ -104,13 +106,13 @@ story에 붙은 기사의 사본이다.
 - `source` / `title` / `excerpt` / `url`: 출처, 제목, 발췌문, URL (제목과 발췌문은 trim 저장)
 - `publishedAt`: 발행 시각 / `collectedAt`: 수집 시각 / `attachedAt`: story에 붙은 시각
 - `summarizedInVersion`: 이 기사가 실린 요약 버전 (실리지 않았으면 null)
-- `excluded`: 같은 story에 같은 제목이 있어 요약하지 않는 기사인지
+- `repeated`: 같은 story에 같은 제목이 이미 있어 요약하지 않는 기사인지
 - 파생: `pending`(버전에 실리지 않았고 요약에서 빼지도 않음), `titleKey`(`StoryTitleKey`)
 
 #### 행위(Behaviors)
 
 - `static create(...)`: 미요약 상태로 만든다 / `static restore(...)`: 저장소 snapshot을 복원한다
-- `exclude()`: 요약하지 않는 기사로 표시한다
+- `markRepeated()`: 같은 제목이 이미 있는 기사로 표시한다
 - `summarizedIn(version)`: 요약 버전에 실린 것으로 표시한다
 - `reassign(storyId)`: 소속 story를 바꾼 사본을 돌려준다. 병합의 기사 이동은 저장소가 한 번의 update로 처리하고 이 메서드를 거치지 않는다
 

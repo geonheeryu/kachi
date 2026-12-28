@@ -9,7 +9,7 @@ import java.util.UUID
  * source·title·excerpt·url은 non-blank만 요구한다.
  *
  * @property summarizedInVersion 이 기사가 실린 요약 버전
- * @property excluded 같은 story에 같은 제목이 있어 요약하지 않는 기사
+ * @property repeated 같은 story에 같은 제목이 이미 있어 요약하지 않는 기사
  */
 class AiStoryArticle private constructor(
     val newsId: UUID,
@@ -22,33 +22,33 @@ class AiStoryArticle private constructor(
     val collectedAt: Instant,
     val attachedAt: Instant,
     val summarizedInVersion: Long?,
-    val excluded: Boolean
+    val repeated: Boolean
 ) {
 
     val pending: Boolean
-        get() = summarizedInVersion == null && !excluded
+        get() = summarizedInVersion == null && !repeated
 
     val titleKey: StoryTitleKey
         get() = StoryTitleKey.of(source, title)
 
     /**
-     * 요약하지 않는 기사로 표시한 사본을 만드는 함수.
+     * 같은 제목이 이미 있는 기사로 표시한 사본을 만드는 함수.
      */
-    fun exclude(): AiStoryArticle {
+    fun markRepeated(): AiStoryArticle {
         require(pending) { "미요약 기사만 요약에서 뺄 수 있습니다: $newsId" }
 
-        return copy(excluded = true)
+        return copy(repeated = true)
     }
 
     fun summarizedIn(version: Long): AiStoryArticle {
-        require(pending) { "미요약 기사가 아닙니다: $newsId (version=$summarizedInVersion, excluded=$excluded)" }
+        require(pending) { "미요약 기사가 아닙니다: $newsId (version=$summarizedInVersion, repeated=$repeated)" }
         require(version >= 1) { "요약 버전은 1 이상이어야 합니다: $version" }
 
         return copy(summarizedInVersion = version)
     }
 
     /**
-     * 흡수된 story의 미요약 기사를 흡수한 story 소속으로 옮긴다.
+     * 흡수된 story의 미요약 기사를 흡수한 story 소속으로 옮긴 사본을 만드는 함수.
      */
     fun reassign(storyId: StoryId): AiStoryArticle {
         require(pending) { "미요약 기사만 소속을 옮깁니다: $newsId" }
@@ -59,7 +59,7 @@ class AiStoryArticle private constructor(
     private fun copy(
         storyId: StoryId = this.storyId,
         summarizedInVersion: Long? = this.summarizedInVersion,
-        excluded: Boolean = this.excluded
+        repeated: Boolean = this.repeated
     ): AiStoryArticle {
         return AiStoryArticle(
             newsId = newsId,
@@ -72,7 +72,7 @@ class AiStoryArticle private constructor(
             collectedAt = collectedAt,
             attachedAt = attachedAt,
             summarizedInVersion = summarizedInVersion,
-            excluded = excluded
+            repeated = repeated
         )
     }
 
@@ -105,7 +105,7 @@ class AiStoryArticle private constructor(
                 collectedAt = collectedAt,
                 attachedAt = attachedAt,
                 summarizedInVersion = null,
-                excluded = false
+                repeated = false
             )
         }
 
@@ -120,7 +120,7 @@ class AiStoryArticle private constructor(
             collectedAt: Instant,
             attachedAt: Instant,
             summarizedInVersion: Long?,
-            excluded: Boolean = false
+            repeated: Boolean = false
         ): AiStoryArticle {
             return AiStoryArticle(
                 newsId = newsId,
@@ -133,7 +133,7 @@ class AiStoryArticle private constructor(
                 collectedAt = collectedAt,
                 attachedAt = attachedAt,
                 summarizedInVersion = summarizedInVersion,
-                excluded = excluded
+                repeated = repeated
             )
         }
     }

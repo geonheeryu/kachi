@@ -52,16 +52,19 @@ class AiStoryArticleTest {
     }
 
     @Test
-    @DisplayName("요약에서 뺀 기사는 미요약이 아니고 버전에 실리거나 소속을 옮기지 않는다")
-    fun excludePendingArticle() {
-        val excluded = AiTestFixture.storyArticle().exclude()
+    @DisplayName("같은 제목이 이미 있는 기사는 미요약이 아니고 버전에 실리거나 소속을 옮기지 않는다")
+    fun markRepeatedPendingArticle() {
+        val article = AiTestFixture.storyArticle()
 
-        assertTrue(excluded.excluded)
-        assertFalse(excluded.pending)
-        assertNull(excluded.summarizedInVersion)
-        assertFailsWith<IllegalArgumentException> { excluded.summarizedIn(1) }
-        assertFailsWith<IllegalArgumentException> { excluded.reassign(AiTestFixture.OTHER_STORY_ID) }
-        assertFailsWith<IllegalArgumentException> { AiTestFixture.storyArticle().summarizedIn(1).exclude() }
+        val repeated = article.markRepeated()
+
+        assertTrue(repeated.repeated)
+        assertFalse(article.repeated)
+        assertFalse(repeated.pending)
+        assertNull(repeated.summarizedInVersion)
+        assertFailsWith<IllegalArgumentException> { repeated.summarizedIn(1) }
+        assertFailsWith<IllegalArgumentException> { repeated.reassign(AiTestFixture.OTHER_STORY_ID) }
+        assertFailsWith<IllegalArgumentException> { AiTestFixture.storyArticle().summarizedIn(1).markRepeated() }
     }
 
     @Test

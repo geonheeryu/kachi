@@ -15,6 +15,10 @@ class StoryTitleKeyTest {
             StoryTitleKey.of("NAVER", "\"NVIDIA\" 신제품  공개"),
             StoryTitleKey.of("NAVER", "‘Nvidia’ 신제품 공개")
         )
+        assertEquals(
+            StoryTitleKey.of("NAVER", "NVIDIA 신제품 공개"),
+            StoryTitleKey.of("GOOGLE", "NVIDIA\u00A0신제품\u3000공개\u00A0- 연합뉴스")
+        )
     }
 
     @Test

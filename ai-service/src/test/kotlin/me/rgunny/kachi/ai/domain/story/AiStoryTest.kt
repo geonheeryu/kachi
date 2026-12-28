@@ -2,6 +2,7 @@ package me.rgunny.kachi.ai.domain.story
 
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import me.rgunny.kachi.ai.domain.keyword.AiKeyword
@@ -198,21 +199,38 @@ class AiStoryTest {
     }
 
     @Nested
-    @DisplayName("acceptExcluded()")
-    inner class AcceptExcluded {
+    @DisplayName("acceptRepeated()")
+    inner class AcceptRepeated {
 
         @Test
-        @DisplayName("요약하지 않는 기사는 기사 수만 올리고 미요약 수와 기준 시각을 그대로 둔다")
+        @DisplayName("같은 제목의 기사는 기사 수만 올리고 미요약 수와 기준 시각을 그대로 둔다")
         fun keepPending() {
             val story = AiTestFixture.aiStory(attachedAt = now)
 
-            val accepted = story.acceptExcluded(listOf(AiKeyword.of("NVIDIA")), 2, now.plusSeconds(10))
+            val accepted = story.acceptRepeated(listOf(AiKeyword.of("NVIDIA")), 2, now.plusSeconds(10))
 
             assertEquals(2, accepted.articleCount)
             assertEquals(1, accepted.pendingCount)
             assertEquals(now, accepted.oldestPendingAt)
             assertEquals(now.plusSeconds(10), accepted.updatedAt)
             assertEquals(story.version + 1, accepted.version)
+            assertEquals(1, story.articleCount)
+        }
+
+        @Test
+        @DisplayName("병합으로 들어온 키워드는 버전에 실리기 전까지 새 키워드다")
+        fun treatMergedKeywordAsNewUntilSummarized() {
+            val gpu = AiKeyword.of("GPU")
+            val absorbed = AiTestFixture.aiStory()
+                .summarized(1, null, now)
+                .absorb(0, null, listOf(gpu), now)
+
+            assertTrue(absorbed.addsKeyword(listOf(gpu)))
+            assertFalse(absorbed.addsKeyword(listOf(AiKeyword.of("NVIDIA"))))
+
+            val pending = absorbed.accept(listOf(gpu), 2, now, now)
+            assertFalse(pending.addsKeyword(listOf(gpu)))
+            assertFalse(pending.summarized(1, null, now).addsKeyword(listOf(gpu)))
         }
 
         @Test
@@ -221,10 +239,10 @@ class AiStoryTest {
             val story = AiTestFixture.aiStory()
 
             assertFailsWith<IllegalArgumentException> {
-                story.acceptExcluded(listOf(AiKeyword.of("NVIDIA"), AiKeyword.of("GPU")), 2, now)
+                story.acceptRepeated(listOf(AiKeyword.of("NVIDIA"), AiKeyword.of("GPU")), 2, now)
             }
             assertFailsWith<IllegalArgumentException> {
-                story.mergeInto(AiTestFixture.OTHER_STORY_ID, now).acceptExcluded(listOf(AiKeyword.of("NVIDIA")), 2, now)
+                story.mergeInto(AiTestFixture.OTHER_STORY_ID, now).acceptRepeated(listOf(AiKeyword.of("NVIDIA")), 2, now)
             }
         }
     }

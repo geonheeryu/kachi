@@ -16,6 +16,8 @@ class AiStory private constructor(
     /** 마지막으로 만든 요약 버전(요약이 없으면 0). */
     val latestVersion: Long,
     val latestVersionAt: Instant?,
+    /** 마지막 버전에 실린 키워드(요약이 없으면 빈 목록). */
+    val summarizedKeywords: List<AiKeyword>,
     val pendingCount: Int,
     val oldestPendingAt: Instant?,
     /** 이 story를 흡수한 story(흡수되지 않았으면 null). */
@@ -52,11 +54,11 @@ class AiStory private constructor(
     }
 
     /**
-     * 요약하지 않는 기사 하나를 받은 상태를 만드는 함수.
+     * 같은 제목이 이미 있는 기사 하나를 받은 상태를 만드는 함수.
      *
-     * story에 없던 키워드가 붙은 기사는 [accept]로 받는다.
+     * 새 키워드가 붙은 기사는 [accept]로 받는다.
      */
-    fun acceptExcluded(
+    fun acceptRepeated(
         keywords: List<AiKeyword>,
         articleCount: Int,
         now: Instant
@@ -71,10 +73,14 @@ class AiStory private constructor(
     }
 
     /**
-     * story에 없던 키워드가 [keywords]에 있는지 판정하는 함수.
+     * 만들었거나 만들 요약 버전에 실리지 않는 키워드가 [keywords]에 있는지 판정하는 함수.
+     *
+     * 병합으로 들어온 키워드는 미요약 기사가 함께 오지 않으면 어느 버전에도 실리지 않는다.
      */
     fun addsKeyword(keywords: List<AiKeyword>): Boolean {
-        return !this.keywords.containsAll(keywords)
+        val covered = if (pendingCount > 0) this.keywords else summarizedKeywords
+
+        return !covered.containsAll(keywords)
     }
 
     /**
@@ -99,6 +105,7 @@ class AiStory private constructor(
         return copy(
             latestVersion = nextVersion,
             latestVersionAt = now,
+            summarizedKeywords = keywords,
             pendingCount = remaining,
             oldestPendingAt = remainingOldestPendingAt,
             updatedAt = now
@@ -150,6 +157,7 @@ class AiStory private constructor(
         articleCount: Int = this.articleCount,
         latestVersion: Long = this.latestVersion,
         latestVersionAt: Instant? = this.latestVersionAt,
+        summarizedKeywords: List<AiKeyword> = this.summarizedKeywords,
         pendingCount: Int = this.pendingCount,
         oldestPendingAt: Instant? = this.oldestPendingAt,
         mergedInto: StoryId? = this.mergedInto,
@@ -161,6 +169,7 @@ class AiStory private constructor(
             articleCount = articleCount,
             latestVersion = latestVersion,
             latestVersionAt = latestVersionAt,
+            summarizedKeywords = summarizedKeywords,
             pendingCount = pendingCount,
             oldestPendingAt = oldestPendingAt,
             mergedInto = mergedInto,
@@ -187,6 +196,7 @@ class AiStory private constructor(
                 articleCount = articleCount,
                 latestVersion = 0,
                 latestVersionAt = null,
+                summarizedKeywords = emptyList(),
                 pendingCount = 1,
                 oldestPendingAt = attachedAt,
                 mergedInto = null,
@@ -213,6 +223,7 @@ class AiStory private constructor(
                 articleCount = 0,
                 latestVersion = 0,
                 latestVersionAt = null,
+                summarizedKeywords = emptyList(),
                 pendingCount = 0,
                 oldestPendingAt = null,
                 mergedInto = mergedInto,
@@ -231,7 +242,8 @@ class AiStory private constructor(
             oldestPendingAt: Instant?,
             mergedInto: StoryId?,
             version: Long,
-            updatedAt: Instant
+            updatedAt: Instant,
+            summarizedKeywords: List<AiKeyword> = emptyList()
         ): AiStory {
             return AiStory(
                 storyId = storyId,
@@ -239,6 +251,7 @@ class AiStory private constructor(
                 articleCount = articleCount,
                 latestVersion = latestVersion,
                 latestVersionAt = latestVersionAt,
+                summarizedKeywords = summarizedKeywords,
                 pendingCount = pendingCount,
                 oldestPendingAt = oldestPendingAt,
                 mergedInto = mergedInto,
