@@ -447,6 +447,24 @@ class CollectNewsServiceTest {
         }
 
         @Test
+        @DisplayName("키워드 검색이 실패하면 cursor를 바꾸지 않는다")
+        fun keepCursorWhenSearchFails() = runBlocking {
+            keywordReader.keywords = listOf("이란", "쿠바").map { CollectedKeyword.of(it) }
+            keywordCursor.cursors[NewsSource.NAVER] = CollectedKeyword.of("쿠바")
+            val naver = FakeNewsProviderPort(
+                source = NewsSource.NAVER,
+                failure = IllegalStateException("검색 실패"),
+                maxRequestsPerRun = 1
+            )
+
+            val result = serviceOf(naver).collect(CollectNewsCommand(keywords = emptyList()))
+
+            assertEquals(CollectionRunStatus.FAILED, result.status)
+            assertEquals(listOf("쿠바"), naver.collectedKeywords)
+            assertEquals(CollectedKeyword.of("쿠바"), keywordCursor.cursors[NewsSource.NAVER])
+        }
+
+        @Test
         @DisplayName("cursor를 읽고 쓰지 못해도 처음 키워드부터 수집한다")
         fun collectWithoutCursor() = runBlocking {
             keywordReader.keywords = listOf("이란", "쿠바").map { CollectedKeyword.of(it) }
