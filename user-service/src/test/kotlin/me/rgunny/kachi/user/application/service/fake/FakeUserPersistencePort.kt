@@ -6,7 +6,6 @@ import me.rgunny.kachi.user.domain.Email
 import me.rgunny.kachi.user.domain.ProviderUserId
 import me.rgunny.kachi.user.domain.User
 import me.rgunny.kachi.user.domain.UserId
-import me.rgunny.kachi.user.domain.UserRole
 
 /**
  * 메모리 사용자 저장소.
@@ -28,8 +27,6 @@ class FakeUserPersistencePort(
     override fun findByEmail(email: Email): User? = users.values.find { it.email == email }
 
     override fun existsByEmail(email: Email): Boolean = false
-
-    override fun findAllByRole(role: UserRole): List<User> = users.values.filter { it.role == role }
 
     override fun save(user: User): User = user.also { users[it.id] = it }
 

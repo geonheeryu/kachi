@@ -64,7 +64,7 @@ kachi:
     refresh-token-ttl: 14d
   admin:
     # 기본값이 없으면 빠진 환경변수의 ${...}가 글자 그대로 비밀번호가 됨
-    email: ${KACHI_ADMIN_EMAIL:}
+    login-id: ${KACHI_ADMIN_LOGIN_ID:}
     password: ${KACHI_ADMIN_PASSWORD:}
   oauth2:
     success-redirect-uri: ${KACHI_OAUTH2_SUCCESS_REDIRECT_URI}

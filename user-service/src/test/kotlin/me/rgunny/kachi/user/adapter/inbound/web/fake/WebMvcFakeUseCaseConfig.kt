@@ -52,5 +52,5 @@ class WebMvcFakeUseCaseConfig {
     fun resolveChannelBindingUseCase(): FakeResolveChannelBindingUseCase = FakeResolveChannelBindingUseCase()
 
     @Bean
-    fun findUsersByRoleUseCase(): FakeFindUsersByRoleUseCase = FakeFindUsersByRoleUseCase()
+    fun findAdminChannelsUseCase(): FakeFindAdminChannelsUseCase = FakeFindAdminChannelsUseCase()
 }

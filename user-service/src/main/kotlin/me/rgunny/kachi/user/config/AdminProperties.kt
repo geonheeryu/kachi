@@ -9,6 +9,6 @@ import org.springframework.boot.context.properties.ConfigurationProperties
  */
 @ConfigurationProperties(prefix = "kachi.admin")
 class AdminProperties(
-    val email: String,
+    val loginId: String,
     val password: String
 )

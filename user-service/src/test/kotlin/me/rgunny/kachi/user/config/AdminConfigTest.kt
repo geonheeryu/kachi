@@ -24,19 +24,19 @@ import org.springframework.dao.DataIntegrityViolationException
 class AdminConfigTest {
 
     @ParameterizedTest
-    @CsvSource("'',correct-password", "admin@kachi.com,''", "admin@kachi.com,too-short")
-    @DisplayName("이메일이나 비밀번호가 비었거나 비밀번호가 짧으면 기동하지 않는다")
-    fun rejectInvalidSettings(email: String, password: String) {
+    @CsvSource("'',correct-password", "admin@kachi.com,correct-password", "kachi-ops,''", "kachi-ops,too-short")
+    @DisplayName("로그인 아이디나 비밀번호가 비었거나 형식에 맞지 않으면 기동하지 않는다")
+    fun rejectInvalidSettings(loginId: String, password: String) {
         assertFailsWith<IllegalArgumentException> {
-            AdminConfig().adminAccountInitializer(AdminProperties(email, password), ConflictingSyncAdminAccountUseCase())
+            AdminConfig().adminAccountInitializer(AdminProperties(loginId, password), ConflictingSyncAdminAccountUseCase())
         }
     }
 
     @ParameterizedTest
-    @ValueSource(strings = ["KACHI_ADMIN_EMAIL", "KACHI_ADMIN_PASSWORD"])
-    @DisplayName("이메일이나 비밀번호의 환경변수가 없으면 기동하지 않는다")
+    @ValueSource(strings = ["KACHI_ADMIN_LOGIN_ID", "KACHI_ADMIN_PASSWORD"])
+    @DisplayName("로그인 아이디나 비밀번호의 환경변수가 없으면 기동하지 않는다")
     fun rejectMissingVariable(missing: String) {
-        val variables = mapOf("KACHI_ADMIN_EMAIL" to "admin@kachi.com", "KACHI_ADMIN_PASSWORD" to "correct-password")
+        val variables = mapOf("KACHI_ADMIN_LOGIN_ID" to "kachi-ops", "KACHI_ADMIN_PASSWORD" to "correct-password")
 
         assertFailsWith<IllegalArgumentException> {
             AdminConfig().adminAccountInitializer(bindAdmin(variables - missing), ConflictingSyncAdminAccountUseCase())
@@ -48,7 +48,7 @@ class AdminConfigTest {
     fun retryWhenAnotherInstanceCreatedAdmin() {
         val useCase = ConflictingSyncAdminAccountUseCase()
 
-        AdminConfig().adminAccountInitializer(AdminProperties("admin@kachi.com", "correct-password"), useCase)
+        AdminConfig().adminAccountInitializer(AdminProperties("kachi-ops", "correct-password"), useCase)
             .run(DefaultApplicationArguments())
 
         assertEquals(2, useCase.calls)
@@ -66,7 +66,7 @@ class AdminConfigTest {
             .get()
     }
 
-    /** 첫 호출만 unique 제약에 걸리는 가짜 유스케이스. */
+    /** 첫 호출만 저장소 제약에 걸리는 가짜 유스케이스. */
     private class ConflictingSyncAdminAccountUseCase : SyncAdminAccountUseCase {
 
         var calls = 0
@@ -74,7 +74,7 @@ class AdminConfigTest {
         override fun sync(command: SyncAdminAccountCommand) {
             calls++
             if (calls == 1) {
-                throw DataIntegrityViolationException("uk_users_email")
+                throw DataIntegrityViolationException("uk_admins_singleton")
             }
         }
     }

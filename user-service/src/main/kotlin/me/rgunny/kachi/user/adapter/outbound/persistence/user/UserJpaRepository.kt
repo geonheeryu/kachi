@@ -3,7 +3,6 @@ package me.rgunny.kachi.user.adapter.outbound.persistence.user
 import jakarta.persistence.LockModeType
 import java.util.UUID
 import me.rgunny.kachi.user.domain.AuthProvider
-import me.rgunny.kachi.user.domain.UserRole
 import org.springframework.data.jpa.repository.JpaRepository
 import org.springframework.data.jpa.repository.Lock
 import org.springframework.data.jpa.repository.Modifying
@@ -20,8 +19,6 @@ interface UserJpaRepository : JpaRepository<UserJpaEntity, UUID> {
     fun findByEmail(email: String): UserJpaEntity?
 
     fun existsByEmail(email: String): Boolean
-
-    fun findAllByRole(role: UserRole): List<UserJpaEntity>
 
     @Modifying
     @Query("delete from UserJpaEntity u where u.id = :id")

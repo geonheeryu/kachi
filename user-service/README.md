@@ -282,8 +282,8 @@ GET /api/v1/internal/users?role=ADMIN
 }
 ```
 
-그 역할의 `ACTIVE` 사용자 중 `ACTIVE` 바인딩이 하나 이상인 사용자를 `userId` 순으로 돌려주고, `channels`는 그 바인딩의 채널이다.
-바인딩이 없는 사용자는 빠진다. `role`이 없거나 모르는 값이면 400이다.
+`userId`는 관리자의 식별자이고, `channels`는 `ACTIVE` 바인딩이 있는 채널이다.
+관리자가 없거나 `ACTIVE` 바인딩이 하나도 없으면 `data`가 빈 목록이다. `role`이 `ADMIN`이 아니면 400이다.
 
 수신 주소 조회 — notification-worker가 발송 직전에 호출한다:
 
@@ -353,12 +353,12 @@ Refresh token은 Redis에 저장되며, 재발급 시 기존 token을 폐기하�
 MySQL:
 
 - `users`
-- `admins` (미사용. 관리자의 로그인 정보는 `admin_credentials`에 저장)
-- `admin_credentials` (관리자 비밀번호의 해시와 로그인 시도 횟수)
+- `admins` (관리자의 로그인 아이디, 비밀번호의 해시, 로그인 시도 횟수. 한 행만 저장)
+- `admin_credentials` (미사용)
 - `keywords` (canonical)
 - `subscriptions`, `subscription_channels`
 - `channel_bindings` (주소는 AES-256-GCM 암호문, `key_version`으로 키 교체 대비)
-- `withdrawn_users` (탈퇴한 사용자의 id와 탈퇴 일시)
+- `withdrawn_users` (탈퇴한 사용자의 id와 탈퇴 일시. 미사용)
 - `kakao_unlink_requests` (카카오 연결 해제를 기다리는 회원번호)
 
 Redis:
@@ -382,7 +382,7 @@ Schema 변경은 Flyway migration으로 관리하고, JPA `ddl-auto`는 `validat
 | `kachi.user.kakao-unlink.read-timeout` | - | 카카오의 응답을 기다리는 제한 시간. 기본 `5s` |
 | `kachi.jwt.private-key` | `KACHI_JWT_PRIVATE_KEY` | 토큰을 서명하는 RSA 개인 키(2048비트 이상). PKCS#8 DER을 base64로 표기 |
 | `kachi.jwt.additional-public-keys` | `KACHI_JWT_ADDITIONAL_PUBLIC_KEYS` | 서명 키를 바꾸는 동안 함께 쓸 공개 키. SubjectPublicKeyInfo DER을 base64로 표기하고 쉼표로 이어 둘까지 |
-| `kachi.admin.email` | `KACHI_ADMIN_EMAIL` | 관리자의 이메일 |
+| `kachi.admin.login-id` | `KACHI_ADMIN_LOGIN_ID` | 관리자의 로그인 아이디. 영문자, 숫자, `.`, `_`, `-`로 50자 이하. 대소문자는 구분하지 않는다 |
 | `kachi.admin.password` | `KACHI_ADMIN_PASSWORD` | 관리자의 비밀번호. 15자 이상, UTF-8로 72바이트 이하 |
 | `kachi.oauth2.cookie-secret` | `KACHI_OAUTH2_COOKIE_SECRET` | 소셜 로그인 쿠키를 서명하는 키. base64로 표기한 32바이트 이상 |
 | `kachi.oauth2.success-redirect-uri` | `KACHI_OAUTH2_SUCCESS_REDIRECT_URI` | OAuth2 로그인 성공 뒤 token을 넘길 frontend 주소 |
@@ -393,13 +393,9 @@ Schema 변경은 Flyway migration으로 관리하고, JPA `ddl-auto`는 `validat
 
 ### 관리자 계정
 
-기동할 때 관리자 계정 하나를 설정에 맞춘다. 이메일의 계정이 없으면 만들고, 비밀번호가 저장된 해시와 다르면 해시를 새로 저장한다. 이메일을 바꾸면 옛 관리자의 계정, 구독, 채널 주소를 지우고 새 계정을 만든다. 아래 경우에는 기동하지 않는다.
+기동할 때 관리자를 설정에 맞춘다. 관리자가 없으면 만들고, 로그인 아이디나 비밀번호가 저장된 것과 다르면 설정의 값으로 바꾼다. 바꿔도 관리자의 식별자와 채널 주소는 그대로다. 로그인 아이디나 비밀번호가 비어 있거나 형식에 맞지 않으면 기동하지 않는다.
 
-- 이메일이나 비밀번호가 비어 있다.
-- 비밀번호의 길이가 범위를 벗어난다.
-- 그 이메일을 관리자가 아닌 사용자가 쓰고 있다.
-
-이메일은 user-service를 모두 내린 뒤 바꾼다. 이메일이 다른 인스턴스가 함께 떠 있으면 나중에 뜬 인스턴스가 앞의 관리자를 지운다.
+설정은 user-service를 모두 내린 뒤 바꾼다. 설정이 다른 인스턴스가 함께 떠 있으면 나중에 뜬 인스턴스의 값이 저장된다.
 
 ### 비밀번호와 암호화 키 교체
 
