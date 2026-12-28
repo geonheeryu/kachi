@@ -26,32 +26,33 @@ function run({ firstWait, minInterval, skipSameTitle }) {
   const summarize = (story, finishedAt) => {
     const taken = story.pending.splice(0, MAX_ARTICLES_PER_VERSION);
     summaries.push({ at: finishedAt, first: story.last === null, openedAt: story.openedAt, articles: taken.length });
-    for (const at of taken) waits.push({ at, wait: finishedAt - at });
+    for (const { at } of taken) waits.push({ at, wait: finishedAt - at });
     story.last = finishedAt;
   };
   const full = (story, now) =>
     story.pending.length >= MIN_NEW_ARTICLES && (story.last === null || now >= story.last + minInterval);
   const due = (story, now) => story.pending.length > 0 &&
-    (full(story, now) || now >= (story.last === null ? story.pending[0] + firstWait : story.last + MAX_WAIT));
+    (full(story, now) || now >= (story.last === null ? story.pending[0].at + firstWait : story.last + MAX_WAIT));
   const resolve = (id) => {
     const story = stories.get(id);
     return story?.mergedInto ? resolve(story.mergedInto) : story;
   };
   const attach = ({ story: id, at, detail: title, newKeyword }) => {
-    if (!stories.has(id)) stories.set(id, { openedAt: at, last: null, pending: [], titles: new Set(), mergedInto: null });
+    if (!stories.has(id)) stories.set(id, { openedAt: at, last: null, pending: [], titles: new Map(), mergedInto: null });
     const story = resolve(id);
     const same = story.titles.has(title) && !newKeyword;
-    story.titles.add(title);
-    if (same) repeated.push(at);
+    if (same) repeated.push({ at, title, after: at - story.titles.get(title) });
+    story.titles.set(title, at);
     if (same && skipSameTitle) return;
-    story.pending.push(at);
+    story.pending.push({ at, title });
     if (full(story, at)) summarize(story, at);
   };
   const merge = ({ story: id, at, detail: absorbedId }) => {
     const absorbed = stories.get(absorbedId);
     const story = resolve(id);
     merges.push({ at, bothSummarized: absorbed.last !== null && story.last !== null });
-    story.pending = [...story.pending, ...absorbed.pending].sort((a, b) => a - b);
+    story.pending = [...story.pending, ...absorbed.pending].sort((a, b) => a.at - b.at);
+    for (const { at: attachedAt, title } of absorbed.pending) story.titles.set(title, Math.max(attachedAt, story.titles.get(title) ?? 0));
     absorbed.pending = [];
     absorbed.mergedInto = id;
     if (full(story, at)) summarize(story, at);
@@ -66,7 +67,7 @@ function run({ firstWait, minInterval, skipSameTitle }) {
   for (let now = MINUTE; now < end; now += TICK_DELAY) {
     receiveUntil(now);
     const targets = [...stories.values()].filter((story) => due(story, now))
-      .sort((a, b) => a.pending[0] - b.pending[0]).slice(0, STORIES_PER_TICK);
+      .sort((a, b) => a.pending[0].at - b.pending[0].at).slice(0, STORIES_PER_TICK);
     for (const story of targets) {
       receiveUntil(now);
       if (!due(story, now)) continue;
@@ -100,5 +101,5 @@ for (const [label, from, to] of [['전체', 0, Infinity], ['처음 2시간', 0, 
   const base = run(rules[0][1]);
   const opened = base.stories.filter((s) => inRange({ at: s.openedAt })).length;
   console.log(`\n- 기사 ${events.filter((e) => e.event === 'attached' && inRange(e)).length}건, 새로 열린 story ${opened}개, 합쳐진 story ${base.merges.filter(inRange).length}개`);
-  console.log(`- 새 키워드 없이 같은 story에 제목이 같은 기사가 먼저 있던 기사 ${base.repeated.filter((at) => inRange({ at })).length}건`);
+  console.log(`- 새 키워드 없이 같은 story에 제목이 같은 기사가 먼저 있던 기사 ${base.repeated.filter(inRange).length}건(앞 기사와 6시간 넘게 떨어진 것 ${base.repeated.filter(inRange).filter(({ after }) => after > 360 * MINUTE).length}건)`);
 }
