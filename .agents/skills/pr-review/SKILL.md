@@ -320,7 +320,8 @@ Closes #<이슈 번호> | Refs #<부모 이슈 번호> <스펙 코멘트 URL> | 
      - 부모 이슈의 단계인 PR에서 `대상 아님`이 나오면 이슈 줄이 빠진 것이므로 본문을 고친다.
      - exit 2(읽지 못함)면 한 번 다시 돌리고, 그래도 읽지 못하면 draft로 둔 채 사용자에게 올린다.
      - 스펙을 고쳤으면 `prompts/issue-create.md` 5절의 "스펙이 틀렸을 때"를 따른다.
-   - 본문에 `Closes`와 `Refs` 줄이 모두 없는 PR의 `risk:` 레이블이 `risk:low`가 아니면 `prompts/issue-create.md` 6절대로 이슈를 올리고, 그 이슈에 `format:ok`가 달리면 `Closes` 줄을 더하고 ready로 바꾼다. 표현 PR(`prompts/issue-create.md` 7절)은 현재 head의 가장 최근 `pr-risk` 실행이 성공했고, `github-actions[bot]`이 쓴 등급 코멘트에 "바뀐 파일이 모두 주석과 테스트 이름만 바뀌었다"는 줄이 있으면 이 등급 조건만 적용하지 않는다.
+   - 본문에 `Closes`와 `Refs` 줄이 모두 없는 PR의 `risk:` 레이블이 `risk:low`가 아니면 `prompts/issue-create.md` 6절대로 이슈를 올리고 `Closes` 줄을 더한다. 표현 PR(`prompts/issue-create.md` 7절)은 현재 head의 가장 최근 `pr-risk` 실행이 성공했고, `github-actions[bot]`이 쓴 등급 코멘트에 "바뀐 파일이 모두 주석과 테스트 이름만 바뀌었다"는 줄이 있으면 이 등급 조건만 적용하지 않는다.
+   - 본문의 이슈 줄이 가리키는 이슈에 `format:ok`가 없으면 이슈를 고쳐 달릴 때까지 ready로 바꾸지 않는다.
    - 확인 필요 코멘트의 항목이 3건을 넘으면 ready로 바꾸지 않고 draft로 둔 채 보고의 `[확인 필요]`로 답을 먼저 받는다. 사용자의 답이 diff를 바꾸면 `local`부터, 바꾸지 않으면 이 8단계부터 다시 한다.
    - 봇이 읽지 않은 코멘트(7단계)가 있으면 ready로 바꾸지 않고 draft로 둔 채 사용자에게 올린다.
    - ready 전환은 `pr-review`를 다시 실행시킨다. 그 실행이 끝나기를 기다려 요약의 회차를 읽는다. 회차가 올랐으면(마지막 요약 뒤에 작성자 계정의 코멘트가 있던 경우) 리뷰 절을 다시 쓴다. 그 실행이 실패했으면 `gh pr ready <번호> --undo`로 draft로 되돌리고 사용자에게 올린다. 새 P0·P1이 있으면 draft로 되돌리고 3단계부터 한다.
@@ -402,7 +403,7 @@ PR을 옮긴다는 것은 그 PR의 커밋만 새 base 위로 rebase한다는 �
 
 ### 원래 있던 결함
 
-봇 요약의 "원래 있던 결함" 절 항목은 이 PR에서 고치지 않는다. 세션이 결함인지 확인하고, 맞으면 `prompts/issue-create.md` 6절대로 `kind:defect` 이슈를 올려 새 PR로 고친다. 보안 결함은 보고의 결정할 것에 적는다.
+봇 요약의 "원래 있던 결함" 절 항목은 이 PR에서 고치지 않는다. 세션이 결함인지 확인하고, 맞으면 `prompts/issue-create.md` 6절대로 `kind:defect` 이슈를 올려 새 PR로 고친다. 같은 결함의 열린 이슈가 있으면 아무것도 올리지 않는다. 보안 결함은 보고의 결정할 것에 적는다.
 
 ### 닫는 PR
 
