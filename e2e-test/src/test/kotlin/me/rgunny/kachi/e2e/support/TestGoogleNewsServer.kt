@@ -9,11 +9,11 @@ import java.util.concurrent.CopyOnWriteArrayList
  * collector-service가 부르는 Google News RSS 검색(`GET /rss/search?q=`)을 흉내 내는 stub.
  *
  * 응답은 Google News RSS 2.0 문서이고 item의 description은 HTML 링크·매체명을 escape한 문자열이다.
- * `q`에 [publish]한 기사가 없으면 item 없는 문서를 돌려준다.
+ * `q`에서 기간 조건(` when:48h`)을 뺀 키워드로 기사를 찾고, [publish]한 기사가 없으면 item 없는 문서를 돌려준다.
  */
 class TestGoogleNewsServer : AutoCloseable {
     private val server = TestStubServer()
-    private val articlesByQuery = ConcurrentHashMap<String, MutableList<TestNewsArticle>>()
+    private val articlesByKeyword = ConcurrentHashMap<String, MutableList<TestNewsArticle>>()
 
     val port: Int get() = server.port
 
@@ -22,15 +22,15 @@ class TestGoogleNewsServer : AutoCloseable {
             val query = request.queryParameters["q"].orEmpty()
             TestStubResponse(
                 statusCode = 200,
-                body = rss(query, articlesByQuery[query].orEmpty()),
+                body = rss(query, articlesByKeyword[query.substringBefore(PERIOD_CONDITION)].orEmpty()),
                 contentType = "application/xml; charset=utf-8"
             )
         }
     }
 
-    /** `q`가 [keyword]인 검색에 [articles]를 더한다. */
+    /** [keyword]의 검색에 [articles]를 더한다. */
     fun publish(keyword: String, articles: List<TestNewsArticle>) {
-        articlesByQuery.getOrPut(keyword) { CopyOnWriteArrayList() } += articles
+        articlesByKeyword.getOrPut(keyword) { CopyOnWriteArrayList() } += articles
     }
 
     override fun close() {
@@ -73,6 +73,7 @@ class TestGoogleNewsServer : AutoCloseable {
 
     private companion object {
         const val RSS_SEARCH_PATH = "/rss/search"
+        const val PERIOD_CONDITION = " when:"
         val PUB_DATE: DateTimeFormatter = DateTimeFormatter.RFC_1123_DATE_TIME
     }
 }
