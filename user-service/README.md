@@ -131,6 +131,15 @@ Authorization: Bearer {accessToken}
 
 `enabled=false`인 구독은 수집·요약·알림 대상에서 제외된다.
 
+구독 삭제:
+
+```http
+DELETE /api/v1/me/keywords/{subscriptionId}
+Authorization: Bearer {accessToken}
+```
+
+204를 돌려준다. 구독이 없으면 `404 SUBSCRIPTION_NOT_FOUND`, 다른 사용자의 구독이면 `403 SUBSCRIPTION_ACCESS_DENIED`다.
+
 ### 채널 바인딩
 
 채널 바인딩은 사용자가 그 채널로 알림을 받을 주소다. 사용자·채널당 하나이며, 재등록·해지·재연결은 같은 행의 상태 전이다.

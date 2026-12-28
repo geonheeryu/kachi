@@ -317,6 +317,26 @@ class SecurityConfigTest @Autowired constructor(
         }
 
         @Test
+        @DisplayName("관심 키워드 삭제 API는 인증을 요구한다")
+        fun requireAuthenticationForDeleteKeywordApi() {
+            mockMvc.delete("/api/v1/me/keywords/${SubscriptionId.newId().value}").andExpect {
+                status { isForbidden() }
+            }
+        }
+
+        @Test
+        @DisplayName("관심 키워드 삭제 API는 access token으로 접근할 수 있다")
+        fun permitDeleteKeywordApiWithAccessToken() {
+            val token = jwtTokenProvider.createAccessToken(UserId.newId(), UserRole.USER)
+
+            mockMvc.delete("/api/v1/me/keywords/${SubscriptionId.newId().value}") {
+                header("Authorization", "Bearer ${token.value}")
+            }.andExpect {
+                status { isNoContent() }
+            }
+        }
+
+        @Test
         @DisplayName("채널 바인딩 목록 API는 인증을 요구한다")
         fun requireAuthenticationForListChannelBindingsApi() {
             mockMvc.get("/api/v1/me/channel-bindings") {

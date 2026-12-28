@@ -25,6 +25,9 @@ class WebMvcFakeUseCaseConfig {
     fun updateSubscriptionUseCase(): FakeUpdateSubscriptionUseCase = FakeUpdateSubscriptionUseCase()
 
     @Bean
+    fun deleteSubscriptionUseCase(): FakeDeleteSubscriptionUseCase = FakeDeleteSubscriptionUseCase()
+
+    @Bean
     fun listSubscriptionsUseCase(): FakeListSubscriptionsUseCase = FakeListSubscriptionsUseCase()
 
     @Bean

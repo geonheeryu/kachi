@@ -6,9 +6,11 @@ import me.rgunny.kachi.user.adapter.inbound.web.dto.SubscriptionResponse
 import me.rgunny.kachi.user.adapter.inbound.web.dto.UpdateSubscriptionRequest
 import me.rgunny.kachi.user.adapter.inbound.web.response.ApiResponse
 import me.rgunny.kachi.user.adapter.inbound.web.security.AuthenticatedUser
+import me.rgunny.kachi.user.application.port.inbound.subscription.DeleteSubscriptionUseCase
 import me.rgunny.kachi.user.application.port.inbound.subscription.ListSubscriptionsUseCase
 import me.rgunny.kachi.user.application.port.inbound.subscription.RegisterSubscriptionUseCase
 import me.rgunny.kachi.user.application.port.inbound.subscription.UpdateSubscriptionUseCase
+import me.rgunny.kachi.user.application.port.inbound.subscription.model.DeleteSubscriptionCommand
 import me.rgunny.kachi.user.application.port.inbound.subscription.model.ListSubscriptionsQuery
 import me.rgunny.kachi.user.application.port.inbound.subscription.model.RegisterSubscriptionCommand
 import me.rgunny.kachi.user.application.port.inbound.subscription.model.UpdateSubscriptionCommand
@@ -16,6 +18,7 @@ import me.rgunny.kachi.user.domain.SubscriptionId
 import org.springframework.http.HttpStatus
 import org.springframework.http.ResponseEntity
 import org.springframework.security.core.annotation.AuthenticationPrincipal
+import org.springframework.web.bind.annotation.DeleteMapping
 import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PatchMapping
 import org.springframework.web.bind.annotation.PathVariable
@@ -32,7 +35,8 @@ import java.util.UUID
 class SubscriptionController(
     private val registerSubscriptionUseCase: RegisterSubscriptionUseCase,
     private val updateSubscriptionUseCase: UpdateSubscriptionUseCase,
-    private val listSubscriptionsUseCase: ListSubscriptionsUseCase
+    private val listSubscriptionsUseCase: ListSubscriptionsUseCase,
+    private val deleteSubscriptionUseCase: DeleteSubscriptionUseCase
 ) {
 
     @GetMapping(ApiPaths.ME_KEYWORDS, version = ApiVersions.V1)
@@ -77,5 +81,20 @@ class SubscriptionController(
         )
 
         return ResponseEntity.ok(ApiResponse.success(SubscriptionResponse.from(result)))
+    }
+
+    @DeleteMapping(ApiPaths.ME_KEYWORD, version = ApiVersions.V1)
+    fun deleteMySubscription(
+        @AuthenticationPrincipal authenticatedUser: AuthenticatedUser,
+        @PathVariable subscriptionId: UUID
+    ): ResponseEntity<Unit> {
+        deleteSubscriptionUseCase.delete(
+            DeleteSubscriptionCommand(
+                subscriptionId = SubscriptionId.of(subscriptionId),
+                userId = authenticatedUser.userId
+            )
+        )
+
+        return ResponseEntity.noContent().build()
     }
 }
