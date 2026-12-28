@@ -143,7 +143,9 @@ story 키워드는 1~100개만 받는다. user-service의 구독 수신자 조�
 
 ### 발송 직전 주소 조회와 스킵
 
-수신 주소는 이벤트에 싣지 않는다. worker가 claim한 뒤 `(recipientId, channel)`로 user-service에서 조회하고, 결과는 "없음"까지 포함해 Redis에 5분 캐시한다. user-service가 `404 CHANNEL_BINDING_NOT_FOUND`로 답한 것만 "없음"이다. 주소가 없으면 발송 시도 없이 `SUPPRESSED`로 끝내고 시도 횟수를 올리지 않는다. 다른 404를 포함해 조회 자체가 실패하면 발송 실패와 같은 재시도 분류를 탄다. 발송 경로의 입력은 수신자, 채널, 주소, 내용 넷뿐이다.
+수신 주소는 이벤트에 싣지 않는다. worker가 claim한 뒤 `(recipientId, channel)`로 user-service에서 조회하고, 결과는 "없음"까지 포함해 Redis에 5분 캐시한다. 발송 경로의 입력은 수신자, 채널, 주소, 내용 넷뿐이다.
+
+주소가 없으면 발송 시도 없이 `SUPPRESSED`로 끝내고 시도 횟수를 올리지 않는다. 조회 자체가 실패하면 발송 실패와 같은 재시도 분류를 탄다. 404 응답은 오류 코드가 `CHANNEL_BINDING_NOT_FOUND`일 때만 주소가 없는 것으로 처리하고, 그 밖의 404는 조회 실패로 처리한다.
 
 상세문서: [ADR 026](decisions/026-키워드-identity와-구독-채널-바인딩.md) · [ADR 028](decisions/028-발송-직전-주소-조회와-스킵.md)
 
