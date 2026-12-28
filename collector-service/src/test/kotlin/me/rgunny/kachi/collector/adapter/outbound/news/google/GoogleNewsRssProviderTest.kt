@@ -11,6 +11,7 @@ import me.rgunny.kachi.collector.domain.NewsSource
 import me.rgunny.kachi.collector.domain.ProviderFailureReason
 import me.rgunny.kachi.collector.config.GoogleNewsConfig
 import me.rgunny.kachi.collector.config.GoogleNewsProperties
+import me.rgunny.kachi.collector.config.NewsCollectionProperties
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Nested
 import org.junit.jupiter.api.Test
@@ -23,6 +24,7 @@ import org.springframework.web.reactive.function.client.ClientResponse
 import org.springframework.web.reactive.function.client.ExchangeFunction
 import org.springframework.web.reactive.function.client.WebClient
 import reactor.core.publisher.Mono
+import java.time.Duration
 import java.time.Instant
 import kotlin.test.assertEquals
 
@@ -44,6 +46,7 @@ class GoogleNewsRssProviderTest {
 
     private val keyword = CollectedKeyword.of("NVIDIA")
     private val registry = SimpleMeterRegistry()
+    private val requestedQueries = mutableListOf<String>()
 
     @Nested
     @DisplayName("collect()")
@@ -106,12 +109,25 @@ class GoogleNewsRssProviderTest {
                     }
                     .build(),
                 properties = properties,
+                newsCollectionProperties = NewsCollectionProperties(maxAge = Duration.ofHours(48)),
                 metrics = CollectorMetrics(registry)
             )
 
             provider.collect(CollectedKeyword.of(value))
 
-            assertEquals("q=$encoded&hl=ko&gl=KR&ceid=KR:ko", request.url().rawQuery)
+            assertEquals("q=$encoded%20when%3A48h&hl=ko&gl=KR&ceid=KR:ko", request.url().rawQuery)
+        }
+
+        @Test
+        @DisplayName("검색어 끝에 저장할 기사의 기간을 시간 단위로 올림한 조건을 붙인다")
+        fun appendSearchPeriodToQuery() = runBlocking {
+            providerOf(EMPTY_FEED, maxAge = Duration.ofHours(48)).collect(CollectedKeyword.of("국제유가"))
+            providerOf(EMPTY_FEED, maxAge = Duration.ofMinutes(90)).collect(CollectedKeyword.of("국제유가"))
+
+            assertEquals(
+                listOf("q=국제유가 when:48h&hl=ko&gl=KR&ceid=KR:ko", "q=국제유가 when:2h&hl=ko&gl=KR&ceid=KR:ko"),
+                requestedQueries
+            )
         }
 
         @Test
@@ -254,16 +270,22 @@ class GoogleNewsRssProviderTest {
             .count()
     }
 
-    private fun providerOf(xml: String, status: HttpStatus = HttpStatus.OK): NewsProviderPort {
+    private fun providerOf(
+        xml: String,
+        status: HttpStatus = HttpStatus.OK,
+        maxAge: Duration = Duration.ofHours(48)
+    ): NewsProviderPort {
         return GoogleNewsConfig().googleNewsRssProvider(
             googleNewsWebClient = webClientReturning(xml, status),
             properties = properties,
+            newsCollectionProperties = NewsCollectionProperties(maxAge = maxAge),
             metrics = CollectorMetrics(registry)
         )
     }
 
     private fun webClientReturning(body: String, status: HttpStatus): WebClient {
-        val exchangeFunction = ExchangeFunction {
+        val exchangeFunction = ExchangeFunction { request ->
+            requestedQueries += request.url().query
             Mono.just(
                 ClientResponse.create(status)
                     .body(body)
@@ -274,5 +296,9 @@ class GoogleNewsRssProviderTest {
         return WebClient.builder()
             .exchangeFunction(exchangeFunction)
             .build()
+    }
+
+    private companion object {
+        const val EMPTY_FEED = "<rss><channel></channel></rss>"
     }
 }

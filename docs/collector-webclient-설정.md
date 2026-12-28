@@ -43,6 +43,7 @@ provider bean에는 `@Qualifier`로 주입 대상을 명시한다.
 fun googleNewsRssProvider(
     @Qualifier("googleNewsWebClient") googleNewsWebClient: WebClient,
     properties: GoogleNewsProperties,
+    newsCollectionProperties: NewsCollectionProperties,
     metrics: CollectorMetrics,
 ): NewsProviderPort = MeteredNewsProvider(
     delegate = GoogleNewsRssProvider(
@@ -50,7 +51,8 @@ fun googleNewsRssProvider(
         settings = GoogleNewsSettings(
             rssSearchPath = properties.rssSearchPath,
             languageCode = properties.languageCode,
-            countryCode = properties.countryCode
+            countryCode = properties.countryCode,
+            searchPeriod = newsCollectionProperties.maxAge
         ),
         metrics = metrics
     ),
@@ -118,6 +120,7 @@ kachi:
 | 인증 | 없음 |
 | endpoint | `/rss/search` |
 | 검색어 query | `q` |
+| 발행 기간 조건 | 검색어 끝의 `when:<시간>h` |
 | 지역/언어 query | `hl`, `gl`, `ceid` |
 | 장점 | API key 없이 수집 가능 |
 | 한계 | 공식 안정 JSON API가 아니며 응답 구조나 접근 제한이 바뀔 수 있음 |
@@ -137,6 +140,12 @@ kachi:
 | `read-timeout` | `5s` | RSS XML body read 정지를 방어한다. |
 | `write-timeout` | `5s` | 공통 기본값을 따른다. GET 요청이라 영향은 작다. |
 | `max-in-memory-size` | `524288` | RSS XML body를 문자열로 받으므로 512KB 상한을 둔다. |
+
+검색어에는 `kachi.collector.news.max-age`와 같은 기간의 조건을 붙인다. 조건이 없으면 관련도 순 100건 안팎에 지난 기사가 섞여 새 기사가 빠진다.
+
+```text
+q={키워드} when:48h
+```
 
 Google RSS 요청에서는 지역/언어 설정을 다음 query parameter로 사용한다.
 

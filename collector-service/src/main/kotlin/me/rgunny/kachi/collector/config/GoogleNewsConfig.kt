@@ -58,6 +58,7 @@ class GoogleNewsConfig {
         @Qualifier("googleNewsWebClient")
         googleNewsWebClient: WebClient,
         properties: GoogleNewsProperties,
+        newsCollectionProperties: NewsCollectionProperties,
         metrics: CollectorMetrics
     ): NewsProviderPort {
         return MeteredNewsProvider(
@@ -66,7 +67,8 @@ class GoogleNewsConfig {
                 settings = GoogleNewsSettings(
                     rssSearchPath = properties.rssSearchPath,
                     languageCode = properties.languageCode,
-                    countryCode = properties.countryCode
+                    countryCode = properties.countryCode,
+                    searchPeriod = newsCollectionProperties.maxAge
                 ),
                 metrics = metrics
             ),
