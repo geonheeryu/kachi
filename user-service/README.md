@@ -14,7 +14,7 @@ notification-routing과 notification-worker는 같은 internal API로 키워드�
 - Redis 기반 refresh token 저장, 회전, 로그아웃
 - MySQL 기반 사용자/키워드/구독/채널 바인딩 persistence adapter (바인딩 주소는 AES-256-GCM 암호문)
 - 내 정보 조회, 탈퇴 API
-- 내 키워드 구독 등록, 조회, 수정 API
+- 내 키워드 구독 등록, 조회, 수정, 삭제 API
 - 내 채널 바인딩 등록(Slack·Discord webhook, Telegram 연결 링크), 조회, 해지 API
 - 활성 키워드, 키워드·역할별 수신자, 구독 수신자 페이지, 수신 주소, Telegram 연결 internal API
 - Spring Security 기반 JWT 인증 필터
