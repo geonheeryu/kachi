@@ -252,7 +252,7 @@ class LocalSeedDataConfig {
     companion object {
         private val log = LoggerFactory.getLogger(LocalSeedDataConfig::class.java)
 
-        private val SEED_KEYWORD_NAMES = listOf("TRUMP", "NVIDIA", "SPACE-X", "TESLA", "이란")
+        private val SEED_KEYWORD_NAMES = listOf("TRUMP", "NVIDIA", "SPACE-X", "TESLA", "이란", "쿠바", "호르무즈", "브렌트유", "국제유가")
         private const val SEED_SUBSCRIBER_EMAIL = "subscriber@kachi.local"
         private const val SEED_SUBSCRIBER_NICKNAME = "subscriber"
     }

@@ -215,8 +215,7 @@ GET {KACHI_USER_SERVICE_BASE_URL}/api/v1/internal/keywords/active
 X-Internal-Token: {KACHI_SERVICE_TOKEN_COLLECTOR}
 ```
 
-`user-service` local 프로필은 collector 연동 확인을 위해 기동 시 `TRUMP`, `NVIDIA`, `SPACE-X`, `TESLA`, `이란`
-활성 키워드를 앱 기동 시 초기화한다.
+`user-service`는 local 프로필로 기동할 때 활성 키워드 `TRUMP`, `NVIDIA`, `SPACE-X`, `TESLA`, `이란`, `쿠바`, `호르무즈`, `브렌트유`, `국제유가`를 만든다.
 
 설정:
 

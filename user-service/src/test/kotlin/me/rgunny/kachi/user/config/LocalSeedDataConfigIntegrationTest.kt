@@ -370,7 +370,7 @@ class LocalSeedDataConfigIntegrationTest : PersistenceAdapterIntegrationTest() {
     }
 
     private companion object {
-        val SEED_KEYWORDS = listOf("TRUMP", "NVIDIA", "SPACE-X", "TESLA", "이란")
+        val SEED_KEYWORDS = listOf("TRUMP", "NVIDIA", "SPACE-X", "TESLA", "이란", "쿠바", "호르무즈", "브렌트유", "국제유가")
         const val SUBSCRIBER_EMAIL = "subscriber@kachi.local"
         const val PREVIOUS_SUBSCRIBER_SLACK = "https://hooks.slack.com/services/LOCAL/SEED/subscriber-previous"
         const val PREVIOUS_ADMIN_SLACK = "https://hooks.slack.com/services/LOCAL/SEED/admin-previous"
