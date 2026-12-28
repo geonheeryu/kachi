@@ -1,4 +1,4 @@
-package me.rgunny.kachi.user.application.token
+package me.rgunny.kachi.user.application.port.outbound.auth.model
 
 import me.rgunny.kachi.user.domain.UserId
 

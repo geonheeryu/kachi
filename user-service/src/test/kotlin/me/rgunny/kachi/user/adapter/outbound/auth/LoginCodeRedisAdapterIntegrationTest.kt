@@ -1,6 +1,6 @@
 package me.rgunny.kachi.user.adapter.outbound.auth
 
-import me.rgunny.kachi.user.application.token.StoredLoginCode
+import me.rgunny.kachi.user.application.port.outbound.auth.model.StoredLoginCode
 import me.rgunny.kachi.user.domain.UserId
 import org.junit.jupiter.api.AfterAll
 import org.junit.jupiter.api.AfterEach
