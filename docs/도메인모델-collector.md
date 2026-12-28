@@ -15,7 +15,7 @@ _Aggregate Root_
 - `id`: `NewsId` 뉴스 식별자
 - `source`: `NewsSource` 뉴스 출처 provider
 - `title`: `NewsTitle` 제목
-- `excerpt`: `NewsExcerpt` provider가 준 발췌문
+- `excerpt`: `NewsExcerpt` 발췌문. Google은 제목과 매체 이름만 주므로, Naver에 제목이 같은 기사가 있으면 그 발췌문이다
 - `url`: `NewsUrl` 원문 URL
 - `urlHash`: 정규화 URL의 hash (생성 시 `url.hash`에서 고정)
 - `language`: `NewsLanguage` 기사 언어. Google은 provider 설정의 `language-code`, Naver는 `ko`, Finnhub은 `en`이다

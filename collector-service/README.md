@@ -36,6 +36,8 @@ Scheduler 또는 Internal API
               -> Google News RSS
               -> Naver Search API
               -> Finnhub Company News
+          -> NewsExcerptPort
+              -> Naver Search API (Google이 처음 준 기사의 발췌문)
           -> NewsPersistencePort
               -> MongoDB news + collector_outbox (한 트랜잭션)
           -> CollectionRunPersistencePort
@@ -164,7 +166,7 @@ outbox 행 하나가 레코드 하나다. key는 기사 id, value는 기록 시�
 | `NEWS_COLLECTED` | `collector.news.collected` | `CollectorNewsCollectedEvent` |
 
 이벤트는 제목·발췌문·URL·출처·언어·시각·매칭 키워드를 다 싣는다. 소비자는 이 값만으로 처리하고 collector의 저장소를 읽지 않는다.
-발췌문은 provider가 준 값이고 언어는 기사 언어다. Google은 설정 `language-code`의 값이고 Naver는 `ko`, Finnhub은 `en`으로 고정이다.
+발췌문은 provider가 준 값이다. Google은 제목과 매체 이름만 주므로 Naver에서 제목이 같은 기사를 찾아 그 발췌문을 싣고, 없으면 Google이 준 값을 싣는다. 언어는 기사 언어다. Google은 설정 `language-code`의 값이고 Naver는 `ko`, Finnhub은 `en`으로 고정이다.
 모든 필드가 항상 있다. 제목·발췌문·URL·발행 시각 중 하나라도 없는 provider item은 수집 시점에 제외된다.
 topic은 기사 id compaction과 `kachi.collector.events.retention`(기본 30일) 삭제를 함께 건다. 기사는 저장 후 바뀌지 않으므로 그 기간 안에서는 처음부터 다시 읽어 재처리할 수 있다.
 topic 선언은 `NewTopic` 빈으로 두고, 이미 있는 topic의 설정은 바꾸지 않는다.

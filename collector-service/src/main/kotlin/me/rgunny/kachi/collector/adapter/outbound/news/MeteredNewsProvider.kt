@@ -20,6 +20,8 @@ class MeteredNewsProvider(
 
     override val source: NewsSource = delegate.source
 
+    override val providesExcerpt: Boolean = delegate.providesExcerpt
+
     init {
         metrics.registerProviderSeries(source)
     }
