@@ -12,6 +12,13 @@ interface AdminPersistencePort {
     fun findId(): UserId?
 
     /**
+     * lock 없이 관리자를 조회하는 함수(관리자가 없으면 null).
+     *
+     * 같은 트랜잭션에서 이어 부른 [findForUpdate]는 여기서 읽은 상태를 돌려준다.
+     */
+    fun find(): Admin?
+
+    /**
      * 트랜잭션이 끝날 때까지 다른 [findForUpdate]를 기다리게 하는 조회 함수.
      *
      * 다른 트랜잭션이 먼저 커밋한 상태를 돌려준다.

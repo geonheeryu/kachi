@@ -11,6 +11,8 @@ class FakeAdminPersistencePort(private var admin: Admin? = null) : AdminPersiste
 
     override fun findId(): UserId? = admin?.id
 
+    override fun find(): Admin? = admin
+
     override fun findForUpdate(): Admin? = admin
 
     override fun save(admin: Admin) {

@@ -15,6 +15,8 @@ class AdminPersistenceAdapter(
 
     override fun findId(): UserId? = adminJpaRepository.findAdminId()?.let(UserId::of)
 
+    override fun find(): Admin? = adminJpaRepository.findAdmin()?.toDomain()
+
     override fun findForUpdate(): Admin? = adminJpaRepository.findForUpdate()?.toDomain()
 
     override fun save(admin: Admin) {
