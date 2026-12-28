@@ -38,6 +38,8 @@ Scheduler 또는 Internal API
               -> Finnhub Company News
           -> NewsExcerptPort
               -> Naver Search API (Google이 처음 준 기사의 발췌문)
+          -> ProviderKeywordCursorPersistencePort
+              -> MongoDB provider_keyword_cursors
           -> NewsPersistencePort
               -> MongoDB news + collector_outbox (한 트랜잭션)
           -> CollectionRunPersistencePort
@@ -54,6 +56,7 @@ CollectorOutboxRelayScheduler
 수동 실행 요청에서 키워드를 직접 넘기면 해당 키워드만 수집한다.
 발행된 지 `kachi.collector.news.max-age`(기본 `48h`)를 넘긴 기사는 저장하지 않는다. Google에서는 이 기간의 기사만 검색한다.
 이 값은 story-service의 `kachi.story.jobs.close.close-after`보다 길게 두지 않는다.
+Naver에는 수집 실행 한 번에 `max-requests-per-run`(31건)까지 요청한다. 발췌문을 찾는 요청이 먼저 쓰고 나머지로 키워드를 검색한다. 부르지 못한 키워드는 다음 실행이 먼저 부른다.
 
 ## API
 

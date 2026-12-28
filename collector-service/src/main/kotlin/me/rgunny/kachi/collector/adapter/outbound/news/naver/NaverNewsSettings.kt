@@ -8,5 +8,6 @@ package me.rgunny.kachi.collector.adapter.outbound.news.naver
 data class NaverNewsSettings(
     val display: Int,
     val start: Int,
-    val sort: String
+    val sort: String,
+    val maxRequestsPerRun: Int
 )

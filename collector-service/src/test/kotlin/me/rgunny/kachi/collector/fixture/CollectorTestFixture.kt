@@ -66,6 +66,7 @@ object CollectorTestFixture {
             start = 1,
             sort = "date",
             requestInterval = Duration.ofMillis(100),
+            maxRequestsPerRun = 31,
             connectTimeout = Duration.ofSeconds(2),
             responseTimeout = Duration.ofSeconds(5),
             readTimeout = Duration.ofSeconds(5),

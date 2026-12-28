@@ -14,6 +14,7 @@ import me.rgunny.kachi.collector.application.port.outbound.news.model.SaveNewsRe
 import me.rgunny.kachi.collector.domain.outbox.CollectorOutbox
 import me.rgunny.kachi.collector.fake.FakeCollectorOutboxEventSerializer
 import me.rgunny.kachi.collector.fake.FakeNewsExcerptPort
+import me.rgunny.kachi.collector.fake.FakeProviderKeywordCursorPersistencePort
 import me.rgunny.kachi.collector.domain.CollectedKeyword
 import me.rgunny.kachi.collector.domain.CollectionRun
 import me.rgunny.kachi.collector.domain.CollectionRunId
@@ -28,6 +29,7 @@ import org.junit.jupiter.api.Nested
 import org.junit.jupiter.api.Test
 import java.time.Duration
 import java.time.Instant
+import kotlin.random.Random
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
@@ -38,6 +40,7 @@ class CollectNewsServiceTest {
     private val keyword = CollectedKeyword.of("NVIDIA")
     private val keywordReader = FakeKeywordReaderPort()
     private val newsExcerpt = FakeNewsExcerptPort()
+    private val keywordCursor = FakeProviderKeywordCursorPersistencePort()
     private val newsPersistence = FakeNewsPersistencePort()
     private val collectionRunPersistence = FakeCollectionRunPersistencePort()
 
@@ -368,6 +371,93 @@ class CollectNewsServiceTest {
             )
             assertEquals(1, newsExcerpt.requestedTitles.size)
         }
+
+        @Test
+        @DisplayName("키워드 40개를 한 실행에 31개까지 부르고 다음 실행은 남은 키워드부터 부른다")
+        fun rotateKeywordsWithinRequestLimit() = runBlocking {
+            val names = List(40) { "키워드%02d".format(it) }
+            keywordReader.keywords = names.shuffled(Random(307)).map { CollectedKeyword.of(it) }
+            val naver = FakeNewsProviderPort(source = NewsSource.NAVER, maxRequestsPerRun = 31)
+            val service = serviceOf(naver)
+
+            service.collect(CollectNewsCommand(keywords = emptyList()))
+            assertEquals(names.take(31), naver.collectedKeywords)
+
+            naver.collectedKeywords.clear()
+            service.collect(CollectNewsCommand(keywords = emptyList()))
+            assertEquals(names.drop(31) + names.take(22), naver.collectedKeywords)
+        }
+
+        @Test
+        @DisplayName("같은 provider의 요청을 발췌문 조회가 먼저 쓰고 키워드 검색이 나머지를 쓴다")
+        fun useRequestsForExcerptsFirst() = runBlocking {
+            keywordReader.keywords = listOf("이란", "쿠바", "TESLA").map { CollectedKeyword.of(it) }
+            val naver = FakeNewsProviderPort(source = NewsSource.NAVER, maxRequestsPerRun = 3)
+            val google = FakeNewsProviderPort(
+                source = NewsSource.GOOGLE,
+                articles = listOf(
+                    article(NewsSource.GOOGLE, "NVIDIA 실적 발표", "https://kachi.com/news/1"),
+                    article(NewsSource.GOOGLE, "NVIDIA 신제품 공개", "https://kachi.com/news/2")
+                ),
+                providesExcerpt = false
+            )
+
+            serviceOf(naver, google).collect(CollectNewsCommand(keywords = emptyList()))
+
+            assertEquals(2, newsExcerpt.requestedTitles.size)
+            assertEquals(listOf("TESLA"), naver.collectedKeywords)
+            assertEquals(CollectedKeyword.of("이란"), keywordCursor.cursors[NewsSource.NAVER])
+        }
+
+        @Test
+        @DisplayName("요청이 모자라면 남은 기사는 받은 발췌문으로 저장한다")
+        fun saveWithoutFillingBeyondRequestLimit() = runBlocking {
+            newsExcerpt.excerpts["NVIDIA 실적 발표"] = "매출이 처음으로 천억 달러를 넘었다"
+            newsExcerpt.excerpts["NVIDIA 신제품 공개"] = "새 GPU를 공개했다"
+            val naver = FakeNewsProviderPort(source = NewsSource.NAVER, maxRequestsPerRun = 1)
+            val google = FakeNewsProviderPort(
+                source = NewsSource.GOOGLE,
+                articles = listOf(
+                    article(NewsSource.GOOGLE, "NVIDIA 실적 발표", "https://kachi.com/news/1"),
+                    article(NewsSource.GOOGLE, "NVIDIA 신제품 공개", "https://kachi.com/news/2")
+                ),
+                providesExcerpt = false
+            )
+
+            serviceOf(naver, google).collect(CollectNewsCommand(keywords = listOf(keyword)))
+
+            assertEquals(
+                listOf("매출이 처음으로 천억 달러를 넘었다", "NVIDIA 신제품 공개 발췌문"),
+                newsPersistence.savedNews.map { it.excerpt.value }
+            )
+        }
+
+        @Test
+        @DisplayName("키워드를 지정한 수집은 cursor를 읽지도 바꾸지도 않는다")
+        fun keepCursorWhenKeywordsAreGiven() = runBlocking {
+            keywordCursor.cursors[NewsSource.NAVER] = CollectedKeyword.of("쿠바")
+            val naver = FakeNewsProviderPort(source = NewsSource.NAVER, maxRequestsPerRun = 1)
+
+            serviceOf(naver).collect(
+                CollectNewsCommand(keywords = listOf("이란", "TESLA").map { CollectedKeyword.of(it) })
+            )
+
+            assertEquals(listOf("이란"), naver.collectedKeywords)
+            assertEquals(CollectedKeyword.of("쿠바"), keywordCursor.cursors[NewsSource.NAVER])
+        }
+
+        @Test
+        @DisplayName("cursor를 읽고 쓰지 못해도 처음 키워드부터 수집한다")
+        fun collectWithoutCursor() = runBlocking {
+            keywordReader.keywords = listOf("이란", "쿠바").map { CollectedKeyword.of(it) }
+            keywordCursor.failure = IllegalStateException("저장소 장애")
+            val naver = FakeNewsProviderPort(source = NewsSource.NAVER, maxRequestsPerRun = 1)
+
+            val result = serviceOf(naver).collect(CollectNewsCommand(keywords = emptyList()))
+
+            assertEquals(CollectionRunStatus.SUCCEEDED, result.status)
+            assertEquals(listOf("이란"), naver.collectedKeywords)
+        }
     }
 
     private fun serviceOf(vararg providers: NewsProviderPort): CollectNewsService {
@@ -375,6 +465,7 @@ class CollectNewsServiceTest {
             keywordReaderPort = keywordReader,
             newsProviderPorts = providers.toList(),
             newsExcerptPort = newsExcerpt,
+            keywordRotation = ProviderKeywordRotation(keywordCursor),
             newsPersistencePort = newsPersistence,
             collectionRunPersistencePort = collectionRunPersistence,
             eventSerializer = FakeCollectorOutboxEventSerializer(),
@@ -417,12 +508,15 @@ class CollectNewsServiceTest {
         override val source: NewsSource,
         private val articles: List<CollectedArticle> = emptyList(),
         private val failure: RuntimeException? = null,
-        override val providesExcerpt: Boolean = true
+        override val providesExcerpt: Boolean = true,
+        override val maxRequestsPerRun: Int? = null
     ) : NewsProviderPort {
         var collectCount: Int = 0
+        val collectedKeywords: MutableList<String> = mutableListOf()
 
         override suspend fun collect(keyword: CollectedKeyword): List<CollectedArticle> {
             collectCount += 1
+            collectedKeywords += keyword.value
             failure?.let { throw it }
             return articles
         }

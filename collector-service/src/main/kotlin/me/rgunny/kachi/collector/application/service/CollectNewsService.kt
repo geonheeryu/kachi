@@ -36,6 +36,7 @@ class CollectNewsService(
     private val keywordReaderPort: KeywordReaderPort,
     private val newsProviderPorts: List<NewsProviderPort>,
     private val newsExcerptPort: NewsExcerptPort?,
+    private val keywordRotation: ProviderKeywordRotation,
     private val newsPersistencePort: NewsPersistencePort,
     private val collectionRunPersistencePort: CollectionRunPersistencePort,
     private val eventSerializer: CollectorOutboxEventSerializer,
@@ -49,9 +50,10 @@ class CollectNewsService(
         val keywords = command.keywords.ifEmpty {
             keywordReaderPort.findActiveKeywords()
         }
-        val providers = newsProviderPorts.filter { provider ->
-            command.sources.isEmpty() || provider.source in command.sources
-        }
+        // 발췌문을 찾는 요청이 키워드 검색보다 먼저 쓰도록 발췌문을 주지 않는 provider를 앞에 둔다.
+        val providers = newsProviderPorts
+            .filter { provider -> command.sources.isEmpty() || provider.source in command.sources }
+            .sortedBy { it.providesExcerpt }
 
         // 2. 수집 실행을 RUNNING 상태로 먼저 저장한다.
         val startedRun = collectionRunPersistencePort.save(
@@ -63,10 +65,20 @@ class CollectNewsService(
         )
 
         // 3. provider별 수집 결과를 만든다. 일부 provider 실패는 전체 예외로 올리지 않고, 취소는 그대로 올린다.
-        val excerptFiller = NewsExcerptFiller(newsExcerptPort)
+        val budgets = newsProviderPorts.associate { it.source to RequestBudget(it.maxRequestsPerRun) }
+        val excerptFiller = NewsExcerptFiller(
+            newsExcerptPort = newsExcerptPort,
+            budget = budgets[newsExcerptPort?.source] ?: RequestBudget(null)
+        )
         val providerResults = providers.map { provider ->
             runCatching {
-                collectWithProvider(provider, keywords, excerptFiller, Instant.now(clock))
+                collectWithinBudget(
+                    provider = provider,
+                    keywords = keywords,
+                    rotates = command.keywords.isEmpty() && provider.maxRequestsPerRun != null,
+                    budget = budgets.getValue(provider.source),
+                    excerptFiller = excerptFiller
+                )
             }.getOrElse { error ->
                 if (error is CancellationException) throw error
                 val failureReason = (error as? NewsProviderException)?.failureReason ?: ProviderFailureReason.UNKNOWN
@@ -88,6 +100,37 @@ class CollectNewsService(
         )
 
         return CollectionRunResult.from(completedRun)
+    }
+
+    /**
+     * [budget]이 허락하는 키워드까지만 수집하는 함수.
+     *
+     * [rotates]가 `false`면(키워드를 지정한 수집, 제한이 없는 provider) 다음 실행이 이어서 부를 키워드를 남기지 않는다.
+     */
+    private suspend fun collectWithinBudget(
+        provider: NewsProviderPort,
+        keywords: List<CollectedKeyword>,
+        rotates: Boolean,
+        budget: RequestBudget,
+        excerptFiller: NewsExcerptFiller
+    ): ProviderCollectionResult {
+        val orderedKeywords = if (rotates) keywordRotation.order(provider.source, keywords) else keywords
+        val calledKeywords = orderedKeywords.takeWhile { budget.tryUse() }
+        val result = collectWithProvider(provider, calledKeywords, excerptFiller, Instant.now(clock))
+
+        if (calledKeywords.size < orderedKeywords.size) {
+            log.info(
+                "News keywords left uncalled by request limit: source={}, requested={}, called={}",
+                provider.source,
+                orderedKeywords.size,
+                calledKeywords.size
+            )
+            if (rotates) {
+                keywordRotation.startNextRunFrom(provider.source, orderedKeywords[calledKeywords.size])
+            }
+        }
+
+        return result
     }
 
     private suspend fun collectWithProvider(

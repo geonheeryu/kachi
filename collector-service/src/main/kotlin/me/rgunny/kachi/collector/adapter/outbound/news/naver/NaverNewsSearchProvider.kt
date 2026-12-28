@@ -22,6 +22,8 @@ class NaverNewsSearchProvider(
 
     override val providesExcerpt: Boolean = true
 
+    override val maxRequestsPerRun: Int? = settings.maxRequestsPerRun
+
     override suspend fun collect(keyword: CollectedKeyword): List<CollectedArticle> {
         return NewsProviderFailureClassifier.classifying(source) { fetchArticles(keyword) }
     }
