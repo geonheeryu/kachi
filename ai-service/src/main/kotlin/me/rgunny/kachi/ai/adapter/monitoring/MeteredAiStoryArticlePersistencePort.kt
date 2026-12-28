@@ -1,0 +1,35 @@
+package me.rgunny.kachi.ai.adapter.monitoring
+
+import me.rgunny.kachi.ai.application.port.outbound.story.AiStoryArticlePersistencePort
+import me.rgunny.kachi.ai.application.port.outbound.story.model.RecordStoryArticleOutcome
+import me.rgunny.kachi.ai.domain.story.AiStory
+import me.rgunny.kachi.ai.domain.story.AiStoryArticle
+
+/**
+ * 새로 저장한 기사 사본을 세는 [AiStoryArticlePersistencePort] 데코레이터.
+ */
+class MeteredAiStoryArticlePersistencePort(
+    private val delegate: AiStoryArticlePersistencePort,
+    private val metrics: StoryArticleMetrics
+) : AiStoryArticlePersistencePort by delegate {
+
+    override suspend fun openStory(story: AiStory, article: AiStoryArticle): RecordStoryArticleOutcome {
+        return recorded(article, delegate.openStory(story, article))
+    }
+
+    override suspend fun attach(
+        article: AiStoryArticle,
+        story: AiStory,
+        expectedVersion: Long
+    ): RecordStoryArticleOutcome {
+        return recorded(article, delegate.attach(article, story, expectedVersion))
+    }
+
+    private fun recorded(article: AiStoryArticle, outcome: RecordStoryArticleOutcome): RecordStoryArticleOutcome {
+        if (outcome == RecordStoryArticleOutcome.RECORDED) {
+            metrics.recordRecorded(article.excluded)
+        }
+
+        return outcome
+    }
+}

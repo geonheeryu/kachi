@@ -61,7 +61,7 @@ story-service가 발행한 이벤트를 소비해 story와 기사의 사본을 �
 
 ```text
 story.article.attached -> StoryArticleAttachedKafkaListener
-  -> RecordStoryArticleUseCase: 기사 사본 기록, 미요약 수 증가
+  -> RecordStoryArticleUseCase: 기사 사본 기록, 미요약 수 증가(새 키워드 없이 같은 제목이 이미 있는 기사는 기록만)
       -> SummarizeStoryUseCase: 미요약 수가 min-new-articles 이상이고 앞 버전에서 min-interval이 지났으면 그 자리에서 요약
 story.merged -> StoryMergedKafkaListener
   -> ApplyStoryMergeUseCase: 흡수된 story의 미요약 기사와 키워드를 흡수한 story로 이동

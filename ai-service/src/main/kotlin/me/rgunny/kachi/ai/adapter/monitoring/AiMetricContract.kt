@@ -12,6 +12,7 @@ object AiMetricContract {
     const val LLM_MODEL_BLOCKED = "kachi.ai.llm.model.blocked"
     const val LLM_CANDIDATES_AVAILABLE = "kachi.ai.llm.candidates.available"
 
+    const val STORY_ARTICLES = "kachi.ai.story.articles"
     const val STORY_SUMMARY = "kachi.ai.story.summary"
     const val STORY_SUMMARY_VERSIONS = "kachi.ai.story.summary.versions"
     const val STORY_SUMMARY_RUN = "kachi.ai.story.summary.run"
@@ -50,6 +51,9 @@ object AiMetricContract {
     const val BLOCKED_COOLDOWN = "cooldown"
     const val BLOCKED_MODEL_HOLD = "model_hold"
     const val BLOCKED_PROVIDER_HOLD = "provider_hold"
+
+    const val ARTICLES_PENDING = "pending"
+    const val ARTICLES_EXCLUDED = "excluded"
 
     const val SUMMARY_CREATED = "created"
     const val SUMMARY_SKIPPED = "skipped"

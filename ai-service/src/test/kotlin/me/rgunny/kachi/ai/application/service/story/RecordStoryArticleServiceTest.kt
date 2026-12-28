@@ -38,13 +38,14 @@ class RecordStoryArticleServiceTest {
         storyId: StoryId = AiTestFixture.STORY_ID,
         newsId: UUID = AiTestFixture.NEWS_ID,
         keywords: List<String> = listOf("NVIDIA"),
-        articleCount: Int = 1
+        articleCount: Int = 1,
+        title: String = "기사 $newsId"
     ): RecordStoryArticleCommand {
         return RecordStoryArticleCommand(
             storyId = storyId,
             newsId = newsId,
             source = "GOOGLE",
-            title = "기사",
+            title = title,
             excerpt = "발췌문",
             url = "https://news.example.com/1",
             publishedAt = AiTestFixture.NOW,
@@ -109,6 +110,59 @@ class RecordStoryArticleServiceTest {
         assertTrue(result.replayed)
         assertEquals(1, summarizer.commands.size)
         assertEquals(3, store.articles.size)
+    }
+
+    @Test
+    @DisplayName("같은 제목의 기사는 기록만 하고 미요약에 세지 않는다")
+    fun recordRepeatedTitleOnly() = runBlocking {
+        service.record(command(newsId = newsId(1), title = "실적 발표 - A일보"))
+
+        val result = service.record(command(newsId = newsId(2), title = "실적 발표 - B일보", articleCount = 2))
+
+        assertFalse(result.replayed)
+        assertTrue(store.articles.getValue(newsId(2)).excluded)
+        val story = store.stories.getValue(AiTestFixture.STORY_ID)
+        assertEquals(1, story.pendingCount)
+        assertEquals(2, story.articleCount)
+    }
+
+    @Test
+    @DisplayName("같은 제목의 기사는 미요약이 임계를 넘은 story에 붙어도 요약을 시작하지 않는다")
+    fun repeatedTitleDoesNotTrigger() = runBlocking {
+        (1..3).forEach { service.record(command(newsId = newsId(it), title = "기사 $it", articleCount = it)) }
+        summarizer.commands.clear()
+
+        val result = service.record(command(newsId = newsId(4), title = "기사 1", articleCount = 4))
+
+        assertNull(result.summary)
+        assertTrue(summarizer.commands.isEmpty())
+    }
+
+    @Test
+    @DisplayName("새 키워드가 붙은 기사는 제목이 같아도 미요약으로 센다")
+    fun acceptRepeatedTitleWithNewKeyword() = runBlocking {
+        service.record(command(newsId = newsId(1), title = "실적 발표"))
+
+        service.record(
+            command(newsId = newsId(2), title = "실적 발표", articleCount = 2, keywords = listOf("NVIDIA", "GPU"))
+        )
+
+        assertFalse(store.articles.getValue(newsId(2)).excluded)
+        val story = store.stories.getValue(AiTestFixture.STORY_ID)
+        assertEquals(2, story.pendingCount)
+        assertEquals(listOf(AiKeyword.of("NVIDIA"), AiKeyword.of("GPU")), story.keywords)
+    }
+
+    @Test
+    @DisplayName("다른 story에 있는 제목은 같은 제목으로 보지 않는다")
+    fun compareTitleWithinStory() = runBlocking {
+        service.record(command(newsId = newsId(1), title = "실적 발표"))
+        service.record(command(storyId = AiTestFixture.OTHER_STORY_ID, newsId = newsId(2), title = "다른 기사"))
+
+        service.record(command(storyId = AiTestFixture.OTHER_STORY_ID, newsId = newsId(3), title = "실적 발표"))
+
+        assertFalse(store.articles.getValue(newsId(3)).excluded)
+        assertEquals(2, store.stories.getValue(AiTestFixture.OTHER_STORY_ID).pendingCount)
     }
 
     @Test
