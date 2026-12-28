@@ -1,19 +1,19 @@
 package me.rgunny.kachi.user.config
 
+import jakarta.servlet.DispatcherType
 import me.rgunny.kachi.user.adapter.inbound.web.ApiPaths
 import me.rgunny.kachi.user.adapter.inbound.web.oauth.CustomOAuth2UserService
 import me.rgunny.kachi.user.adapter.inbound.web.oauth.OAuth2AuthenticationSuccessHandler
 import me.rgunny.kachi.user.adapter.inbound.web.security.JwtAuthenticationFilter
+import me.rgunny.kachi.user.adapter.inbound.web.security.UnauthenticatedEntryPoint
 import me.rgunny.kachi.user.application.port.inbound.auth.AuthenticateAccessTokenUseCase
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
-import org.springframework.http.HttpStatus
 import org.springframework.http.HttpMethod
 import org.springframework.security.config.annotation.web.builders.HttpSecurity
 import org.springframework.security.config.http.SessionCreationPolicy
 import org.springframework.security.oauth2.client.web.AuthorizationRequestRepository
 import org.springframework.security.oauth2.core.endpoint.OAuth2AuthorizationRequest
-import org.springframework.security.web.authentication.HttpStatusEntryPoint
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter
 import org.springframework.security.web.SecurityFilterChain
 
@@ -24,6 +24,7 @@ class SecurityConfig {
     fun securityFilterChain(
         http: HttpSecurity,
         authenticateAccessTokenUseCase: AuthenticateAccessTokenUseCase,
+        unauthenticatedEntryPoint: UnauthenticatedEntryPoint,
         customOAuth2UserService: CustomOAuth2UserService,
         oAuth2AuthenticationSuccessHandler: OAuth2AuthenticationSuccessHandler,
         oAuth2AuthorizationRequestRepository: AuthorizationRequestRepository<OAuth2AuthorizationRequest>
@@ -37,10 +38,12 @@ class SecurityConfig {
             .httpBasic { it.disable() }
             .exceptionHandling { exceptions ->
                 // OAuth2 Login 기본 entry point가 API 미인증 요청을 redirect로 바꾸지 않게 한다.
-                exceptions.authenticationEntryPoint(HttpStatusEntryPoint(HttpStatus.FORBIDDEN))
+                exceptions.authenticationEntryPoint(unauthenticatedEntryPoint)
             }
             .authorizeHttpRequests { requests ->
                 requests
+                    // 404와 400을 401로 덮지 않게 여는 오류 dispatch (토큰 필터를 다시 거치지 않음)
+                    .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
                     // Actuator 헬스체크 endpoint는 인증 없이 접근할 수 있게 한다.
                     .requestMatchers("/actuator/health", "/actuator/health/**").permitAll()
                     // 토큰 없는 Prometheus scrape 경로 (외부 공개를 배포 네트워크가 막는다는 전제, ADR 052)
