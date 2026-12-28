@@ -1,12 +1,12 @@
 package me.rgunny.kachi.user.application.port.inbound.auth.model
 
+import me.rgunny.kachi.user.domain.AdminLoginId
 import me.rgunny.kachi.user.domain.AdminPassword
-import me.rgunny.kachi.user.domain.Email
 
 /**
- * 설정에 적힌 관리자의 이메일과 비밀번호.
+ * 설정에 적힌 관리자의 로그인 아이디와 비밀번호.
  */
 data class SyncAdminAccountCommand(
-    val email: Email,
+    val loginId: AdminLoginId,
     val password: AdminPassword
 )

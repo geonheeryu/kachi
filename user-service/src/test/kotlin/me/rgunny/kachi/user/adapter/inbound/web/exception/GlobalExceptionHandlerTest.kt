@@ -3,6 +3,7 @@ package me.rgunny.kachi.user.adapter.inbound.web.exception
 import me.rgunny.kachi.user.adapter.inbound.web.AuthController
 import me.rgunny.kachi.user.adapter.inbound.web.ChannelBindingController
 import me.rgunny.kachi.user.adapter.inbound.web.InternalChannelBindingController
+import me.rgunny.kachi.user.adapter.inbound.web.InternalUserController
 import me.rgunny.kachi.user.adapter.inbound.web.SubscriptionController
 import me.rgunny.kachi.user.adapter.inbound.web.UserController
 import me.rgunny.kachi.user.adapter.inbound.web.fake.FakeCompleteTelegramLinkUseCase
@@ -63,7 +64,8 @@ import kotlin.test.assertTrue
         UserController::class,
         SubscriptionController::class,
         ChannelBindingController::class,
-        InternalChannelBindingController::class
+        InternalChannelBindingController::class,
+        InternalUserController::class
     ]
 )
 @AutoConfigureMockMvc(addFilters = false)
@@ -348,6 +350,18 @@ class GlobalExceptionHandlerTest @Autowired constructor(
 
             assertTrue(response.contentAsString.contains("\"code\":\"INVALID_REQUEST\""))
             assertTrue(response.contentAsString.contains("\"success\":false"))
+        }
+
+        @Test
+        @DisplayName("역할별 수신자 조회는 ADMIN이 아닌 역할을 400 응답으로 거절한다")
+        fun rejectOtherRole() {
+            val response = mockMvc.get("/api/v1/internal/users") {
+                param("role", "USER")
+            }.andExpect {
+                status { isBadRequest() }
+            }.andReturn().response
+
+            assertTrue(response.contentAsString.contains("\"code\":\"INVALID_REQUEST\""))
         }
     }
 
