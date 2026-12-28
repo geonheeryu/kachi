@@ -58,8 +58,8 @@ class ListReceivedNotificationsServiceTest {
     }
 
     @Test
-    @DisplayName("한 번에 100건까지만 조회한다")
-    fun rejectTooLargeSize() {
+    @DisplayName("한 번에 1건부터 100건까지만 조회한다")
+    fun rejectSizeOutOfRange() {
         for (size in listOf(0, 101)) {
             assertFailsWith<IllegalArgumentException> { ReceivedNotificationQuery(RECIPIENT_ID, after = null, size = size) }
         }
