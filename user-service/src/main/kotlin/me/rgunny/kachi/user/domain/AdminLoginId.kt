@@ -3,7 +3,7 @@ package me.rgunny.kachi.user.domain
 /**
  * 관리자가 로그인할 때 쓰는 아이디.
  *
- * MySQL의 collation은 악센트만 다른 글자를 같은 값으로 비교하므로 ASCII 글자만 받는다.
+ * 악센트만 다른 글자를 같은 값으로 비교하는 collation(`utf8mb4_unicode_ci`)으로 저장하므로 ASCII 글자만 받는다.
  */
 @JvmInline
 value class AdminLoginId private constructor(
