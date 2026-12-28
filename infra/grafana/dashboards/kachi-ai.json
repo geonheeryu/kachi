@@ -709,7 +709,7 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
-      "description": "최근 1시간에 실패하거나 건너뛴 시도를 이유로 나눈 수. NO_PENDING은 새 기사가 없는 것, QUARANTINED는 격리된 것, SUPERSEDED는 다른 실행이 먼저 요약했거나 다른 story에 합쳐진 것이다. 하나도 없으면 합계만 0으로 나온다.",
+      "description": "최근 1시간에 실패하거나 건너뛴 시도를 이유로 나눈 수. NO_PENDING은 새 기사가 없는 것, QUARANTINED는 격리된 것, SUPERSEDED는 요약을 저장하는 사이 다른 실행이 그 story를 바꾼 것이다. 하나도 없으면 합계만 0으로 나온다.",
       "fieldConfig": {
         "defaults": {
           "color": {
