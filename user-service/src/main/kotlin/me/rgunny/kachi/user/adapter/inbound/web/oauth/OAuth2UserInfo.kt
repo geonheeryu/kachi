@@ -9,6 +9,7 @@ interface OAuth2UserInfo {
 
     /**
      * 이메일이 로그인한 사람의 것임을 provider가 확인했는지 여부.
+     *
      * 응답에 확인한 표시가 없으면 false다.
      */
     val emailVerified: Boolean

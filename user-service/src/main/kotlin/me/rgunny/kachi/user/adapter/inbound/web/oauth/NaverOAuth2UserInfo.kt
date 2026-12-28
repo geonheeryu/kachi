@@ -14,7 +14,7 @@ class NaverOAuth2UserInfo(
         get() = response["email"] as String
 
     override val emailVerified: Boolean
-        // 응답에 확인 여부가 없어, 바꿀 수 있는 외부 메일을 빼고 Naver가 준 주소만 인정
+        // Naver가 준 주소만 인정 (응답에 없는 확인 여부, 외부 메일로 바꿀 수 있는 연락처 이메일)
         get() = email.endsWith(NAVER_EMAIL_SUFFIX, ignoreCase = true)
 
     override val nickname: String
