@@ -75,7 +75,7 @@ class AiStory private constructor(
     /**
      * 만들었거나 만들 요약 버전에 실리지 않는 키워드가 [keywords]에 있는지 판정하는 함수.
      *
-     * 병합으로 들어온 키워드는 미요약 기사가 함께 오지 않으면 어느 버전에도 실리지 않는다.
+     * 미요약 기사 없이 병합으로 들어온 키워드는 흡수된 story의 버전에 실렸더라도 이 story의 버전에는 없다.
      */
     fun addsKeyword(keywords: List<AiKeyword>): Boolean {
         val covered = if (pendingCount > 0) this.keywords else summarizedKeywords
@@ -84,7 +84,7 @@ class AiStory private constructor(
     }
 
     /**
-     * 요약 한 버전이 만들어진 뒤의 상태.
+     * 요약 한 버전이 만들어진 뒤의 상태로 바꾸는 함수.
      *
      * [remainingOldestPendingAt]은 이번 버전에 실리지 않고 남은 미요약 기사 중 가장 오래된 attachedAt이다.
      * 남은 기사가 없으면 null이어야 한다.
@@ -206,9 +206,9 @@ class AiStory private constructor(
         }
 
         /**
-         * 기사 사본 없이 흡수 사실만 기록하는 자리표시(attached 이벤트가 병합 이벤트보다 늦게 도착하는 경우).
+         * 기사 사본 없이 흡수 사실만 기록한 자리표시를 만드는 함수.
          *
-         * 키워드는 비어 있고 기사 수와 미요약 수는 0이다.
+         * attached 이벤트가 병합 이벤트보다 늦게 도착할 때 쓴다.
          */
         fun trackMerged(
             storyId: StoryId,
