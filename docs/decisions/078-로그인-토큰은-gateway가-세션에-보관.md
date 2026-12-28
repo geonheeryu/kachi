@@ -17,7 +17,7 @@
 - 사용자의 세션은 refresh token과 수명이 같다. 14일 동안 쓰지 않으면 끝나고, refresh token을 더 쓸 수 없으면 gateway가 세션을 지운다. refresh token이 없는 관리자의 세션(ADR 070)은 access token과 함께 끝난다.
 - 한 세션에서 겹친 재발급은 한 번만 하고 결과를 함께 쓴다. refresh token은 한 번만 쓸 수 있어(ADR 004), 요청마다 재발급하면 하나만 성공하고 나머지는 로그인이 풀린다.
 - 세션 쿠키에는 `Secure`, `HttpOnly`, `SameSite=Strict`를 모두 켠다.
-- gateway가 만드는 쿠키의 이름은 `__Host-Http-`로 시작한다. 브라우저는 이 이름의 쿠키를 같은 host의 서버가 `Secure`와 `HttpOnly`를 붙여 보낸 응답에서만 받는다. 같은 사이트의 다른 주소나 화면의 스크립트가 공격자의 쿠키를 심어, 사용자를 공격자의 계정으로 로그인시키는 것을 막는다.
+- gateway가 만드는 쿠키의 이름은 `__Host-Http-`로 시작한다. 브라우저는 이 이름의 쿠키를 같은 host의 서버가 `Secure`와 `HttpOnly`를 붙여 보낸 응답에서만 받는다. 같은 사이트의 다른 host나 스크립트가 공격자의 쿠키를 심어, 사용자를 공격자의 계정으로 로그인시키는 것을 막는다.
 - 쓰기 요청은 Spring Security의 CSRF token을 함께 보내야 한다. `SameSite`는 같은 사이트의 다른 출처를 막지 못한다.
   - 예: `localhost:3000`의 Grafana 화면이 `localhost`의 gateway로 보내는 요청
 - 서비스로는 정해 둔 경로와 method만 전달한다. `/internal/**`와 `/actuator/**`는 전달하지 않는다.
@@ -43,4 +43,5 @@ gateway는 Spring Cloud Gateway의 Servlet 방식으로 만든다. user-service�
 - 악성 스크립트는 토큰을 가져가지 못해도 화면이 열려 있는 동안 그 사용자로 요청을 보낼 수 있다.
 - 서비스에는 모든 요청이 gateway의 주소에서 온 것으로 보인다. 주소별로 요청 수를 제한하려면 gateway에서 한다.
 - 스크립트가 쿠키를 심는 것은 Chrome 140과 Firefox 143부터 막힌다([MDN](https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Set-Cookie)). 그 전 버전과 Safari는 이름의 앞부분인 `__Host-`의 규칙만 검사해 다른 host가 심는 것만 막는다.
-- HTTPS가 없는 로컬에서는 Safari로 로그인할 수 없다. Safari는 `localhost`에서도 HTTPS가 아니면 이 쿠키를 저장하지 않는다([WebKit 232088](https://bugs.webkit.org/show_bug.cgi?id=232088)).
+- 쿠키는 포트를 구분하지 않아, 같은 host의 다른 포트에서 도는 서버가 응답으로 심는 쿠키는 막지 못한다. gateway와 같은 host에는 믿을 수 있는 서버만 둔다.
+- HTTPS가 없는 로컬에서는 Safari로 로그인할 수 없다. Safari는 `localhost`에서도 HTTPS가 아니면 `Secure` 쿠키를 저장하지 않는다([WebKit 232088](https://bugs.webkit.org/show_bug.cgi?id=232088)).
