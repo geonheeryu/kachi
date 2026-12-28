@@ -329,6 +329,13 @@ GET /oauth2/authorization/{registrationId}
 
 OAuth2 authorization request는 서버 세션 대신 서명된 쿠키에 저장한다.
 성공 후 token은 redirect URI fragment로 전달한다.
+실패하면 같은 redirect URI에 `error` 파라미터로 사유를 전달한다.
+
+| `error` | 뜻 |
+| --- | --- |
+| `cancelled` | provider의 화면에서 로그인이나 동의를 취소함 |
+| `email_in_use` | 다른 방법으로 가입한 사용자가 이미 쓰는 이메일 |
+| `login_failed` | 그 밖의 실패 |
 
 ## 인증 정책
 
@@ -380,7 +387,7 @@ Schema 변경은 Flyway migration으로 관리하고, JPA `ddl-auto`는 `validat
 | `kachi.admin.login-id` | `KACHI_ADMIN_LOGIN_ID` | 관리자의 로그인 아이디. 영문자, 숫자, `.`, `_`, `-`로 50자 이하. 대소문자는 구분하지 않는다 |
 | `kachi.admin.password` | `KACHI_ADMIN_PASSWORD` | 관리자의 비밀번호. 15자 이상, UTF-8로 72바이트 이하 |
 | `kachi.oauth2.cookie-secret` | `KACHI_OAUTH2_COOKIE_SECRET` | 소셜 로그인 쿠키를 서명하는 키. base64로 표기한 32바이트 이상 |
-| `kachi.oauth2.success-redirect-uri` | `KACHI_OAUTH2_SUCCESS_REDIRECT_URI` | OAuth2 로그인 성공 뒤 token을 넘길 frontend 주소 |
+| `kachi.oauth2.success-redirect-uri` | `KACHI_OAUTH2_SUCCESS_REDIRECT_URI` | OAuth2 로그인 뒤 token이나 실패 사유를 넘길 frontend 주소 |
 | `kachi.user.seed.subscriber-addresses.{slack,discord,telegram}` | `KACHI_SUBSCRIBER_SLACK_WEBHOOK_URL`, `KACHI_SUBSCRIBER_DISCORD_WEBHOOK_URL`, `KACHI_SUBSCRIBER_TELEGRAM_CHAT_ID` | local 프로필에서 시드 구독자(`subscriber@kachi.local`)에게 심는 채널 주소. 비운 채널에는 바인딩과 구독을 심지 않는다 |
 | `kachi.user.seed.admin-addresses.{slack,discord,telegram}` | `KACHI_ADMIN_SLACK_WEBHOOK_URL`, `KACHI_ADMIN_DISCORD_WEBHOOK_URL`, `KACHI_ADMIN_TELEGRAM_CHAT_ID` | local 프로필에서 관리자에게 심는 채널 주소. 비운 채널에는 바인딩을 심지 않는다 |
 
