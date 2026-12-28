@@ -102,13 +102,12 @@ def notify(url: str, text: str) -> bool:
         return False
 
 
-def merge_and_notify(root: Path, repo: str, pull: dict, token: str, slack_url: str) -> tuple[bool, str]:
-    commit = merge(repo, pull, token)
+def compare_and_notify(root: Path, repo: str, pull: dict, commit: str, slack_url: str) -> tuple[bool, str]:
+    """병합한 커밋을 비교해 Slack으로 알리고 PR 코멘트에 적는다."""
     same, result = comparison(root, repo, commit)
     sent = notify(slack_url, slack_text(repo, pull, commit, result))
-    alarm = "Slack 알림을 보냄" if sent else "Slack 알림을 보내지 못함"
-    merge_report.write_comment(repo, pull["number"], merge_report.render_merged(commit, result, alarm))
-    return same and sent, f"병합함 {commit[:7]} / {result} / {alarm}"
+    merge_report.write_comment(repo, pull["number"], merge_report.render_merged(commit, result, sent))
+    return same and sent, f"병합함 {commit[:7]} / {result} / {merge_report.slack_result(sent)}"
 
 
 def process(root: Path, repo: str, number: int, mode: str, rules: list[dict], token: str, slack_url: str) -> tuple[bool, str]:
@@ -119,7 +118,7 @@ def process(root: Path, repo: str, number: int, mode: str, rules: list[dict], to
     decision = merge_policy.decide(mode, judgement.reasons)
     if decision != "merge":
         return True, " / ".join([f"병합하지 않음({decision})", *judgement.reasons])
-    return merge_and_notify(root, repo, pull, token, slack_url)
+    return compare_and_notify(root, repo, pull, merge(repo, pull, token), slack_url)
 
 
 def main(argv: list[str] | None = None) -> int:
