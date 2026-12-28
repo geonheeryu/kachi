@@ -7,7 +7,10 @@ import me.rgunny.kachi.user.domain.PasswordHash
 /**
  * 비밀번호를 그대로 해시로 쓰고 비교한 횟수를 세는 가짜 해시.
  */
-class FakePasswordHashPort : PasswordHashPort {
+class FakePasswordHashPort(
+    /** 비교할 때마다 부르는 함수. */
+    private val onMatch: () -> Unit = {}
+) : PasswordHashPort {
 
     var matchCount = 0
         private set
@@ -16,6 +19,7 @@ class FakePasswordHashPort : PasswordHashPort {
 
     override fun matches(password: AdminPassword, hash: PasswordHash): Boolean {
         matchCount++
+        onMatch()
 
         return hash(password) == hash
     }

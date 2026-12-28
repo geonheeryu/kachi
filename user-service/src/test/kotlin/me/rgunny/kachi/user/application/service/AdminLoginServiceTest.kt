@@ -24,7 +24,8 @@ import org.junit.jupiter.params.provider.ValueSource
 @DisplayName("AdminLoginService")
 class AdminLoginServiceTest {
 
-    private val passwordHash = FakePasswordHashPort()
+    private val attemptCountsAtMatch = mutableListOf<Int?>()
+    private val passwordHash = FakePasswordHashPort(onMatch = { attemptCountsAtMatch += attemptCount() })
     private val admin = Admin.create(AdminLoginId.of(LOGIN_ID), passwordHash.hash(AdminPassword.of(PASSWORD)))
     private val admins = FakeAdminPersistencePort(admin)
 
@@ -38,6 +39,14 @@ class AdminLoginServiceTest {
 
         assertEquals("${admin.id}:ADMIN", result.accessToken)
         assertEquals(0, attemptCount())
+    }
+
+    @Test
+    @DisplayName("비밀번호를 비교하기 전에 시도를 저장한다")
+    fun recordAttemptBeforeMatch() {
+        login()
+
+        assertEquals(listOf<Int?>(1), attemptCountsAtMatch)
     }
 
     @ParameterizedTest

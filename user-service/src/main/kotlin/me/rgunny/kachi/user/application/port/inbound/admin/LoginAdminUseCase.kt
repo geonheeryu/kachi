@@ -1,5 +1,6 @@
 package me.rgunny.kachi.user.application.port.inbound.admin
 
+import me.rgunny.kachi.user.application.exception.AdminLoginFailedException
 import me.rgunny.kachi.user.application.port.inbound.admin.model.LoginAdminCommand
 import me.rgunny.kachi.user.application.port.inbound.admin.model.LoginAdminResult
 
@@ -11,7 +12,7 @@ interface LoginAdminUseCase {
     /**
      * 관리자의 access token을 발급하는 함수.
      *
-     * 실패한 원인은 예외로 구분하지 않는다.
+     * 실패하면 원인을 구분하지 않고 [AdminLoginFailedException]을 던진다.
      */
     fun login(command: LoginAdminCommand): LoginAdminResult
 }

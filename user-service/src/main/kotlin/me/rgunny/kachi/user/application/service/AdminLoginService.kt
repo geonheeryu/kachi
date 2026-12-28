@@ -14,6 +14,9 @@ import org.springframework.stereotype.Service
 
 /**
  * 관리자의 비밀번호를 확인하고 access token을 발급하는 서비스.
+ *
+ * 트랜잭션 밖에서 부르는 것이 전제다.
+ * 부르는 쪽의 트랜잭션에 합류하면 실패할 때 시도 횟수도 롤백된다.
  */
 @Service
 class AdminLoginService(

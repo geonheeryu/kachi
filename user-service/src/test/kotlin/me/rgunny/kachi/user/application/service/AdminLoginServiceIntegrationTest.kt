@@ -1,5 +1,6 @@
 package me.rgunny.kachi.user.application.service
 
+import java.time.Clock
 import java.util.concurrent.Callable
 import java.util.concurrent.Executors
 import kotlin.test.assertEquals
@@ -13,6 +14,7 @@ import me.rgunny.kachi.user.application.port.outbound.auth.TokenPort
 import me.rgunny.kachi.user.config.AdminProperties
 import me.rgunny.kachi.user.domain.Admin
 import me.rgunny.kachi.user.domain.UserRole
+import me.rgunny.kachi.user.fixture.UserTestFixture
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
@@ -20,6 +22,7 @@ import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.context.annotation.Import
 import org.springframework.test.context.ActiveProfiles
+import org.springframework.test.context.bean.override.convention.TestBean
 import org.springframework.transaction.support.TransactionTemplate
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.MOCK)
@@ -33,6 +36,9 @@ class AdminLoginServiceIntegrationTest @Autowired constructor(
     private val transactionTemplate: TransactionTemplate,
     private val adminProperties: AdminProperties
 ) {
+
+    @TestBean(methodName = "fixedClock")
+    private lateinit var clock: Clock
 
     @AfterEach
     fun clearAttempts() {
@@ -70,7 +76,10 @@ class AdminLoginServiceIntegrationTest @Autowired constructor(
         return assertNotNull(transactionTemplate.execute { adminPersistencePort.findForUpdate() })
     }
 
-    private companion object {
-        const val CONCURRENT_LOGINS = 5
+    companion object {
+        private const val CONCURRENT_LOGINS = 5
+
+        @JvmStatic
+        fun fixedClock(): Clock = UserTestFixture.CLOCK
     }
 }
