@@ -238,12 +238,12 @@ class AiStory private constructor(
             articleCount: Int,
             latestVersion: Long,
             latestVersionAt: Instant?,
+            summarizedKeywords: List<AiKeyword>,
             pendingCount: Int,
             oldestPendingAt: Instant?,
             mergedInto: StoryId?,
             version: Long,
-            updatedAt: Instant,
-            summarizedKeywords: List<AiKeyword> = emptyList()
+            updatedAt: Instant
         ): AiStory {
             return AiStory(
                 storyId = storyId,

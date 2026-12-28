@@ -103,10 +103,7 @@ class AiStoryPersistenceAdapter(
             }
 
             mongoTemplate.updateMulti(
-                Query(
-                    Criteria.where("storyId").`is`(absorbed.storyId.value)
-                        .and("summarizedInVersion").isNull()
-                ),
+                Query(AiStoryArticleMongoDocument.pendingOf(absorbed.storyId)),
                 Update.update("storyId", absorbing.storyId.value),
                 AiStoryArticleMongoDocument::class.java
             ).awaitSingle()

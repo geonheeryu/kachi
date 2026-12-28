@@ -7,6 +7,7 @@ import me.rgunny.kachi.ai.application.port.outbound.story.model.RecordStoryArtic
 import me.rgunny.kachi.ai.domain.story.AiStory
 import me.rgunny.kachi.ai.domain.story.AiStoryArticle
 import me.rgunny.kachi.ai.domain.story.StoryId
+import me.rgunny.kachi.ai.domain.story.StoryTitleKey
 import org.springframework.dao.DuplicateKeyException
 import org.springframework.data.domain.Sort
 import org.springframework.data.mongodb.core.ReactiveMongoTemplate
@@ -70,10 +71,7 @@ class AiStoryArticlePersistenceAdapter(
     }
 
     override suspend fun findPendingByStory(storyId: StoryId, limit: Int): List<AiStoryArticle> {
-        val query = Query(
-            Criteria.where("storyId").`is`(storyId.value)
-                .and("summarizedInVersion").isNull()
-        )
+        val query = Query(AiStoryArticleMongoDocument.pendingOf(storyId))
             .with(Sort.by(Sort.Direction.ASC, "attachedAt"))
             .limit(limit)
 
@@ -81,6 +79,15 @@ class AiStoryArticlePersistenceAdapter(
             .collectList()
             .awaitSingle()
             .map { it.toDomain() }
+    }
+
+    override suspend fun existsTitle(storyId: StoryId, titleKey: StoryTitleKey): Boolean {
+        val query = Query(
+            Criteria.where("storyId").`is`(storyId.value)
+                .and("titleKey").`is`(titleKey.value)
+        )
+
+        return mongoTemplate.exists(query, AiStoryArticleMongoDocument::class.java).awaitSingle()
     }
 
     /**

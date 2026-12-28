@@ -155,6 +155,7 @@ class StorySummaryPersistenceAdapterIntegrationTest : PersistenceAdapterIntegrat
                 articleCount = current.articleCount,
                 latestVersion = 2,
                 latestVersionAt = AiTestFixture.NOW,
+                summarizedKeywords = current.keywords,
                 pendingCount = 0,
                 oldestPendingAt = null,
                 mergedInto = null,

@@ -4,6 +4,7 @@ import me.rgunny.kachi.ai.application.port.outbound.story.model.RecordStoryArtic
 import me.rgunny.kachi.ai.domain.story.AiStory
 import me.rgunny.kachi.ai.domain.story.AiStoryArticle
 import me.rgunny.kachi.ai.domain.story.StoryId
+import me.rgunny.kachi.ai.domain.story.StoryTitleKey
 
 /**
  * 기사 사본 저장소 출력 포트.
@@ -31,4 +32,9 @@ interface AiStoryArticlePersistencePort {
      * 미요약 기사를 attachedAt 오름차순으로 읽는다.
      */
     suspend fun findPendingByStory(storyId: StoryId, limit: Int): List<AiStoryArticle>
+
+    /**
+     * story에 지금 속한 기사 가운데 제목이 같은 것이 있는지 확인하는 함수.
+     */
+    suspend fun existsTitle(storyId: StoryId, titleKey: StoryTitleKey): Boolean
 }

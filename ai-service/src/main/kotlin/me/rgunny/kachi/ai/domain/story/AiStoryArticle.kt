@@ -120,7 +120,7 @@ class AiStoryArticle private constructor(
             collectedAt: Instant,
             attachedAt: Instant,
             summarizedInVersion: Long?,
-            repeated: Boolean = false
+            repeated: Boolean
         ): AiStoryArticle {
             return AiStoryArticle(
                 newsId = newsId,
