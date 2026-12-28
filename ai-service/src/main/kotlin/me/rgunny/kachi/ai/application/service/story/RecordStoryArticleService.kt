@@ -110,7 +110,7 @@ class RecordStoryArticleService(
      */
     private suspend fun summarizeIfTriggered(storyId: StoryId): SummarizeStoryResult? {
         val story = aiStoryPersistencePort.findByStoryId(storyId) ?: return null
-        if (!policy.requiresImmediateSummary(story)) {
+        if (!policy.requiresImmediateSummary(story, Instant.now(clock))) {
             return null
         }
 

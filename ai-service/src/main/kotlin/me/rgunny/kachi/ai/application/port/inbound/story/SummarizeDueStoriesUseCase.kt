@@ -4,7 +4,7 @@ import me.rgunny.kachi.ai.application.port.inbound.story.model.SummarizeDueStori
 import me.rgunny.kachi.ai.application.port.inbound.story.model.SummarizeDueStoriesResult
 
 /**
- * maxWait를 넘긴 story들을 찾아 순서대로 요약하는 유스케이스.
+ * 요약할 때가 된 story들을 찾아 순서대로 요약하는 유스케이스.
  */
 interface SummarizeDueStoriesUseCase {
 

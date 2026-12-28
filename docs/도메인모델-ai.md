@@ -66,7 +66,7 @@ ai-service가 요약 대상으로 추적하는 story의 상태다. 요약 시점
 - `mergedInto`: `StoryId?` 이 story를 흡수한 story (흡수되지 않았으면 null)
 - `version`: 저장 CAS의 기대값. 전이마다 1씩 커진다
 - `updatedAt`: 갱신 시각
-- 파생: `nextVersion`(`latestVersion + 1`), `merged`, `summaryWaitBaseline`(`latestVersionAt`, 없으면 `oldestPendingAt`)
+- 파생: `nextVersion`(`latestVersion + 1`), `merged`
 
 #### 행위(Behaviors)
 

@@ -1,5 +1,6 @@
 package me.rgunny.kachi.ai.application.service.story
 
+import java.time.Duration
 import java.time.Instant
 import java.util.UUID
 import kotlin.test.assertEquals
@@ -83,6 +84,18 @@ class RecordStoryArticleServiceTest {
         assertEquals(3, story.pendingCount)
         assertEquals(listOf(AiKeyword.of("NVIDIA"), AiKeyword.of("GPU")), story.keywords)
         assertEquals(3, story.articleCount)
+    }
+
+    @Test
+    @DisplayName("마지막 버전에서 최소 간격이 지나지 않으면 미요약이 임계에 닿아도 요약하지 않는다")
+    fun waitForIntervalAfterLatestVersion() = runBlocking {
+        store.stories[AiTestFixture.STORY_ID] = AiTestFixture.aiStory()
+            .summarized(1, null, AiTestFixture.NOW.minus(Duration.ofMinutes(29)))
+
+        (1..3).forEach { service.record(command(newsId = newsId(it), articleCount = it + 1)) }
+
+        assertEquals(3, store.stories.getValue(AiTestFixture.STORY_ID).pendingCount)
+        assertTrue(summarizer.commands.isEmpty())
     }
 
     @Test

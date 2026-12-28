@@ -14,7 +14,7 @@ enum class AiExecutionLock(
     KEYWORD_EXPANSION("ai-service:keyword-expansion", ExecutionLockScope.CLUSTER),
 
     /**
-     * maxWait를 넘긴 story를 훑는 tick.
+     * 요약할 때가 된 story를 훑는 tick.
      */
     STORY_SUMMARY("ai-service:story-summary", ExecutionLockScope.CLUSTER),
 

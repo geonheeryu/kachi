@@ -1,6 +1,5 @@
 package me.rgunny.kachi.ai.domain.story
 
-import java.time.Duration
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertNull
@@ -31,7 +30,6 @@ class AiStoryTest {
             assertNull(story.latestVersionAt)
             assertEquals(1, story.version)
             assertEquals(1, story.nextVersion)
-            assertEquals(now, story.summaryWaitBaseline)
         }
 
         @Test
@@ -111,7 +109,6 @@ class AiStoryTest {
             assertEquals(now.plusSeconds(10), summarized.latestVersionAt)
             assertEquals(0, summarized.pendingCount)
             assertNull(summarized.oldestPendingAt)
-            assertEquals(now.plusSeconds(10), summarized.summaryWaitBaseline)
         }
 
         @Test
@@ -198,15 +195,5 @@ class AiStoryTest {
             assertEquals(0, placeholder.pendingCount)
             assertEquals(AiTestFixture.STORY_ID, placeholder.mergedInto)
         }
-    }
-
-    @Test
-    @DisplayName("기준 시각은 마지막 버전 시각이 있으면 그 값, 없으면 첫 미요약 시각이다")
-    fun summaryWaitBaseline() {
-        val opened = AiTestFixture.aiStory(attachedAt = now)
-        assertEquals(now, opened.summaryWaitBaseline)
-
-        val summarized = opened.summarized(1, null, now.plus(Duration.ofMinutes(5)))
-        assertEquals(now.plus(Duration.ofMinutes(5)), summarized.summaryWaitBaseline)
     }
 }
