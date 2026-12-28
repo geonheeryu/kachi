@@ -6,13 +6,14 @@
 정책, 등급 규칙, 이 스크립트는 `main`의 것으로 돌린다. PR의 것으로 돌리면 PR이 자기 판정을 바꿀 수 있다.
 
 Usage: python3 scripts/harness/merge_policy.py --repo O/R --pr N [--root PATH] [--policy PATH] [--rules PATH]
-첫 줄은 decision=merge, decision=observe(병합할 조건을 채웠지만 종류가 observe), decision=user 가운데 하나다. 다음 두 줄은 판정한 커밋 head=와 main=이다. user면 사유를 한 줄에 하나씩 적는다.
+첫 줄은 decision=merge, decision=observe(병합할 조건을 채웠지만 종류가 observe이거나 환경 변수 LOOP_MERGE_HALT가 true), decision=user 가운데 하나다. 다음 두 줄은 판정한 커밋 head=와 main=이다. user면 사유를 한 줄에 하나씩 적는다.
 exit 0 판정함, 2 판정하지 못함(API나 git 실패)
 """
 from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
 import sys
 from dataclasses import dataclass
@@ -27,6 +28,7 @@ from review_bot.state import read_summary, shows_verdict
 
 MODES = ("off", "observe", "active")
 KIND = "kotlin-wording"
+HALTED = "halted"
 CHECKS = ("harness", "test", "e2e")
 # 지적, 질문, 소명, 1단 미확인 커밋이 하나라도 있으면 판정 줄 뒤에 그 수가 붙는다
 CLEAN_HEADLINE = "### 봇 판정: 통과"
@@ -55,6 +57,15 @@ def load_mode(path: Path) -> str:
     if [kind["id"] for kind in kinds] != [KIND] or kinds[0]["mode"] not in MODES:
         raise ValueError(f"정책 파일의 종류는 {KIND} 하나이고 상태는 {', '.join(MODES)} 가운데 하나다")
     return kinds[0]["mode"]
+
+
+def current_mode(path: Path) -> str:
+    """종류 KIND의 상태. active인 종류를 저장소 변수 LOOP_MERGE_HALT로 중지했으면 HALTED다.
+
+    워크플로가 변수를 같은 이름의 환경 변수로 넘긴다.
+    """
+    mode = load_mode(path)
+    return HALTED if mode == "active" and os.environ.get("LOOP_MERGE_HALT") == "true" else mode
 
 
 def decide(mode: str, reasons: list[str]) -> str:
@@ -180,6 +191,14 @@ def main_commit(repo: str) -> str:
     return json.loads(github_api.gh(f"repos/{repo}/git/ref/heads/main"))["object"]["sha"]
 
 
+def judge_open(root: Path, repo: str, number: int, rules: list[dict]) -> tuple[dict, Judgement] | None:
+    """PR의 정보와 판정. PR이 닫혔으면 None이다."""
+    # PR보다 `main`을 먼저 읽어야, 그 사이에 병합된 PR을 "바뀐 파일이 없음"으로 판정하지 않는다
+    main_sha = main_commit(repo)
+    pull = json.loads(github_api.gh(f"repos/{repo}/pulls/{number}"))
+    return (pull, judge(root, repo, pull, main_sha, rules)) if pull["state"] == "open" else None
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--repo", required=True)
@@ -189,7 +208,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--rules", type=Path, default=AGENTS_DIR / "pr-risk-rules.json")
     args = parser.parse_args(argv)
     try:
-        mode = load_mode(args.policy)
+        mode = current_mode(args.policy)
         info = json.loads(github_api.gh(f"repos/{args.repo}/pulls/{args.pr}"))
         head, main_sha = info["head"]["sha"], main_commit(args.repo)
         reasons = judge(args.root, args.repo, info, main_sha, pr_risk.load_rules(args.rules)["rules"]).reasons

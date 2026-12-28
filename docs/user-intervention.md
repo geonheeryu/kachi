@@ -167,7 +167,7 @@ story-service의 `realTest`와 전체 사이클 스모크가 이 컨테이너를
 
 ## 8. 자동 병합과 루프 실행기의 GitHub App, Slack 설정
 
-주석과 테스트 이름만 바꾼 PR의 자동 병합(이슈 #259)에서 병합과 Slack 알림의 워크플로를 넣기 전:
+주석과 테스트 이름만 바꾼 PR의 자동 병합을 켜기 전(`.agents/merge-policy.json`의 `mode`를 `active`로 바꾸기 전):
 
 - [ ] GitHub App을 등록한다: 프로필 사진 > **Settings** > **Developer settings** > **GitHub Apps** > **New GitHub App**.
   - **Homepage URL**은 `https://github.com/geonheeryu/kachi`, Webhook의 **Active**는 해제한다.
@@ -178,6 +178,8 @@ story-service의 `realTest`와 전체 사이클 스모크가 이 컨테이너를
 - [ ] App의 Client ID(App ID와 다른 값)를 변수에 넣는다: `gh variable set LOOP_APP_CLIENT_ID --body <Client ID>`.
 - [ ] App 설정의 **Install App**에서 이 계정에 설치하고, **Only select repositories**에서 kachi 하나만 고른다.
 - [ ] Slack incoming webhook을 만든다: Slack 앱 관리 화면에서 **Create New App** > 앱 이름과 workspace 선택 > **Incoming Webhooks** > **Activate Incoming Webhooks** 켬 > **Add New Webhook to Workspace** > 받을 채널 선택 > **Authorize**. 생긴 URL을 `loop` Environment의 secret에 넣는다: `gh secret set LOOP_SLACK_WEBHOOK_URL --env loop`. 앱 설정의 `KACHI_ADMIN_SLACK_WEBHOOK_URL`과 다른 채널을 쓴다.
+
+자동 병합을 바로 중지하는 방법은 [자동병합.md](자동병합.md)의 "긴급 중지"에 있다.
 
 루프 실행기(이슈 #86)를 켜기 전:
 

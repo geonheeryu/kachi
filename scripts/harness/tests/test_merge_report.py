@@ -3,6 +3,7 @@ from __future__ import annotations
 import contextlib
 import io
 import json
+import os
 import tempfile
 import unittest
 from pathlib import Path
@@ -90,6 +91,15 @@ class ReportTests(unittest.TestCase):
                 self.assertTrue(body.startswith(merge_report.MARKER))
                 self.assertIn(expected, body)
 
+    def test_reason_for_not_merging_is_told(self):
+        for halt, mode, expected in [
+            ("", "observe", "정책의 `mode`가 `observe`라"),
+            ("true", "observe", "정책의 `mode`가 `observe`라"),
+            ("true", "active", "저장소 변수 `LOOP_MERGE_HALT`로"),
+        ]:
+            with self.subTest(halt=halt, mode=mode), mock.patch.dict(os.environ, {"LOOP_MERGE_HALT": halt}):
+                self.assertIn(expected, self.body(self.CLEAN, mode))
+
     def test_other_pull_request_gets_no_comment(self):
         for judgement in (self.CODE, self.DRAFT):
             with self.subTest(judgement):
@@ -132,6 +142,16 @@ class ReportTests(unittest.TestCase):
         self.assertIn("PR #7: 판정하거나 코멘트를 쓰지 못함: git 실패", out)
         self.assertEqual([path for path, _, _ in gh.writes], [f"repos/{REPO}/issues/8/comments"])
 
+    def test_mergeable_pull_requests_are_given_to_merge_job(self):
+        for name, mode, halt, expected in [
+            ("켜짐", "active", "", "mergeable=7 9\n"), ("켜지 않음", "observe", "", "mergeable=\n"), ("중지", "active", "true", "mergeable=\n"),
+        ]:
+            with self.subTest(name), tempfile.TemporaryDirectory() as folder:
+                output = Path(folder) / "output"
+                with mock.patch.dict(os.environ, {"GITHUB_OUTPUT": str(output), "LOOP_MERGE_HALT": halt}):
+                    self.run_main(FakeGitHub([pull(7), pull(8), pull(9)]), [self.CLEAN, self.WAITING, self.CLEAN], mode)
+                self.assertEqual(output.read_text(encoding="utf-8"), expected)
+
     def test_unreadable_list_is_not_a_success(self):
         def gh(*args, stdin=None, check=True):
             raise RuntimeError("API 오류")
@@ -148,9 +168,10 @@ class WorkflowTests(unittest.TestCase):
             self.assertIn(f"name: {name}", lines)
 
     def test_script_comes_from_main_without_credentials(self):
-        inputs = mapping(WORKFLOW, "with")
+        report = job(WORKFLOW, "report")
+        inputs = mapping(report, "with")
         self.assertEqual((inputs["ref"], inputs["fetch-depth"], inputs["persist-credentials"]), ("main", "0", "false"))
-        self.assertEqual([text for _, text in run_lines(WORKFLOW)], ['run: python3 scripts/harness/merge_report.py --repo "$REPO"'])
+        self.assertEqual([text for _, text in run_lines(report)], ['run: python3 scripts/harness/merge_report.py --repo "$REPO"'])
 
     def test_token_cannot_change_contents(self):
         self.assertEqual(mapping(job(WORKFLOW, "report"), "permissions"), {"contents": "read", "checks": "read", "pull-requests": "write"})

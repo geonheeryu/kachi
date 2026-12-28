@@ -12,9 +12,11 @@ import subprocess
 BOT_LOGIN = "github-actions[bot]"
 
 
-def gh(*args: str, stdin: str | None = None, check: bool = True) -> str:
+def gh(*args: str, stdin: str | None = None, check: bool = True, token: str | None = None) -> str:
+    """token을 주면 GH_TOKEN 대신 그 토큰으로 부른다."""
+    env = None if token is None else {**os.environ, "GH_TOKEN": token}
     # text=True는 본문의 \r을 \n으로 바꿔 diff의 줄을 가르고, UTF-8이 아닌 본문에서 멈춘다. 바이트로 받아 직접 읽는다.
-    done = subprocess.run(["gh", "api", *args], input=None if stdin is None else stdin.encode("utf-8"), capture_output=True)
+    done = subprocess.run(["gh", "api", *args], input=None if stdin is None else stdin.encode("utf-8"), capture_output=True, env=env)
     if check and done.returncode != 0:
         raise RuntimeError(f"gh api {args[0]} 실패: {done.stderr.decode('utf-8', 'replace').strip()}")
     return done.stdout.decode("utf-8", "replace") if done.returncode == 0 else ""
