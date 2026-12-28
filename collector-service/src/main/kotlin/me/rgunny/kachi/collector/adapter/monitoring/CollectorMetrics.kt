@@ -11,7 +11,7 @@ import org.springframework.stereotype.Component
 import java.time.Duration
 
 /**
- * 수집 실행 결과, provider 호출 결과, adapter가 버린 item 수를 [CollectorMetricContract]대로 기록하는 recorder.
+ * 수집 실행 결과, provider 호출 결과, adapter가 버린 item 수, 발췌문 조회 결과를 [CollectorMetricContract]대로 기록하는 recorder.
  *
  * 값 1로 처음 생긴 counter 시리즈의 첫 건은 Prometheus `increase()`가 세지 못한다.
  */
@@ -34,6 +34,13 @@ class CollectorMetrics(
             providerCallCounter(source, CollectorMetricContract.CALL_FAILED, reason.name)
         }
         DROP_REASONS.forEach { reason -> droppedItemsCounter(source, reason) }
+    }
+
+    /**
+     * 발췌문을 찾는 provider의 counter 시리즈를 값 0으로 등록하는 함수.
+     */
+    fun registerExcerptLookupSeries(source: NewsSource) {
+        EXCERPT_RESULTS.forEach { result -> excerptLookupCounter(source, result) }
     }
 
     fun recordRunCompleted(result: CollectionRunResult, elapsed: Duration) {
@@ -87,6 +94,10 @@ class CollectorMetrics(
 
     fun recordExcludedPressItemsDropped(source: NewsSource, count: Int) {
         droppedItemsCounter(source, CollectorMetricContract.DROP_EXCLUDED_PRESS).increment(count.toDouble())
+    }
+
+    fun recordExcerptLookup(source: NewsSource, result: String) {
+        excerptLookupCounter(source, result).increment()
     }
 
     private fun runResult(status: CollectionRunStatus): String {
@@ -152,6 +163,14 @@ class CollectorMetrics(
         )
     }
 
+    private fun excerptLookupCounter(source: NewsSource, result: String): Counter {
+        return registry.counter(
+            CollectorMetricContract.EXCERPT_LOOKUP,
+            CollectorMetricContract.TAG_PROVIDER, source.name,
+            CollectorMetricContract.TAG_RESULT, result
+        )
+    }
+
     private companion object {
         val RUN_RESULTS = listOf(
             CollectorMetricContract.RUN_SUCCEEDED,
@@ -170,6 +189,11 @@ class CollectorMetrics(
         val DROP_REASONS = listOf(
             CollectorMetricContract.DROP_INCOMPLETE,
             CollectorMetricContract.DROP_EXCLUDED_PRESS
+        )
+        val EXCERPT_RESULTS = listOf(
+            CollectorMetricContract.EXCERPT_FOUND,
+            CollectorMetricContract.EXCERPT_NOT_FOUND,
+            CollectorMetricContract.EXCERPT_FAILED
         )
     }
 }

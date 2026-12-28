@@ -10,6 +10,7 @@ import me.rgunny.kachi.collector.domain.CollectedKeyword
 import me.rgunny.kachi.collector.domain.NewsSource
 import me.rgunny.kachi.collector.config.NaverNewsConfig
 import me.rgunny.kachi.collector.config.NaverNewsProperties
+import me.rgunny.kachi.collector.fixture.CollectorTestFixture
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Nested
 import org.junit.jupiter.api.Test
@@ -28,23 +29,7 @@ import kotlin.test.assertEquals
 @DisplayName("NaverNewsSearchProvider")
 class NaverNewsSearchProviderTest {
 
-    private val properties = NaverNewsProperties(
-        enabled = true,
-        baseUrl = "https://openapi.naver.com",
-        newsSearchPath = "/v1/search/news.json",
-        clientId = "client-id",
-        clientSecret = "client-secret",
-        display = 100,
-        start = 1,
-        sort = "date",
-        requestInterval = java.time.Duration.ofMillis(100),
-        connectTimeout = java.time.Duration.ofSeconds(2),
-        responseTimeout = java.time.Duration.ofSeconds(5),
-        readTimeout = java.time.Duration.ofSeconds(5),
-        writeTimeout = java.time.Duration.ofSeconds(5),
-        maxInMemorySize = 512 * 1024,
-        excludedPressCodes = listOf("077", "091"),
-    )
+    private val properties = CollectorTestFixture.naverNewsProperties()
 
     private val keyword = CollectedKeyword.of("NVIDIA")
     private val registry = SimpleMeterRegistry()
@@ -363,10 +348,13 @@ class NaverNewsSearchProviderTest {
         properties: NaverNewsProperties = this.properties
     ): NewsProviderPort {
         return NaverNewsConfig().naverNewsSearchProvider(
-            naverNewsWebClient = WebClient.builder()
-                .baseUrl(properties.baseUrl)
-                .exchangeFunction(exchangeFunction)
-                .build(),
+            naverNewsSearchClient = NaverNewsConfig().naverNewsSearchClient(
+                naverNewsWebClient = WebClient.builder()
+                    .baseUrl(properties.baseUrl)
+                    .exchangeFunction(exchangeFunction)
+                    .build(),
+                properties = properties
+            ),
             properties = properties,
             metrics = CollectorMetrics(registry)
         )

@@ -1,16 +1,12 @@
 package me.rgunny.kachi.collector.adapter.outbound.news.naver
 
 /**
- * Naver News Search provider가 보는 검색 설정과 credential.
+ * 키워드로 Naver 뉴스를 검색할 때 쓰는 설정.
  *
  * `kachi.collector.providers.naver`
  */
 data class NaverNewsSettings(
-    val newsSearchPath: String,
-    val clientId: String,
-    val clientSecret: String,
     val display: Int,
     val start: Int,
-    val sort: String,
-    val excludedPressCodes: Set<String>
+    val sort: String
 )

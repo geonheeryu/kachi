@@ -5,6 +5,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.reactor.awaitSingle
 import kotlinx.coroutines.runBlocking
+import me.rgunny.kachi.collector.fixture.CollectorTestFixture
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Nested
 import org.junit.jupiter.api.Test
@@ -23,23 +24,7 @@ import kotlin.test.assertEquals
 @DisplayName("NaverNewsConfig")
 class NaverNewsConfigTest {
 
-    private val properties = NaverNewsProperties(
-        enabled = true,
-        baseUrl = "https://openapi.naver.com",
-        newsSearchPath = "/v1/search/news.json",
-        clientId = "client-id",
-        clientSecret = "client-secret",
-        display = 100,
-        start = 1,
-        sort = "date",
-        requestInterval = Duration.ofMillis(100),
-        connectTimeout = Duration.ofSeconds(2),
-        responseTimeout = Duration.ofSeconds(5),
-        readTimeout = Duration.ofSeconds(5),
-        writeTimeout = Duration.ofSeconds(5),
-        maxInMemorySize = 512 * 1024,
-        excludedPressCodes = emptyList(),
-    )
+    private val properties = CollectorTestFixture.naverNewsProperties()
 
     @Nested
     @DisplayName("naverNewsWebClient()")
