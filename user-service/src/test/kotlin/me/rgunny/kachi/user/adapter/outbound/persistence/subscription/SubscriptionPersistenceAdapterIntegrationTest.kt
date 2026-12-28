@@ -4,6 +4,7 @@ import jakarta.persistence.PersistenceException
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import me.rgunny.kachi.user.adapter.outbound.persistence.PersistenceAdapterIntegrationTest
 import me.rgunny.kachi.user.adapter.outbound.persistence.keyword.KeywordPersistenceAdapter
@@ -84,6 +85,35 @@ class SubscriptionPersistenceAdapterIntegrationTest : PersistenceAdapterIntegrat
     }
 
     @Nested
+    @DisplayName("deleteById()")
+    inner class DeleteById {
+
+        @Test
+        @DisplayName("그 구독과 채널 행만 지우고 키워드와 다른 구독은 남긴다")
+        fun deleteOnlyGivenSubscription() {
+            val userId = UserId.newId()
+            val channels = setOf(SubscriptionChannel.SLACK, SubscriptionChannel.TELEGRAM)
+            val deleted = subscriptionPersistenceAdapter.save(subscription(userId, channels))
+            val other = subscriptionPersistenceAdapter.save(subscription(UserId.newId(), channels))
+            flushAndClear()
+
+            subscriptionPersistenceAdapter.deleteById(deleted.id)
+            flushAndClear()
+
+            assertNull(subscriptionPersistenceAdapter.findById(deleted.id))
+            assertEquals(0L, countChannelRows(deleted.id))
+            assertEquals(channels, subscriptionPersistenceAdapter.findById(other.id)?.channels)
+            assertEquals(keyword.id, keywordPersistenceAdapter.findById(keyword.id)?.id)
+        }
+
+        @Test
+        @DisplayName("이미 없는 구독을 지워도 오류가 나지 않는다")
+        fun ignoreMissingSubscription() {
+            subscriptionPersistenceAdapter.deleteById(SubscriptionId.newId())
+        }
+    }
+
+    @Nested
     @DisplayName("deleteAllByUserId()")
     inner class DeleteAllByUserId {
 
@@ -104,12 +134,6 @@ class SubscriptionPersistenceAdapterIntegrationTest : PersistenceAdapterIntegrat
             assertEquals(emptyList(), subscriptionPersistenceAdapter.findAllByUserId(withdrawn))
             assertEquals(0L, countChannelRows(deleted.id))
             assertEquals(listOf(channels), subscriptionPersistenceAdapter.findAllByUserId(staying).map { it.channels })
-        }
-
-        private fun countChannelRows(subscriptionId: SubscriptionId): Any {
-            return entityManager.createNativeQuery("select count(*) from subscription_channels where subscription_id = :id")
-                .setParameter("id", subscriptionId.value)
-                .singleResult
         }
     }
 
@@ -201,6 +225,12 @@ class SubscriptionPersistenceAdapterIntegrationTest : PersistenceAdapterIntegrat
         }
 
         private fun userId(value: String): UserId = UserId.of(UUID.fromString(value))
+    }
+
+    private fun countChannelRows(subscriptionId: SubscriptionId): Any {
+        return entityManager.createNativeQuery("select count(*) from subscription_channels where subscription_id = :id")
+            .setParameter("id", subscriptionId.value)
+            .singleResult
     }
 
     private fun subscription(userId: UserId, channels: Set<SubscriptionChannel>): Subscription {

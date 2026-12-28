@@ -30,6 +30,14 @@ interface SubscriptionPersistencePort {
 
     fun save(subscription: Subscription): Subscription
 
+    /**
+     * 구독 한 건을 지우는 함수.
+     *
+     * 같은 구독을 동시에 지우면 한쪽이 예외로 끝나므로, 부르는 쪽이 구독한 사용자를 먼저 잠근다.
+     * 구독이 이미 없어도 오류를 내지 않는다.
+     */
+    fun deleteById(subscriptionId: SubscriptionId)
+
     /** 다른 트랜잭션이 먼저 커밋한 것까지 사용자의 구독을 모두 지우는 함수. */
     fun deleteAllByUserId(userId: UserId)
 }
