@@ -36,6 +36,7 @@ _Aggregate Root_
 - 모든 속성이 있어야 기사다. 도메인에 null 속성은 없다.
   - 제목·발췌문·URL·언어·발행 시각 중 하나라도 없는 item은 provider adapter가 기사로 만들지 않는다.
 - 수집할 때 발행된 지 48시간을 넘긴 기사는 저장하지 않는다.
+- 사진 설명만 내는 것으로 정한 언론사의 Naver 기사는 provider adapter가 기사로 만들지 않는다.
 - URL hash는 같은 페이지의 재수집을 막는 값이다. 실제 저장 중복 방어는 persistence 계층의 `(source, urlHash)` unique index에서 처리한다.
 - 기사들 사이의 관계(같은 사건인가)는 collector가 판단하지 않는다. 그 일은 story 컨텍스트의 몫이다.
 - 저장 후 수정하는 행위는 없다. 수집된 뉴스는 불변 기록이다.
