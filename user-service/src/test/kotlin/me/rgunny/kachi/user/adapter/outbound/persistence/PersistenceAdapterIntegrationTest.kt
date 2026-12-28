@@ -3,6 +3,7 @@ package me.rgunny.kachi.user.adapter.outbound.persistence
 import jakarta.persistence.EntityManager
 import me.rgunny.kachi.user.adapter.outbound.binding.AesGcmAddressCipher
 import me.rgunny.kachi.user.adapter.outbound.persistence.auth.AdminCredentialPersistenceAdapter
+import me.rgunny.kachi.user.adapter.outbound.persistence.auth.AdminPersistenceAdapter
 import me.rgunny.kachi.user.adapter.outbound.persistence.binding.ChannelBindingPersistenceAdapter
 import me.rgunny.kachi.user.adapter.outbound.persistence.keyword.KeywordPersistenceAdapter
 import me.rgunny.kachi.user.adapter.outbound.persistence.subscription.SubscriptionPersistenceAdapter
@@ -29,6 +30,7 @@ import org.springframework.test.context.ActiveProfiles
 @Import(
     UserPersistenceAdapter::class,
     AdminCredentialPersistenceAdapter::class,
+    AdminPersistenceAdapter::class,
     KeywordPersistenceAdapter::class,
     SubscriptionPersistenceAdapter::class,
     ChannelBindingPersistenceAdapter::class,
