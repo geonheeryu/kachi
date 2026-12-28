@@ -17,8 +17,9 @@ const count = (group, wanted) => key.groups.filter((g, n) => g === group && want
 const both = answer => (a, b) => a === answer && b === answer;
 if (!key.groups.includes('far')) throw new Error('0.70 미만으로 갈라지는 쌍이 없습니다');
 const groups = Object.keys(NAMES).filter(group => group === 'near' || key.groups.includes(group)).map(group => ({ group, size: count(group, () => true), same: count(group, both('same')), diff: count(group, both('diff')) }));
+if (!groups.some(g => g.group === 'far' && g.same + g.diff > 0)) throw new Error('0.70 미만으로 갈라지는 쌍에 두 답이 같은 쌍이 없습니다');
 const weighted = (weight, [near, far]) => weight * near + (1 - weight) * far;
-// 답이 같은 쌍이 없는 구간은 모두 같은 사건으로 센 값(규칙에 가장 불리함)
+// 답이 같은 쌍이 없으면 모두 같은 사건으로 센 값(비에는 가장 불리하고, 배수는 LIFT_PAIRS가 막음)
 const sameShare = g => g.same + g.diff ? g.same / (g.same + g.diff) : 1;
 const shareOf = same => weighted(key.nearShare, groups.map(same));
 const ratio = share => share === 0 ? '같은 사건 없음' : ((1 - share) / share).toFixed(1);
@@ -48,9 +49,9 @@ const interval = value => {
   return [0.05, 0.95].map(q => sorted[Math.floor(q * sorted.length)].toFixed(1)).join('~');
 };
 const partedOdds = pair => oddsOf(weighted(key.nearShare, pair)), splitOdds = pair => oddsOf(weighted(key.splitNearShare, pair));
-// 배수를 구하는 데 필요한 0.70 이상 구간의 쌍 수
+// 배수를 구하는 데 필요한 0.70 이상 구간의 쌍 수(두 답이 같은 쌍)
 const LIFT_PAIRS = 20;
-const liftable = parted[0].size >= LIFT_PAIRS;
+const liftable = parted[0].same + parted[0].diff >= LIFT_PAIRS;
 table('모두 쪼갠 경우와의 비교(답이 같은 쌍)', ['값', '갈라지는 쌍', '모두 쪼갠 경우', '배수'], [
-  ['비', partedOdds(shares).toFixed(1), splitOdds(shares).toFixed(1), liftable ? lift(shares).toFixed(1) : '구할 수 없음'],
-  ['표본 오차(5~95%)', interval(partedOdds), interval(splitOdds), liftable ? interval(lift) : '구할 수 없음']]);
+  ['비', partedOdds(shares).toFixed(1), ...(liftable ? [splitOdds(shares).toFixed(1), lift(shares).toFixed(1)] : ['구할 수 없음', '구할 수 없음'])],
+  ['표본 오차(5~95%)', interval(partedOdds), ...(liftable ? [interval(splitOdds), interval(lift)] : ['구할 수 없음', '구할 수 없음'])]]);
