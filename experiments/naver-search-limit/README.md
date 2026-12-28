@@ -77,10 +77,11 @@ Google이 준 기사 가운데 발행 24시간 안의 것을 키워드마다 25�
 python3 experiments/naver-search-limit/analyze.py
 ```
 
-원본부터 다시 모으려면 저장소 밖에 원본 폴더를 정하고 아래를 돌린다. 원본에는 기사 제목과 주소가 든다. env 파일은 `NAVER_CLIENT_ID`와 `NAVER_CLIENT_SECRET`이 있는 파일이다.
+원본부터 다시 모으려면 저장소 밖에 측정마다 새 원본 폴더를 만들고 아래를 돌린다. 한 폴더에 두 측정을 모으면 `export.py`가 하나로 합친다. 원본에는 기사 제목과 주소가 든다. env 파일은 `NAVER_CLIENT_ID`와 `NAVER_CLIENT_SECRET`이 있는 파일이다.
 
 ```bash
-RAW=$HOME/.local/state/experiments/naver-search-limit
+RAW=$HOME/.local/state/experiments/naver-search-limit/$(date +%Y%m%d-%H%M)
+mkdir -p "$RAW"
 python3 experiments/naver-search-limit/collect.py .env "$RAW"               # 10분마다 49번
 python3 experiments/naver-search-limit/titlequery.py .env "$RAW"            # 마지막 회차의 Google 기사로 한 번
 python3 experiments/naver-search-limit/export.py "$RAW"                     # 집계 CSV
@@ -89,7 +90,7 @@ python3 experiments/naver-search-limit/datequery.py .env "$RAW" 28일 29일   # 
 python3 experiments/naver-search-limit/pace.py .env                         # 요청 간격
 ```
 
-2027-01-25 16시부터는 최신순과 100건이 400으로 거절되어 `pace.py`와 `titlequery.py`만 다시 돌릴 수 있다. `titlequery.py`는 그 전에 모은 회차가 있어야 한다.
+2027-01-25 16시부터는 최신순과 100건이 400으로 거절되어 비교할 기준이 없다. 그 뒤에는 `pace.py`와, 24시간 안에 모은 회차가 있는 폴더로 `titlequery.py`를 다시 돌릴 수 있다.
 
 ## 예측과 결과
 
@@ -205,4 +206,4 @@ python3 experiments/naver-search-limit/pace.py .env                         # �
 
 - 낮의 새 기사 수. 측정은 0시 22분부터 8시 20분까지다. Google의 새 제목은 2시 22분부터 네 시간 동안 시간마다 26~43건, 마지막 두 시간은 50건과 67건이다.
 - 놓친 기사가 다루는 사건을 다른 기사로 받는지. 담은 비율은 기사 수로 센 값이고 사건 수가 아니다.
-- 새 조건이 적용된 뒤의 순위와 거절. 최신순이 없어 놓친 비율은 다시 잴 수 없다. 저장한 새 기사 수(`kachi.collector.articles`)와 429로 실패한 요청 수를 2027-01-25 앞뒤로 비교한다.
+- 새 조건이 적용된 뒤의 순위와 거절. 최신순이 없어 놓친 비율은 다시 잴 수 없다. 저장한 새 기사 수, 키워드 검색의 429, 제목 검색의 실패 수를 2027-01-25 앞뒤로 비교한다.
