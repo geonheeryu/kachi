@@ -148,10 +148,10 @@ _Aggregate Root_
 
 #### 속성(Attributes)
 
-- `id`: `UserId` 관리자 식별자. 채널 바인딩과 알림의 수신자에 쓴다. 토큰의 subject에도 쓴다 (계획, 미구현)
+- `id`: `UserId` 관리자 식별자. 채널 바인딩, 알림의 수신자, 토큰의 subject에 쓴다
 - `loginId`: `AdminLoginId` 로그인 아이디 - Natural ID
 - `passwordHash`: `PasswordHash` 비밀번호의 해시
-- `attemptCount`: 마지막 성공이나 거부 뒤에 비밀번호를 확인한 횟수
+- `attemptCount`: 마지막 성공이나 거부 뒤에 로그인을 시도한 횟수. 길이가 범위를 벗어나 비밀번호를 비교하지 않은 시도도 센다
 - `lockedUntil`: 로그인 거부가 끝나는 시각. `attemptCount`가 10일 때만 있다
 
 #### 행위(Behaviors)
