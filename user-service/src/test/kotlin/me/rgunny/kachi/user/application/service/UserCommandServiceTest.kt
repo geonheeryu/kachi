@@ -1,9 +1,7 @@
 package me.rgunny.kachi.user.application.service
 
-import me.rgunny.kachi.user.application.exception.DuplicateEmailException
 import me.rgunny.kachi.user.application.exception.InactiveUserException
 import me.rgunny.kachi.user.application.port.inbound.user.model.DeactivateUserCommand
-import me.rgunny.kachi.user.application.port.inbound.user.model.RegisterUserCommand
 import me.rgunny.kachi.user.application.port.outbound.user.UserPersistencePort
 import me.rgunny.kachi.user.application.service.fake.FakeChannelBindingPersistencePort
 import me.rgunny.kachi.user.application.service.fake.FakeSubscriptionPersistencePort
@@ -25,65 +23,11 @@ import java.time.Duration
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
-import kotlin.test.assertNotNull
-import kotlin.test.assertTrue
 
 @DisplayName("UserCommandService")
 class UserCommandServiceTest {
     private val now = UserTestFixture.NOW
     private val clock = UserTestFixture.CLOCK
-
-    @Nested
-    @DisplayName("register()")
-    inner class Register {
-
-        @Test
-        @DisplayName("사용자를 등록하고 저장한다")
-        fun registerUser() {
-            val userPersistencePort = FakeUserPersistencePort()
-            val service = userCommandService(userPersistencePort)
-
-            val result = service.register(
-                RegisterUserCommand(
-                    email = "  rgunny@kachi.COM  ",
-                    nickname = "  rgunny  ",
-                    authProvider = AuthProvider.GOOGLE,
-                    providerUserId = "google-123"
-                )
-            )
-
-            assertNotNull(result.id.value)
-            assertEquals("rgunny@kachi.com", result.email)
-            assertEquals("rgunny", result.nickname)
-            assertEquals(UserStatus.ACTIVE, result.status)
-            assertEquals(UserRole.USER, result.role)
-            assertEquals(AuthProvider.GOOGLE, result.authProvider)
-            assertEquals(now, result.registeredAt)
-            assertEquals(1, userPersistencePort.savedUsers.size)
-            assertEquals(result.id, userPersistencePort.savedUsers.single().id)
-            assertEquals(ProviderUserId.of("google-123"), userPersistencePort.savedUsers.single().providerUserId)
-        }
-
-        @Test
-        @DisplayName("이미 등록된 이메일이면 사용자를 저장하지 않는다")
-        fun rejectDuplicateEmail() {
-            val userPersistencePort = FakeUserPersistencePort(existingEmails = setOf(Email.of("rgunny@kachi.com")))
-            val service = userCommandService(userPersistencePort)
-
-            assertFailsWith<DuplicateEmailException> {
-                service.register(
-                    RegisterUserCommand(
-                        email = "rgunny@kachi.com",
-                        nickname = "rgunny",
-                        authProvider = AuthProvider.LOCAL
-                    )
-                )
-            }
-
-            assertTrue(userPersistencePort.existsByEmailCalled)
-            assertFalse(userPersistencePort.saveCalled)
-        }
-    }
 
     @Nested
     @DisplayName("deactivate()")
@@ -162,11 +106,9 @@ class UserCommandServiceTest {
     }
 
     private class FakeUserPersistencePort(
-        private val existingEmails: Set<Email> = emptySet(),
         private val users: Map<UserId, User> = emptyMap()
     ) : UserPersistencePort {
         val savedUsers = mutableListOf<User>()
-        var existsByEmailCalled = false
         var saveCalled = false
 
         override fun findById(userId: UserId): User? {
@@ -184,11 +126,7 @@ class UserCommandServiceTest {
 
         override fun findByEmail(email: Email): User? = null
 
-        override fun existsByEmail(email: Email): Boolean {
-            existsByEmailCalled = true
-            return email in existingEmails
-        }
-
+        override fun existsByEmail(email: Email): Boolean = false
 
         override fun save(user: User): User {
             saveCalled = true

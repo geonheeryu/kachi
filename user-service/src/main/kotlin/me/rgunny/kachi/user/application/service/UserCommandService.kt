@@ -1,18 +1,10 @@
 package me.rgunny.kachi.user.application.service
 
-import me.rgunny.kachi.user.application.exception.DuplicateEmailException
 import me.rgunny.kachi.user.application.port.inbound.user.model.DeactivateUserCommand
 import me.rgunny.kachi.user.application.port.inbound.user.DeactivateUserUseCase
-import me.rgunny.kachi.user.application.port.inbound.user.model.RegisterUserCommand
-import me.rgunny.kachi.user.application.port.inbound.user.model.RegisterUserResult
-import me.rgunny.kachi.user.application.port.inbound.user.RegisterUserUseCase
 import me.rgunny.kachi.user.application.port.outbound.binding.ChannelBindingPersistencePort
 import me.rgunny.kachi.user.application.port.outbound.subscription.SubscriptionPersistencePort
 import me.rgunny.kachi.user.application.port.outbound.user.UserPersistencePort
-import me.rgunny.kachi.user.domain.Email
-import me.rgunny.kachi.user.domain.Nickname
-import me.rgunny.kachi.user.domain.ProviderUserId
-import me.rgunny.kachi.user.domain.User
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.time.Clock
@@ -25,27 +17,7 @@ class UserCommandService(
     private val channelBindingPersistencePort: ChannelBindingPersistencePort,
     private val clock: Clock,
     private val activeUserValidator: ActiveUserValidator
-) : RegisterUserUseCase, DeactivateUserUseCase {
-
-    override fun register(command: RegisterUserCommand): RegisterUserResult {
-        val email = Email.of(command.email)
-        val nickname = Nickname.of(command.nickname)
-        val providerUserId = command.providerUserId?.let(ProviderUserId::of)
-
-        if (userPersistencePort.existsByEmail(email)) {
-            throw DuplicateEmailException(email)
-        }
-
-        val user = User.register(
-            email = email,
-            nickname = nickname,
-            authProvider = command.authProvider,
-            providerUserId = providerUserId,
-            registeredAt = Instant.now(clock)
-        )
-
-        return RegisterUserResult.from(userPersistencePort.save(user))
-    }
+) : DeactivateUserUseCase {
 
     @Transactional
     override fun deactivate(command: DeactivateUserCommand) {
