@@ -359,7 +359,7 @@ MySQL:
 - `subscriptions`, `subscription_channels`
 - `channel_bindings` (주소는 AES-256-GCM 암호문, `key_version`으로 키 교체 대비)
 - `withdrawn_users` (탈퇴한 사용자의 id와 탈퇴 일시. 미사용)
-- `kakao_unlink_requests` (카카오 연결 해제를 기다리는 회원번호)
+- `kakao_unlink_requests` (카카오 연결 해제를 기다리는 회원번호. 미사용)
 
 Redis:
 

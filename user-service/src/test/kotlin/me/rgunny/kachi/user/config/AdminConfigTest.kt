@@ -2,8 +2,8 @@ package me.rgunny.kachi.user.config
 
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
-import me.rgunny.kachi.user.application.port.inbound.auth.SyncAdminAccountUseCase
-import me.rgunny.kachi.user.application.port.inbound.auth.model.SyncAdminAccountCommand
+import me.rgunny.kachi.user.application.port.inbound.admin.SyncAdminAccountUseCase
+import me.rgunny.kachi.user.application.port.inbound.admin.model.SyncAdminAccountCommand
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest

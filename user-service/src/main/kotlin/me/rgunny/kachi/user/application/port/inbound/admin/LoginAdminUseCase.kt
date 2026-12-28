@@ -1,0 +1,17 @@
+package me.rgunny.kachi.user.application.port.inbound.admin
+
+import me.rgunny.kachi.user.application.port.inbound.admin.model.LoginAdminCommand
+import me.rgunny.kachi.user.application.port.inbound.admin.model.LoginAdminResult
+
+/**
+ * 로그인 아이디와 비밀번호로 관리자를 확인하고 access token을 발급하는 유스케이스 포트.
+ */
+interface LoginAdminUseCase {
+
+    /**
+     * 관리자의 access token을 발급하는 함수.
+     *
+     * 실패한 원인은 예외로 구분하지 않는다.
+     */
+    fun login(command: LoginAdminCommand): LoginAdminResult
+}

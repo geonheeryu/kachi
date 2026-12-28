@@ -1,4 +1,4 @@
-package me.rgunny.kachi.user.application.port.inbound.auth.model
+package me.rgunny.kachi.user.application.port.inbound.admin.model
 
 import me.rgunny.kachi.user.domain.AdminLoginId
 import me.rgunny.kachi.user.domain.AdminPassword
