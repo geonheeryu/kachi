@@ -174,7 +174,7 @@ ceid={country-code}:{language-code}
 | `display` | `100` | Naver Search API의 최대 page size를 사용한다. |
 | `start` | `1` | 첫 페이지부터 수집한다. |
 | `sort` | `date` | 최신 뉴스 수집을 우선한다. |
-| `excluded-press-codes` | `["077", "091"]` | 수집하지 않는 언론사 코드다. 사진 설명을 기사로 내는 매체를 넣는다. |
+| `excluded-press-codes` | `["077", "091"]` | 수집하지 않는 언론사 코드다. 사진 설명을 기사로 내는 언론사를 넣는다. |
 | `max-in-memory-size` | `524288` | JSON body 역직렬화에 512KB 상한을 둔다. |
 
 Naver 응답 변환 기준:
