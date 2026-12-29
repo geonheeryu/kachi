@@ -53,8 +53,17 @@ val lint by tasks.registering(Exec::class) {
     commandLine("npm", "run", "lint")
 }
 
+val unitTest by tasks.registering(Exec::class) {
+    description = "브라우저가 필요 없는 시험을 돌린다."
+    group = "verification"
+    dependsOn(installPackages)
+    inputs.files(sources)
+    outputs.upToDateWhen { true }
+    commandLine("npm", "test")
+}
+
 val browserTest by tasks.registering(Exec::class) {
-    description = "화면을 띄워 설치된 Chrome으로 시험한다."
+    description = "가짜 gateway로 화면을 띄워 설치된 Chrome으로 시험한다."
     group = "verification"
     dependsOn(installPackages)
     inputs.files(sources)
@@ -64,9 +73,9 @@ val browserTest by tasks.registering(Exec::class) {
 
 // `./gradlew test`가 서버 코드와 함께 부르는 화면의 검사
 tasks.register<WebTest>("test") {
-    description = "화면의 빌드, 타입 검사, lint, 브라우저 시험을 모두 돌린다."
+    description = "화면의 빌드, 타입 검사, lint, 시험을 모두 돌린다."
     group = "verification"
-    dependsOn(Callable { if (junitTests.get().isEmpty()) listOf(bundle, typeCheck, lint, browserTest) else emptyList() })
+    dependsOn(Callable { if (junitTests.get().isEmpty()) listOf(bundle, typeCheck, lint, unitTest, browserTest) else emptyList() })
 }
 
 tasks.assemble { dependsOn(bundle) }
