@@ -27,7 +27,7 @@ class FakeError extends Error {
 /**
  * gateway 없이 화면을 띄우는 개발 서버용 가짜 gateway.
  *
- * user-service의 응답 형식과 오류 코드를 따르고, 데이터는 메모리에만 둔다.
+ * gateway와 user-service의 응답 형식과 오류 코드를 따르고, 데이터는 메모리에만 둔다.
  */
 export function fakeGateway(): Plugin {
   const sessions = new Map<string, FakeSession>()
@@ -66,7 +66,7 @@ function handle(sessions: Map<string, FakeSession>, request: IncomingMessage, re
     const sessionId = cookieOf(request, SESSION_COOKIE)
     const session = sessionId === undefined ? undefined : sessions.get(sessionId)
     if (sessionId === undefined || session === undefined) {
-      throw new FakeError(401, 'INVALID_TOKEN', '로그인이 필요합니다')
+      throw new FakeError(401, 'LOGIN_REQUIRED', '로그인이 필요합니다')
     }
     if (method !== 'GET' && request.headers[CSRF_HEADER.toLowerCase()] !== session.csrfToken) {
       throw new FakeError(403, 'INVALID_CSRF_TOKEN', '요청을 확인할 수 없습니다')

@@ -14,6 +14,8 @@ test('로그인에 실패한 까닭을 보여 준다', async ({ page }) => {
     email_in_use: '처음 가입한 방법',
     email_unverified: '이메일을 확인할 수 없는',
     login_failed: '다시 시도해 주세요',
+    // 객체의 기본 속성과 이름이 같은 값
+    constructor: '다시 시도해 주세요',
   }
   for (const [reason, message] of Object.entries(messages)) {
     await page.goto(`/login?error=${reason}`)
@@ -26,6 +28,17 @@ test('화면 크기가 휴대폰이어도 가로로 넘치지 않는다', async 
   await login(page)
 
   await expectNoOverflow(page)
+})
+
+test('다시 조회하다가 실패해도 보던 화면을 유지한다', async ({ page }) => {
+  await page.clock.install()
+  await login(page)
+
+  const failed = await failRefetch(page, '/api/v1/me')
+
+  expect(failed).toBeGreaterThan(1)
+  await expect(page.getByRole('heading', { name: '내 정보' })).toBeVisible()
+  await expect(page.getByRole('alert')).toHaveCount(0)
 })
 
 test('쓰던 중에 세션이 끝나면 로그인 화면에서 알린다', async ({ page, context }) => {
@@ -58,4 +71,21 @@ async function login(page: Page): Promise<void> {
 
 async function expectNoOverflow(page: Page): Promise<void> {
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
+}
+
+/** 다른 창에 갔다가 돌아와 시작된 조회를 재시도까지 모두 실패하게 하고 실패한 횟수를 돌려주는 함수. */
+async function failRefetch(page: Page, path: string): Promise<number> {
+  let failed = 0
+  await page.route(`**${path}`, async (route) => {
+    failed++
+    await route.fulfill({ status: 503 })
+  })
+  await page.clock.fastForward('01:00')
+  await page.evaluate(() => window.dispatchEvent(new Event('visibilitychange')))
+  await expect(async () => {
+    await page.clock.runFor(1_000)
+    expect(failed).toBe(3)
+  }).toPass()
+  await page.unroute(`**${path}`)
+  return failed
 }

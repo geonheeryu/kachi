@@ -1,8 +1,7 @@
 import { Navigate, NavLink, Outlet } from 'react-router'
 import { ApiError } from '../api/client'
 import { useMe } from '../features/me/queries'
-import { LoadError } from '../ui/LoadError'
-import { Loading } from '../ui/Loading'
+import { Loaded } from '../ui/Loaded'
 
 const MENU = [{ to: '/me', label: '내 정보' }]
 
@@ -31,7 +30,7 @@ export function AppLayout() {
           ))}
         </nav>
       </header>
-      <main>{me.isPending ? <Loading /> : me.isError ? <LoadError query={me} /> : <Outlet />}</main>
+      <main><Loaded query={me}>{() => <Outlet />}</Loaded></main>
     </div>
   )
 }

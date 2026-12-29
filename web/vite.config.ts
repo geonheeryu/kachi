@@ -4,7 +4,7 @@ import { defineConfig } from 'vitest/config'
 import { fakeGateway } from './dev/fakeGateway.ts'
 
 const GATEWAY = 'http://localhost:8088'
-const GATEWAY_PATHS = ['/api', '/csrf', '/logout', '/oauth2', '/login/oauth2']
+const GATEWAY_PATHS = ['/api', '/csrf', '/logout', '/oauth2', '/login/oauth2', '/login/callback']
 
 export default defineConfig(({ mode }) => ({
   plugins: [react(), tailwindcss(), ...(mode === 'fake' ? [fakeGateway()] : [])],

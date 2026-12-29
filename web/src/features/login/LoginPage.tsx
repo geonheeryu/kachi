@@ -6,12 +6,12 @@ const PROVIDERS = [
   { id: 'naver', label: '네이버로 계속하기', style: 'bg-[#03a94d] text-white' },
 ]
 
-const REASONS: Record<string, string> = {
-  cancelled: '로그인을 취소했습니다.',
-  email_in_use: '이 이메일은 다른 로그인 방법으로 이미 가입했습니다. 처음 가입한 방법으로 로그인해 주세요.',
-  email_unverified: '이메일을 확인할 수 없는 계정입니다. 다른 로그인 방법을 골라 주세요.',
-  session_expired: '로그인이 끝났습니다. 다시 로그인해 주세요.',
-}
+const REASONS = new Map([
+  ['cancelled', '로그인을 취소했습니다.'],
+  ['email_in_use', '이 이메일은 다른 로그인 방법으로 이미 가입했습니다. 처음 가입한 방법으로 로그인해 주세요.'],
+  ['email_unverified', '이메일을 확인할 수 없는 계정입니다. 다른 로그인 방법을 골라 주세요.'],
+  ['session_expired', '로그인이 끝났습니다. 다시 로그인해 주세요.'],
+])
 
 const UNKNOWN_REASON = '로그인하지 못했습니다. 다시 시도해 주세요.'
 
@@ -28,7 +28,7 @@ export function LoginPage() {
       </div>
       {error !== null && (
         <p role="alert" className="rounded-md border border-danger/40 px-4 py-3 text-sm text-danger">
-          {REASONS[error] ?? UNKNOWN_REASON}
+          {REASONS.get(error) ?? UNKNOWN_REASON}
         </p>
       )}
       <div className="flex flex-col gap-3">
