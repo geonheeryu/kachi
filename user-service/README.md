@@ -179,7 +179,7 @@ Authorization: Bearer {accessToken}
 { "webhookUrl": "https://hooks.slack.com/services/…" }
 ```
 
-Slack은 `https://hooks.slack.com/`, Discord는 `https://discord.com/api/webhooks/`나 `https://discordapp.com/api/webhooks/`로 시작해야 한다. 아니면 `400 INVALID_CHANNEL_ADDRESS`다.
+Slack은 `https://hooks.slack.com/`, Discord는 `https://discord.com/api/webhooks/`나 `https://discordapp.com/api/webhooks/`로 시작하고, 그 뒤는 영문, 숫자, `/ _ - ? = &`만 쓸 수 있다. 아니면 `400 INVALID_CHANNEL_ADDRESS`다.
 
 Telegram 연결 — 본문 없이 호출하면 연결 링크를 돌려주고 바인딩은 `PENDING`이 된다:
 

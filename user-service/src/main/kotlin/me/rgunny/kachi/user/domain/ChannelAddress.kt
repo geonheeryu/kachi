@@ -14,6 +14,9 @@ class ChannelAddress private constructor(
     companion object {
         private val SLACK_PREFIXES = listOf("https://hooks.slack.com/")
         private val DISCORD_PREFIXES = listOf("https://discord.com/api/webhooks/", "https://discordapp.com/api/webhooks/")
+        // 발송할 때 바뀌거나 URL의 다른 부분으로 읽히지 않는 문자 (중괄호는 URI 변수, 점은 상위 경로가 됨)
+        private val WEBHOOK_PATH = Regex("[A-Za-z0-9/_?=&-]+")
+        private const val WEBHOOK_PATH_RULE = "그 뒤가 영문, 숫자, / _ - ? = & 로만 된 webhook URL이어야 합니다"
         private val TELEGRAM_CHAT_ID = Regex("-?[0-9]{1,20}")
         private const val MAX_LENGTH = 512
         private const val VISIBLE_SUFFIX_LENGTH = 2
@@ -30,18 +33,22 @@ class ChannelAddress private constructor(
 
         fun isValid(channel: SubscriptionChannel, value: String): Boolean {
             return when (channel) {
-                SubscriptionChannel.SLACK -> SLACK_PREFIXES.any { value.startsWith(it) && value.length > it.length }
-                SubscriptionChannel.DISCORD -> DISCORD_PREFIXES.any { value.startsWith(it) && value.length > it.length }
+                SubscriptionChannel.SLACK -> isWebhook(value, SLACK_PREFIXES)
+                SubscriptionChannel.DISCORD -> isWebhook(value, DISCORD_PREFIXES)
                 SubscriptionChannel.TELEGRAM -> TELEGRAM_CHAT_ID.matches(value)
             }
         }
 
         fun invalidMessage(channel: SubscriptionChannel): String {
             return when (channel) {
-                SubscriptionChannel.SLACK -> "Slack 주소는 ${SLACK_PREFIXES.single()} 로 시작하는 webhook URL이어야 합니다"
-                SubscriptionChannel.DISCORD -> "Discord 주소는 ${DISCORD_PREFIXES.first()} 로 시작하는 webhook URL이어야 합니다"
+                SubscriptionChannel.SLACK -> "Slack 주소는 ${SLACK_PREFIXES.single()} 로 시작하고 $WEBHOOK_PATH_RULE"
+                SubscriptionChannel.DISCORD -> "Discord 주소는 ${DISCORD_PREFIXES.first()} 로 시작하고 $WEBHOOK_PATH_RULE"
                 SubscriptionChannel.TELEGRAM -> "Telegram 주소는 숫자 chat id여야 합니다"
             }
+        }
+
+        private fun isWebhook(value: String, prefixes: List<String>): Boolean {
+            return prefixes.any { value.startsWith(it) && WEBHOOK_PATH.matches(value.removePrefix(it)) }
         }
     }
 

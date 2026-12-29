@@ -392,6 +392,7 @@ _Value Object_
 - `of(channel, raw)`: trim 후 채널별로 검증한다. 빈 값 불가, 512자 이하.
   - `SLACK`: `https://hooks.slack.com/` 로 시작하는 webhook URL
   - `DISCORD`: `https://discord.com/api/webhooks/` 또는 `https://discordapp.com/api/webhooks/` 로 시작하는 webhook URL
+  - 두 webhook URL의 나머지 부분: 영문, 숫자, `/`, `_`, `-`, `?`, `=`, `&`
   - `TELEGRAM`: 숫자 chat id (음수 허용)
 - `masked()`: URL은 host까지, 그 외는 끝 두 글자만 남긴다.
 - `toString()`: 마스킹한 값. 로그에 원문이 남지 않는다.
