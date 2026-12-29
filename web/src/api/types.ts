@@ -20,3 +20,15 @@ export interface ChannelBinding {
   boundAt: string | null
   revokedAt: string | null
 }
+
+/** 사용자가 등록한 키워드 하나. */
+export interface Subscription {
+  id: string
+  keywordId: string
+  name: string
+  canonicalKey: string
+  channels: Channel[]
+  enabled: boolean
+  registeredAt: string
+  disabledAt: string | null
+}

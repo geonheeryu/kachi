@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { request } from '../../api/client'
 import type { Channel, ChannelBinding } from '../../api/types'
 
-const bindingsKey = ['channel-bindings'] as const
+export const bindingsKey = ['channel-bindings'] as const
 const BINDINGS_PATH = '/api/v1/me/channel-bindings'
 
 /** 내 채널의 연결 상태를 조회하는 hook. 한 번도 연결하지 않은 채널은 목록에 없다. */

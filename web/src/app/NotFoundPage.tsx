@@ -6,7 +6,7 @@ export function NotFoundPage() {
     <main className="mx-auto flex max-w-sm flex-col gap-4 px-4 py-24 text-center">
       <h1 className="text-xl font-bold">없는 페이지입니다</h1>
       <Link to="/" className="font-medium text-accent underline">
-        처음으로 가기
+        키워드로 가기
       </Link>
     </main>
   )
