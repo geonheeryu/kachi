@@ -61,6 +61,10 @@ class SubscriptionPersistenceAdapter(
         return subscriptionJpaRepository.save(SubscriptionJpaEntity.from(subscription)).toDomain()
     }
 
+    override fun deleteById(subscriptionId: SubscriptionId) {
+        subscriptionJpaRepository.deleteById(subscriptionId.value)
+    }
+
     override fun deleteAllByUserId(userId: UserId) {
         subscriptionJpaRepository.deleteAllByUserId(userId.value)
     }
