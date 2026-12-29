@@ -113,7 +113,7 @@ class TokenServiceTest {
                 service.refresh(RefreshTokenCommand(refreshToken = "invalid-token"))
             }
 
-            assertEquals(null, tokenPort.parsedToken)
+            assertEquals(null, service.refreshTokenStorePort.checkedToken)
         }
 
         @Test
@@ -285,8 +285,11 @@ class TokenServiceTest {
             )
         }
 
-        override fun parseToken(token: String): ParsedToken {
+        override fun parseToken(token: String): ParsedToken? {
             parsedToken = token
+            if (!valid) {
+                return null
+            }
 
             return ParsedToken(
                 id = "refresh-token-id",
@@ -294,10 +297,6 @@ class TokenServiceTest {
                 type = tokenType,
                 role = null
             )
-        }
-
-        override fun isValid(token: String): Boolean {
-            return valid
         }
     }
 

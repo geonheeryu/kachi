@@ -12,7 +12,6 @@ interface TokenPort {
 
     fun issueRefreshToken(userId: UserId): IssuedToken
 
-    fun parseToken(token: String): ParsedToken
-
-    fun isValid(token: String): Boolean
+    /** 토큰의 서명, 만료 시각, 필수 claim을 확인하고 내용을 읽는 함수(유효하지 않으면 null). */
+    fun parseToken(token: String): ParsedToken?
 }

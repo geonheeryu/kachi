@@ -56,8 +56,14 @@ class JwtTokenProvider(
         return createRefreshToken(userId).toIssuedToken()
     }
 
-    override fun parseToken(token: String): ParsedToken {
-        val claims = parse(token)
+    override fun parseToken(token: String): ParsedToken? {
+        val claims = try {
+            parse(token)
+        } catch (exception: JwtException) {
+            return null
+        } catch (exception: IllegalArgumentException) {
+            return null
+        }
 
         return ParsedToken(
             id = claims.id,
@@ -90,17 +96,6 @@ class JwtTokenProvider(
             type = type,
             role = role
         )
-    }
-
-    override fun isValid(token: String): Boolean {
-        return try {
-            parse(token)
-            true
-        } catch (exception: JwtException) {
-            false
-        } catch (exception: IllegalArgumentException) {
-            false
-        }
     }
 
     private fun JwtToken.toIssuedToken(): IssuedToken {
