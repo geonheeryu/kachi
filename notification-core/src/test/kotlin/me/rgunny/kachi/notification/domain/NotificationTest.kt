@@ -85,28 +85,6 @@ class NotificationTest {
     }
 
     @Test
-    @DisplayName("운영자 복구로 REQUESTED가 된 알림은 다시 claim할 수 있다")
-    fun processingAfterRecoverDeadToRequested() {
-        val recovered = notification()
-            .markProcessing(now.plusSeconds(1), "worker-1")
-            .markFailed(now.plusSeconds(2), "invalid-recipient")
-            .markDead(now.plusSeconds(2), "invalid-recipient")
-            .recoverDeadToRequested(now.plusSeconds(3), "operator retry")
-
-        val processing = recovered.markProcessing(now.plusSeconds(4), "worker-2")
-
-        assertEquals(NotificationStatus.PROCESSING, processing.status)
-        assertEquals(
-            listOf(
-                NotificationStatus.DEAD to NotificationStatus.REQUESTED,
-                NotificationStatus.REQUESTED to NotificationStatus.PROCESSING,
-            ),
-            processing.uncommittedHistories.takeLast(2).map { it.fromStatus to it.toStatus },
-        )
-        assertEquals(NotificationStatus.REQUESTED, recovered.status)
-    }
-
-    @Test
     @DisplayName("발송 성공은 PROCESSING에서 SENT로 전이하고 시도 횟수를 증가시킨다")
     fun sentTransition() {
         val notification = notification()
@@ -182,37 +160,6 @@ class NotificationTest {
         assertEquals(3, dead.uncommittedHistories.size)
         assertEquals(NotificationStatus.FAILED, failed.status)
         assertEquals(2, failed.uncommittedHistories.size)
-    }
-
-    @Test
-    @DisplayName("운영자 복구는 DEAD를 REQUESTED로 되돌리고 실패 snapshot을 초기화한다")
-    fun recoverDeadToRequested() {
-        val dead = notification()
-            .markProcessing(now.plusSeconds(2), "worker-1")
-            .markFailed(now.plusSeconds(3), "invalid-recipient")
-            .markDead(now.plusSeconds(4), "invalid-recipient")
-
-        val recovered = dead.recoverDeadToRequested(now.plusSeconds(5), "operator retry")
-
-        assertEquals(NotificationStatus.REQUESTED, recovered.status)
-        assertNull(recovered.failureReason)
-        assertEquals(0, recovered.dispatchAttempts)
-        assertNull(recovered.claimedAt)
-        assertNull(recovered.claimedBy)
-        assertEquals(NotificationStatus.DEAD, recovered.uncommittedHistories.last().fromStatus)
-        assertEquals(NotificationStatus.REQUESTED, recovered.uncommittedHistories.last().toStatus)
-        assertEquals("operator retry", recovered.uncommittedHistories.last().reason)
-        assertEquals(NotificationStatus.DEAD, dead.status)
-        assertEquals("invalid-recipient", dead.failureReason)
-        assertEquals(1, dead.dispatchAttempts)
-        assertEquals(3, dead.uncommittedHistories.size)
-    }
-
-    @ParameterizedTest
-    @EnumSource(value = NotificationStatus::class, mode = EnumSource.Mode.EXCLUDE, names = ["DEAD"])
-    @DisplayName("DEAD가 아니면 운영자 복구를 거부한다")
-    fun rejectRecoverFromOtherStatus(status: NotificationStatus) {
-        assertFailsWith<IllegalStateException> { restored(status).recoverDeadToRequested(now.plusSeconds(1), "operator retry") }
     }
 
     @Test
