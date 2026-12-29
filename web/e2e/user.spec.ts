@@ -254,6 +254,29 @@ test('서버가 멈춰 있으면 등록 실패를 바로 알린다', async ({ pa
   await expect(page.getByLabel('새 키워드')).toHaveValue('환율')
 })
 
+test('삭제에 실패하면 알리고 취소하거나 다른 조작을 하면 지난 실패를 지운다', async ({ page }) => {
+  await login(page)
+  await page.goto('/channels')
+  await connect(page, 'Slack', SLACK_URL)
+  await page.goto('/')
+  await register(page, '환율')
+  await page.route('**/api/v1/me/keywords/**', (route) =>
+    route.request().method() === 'DELETE' ? route.fulfill({ status: 502 }) : route.fallback(),
+  )
+
+  await removeKeyword(page, '환율')
+  await expect(page.getByRole('alert')).toContainText('다시 시도해 주세요')
+  await page.getByRole('button', { name: '취소' }).click()
+  await expect(page.getByRole('alert')).toHaveCount(0)
+
+  await removeKeyword(page, '환율')
+  await expect(page.getByRole('alert')).toBeVisible()
+  await page.getByRole('switch', { name: '환율 알림 받기' }).click()
+
+  await expect(page.getByText('꺼 둠')).toBeVisible()
+  await expect(page.getByRole('alert')).toHaveCount(0)
+})
+
 test('형식이 다른 webhook 주소는 연결하지 않는다', async ({ page }) => {
   await login(page)
   await page.goto('/channels')

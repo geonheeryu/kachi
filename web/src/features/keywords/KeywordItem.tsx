@@ -18,6 +18,19 @@ export function KeywordItem({ subscription, connected }: { subscription: Subscri
   const channels = picked.filter((it) => connected.includes(it))
   const disconnected = subscription.channels.filter((it) => !connected.includes(it))
 
+  // 진행 중인 요청을 빼고 지우는 지난 실패
+  const clearErrors = (): void => {
+    for (const request of [update, remove]) {
+      if (request.isError) {
+        request.reset()
+      }
+    }
+  }
+  const open = (next: 'view' | 'channels' | 'delete'): void => {
+    clearErrors()
+    setMode(next)
+  }
+
   return (
     <li className="flex flex-col gap-3 px-5 py-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -39,7 +52,10 @@ export function KeywordItem({ subscription, connected }: { subscription: Subscri
             aria-checked={enabled}
             aria-label={`${name} 알림 받기`}
             disabled={update.isPending}
-            onClick={() => update.mutate({ enabled: !enabled })}
+            onClick={() => {
+              clearErrors()
+              update.mutate({ enabled: !enabled })
+            }}
             className="relative mr-2 h-6 w-11 rounded-full bg-muted/50 transition-colors disabled:opacity-50 aria-checked:bg-accent"
           >
             <span
@@ -52,12 +68,12 @@ export function KeywordItem({ subscription, connected }: { subscription: Subscri
             disabled={connected.length === 0}
             onClick={() => {
               setPicked(receiving)
-              setMode('channels')
+              open('channels')
             }}
           >
             채널
           </Button>
-          <Button aria-label={`${name} 삭제`} aria-expanded={mode === 'delete'} onClick={() => setMode('delete')}>
+          <Button aria-label={`${name} 삭제`} aria-expanded={mode === 'delete'} onClick={() => open('delete')}>
             삭제
           </Button>
         </div>
@@ -71,21 +87,31 @@ export function KeywordItem({ subscription, connected }: { subscription: Subscri
           <Button
             look="primary"
             disabled={update.isPending || channels.length === 0}
-            onClick={() => update.mutate({ channels }, { onSuccess: () => setMode('view') })}
+            onClick={() => {
+              clearErrors()
+              update.mutate({ channels }, { onSuccess: () => setMode('view') })
+            }}
           >
             저장
           </Button>
-          <Button onClick={() => setMode('view')}>취소</Button>
+          <Button onClick={() => open('view')}>취소</Button>
         </div>
       )}
 
       {mode === 'delete' && (
         <div role="group" aria-label={`${name} 삭제 확인`} className="flex flex-wrap items-center gap-3">
           <p className="flex-1 basis-64 text-sm">이 키워드를 삭제할까요? 알림만 멈추려면 꺼 두면 됩니다.</p>
-          <Button look="danger" disabled={remove.isPending} onClick={() => remove.mutate()}>
+          <Button
+            look="danger"
+            disabled={remove.isPending}
+            onClick={() => {
+              clearErrors()
+              remove.mutate()
+            }}
+          >
             삭제하기
           </Button>
-          <Button onClick={() => setMode('view')}>취소</Button>
+          <Button onClick={() => open('view')}>취소</Button>
         </div>
       )}
 
