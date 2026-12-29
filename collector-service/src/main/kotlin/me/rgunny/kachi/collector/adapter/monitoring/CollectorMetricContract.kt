@@ -30,6 +30,7 @@ object CollectorMetricContract {
     const val ARTICLES_FETCHED = "fetched"
     const val ARTICLES_SAVED = "saved"
     const val ARTICLES_DUPLICATED = "duplicated"
+    const val ARTICLES_EXPIRED = "expired"
 
     const val CALL_SUCCESS = "success"
     const val CALL_FAILED = "failed"
