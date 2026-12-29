@@ -19,6 +19,19 @@ export function WebhookChannelCard({
   const name = CHANNEL_NAMES[channel]
   const editing = binding === undefined || mode === 'edit'
 
+  // 진행 중인 요청을 빼고 지우는 지난 결과
+  const clearResults = (): void => {
+    for (const request of [connect, disconnect]) {
+      if (!request.isPending) {
+        request.reset()
+      }
+    }
+  }
+  const open = (next: 'view' | 'edit' | 'disconnect'): void => {
+    clearResults()
+    setMode(next)
+  }
+
   const submit = (event: FormEvent<HTMLFormElement>): void => {
     event.preventDefault()
     const form = event.currentTarget
@@ -26,6 +39,7 @@ export function WebhookChannelCard({
     if (typeof webhookUrl !== 'string') {
       return
     }
+    clearResults()
     connect.mutate(webhookUrl.trim(), {
       onSuccess: () => {
         form.reset()
@@ -50,22 +64,8 @@ export function WebhookChannelCard({
         </div>
         {binding !== undefined && mode === 'view' && (
           <div className="flex gap-2">
-            <Button
-              onClick={() => {
-                connect.reset()
-                setMode('edit')
-              }}
-            >
-              주소 바꾸기
-            </Button>
-            <Button
-              onClick={() => {
-                disconnect.reset()
-                setMode('disconnect')
-              }}
-            >
-              연결 끊기
-            </Button>
+            <Button onClick={() => open('edit')}>주소 바꾸기</Button>
+            <Button onClick={() => open('disconnect')}>연결 끊기</Button>
           </div>
         )}
       </div>
@@ -102,18 +102,8 @@ export function WebhookChannelCard({
             <Button type="submit" look="primary" disabled={connect.isPending}>
               {binding === undefined ? '연결' : '바꾸기'}
             </Button>
-            {binding !== undefined && (
-              <Button
-                onClick={() => {
-                  connect.reset()
-                  setMode('view')
-                }}
-              >
-                취소
-              </Button>
-            )}
+            {binding !== undefined && <Button onClick={() => open('view')}>취소</Button>}
           </div>
-          <ErrorText error={connect.error} />
         </form>
       )}
 
@@ -125,14 +115,18 @@ export function WebhookChannelCard({
           <Button
             look="danger"
             disabled={disconnect.isPending}
-            onClick={() => disconnect.mutate(undefined, { onSuccess: () => setMode('view') })}
+            onClick={() => {
+              clearResults()
+              disconnect.mutate(undefined, { onSuccess: () => setMode('view') })
+            }}
           >
             끊기
           </Button>
-          <Button onClick={() => setMode('view')}>취소</Button>
-          <ErrorText error={disconnect.error} />
+          <Button onClick={() => open('view')}>취소</Button>
         </div>
       )}
+
+      <ErrorText error={connect.error ?? disconnect.error} />
     </li>
   )
 }
