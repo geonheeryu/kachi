@@ -17,6 +17,7 @@ import me.rgunny.kachi.user.fixture.UserTestFixture
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
+import org.springframework.dao.CannotAcquireLockException
 import org.springframework.dao.DataIntegrityViolationException
 import org.springframework.transaction.PlatformTransactionManager
 import org.springframework.transaction.annotation.Propagation
@@ -107,7 +108,12 @@ class AdminPersistenceAdapterIntegrationTest : PersistenceAdapterIntegrationTest
                 }
             }
 
-            assertEquals(List(CREATORS - 1) { DataIntegrityViolationException::class }, failures.map { it::class })
+            // MySQL이 늦은 쪽을 거절하는 두 방식 (중복 키, deadlock)
+            assertEquals(
+                emptyList(),
+                failures.filterNot { it is DataIntegrityViolationException || it is CannotAcquireLockException }
+            )
+            assertEquals(CREATORS - 1, failures.size)
             assertEquals(1, adminJpaRepository.count())
         } finally {
             adminJpaRepository.deleteAll()
