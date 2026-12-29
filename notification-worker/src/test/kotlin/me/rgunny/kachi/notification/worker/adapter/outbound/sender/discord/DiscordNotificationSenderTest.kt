@@ -7,6 +7,7 @@ import me.rgunny.kachi.notification.domain.NotificationChannel
 import me.rgunny.kachi.notification.domain.NotificationId
 import me.rgunny.kachi.notification.domain.retry.FailureCategory
 import me.rgunny.kachi.notification.domain.retry.RetryFailureCode
+import me.rgunny.kachi.notification.worker.support.sentBody
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
@@ -51,6 +52,16 @@ class DiscordNotificationSenderTest {
 
         assertIs<SendNotificationResult.Success>(result)
         assertEquals("https://discord.test/api/webhooks/test", exchange.request.url().toString())
+    }
+
+    @Test
+    @DisplayName("본문에 mention이 있어도 알림을 받는 사람이 없다")
+    fun mentionNobody() = runBlocking {
+        val exchange = CapturingExchangeFunction(HttpStatus.NO_CONTENT)
+
+        senderOf(exchange).send(command(message = "@everyone"))
+
+        assertEquals("""{"content":"@everyone","allowed_mentions":{"parse":[]}}""", exchange.request.sentBody())
     }
 
     @Test
@@ -187,12 +198,12 @@ class DiscordNotificationSenderTest {
         )
     }
 
-    private fun command(): SendNotificationCommand {
+    private fun command(message: String = "hello"): SendNotificationCommand {
         return SendNotificationCommand(
             notificationId = NotificationId.newId(),
             channel = NotificationChannel.DISCORD,
             address = "https://discord.test/api/webhooks/test",
-            message = "hello",
+            message = message,
             idempotencyKey = "idempotency-key",
         )
     }
