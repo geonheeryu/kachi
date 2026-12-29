@@ -50,11 +50,24 @@ export function WebhookChannelCard({
         </div>
         {binding !== undefined && mode === 'view' && (
           <div className="flex gap-2">
-            <Button onClick={() => setMode('edit')}>주소 바꾸기</Button>
+            <Button
+              onClick={() => {
+                connect.reset()
+                setMode('edit')
+              }}
+            >
+              주소 바꾸기
+            </Button>
             <Button onClick={() => setMode('disconnect')}>연결 끊기</Button>
           </div>
         )}
       </div>
+
+      {binding !== undefined && mode === 'view' && connect.isSuccess && (
+        <p role="status" className="text-sm text-muted">
+          주소를 저장했습니다.
+        </p>
+      )}
 
       {editing && (
         <form onSubmit={submit} className="flex flex-col gap-3">

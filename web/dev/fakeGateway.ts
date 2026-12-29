@@ -140,7 +140,7 @@ function bind(session: FakeSession, channel: Channel, body: Record<string, unkno
   const binding: ChannelBinding = {
     channel,
     status: 'ACTIVE',
-    addressMasked: `${new URL(url).origin}/****${url.slice(-4)}`,
+    addressMasked: `${new URL(url).origin}/****`,
     boundAt: new Date().toISOString(),
     revokedAt: null,
   }

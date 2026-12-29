@@ -29,17 +29,28 @@ test('로그인에 실패한 까닭을 보여 준다', async ({ page }) => {
 test('채널을 연결하고 주소를 바꾸고 끊는다', async ({ page }) => {
   await login(page)
   await connect(page, 'Slack', SLACK_URL)
-  await expect(page.getByText('1234')).toBeVisible()
+  await expect(page.getByText('https://hooks.slack.com/****')).toBeVisible()
   await expect(page.getByText(SLACK_URL)).toHaveCount(0)
 
   await card(page, 'Slack').getByRole('button', { name: '주소 바꾸기' }).click()
+  await expect(page.getByRole('status')).toHaveCount(0)
   await page.getByLabel('Slack webhook 주소').fill(`${SLACK_URL}zz99`)
   await card(page, 'Slack').getByRole('button', { name: '바꾸기', exact: true }).click()
-  await expect(page.getByText('zz99')).toBeVisible()
+  await expect(card(page, 'Slack').getByRole('status')).toContainText('저장했습니다')
 
   await card(page, 'Slack').getByRole('button', { name: '연결 끊기' }).click()
   await card(page, 'Slack').getByRole('button', { name: '끊기', exact: true }).click()
   await expect(card(page, 'Slack').getByText('연결하지 않음')).toBeVisible()
+})
+
+test('다시 조회하다가 실패해도 입력하던 주소를 지우지 않는다', async ({ page }) => {
+  await page.clock.install()
+  await login(page)
+  await page.getByLabel('Slack webhook 주소').fill(SLACK_URL)
+
+  await failRefetch(page, '/api/v1/me/channel-bindings')
+
+  await expect(page.getByLabel('Slack webhook 주소')).toHaveValue(SLACK_URL)
 })
 
 test('형식이 다른 webhook 주소는 연결하지 않는다', async ({ page }) => {
@@ -65,7 +76,7 @@ test('다시 조회하다가 실패해도 보던 화면을 유지한다', async 
   const failed = await failRefetch(page, '/api/v1/me')
 
   expect(failed).toBeGreaterThan(1)
-  await expect(page.getByRole('heading', { name: '내 정보' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: '채널' })).toBeVisible()
   await expect(page.getByRole('alert')).toHaveCount(0)
 })
 
