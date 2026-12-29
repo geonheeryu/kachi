@@ -78,6 +78,7 @@ ArchUnit(`src/test/.../architecture/ArchitectureTest.kt`)이 검사하는 계층
 - `main`에 병합된 ADR의 제품 구조 결정을 바꾼 diff는 새 ADR을 쓰고 대체된 ADR에 대체 표시를 단다. 절차와 하네스의 결정을 바꾼 diff는 현행 문서에 고른 까닭과 반려한 안을 적고 그 ADR의 절에 `> 현행:` 표시를 단다. 병합된 ADR의 본문에서 결정을 고치지 않는다. 원문: `docs/README.md` ADR 규칙.
 - ADR에 "개정" 절과 상태 줄을 두지 않는다. 대체 표시는 상태 줄이 아니다. 원문: `docs/README.md` ADR 규칙.
 - 결정은 그대로이고 동작이나 구현 상태만 바꾼 diff는 ADR이 아니라 그 동작을 적은 문서를 고친다. 원문: `docs/README.md` 문서와 책임, ADR 규칙.
+- 현행 문서에 ADR 번호나 ADR을 가리키는 문장을 더하지 않는다. ADR 목록은 예외다. 원문: `docs/README.md` ADR 규칙.
 - 문서 diff는 문체, 기호, 용어 규칙을 따른다. 원문: `WRITING.md`.
 - 루트와 모듈의 README, `docs/README-notification.md`에 구현 세부를 더하지 않는다. README에 적는 것은 역할과 책임, 흐름, 실행 방법, API, 설정 키다. 이미 있는 서술만 바뀐 동작에 맞게 고치거나 지우고 새 내용을 더하지 않은 변경은 지적하지 않는다. 원문: `writing-docs` 스킬 README 절(`$HOME/.agents/skills/writing-docs/SKILL.md`).
 
