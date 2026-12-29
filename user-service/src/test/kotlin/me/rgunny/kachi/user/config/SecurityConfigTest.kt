@@ -190,7 +190,7 @@ class SecurityConfigTest @Autowired constructor(
             }.andExpect {
                 status { isUnauthorized() }
                 header { string("WWW-Authenticate", "Bearer") }
-                content { string("""{"success":false,"data":null,"error":{"code":"UNAUTHENTICATED","message":"로그인이 필요합니다"}}""") }
+                content { string("""{"success":false,"data":null,"error":{"code":"ACCESS_TOKEN_REQUIRED","message":"로그인이 필요합니다"}}""") }
             }
         }
 

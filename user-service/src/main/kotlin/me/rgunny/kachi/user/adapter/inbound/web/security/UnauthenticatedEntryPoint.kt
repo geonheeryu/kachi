@@ -25,7 +25,7 @@ class UnauthenticatedEntryPoint(
         response: HttpServletResponse,
         authException: AuthenticationException
     ) {
-        val errorCode = ErrorCode.UNAUTHENTICATED
+        val errorCode = ErrorCode.ACCESS_TOKEN_REQUIRED
 
         response.status = errorCode.status.value()
         response.setHeader(HttpHeaders.WWW_AUTHENTICATE, AUTHENTICATION_SCHEME)

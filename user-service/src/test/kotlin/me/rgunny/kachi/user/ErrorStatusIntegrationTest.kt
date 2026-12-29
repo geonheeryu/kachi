@@ -19,6 +19,8 @@ import kotlin.test.assertEquals
 
 /**
  * 서블릿 컨테이너의 오류 dispatch까지 거친 응답 상태의 통합 테스트.
+ *
+ * MockMvc는 오류 dispatch를 재현하지 않아 실제 서버를 띄운다.
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @ActiveProfiles("test")
@@ -35,7 +37,7 @@ class ErrorStatusIntegrationTest @Autowired constructor(
         val response = send(request("/api/v1/me").GET())
 
         assertEquals(401, response.statusCode())
-        assertContains(response.body(), "\"code\":\"UNAUTHENTICATED\"")
+        assertContains(response.body(), "\"code\":\"ACCESS_TOKEN_REQUIRED\"")
     }
 
     @Test
