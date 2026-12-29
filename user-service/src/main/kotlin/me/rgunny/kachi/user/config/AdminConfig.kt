@@ -24,7 +24,7 @@ import java.time.Duration
 class AdminConfig {
 
     /**
-     * 기동할 때 관리자를 설정에 맞추는 runner.
+     * 기동할 때 관리자를 설정에 맞추는 runner를 만드는 함수.
      *
      * 인스턴스 여러 대가 처음으로 함께 기동하면 한 대만 관리자를 만들고 나머지는 중복 키나 deadlock으로 실패한다.
      * deadlock으로 실패한 인스턴스는 다시 시도할 때 중복 키로 한 번 더 실패할 수 있다.
