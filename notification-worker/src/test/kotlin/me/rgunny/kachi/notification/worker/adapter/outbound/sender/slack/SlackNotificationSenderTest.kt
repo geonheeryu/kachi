@@ -7,6 +7,7 @@ import me.rgunny.kachi.notification.domain.NotificationChannel
 import me.rgunny.kachi.notification.domain.NotificationId
 import me.rgunny.kachi.notification.domain.retry.FailureCategory
 import me.rgunny.kachi.notification.domain.retry.RetryFailureCode
+import me.rgunny.kachi.notification.worker.adapter.outbound.sender.sentBody
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
@@ -50,6 +51,19 @@ class SlackNotificationSenderTest {
 
         assertIs<SendNotificationResult.Success>(result)
         assertEquals("https://hooks.slack.test/services/test", exchange.request.url().toString())
+    }
+
+    @Test
+    @DisplayName("Slack의 제어 문자는 보이는 글자로 바꿔 보낸다")
+    fun escapeControlCharacters() = runBlocking {
+        val exchange = CapturingExchangeFunction(HttpStatus.OK)
+
+        senderOf(exchange).send(command(message = "<!channel> R&D &lt; <https://a.test|b>"))
+
+        assertEquals(
+            """{"text":"&lt;!channel&gt; R&amp;D &amp;lt; &lt;https://a.test|b&gt;"}""",
+            exchange.request.sentBody()
+        )
     }
 
     @Test
@@ -150,12 +164,12 @@ class SlackNotificationSenderTest {
         )
     }
 
-    private fun command(): SendNotificationCommand {
+    private fun command(message: String = "hello"): SendNotificationCommand {
         return SendNotificationCommand(
             notificationId = NotificationId.newId(),
             channel = NotificationChannel.SLACK,
             address = "https://hooks.slack.test/services/test",
-            message = "hello",
+            message = message,
             idempotencyKey = "idempotency-key",
         )
     }

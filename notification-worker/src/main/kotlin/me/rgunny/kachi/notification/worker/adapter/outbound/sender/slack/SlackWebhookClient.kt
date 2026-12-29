@@ -19,7 +19,7 @@ internal class SlackWebhookClient(
         return webClient.post()
             .uri(webhookUrl)
             .contentType(MediaType.APPLICATION_JSON)
-            .bodyValue(SlackWebhookRequest(text = text))
+            .bodyValue(SlackWebhookRequest.plain(text))
             .exchangeToMono { clientResponse ->
                 Mono.just(
                     SlackWebhookResult(
