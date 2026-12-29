@@ -1,4 +1,4 @@
-package me.rgunny.kachi.notification.worker.adapter.outbound.sender
+package me.rgunny.kachi.notification.worker.support
 
 import org.springframework.mock.http.client.reactive.MockClientHttpRequest
 import org.springframework.web.reactive.function.client.ClientRequest

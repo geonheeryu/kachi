@@ -7,7 +7,7 @@ import me.rgunny.kachi.notification.domain.NotificationChannel
 import me.rgunny.kachi.notification.domain.NotificationId
 import me.rgunny.kachi.notification.domain.retry.FailureCategory
 import me.rgunny.kachi.notification.domain.retry.RetryFailureCode
-import me.rgunny.kachi.notification.worker.adapter.outbound.sender.sentBody
+import me.rgunny.kachi.notification.worker.support.sentBody
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
@@ -55,7 +55,7 @@ class DiscordNotificationSenderTest {
     }
 
     @Test
-    @DisplayName("본문에 호출이 있어도 아무도 호출하지 않는다")
+    @DisplayName("본문에 mention이 있어도 알림을 받는 사람이 없다")
     fun mentionNobody() = runBlocking {
         val exchange = CapturingExchangeFunction(HttpStatus.NO_CONTENT)
 
