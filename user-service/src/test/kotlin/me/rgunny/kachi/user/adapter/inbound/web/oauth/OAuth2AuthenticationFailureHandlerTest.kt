@@ -1,5 +1,6 @@
 package me.rgunny.kachi.user.adapter.inbound.web.oauth
 
+import me.rgunny.kachi.user.adapter.inbound.web.exception.OAuth2LoginRejectedException
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
 import org.springframework.mock.web.MockHttpServletRequest

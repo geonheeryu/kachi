@@ -2,6 +2,7 @@ package me.rgunny.kachi.user.adapter.inbound.web.oauth
 
 import jakarta.servlet.http.HttpServletRequest
 import jakarta.servlet.http.HttpServletResponse
+import me.rgunny.kachi.user.adapter.inbound.web.exception.OAuth2LoginRejectedException
 import org.slf4j.LoggerFactory
 import org.springframework.security.core.AuthenticationException
 import org.springframework.security.oauth2.core.OAuth2AuthenticationException

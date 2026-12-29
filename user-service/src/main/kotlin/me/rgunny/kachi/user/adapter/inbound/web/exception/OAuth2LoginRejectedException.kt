@@ -1,5 +1,6 @@
-package me.rgunny.kachi.user.adapter.inbound.web.oauth
+package me.rgunny.kachi.user.adapter.inbound.web.exception
 
+import me.rgunny.kachi.user.adapter.inbound.web.oauth.OAuth2LoginFailureReason
 import org.springframework.security.core.AuthenticationException
 
 /**
