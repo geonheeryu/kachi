@@ -81,6 +81,43 @@ test('요청이 끝날 때까지 채널 카드의 다른 조작을 막는다', a
   await expect(slack.getByRole('alert')).toHaveCount(0)
 })
 
+test('요청하는 동안 다른 창에서 연결한 채널의 조작도 막는다', async ({ page, context }) => {
+  await page.clock.install()
+  await login(page)
+  await page.goto('/channels')
+  await expect(card(page, 'Slack').getByText('연결하지 않음')).toBeVisible()
+  // 다시 조회할 만큼 지난 시간. 요청을 보낸 뒤에 돌리면 응답을 기다리는 시간도 끝난다.
+  await page.clock.fastForward('01:00')
+  const answer = await holdRequests(page, '**/api/v1/me/channel-bindings/**')
+  await submitWebhook(page, 'Slack', SLACK_URL)
+  const other = await context.newPage()
+  await other.goto('/channels')
+  await connect(other, 'Slack', SLACK_URL)
+  const slack = card(page, 'Slack')
+
+  await page.evaluate(() => window.dispatchEvent(new Event('visibilitychange')))
+
+  await expect(slack.getByRole('button', { name: '주소 바꾸기' })).toBeDisabled()
+  await expect(slack.getByRole('button', { name: '연결 끊기' })).toBeDisabled()
+  answer()
+  await expect(slack.getByRole('button', { name: '주소 바꾸기' })).toBeEnabled()
+})
+
+test('인터넷이 끊기면 바로 알리고 다시 연결할 수 있다', async ({ page, context }) => {
+  await login(page)
+  await page.goto('/channels')
+  const slack = card(page, 'Slack')
+  await expect(slack.getByText('연결하지 않음')).toBeVisible()
+
+  await context.setOffline(true)
+  await submitWebhook(page, 'Slack', SLACK_URL)
+  await expect(slack.getByRole('alert')).toContainText('서버에 연결할 수 없습니다')
+  await context.setOffline(false)
+  await connect(page, 'Slack', SLACK_URL)
+
+  await expect(slack.getByRole('alert')).toHaveCount(0)
+})
+
 test('끊다가 실패한 뒤 다른 창에서 끊은 채널을 다시 연결하면 지난 실패를 지운다', async ({ page, context }) => {
   await login(page)
   await page.goto('/channels')
@@ -169,6 +206,12 @@ async function login(page: Page): Promise<void> {
   await expect(page.getByRole('heading', { name: '채널' })).toBeVisible()
 }
 
+async function disconnect(page: Page, channel: string): Promise<void> {
+  await card(page, channel).getByRole('button', { name: '연결 끊기' }).click()
+  await card(page, channel).getByRole('button', { name: '끊기', exact: true }).click()
+  await expect(card(page, channel).getByText('연결하지 않음')).toBeVisible()
+}
+
 function card(page: Page, channel: string) {
   return page.getByRole('listitem').filter({ has: page.getByRole('heading', { name: channel }) })
 }
@@ -181,12 +224,6 @@ async function connect(page: Page, channel: string, url: string): Promise<void> 
 async function submitWebhook(page: Page, channel: string, url: string): Promise<void> {
   await page.getByLabel(`${channel} webhook 주소`).fill(url)
   await card(page, channel).getByRole('button', { name: '연결' }).click()
-}
-
-async function disconnect(page: Page, channel: string): Promise<void> {
-  await card(page, channel).getByRole('button', { name: '연결 끊기' }).click()
-  await card(page, channel).getByRole('button', { name: '끊기', exact: true }).click()
-  await expect(card(page, channel).getByText('연결하지 않음')).toBeVisible()
 }
 
 async function expectNoOverflow(page: Page): Promise<void> {

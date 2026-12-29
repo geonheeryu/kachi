@@ -60,8 +60,12 @@ export function WebhookChannelCard({
         </div>
         {binding !== undefined && mode === 'view' && (
           <div className="flex gap-2">
-            <Button onClick={() => open('edit')}>주소 바꾸기</Button>
-            <Button onClick={() => open('disconnect')}>연결 끊기</Button>
+            <Button disabled={pending} onClick={() => open('edit')}>
+              주소 바꾸기
+            </Button>
+            <Button disabled={pending} onClick={() => open('disconnect')}>
+              연결 끊기
+            </Button>
           </div>
         )}
       </div>

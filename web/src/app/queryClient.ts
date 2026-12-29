@@ -21,7 +21,11 @@ export function createAppQueryClient(onSessionExpired: () => void): QueryClient 
     queryCache: new QueryCache({ onError: handleError }),
     mutationCache: new MutationCache({ onError: handleError }),
     defaultOptions: {
+      // 인터넷이 끊긴 동안 요청을 멈춰 두지 않고 바로 실패로 알리는 설정
+      mutations: { networkMode: 'always' },
       queries: {
+        networkMode: 'always',
+        refetchOnReconnect: true,
         staleTime: 30_000,
         retry: (count, error) => count < 2 && !(error instanceof ApiError && error.status >= 400 && error.status < 500),
       },
