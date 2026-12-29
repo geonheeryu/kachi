@@ -1,15 +1,11 @@
 package me.rgunny.kachi.user.adapter.inbound.web
 
-import me.rgunny.kachi.user.adapter.inbound.web.dto.RegisterUserRequest
 import me.rgunny.kachi.user.adapter.inbound.web.security.AuthenticatedUser
 import me.rgunny.kachi.user.application.port.inbound.user.model.DeactivateUserCommand
 import me.rgunny.kachi.user.application.port.inbound.user.DeactivateUserUseCase
 import me.rgunny.kachi.user.application.port.inbound.user.model.GetUserQuery
 import me.rgunny.kachi.user.application.port.inbound.user.model.GetUserResult
 import me.rgunny.kachi.user.application.port.inbound.user.GetUserUseCase
-import me.rgunny.kachi.user.application.port.inbound.user.model.RegisterUserCommand
-import me.rgunny.kachi.user.application.port.inbound.user.model.RegisterUserResult
-import me.rgunny.kachi.user.application.port.inbound.user.RegisterUserUseCase
 import me.rgunny.kachi.user.domain.AuthProvider
 import me.rgunny.kachi.user.domain.UserId
 import me.rgunny.kachi.user.domain.UserRole
@@ -34,9 +30,8 @@ class UserControllerTest {
         @Test
         @DisplayName("인증 사용자 기준 내 정보를 조회한다")
         fun getMe() {
-            val registerUseCase = FakeRegisterUserUseCase()
             val getUseCase = FakeGetUserUseCase()
-            val controller = UserController(registerUseCase, getUseCase, FakeDeactivateUserUseCase())
+            val controller = UserController(getUseCase, FakeDeactivateUserUseCase())
             val authenticatedUser = AuthenticatedUser(
                 userId = userId,
                 role = UserRole.USER
@@ -50,33 +45,6 @@ class UserControllerTest {
             assertEquals(userId, getUseCase.query.userId)
             assertEquals(userId.value.toString(), response.body?.data?.id)
             assertEquals("rgunny@kachi.com", response.body?.data?.email)
-            assertEquals("rgunny", response.body?.data?.nickname)
-        }
-    }
-
-    @Nested
-    @DisplayName("register()")
-    inner class Register {
-
-        @Test
-        @DisplayName("사용자 등록 요청을 처리하고 201 응답을 반환한다")
-        fun registerUser() {
-            val registerUseCase = FakeRegisterUserUseCase()
-            val getUseCase = FakeGetUserUseCase()
-            val controller = UserController(registerUseCase, getUseCase, FakeDeactivateUserUseCase())
-
-            val response = controller.register(
-                RegisterUserRequest(
-                    email = "rgunny@kachi.com",
-                    nickname = "rgunny",
-                    authProvider = AuthProvider.GOOGLE
-                )
-            )
-
-            assertEquals(HttpStatus.CREATED, response.statusCode)
-            assertEquals("rgunny@kachi.com", registerUseCase.command.email)
-            assertEquals(true, response.body?.success)
-            assertEquals(null, response.body?.error)
             assertEquals("rgunny", response.body?.data?.nickname)
             assertEquals("ACTIVE", response.body?.data?.status)
             assertEquals("USER", response.body?.data?.role)
@@ -94,7 +62,6 @@ class UserControllerTest {
         fun deactivateMe() {
             val deactivateUseCase = FakeDeactivateUserUseCase()
             val controller = UserController(
-                registerUserUseCase = FakeRegisterUserUseCase(),
                 getUserUseCase = FakeGetUserUseCase(),
                 deactivateUserUseCase = deactivateUseCase
             )
@@ -126,24 +93,6 @@ class UserControllerTest {
                 status = UserStatus.ACTIVE,
                 role = UserRole.USER,
                 authProvider = AuthProvider.GOOGLE,
-                registeredAt = registeredAt
-            )
-        }
-    }
-
-    private inner class FakeRegisterUserUseCase : RegisterUserUseCase {
-        lateinit var command: RegisterUserCommand
-
-        override fun register(command: RegisterUserCommand): RegisterUserResult {
-            this.command = command
-
-            return RegisterUserResult(
-                id = UserId.of(UUID.randomUUID()),
-                email = command.email,
-                nickname = command.nickname,
-                status = UserStatus.ACTIVE,
-                role = UserRole.USER,
-                authProvider = command.authProvider,
                 registeredAt = registeredAt
             )
         }

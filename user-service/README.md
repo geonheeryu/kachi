@@ -13,7 +13,7 @@ notification-routing과 notification-worker는 같은 internal API로 키워드�
 - JWT access token / refresh token 발급
 - Redis 기반 refresh token 저장, 회전, 로그아웃
 - MySQL 기반 사용자/키워드/구독/채널 바인딩 persistence adapter (바인딩 주소는 AES-256-GCM 암호문)
-- 사용자 등록, 내 정보 조회, 탈퇴 API
+- 내 정보 조회, 탈퇴 API
 - 내 키워드 구독 등록, 조회, 수정 API
 - 내 채널 바인딩 등록(Slack·Discord webhook, Telegram 연결 링크), 조회, 해지 API
 - 활성 키워드, 키워드·역할별 수신자, 구독 수신자 페이지, 수신 주소, Telegram 연결 internal API
@@ -69,21 +69,6 @@ GET /.well-known/jwks.json
 서명 키의 공개 키와 `kachi.jwt.additional-public-keys`의 공개 키를 모두 답한다. 인증 없이 조회한다.
 
 ### User
-
-사용자 등록:
-
-```http
-POST /api/v1/users
-```
-
-```json
-{
-  "email": "user@example.com",
-  "nickname": "user",
-  "authProvider": "LOCAL",
-  "providerUserId": null
-}
-```
 
 내 정보 조회:
 
