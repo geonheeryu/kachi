@@ -42,7 +42,7 @@ class SecurityConfig {
             }
             .authorizeHttpRequests { requests ->
                 requests
-                    // 404와 400을 401로 덮지 않게 여는 오류 dispatch (토큰 필터를 다시 거치지 않음)
+                    // 400, 404, 405, 500을 401로 덮지 않게 여는 오류 dispatch (토큰 필터를 다시 거치지 않음)
                     .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
                     // Actuator 헬스체크 endpoint는 인증 없이 접근할 수 있게 한다.
                     .requestMatchers("/actuator/health", "/actuator/health/**").permitAll()
