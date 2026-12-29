@@ -18,4 +18,5 @@ data class NaverNewsProperties(
     val readTimeout: Duration,
     val writeTimeout: Duration,
     val maxInMemorySize: Int,
+    val excludedPressCodes: List<String>,
 )

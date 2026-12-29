@@ -42,6 +42,7 @@ class NaverNewsSearchProviderTest {
         readTimeout = java.time.Duration.ofSeconds(5),
         writeTimeout = java.time.Duration.ofSeconds(5),
         maxInMemorySize = 512 * 1024,
+        excludedPressCodes = listOf("077", "091"),
     )
 
     private val keyword = CollectedKeyword.of("NVIDIA")
@@ -190,6 +191,107 @@ class NaverNewsSearchProviderTest {
         }
 
         @Test
+        @DisplayName("link의 언론사 코드가 제외 목록에 있는 item은 제외한다")
+        fun skipItemsOfExcludedPress() = runBlocking {
+            val provider = providerOf(
+                CapturingExchangeFunction(
+                    searchResponseOf(
+                        "" to "https://n.news.naver.com/mnews/article/077/0001234567?sid=104",
+                        "" to "https://n.news.naver.com/mnews/article/091/0001234567?sid=104",
+                        "" to "https://n.news.naver.com/mnews/article/001/0001234567?sid=104"
+                    )
+                )
+            )
+
+            val articles = provider.collect(keyword)
+
+            assertEquals(
+                listOf("https://n.news.naver.com/mnews/article/001/0001234567?sid=104"),
+                articles.map { it.url }
+            )
+            assertEquals(2.0, droppedCount(CollectorMetricContract.DROP_EXCLUDED_PRESS))
+            assertEquals(0.0, droppedCount())
+        }
+
+        @Test
+        @DisplayName("originallink가 있어도 link의 언론사 코드로 제외한다")
+        fun skipExcludedPressItemWithOriginalLink() = runBlocking {
+            val provider = providerOf(
+                CapturingExchangeFunction(
+                    searchResponseOf(
+                        "https://press.example.com/news/1" to "https://n.news.naver.com/mnews/article/077/0001234567?sid=104",
+                        "https://press.example.com/news/2" to "https://n.news.naver.com/mnews/article/001/0001234567?sid=104"
+                    )
+                )
+            )
+
+            val articles = provider.collect(keyword)
+
+            assertEquals(listOf("https://press.example.com/news/2"), articles.map { it.url })
+        }
+
+        @Test
+        @DisplayName("n.news.naver.com의 기사 path가 아닌 link는 언론사 코드 없이 통과시킨다")
+        fun keepItemsWithoutPressCodeLink() = runBlocking {
+            val provider = providerOf(
+                CapturingExchangeFunction(
+                    searchResponseOf(
+                        "" to "https://m.sports.naver.com/article/077/0001234567",
+                        "" to "https://n.news.naver.com/article/077/0001234567",
+                        "" to "https://news.example.com/mnews/article/077/0001234567?sid=104"
+                    )
+                )
+            )
+
+            val articles = provider.collect(keyword)
+
+            assertEquals(
+                listOf(
+                    "https://m.sports.naver.com/article/077/0001234567",
+                    "https://n.news.naver.com/article/077/0001234567",
+                    "https://news.example.com/mnews/article/077/0001234567?sid=104"
+                ),
+                articles.map { it.url }
+            )
+        }
+
+        @Test
+        @DisplayName("URI로 읽을 수 없는 link는 언론사 코드 없이 통과시킨다")
+        fun keepItemWithMalformedLink() = runBlocking {
+            val provider = providerOf(
+                CapturingExchangeFunction(
+                    searchResponseOf(
+                        "https://press.example.com/news/1" to "https://n.news.naver.com/mnews/article/077/0001234567?q=a b"
+                    )
+                )
+            )
+
+            val articles = provider.collect(keyword)
+
+            assertEquals(listOf("https://press.example.com/news/1"), articles.map { it.url })
+        }
+
+        @Test
+        @DisplayName("제외 목록이 비면 어떤 언론사의 item도 제외하지 않는다")
+        fun keepAllItemsWhenNoPressExcluded() = runBlocking {
+            val provider = providerOf(
+                CapturingExchangeFunction(
+                    searchResponseOf(
+                        "" to "https://n.news.naver.com/mnews/article/077/0001234567?sid=104"
+                    )
+                ),
+                properties.copy(excludedPressCodes = emptyList())
+            )
+
+            val articles = provider.collect(keyword)
+
+            assertEquals(
+                listOf("https://n.news.naver.com/mnews/article/077/0001234567?sid=104"),
+                articles.map { it.url }
+            )
+        }
+
+        @Test
         @DisplayName("결손으로 뺀 item을 센다")
         fun countDroppedItems() = runBlocking {
             val provider = providerOf(
@@ -245,17 +347,20 @@ class NaverNewsSearchProviderTest {
         }
     }
 
-    private fun droppedCount(): Double {
+    private fun droppedCount(reason: String = CollectorMetricContract.DROP_INCOMPLETE): Double {
         return registry.get(CollectorMetricContract.PROVIDER_ITEMS_DROPPED)
             .tags(
                 CollectorMetricContract.TAG_PROVIDER, NewsSource.NAVER.name,
-                CollectorMetricContract.TAG_REASON, CollectorMetricContract.DROP_INCOMPLETE
+                CollectorMetricContract.TAG_REASON, reason
             )
             .counter()
             .count()
     }
 
-    private fun providerOf(exchangeFunction: ExchangeFunction): NewsProviderPort {
+    private fun providerOf(
+        exchangeFunction: ExchangeFunction,
+        properties: NaverNewsProperties = this.properties
+    ): NewsProviderPort {
         return NaverNewsConfig().naverNewsSearchProvider(
             naverNewsWebClient = WebClient.builder()
                 .baseUrl(properties.baseUrl)
@@ -264,6 +369,20 @@ class NaverNewsSearchProviderTest {
             properties = properties,
             metrics = CollectorMetrics(registry)
         )
+    }
+
+    private fun searchResponseOf(vararg items: Pair<String, String>): String {
+        return items.joinToString(separator = ",", prefix = "{\"items\": [", postfix = "]}") { (originallink, link) ->
+            """
+            {
+              "title": "NVIDIA 뉴스",
+              "originallink": "$originallink",
+              "link": "$link",
+              "description": "설명",
+              "pubDate": "Wed, 27 May 2026 10:00:00 +0900"
+            }
+            """.trimIndent()
+        }
     }
 
     private class CapturingExchangeFunction(
