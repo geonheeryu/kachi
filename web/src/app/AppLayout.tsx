@@ -3,7 +3,10 @@ import { ApiError } from '../api/client'
 import { useMe } from '../features/me/queries'
 import { Loaded } from '../ui/Loaded'
 
-const MENU = [{ to: '/me', label: '내 정보' }]
+const MENU = [
+  { to: '/channels', label: '채널' },
+  { to: '/me', label: '내 정보' },
+]
 
 /** 로그인한 사용자에게만 보이는 화면의 공통 틀. */
 export function AppLayout() {

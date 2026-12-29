@@ -82,6 +82,18 @@ test('서버에 닿지 못하면 연결 문제로 알린다', async () => {
   expect(messageOf(error)).toContain('연결할 수 없습니다')
 })
 
+test('응답이 정한 시간 안에 오지 않으면 연결 문제로 알린다', async () => {
+  const timeout = vi.spyOn(AbortSignal, 'timeout').mockReturnValue(AbortSignal.abort())
+  fetchMock.mockImplementationOnce((_, init) =>
+    init?.signal?.aborted ? Promise.reject(new DOMException('', 'TimeoutError')) : new Promise(() => {}),
+  )
+
+  await expect(request('GET', '/a')).rejects.toMatchObject({ status: 0, code: 'NETWORK' })
+
+  expect(timeout).toHaveBeenCalledWith(30_000)
+  timeout.mockRestore()
+})
+
 function ok(data: unknown): Response {
   return Response.json({ success: true, data, error: null })
 }
