@@ -35,7 +35,6 @@ import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest
 import org.springframework.boot.test.context.TestConfiguration
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Import
-import org.springframework.http.HttpStatus
 import org.springframework.http.MediaType
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.delete
@@ -46,7 +45,6 @@ import org.springframework.test.web.servlet.put
 import java.time.Clock
 import java.time.Duration
 import java.util.UUID
-import kotlin.test.assertNotEquals
 
 @WebMvcTest(
     controllers = [
@@ -172,10 +170,10 @@ class SecurityConfigTest @Autowired constructor(
         @Test
         @DisplayName("Prometheus scrape endpoint는 security chain이 인증 없이 통과시킨다")
         fun permitPrometheusEndpoint() {
-            val result = mockMvc.get("/actuator/prometheus").andReturn()
-
-            // slice에 actuator endpoint가 없어 404 (security chain 통과 여부만 검증)
-            assertNotEquals(HttpStatus.FORBIDDEN.value(), result.response.status)
+            // slice에 actuator endpoint가 없어 404 (security chain이 막으면 401)
+            mockMvc.get("/actuator/prometheus").andExpect {
+                status { isNotFound() }
+            }
         }
 
     }
