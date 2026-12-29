@@ -1,0 +1,34 @@
+@import 'tailwindcss';
+
+@theme {
+  --font-sans: 'Pretendard Variable', Pretendard, -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif;
+  --color-canvas: light-dark(#f6f7f6, #111413);
+  --color-surface: light-dark(#ffffff, #1a1f1d);
+  --color-line: light-dark(#dde2df, #303835);
+  --color-ink: light-dark(#17201d, #eaf0ed);
+  --color-muted: light-dark(#59645f, #9caaa4);
+  --color-accent: light-dark(#0f766e, #5eead4);
+  --color-on-accent: light-dark(#ffffff, #0b2a27);
+  --color-danger: light-dark(#b42318, #fda29b);
+  --color-warn: light-dark(#8a5300, #fcd38d);
+}
+
+:root {
+  color-scheme: light dark;
+}
+
+@layer base {
+  body {
+    @apply min-h-dvh bg-canvas text-ink antialiased;
+    word-break: keep-all;
+    overflow-wrap: anywhere;
+  }
+
+  button:not(:disabled) {
+    cursor: pointer;
+  }
+
+  :focus-visible {
+    @apply outline-2 outline-offset-2 outline-accent;
+  }
+}
