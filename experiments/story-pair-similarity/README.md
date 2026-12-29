@@ -66,7 +66,7 @@ node scripts/tally.mjs <출력 폴더> <답 파일> <답 파일>
 
 1차 입력 파일의 sha256은 `36ee35e38c5babcc07cce4a88207a85eed14583c93ebbb59b2fa43660fce0c11`이다. 1차의 앞 두 기동은 로그가 남지 않아 틱의 시각과 간격을 저장된 병합 시각에서 얻었다.
 
-기사 벡터와 제목은 저장소가 공개라 넣지 않는다. 벡터에서 제목의 내용을 짐작할 수 있기 때문이다. 이 파일들이 없으면 `compare.mjs`, `predict.mjs`, `sample.mjs`를 다시 돌릴 수 없다. 제목 분류의 답과 `key.json`은 `results/titles/`와 `results/titles-attach/`에 있어 `tally.mjs`는 다시 돌릴 수 있다.
+저장소가 공개이고 벡터에서도 제목의 내용을 짐작할 수 있어 기사 벡터와 제목은 넣지 않는다. 이 파일들이 없으면 `compare.mjs`, `predict.mjs`, `sample.mjs`를 다시 돌릴 수 없다. 제목 분류의 답과 `key.json`은 `results/titles/`와 `results/titles-attach/`에 있어 `tally.mjs`는 다시 돌릴 수 있다.
 
 ## 1차 결과 (2026-12-28)
 
