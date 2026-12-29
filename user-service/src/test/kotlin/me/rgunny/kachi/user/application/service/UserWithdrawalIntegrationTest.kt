@@ -17,13 +17,16 @@ import me.rgunny.kachi.user.application.port.inbound.internal.model.ResolveChann
 import me.rgunny.kachi.user.application.port.inbound.subscription.model.RegisterSubscriptionCommand
 import me.rgunny.kachi.user.application.port.inbound.subscription.model.UpdateSubscriptionCommand
 import me.rgunny.kachi.user.application.port.inbound.user.model.DeactivateUserCommand
-import me.rgunny.kachi.user.application.port.inbound.user.model.RegisterUserCommand
 import me.rgunny.kachi.user.application.port.outbound.binding.ChannelBindingPersistencePort
 import me.rgunny.kachi.user.application.port.outbound.subscription.SubscriptionPersistencePort
 import me.rgunny.kachi.user.application.port.outbound.user.UserPersistencePort
 import me.rgunny.kachi.user.domain.AuthProvider
+import me.rgunny.kachi.user.domain.Email
+import me.rgunny.kachi.user.domain.Nickname
+import me.rgunny.kachi.user.domain.ProviderUserId
 import me.rgunny.kachi.user.domain.SubscriptionChannel
 import me.rgunny.kachi.user.domain.SubscriptionId
+import me.rgunny.kachi.user.domain.User
 import me.rgunny.kachi.user.domain.UserId
 import me.rgunny.kachi.user.domain.UserStatus
 import me.rgunny.kachi.user.fixture.UserTestFixture
@@ -104,11 +107,13 @@ class UserWithdrawalIntegrationTest @Autowired constructor(
     }
 
     private fun userWithBinding(): UserId {
-        val userId = userCommandService.register(
-            RegisterUserCommand(
-                email = "${UUID.randomUUID()}@kachi.com",
-                nickname = "rgunny",
-                authProvider = AuthProvider.LOCAL,
+        val userId = userPersistencePort.save(
+            User.register(
+                email = Email.of("${UUID.randomUUID()}@kachi.com"),
+                nickname = Nickname.of("rgunny"),
+                authProvider = AuthProvider.GOOGLE,
+                providerUserId = ProviderUserId.of("${UUID.randomUUID()}"),
+                registeredAt = UserTestFixture.NOW,
             )
         ).id
         bind(userId, SubscriptionChannel.SLACK)
