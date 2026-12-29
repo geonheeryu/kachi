@@ -14,9 +14,9 @@ database.notifications.createIndex(
 );
 
 database.notifications.createIndex(
-  { status: 1, updatedAt: 1 },
+  { status: 1, resendCount: 1, updatedAt: 1 },
   {
-    name: "idx_notifications_status_updated_at",
+    name: "idx_notifications_status_resend_count_updated_at",
     background: true
   }
 );

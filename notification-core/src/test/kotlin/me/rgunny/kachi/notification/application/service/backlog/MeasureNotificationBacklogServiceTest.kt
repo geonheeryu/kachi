@@ -61,4 +61,16 @@ class MeasureNotificationBacklogServiceTest {
         assertEquals(1, backlog.deadCount)
         assertEquals(0, backlog.inProgress.values.sumOf { it.count })
     }
+
+    @Test
+    @DisplayName("다시 보낸 알림은 DEAD 수에서만 빼고 발송이 끝나지 않은 수에는 남긴다")
+    fun excludeResentOnlyFromDead() = runSuspend {
+        persistence.put(NotificationStatus.DEAD, NOW.minusSeconds(100), resent = true)
+        persistence.put(NotificationStatus.REQUESTED, NOW.minusSeconds(100), resent = true)
+
+        val backlog = service.measure()
+
+        assertEquals(0, backlog.deadCount)
+        assertEquals(1, backlog.inProgress.getValue(NotificationStatus.REQUESTED).count)
+    }
 }
