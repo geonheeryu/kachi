@@ -70,6 +70,8 @@ LLM·user-service 호출은 테스트 JVM 안의 HTTP stub이 받는다.
 
 > ADR 070으로 대체
 
+> 현행: e2e-test/README.md
+
 기준은 "우리 서비스와 인프라는 실물, 외부 vendor만 stub"이다.
 
 ```

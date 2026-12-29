@@ -1,6 +1,6 @@
 # e2e-test
 
-서비스 일곱 개의 bootJar를 컨테이너로 실행해 기사 수집, story 조립, 요약, 라우팅, 발송 사이클을 끝까지 확인하는 모듈이다. 외부 vendor인 Google News RSS, LLM, TEI 추론 서버 둘은 테스트 JVM 안의 stub이 받고, 발송 vendor는 worker의 mock sender다. 다른 모듈은 이 모듈에 의존하지 않고, 이 모듈은 각 서비스의 bootJar와 계약 모듈만 사용한다.
+서비스 일곱 개의 bootJar를 컨테이너로 실행해 기사 수집, story 조립, 요약, 라우팅, 발송 사이클을 끝까지 확인하는 모듈이다. 외부 vendor인 Google News RSS, Google OAuth2, LLM, TEI 추론 서버 둘은 테스트 JVM 안의 stub이 받고, 발송 vendor는 worker의 mock sender다. 다른 모듈은 이 모듈에 의존하지 않고, 이 모듈은 각 서비스의 bootJar와 계약 모듈만 사용한다.
 
 ## 실행
 
@@ -17,11 +17,19 @@
 - `KachiCycleE2ETestBase`: 공유 클러스터 연결, 기사 게시, 수집 API 호출, story와 요약 레코드 대기.
 - `StorySummaryNotificationE2ETest`: 3채널 발송, 수신자당 한 통, 요약 이벤트 재전달 멱등, 바인딩 없는 수신자 스킵.
 - `StoryQuarantineNotificationE2ETest`: story 격리 알림의 관리자 채널 발송.
+- `OAuthLoginE2ETest`: Google 계정의 가입과 재로그인.
 - `NotificationDatabaseE2ETest`: 알림용 MySQL 데이터베이스 둘과 서비스 계정 셋의 권한.
 - `support/KachiCluster`, `KachiInfrastructure`, `KachiServiceContainer`: 인프라 컨테이너(MySQL, Redis, MongoDB, Kafka, Qdrant)와 서비스 컨테이너. 클러스터는 JVM 하나에 한 번 뜨고 모든 테스트 클래스가 공유한다.
-- `support/TestGoogleNewsServer`, `TestLlmServer`, `TestTeiServer`, `TestStubServer`: 외부 vendor stub. 실제 vendor 호출은 각 서비스의 `realTest`에서 검증한다.
+- `support/TestGoogleNewsServer`, `TestGoogleOAuthServer`, `TestLlmServer`, `TestTeiServer`, `TestStubServer`: 외부 vendor stub. LLM과 TEI의 실제 호출은 ai-service와 story-service의 `realTest`에서 검증한다.
 - `support/StoryMarker`, `TestKeyword`: 테스트마다 새로 만드는 story 표지와 키워드.
-- `support/NotificationStore`, `PrometheusMetrics`, `UserServiceClient`, `JwtSupport`, `KafkaSupport`, `JsonHttp`, `ServiceLogsOnFailure`: 단언과 호출 도우미.
+- `support/NotificationStore`, `PrometheusMetrics`, `UserServiceClient`, `OAuthLoginBrowser`, `KafkaSupport`, `JsonHttp`, `ServiceLogsOnFailure`: 단언과 호출 도우미.
+
+## 사용자 가입과 로그인
+
+모든 시나리오의 사용자는 Google OAuth2 stub으로 로그인해 가입하고, user-service가 발급한 access token을 쓴다. 토큰의 서명, claim, 발급 순서가 바뀌어도 테스트가 따로 흉내 낼 것이 없다.
+
+- 반려한 안: user-service에 넘긴 키로 테스트가 access token을 만든다. 로그인을 거치지 않아 빠르지만, 토큰의 모양이 바뀔 때마다 테스트도 고쳐야 하고 로그인이 깨져도 드러나지 않는다.
+- 반려한 안: 테스트용 로그인 API를 user-service에 둔다. 토큰을 쉽게 받지만, 인증을 건너뛰는 경로가 배포하는 코드에 들어간다.
 
 ## 테스트 격리
 

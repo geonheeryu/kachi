@@ -31,6 +31,7 @@ class TestStubServer : AutoCloseable {
                     TestStubRequest(
                         path = decoder.path(),
                         queryParameters = decoder.parameters().mapValues { (_, values) -> values.first() },
+                        headers = request.requestHeaders().names().associate { it.lowercase() to request.requestHeaders()[it] },
                         body = body
                     )
                 }
