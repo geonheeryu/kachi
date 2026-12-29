@@ -389,6 +389,8 @@ class NotificationMongoRepublishPersistenceAdapterIntegrationTest : PersistenceA
             updatedAt = enteredAt,
             lastTransitionAt = enteredAt,
             dispatchAttempts = attempts,
+            resendCount = 0,
+            resend = null,
             claimedAt = if (processing) enteredAt else null,
             claimedBy = if (processing) "worker-1" else null,
         )

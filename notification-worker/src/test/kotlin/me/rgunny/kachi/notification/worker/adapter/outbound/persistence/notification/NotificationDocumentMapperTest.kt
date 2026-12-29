@@ -6,7 +6,9 @@ import kotlin.test.assertNull
 import me.rgunny.kachi.notification.domain.Notification
 import me.rgunny.kachi.notification.domain.NotificationChannel
 import me.rgunny.kachi.notification.domain.NotificationOrigin
+import me.rgunny.kachi.notification.domain.NotificationResend
 import me.rgunny.kachi.notification.domain.NotificationStatus
+import me.rgunny.kachi.notification.worker.fixture.NotificationWorkerTestFixture.NOW
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
 
@@ -96,5 +98,28 @@ class NotificationDocumentMapperTest {
         val sent = restored.markSent(Instant.parse("2026-06-17T00:00:30Z"))
         assertNull(sent.claimedAt)
         assertNull(sent.claimedBy)
+    }
+
+    @Test
+    @DisplayName("재발송 횟수와 재발송 정보를 document와 domain 사이에서 보존한다")
+    fun roundTripResend() {
+        val resent = Notification.request(
+            requestId = "request-3",
+            requester = "collector-service",
+            channel = NotificationChannel.SLACK,
+            recipientId = "user-1",
+            message = "hello",
+            origin = NotificationOrigin.NONE,
+            now = NOW.minusSeconds(600),
+        )
+            .resend(NOW, "customer request")
+
+        val original = mapper.toDomain(mapper.toDocument(resent.original))
+        val created = mapper.toDomain(mapper.toDocument(resent.created))
+
+        assertEquals(1, original.resendCount)
+        assertNull(original.resend)
+        assertEquals(0, created.resendCount)
+        assertEquals(NotificationResend(original.id, "customer request"), created.resend)
     }
 }

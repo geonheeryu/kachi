@@ -359,6 +359,8 @@ class RepublishStalledNotificationServiceTest {
                 updatedAt = enteredAt,
                 lastTransitionAt = enteredAt,
                 dispatchAttempts = dispatchAttempts,
+                resendCount = 0,
+                resend = null,
                 claimedAt = null,
                 claimedBy = null,
             ),
