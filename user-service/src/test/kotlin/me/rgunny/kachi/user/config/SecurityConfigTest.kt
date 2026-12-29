@@ -320,7 +320,7 @@ class SecurityConfigTest @Autowired constructor(
         @DisplayName("관심 키워드 삭제 API는 인증을 요구한다")
         fun requireAuthenticationForDeleteKeywordApi() {
             mockMvc.delete("/api/v1/me/keywords/${SubscriptionId.newId().value}").andExpect {
-                status { isForbidden() }
+                status { isUnauthorized() }
             }
         }
 
