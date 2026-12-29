@@ -16,7 +16,5 @@ class FakeTokenPort : TokenPort {
 
     override fun issueRefreshToken(userId: UserId): IssuedToken = error("refresh token을 발급하지 않는다")
 
-    override fun parseToken(token: String): ParsedToken = error("토큰을 읽지 않는다")
-
-    override fun isValid(token: String): Boolean = error("토큰을 읽지 않는다")
+    override fun parseToken(token: String): ParsedToken? = error("토큰을 읽지 않는다")
 }

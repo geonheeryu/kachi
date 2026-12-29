@@ -50,7 +50,7 @@ class AdminLoginServiceIntegrationTest @Autowired constructor(
     fun loginWithConfiguredPassword() {
         val result = adminLoginService.login(LoginAdminCommand(adminProperties.loginId, adminProperties.password))
 
-        val token = tokenPort.parseToken(result.accessToken)
+        val token = tokenPort.parseToken(result.accessToken)!!
         assertEquals(admin().id, token.userId)
         assertEquals(UserRole.ADMIN, token.role)
         assertEquals(0, admin().attemptCount)
