@@ -24,6 +24,8 @@ export function useDisconnectChannel(channel: Channel) {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: () => request<void>('DELETE', `${BINDINGS_PATH}/${channel}`),
-    onSettled: () => queryClient.invalidateQueries({ queryKey: bindingsKey }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: bindingsKey }),
+    // 다시 받기를 기다리지 않고 바로 보이는 실패
+    onError: () => void queryClient.invalidateQueries({ queryKey: bindingsKey }),
   })
 }
