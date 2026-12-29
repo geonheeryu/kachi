@@ -8,8 +8,9 @@ import { useRegisterKeyword } from './queries'
 /** 키워드 등록 폼. 연결한 채널을 모두 고른 채로 시작한다. */
 export function KeywordForm({ connected }: { connected: Channel[] }) {
   const [name, setName] = useState('')
-  const [channels, setChannels] = useState(connected)
+  const [excluded, setExcluded] = useState<Channel[]>([])
   const register = useRegisterKeyword()
+  const channels = connected.filter((it) => !excluded.includes(it))
 
   const submit = (event: FormEvent<HTMLFormElement>): void => {
     event.preventDefault()
@@ -39,7 +40,13 @@ export function KeywordForm({ connected }: { connected: Channel[] }) {
           등록
         </Button>
       </div>
-      <ChannelPicker connected={connected} selected={channels} onChange={setChannels} />
+      {connected.length > 0 && (
+        <ChannelPicker
+          connected={connected}
+          selected={channels}
+          onChange={(selected) => setExcluded(connected.filter((it) => !selected.includes(it)))}
+        />
+      )}
       <ErrorText error={register.error} />
     </form>
   )

@@ -9,12 +9,13 @@ import { useDeleteKeyword, useUpdateKeyword } from './queries'
 /** 등록한 키워드 하나와, 끄고 켜고 채널을 바꾸고 삭제하는 조작. */
 export function KeywordItem({ subscription, connected }: { subscription: Subscription; connected: Channel[] }) {
   const [mode, setMode] = useState<'view' | 'channels' | 'delete'>('view')
-  const [channels, setChannels] = useState<Channel[]>([])
+  const [picked, setPicked] = useState<Channel[]>([])
   const update = useUpdateKeyword(subscription.id)
   const remove = useDeleteKeyword(subscription.id)
   const { name, enabled } = subscription
 
   const receiving = subscription.channels.filter((it) => connected.includes(it))
+  const channels = picked.filter((it) => connected.includes(it))
   const disconnected = subscription.channels.filter((it) => !connected.includes(it))
 
   return (
@@ -50,7 +51,7 @@ export function KeywordItem({ subscription, connected }: { subscription: Subscri
             aria-expanded={mode === 'channels'}
             disabled={connected.length === 0}
             onClick={() => {
-              setChannels(receiving)
+              setPicked(receiving)
               setMode('channels')
             }}
           >
@@ -65,7 +66,7 @@ export function KeywordItem({ subscription, connected }: { subscription: Subscri
       {mode === 'channels' && (
         <div role="group" aria-label={`${name} 채널`} className="flex flex-wrap items-center gap-3">
           <div className="flex-1 basis-64">
-            <ChannelPicker connected={connected} selected={channels} onChange={setChannels} />
+            <ChannelPicker connected={connected} selected={channels} onChange={setPicked} />
           </div>
           <Button
             look="primary"

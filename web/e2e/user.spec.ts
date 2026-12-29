@@ -39,9 +39,7 @@ test('채널을 연결하고 주소를 바꾸고 끊는다', async ({ page }) =>
   await card(page, 'Slack').getByRole('button', { name: '바꾸기', exact: true }).click()
   await expect(card(page, 'Slack').getByRole('status')).toContainText('저장했습니다')
 
-  await card(page, 'Slack').getByRole('button', { name: '연결 끊기' }).click()
-  await card(page, 'Slack').getByRole('button', { name: '끊기', exact: true }).click()
-  await expect(card(page, 'Slack').getByText('연결하지 않음')).toBeVisible()
+  await disconnect(page, 'Slack')
 })
 
 test('연결을 끊다가 실패하면 알리고 확인을 다시 열면 지난 실패를 지운다', async ({ page }) => {
@@ -172,8 +170,7 @@ test('채널을 연결하고 키워드를 등록해 끄고 삭제한다', async 
   await page.reload()
   await expect(item.getByRole('switch')).not.toBeChecked()
 
-  await item.getByRole('button', { name: '삼성전자 삭제' }).click()
-  await item.getByRole('button', { name: '삭제하기' }).click()
+  await removeKeyword(page, '삼성전자')
   await expect(page.getByText('등록한 키워드가 없습니다')).toBeVisible()
 })
 
@@ -203,6 +200,43 @@ test('화면 크기가 휴대폰이어도 가로로 넘치지 않는다', async 
   await expectNoOverflow(page)
 })
 
+test('다른 창에서 채널을 끊은 뒤 등록하면 채널을 다시 받고 입력을 남긴다', async ({ page, context }) => {
+  await login(page)
+  await page.goto('/channels')
+  await connect(page, 'Slack', SLACK_URL)
+  await connect(page, 'Discord', DISCORD_URL)
+  await page.goto('/')
+  await expect(page.getByRole('checkbox', { name: 'Slack' })).toBeChecked()
+  const other = await context.newPage()
+  await other.goto('/channels')
+  await disconnect(other, 'Slack')
+
+  await register(page, '환율')
+
+  await expect(page.getByRole('alert')).toContainText('연결이 끊긴 채널')
+  await expect(page.getByRole('checkbox', { name: 'Slack' })).toHaveCount(0)
+  await expect(page.getByLabel('새 키워드')).toHaveValue('환율')
+  await page.getByRole('button', { name: '등록' }).click()
+  await expect(page.getByRole('heading', { name: '환율' })).toBeVisible()
+})
+
+test('다른 창에서 삭제한 키워드를 삭제하면 목록에서 없앤다', async ({ page, context }) => {
+  await login(page)
+  await page.goto('/channels')
+  await connect(page, 'Slack', SLACK_URL)
+  await page.goto('/')
+  await register(page, '환율')
+  await expect(page.getByRole('heading', { name: '환율' })).toBeVisible()
+  const other = await context.newPage()
+  await other.goto('/')
+  await removeKeyword(other, '환율')
+  await expect(other.getByText('등록한 키워드가 없습니다')).toBeVisible()
+
+  await removeKeyword(page, '환율')
+
+  await expect(page.getByText('등록한 키워드가 없습니다')).toBeVisible()
+})
+
 test('형식이 다른 webhook 주소는 연결하지 않는다', async ({ page }) => {
   await login(page)
   await page.goto('/channels')
@@ -222,9 +256,7 @@ test('연결을 끊은 채널을 키워드에서 알린다', async ({ page }) =>
   await expect(page.getByRole('heading', { name: '환율' })).toBeVisible()
 
   await page.goto('/channels')
-  await card(page, 'Slack').getByRole('button', { name: '연결 끊기' }).click()
-  await card(page, 'Slack').getByRole('button', { name: '끊기', exact: true }).click()
-  await expect(card(page, 'Slack').getByText('연결하지 않음')).toBeVisible()
+  await disconnect(page, 'Slack')
 
   await page.getByRole('link', { name: '키워드' }).click()
   await expect(page.getByText('Slack 연결이 끊겨')).toBeVisible()
@@ -295,6 +327,17 @@ async function submitWebhook(page: Page, channel: string, url: string): Promise<
 async function register(page: Page, name: string): Promise<void> {
   await page.getByLabel('새 키워드').fill(name)
   await page.getByRole('button', { name: '등록' }).click()
+}
+
+async function disconnect(page: Page, channel: string): Promise<void> {
+  await card(page, channel).getByRole('button', { name: '연결 끊기' }).click()
+  await card(page, channel).getByRole('button', { name: '끊기', exact: true }).click()
+  await expect(card(page, channel).getByText('연결하지 않음')).toBeVisible()
+}
+
+async function removeKeyword(page: Page, name: string): Promise<void> {
+  await page.getByRole('button', { name: `${name} 삭제` }).click()
+  await page.getByRole('button', { name: '삭제하기' }).click()
 }
 
 async function expectNoOverflow(page: Page): Promise<void> {
