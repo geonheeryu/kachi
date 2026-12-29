@@ -35,7 +35,6 @@ class FinnhubNewsProvider(
             .uri { uriBuilder ->
                 uriBuilder
                     .path(settings.companyNewsPath)
-                    // 키워드의 특수 문자까지 인코딩하는 URI 변수 (`+`는 공백이 되고 중괄호는 변수로 읽힘)
                     .queryParam("symbol", "{symbol}")
                     .queryParam("from", from)
                     .queryParam("to", to)

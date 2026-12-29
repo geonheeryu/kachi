@@ -31,7 +31,6 @@ class NaverNewsSearchProvider(
             .uri { uriBuilder ->
                 uriBuilder
                     .path(settings.newsSearchPath)
-                    // 키워드의 특수 문자까지 인코딩하는 URI 변수 (`+`는 공백이 되고 중괄호는 변수로 읽힘)
                     .queryParam("query", "{keyword}")
                     .queryParam("display", settings.display)
                     .queryParam("start", settings.start)
