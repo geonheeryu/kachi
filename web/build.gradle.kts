@@ -1,0 +1,63 @@
+plugins {
+    base
+}
+
+description = "사용자의 웹 화면(React, TypeScript)"
+
+val sources = fileTree(projectDir) {
+    exclude("node_modules", "dist", "build", "test-results", "playwright-report")
+}
+
+val installPackages by tasks.registering(Exec::class) {
+    description = "lock 파일에 적힌 npm 패키지를 설치한다. 패키지의 설치 스크립트는 실행하지 않는다."
+    inputs.files("package.json", "package-lock.json", ".npmrc")
+    outputs.file("node_modules/.package-lock.json")
+    commandLine("npm", "ci", "--ignore-scripts", "--no-audit", "--no-fund")
+}
+
+val bundle by tasks.registering(Exec::class) {
+    description = "브라우저가 내려받을 파일을 dist에 만든다."
+    group = "build"
+    dependsOn(installPackages)
+    inputs.files(sources)
+    outputs.dir("dist")
+    commandLine("npm", "run", "build")
+}
+
+val typeCheck by tasks.registering(Exec::class) {
+    description = "TypeScript의 타입을 검사한다."
+    group = "verification"
+    dependsOn(installPackages)
+    inputs.files(sources)
+    outputs.upToDateWhen { true }
+    commandLine("npm", "run", "typecheck")
+}
+
+val lint by tasks.registering(Exec::class) {
+    description = "타입 정보로 기다리지 않은 비동기 호출 같은 실수를 찾는다."
+    group = "verification"
+    dependsOn(installPackages)
+    inputs.files(sources)
+    outputs.upToDateWhen { true }
+    commandLine("npm", "run", "lint")
+}
+
+val browserTest by tasks.registering(Exec::class) {
+    description = "화면을 띄워 설치된 Chrome으로 시험한다."
+    group = "verification"
+    dependsOn(installPackages)
+    inputs.files(sources)
+    outputs.upToDateWhen { true }
+    commandLine("npm", "run", "e2e")
+}
+
+// `./gradlew test`가 서버 코드와 함께 화면도 검사한다.
+tasks.register("test") {
+    description = "화면의 빌드, 타입 검사, lint, 브라우저 시험을 모두 돌린다."
+    group = "verification"
+    dependsOn(bundle, typeCheck, lint, browserTest)
+}
+
+tasks.assemble { dependsOn(bundle) }
+tasks.check { dependsOn("test") }
+tasks.clean { delete("dist") }
