@@ -77,8 +77,8 @@ async function expectNoOverflow(page: Page): Promise<void> {
 async function failRefetch(page: Page, path: string): Promise<number> {
   let failed = 0
   await page.route(`**${path}`, async (route) => {
-    failed++
     await route.fulfill({ status: 503 })
+    failed++
   })
   await page.clock.fastForward('01:00')
   await page.evaluate(() => window.dispatchEvent(new Event('visibilitychange')))
@@ -86,6 +86,8 @@ async function failRefetch(page: Page, path: string): Promise<number> {
     await page.clock.runFor(1_000)
     expect(failed).toBe(3)
   }).toPass()
+  // 마지막 실패를 화면이 그릴 시간
+  await page.clock.runFor(1_000)
   await page.unroute(`**${path}`)
   return failed
 }
