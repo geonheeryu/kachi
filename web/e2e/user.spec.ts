@@ -237,6 +237,23 @@ test('다른 창에서 삭제한 키워드를 삭제하면 목록에서 없앤�
   await expect(page.getByText('등록한 키워드가 없습니다')).toBeVisible()
 })
 
+test('서버가 멈춰 있으면 등록 실패를 바로 알린다', async ({ page }) => {
+  await login(page)
+  await page.goto('/channels')
+  await connect(page, 'Slack', SLACK_URL)
+  await page.goto('/')
+  await expect(page.getByRole('checkbox', { name: 'Slack' })).toBeChecked()
+  // 응답하지 않는 다시 받기와 바로 실패하는 등록
+  await page.route('**/api/v1/me/**', (route) =>
+    route.request().method() === 'POST' ? route.fulfill({ status: 502 }) : new Promise(() => {}),
+  )
+
+  await register(page, '환율')
+
+  await expect(page.getByRole('alert')).toContainText('다시 시도해 주세요')
+  await expect(page.getByLabel('새 키워드')).toHaveValue('환율')
+})
+
 test('형식이 다른 webhook 주소는 연결하지 않는다', async ({ page }) => {
   await login(page)
   await page.goto('/channels')

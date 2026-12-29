@@ -21,7 +21,7 @@ export function useRegisterKeyword() {
   const refresh = useRefresh()
   return useMutation({
     mutationFn: (body: { name: string; channels: Channel[] }) => request<Subscription>('POST', KEYWORDS_PATH, body),
-    onSettled: refresh,
+    ...refresh,
   })
 }
 
@@ -31,7 +31,7 @@ export function useUpdateKeyword(id: string) {
   return useMutation({
     mutationFn: (body: { channels?: Channel[]; enabled?: boolean }) =>
       request<Subscription>('PATCH', `${KEYWORDS_PATH}/${id}`, body),
-    onSettled: refresh,
+    ...refresh,
   })
 }
 
@@ -40,21 +40,19 @@ export function useDeleteKeyword(id: string) {
   const refresh = useRefresh()
   return useMutation({
     mutationFn: () => request<void>('DELETE', `${KEYWORDS_PATH}/${id}`),
-    onSettled: refresh,
+    ...refresh,
   })
 }
 
-/**
- * 키워드를 바꾼 뒤 목록을 다시 받는 함수를 주는 hook.
- *
- * 거부된 요청은 다른 창에서 바꾼 채널이 원인일 수 있어 채널도 다시 받는다.
- */
+/** 키워드를 바꾼 뒤 목록을 다시 받는 mutation 설정을 주는 hook. */
 function useRefresh() {
   const queryClient = useQueryClient()
-  return async (_data: unknown, error: unknown): Promise<void> => {
-    await Promise.all([
-      queryClient.invalidateQueries({ queryKey: subscriptionsKey }),
-      error === null ? undefined : queryClient.invalidateQueries({ queryKey: bindingsKey }),
-    ])
+  return {
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: subscriptionsKey }),
+    // 다른 창에서 바꾼 키워드와 채널로 거부된 요청 (다시 받기를 기다리지 않고 바로 보이는 실패)
+    onError: () => {
+      void queryClient.invalidateQueries({ queryKey: subscriptionsKey })
+      void queryClient.invalidateQueries({ queryKey: bindingsKey })
+    },
   }
 }
