@@ -10,7 +10,8 @@ if (titles.length !== articles.length) throw new Error(`제목 ${titles.length}�
 
 const CLOSE = 0.95, WANTED = { near: 40, far: 40, random: 20, close: 20 };
 let seed = Number(start);
-const random = () => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648; };
+if (!Number.isInteger(seed) || seed < 1 || seed >= 2147483647) throw new Error('난수의 시작값은 1 이상 2147483647 미만의 정수입니다');
+const random = () => { seed = seed * 48271 % 2147483647; return seed / 2147483647; };
 const shuffled = list => {
   const copy = [...list];
   for (let i = copy.length - 1; i > 0; i--) { const j = Math.floor(random() * (i + 1)); [copy[i], copy[j]] = [copy[j], copy[i]]; }

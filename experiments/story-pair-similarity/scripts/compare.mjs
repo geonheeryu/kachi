@@ -3,6 +3,7 @@
 import { HIGH, LOW, MINUTE, NEW, OLD, RULES, UNJUDGED, actual, articles, assemble, cosine, f, measure, samples, signed, splitOne } from './replay.mjs';
 import { table } from './table.mjs';
 
+if (actual.wrong) throw new Error(`기사 수가 저장된 값과 다른 story ${actual.wrong}개. 분리된 story가 있으면 저장된 story를 다시 만들 수 없음`);
 const cells = m => [m.story, m.merges, m.largest, f(m.far), f(m.nearByPair), f(m.nearByArticle), m.summaries, m.single];
 const COLUMNS = ['story', '병합', '가장 큰 story', '먼 쌍 %', '가까운 쌍 %(쌍)', '가까운 쌍 %(기사)', '요약', '기사 1건 요약'];
 console.log('# 저장된 기사로 비교한 결과\n');

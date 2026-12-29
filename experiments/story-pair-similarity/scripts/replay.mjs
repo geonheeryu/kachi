@@ -46,7 +46,7 @@ for (const a of articles) for (let j = 0; j <= a.i; j++) {
   cosine[a.i][j] = cosine[j][a.i] = dot;
 }
 
-const neighbors = articles.map(a => Uint16Array.from(articles.keys()).sort((x, y) => cosine[a.i][y] - cosine[a.i][x] || x - y));
+const neighbors = articles.map(a => Uint32Array.from(articles.keys()).sort((x, y) => cosine[a.i][y] - cosine[a.i][x] || x - y));
 
 // sum[i]는 기사 i와 story의 기사 전체의 코사인 합, self는 story 안 모든 순서쌍의 코사인 합
 const newStory = openedAt => ({ articles: [], sum: new Float64Array(articles.length), self: 0, openedAt, lastPublishedAt: 0, open: true });
