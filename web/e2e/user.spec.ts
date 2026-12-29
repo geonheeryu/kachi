@@ -277,6 +277,29 @@ test('삭제에 실패하면 알리고 취소하거나 다른 조작을 하면 �
   await expect(page.getByRole('alert')).toHaveCount(0)
 })
 
+test('요청이 끝날 때까지 그 키워드의 다른 조작을 막는다', async ({ page }) => {
+  await login(page)
+  await page.goto('/channels')
+  await connect(page, 'Slack', SLACK_URL)
+  await connect(page, 'Discord', DISCORD_URL)
+  await page.goto('/')
+  await register(page, '환율')
+  const answer = await holdRequests(page, '**/api/v1/me/keywords/**')
+  const channels = page.getByRole('group', { name: '환율 채널' })
+
+  await page.getByRole('button', { name: '환율 채널 바꾸기' }).click()
+  await channels.getByRole('checkbox', { name: 'Discord' }).uncheck()
+  await channels.getByRole('button', { name: '저장' }).click()
+  await expect(channels.getByRole('button', { name: '취소' })).toBeDisabled()
+  await expect(channels.getByRole('checkbox', { name: 'Discord' })).toBeDisabled()
+  await expect(page.getByRole('switch', { name: '환율 알림 받기' })).toBeDisabled()
+  await expect(page.getByRole('button', { name: '환율 삭제' })).toBeDisabled()
+  answer()
+
+  await expect(page.getByRole('alert')).toContainText('다시 시도해 주세요')
+  await expect(channels.getByRole('checkbox', { name: 'Discord' })).not.toBeChecked()
+})
+
 test('형식이 다른 webhook 주소는 연결하지 않는다', async ({ page }) => {
   await login(page)
   await page.goto('/channels')
@@ -367,12 +390,6 @@ async function submitWebhook(page: Page, channel: string, url: string): Promise<
 async function register(page: Page, name: string): Promise<void> {
   await page.getByLabel('새 키워드').fill(name)
   await page.getByRole('button', { name: '등록' }).click()
-}
-
-async function disconnect(page: Page, channel: string): Promise<void> {
-  await card(page, channel).getByRole('button', { name: '연결 끊기' }).click()
-  await card(page, channel).getByRole('button', { name: '끊기', exact: true }).click()
-  await expect(card(page, channel).getByText('연결하지 않음')).toBeVisible()
 }
 
 async function removeKeyword(page: Page, name: string): Promise<void> {

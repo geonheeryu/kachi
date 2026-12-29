@@ -27,6 +27,7 @@ export function KeywordForm({ connected }: { connected: Channel[] }) {
           id="keyword-name"
           value={name}
           onChange={(event) => setName(event.target.value)}
+          readOnly={register.isPending}
           maxLength={100}
           autoComplete="off"
           placeholder="예: 삼성전자"
@@ -44,6 +45,7 @@ export function KeywordForm({ connected }: { connected: Channel[] }) {
         <ChannelPicker
           connected={connected}
           selected={channels}
+          disabled={register.isPending}
           onChange={(selected) => setExcluded(connected.filter((it) => !selected.includes(it)))}
         />
       )}
