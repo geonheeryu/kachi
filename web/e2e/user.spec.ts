@@ -28,6 +28,7 @@ test('로그인에 실패한 까닭을 보여 준다', async ({ page }) => {
 
 test('채널을 연결하고 주소를 바꾸고 끊는다', async ({ page }) => {
   await login(page)
+  await page.goto('/channels')
   await connect(page, 'Slack', SLACK_URL)
   await expect(page.getByText('https://hooks.slack.com/****')).toBeVisible()
   await expect(page.getByText(SLACK_URL)).toHaveCount(0)
@@ -142,6 +143,7 @@ test('끊다가 실패한 뒤 다른 창에서 끊은 채널을 다시 연결하
 test('다시 조회하다가 실패해도 입력하던 주소를 지우지 않는다', async ({ page }) => {
   await page.clock.install()
   await login(page)
+  await page.goto('/channels')
   await page.getByLabel('Slack webhook 주소').fill(SLACK_URL)
 
   await failRefetch(page, '/api/v1/me/channel-bindings')
@@ -149,20 +151,83 @@ test('다시 조회하다가 실패해도 입력하던 주소를 지우지 않�
   await expect(page.getByLabel('Slack webhook 주소')).toHaveValue(SLACK_URL)
 })
 
+test('채널을 연결하고 키워드를 등록해 끄고 삭제한다', async ({ page }) => {
+  await login(page)
+  await page.getByRole('link', { name: '채널 연결하기' }).click()
+  await connect(page, 'Slack', SLACK_URL)
+  await connect(page, 'Discord', DISCORD_URL)
+
+  await page.getByRole('link', { name: '키워드' }).click()
+  await register(page, '삼성전자')
+  const item = page.getByRole('listitem').filter({ hasText: '삼성전자' })
+  await expect(item.getByText('Slack, Discord')).toBeVisible()
+
+  await item.getByRole('button', { name: '삼성전자 채널 바꾸기' }).click()
+  await item.getByRole('checkbox', { name: 'Slack' }).uncheck()
+  await item.getByRole('button', { name: '저장' }).click()
+  await expect(item.getByText('Discord', { exact: true })).toBeVisible()
+
+  await item.getByRole('switch').click()
+  await expect(item.getByRole('switch')).not.toBeChecked()
+  await page.reload()
+  await expect(item.getByRole('switch')).not.toBeChecked()
+
+  await item.getByRole('button', { name: '삼성전자 삭제' }).click()
+  await item.getByRole('button', { name: '삭제하기' }).click()
+  await expect(page.getByText('등록한 키워드가 없습니다')).toBeVisible()
+})
+
+test('같은 키워드를 다시 등록하면 까닭을 알리고 입력을 남긴다', async ({ page }) => {
+  await login(page)
+  await page.goto('/channels')
+  await connect(page, 'Slack', SLACK_URL)
+  await page.goto('/')
+  await register(page, 'TESLA')
+  await expect(page.getByRole('heading', { name: 'TESLA' })).toBeVisible()
+
+  await register(page, 'tesla')
+
+  await expect(page.getByRole('alert')).toHaveText('이미 등록한 키워드입니다.')
+  await expect(page.getByLabel('새 키워드')).toHaveValue('tesla')
+})
+
+test('화면 크기가 휴대폰이어도 가로로 넘치지 않는다', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 740 })
+  await login(page)
+  await page.goto('/channels')
+  await connect(page, 'Slack', SLACK_URL)
+  await expectNoOverflow(page)
+  await page.goto('/')
+  await register(page, '가'.repeat(100))
+  await expect(page.getByRole('switch')).toBeVisible()
+  await expectNoOverflow(page)
+})
+
 test('형식이 다른 webhook 주소는 연결하지 않는다', async ({ page }) => {
   await login(page)
+  await page.goto('/channels')
 
   await submitWebhook(page, 'Slack', DISCORD_URL)
 
   await expect(page.getByRole('alert')).toContainText('형식이 맞지 않습니다')
 })
 
-test('화면 크기가 휴대폰이어도 가로로 넘치지 않는다', async ({ page }) => {
-  await page.setViewportSize({ width: 360, height: 740 })
+test('연결을 끊은 채널을 키워드에서 알린다', async ({ page }) => {
   await login(page)
+  await page.goto('/channels')
   await connect(page, 'Slack', SLACK_URL)
+  await connect(page, 'Discord', DISCORD_URL)
+  await page.goto('/')
+  await register(page, '환율')
+  await expect(page.getByRole('heading', { name: '환율' })).toBeVisible()
 
-  await expectNoOverflow(page)
+  await page.goto('/channels')
+  await card(page, 'Slack').getByRole('button', { name: '연결 끊기' }).click()
+  await card(page, 'Slack').getByRole('button', { name: '끊기', exact: true }).click()
+  await expect(card(page, 'Slack').getByText('연결하지 않음')).toBeVisible()
+
+  await page.getByRole('link', { name: '키워드' }).click()
+  await expect(page.getByText('Slack 연결이 끊겨')).toBeVisible()
 })
 
 test('다시 조회하다가 실패해도 보던 화면을 유지한다', async ({ page }) => {
@@ -172,12 +237,13 @@ test('다시 조회하다가 실패해도 보던 화면을 유지한다', async 
   const failed = await failRefetch(page, '/api/v1/me')
 
   expect(failed).toBeGreaterThan(1)
-  await expect(page.getByRole('heading', { name: '채널' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: '키워드' })).toBeVisible()
   await expect(page.getByRole('alert')).toHaveCount(0)
 })
 
 test('쓰던 중에 세션이 끝나면 로그인 화면에서 알린다', async ({ page, context }) => {
   await login(page)
+  await page.goto('/channels')
   // 화면의 첫 조회가 끝난 뒤의 세션 만료 (조회 중에 지우면 입력란이 나오기 전에 로그인 화면으로 넘어감)
   await expect(page.getByLabel('Slack webhook 주소')).toBeVisible()
   await context.clearCookies()
@@ -203,7 +269,7 @@ test('로그아웃하면 뒤로 가도 화면이 보이지 않는다', async ({ 
 async function login(page: Page): Promise<void> {
   await page.goto('/login')
   await page.getByRole('link', { name: 'Google로 계속하기' }).click()
-  await expect(page.getByRole('heading', { name: '채널' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: '키워드' })).toBeVisible()
 }
 
 async function disconnect(page: Page, channel: string): Promise<void> {
@@ -224,6 +290,11 @@ async function connect(page: Page, channel: string, url: string): Promise<void> 
 async function submitWebhook(page: Page, channel: string, url: string): Promise<void> {
   await page.getByLabel(`${channel} webhook 주소`).fill(url)
   await card(page, channel).getByRole('button', { name: '연결' }).click()
+}
+
+async function register(page: Page, name: string): Promise<void> {
+  await page.getByLabel('새 키워드').fill(name)
+  await page.getByRole('button', { name: '등록' }).click()
 }
 
 async function expectNoOverflow(page: Page): Promise<void> {

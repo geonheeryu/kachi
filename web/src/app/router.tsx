@@ -1,5 +1,6 @@
-import { createBrowserRouter, Navigate } from 'react-router'
+import { createBrowserRouter } from 'react-router'
 import { ChannelsPage } from '../features/channels/ChannelsPage'
+import { KeywordsPage } from '../features/keywords/KeywordsPage'
 import { LoginPage } from '../features/login/LoginPage'
 import { MePage } from '../features/me/MePage'
 import { AppLayout } from './AppLayout'
@@ -10,7 +11,7 @@ export const router = createBrowserRouter([
   {
     element: <AppLayout />,
     children: [
-      { index: true, element: <Navigate to="/channels" replace /> },
+      { index: true, element: <KeywordsPage /> },
       { path: 'channels', element: <ChannelsPage /> },
       { path: 'me', element: <MePage /> },
     ],

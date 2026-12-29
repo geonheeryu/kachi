@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { Plugin } from 'vite'
-import type { Channel, ChannelBinding, Me } from '../src/api/types'
+import type { Channel, ChannelBinding, Me, Subscription } from '../src/api/types'
 
 const SESSION_COOKIE = 'fake-session'
 const CSRF_HEADER = 'X-CSRF-TOKEN'
@@ -15,6 +15,7 @@ interface FakeSession {
   me: Me
   csrfToken: string
   bindings: ChannelBinding[]
+  subscriptions: Subscription[]
 }
 
 /** 응답으로 내보낼 오류. */
@@ -108,12 +109,23 @@ function route(
   path: string,
   body: Record<string, unknown>,
 ): { status: number; data?: unknown } {
-  const [, resource, id] = /^\/api\/v1\/me(?:\/(channel-bindings)(?:\/([^/]+))?)?$/.exec(path) ?? []
+  const [, resource, id] = /^\/api\/v1\/me(?:\/(keywords|channel-bindings)(?:\/([^/]+))?)?$/.exec(path) ?? []
 
   switch (`${method} ${resource ?? 'me'}${id === undefined ? '' : '/id'}`) {
     case 'GET me':
       if (path === '/api/v1/me') return { status: 200, data: session.me }
       break
+    case 'GET keywords':
+      return { status: 200, data: session.subscriptions }
+    case 'POST keywords':
+      return { status: 201, data: register(session, body) }
+    case 'PATCH keywords/id':
+      return { status: 200, data: update(session, subscriptionOf(session, id), body) }
+    case 'DELETE keywords/id': {
+      const target = subscriptionOf(session, id)
+      session.subscriptions = session.subscriptions.filter((it) => it !== target)
+      return { status: 204 }
+    }
     case 'GET channel-bindings':
       return { status: 200, data: session.bindings }
     case 'PUT channel-bindings/id':
@@ -130,6 +142,55 @@ function route(
 
 function textOf(value: unknown): string {
   return typeof value === 'string' ? value.trim() : ''
+}
+
+function register(session: FakeSession, body: Record<string, unknown>): Subscription {
+  const name = textOf(body.name)
+  if (name.length === 0 || name.length > 100) {
+    throw new FakeError(400, 'INVALID_REQUEST', '키워드는 1자부터 100자까지입니다')
+  }
+  const channels = activeChannels(session, body.channels)
+  const canonicalKey = name.normalize('NFKC').toLowerCase().replace(/\s+/g, ' ')
+  if (session.subscriptions.some((it) => it.canonicalKey === canonicalKey)) {
+    throw new FakeError(409, 'DUPLICATE_SUBSCRIPTION', `이미 구독 중인 키워드입니다: ${name}`)
+  }
+
+  const subscription: Subscription = {
+    id: randomUUID(),
+    keywordId: randomUUID(),
+    name,
+    canonicalKey,
+    channels,
+    enabled: true,
+    registeredAt: new Date().toISOString(),
+    disabledAt: null,
+  }
+  session.subscriptions.push(subscription)
+  return subscription
+}
+
+function update(session: FakeSession, subscription: Subscription, body: Record<string, unknown>): Subscription {
+  if (body.channels !== undefined) {
+    subscription.channels = activeChannels(session, body.channels)
+  }
+  if (typeof body.enabled === 'boolean') {
+    subscription.enabled = body.enabled
+    subscription.disabledAt = body.enabled ? null : new Date().toISOString()
+  }
+  return subscription
+}
+
+function activeChannels(session: FakeSession, value: unknown): Channel[] {
+  const channels = Array.isArray(value) ? (value as Channel[]) : []
+  if (channels.length === 0) {
+    throw new FakeError(400, 'INVALID_REQUEST', '채널이 필요합니다')
+  }
+  for (const channel of channels) {
+    if (!session.bindings.some((it) => it.channel === channel && it.status === 'ACTIVE')) {
+      throw new FakeError(409, 'CHANNEL_BINDING_NOT_ACTIVE', `연결된 채널이 아닙니다: channel=${channel}`)
+    }
+  }
+  return channels
 }
 
 function bind(session: FakeSession, channel: Channel, body: Record<string, unknown>): ChannelBinding {
@@ -158,6 +219,14 @@ function revoke(session: FakeSession, channel: Channel): void {
   binding.revokedAt = new Date().toISOString()
 }
 
+function subscriptionOf(session: FakeSession, id: string | undefined): Subscription {
+  const subscription = session.subscriptions.find((it) => it.id === id)
+  if (subscription === undefined) {
+    throw new FakeError(404, 'SUBSCRIPTION_NOT_FOUND', '구독을 찾을 수 없습니다')
+  }
+  return subscription
+}
+
 function newSession(provider: string): FakeSession {
   return {
     me: {
@@ -171,6 +240,7 @@ function newSession(provider: string): FakeSession {
     },
     csrfToken: randomUUID(),
     bindings: [],
+    subscriptions: [],
   }
 }
 

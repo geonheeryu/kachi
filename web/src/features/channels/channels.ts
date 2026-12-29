@@ -1,4 +1,4 @@
-import type { Channel } from '../../api/types'
+import type { Channel, ChannelBinding } from '../../api/types'
 
 export const CHANNEL_NAMES: Record<Channel, string> = { SLACK: 'Slack', DISCORD: 'Discord', TELEGRAM: 'Telegram' }
 
@@ -27,3 +27,8 @@ export const WEBHOOK_CHANNELS: WebhookChannel[] = [
     },
   },
 ]
+
+/** 지금 알림을 받을 수 있는 채널만 고르는 함수. */
+export function connectedChannels(bindings: ChannelBinding[]): Channel[] {
+  return bindings.filter((it) => it.status === 'ACTIVE').map((it) => it.channel)
+}
