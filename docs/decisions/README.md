@@ -36,7 +36,7 @@ ADR 번호의 원장이다. `docs/decisions/`에 있는 ADR과 `geonheeryu/kachi
 | [030. ai-service LLM 호출 단위, 실패 분류, 실호출 검증](030-ai-service-llm-호출-단위와-실패-분류와-실호출-검증.md) | API 규격·제공자·모델·용도 enum과 yaml의 경계, 전략·데코레이터·컴포지트 세 층 조립, 실패의 책임·지속 두 축, 프롬프트 버전을 코드에, `src/realTest` 소스셋과 운영 API(일부 ADR 069로 대체) |
 | [031. 요약 단위를 키워드에서 story로](031-요약-단위를-키워드에서-story로.md) | TDT 틀에서 같은 사건의 기사를 story로 묶는 방향, 세 층의 중복 제거, 모델 네 종류(임베딩·판정기·생성형·벡터 저장소)의 역할, 서비스 경계와 데이터 소유, 벡터 색인은 파생 캐시 |
 | [032. collector 기사 이벤트 발행과 collector-contract](032-collector-기사-이벤트-발행과-collector-contract.md) | 발췌문·URL 정규화 기사 모델, collector outbox와 relay, `collector.news.collected` 계약과 compact+delete topic, 발행·relay 스위치 분리 |
-| [033. story-service 조립](033-story-service-조립.md) | story·기사 사본 도메인, 골드셋으로 정한 2단계 판정 임계값, Mongo 먼저 색인 다음의 이중 쓰기, 닫기·병합·정리와 색인 자가 수리, Qdrant gRPC 채택 측정, delete 정책 topic 둘(일부 ADR 069로 대체) |
+| [033. story-service 조립](033-story-service-조립.md) | story·기사 사본 도메인, 골드셋으로 정한 2단계 판정 임계값, Mongo 먼저 색인 다음의 이중 쓰기, 닫기·병합·정리와 색인 자가 수리, Qdrant gRPC 채택 측정, delete 정책 topic 둘(일부 ADR 069로 대체)(일부 ADR 073으로 대체) |
 | [034. ai-service story 요약](034-ai-service-story-요약.md) | story·기사 사본으로 요약, 미요약 수 즉시 트리거와 대기 상한 tick, `(storyId, version)` 멱등과 story CAS, `developmentKind`별 발행, story 격리, `ai.summary.created` schemaVersion 2(일부 ADR 045로 대체)(일부 ADR 056으로 대체)(일부 ADR 059로 대체)(일부 ADR 069로 대체)(일부 ADR 082로 대체)(일부 ADR 083으로 대체) |
 | [035. notification-routing의 story 요약 소비와 storyId 멱등](035-notification-routing-story-요약-소비와-storyId-멱등.md) | schemaVersion 2만 소비, `{storyId}:{version}` 멱등, 구독 수신자 페이지 조회와 진행 커서의 조건부 저장, 수신자별 본문, story 격리 알림, 발행 스위치, 키워드 요약 경로 폐지(일부 ADR 059로 대체) |
 | [036. 실행 lock 포트 분리와 lock 범위](036-실행-lock-포트-분리와-lock-범위.md) | 중복 실행 방지를 `ExecutionLockPort`로 분리, 실행 단위마다 `INSTANCE`·`CLUSTER` 범위 선언, outbox relay가 `INSTANCE`인 이유 |
@@ -72,6 +72,7 @@ ADR 번호의 원장이다. `docs/decisions/`에 있는 ADR과 `geonheeryu/kachi
 | [070. 관리자는 이메일과 비밀번호로 로그인](070-관리자는-이메일과-비밀번호로-로그인.md) | `users`의 `LOCAL` 계정과 `admin_credentials`, 설정의 이메일과 비밀번호로 기동할 때 계정을 맞춤, 연속으로 실패하면 거부(일부 ADR 074로 대체)(일부 ADR 075로 대체) |
 | [071. 발행 48시간을 넘긴 기사는 수집하지 않음](071-발행-48시간을-넘긴-기사는-수집하지-않음.md) | 수집할 때 거름, story를 닫는 기준과 같은 값, 24시간과 story-service에서 거르는 안을 고르지 않은 이유 |
 | [072. 사진 설명만 내는 언론사의 Naver 기사는 언론사 코드로 거름](072-사진-설명만-내는-언론사의-Naver-기사는-언론사-코드로-거름.md) | Naver 뉴스 주소의 언론사 코드 077과 091을 제외, 제목의 언어와 길이로 거르는 안을 고르지 않은 이유 |
+| [073. story의 병합과 부착은 기사 쌍의 코사인으로 판정](073-story의-병합과-부착은-기사-쌍의-코사인으로-판정.md) | 기사 쌍 평균 코사인을 centroid의 내적으로 계산, 점수에서 centroid를 뺌, 분리 요청의 확인도 같은 값으로 바꿈, 규칙 다섯을 저장된 기사로 재현한 비교 |
 | [074. 관리자는 전용 테이블에 두고 아이디와 비밀번호로 로그인](074-관리자는-전용-테이블에-두고-아이디와-비밀번호로-로그인.md) | `users`와 나눈 `admins`, 이메일 대신 로그인 아이디, 설정을 바꿔도 유지되는 식별자와 채널 바인딩, 관리자의 이메일을 비우는 안과 지어내는 안을 고르지 않은 이유 |
 | [075. 관리자 로그인은 아이디가 맞을 때만 비밀번호를 비교함](075-관리자-로그인은-아이디가-맞을-때만-비밀번호를-비교함.md) | 로그인 요청이 몰려도 다른 API가 답하게 함, 실패를 바로 답해 걸리는 시간으로 아이디가 드러나는 점을 감수함, 늦게 답하는 안과 요청마다 해시를 계산하는 안을 고르지 않은 이유 |
 | [076. Google 검색어에 48시간의 기간 조건을 붙임](076-Google-검색어에-48시간의-기간-조건을-붙임.md) | 관련도 순 100건에서 새 기사가 빠지지 않게 `when:`을 붙임, 조건 없이 거르기만 하는 안을 고르지 않은 이유 |
