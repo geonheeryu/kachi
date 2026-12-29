@@ -329,7 +329,7 @@ GET /oauth2/authorization/{registrationId}
 
 OAuth2 authorization request는 서버 세션 대신 서명된 쿠키에 저장한다.
 성공 후 token은 redirect URI fragment로 전달한다.
-실패하면 같은 redirect URI에 `error` 파라미터로 사유를 전달한다.
+token을 발급하기 전에 실패하면 같은 redirect URI에 `error` 파라미터로 사유를 전달한다.
 
 | `error` | 뜻 |
 | --- | --- |
