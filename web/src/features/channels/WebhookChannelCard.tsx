@@ -58,7 +58,14 @@ export function WebhookChannelCard({
             >
               주소 바꾸기
             </Button>
-            <Button onClick={() => setMode('disconnect')}>연결 끊기</Button>
+            <Button
+              onClick={() => {
+                disconnect.reset()
+                setMode('disconnect')
+              }}
+            >
+              연결 끊기
+            </Button>
           </div>
         )}
       </div>

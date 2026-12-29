@@ -43,6 +43,23 @@ test('채널을 연결하고 주소를 바꾸고 끊는다', async ({ page }) =>
   await expect(card(page, 'Slack').getByText('연결하지 않음')).toBeVisible()
 })
 
+test('연결을 끊다가 실패하면 알리고 확인을 다시 열면 지난 실패를 지운다', async ({ page }) => {
+  await login(page)
+  await page.goto('/channels')
+  await connect(page, 'Slack', SLACK_URL)
+  await page.route('**/api/v1/me/channel-bindings/**', (route) => route.fulfill({ status: 502 }))
+  const slack = card(page, 'Slack')
+
+  await slack.getByRole('button', { name: '연결 끊기' }).click()
+  await slack.getByRole('button', { name: '끊기', exact: true }).click()
+  await expect(slack.getByRole('alert')).toContainText('다시 시도해 주세요')
+  await slack.getByRole('button', { name: '취소' }).click()
+  await slack.getByRole('button', { name: '연결 끊기' }).click()
+
+  await expect(slack.getByRole('button', { name: '끊기', exact: true })).toBeVisible()
+  await expect(slack.getByRole('alert')).toHaveCount(0)
+})
+
 test('다시 조회하다가 실패해도 입력하던 주소를 지우지 않는다', async ({ page }) => {
   await page.clock.install()
   await login(page)
