@@ -20,6 +20,7 @@ Kachi는 사용자가 등록한 관심 키워드를 기준으로 뉴스와 시�
 | Build | Gradle Kotlin DSL | - |
 | Database | MySQL, MongoDB | - |
 | Cache / Messaging | Redis, Kafka | - |
+| Web | React, TypeScript | 19, 6.0 |
 | Architecture | Hexagonal Architecture, Domain Model Pattern | - |
 
 세부 기술 선택과 트레이드오프는 [문서](./docs)를 기준으로 관리한다.

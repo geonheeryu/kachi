@@ -1,6 +1,9 @@
+import { once } from 'node:events'
+import { type AddressInfo, createServer } from 'node:net'
 import { defineConfig } from '@playwright/test'
 
-const PORT = 5174
+// 다른 작업 폴더의 시험과 겹치지 않는 포트. worker process는 환경변수로 같은 값을 받는다.
+const PORT = (process.env.KACHI_WEB_TEST_PORT ??= await freePort())
 
 export default defineConfig({
   testDir: 'e2e',
@@ -22,3 +25,12 @@ export default defineConfig({
     reuseExistingServer: false,
   },
 })
+
+async function freePort(): Promise<string> {
+  const server = createServer().listen(0)
+  await once(server, 'listening')
+  const { port } = server.address() as AddressInfo
+  server.close()
+  await once(server, 'close')
+  return String(port)
+}

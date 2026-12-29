@@ -1,5 +1,16 @@
+import java.util.concurrent.Callable
+import org.gradle.api.tasks.options.Option
+
 plugins {
     base
+}
+
+/** `./gradlew test --tests <이름>`이 다른 모듈의 JUnit 시험을 고를 때 화면의 검사를 건너뛰는 묶음 task. */
+abstract class WebTest : DefaultTask() {
+
+    @get:Internal
+    @get:Option(option = "tests", description = "JUnit 시험의 이름")
+    abstract val junitTests: ListProperty<String>
 }
 
 description = "사용자의 웹 화면(React, TypeScript)"
@@ -51,11 +62,11 @@ val browserTest by tasks.registering(Exec::class) {
     commandLine("npm", "run", "e2e")
 }
 
-// `./gradlew test`가 서버 코드와 함께 화면도 검사한다.
-tasks.register("test") {
+// `./gradlew test`가 서버 코드와 함께 부르는 화면의 검사
+tasks.register<WebTest>("test") {
     description = "화면의 빌드, 타입 검사, lint, 브라우저 시험을 모두 돌린다."
     group = "verification"
-    dependsOn(bundle, typeCheck, lint, browserTest)
+    dependsOn(Callable { if (junitTests.get().isEmpty()) listOf(bundle, typeCheck, lint, browserTest) else emptyList() })
 }
 
 tasks.assemble { dependsOn(bundle) }
