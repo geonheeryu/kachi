@@ -2,7 +2,10 @@ import { ApiError } from './client'
 
 const MESSAGES = new Map([
   ['NETWORK', '서버에 연결할 수 없습니다. 인터넷 연결을 확인하고 다시 시도해 주세요.'],
+  ['CHANNEL_BINDING_NOT_FOUND', '이미 연결이 끊긴 채널입니다.'],
+  ['INVALID_CHANNEL_ADDRESS', '주소의 형식이 맞지 않습니다. 복사한 주소를 처음부터 끝까지 붙여 넣어 주세요.'],
   ['INACTIVE_USER', '사용할 수 없는 계정입니다.'],
+  ['INVALID_REQUEST', '입력한 값을 다시 확인해 주세요.'],
 ])
 
 const UNKNOWN_MESSAGE = '처리하지 못했습니다. 잠시 뒤 다시 시도해 주세요.'

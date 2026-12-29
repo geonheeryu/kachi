@@ -1,15 +1,20 @@
 import { randomUUID } from 'node:crypto'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { Plugin } from 'vite'
-import type { Me } from '../src/api/types'
+import type { Channel, ChannelBinding, Me } from '../src/api/types'
 
 const SESSION_COOKIE = 'fake-session'
 const CSRF_HEADER = 'X-CSRF-TOKEN'
+const WEBHOOK_PREFIXES: Partial<Record<Channel, string[]>> = {
+  SLACK: ['https://hooks.slack.com/'],
+  DISCORD: ['https://discord.com/api/webhooks/', 'https://discordapp.com/api/webhooks/'],
+}
 
 /** 브라우저 하나의 로그인 상태와 데이터. */
 interface FakeSession {
   me: Me
   csrfToken: string
+  bindings: ChannelBinding[]
 }
 
 /** 응답으로 내보낼 오류. */
@@ -36,13 +41,19 @@ export function fakeGateway(): Plugin {
     name: 'fake-gateway',
     configureServer(server) {
       server.middlewares.use((request, response, next) => {
-        if (!handle(sessions, request, response)) next()
+        handle(sessions, request, response).then((handled) => {
+          if (!handled) next()
+        }, next)
       })
     },
   }
 }
 
-function handle(sessions: Map<string, FakeSession>, request: IncomingMessage, response: ServerResponse): boolean {
+async function handle(
+  sessions: Map<string, FakeSession>,
+  request: IncomingMessage,
+  response: ServerResponse,
+): Promise<boolean> {
   const path = new URL(request.url ?? '/', 'http://localhost').pathname
   const method = request.method ?? 'GET'
 
@@ -78,7 +89,7 @@ function handle(sessions: Map<string, FakeSession>, request: IncomingMessage, re
       return true
     }
 
-    const result = route(session, method, path)
+    const result = route(session, method, path, await bodyOf(request))
     send(response, result.status, result.data === undefined ? undefined : success(result.data))
   } catch (error) {
     if (!(error instanceof FakeError)) throw error
@@ -91,14 +102,60 @@ function handle(sessions: Map<string, FakeSession>, request: IncomingMessage, re
   return true
 }
 
-function route(session: FakeSession, method: string, path: string): { status: number; data?: unknown } {
-  switch (`${method} ${path}`) {
-    case 'GET /api/v1/me':
-      return { status: 200, data: session.me }
-    case 'GET /csrf':
-      return { status: 200, data: { headerName: CSRF_HEADER, token: session.csrfToken } }
+function route(
+  session: FakeSession,
+  method: string,
+  path: string,
+  body: Record<string, unknown>,
+): { status: number; data?: unknown } {
+  const [, resource, id] = /^\/api\/v1\/me(?:\/(channel-bindings)(?:\/([^/]+))?)?$/.exec(path) ?? []
+
+  switch (`${method} ${resource ?? 'me'}${id === undefined ? '' : '/id'}`) {
+    case 'GET me':
+      if (path === '/api/v1/me') return { status: 200, data: session.me }
+      break
+    case 'GET channel-bindings':
+      return { status: 200, data: session.bindings }
+    case 'PUT channel-bindings/id':
+      return { status: 200, data: bind(session, id as Channel, body) }
+    case 'DELETE channel-bindings/id':
+      revoke(session, id as Channel)
+      return { status: 204 }
+  }
+  if (path === '/csrf') {
+    return { status: 200, data: { headerName: CSRF_HEADER, token: session.csrfToken } }
   }
   throw new FakeError(404, 'NOT_FOUND', '없는 경로입니다')
+}
+
+function textOf(value: unknown): string {
+  return typeof value === 'string' ? value.trim() : ''
+}
+
+function bind(session: FakeSession, channel: Channel, body: Record<string, unknown>): ChannelBinding {
+  const url = textOf(body.webhookUrl)
+  if (!WEBHOOK_PREFIXES[channel]?.some((prefix) => url.startsWith(prefix) && url.length > prefix.length)) {
+    throw new FakeError(400, 'INVALID_CHANNEL_ADDRESS', '채널 주소의 형식이 아닙니다')
+  }
+  const binding: ChannelBinding = {
+    channel,
+    status: 'ACTIVE',
+    addressMasked: `${new URL(url).origin}/****${url.slice(-4)}`,
+    boundAt: new Date().toISOString(),
+    revokedAt: null,
+  }
+  session.bindings = [...session.bindings.filter((it) => it.channel !== channel), binding]
+  return binding
+}
+
+function revoke(session: FakeSession, channel: Channel): void {
+  const binding = session.bindings.find((it) => it.channel === channel)
+  if (binding === undefined) {
+    throw new FakeError(404, 'CHANNEL_BINDING_NOT_FOUND', '채널 바인딩을 찾을 수 없습니다')
+  }
+  binding.status = 'REVOKED'
+  binding.addressMasked = null
+  binding.revokedAt = new Date().toISOString()
 }
 
 function newSession(provider: string): FakeSession {
@@ -113,6 +170,7 @@ function newSession(provider: string): FakeSession {
       registeredAt: new Date().toISOString(),
     },
     csrfToken: randomUUID(),
+    bindings: [],
   }
 }
 
@@ -121,6 +179,13 @@ function cookieOf(request: IncomingMessage, name: string): string | undefined {
     ?.split('; ')
     .find((it) => it.startsWith(`${name}=`))
     ?.slice(name.length + 1)
+}
+
+async function bodyOf(request: IncomingMessage): Promise<Record<string, unknown>> {
+  const chunks: Buffer[] = []
+  for await (const chunk of request) chunks.push(chunk as Buffer)
+  const text = Buffer.concat(chunks).toString('utf8')
+  return text === '' ? {} : (JSON.parse(text) as Record<string, unknown>)
 }
 
 function success(data: unknown): unknown {
