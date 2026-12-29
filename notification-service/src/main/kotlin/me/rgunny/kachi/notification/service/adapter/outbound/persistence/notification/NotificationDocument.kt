@@ -23,6 +23,10 @@ import org.springframework.data.mongodb.core.mapping.Document
     CompoundIndex(
         name = "idx_notifications_stalled",
         def = "{'status': 1, 'lastTransitionAt': 1, '_id': 1}"
+    ),
+    CompoundIndex(
+        name = "idx_notifications_received",
+        def = "{'recipientId': 1, 'status': 1, 'requestedAt': -1, '_id': -1}"
     )
 )
 data class NotificationDocument(

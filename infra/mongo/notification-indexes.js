@@ -37,6 +37,15 @@ database.notifications.createIndex(
   }
 );
 
+// 수신자가 받은 알림을 최근 순으로 읽는 조회의 인덱스
+database.notifications.createIndex(
+  { recipientId: 1, status: 1, requestedAt: -1, _id: -1 },
+  {
+    name: "idx_notifications_received",
+    background: true
+  }
+);
+
 database.notification_histories.createIndex(
   { notificationId: 1, createdAt: 1 },
   {
