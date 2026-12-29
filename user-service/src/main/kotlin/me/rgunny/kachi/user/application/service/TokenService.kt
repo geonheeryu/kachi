@@ -50,12 +50,9 @@ class TokenService(
 
     override fun refresh(command: RefreshTokenCommand): RefreshTokenResult {
         // 1. refresh token의 서명과 만료 시간을 검증한다.
-        if (!tokenPort.isValid(command.refreshToken)) {
-            throw InvalidTokenException()
-        }
+        val claims = tokenPort.parseToken(command.refreshToken) ?: throw InvalidTokenException()
 
         // 2. API 인증용 access token이 아니라 재발급용 refresh token인지 확인한다.
-        val claims = tokenPort.parseToken(command.refreshToken)
         if (claims.type != TokenType.REFRESH) {
             throw InvalidTokenException("refresh token이 필요합니다")
         }
@@ -95,12 +92,9 @@ class TokenService(
 
     override fun logout(command: LogoutCommand) {
         // 1. refresh token의 서명과 만료 시간을 검증한다.
-        if (!tokenPort.isValid(command.refreshToken)) {
-            throw InvalidTokenException()
-        }
+        val claims = tokenPort.parseToken(command.refreshToken) ?: throw InvalidTokenException()
 
         // 2. 로그아웃은 서버가 관리하는 refresh token만 폐기한다.
-        val claims = tokenPort.parseToken(command.refreshToken)
         if (claims.type != TokenType.REFRESH) {
             throw InvalidTokenException("refresh token이 필요합니다")
         }

@@ -18,12 +18,9 @@ class AccessTokenAuthenticationService(
 
     override fun authenticate(accessToken: String): AccessTokenAuthentication? {
         // 1. 서명, 만료 시간, 필수 claim이 유효한 token만 인증 대상으로 본다.
-        if (!tokenPort.isValid(accessToken)) {
-            return null
-        }
+        val claims = tokenPort.parseToken(accessToken) ?: return null
 
         // 2. API 인증에는 access token만 사용한다.
-        val claims = tokenPort.parseToken(accessToken)
         val role = claims.role
         if (claims.type != TokenType.ACCESS || role == null) {
             return null
