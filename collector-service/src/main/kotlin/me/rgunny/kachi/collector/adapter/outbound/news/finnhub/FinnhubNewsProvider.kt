@@ -35,10 +35,10 @@ class FinnhubNewsProvider(
             .uri { uriBuilder ->
                 uriBuilder
                     .path(settings.companyNewsPath)
-                    .queryParam("symbol", symbol)
+                    .queryParam("symbol", "{symbol}")
                     .queryParam("from", from)
                     .queryParam("to", to)
-                    .build()
+                    .build(symbol)
             }
             .header(FINNHUB_TOKEN_HEADER, settings.apiKey)
             .retrieve()

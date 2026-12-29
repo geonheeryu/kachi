@@ -15,7 +15,10 @@ import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Nested
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
+import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.CsvSource
 import org.springframework.http.HttpStatus
+import org.springframework.web.reactive.function.client.ClientRequest
 import org.springframework.web.reactive.function.client.ClientResponse
 import org.springframework.web.reactive.function.client.ExchangeFunction
 import org.springframework.web.reactive.function.client.WebClient
@@ -82,6 +85,33 @@ class GoogleNewsRssProviderTest {
             assertEquals("NVIDIA 실적 발표 Kachi News", articles[0].excerpt)
             assertEquals("NVIDIA 신제품 공개엔비디아 신형 GPU", articles[1].excerpt)
             assertEquals("ko", articles[0].language)
+        }
+
+        @ParameterizedTest
+        @CsvSource(
+            "S&P 500, S%26P%20500",
+            "C++, C%2B%2B",
+            "50%, 50%25",
+            "{TESLA}, %7BTESLA%7D"
+        )
+        @DisplayName("키워드의 특수 문자를 인코딩해 검색어 하나로 보낸다")
+        fun encodeKeyword(value: String, encoded: String) = runBlocking {
+            lateinit var request: ClientRequest
+            val provider = GoogleNewsConfig().googleNewsRssProvider(
+                googleNewsWebClient = WebClient.builder()
+                    .baseUrl(properties.baseUrl)
+                    .exchangeFunction {
+                        request = it
+                        Mono.just(ClientResponse.create(HttpStatus.OK).body("<rss><channel></channel></rss>").build())
+                    }
+                    .build(),
+                properties = properties,
+                metrics = CollectorMetrics(registry)
+            )
+
+            provider.collect(CollectedKeyword.of(value))
+
+            assertEquals("q=$encoded&hl=ko&gl=KR&ceid=KR:ko", request.url().rawQuery)
         }
 
         @Test

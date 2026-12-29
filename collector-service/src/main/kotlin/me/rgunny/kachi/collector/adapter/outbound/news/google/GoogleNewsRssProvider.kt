@@ -34,11 +34,11 @@ class GoogleNewsRssProvider(
             .uri { uriBuilder ->
                 uriBuilder
                     .path(settings.rssSearchPath)
-                    .queryParam("q", keyword.value)
+                    .queryParam("q", "{keyword}")
                     .queryParam("hl", settings.languageCode)
                     .queryParam("gl", settings.countryCode)
                     .queryParam("ceid", "${settings.countryCode}:${settings.languageCode}")
-                    .build()
+                    .build(keyword.value)
             }
             .retrieve()
             .bodyToMono(String::class.java)

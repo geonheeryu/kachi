@@ -15,6 +15,8 @@ import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Nested
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
+import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.CsvSource
 import org.springframework.http.HttpStatus
 import org.springframework.web.reactive.function.client.ClientRequest
 import org.springframework.web.reactive.function.client.ClientResponse
@@ -95,6 +97,22 @@ class FinnhubNewsProviderTest {
             assertEquals("api-key", request.headers().getFirst("X-Finnhub-Token"))
             assertEquals("/api/v1/company-news", request.url().path)
             assertEquals("symbol=NVDA&from=2026-05-23&to=2026-05-30", request.url().query)
+        }
+
+        @ParameterizedTest
+        @CsvSource(
+            "S&P 500, S%26P%20500",
+            "C++, C%2B%2B",
+            "50%, 50%25",
+            "{TESLA}, %7BTESLA%7D"
+        )
+        @DisplayName("키워드의 특수 문자를 인코딩해 symbol 하나로 보낸다")
+        fun encodeKeyword(value: String, encoded: String) = runBlocking {
+            val exchange = CapturingExchangeFunction("[]")
+
+            providerOf(exchange).collect(CollectedKeyword.of(value))
+
+            assertEquals("symbol=$encoded&from=2026-05-23&to=2026-05-30", exchange.request.url().rawQuery)
         }
 
         @Test

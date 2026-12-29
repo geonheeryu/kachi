@@ -31,11 +31,11 @@ class NaverNewsSearchProvider(
             .uri { uriBuilder ->
                 uriBuilder
                     .path(settings.newsSearchPath)
-                    .queryParam("query", keyword.value)
+                    .queryParam("query", "{keyword}")
                     .queryParam("display", settings.display)
                     .queryParam("start", settings.start)
                     .queryParam("sort", settings.sort)
-                    .build()
+                    .build(keyword.value)
             }
             .header(NAVER_CLIENT_ID_HEADER, settings.clientId)
             .header(NAVER_CLIENT_SECRET_HEADER, settings.clientSecret)
