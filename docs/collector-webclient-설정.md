@@ -43,6 +43,7 @@ provider bean에는 `@Qualifier`로 주입 대상을 명시한다.
 fun googleNewsRssProvider(
     @Qualifier("googleNewsWebClient") googleNewsWebClient: WebClient,
     properties: GoogleNewsProperties,
+    newsCollectionProperties: NewsCollectionProperties,
     metrics: CollectorMetrics,
 ): NewsProviderPort = MeteredNewsProvider(
     delegate = GoogleNewsRssProvider(
@@ -50,7 +51,8 @@ fun googleNewsRssProvider(
         settings = GoogleNewsSettings(
             rssSearchPath = properties.rssSearchPath,
             languageCode = properties.languageCode,
-            countryCode = properties.countryCode
+            countryCode = properties.countryCode,
+            searchPeriod = newsCollectionProperties.maxAge
         ),
         metrics = metrics
     ),
@@ -137,6 +139,12 @@ kachi:
 | `read-timeout` | `5s` | RSS XML body read 정지를 방어한다. |
 | `write-timeout` | `5s` | 공통 기본값을 따른다. GET 요청이라 영향은 작다. |
 | `max-in-memory-size` | `524288` | RSS XML body를 문자열로 받으므로 512KB 상한을 둔다. |
+
+검색어 끝에 `kachi.collector.news.max-age`의 기간 조건을 붙인다.
+
+```text
+q={키워드} when:48h
+```
 
 Google RSS 요청에서는 지역/언어 설정을 다음 query parameter로 사용한다.
 
@@ -233,4 +241,4 @@ Finnhub 응답 변환 기준:
 | RSS XML 평균/최대 크기 | `max-in-memory-size` |
 | 수집 실행 1회 전체 소요 시간 | provider timeout, 병렬도 |
 
-provider adapter는 timeout, 429, 5xx, XML 파싱 실패를 `ProviderFailureReason`으로 분류해 던진다. 분류 기준은 ADR 009에 있다.
+provider adapter는 timeout, 429, 5xx, XML 파싱 실패를 `ProviderFailureReason`으로 분류해 던진다.
