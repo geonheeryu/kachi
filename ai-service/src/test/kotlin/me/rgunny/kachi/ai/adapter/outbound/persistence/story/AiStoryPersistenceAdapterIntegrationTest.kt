@@ -232,7 +232,6 @@ class AiStoryPersistenceAdapterIntegrationTest : PersistenceAdapterIntegrationTe
             storyAdapter.save(AiTestFixture.aiStory())
 
             val indexes = MongoIndexes(mongoTemplate)
-            indexes.createDeclared(AiStoryMongoDocument::class)
 
             val chosen = indexes.chosenFor(
                 AiStoryMongoDocument::class,
