@@ -23,6 +23,9 @@ export class ApiError extends Error {
   }
 }
 
+/** 응답을 기다리는 시간(ms). gateway가 서비스를 기다리는 시간보다 길다. */
+const RESPONSE_TIMEOUT_MS = 30_000
+
 let csrfToken: Promise<CsrfToken> | undefined
 
 /** 세션이 바뀌어 CSRF token을 다시 받아야 할 때 부르는 함수. */
@@ -68,6 +71,7 @@ async function send<T>(method: Method, path: string, headers: Record<string, str
       ...headers,
     },
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    signal: AbortSignal.timeout(RESPONSE_TIMEOUT_MS),
   }).catch(() => {
     throw new ApiError(0, 'NETWORK')
   })

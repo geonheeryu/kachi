@@ -60,29 +60,46 @@ test('연결을 끊다가 실패하면 알리고 확인을 다시 열면 지난 
   await expect(slack.getByRole('alert')).toHaveCount(0)
 })
 
-test('연결을 끊는 중에 취소해도 뒤늦은 실패를 알린다', async ({ page }) => {
+test('요청이 끝날 때까지 채널 카드의 다른 조작을 막는다', async ({ page }) => {
   await login(page)
   await page.goto('/channels')
   await connect(page, 'Slack', SLACK_URL)
-  let fail = (): void => {}
-  const failed = new Promise<void>((resolve) => {
-    fail = resolve
-  })
-  await page.route('**/api/v1/me/channel-bindings/**', async (route) => {
-    await failed
-    await route.fulfill({ status: 502 })
-  })
+  const answer = await holdRequests(page, '**/api/v1/me/channel-bindings/**')
   const slack = card(page, 'Slack')
+
+  await slack.getByRole('button', { name: '주소 바꾸기' }).click()
+  await slack.getByLabel('Slack webhook 주소').fill(SLACK_URL)
+  await slack.getByRole('button', { name: '바꾸기' }).click()
+  await expect(slack.getByRole('button', { name: '바꾸기' })).toBeDisabled()
+  await expect(slack.getByRole('button', { name: '취소' })).toBeDisabled()
+  await expect(slack.getByLabel('Slack webhook 주소')).not.toBeEditable()
+  answer()
+  await expect(slack.getByRole('alert')).toContainText('다시 시도해 주세요')
+  await slack.getByRole('button', { name: '취소' }).click()
+
+  await slack.getByRole('button', { name: '연결 끊기' }).click()
+  await expect(slack.getByRole('alert')).toHaveCount(0)
+})
+
+test('끊다가 실패한 뒤 다른 창에서 끊은 채널을 다시 연결하면 지난 실패를 지운다', async ({ page, context }) => {
+  await login(page)
+  await page.goto('/channels')
+  await connect(page, 'Slack', SLACK_URL)
+  const other = await context.newPage()
+  await other.goto('/channels')
+  const slack = card(page, 'Slack')
+  // 처리한 뒤에 응답이 끊긴 요청
+  await page.route('**/api/v1/me/channel-bindings/SLACK', async (route) => {
+    await disconnect(other, 'Slack')
+    await route.fulfill({ status: 502 })
+  }, { times: 1 })
 
   await slack.getByRole('button', { name: '연결 끊기' }).click()
   await slack.getByRole('button', { name: '끊기', exact: true }).click()
-  await slack.getByRole('button', { name: '취소' }).click()
-  await slack.getByRole('button', { name: '연결 끊기' }).click()
-  await expect(slack.getByRole('button', { name: '끊기', exact: true })).toBeDisabled()
-  await slack.getByRole('button', { name: '취소' }).click()
-  fail()
-
   await expect(slack.getByRole('alert')).toContainText('다시 시도해 주세요')
+  await connect(page, 'Slack', SLACK_URL)
+
+  await expect(slack.getByRole('alert')).toHaveCount(0)
 })
 
 test('다시 조회하다가 실패해도 입력하던 주소를 지우지 않는다', async ({ page }) => {
@@ -166,8 +183,27 @@ async function submitWebhook(page: Page, channel: string, url: string): Promise<
   await card(page, channel).getByRole('button', { name: '연결' }).click()
 }
 
+async function disconnect(page: Page, channel: string): Promise<void> {
+  await card(page, channel).getByRole('button', { name: '연결 끊기' }).click()
+  await card(page, channel).getByRole('button', { name: '끊기', exact: true }).click()
+  await expect(card(page, channel).getByText('연결하지 않음')).toBeVisible()
+}
+
 async function expectNoOverflow(page: Page): Promise<void> {
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
+}
+
+/** [url]로 가는 요청을 붙잡고, 부르면 모두 502로 답하는 함수를 돌려주는 함수. */
+async function holdRequests(page: Page, url: string): Promise<() => void> {
+  let answer = (): void => {}
+  const answered = new Promise<void>((resolve) => {
+    answer = resolve
+  })
+  await page.route(url, async (route) => {
+    await answered
+    await route.fulfill({ status: 502 })
+  })
+  return answer
 }
 
 /** 다른 창에 갔다가 돌아와 시작된 조회를 재시도까지 모두 실패하게 하고 실패한 횟수를 돌려주는 함수. */

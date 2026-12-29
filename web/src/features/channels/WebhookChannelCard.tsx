@@ -19,16 +19,12 @@ export function WebhookChannelCard({
   const name = CHANNEL_NAMES[channel]
   const editing = binding === undefined || mode === 'edit'
 
-  // 진행 중인 요청을 빼고 지우는 지난 결과
-  const clearResults = (): void => {
-    for (const request of [connect, disconnect]) {
-      if (!request.isPending) {
-        request.reset()
-      }
-    }
-  }
+  // 끝날 때까지 이 카드의 다른 조작을 막는 요청
+  const pending = connect.isPending || disconnect.isPending
+
   const open = (next: 'view' | 'edit' | 'disconnect'): void => {
-    clearResults()
+    connect.reset()
+    disconnect.reset()
     setMode(next)
   }
 
@@ -39,7 +35,7 @@ export function WebhookChannelCard({
     if (typeof webhookUrl !== 'string') {
       return
     }
-    clearResults()
+    disconnect.reset()
     connect.mutate(webhookUrl.trim(), {
       onSuccess: () => {
         form.reset()
@@ -93,16 +89,21 @@ export function WebhookChannelCard({
               name="webhookUrl"
               type="url"
               required
+              readOnly={pending}
               maxLength={512}
               autoComplete="off"
               spellCheck={false}
               placeholder={placeholder}
               className="min-h-10 min-w-0 flex-1 basis-64 rounded-md border border-line bg-canvas px-3 text-sm"
             />
-            <Button type="submit" look="primary" disabled={connect.isPending}>
+            <Button type="submit" look="primary" disabled={pending}>
               {binding === undefined ? '연결' : '바꾸기'}
             </Button>
-            {binding !== undefined && <Button onClick={() => open('view')}>취소</Button>}
+            {binding !== undefined && (
+              <Button disabled={pending} onClick={() => open('view')}>
+                취소
+              </Button>
+            )}
           </div>
         </form>
       )}
@@ -114,15 +115,14 @@ export function WebhookChannelCard({
           </p>
           <Button
             look="danger"
-            disabled={disconnect.isPending}
-            onClick={() => {
-              clearResults()
-              disconnect.mutate(undefined, { onSuccess: () => setMode('view') })
-            }}
+            disabled={pending}
+            onClick={() => disconnect.mutate(undefined, { onSuccess: () => setMode('view') })}
           >
             끊기
           </Button>
-          <Button onClick={() => open('view')}>취소</Button>
+          <Button disabled={pending} onClick={() => open('view')}>
+            취소
+          </Button>
         </div>
       )}
 
