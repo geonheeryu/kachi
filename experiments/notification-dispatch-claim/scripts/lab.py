@@ -132,7 +132,7 @@ def wait_done(prefix, total, limit):
     end = time.time() + limit
     while time.time() < end:
         current = rows(prefix)
-        if len(current) == total and all(s in ("SENT", "DEAD", "SUPPRESSED") for s, _ in current.values()):
+        if len(current) == total and all(s in ("SENT", "DEAD", "SUPPRESSED", "OUTCOME_UNKNOWN") for s, _ in current.values()):
             return
         time.sleep(1)
 
@@ -252,7 +252,7 @@ def left(prefix, total):
     return {
         "not_saved": total - len(current),
         "never_sent": sum(1 for i in current if i not in sent),
-        "unfinished": sum(1 for s, _ in current.values() if s not in ("SENT", "DEAD", "SUPPRESSED")),
+        "unfinished": sum(1 for s, _ in current.values() if s not in ("SENT", "DEAD", "SUPPRESSED", "OUTCOME_UNKNOWN")),
     }
 
 

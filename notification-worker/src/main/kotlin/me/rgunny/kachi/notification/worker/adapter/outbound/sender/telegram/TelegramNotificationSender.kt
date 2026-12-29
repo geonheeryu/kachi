@@ -9,11 +9,11 @@ import me.rgunny.kachi.notification.domain.retry.FailureCategory
 import me.rgunny.kachi.notification.domain.retry.FailureSource
 import me.rgunny.kachi.notification.domain.retry.RetryFailure
 import me.rgunny.kachi.notification.domain.retry.RetryFailureCode
-import me.rgunny.kachi.notification.worker.adapter.outbound.sender.VendorHttpExceptionClassifier
+import me.rgunny.kachi.notification.worker.adapter.outbound.sender.VendorRequestFailureClassifier
+import me.rgunny.kachi.notification.worker.adapter.outbound.sender.telegram.dto.TelegramOkState
 import me.rgunny.kachi.notification.worker.adapter.outbound.sender.telegram.dto.TelegramSendMessageResult
 import org.slf4j.LoggerFactory
 import org.springframework.http.HttpStatusCode
-import org.springframework.web.reactive.function.client.WebClientRequestException
 
 /**
  * Telegram Bot API sendMessage 기반 NotificationSender adapter.
@@ -34,7 +34,16 @@ class TelegramNotificationSender internal constructor(
         require(command.channel == NotificationChannel.TELEGRAM) {
             "TelegramNotificationSender only supports TELEGRAM channel"
         }
-        require(command.message.isNotBlank()) { "message must not be blank" }
+        if (command.message.isBlank()) {
+            return SendNotificationResult.PermanentFailure(
+                RetryFailure.external(
+                    code = "TELEGRAM_BLANK_MESSAGE",
+                    message = "telegram sendMessage message must not be blank",
+                    source = FailureSource.VENDOR,
+                    category = FailureCategory.VALIDATION_ERROR,
+                )
+            )
+        }
 
         if (command.address.isBlank()) {
             return SendNotificationResult.PermanentFailure(
@@ -67,32 +76,8 @@ class TelegramNotificationSender internal constructor(
             classify(response)
         } catch (exception: CancellationException) {
             throw exception
-        } catch (exception: WebClientRequestException) {
-            if (VendorHttpExceptionClassifier.isTimeout(exception)) {
-                return SendNotificationResult.TransientFailure(
-                    RetryFailure.of(RetryFailureCode.VENDOR_TIMEOUT, "telegram sendMessage timeout"),
-                )
-            }
-
-            SendNotificationResult.TransientFailure(
-                RetryFailure.external(
-                    code = "TELEGRAM_SEND_MESSAGE_REQUEST_FAILED",
-                    message = "telegram sendMessage request failed. exception=${VendorHttpExceptionClassifier.exceptionNames(exception)}",
-                    source = FailureSource.NETWORK,
-                    category = FailureCategory.TRANSIENT_ERROR,
-                )
-            )
         } catch (exception: Exception) {
-            val exceptionNames = VendorHttpExceptionClassifier.exceptionNames(exception)
-            log.warn("telegram sendMessage failed by unexpected exception. exception={}", exceptionNames)
-            SendNotificationResult.TransientFailure(
-                RetryFailure.external(
-                    code = "TELEGRAM_SEND_MESSAGE_UNKNOWN_ERROR",
-                    message = "telegram sendMessage unknown error. exception=$exceptionNames",
-                    source = FailureSource.VENDOR,
-                    category = FailureCategory.UNKNOWN,
-                )
-            )
+            classifyRequestFailure(exception)
         }
     }
 
@@ -100,7 +85,14 @@ class TelegramNotificationSender internal constructor(
         val status = HttpStatusCode.valueOf(response.statusCode)
 
         return when {
-            status.is2xxSuccessful && response.ok -> SendNotificationResult.Success()
+            status.is2xxSuccessful && response.ok == TelegramOkState.OK -> SendNotificationResult.Success()
+            status.is2xxSuccessful && response.ok == TelegramOkState.UNCONFIRMED -> SendNotificationResult.OutcomeUnknown(
+                RetryFailure.of(
+                    code = RetryFailureCode.VENDOR_OUTCOME_UNKNOWN,
+                    message = "telegram sendMessage outcome unknown. status=${response.statusCode}, ok unconfirmed",
+                    statusCode = response.statusCode,
+                )
+            )
             response.errorCode == HTTP_TOO_MANY_REQUESTS || response.statusCode == HTTP_TOO_MANY_REQUESTS -> {
                 SendNotificationResult.RateLimited(
                     RetryFailure.of(
@@ -111,6 +103,13 @@ class TelegramNotificationSender internal constructor(
                     )
                 )
             }
+            VendorRequestFailureClassifier.isOutcomeUnknownStatus(response.statusCode) -> SendNotificationResult.OutcomeUnknown(
+                RetryFailure.of(
+                    code = RetryFailureCode.VENDOR_OUTCOME_UNKNOWN,
+                    message = failureMessage("telegram sendMessage outcome unknown", response),
+                    statusCode = response.statusCode,
+                )
+            )
             status.is5xxServerError -> SendNotificationResult.TransientFailure(
                 RetryFailure.of(
                     code = RetryFailureCode.VENDOR_TRANSIENT_ERROR,
@@ -128,6 +127,15 @@ class TelegramNotificationSender internal constructor(
                 )
             )
         }
+    }
+
+    private fun classifyRequestFailure(exception: Exception): SendNotificationResult {
+        return VendorRequestFailureClassifier.classify(
+            exception = exception,
+            operation = "telegram sendMessage",
+            requestFailedCode = "TELEGRAM_SEND_MESSAGE_REQUEST_FAILED",
+            log = log,
+        )
     }
 
     private fun permanentFailureCategory(response: TelegramSendMessageResult): FailureCategory {

@@ -1,26 +1,27 @@
 package me.rgunny.kachi.notification.worker.adapter.outbound.sender
 
 import io.netty.channel.ConnectTimeoutException
-import io.netty.handler.timeout.ReadTimeoutException
-import io.netty.handler.timeout.WriteTimeoutException
-import java.net.SocketTimeoutException
 import java.util.Collections
 import java.util.IdentityHashMap
-import java.util.concurrent.TimeoutException
 
 /**
- * vendor HTTP 호출 중 발생한 예외의 공통 분류기이자 이름 표기.
+ * vendor HTTP 호출의 요청 예외가 요청을 보내기 전의 실패인지 판정하는 공통 분류기.
+ *
+ * vendor별 HTTP status와 body 해석은 각 sender의 몫이고, 여기서는 cause chain만 본다.
  */
 object VendorHttpExceptionClassifier {
 
-    fun isTimeout(exception: Throwable): Boolean {
-        return exception.hasCauseMatching {
-            it is SocketTimeoutException ||
-                it is ConnectTimeoutException ||
-                it is ReadTimeoutException ||
-                it is WriteTimeoutException ||
-                it is TimeoutException
-        }
+    /**
+     * 요청의 첫 바이트가 나가지 않았는지 cause chain의 [RequestNotSentException]으로 판정하는 함수.
+     *
+     * false면 요청이 나갔을 수 있다.
+     */
+    fun isNotSent(exception: Throwable): Boolean {
+        return causeChain(exception).any { it is RequestNotSentException }
+    }
+
+    fun isConnectTimeout(exception: Throwable): Boolean {
+        return causeChain(exception).any { it is ConnectTimeoutException }
     }
 
     /**
@@ -30,10 +31,6 @@ object VendorHttpExceptionClassifier {
      */
     fun exceptionNames(exception: Throwable): String {
         return causeChain(exception).joinToString(separator = "<-") { it.javaClass.simpleName.ifEmpty { it.javaClass.name } }
-    }
-
-    private fun Throwable.hasCauseMatching(predicate: (Throwable) -> Boolean): Boolean {
-        return causeChain(this).any(predicate)
     }
 
     private fun causeChain(exception: Throwable): List<Throwable> {

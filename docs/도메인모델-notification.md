@@ -382,6 +382,8 @@ notification-core가 정의한 표준 실패 코드다. 각 상수가 code/defau
 | `RECIPIENT_RESOLVE_FAILED` | APPLICATION | TRANSIENT_ERROR |
 | `RECIPIENT_RESOLVE_TIMEOUT` | APPLICATION | TIMEOUT |
 
+`VENDOR_TIMEOUT`은 요청을 쓰기 전의 연결 timeout이다. 요청을 쓴 뒤의 응답 timeout은 `VENDOR_OUTCOME_UNKNOWN`이다.
+
 ### 실패 원천(FailureSource)
 
 _Enum_
