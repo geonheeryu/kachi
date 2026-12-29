@@ -60,7 +60,6 @@ ai-service는 요약 중 LLM이 다른 사건으로 판정한 기사들의 분�
 이 서비스는 LLM 판정만으로 나누지 않고 임베딩으로 다시 확인한 뒤, 요청의 모든 기사에 `story.split`(나눔) 또는 `story.split-rejected`(거절)로 답한다.
 
 - 요청 기사들과 남는 기사들의 기사 쌍 평균 코사인이 θ_high(0.70) 미만이면 나눈다.
-- 병합 job이 centroid로 비교하는 동안에는 `split-request.enabled`를 켜지 않는다. 나눈 기사가 다른 story와 합쳐졌다가 다시 나뉘기를 되풀이할 수 있다.
 - 나눈 두 story는 서로를 `noMergeWith`에 기록하고, 병합 job은 한쪽이라도 상대를 가진 쌍을 건너뛴다. 흡수한 story는 흡수된 story의 `noMergeWith`를 물려받고, 금지 상대가 다른 story에 흡수됐으면 `mergedInto`를 따라간 story를 금지 상대로 본다.
 - 운영자 병합은 `noMergeWith`를 무시하고 그 쌍을 지운다. 살아남은 story에는 `autoSplitDisabled`가 남아 이후의 분리 요청을 거절한다.
 - 같은 requestId의 요청은 한 번만 판정한다. 분리 또는 거절, 응답의 outbox 행, requestId 기록이 한 트랜잭션이다.
