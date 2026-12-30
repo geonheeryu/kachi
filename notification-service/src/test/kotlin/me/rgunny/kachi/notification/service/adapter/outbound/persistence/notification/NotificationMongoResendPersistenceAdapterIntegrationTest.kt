@@ -1,7 +1,6 @@
 package me.rgunny.kachi.notification.service.adapter.outbound.persistence.notification
 
 import java.time.Duration
-import java.util.UUID
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
@@ -30,6 +29,7 @@ import me.rgunny.kachi.notification.service.adapter.outbound.persistence.operati
 import me.rgunny.kachi.notification.service.adapter.outbound.persistence.outbox.NotificationMongoOutboxPersistenceAdapter
 import me.rgunny.kachi.notification.service.adapter.outbound.persistence.outbox.NotificationOutboxDocument
 import me.rgunny.kachi.notification.service.adapter.outbound.persistence.outbox.NotificationOutboxDocumentMapper
+import me.rgunny.kachi.notification.service.fixture.NotificationServiceTestFixture.ADMIN_ID
 import me.rgunny.kachi.notification.service.fixture.NotificationServiceTestFixture.NOW
 import me.rgunny.kachi.notification.service.support.MongoIndexes
 import org.junit.jupiter.api.BeforeEach
@@ -241,6 +241,7 @@ class NotificationMongoResendPersistenceAdapterIntegrationTest : PersistenceAdap
 
         assertNull(notificationPersistenceAdapter.findById(resent.created.id))
         assertEquals(0, notificationPersistenceAdapter.findById(original.id)?.resendCount)
+        assertEquals(0, mongoTemplate.count(Query(), NotificationOutboxDocument::class.java).awaitSingle())
     }
 
     private suspend fun assertNotResent(original: Notification, resent: ResentNotification) {
@@ -305,7 +306,6 @@ class NotificationMongoResendPersistenceAdapterIntegrationTest : PersistenceAdap
     }
 
     private companion object {
-        val ADMIN_ID: UUID = UUID.fromString("00000000-0000-0000-0000-000000000001")
         const val CONCURRENT_RESENDS = 4
         val TIMEOUT: Duration = Duration.ofSeconds(10)
     }

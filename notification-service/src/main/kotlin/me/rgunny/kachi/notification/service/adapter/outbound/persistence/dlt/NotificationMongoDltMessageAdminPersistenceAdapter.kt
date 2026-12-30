@@ -85,7 +85,7 @@ class NotificationMongoDltMessageAdminPersistenceAdapter(
         message: NotificationDltMessage,
         operation: NotificationOperation,
     ): NotificationDltMessage? {
-        // 겹친 폐기에서 진 쪽은 다시 하면서 이미 닫힌 메시지를 본다.
+        // 겹친 폐기의 재시도(진 쪽은 이미 닫힌 메시지를 보고 null 반환).
         return retryOnWriteConflict {
             transactionalOperator.executeAndAwait {
                 val discarded = discardIfPending(message)

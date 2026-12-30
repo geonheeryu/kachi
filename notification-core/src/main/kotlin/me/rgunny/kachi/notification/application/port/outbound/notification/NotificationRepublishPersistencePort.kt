@@ -44,7 +44,9 @@ interface NotificationRepublishPersistencePort {
     /**
      * 관리자가 복구한 outbox와 그 알림을 복구의 기록과 한 트랜잭션에 저장하는 함수.
      *
-     * 조건과 반환값은 기록이 없는 저장과 같고, false면 [operation]도 남지 않는다.
+     * [outbox]와 식별자가 같은 `DEAD` 행이 있으면 그 행을 되살린다.
+     * 식별자가 같은 행도 발행이 끝나지 않은 행도 없으면 새로 넣는다.
+     * 둘 다 아니거나, 이 알림의 `PENDING`이나 `PUBLISHING` outbox가 있거나, 알림이 [previous]와 다르면 [operation]을 포함해 아무것도 저장하지 않고 false를 반환한다.
      */
     suspend fun saveRequested(
         notification: Notification,

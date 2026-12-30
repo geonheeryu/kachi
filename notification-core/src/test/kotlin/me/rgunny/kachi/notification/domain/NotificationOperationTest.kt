@@ -1,10 +1,15 @@
 package me.rgunny.kachi.notification.domain
 
-import java.time.Instant
-import java.util.UUID
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertNull
+import me.rgunny.kachi.notification.fixture.NotificationTestFixture.ADMIN_ID
+import me.rgunny.kachi.notification.fixture.NotificationTestFixture.DISPATCH_TOPIC
+import me.rgunny.kachi.notification.fixture.NotificationTestFixture.MESSAGE
+import me.rgunny.kachi.notification.fixture.NotificationTestFixture.NOW
+import me.rgunny.kachi.notification.fixture.NotificationTestFixture.RECIPIENT_ID
+import me.rgunny.kachi.notification.fixture.NotificationTestFixture.REQUESTER
+import me.rgunny.kachi.notification.fixture.NotificationTestFixture.REQUEST_ID
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
 
@@ -76,11 +81,11 @@ class NotificationOperationTest {
 
     private fun notification(): Notification {
         return Notification.request(
-            requestId = "request-1",
-            requester = "notification-routing",
+            requestId = REQUEST_ID,
+            requester = REQUESTER,
             channel = NotificationChannel.SLACK,
-            recipientId = "user-1",
-            message = "hello",
+            recipientId = RECIPIENT_ID,
+            message = MESSAGE,
             origin = NotificationOrigin.NONE,
             now = NOW.minusSeconds(60),
         )
@@ -89,8 +94,8 @@ class NotificationOperationTest {
     private fun deadOutbox(): NotificationOutbox {
         return NotificationOutbox.create(
             notificationId = NotificationId.newId(),
-            topic = "notification.dispatch",
-            partitionKey = "user-1",
+            topic = DISPATCH_TOPIC,
+            partitionKey = RECIPIENT_ID,
             eventPayload = "{}",
             now = NOW.minusSeconds(60),
         )
@@ -100,11 +105,11 @@ class NotificationOperationTest {
 
     private fun dltMessage(): NotificationDltMessage {
         return NotificationDltMessage.record(
-            originalTopic = "notification.dispatch",
+            originalTopic = DISPATCH_TOPIC,
             originalPartition = 0,
             originalOffset = 100,
             originalTimestamp = null,
-            dltTopic = "notification.dispatch.dlt",
+            dltTopic = "$DISPATCH_TOPIC.dlt",
             dltPartition = 0,
             dltOffset = 200,
             consumerGroup = "notification-worker",
@@ -115,10 +120,5 @@ class NotificationOperationTest {
             deadLetteredAt = NOW.minusSeconds(60),
             storedAt = NOW.minusSeconds(59),
         )
-    }
-
-    private companion object {
-        val NOW: Instant = Instant.parse("2026-07-13T00:00:00Z")
-        val ADMIN_ID: UUID = UUID.fromString("00000000-0000-0000-0000-000000000001")
     }
 }

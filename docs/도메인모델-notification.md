@@ -35,8 +35,8 @@ _Aggregate Root_
 - `failureReason`: 마지막 실패 사유
 - `updatedAt`: 마지막 변경 시각 / `lastTransitionAt`: 마지막 상태 전이 시각
 - `dispatchAttempts`: vendor 발송 시도 횟수 (sender 결과 확정 시 증가)
-- `resendCount`: 운영자가 이 알림을 다시 보낸 횟수
-- `resend`: `NotificationResend` 재발송 정보(원래 알림의 식별자, 운영자의 사유). 재발송으로 생긴 알림만 값을 가진다
+- `resendCount`: 관리자가 이 알림을 다시 보낸 횟수
+- `resend`: `NotificationResend` 재발송 정보(원래 알림의 식별자, 관리자의 사유). 재발송으로 생긴 알림만 값을 가진다
 - `claimedAt` / `claimedBy`: worker claim 정보 (`PROCESSING`일 때만 존재)
 - `uncommittedHistories`: 아직 저장되지 않은 상태 전이 이력
 
@@ -51,8 +51,8 @@ _Aggregate Root_
 - `markDead(now, reason)`: 자동 재시도 종료. `FAILED -> DEAD` (멱등)
 - `markSuppressed(now, reason)`: 발송하지 않고 종료(스킵). `PROCESSING -> SUPPRESSED`, 시도 횟수는 그대로, claim 해제. 사유는 `recipient unavailable: {reason}`(바인딩 없음·PENDING·REVOKED·주소 없음·채널 불일치)과 `already sent`(발송 직전 중복 가드) 두 종류
 - `markOutcomeUnknown(now, reason)`: 결과 불명으로 종료. `PROCESSING -> OUTCOME_UNKNOWN`, 시도 횟수 증가, claim 해제
-- `resend(now, reason)`: 운영자 재발송. 같은 내용의 새 알림을 `REQUESTED`로 만들고 이 알림의 `resendCount`를 올린다. 상태로 거부하지 않는다
-- `republishToRequested(now, reason)`: 멈춘 알림의 재발행과 운영자의 outbox 복구. `REQUESTED | RETRY_WAIT -> REQUESTED`, 시도 횟수 유지. `failureReason`을 비우고 사유는 이력에 남긴다
+- `resend(now, reason)`: 관리자 재발송. 같은 내용의 새 알림을 `REQUESTED`로 만들고 이 알림의 `resendCount`를 올린다. 상태로 거부하지 않는다
+- `republishToRequested(now, reason)`: 멈춘 알림의 재발행과 관리자의 outbox 복구. `REQUESTED | RETRY_WAIT -> REQUESTED`, 시도 횟수 유지. `failureReason`을 비우고 사유는 이력에 남긴다
 - `expireToDead(now, reason)`: 재발행 기한을 넘긴 알림의 종료. `REQUESTED | RETRY_WAIT -> DEAD`. 사유를 `failureReason`에 남긴다
 - `canRepublish()`: `REQUESTED`나 `RETRY_WAIT`인지 판단한다
 - `canRetry(maxAttempts)`: 시도 횟수가 한도 미만인지 판단한다
@@ -69,10 +69,10 @@ _Aggregate Root_
   현재 상태 변경과 같은 MongoDB 트랜잭션에서 원자적으로 저장된다.
 - claim 정보는 `PROCESSING`일 때만 존재한다. `claimedAt`/`claimedBy`는 함께 있거나 함께 없다.
 - 재발송은 원래 알림의 상태와 이력을 바꾸지 않는다.
-- 재발행 횟수는 `REQUESTED`로 돌아간 전이의 수다. 운영자의 outbox 복구도 센다.
+- 재발행 횟수는 `REQUESTED`로 돌아간 전이의 수다. 관리자의 outbox 복구도 센다.
 - `PENDING`이나 `PUBLISHING` outbox가 있는 알림은 재발행하지 않고 기한 초과로도 끝내지 않는다.
 - 재발행 간격은 마지막 상태 전이와 마지막 발행 가운데 늦은 때부터 센다. 첫 간격이 지나기 전에는 기한 초과로도 끝내지 않는다.
-- 재발행, 기한 초과의 종료, 운영자의 outbox 복구는 알림의 조건부 갱신과 outbox 변경을 같은 트랜잭션에 저장한다.
+- 재발행, 기한 초과의 종료, 관리자의 outbox 복구는 알림의 조건부 갱신과 outbox 변경을 같은 트랜잭션에 저장한다.
 - adapter는 상태를 직접 조작하지 않고 core use case를 통해 변경한다.
 
 ### 알림 상태(NotificationStatus)
@@ -90,7 +90,7 @@ _Enum_
                          └─▶ FAILED ─┬─▶ RETRY_WAIT ─▶ PROCESSING ...
                                      └─▶ DEAD
 
-운영자의 outbox 복구 (service):
+관리자의 outbox 복구 (service):
   REQUESTED | RETRY_WAIT ─▶ REQUESTED
 
 멈춘 알림 (service, 계획, 미구현):
@@ -104,7 +104,7 @@ _Enum_
 - `RETRY_WAIT`: 재시도 가능한 실패 뒤 다음 시도를 기다리는 상태
 - `SENT`: 외부 채널 발송 성공
 - `SUPPRESSED`: 스킵. 수신 주소가 없거나 이미 보낸 알림이라 vendor를 부르지 않고 종료
-- `DEAD`: 자동 재시도 종료. 다시 보내려면 운영자가 재발송한다
+- `DEAD`: 자동 재시도 종료. 다시 보내려면 관리자가 재발송한다
 - `OUTCOME_UNKNOWN`: 채널에 나갔는지 모르는 채 자동 처리 종료. `PROCESSING`에서만 간다
 
 ### 알림 채널(NotificationChannel)
@@ -152,7 +152,7 @@ _Aggregate Root_
 - `recordFailure(reason, retryPolicy, now)`: 발행 실패 기록. retry 한도 안이면
   `PUBLISHING -> PENDING` + `nextRetryAt` 계산, 한도 도달이면 `PUBLISHING -> DEAD`
 - `markDead(reason)`: 즉시 자동 재시도 종료. `PUBLISHING -> DEAD`
-- `recoverToPending(now)`: 운영자 복구. `DEAD -> PENDING`, 카운터·실패 정보 초기화. 멈춘 알림의 재발행도 이 전이를 쓴다
+- `recoverToPending(now)`: 관리자 복구. `DEAD -> PENDING`, 카운터·실패 정보 초기화. 멈춘 알림의 재발행도 이 전이를 쓴다
 
 #### 규칙(Rules)
 
@@ -166,7 +166,7 @@ _Aggregate Root_
 - claim은 동시 발행을 막는 1차 방어선이다. publish 성공 후 DB 반영 전 timeout 회수가
   겹치면 같은 이벤트가 두 번 발행될 수 있으므로, consumer의 멱등 처리를 2차 방어선으로 둔다.
 - `PUBLISHED`가 아닌 outbox는 알림마다 많아야 하나다.
-- 운영자의 outbox 복구는 알림이 `REQUESTED`나 `RETRY_WAIT`일 때만 받고, 알림도 `REQUESTED`로 되돌린다.
+- 관리자의 outbox 복구는 알림이 `REQUESTED`나 `RETRY_WAIT`일 때만 받고, 알림도 `REQUESTED`로 되돌린다.
 - outbox retry는 dispatch message의 발행을 보장하고, worker dispatch retry는 vendor 발송 실패를 복구한다.
 
 ### 아웃박스 상태(NotificationOutboxStatus)
@@ -177,7 +177,7 @@ _Enum_
 PENDING ─▶ PUBLISHING ─┬─▶ PUBLISHED   (broker ack, terminal)
                        ├─▶ PENDING     (실패, retry 가능)
                        └─▶ DEAD        (한도 초과 또는 즉시 DEAD)
-DEAD ─▶ PENDING (운영자 수동 복구)
+DEAD ─▶ PENDING (관리자 수동 복구)
 ```
 
 - `PENDING`: 발행 대기 또는 재시도 대기
@@ -295,7 +295,7 @@ Kafka retry가 끝나 DLT에 도달한 `notification.dispatch` record의 운영�
 
 - `static record(...)`: DLT record를 `PENDING` 메시지로 기록한다
 - `static restore(...)`: 저장소 snapshot을 복원한다. 상태와 종료 필드의 정합을 검증한다
-- `discard(now, reason)`: 운영자가 재처리하지 않기로 판단해 `PENDING -> DISCARDED`로 종료한다
+- `discard(now, reason)`: 관리자가 재처리하지 않기로 판단해 `PENDING -> DISCARDED`로 종료한다
 - `canDiscard()`: 폐기 가능 여부 (`PENDING`인가)
 
 #### 규칙(Rules)

@@ -22,6 +22,8 @@ import me.rgunny.kachi.notification.service.adapter.outbound.persistence.Persist
 import me.rgunny.kachi.notification.service.adapter.outbound.persistence.dlt.NotificationDltMessageDocument
 import me.rgunny.kachi.notification.service.adapter.outbound.persistence.operation.NotificationOperationDocument
 import me.rgunny.kachi.notification.service.adapter.outbound.persistence.operation.NotificationOperationDocumentMapper
+import me.rgunny.kachi.notification.service.fixture.NotificationServiceTestFixture.ADMIN_ID
+import me.rgunny.kachi.notification.service.fixture.NotificationServiceTestFixture.NOW
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
@@ -153,10 +155,10 @@ class NotificationMongoDltMessageAdminPersistenceAdapterIntegrationTest : Persis
             mongoTemplate = mongoTemplate,
             mapper = mapper,
             operationMapper = object : NotificationOperationDocumentMapper() {
-            override fun toDocument(operation: NotificationOperation): NotificationOperationDocument {
-                throw IllegalStateException("operation save failure")
-            }
-        },
+                override fun toDocument(operation: NotificationOperation): NotificationOperationDocument {
+                    throw IllegalStateException("operation save failure")
+                }
+            },
             transactionalOperator = transactionalOperator,
         )
 
@@ -286,8 +288,6 @@ class NotificationMongoDltMessageAdminPersistenceAdapterIntegrationTest : Persis
     }
 
     private companion object {
-        val NOW: Instant = Instant.parse("2026-07-13T00:00:00Z")
-        val ADMIN_ID: UUID = UUID.fromString("00000000-0000-0000-0000-000000000001")
         val TIMEOUT: Duration = Duration.ofSeconds(10)
         const val CONCURRENT_DISCARDS = 4
     }

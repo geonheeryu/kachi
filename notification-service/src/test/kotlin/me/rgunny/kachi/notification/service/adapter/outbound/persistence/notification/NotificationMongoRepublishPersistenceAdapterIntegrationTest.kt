@@ -31,6 +31,7 @@ import me.rgunny.kachi.notification.service.adapter.outbound.persistence.operati
 import me.rgunny.kachi.notification.service.adapter.outbound.persistence.outbox.NotificationMongoOutboxPersistenceAdapter
 import me.rgunny.kachi.notification.service.adapter.outbound.persistence.outbox.NotificationOutboxDocument
 import me.rgunny.kachi.notification.service.adapter.outbound.persistence.outbox.NotificationOutboxDocumentMapper
+import me.rgunny.kachi.notification.service.fixture.NotificationServiceTestFixture.ADMIN_ID
 import me.rgunny.kachi.notification.service.fixture.NotificationServiceTestFixture.NOW
 import me.rgunny.kachi.notification.service.support.putOutbox
 import org.junit.jupiter.api.BeforeEach
@@ -349,10 +350,10 @@ class NotificationMongoRepublishPersistenceAdapterIntegrationTest : PersistenceA
             notificationMapper = mapper,
             outboxMapper = outboxMapper,
             operationMapper = object : NotificationOperationDocumentMapper() {
-            override fun toDocument(operation: NotificationOperation): NotificationOperationDocument {
-                throw IllegalStateException("operation save failure")
-            }
-        },
+                override fun toDocument(operation: NotificationOperation): NotificationOperationDocument {
+                    throw IllegalStateException("operation save failure")
+                }
+            },
             transactionalOperator = transactionalOperator,
         )
 
@@ -516,7 +517,6 @@ class NotificationMongoRepublishPersistenceAdapterIntegrationTest : PersistenceA
     }
 
     private companion object {
-        val ADMIN_ID: UUID = UUID.fromString("00000000-0000-0000-0000-000000000001")
         val ENTERED_AT: Instant = NOW.minus(Duration.ofMinutes(20))
         val THRESHOLD: Instant = ENTERED_AT.plus(Duration.ofMinutes(5))
         val STALLED = listOf(

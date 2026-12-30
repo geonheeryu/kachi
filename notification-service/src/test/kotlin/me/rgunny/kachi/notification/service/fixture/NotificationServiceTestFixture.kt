@@ -1,6 +1,7 @@
 package me.rgunny.kachi.notification.service.fixture
 
 import java.time.Instant
+import java.util.UUID
 import me.rgunny.kachi.notification.application.port.inbound.backlog.model.NotificationBacklog
 import me.rgunny.kachi.notification.application.port.inbound.backlog.model.NotificationStatusBacklog
 import me.rgunny.kachi.notification.application.port.inbound.outbox.model.NotificationOutboxBacklog
@@ -12,6 +13,7 @@ import me.rgunny.kachi.notification.domain.NotificationStatus
 object NotificationServiceTestFixture {
 
     val NOW: Instant = Instant.parse("2026-07-13T00:00:00Z")
+    val ADMIN_ID: UUID = UUID.fromString("00000000-0000-0000-0000-000000000001")
 
     fun notificationBacklog(
         measuredAt: Instant = NOW,

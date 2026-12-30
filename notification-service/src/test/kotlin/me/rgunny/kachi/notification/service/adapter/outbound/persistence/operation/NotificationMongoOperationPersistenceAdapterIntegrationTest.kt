@@ -12,6 +12,7 @@ import me.rgunny.kachi.notification.domain.NotificationOperation
 import me.rgunny.kachi.notification.domain.NotificationOperationId
 import me.rgunny.kachi.notification.domain.NotificationOperationType
 import me.rgunny.kachi.notification.service.adapter.outbound.persistence.PersistenceAdapterIntegrationTest
+import me.rgunny.kachi.notification.service.fixture.NotificationServiceTestFixture.ADMIN_ID
 import me.rgunny.kachi.notification.service.fixture.NotificationServiceTestFixture.NOW
 import me.rgunny.kachi.notification.service.support.MongoIndexes
 import org.junit.jupiter.api.BeforeEach
@@ -119,7 +120,7 @@ class NotificationMongoOperationPersistenceAdapterIntegrationTest : PersistenceA
             id = NotificationOperationId.newId(),
             type = type,
             targetId = UUID.randomUUID(),
-            adminId = UUID.fromString("00000000-0000-0000-0000-000000000001"),
+            adminId = ADMIN_ID,
             reason = "customer request",
             fromStatus = "PENDING",
             toStatus = "DISCARDED",
