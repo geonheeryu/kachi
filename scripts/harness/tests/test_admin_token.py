@@ -55,7 +55,7 @@ class AdminTokenTest(unittest.TestCase):
         self.assertEqual((0, "access-token\n", ""), (result.returncode, result.stdout, result.stderr))
         self.assertEqual({"loginId": LOGIN_ID, "password": PASSWORD}, self.body())
         args = (self.root / "args").read_text(encoding="utf-8")
-        self.assertIn("http://localhost:8080/api/v1/internal/auth/admin/login", args)
+        self.assertIn("http://127.0.0.1:8080/api/v1/internal/auth/admin/login", args)
         self.assertNotIn(PASSWORD, args)
         self.assertNotIn(LOGIN_ID, args)
         self.assertNotIn(SERVICE_TOKEN, args)

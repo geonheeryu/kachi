@@ -4,7 +4,7 @@
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-URL=http://localhost:8080/api/v1/internal/auth/admin/login
+URL=http://127.0.0.1:8080/api/v1/internal/auth/admin/login
 
 # 셸에 export된 값을 우선하고, 없으면 .env.local과 .env에서 비어 있지 않은 첫 값을 읽는다.
 value_of() {
@@ -27,7 +27,7 @@ fi
 response="$(
   KACHI_ADMIN_LOGIN_ID="$login_id" KACHI_ADMIN_PASSWORD="$password" \
     jq -n '{loginId: env.KACHI_ADMIN_LOGIN_ID, password: env.KACHI_ADMIN_PASSWORD}' |
-    curl -sS --noproxy localhost --max-time 10 -H 'Content-Type: application/json' \
+    curl -sS --noproxy 127.0.0.1 --max-time 10 -H 'Content-Type: application/json' \
       -H @<(printf 'X-Internal-Token: %s\n' "$service_token") --data-binary @- "$URL"
 )" || exit 1
 
