@@ -91,15 +91,15 @@ class NotificationRoutingKafkaConfigTest {
     }
 
     @Test
-    @DisplayName("최대 재시도 간격이 max.poll.interval.ms 이상이면 거부한다")
+    @DisplayName("최대 재시도 간격과 처리 시간의 여유를 더한 값이 max.poll.interval.ms 이상이면 거부한다")
     fun rejectBackoffBeyondPollInterval() {
         val config = NotificationRoutingKafkaConfig()
-        val retry = RoutingTestFixture.properties(maxBackoff = Duration.ofSeconds(30)).retry
+        val retry = RoutingTestFixture.properties(maxBackoff = Duration.ofSeconds(30), processingAllowance = Duration.ofSeconds(10)).retry
 
         assertFailsWith<IllegalArgumentException> {
-            config.requireBackoffWithinPollInterval(retry, mapOf("max.poll.interval.ms" to 30_000))
+            config.requireBackoffWithinPollInterval(retry, mapOf("max.poll.interval.ms" to 40_000))
         }
-        config.requireBackoffWithinPollInterval(retry, mapOf("max.poll.interval.ms" to "30001"))
+        config.requireBackoffWithinPollInterval(retry, mapOf("max.poll.interval.ms" to "40001"))
     }
 
     @Test
@@ -107,10 +107,17 @@ class NotificationRoutingKafkaConfigTest {
     fun compareWithDefaultPollInterval() {
         val config = NotificationRoutingKafkaConfig()
 
+        val allowance = Duration.ofSeconds(100)
         assertFailsWith<IllegalArgumentException> {
-            config.requireBackoffWithinPollInterval(RoutingTestFixture.properties(maxBackoff = Duration.ofMinutes(5)).retry, emptyMap())
+            config.requireBackoffWithinPollInterval(
+                RoutingTestFixture.properties(maxBackoff = Duration.ofSeconds(200), processingAllowance = allowance).retry,
+                emptyMap(),
+            )
         }
-        config.requireBackoffWithinPollInterval(RoutingTestFixture.properties(maxBackoff = Duration.ofSeconds(299)).retry, emptyMap())
+        config.requireBackoffWithinPollInterval(
+            RoutingTestFixture.properties(maxBackoff = Duration.ofSeconds(199), processingAllowance = allowance).retry,
+            emptyMap(),
+        )
     }
 
     private fun dltCount(): Double {

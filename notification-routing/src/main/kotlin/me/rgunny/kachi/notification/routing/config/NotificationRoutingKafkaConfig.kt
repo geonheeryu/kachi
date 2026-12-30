@@ -90,9 +90,10 @@ class NotificationRoutingKafkaConfig {
     }
 
     /**
-     * backoff의 최대 간격이 `max.poll.interval.ms`보다 짧은지 확인하는 함수.
+     * backoff의 최대 간격과 처리 시간의 여유를 더한 값이 `max.poll.interval.ms`보다 짧은지 확인하는 함수.
      *
-     * 소비 스레드가 backoff 동안 poll하지 않으므로, 간격이 더 길면 재시도할 때마다 파티션을 잃는다.
+     * 소비 스레드는 레코드를 처리하고 backoff를 기다리는 동안 poll하지 않는다.
+     * 그 시간이 더 길면 재시도할 때마다 파티션을 잃는다.
      */
     fun requireBackoffWithinPollInterval(
         retry: NotificationRoutingProperties.Retry,
@@ -100,8 +101,9 @@ class NotificationRoutingKafkaConfig {
     ) {
         val key = ConsumerConfig.MAX_POLL_INTERVAL_MS_CONFIG
         val maxPollInterval = (consumerProperties[key] ?: ConsumerConfig.configDef().defaultValues()[key]).toString().toLong()
-        require(retry.maxBackoff.toMillis() < maxPollInterval) {
-            "retry.max-backoff는 $key(${maxPollInterval}ms)보다 짧아야 합니다: ${retry.maxBackoff}"
+        require(retry.maxBackoff.plus(retry.processingAllowance).toMillis() < maxPollInterval) {
+            "retry.max-backoff(${retry.maxBackoff})와 retry.processing-allowance(${retry.processingAllowance})의 합은 " +
+                "$key(${maxPollInterval}ms)보다 짧아야 합니다"
         }
     }
 

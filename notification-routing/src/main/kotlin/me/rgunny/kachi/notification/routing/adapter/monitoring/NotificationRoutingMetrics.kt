@@ -65,7 +65,8 @@ class NotificationRoutingMetrics(
     /**
      * 재시도 중인 이벤트의 나이를 내는 gauge를 등록하는 함수.
      *
-     * [age]는 재시도 중인 이벤트가 없으면 0이고, 지표를 읽을 때마다 불린다.
+     * [age]는 지표를 읽을 때마다 불린다.
+     * 재시도 중인 이벤트가 없으면 0을 돌려준다.
      */
     fun registerRetryOldestAge(kind: RoutingJobKind, age: () -> Duration) {
         TimeGauge.builder(NotificationRoutingMetricContract.Names.ROUTING_RETRY_OLDEST_AGE, { age().toMillis() }, TimeUnit.MILLISECONDS)

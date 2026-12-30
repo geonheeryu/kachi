@@ -37,12 +37,12 @@ class AiStoryQuarantinedKafkaListener(
         val startedAt = System.nanoTime()
         val command = try {
             AiStoryQuarantinedEventMapper.toCommand(readEvent(payload))
-        } catch (exception: IllegalArgumentException) {
-            metrics.recordInvalidRoutingMessage(RoutingJobKind.QUARANTINE, elapsed(startedAt))
-            throw InvalidAiEventMessageException("invalid ai story quarantined event", exception)
         } catch (exception: InvalidAiEventMessageException) {
             metrics.recordInvalidRoutingMessage(RoutingJobKind.QUARANTINE, elapsed(startedAt))
             throw exception
+        } catch (exception: Exception) {
+            metrics.recordInvalidRoutingMessage(RoutingJobKind.QUARANTINE, elapsed(startedAt))
+            throw InvalidAiEventMessageException("invalid ai story quarantined event", exception)
         }
 
         val result = try {

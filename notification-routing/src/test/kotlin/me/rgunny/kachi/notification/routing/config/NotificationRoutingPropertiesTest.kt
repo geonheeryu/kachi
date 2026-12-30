@@ -27,6 +27,7 @@ class NotificationRoutingPropertiesTest {
                 "kachi.notification.routing.retry.initial-backoff" to "1s",
                 "kachi.notification.routing.retry.max-backoff" to "30s",
                 "kachi.notification.routing.retry.multiplier" to "2.0",
+                "kachi.notification.routing.retry.processing-allowance" to "153s",
                 "kachi.notification.routing.user-service.base-url" to "http://localhost:8080",
                 "kachi.notification.routing.user-service.token" to "service-token",
                 "kachi.notification.routing.user-service.recipients-search-path" to "/api/v1/internal/subscriptions/recipients/search",
@@ -50,6 +51,7 @@ class NotificationRoutingPropertiesTest {
         assertEquals(Duration.ofSeconds(1), properties.retry.initialBackoff)
         assertEquals(Duration.ofSeconds(30), properties.retry.maxBackoff)
         assertEquals(2.0, properties.retry.multiplier)
+        assertEquals(Duration.ofSeconds(153), properties.retry.processingAllowance)
         assertEquals("http://localhost:8080", properties.userService.baseUrl)
         assertEquals("service-token", properties.userService.token)
         assertEquals("/api/v1/internal/subscriptions/recipients/search", properties.userService.recipientsSearchPath)
@@ -71,6 +73,7 @@ class NotificationRoutingPropertiesTest {
         assertFailsWith<IllegalArgumentException> { RoutingTestFixture.properties(initialBackoff = Duration.ZERO) }
         assertFailsWith<IllegalArgumentException> { RoutingTestFixture.properties(maxBackoff = Duration.ofMillis(999)) }
         assertFailsWith<IllegalArgumentException> { RoutingTestFixture.properties(multiplier = 0.9) }
+        assertFailsWith<IllegalArgumentException> { RoutingTestFixture.properties(processingAllowance = Duration.ofMillis(-1)) }
         assertFailsWith<IllegalArgumentException> { RoutingTestFixture.properties(recipientsSearchPath = "") }
         assertFailsWith<IllegalArgumentException> { RoutingTestFixture.properties(pageSize = 0) }
         assertFailsWith<IllegalArgumentException> { RoutingTestFixture.properties(pageSize = 101) }

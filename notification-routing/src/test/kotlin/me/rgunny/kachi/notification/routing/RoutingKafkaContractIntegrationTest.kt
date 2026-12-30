@@ -31,6 +31,7 @@ import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.context.annotation.Import
+import org.springframework.kafka.config.KafkaListenerEndpointRegistry
 import org.springframework.kafka.core.KafkaTemplate
 import org.springframework.test.context.DynamicPropertyRegistry
 import org.springframework.test.context.DynamicPropertySource
@@ -67,6 +68,9 @@ class RoutingKafkaContractIntegrationTest {
 
     @Autowired
     private lateinit var meterRegistry: MeterRegistry
+
+    @Autowired
+    private lateinit var listenerRegistry: KafkaListenerEndpointRegistry
 
     @BeforeEach
     fun resetState() {
@@ -164,7 +168,7 @@ class RoutingKafkaContractIntegrationTest {
     }
 
     @Test
-    @DisplayName("user-service가 세 번 넘게 실패해도 DLT로 보내지 않고 회복한 뒤 발행한다")
+    @DisplayName("user-service가 거듭 실패해도 DLT로 보내지 않고 회복한 뒤 발행한다")
     fun retryUntilUserServiceRecovers() {
         val storyId = uniqueId("retried")
         repeat(FAILURES_BEFORE_RECOVERY) {
@@ -183,6 +187,28 @@ class RoutingKafkaContractIntegrationTest {
         assertEquals(1, recordsOf(properties.requestTopic, expected = 1) { it.key() == requestId }.size)
         assertEquals(FAILURES_BEFORE_RECOVERY + 1, userService.requestCount(RoutingTestFixture.RECIPIENTS_SEARCH_PATH))
         assertEquals(dltCountBefore, dltCount())
+    }
+
+    @Test
+    @DisplayName("재시도하던 컨테이너가 멈추면 재시도 나이가 0으로 돌아가고 다시 뜨면 같은 이벤트를 발행한다")
+    fun forgetRetryAgeWhenContainerStops() {
+        val storyId = uniqueId("stopped")
+        userService.respond(RoutingTestFixture.RECIPIENTS_SEARCH_PATH, TestStubResponse(statusCode = 503, body = "{}"))
+        val event = RoutingTestFixture.summaryCreatedEvent(storyId = storyId, summaryId = UUID.randomUUID().toString())
+        val container = listenerRegistry.listenerContainers.single { properties.topics.summaryCreated in it.containerProperties.topics.orEmpty() }
+
+        kafkaTemplate.send(properties.topics.summaryCreated, storyId, jsonMapper.writeValueAsString(event)).get()
+        assertTrue(awaitAtLeast(Double.MIN_VALUE, ::summaryRetryAge) > 0.0)
+        container.stop()
+
+        assertEquals(0.0, summaryRetryAge())
+        userService.respond(
+            RoutingTestFixture.RECIPIENTS_SEARCH_PATH,
+            recipientPage(recipients = """[{"userId":"user-1","channel":"SLACK","keywordIndexes":[0]}]""", nextCursor = "null")
+        )
+        container.start()
+        val requestId = RoutingRequestId.forSummary(storyId, event.version, "user-1", NotificationChannel.SLACK)
+        assertEquals(1, recordsOf(properties.requestTopic, expected = 1) { it.key() == requestId }.size)
     }
 
     @Test
@@ -242,6 +268,10 @@ class RoutingKafkaContractIntegrationTest {
 
     private fun targetCount(): Double {
         return meterRegistry.get(NotificationRoutingMetricContract.Names.ROUTING_TARGET).tags("kind", "SUMMARY").counter().count()
+    }
+
+    private fun summaryRetryAge(): Double {
+        return meterRegistry.get(NotificationRoutingMetricContract.Names.ROUTING_RETRY_OLDEST_AGE).tag("kind", "SUMMARY").gauge().value()
     }
 
     private fun delayCount(): Double {

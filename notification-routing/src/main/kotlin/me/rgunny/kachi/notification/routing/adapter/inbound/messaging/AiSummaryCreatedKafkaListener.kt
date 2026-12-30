@@ -41,12 +41,12 @@ class AiSummaryCreatedKafkaListener(
         val startedAt = System.nanoTime()
         val command = try {
             AiSummaryCreatedEventMapper.toCommand(readEvent(payload))
-        } catch (exception: IllegalArgumentException) {
-            metrics.recordInvalidRoutingMessage(RoutingJobKind.SUMMARY, elapsed(startedAt))
-            throw InvalidAiEventMessageException("invalid ai summary created event", exception)
         } catch (exception: InvalidAiEventMessageException) {
             metrics.recordInvalidRoutingMessage(RoutingJobKind.SUMMARY, elapsed(startedAt))
             throw exception
+        } catch (exception: Exception) {
+            metrics.recordInvalidRoutingMessage(RoutingJobKind.SUMMARY, elapsed(startedAt))
+            throw InvalidAiEventMessageException("invalid ai summary created event", exception)
         }
 
         val result = try {

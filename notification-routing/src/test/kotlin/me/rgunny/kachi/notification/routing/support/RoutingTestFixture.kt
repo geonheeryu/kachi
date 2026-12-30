@@ -34,6 +34,7 @@ object RoutingTestFixture {
         initialBackoff: Duration = Duration.ofSeconds(1),
         maxBackoff: Duration = Duration.ofSeconds(30),
         multiplier: Double = 2.0,
+        processingAllowance: Duration = Duration.ofSeconds(153),
         baseUrl: String = "http://localhost:8080",
         token: String = "service-token",
         recipientsSearchPath: String = RECIPIENTS_SEARCH_PATH,
@@ -48,7 +49,7 @@ object RoutingTestFixture {
             autoOffsetReset = autoOffsetReset,
             topics = NotificationRoutingProperties.Topics(summaryCreatedTopic, storyQuarantinedTopic),
             dlt = NotificationRoutingProperties.Dlt(dltTopic),
-            retry = NotificationRoutingProperties.Retry(initialBackoff, maxBackoff, multiplier),
+            retry = NotificationRoutingProperties.Retry(initialBackoff, maxBackoff, multiplier, processingAllowance),
             userService = NotificationRoutingProperties.UserService(baseUrl, token, recipientsSearchPath, pageSize, usersPath, timeout, maxInMemorySize),
         )
     }

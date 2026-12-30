@@ -141,7 +141,7 @@ routing은 계약 모듈에만 의존하는 독립 프로세스다. fan-out이 �
 - routing이 중간에 죽으면 재전달 때 저장된 커서부터 잇는다. 커서 뒤 페이지의 이미 발행된 요청은 같은 `requestId`라 접수 쪽 멱등이 거른다.
 - 본문 머리에는 그 수신자가 구독한 키워드의 `displayName`이 들어간다.
 - routing은 원천이 Kafka 레코드라 outbox를 두지 않는다.
-- user-service, MySQL, Kafka의 장애로 실패한 이벤트는 횟수의 상한 없이 재시도한다. 그동안 같은 topic의 뒤 이벤트는 기다린다.
+- 실패한 이벤트를 재시도하는 동안 같은 topic의 뒤 이벤트는 기다린다.
 
 story 키워드는 1~100개만 받는다. user-service의 구독 수신자 조회가 한 요청에 키워드 100개까지 받기 때문이다.
 키워드가 없거나 100개를 넘는 요약 이벤트는 재시도 없이 `notification.routing.dlt`로 간다.

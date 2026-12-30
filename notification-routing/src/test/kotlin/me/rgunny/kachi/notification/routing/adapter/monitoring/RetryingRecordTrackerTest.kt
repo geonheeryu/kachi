@@ -2,25 +2,22 @@ package me.rgunny.kachi.notification.routing.adapter.monitoring
 
 import io.micrometer.prometheusmetrics.PrometheusConfig
 import io.micrometer.prometheusmetrics.PrometheusMeterRegistry
-import java.time.Clock
 import java.time.Duration
-import java.time.Instant
-import java.time.ZoneId
-import java.time.ZoneOffset
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import me.rgunny.kachi.notification.routing.domain.RoutingJobKind
-import me.rgunny.kachi.notification.routing.support.RoutingTestFixture.NOW
+import me.rgunny.kachi.notification.routing.support.MutableClock
 import org.apache.kafka.clients.consumer.ConsumerRecord
 import org.apache.kafka.clients.consumer.MockConsumer
 import org.apache.kafka.common.TopicPartition
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
+import org.springframework.kafka.event.ConsumerStoppingEvent
 
 @DisplayName("RetryingRecordTracker")
 class RetryingRecordTrackerTest {
 
-    private val clock = SettableClock(NOW)
+    private val clock = MutableClock()
     private val registry = PrometheusMeterRegistry(PrometheusConfig.DEFAULT)
     private val tracker = RetryingRecordTracker(
         kindByTopic = mapOf(SUMMARY_TOPIC to RoutingJobKind.SUMMARY, QUARANTINE_TOPIC to RoutingJobKind.QUARANTINE),
@@ -90,15 +87,69 @@ class RetryingRecordTrackerTest {
     }
 
     @Test
-    @DisplayName("넘기거나 잃은 파티션의 레코드는 세지 않는다")
-    fun forgetRevokedPartitions() {
+    @DisplayName("모두 내놓았다가 돌려받은 파티션의 레코드는 처음 실패한 시각부터 이어서 센다")
+    fun keepAgeAcrossReassignment() {
         tracker.failedDelivery(record(partition = 0), failure, 1)
-        tracker.failedDelivery(record(partition = 1), failure, 1)
         clock.advance(Duration.ofSeconds(30))
 
-        tracker.onPartitionsRevokedAfterCommit(consumer, listOf(TopicPartition(SUMMARY_TOPIC, 0)))
+        tracker.onPartitionsRevokedAfterCommit(consumer, listOf(partition(0), partition(1)))
         assertEquals(30.0, age("SUMMARY"))
-        tracker.onPartitionsLost(consumer, listOf(TopicPartition(SUMMARY_TOPIC, 1)))
+        tracker.onPartitionsAssigned(consumer, listOf(partition(0)))
+        clock.advance(Duration.ofSeconds(30))
+        tracker.failedDelivery(record(partition = 0), failure, 1)
+
+        assertEquals(60.0, age("SUMMARY"))
+    }
+
+    @Test
+    @DisplayName("내놓고 돌려받지 못한 파티션과 잃은 파티션의 레코드는 세지 않는다")
+    fun forgetPartitionsNotReturned() {
+        tracker.failedDelivery(record(partition = 0), failure, 1)
+        clock.advance(Duration.ofSeconds(10))
+        tracker.failedDelivery(record(partition = 1), failure, 1)
+        clock.advance(Duration.ofSeconds(20))
+
+        tracker.onPartitionsRevokedAfterCommit(consumer, listOf(partition(0), partition(1)))
+        tracker.onPartitionsAssigned(consumer, listOf(partition(1)))
+        assertEquals(20.0, age("SUMMARY"))
+        tracker.onPartitionsLost(consumer, listOf(partition(1)))
+        assertEquals(0.0, age("SUMMARY"))
+    }
+
+    @Test
+    @DisplayName("다른 소비자의 배정은 이 소비자가 내놓은 파티션의 기록을 지우지 않는다")
+    fun ignoreAssignmentOfOtherConsumer() {
+        tracker.failedDelivery(record(partition = 0), failure, 1)
+        clock.advance(Duration.ofSeconds(30))
+
+        tracker.onPartitionsRevokedAfterCommit(consumer, listOf(partition(0)))
+        tracker.onPartitionsAssigned(MockConsumer<String, String>("earliest"), emptyList())
+        assertEquals(30.0, age("SUMMARY"))
+        tracker.onPartitionsAssigned(consumer, emptyList())
+        assertEquals(0.0, age("SUMMARY"))
+    }
+
+    @Test
+    @DisplayName("같은 프로세스의 다른 소비자가 넘겨받아 실패한 레코드는 앞 소비자의 배정이 끝나도 센다")
+    fun keepRecordTakenOverInProcess() {
+        tracker.failedDelivery(record(partition = 0), failure, 1)
+        tracker.onPartitionsRevokedAfterCommit(consumer, listOf(partition(0)))
+        tracker.failedDelivery(record(partition = 0), failure, 1)
+        clock.advance(Duration.ofSeconds(30))
+
+        tracker.onPartitionsAssigned(consumer, emptyList())
+
+        assertEquals(30.0, age("SUMMARY"))
+    }
+
+    @Test
+    @DisplayName("멈추는 컨테이너가 맡은 파티션의 레코드는 세지 않는다")
+    fun forgetPartitionsOfStoppingContainer() {
+        tracker.failedDelivery(record(partition = 0), failure, 1)
+        clock.advance(Duration.ofSeconds(30))
+
+        tracker.onConsumerStopping(ConsumerStoppingEvent(this, this, consumer, listOf(partition(0))))
+
         assertEquals(0.0, age("SUMMARY"))
     }
 
@@ -106,18 +157,10 @@ class RetryingRecordTrackerTest {
         return ConsumerRecord(SUMMARY_TOPIC, partition, offset, "story-1", "{}")
     }
 
+    private fun partition(number: Int): TopicPartition = TopicPartition(SUMMARY_TOPIC, number)
+
     private fun age(kind: String): Double {
         return registry.get(NotificationRoutingMetricContract.Names.ROUTING_RETRY_OLDEST_AGE).tag("kind", kind).gauge().value()
-    }
-
-    private class SettableClock(private var now: Instant) : Clock() {
-        fun advance(duration: Duration) {
-            now = now.plus(duration)
-        }
-
-        override fun instant(): Instant = now
-        override fun getZone(): ZoneOffset = ZoneOffset.UTC
-        override fun withZone(zone: ZoneId): Clock = this
     }
 
     private companion object {

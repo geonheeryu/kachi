@@ -58,9 +58,11 @@ kachi:
         topic: notification.routing.dlt
       retry:
         initial-backoff: 1s
-        # max.poll.interval.ms보다 짧아야 하는 값(어기면 기동 실패)
+        # processing-allowance와 더해 max.poll.interval.ms보다 짧아야 하는 값(어기면 기동 실패)
         max-backoff: 30s
         multiplier: 2.0
+        # DB 연결 대기 30s, user-service 응답 대기 3s, Kafka 발행 대기 120s의 합
+        processing-allowance: 153s
       user-service:
         base-url: ${KACHI_USER_SERVICE_BASE_URL:}
         # 기본값이 없으면 빠진 환경변수의 ${...}가 글자 그대로 토큰이 됨

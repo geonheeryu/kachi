@@ -84,6 +84,17 @@ class AiSummaryCreatedKafkaListenerTest {
     }
 
     @Test
+    @DisplayName("목록에 null이 든 payload는 invalid ai event 예외로 분류한다")
+    fun rejectNullElement() {
+        assertFailsWith<InvalidAiEventMessageException> {
+            listener.consume(RoutingTestFixture.SUMMARY_CREATED_JSON.replace("[\"nvidia\", \"tsmc\"]", "[null]"))
+        }
+
+        assertNull(useCase.lastCommand)
+        assertCounter("SUMMARY", "invalid")
+    }
+
+    @Test
     @DisplayName("use case 예외는 전파하고 failed를 계측한다")
     fun propagateFailure() {
         useCase.failure = IllegalStateException("user-service down")
