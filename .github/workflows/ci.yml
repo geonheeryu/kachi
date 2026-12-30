@@ -38,6 +38,13 @@ jobs:
         with:
           name: test-results
           path: '**/build/test-results/test/*.xml'
+      - if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: web-test-results
+          path: web/test-results/
+          # 웹 시험이 아닌 실패에서 나는 경고 제외
+          if-no-files-found: ignore
   e2e:
     runs-on: ubuntu-latest
     timeout-minutes: 40
