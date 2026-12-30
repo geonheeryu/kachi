@@ -1,0 +1,612 @@
+{
+ "judged": [
+  {
+   "mongo": "7.0.40",
+   "documents": 1000000,
+   "mine": 100000,
+   "depths": [
+    {
+     "depth": 0,
+     "same": true,
+     "offset": {
+      "keys": 20,
+      "docs": 20,
+      "p50": 0.54,
+      "p95": 0.74
+     },
+     "cursor": {
+      "keys": 20,
+      "docs": 20,
+      "p50": 0.55,
+      "p95": 0.72
+     }
+    },
+    {
+     "depth": 1000,
+     "same": true,
+     "offset": {
+      "keys": 1020,
+      "docs": 20,
+      "p50": 0.85,
+      "p95": 1.06
+     },
+     "cursor": {
+      "keys": 21,
+      "docs": 21,
+      "p50": 0.59,
+      "p95": 0.79
+     }
+    },
+    {
+     "depth": 10000,
+     "same": true,
+     "offset": {
+      "keys": 10020,
+      "docs": 20,
+      "p50": 3.65,
+      "p95": 4.3
+     },
+     "cursor": {
+      "keys": 21,
+      "docs": 21,
+      "p50": 0.55,
+      "p95": 1.1
+     }
+    },
+    {
+     "depth": 99980,
+     "same": true,
+     "offset": {
+      "keys": 100000,
+      "docs": 20,
+      "p50": 31.69,
+      "p95": 32.49
+     },
+     "cursor": {
+      "keys": 21,
+      "docs": 21,
+      "p50": 0.73,
+      "p95": 1.04
+     }
+    }
+   ],
+   "count": {
+    "p50": 19.86,
+    "p95": 20.24
+   },
+   "changes": [
+    {
+     "kind": "offset",
+     "change": "insert",
+     "twice": 4,
+     "missed": 4
+    },
+    {
+     "kind": "cursor",
+     "change": "insert",
+     "twice": 0,
+     "missed": 0
+    },
+    {
+     "kind": "offset",
+     "change": "delete",
+     "twice": 0,
+     "missed": 4
+    },
+    {
+     "kind": "cursor",
+     "change": "delete",
+     "twice": 0,
+     "missed": 0
+    }
+   ]
+  },
+  {
+   "mongo": "7.0.40",
+   "documents": 1000000,
+   "mine": 100000,
+   "depths": [
+    {
+     "depth": 0,
+     "same": true,
+     "offset": {
+      "keys": 20,
+      "docs": 20,
+      "p50": 0.57,
+      "p95": 0.72
+     },
+     "cursor": {
+      "keys": 20,
+      "docs": 20,
+      "p50": 0.56,
+      "p95": 0.74
+     }
+    },
+    {
+     "depth": 1000,
+     "same": true,
+     "offset": {
+      "keys": 1020,
+      "docs": 20,
+      "p50": 0.87,
+      "p95": 1.05
+     },
+     "cursor": {
+      "keys": 21,
+      "docs": 21,
+      "p50": 0.62,
+      "p95": 0.79
+     }
+    },
+    {
+     "depth": 10000,
+     "same": true,
+     "offset": {
+      "keys": 10020,
+      "docs": 20,
+      "p50": 3.92,
+      "p95": 4.3
+     },
+     "cursor": {
+      "keys": 21,
+      "docs": 21,
+      "p50": 0.67,
+      "p95": 0.96
+     }
+    },
+    {
+     "depth": 99980,
+     "same": true,
+     "offset": {
+      "keys": 100000,
+      "docs": 20,
+      "p50": 31.95,
+      "p95": 32.42
+     },
+     "cursor": {
+      "keys": 21,
+      "docs": 21,
+      "p50": 0.69,
+      "p95": 0.9
+     }
+    }
+   ],
+   "count": {
+    "p50": 20.24,
+    "p95": 20.77
+   },
+   "changes": [
+    {
+     "kind": "offset",
+     "change": "insert",
+     "twice": 4,
+     "missed": 4
+    },
+    {
+     "kind": "cursor",
+     "change": "insert",
+     "twice": 0,
+     "missed": 0
+    },
+    {
+     "kind": "offset",
+     "change": "delete",
+     "twice": 0,
+     "missed": 4
+    },
+    {
+     "kind": "cursor",
+     "change": "delete",
+     "twice": 0,
+     "missed": 0
+    }
+   ]
+  },
+  {
+   "mongo": "7.0.40",
+   "documents": 1000000,
+   "mine": 100000,
+   "depths": [
+    {
+     "depth": 0,
+     "same": true,
+     "offset": {
+      "keys": 20,
+      "docs": 20,
+      "p50": 0.56,
+      "p95": 0.78
+     },
+     "cursor": {
+      "keys": 20,
+      "docs": 20,
+      "p50": 0.57,
+      "p95": 0.85
+     }
+    },
+    {
+     "depth": 1000,
+     "same": true,
+     "offset": {
+      "keys": 1020,
+      "docs": 20,
+      "p50": 0.87,
+      "p95": 1.02
+     },
+     "cursor": {
+      "keys": 21,
+      "docs": 21,
+      "p50": 0.61,
+      "p95": 0.82
+     }
+    },
+    {
+     "depth": 10000,
+     "same": true,
+     "offset": {
+      "keys": 10020,
+      "docs": 20,
+      "p50": 3.66,
+      "p95": 4.01
+     },
+     "cursor": {
+      "keys": 21,
+      "docs": 21,
+      "p50": 0.57,
+      "p95": 0.79
+     }
+    },
+    {
+     "depth": 99980,
+     "same": true,
+     "offset": {
+      "keys": 100000,
+      "docs": 20,
+      "p50": 31.88,
+      "p95": 32.81
+     },
+     "cursor": {
+      "keys": 21,
+      "docs": 21,
+      "p50": 0.73,
+      "p95": 1.04
+     }
+    }
+   ],
+   "count": {
+    "p50": 19.87,
+    "p95": 20.67
+   },
+   "changes": [
+    {
+     "kind": "offset",
+     "change": "insert",
+     "twice": 4,
+     "missed": 4
+    },
+    {
+     "kind": "cursor",
+     "change": "insert",
+     "twice": 0,
+     "missed": 0
+    },
+    {
+     "kind": "offset",
+     "change": "delete",
+     "twice": 0,
+     "missed": 4
+    },
+    {
+     "kind": "cursor",
+     "change": "delete",
+     "twice": 0,
+     "missed": 0
+    }
+   ]
+  }
+ ],
+ "overlapped": [
+  {
+   "mongo": "7.0.40",
+   "documents": 1000000,
+   "mine": 100000,
+   "depths": [
+    {
+     "depth": 0,
+     "same": true,
+     "offset": {
+      "keys": 20,
+      "docs": 20,
+      "p50": 0.66,
+      "p95": 0.98
+     },
+     "cursor": {
+      "keys": 20,
+      "docs": 20,
+      "p50": 0.66,
+      "p95": 0.9
+     }
+    },
+    {
+     "depth": 1000,
+     "same": true,
+     "offset": {
+      "keys": 1020,
+      "docs": 20,
+      "p50": 0.96,
+      "p95": 1.2
+     },
+     "cursor": {
+      "keys": 21,
+      "docs": 21,
+      "p50": 0.71,
+      "p95": 0.97
+     }
+    },
+    {
+     "depth": 10000,
+     "same": true,
+     "offset": {
+      "keys": 10020,
+      "docs": 20,
+      "p50": 4.09,
+      "p95": 4.28
+     },
+     "cursor": {
+      "keys": 21,
+      "docs": 21,
+      "p50": 0.76,
+      "p95": 0.89
+     }
+    },
+    {
+     "depth": 99980,
+     "same": true,
+     "offset": {
+      "keys": 100000,
+      "docs": 20,
+      "p50": 34.2,
+      "p95": 34.83
+     },
+     "cursor": {
+      "keys": 21,
+      "docs": 21,
+      "p50": 0.95,
+      "p95": 1.22
+     }
+    }
+   ],
+   "count": {
+    "p50": 20.57,
+    "p95": 20.94
+   },
+   "changes": [
+    {
+     "kind": "offset",
+     "change": "insert",
+     "twice": 4,
+     "missed": 4
+    },
+    {
+     "kind": "cursor",
+     "change": "insert",
+     "twice": 0,
+     "missed": 0
+    },
+    {
+     "kind": "offset",
+     "change": "delete",
+     "twice": 0,
+     "missed": 4
+    },
+    {
+     "kind": "cursor",
+     "change": "delete",
+     "twice": 0,
+     "missed": 0
+    }
+   ]
+  },
+  {
+   "mongo": "7.0.40",
+   "documents": 1000000,
+   "mine": 100000,
+   "depths": [
+    {
+     "depth": 0,
+     "same": true,
+     "offset": {
+      "keys": 20,
+      "docs": 20,
+      "p50": 0.62,
+      "p95": 0.85
+     },
+     "cursor": {
+      "keys": 20,
+      "docs": 20,
+      "p50": 0.63,
+      "p95": 1
+     }
+    },
+    {
+     "depth": 1000,
+     "same": true,
+     "offset": {
+      "keys": 1020,
+      "docs": 20,
+      "p50": 0.97,
+      "p95": 1.27
+     },
+     "cursor": {
+      "keys": 21,
+      "docs": 21,
+      "p50": 0.73,
+      "p95": 1
+     }
+    },
+    {
+     "depth": 10000,
+     "same": true,
+     "offset": {
+      "keys": 10020,
+      "docs": 20,
+      "p50": 3.96,
+      "p95": 4.51
+     },
+     "cursor": {
+      "keys": 21,
+      "docs": 21,
+      "p50": 0.65,
+      "p95": 0.92
+     }
+    },
+    {
+     "depth": 99980,
+     "same": true,
+     "offset": {
+      "keys": 100000,
+      "docs": 20,
+      "p50": 33.76,
+      "p95": 34.53
+     },
+     "cursor": {
+      "keys": 21,
+      "docs": 21,
+      "p50": 0.91,
+      "p95": 1.19
+     }
+    }
+   ],
+   "count": {
+    "p50": 20.99,
+    "p95": 21.48
+   },
+   "changes": [
+    {
+     "kind": "offset",
+     "change": "insert",
+     "twice": 4,
+     "missed": 4
+    },
+    {
+     "kind": "cursor",
+     "change": "insert",
+     "twice": 0,
+     "missed": 0
+    },
+    {
+     "kind": "offset",
+     "change": "delete",
+     "twice": 0,
+     "missed": 4
+    },
+    {
+     "kind": "cursor",
+     "change": "delete",
+     "twice": 0,
+     "missed": 0
+    }
+   ]
+  },
+  {
+   "mongo": "7.0.40",
+   "documents": 1000000,
+   "mine": 100000,
+   "depths": [
+    {
+     "depth": 0,
+     "same": true,
+     "offset": {
+      "keys": 20,
+      "docs": 20,
+      "p50": 0.66,
+      "p95": 0.89
+     },
+     "cursor": {
+      "keys": 20,
+      "docs": 20,
+      "p50": 0.64,
+      "p95": 0.9
+     }
+    },
+    {
+     "depth": 1000,
+     "same": true,
+     "offset": {
+      "keys": 1020,
+      "docs": 20,
+      "p50": 0.99,
+      "p95": 1.25
+     },
+     "cursor": {
+      "keys": 21,
+      "docs": 21,
+      "p50": 0.74,
+      "p95": 1.01
+     }
+    },
+    {
+     "depth": 10000,
+     "same": true,
+     "offset": {
+      "keys": 10020,
+      "docs": 20,
+      "p50": 3.9,
+      "p95": 4.3
+     },
+     "cursor": {
+      "keys": 21,
+      "docs": 21,
+      "p50": 0.7,
+      "p95": 0.91
+     }
+    },
+    {
+     "depth": 99980,
+     "same": true,
+     "offset": {
+      "keys": 100000,
+      "docs": 20,
+      "p50": 32.97,
+      "p95": 33.57
+     },
+     "cursor": {
+      "keys": 21,
+      "docs": 21,
+      "p50": 0.89,
+      "p95": 1.11
+     }
+    }
+   ],
+   "count": {
+    "p50": 20.55,
+    "p95": 21.04
+   },
+   "changes": [
+    {
+     "kind": "offset",
+     "change": "insert",
+     "twice": 4,
+     "missed": 4
+    },
+    {
+     "kind": "cursor",
+     "change": "insert",
+     "twice": 0,
+     "missed": 0
+    },
+    {
+     "kind": "offset",
+     "change": "delete",
+     "twice": 0,
+     "missed": 4
+    },
+    {
+     "kind": "cursor",
+     "change": "delete",
+     "twice": 0,
+     "missed": 0
+    }
+   ]
+  }
+ ]
+}
