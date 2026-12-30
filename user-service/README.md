@@ -426,7 +426,6 @@ MySQL:
 
 - `users`
 - `admins` (관리자의 로그인 아이디, 비밀번호의 해시, 로그인 시도 횟수. 한 행만 저장)
-- `admin_credentials` (미사용)
 - `keywords` (canonical)
 - `subscriptions`, `subscription_channels`
 - `channel_bindings` (주소는 AES-256-GCM 암호문, `key_version`으로 키 교체 대비)

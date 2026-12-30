@@ -6,9 +6,9 @@ import me.rgunny.kachi.user.application.port.inbound.admin.model.LoginAdminComma
 import me.rgunny.kachi.user.application.port.inbound.admin.model.LoginAdminResult
 import me.rgunny.kachi.user.application.port.outbound.auth.PasswordHashPort
 import me.rgunny.kachi.user.application.port.outbound.auth.TokenPort
+import me.rgunny.kachi.user.application.token.TokenRole
 import me.rgunny.kachi.user.domain.AdminLoginId
 import me.rgunny.kachi.user.domain.AdminPassword
-import me.rgunny.kachi.user.domain.UserRole
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
 
@@ -43,7 +43,7 @@ class AdminLoginService(
         adminLoginRecorder.recordSuccess(admin)
 
         // 5. access token만 발급한다.
-        val accessToken = tokenPort.issueAccessToken(admin.id, UserRole.ADMIN)
+        val accessToken = tokenPort.issueAccessToken(admin.id, TokenRole.ADMIN)
         log.info("Admin logged in adminId={}", admin.id)
 
         return LoginAdminResult(accessToken = accessToken.value, accessTokenExpiresAt = accessToken.expiresAt)

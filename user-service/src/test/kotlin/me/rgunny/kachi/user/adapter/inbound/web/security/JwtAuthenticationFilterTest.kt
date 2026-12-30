@@ -2,8 +2,8 @@ package me.rgunny.kachi.user.adapter.inbound.web.security
 
 import me.rgunny.kachi.user.application.port.inbound.auth.AuthenticateAccessTokenUseCase
 import me.rgunny.kachi.user.application.port.inbound.auth.model.AccessTokenAuthentication
+import me.rgunny.kachi.user.application.token.TokenRole
 import me.rgunny.kachi.user.domain.UserId
-import me.rgunny.kachi.user.domain.UserRole
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Nested
@@ -24,7 +24,7 @@ import kotlin.test.assertTrue
 class JwtAuthenticationFilterTest {
     private val userId = UserId.newId()
     private val authenticateAccessTokenUseCase = FakeAuthenticateAccessTokenUseCase(
-        mapOf(ACCESS_TOKEN to AccessTokenAuthentication(userId = userId, role = UserRole.USER))
+        mapOf(ACCESS_TOKEN to AccessTokenAuthentication(userId = userId, role = TokenRole.USER))
     )
     private val filter = JwtAuthenticationFilter(authenticateAccessTokenUseCase)
 
@@ -48,7 +48,7 @@ class JwtAuthenticationFilterTest {
             assertNotNull(authentication)
             val principal = assertIs<AuthenticatedUser>(authentication.principal)
             assertEquals(userId, principal.userId)
-            assertEquals(UserRole.USER, principal.role)
+            assertEquals(TokenRole.USER, principal.role)
             assertTrue(authentication.isAuthenticated)
             assertEquals("ROLE_USER", authentication.authorities.first().authority)
         }

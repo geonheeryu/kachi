@@ -13,7 +13,6 @@ import me.rgunny.kachi.user.domain.Subscription
 import me.rgunny.kachi.user.domain.SubscriptionChannel
 import me.rgunny.kachi.user.domain.User
 import me.rgunny.kachi.user.domain.UserId
-import me.rgunny.kachi.user.domain.UserRole
 import me.rgunny.kachi.user.domain.UserStatus
 import java.time.Clock
 import java.time.Duration
@@ -43,7 +42,6 @@ object UserTestFixture {
             email = Email.of("rgunny@kachi.com"),
             nickname = Nickname.of("rgunny"),
             status = status,
-            role = UserRole.USER,
             authProvider = AuthProvider.GOOGLE,
             providerUserId = ProviderUserId.of("google-123"),
             registeredAt = NOW,

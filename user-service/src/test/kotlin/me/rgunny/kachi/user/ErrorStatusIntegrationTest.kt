@@ -1,8 +1,8 @@
 package me.rgunny.kachi.user
 
 import me.rgunny.kachi.user.adapter.outbound.auth.JwtTokenProvider
+import me.rgunny.kachi.user.application.token.TokenRole
 import me.rgunny.kachi.user.domain.UserId
-import me.rgunny.kachi.user.domain.UserRole
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
@@ -70,7 +70,7 @@ class ErrorStatusIntegrationTest @Autowired constructor(
         assertEquals(401, send(request("/error").GET()).statusCode())
     }
 
-    private fun accessToken(): String = jwtTokenProvider.createAccessToken(UserId.newId(), UserRole.USER).value
+    private fun accessToken(): String = jwtTokenProvider.createAccessToken(UserId.newId(), TokenRole.USER).value
 
     private fun request(path: String): HttpRequest.Builder {
         return HttpRequest.newBuilder(URI("http://localhost:$port$path"))

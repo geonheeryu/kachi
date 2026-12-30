@@ -15,7 +15,6 @@ _Aggregate Root_
 - `email`: `Email` 로그인 이메일 - Natural ID
 - `nickname`: `Nickname` 사용자 표시 이름
 - `status`: `UserStatus` 사용자 상태
-- `role`: `UserRole` 사용자 권한
 - `authProvider`: `AuthProvider` 인증 제공자
 - `providerUserId`: `ProviderUserId?` OAuth provider가 제공하는 사용자 식별자
 - `registeredAt`: 가입 일시
@@ -25,11 +24,9 @@ _Aggregate Root_
 #### 행위(Behaviors)
 
 - `static register(email, nickname, authProvider, providerUserId, registeredAt)`: 사용자를 `ACTIVE` 상태로 등록한다
-- `static registerAdmin(email, nickname, registeredAt)`: 관리자를 `ACTIVE` 상태의 `LOCAL` 사용자로 등록한다
 - `static restore(...)`: 저장소 snapshot을 도메인 객체로 복원한다
 - `activate()`: 사용자를 활성화하고 탈퇴 일시를 지운다
 - `deactivate(deactivatedAt)`: 사용자를 `DELETED` 상태로 전이하고 탈퇴 일시를 기록한다
-- `canWithdraw()`: 스스로 탈퇴할 수 있는 사용자인지 답한다
 - `recordLogin(loggedInAt)`: 로그인 성공 시각을 기록한다
 
 #### 규칙(Rules)
@@ -39,8 +36,6 @@ _Aggregate Root_
 - provider가 닉네임을 주지 않으면 이메일의 `@` 앞부분을 닉네임으로 쓴다. 이메일이나 사용자 식별자를 주지 않으면 등록하지 않고 로그인 실패로 끝낸다 (web 어댑터에서 처리한다).
 - OAuth 사용자는 `authProvider`와 `providerUserId`의 조합으로 찾는다. 같은 조합의 사용자는 하나만 저장한다.
 - `LOCAL` 사용자는 provider user id를 가질 수 없고, OAuth 사용자는 반드시 가져야 한다.
-- `ADMIN`은 `LOCAL` 사용자만 될 수 있다.
-- 관리자는 탈퇴할 수 없다 (계획, 미구현).
 - 탈퇴(`DELETED`)한 사용자는 활성화할 수 없다.
 - 이미 탈퇴한 사용자는 다시 탈퇴할 수 없다.
 - 활성(`ACTIVE`) 사용자만 로그인 시각을 기록할 수 있다.
@@ -98,13 +93,6 @@ _Enum_
 - `ACTIVE`: 활성
 - `INACTIVE`: 휴면
 - `DELETED`: 탈퇴
-
-### 사용자 권한(UserRole)
-
-_Enum_
-
-- `USER`: 일반 사용자
-- `ADMIN`: 관리자
 
 ### 인증 제공자(AuthProvider)
 
@@ -179,37 +167,6 @@ _Value Object_
 
 - `value`: 관리자가 로그인할 때 쓰는 아이디
 - `of()`: trim 후 소문자로 정규화한다. 영문자, 숫자, `.`, `_`, `-`만 받는다. 빈 값 불가, 50자 이하.
-
-## 관리자 로그인 정보 애그리거트
-
-### 관리자 로그인 정보(AdminCredential)
-
-_Aggregate Root_
-
-관리자 한 명의 비밀번호 해시와 로그인 시도 횟수다. 불변이며 전이마다 새 인스턴스를 돌려준다.
-이 애그리거트를 쓰는 유스케이스는 없다.
-
-#### 속성(Attributes)
-
-- `userId`: `UserId` 관리자의 사용자 식별자
-- `passwordHash`: `PasswordHash` 비밀번호의 해시
-- `attemptCount`: 마지막 성공이나 거부 뒤에 비밀번호를 확인한 횟수
-- `lockedUntil`: 로그인 거부가 끝나는 시각. `attemptCount`가 10일 때만 있다
-
-#### 행위(Behaviors)
-
-- `static create(userId, passwordHash)`: 시도 횟수 0으로 만든다
-- `static restore(...)`: 저장소 snapshot을 복원한다
-- `attempt(now)`: 비밀번호를 확인하기 전에 시도 한 번을 센다. 열 번째 시도이면 거부도 시작한다
-- `succeed()`: 비밀번호가 맞았다. 횟수와 거부를 지운다
-- `changePassword(passwordHash)`: 해시를 바꾸고 횟수와 거부를 지운다
-- `isLocked(now)`: 로그인을 거부하는 중인지 답한다
-
-#### 규칙(Rules)
-
-- 10번 이어서 실패하면 15분 동안 로그인을 거부한다.
-- 거부하는 동안에는 시도를 셀 수 없다.
-- 거부가 끝난 뒤의 시도는 1부터 센다.
 
 ### 비밀번호 해시(PasswordHash)
 

@@ -25,13 +25,13 @@ import me.rgunny.kachi.user.application.exception.InvalidTokenException
 import me.rgunny.kachi.user.application.exception.LinkTokenInvalidException
 import me.rgunny.kachi.user.application.exception.SubscriptionAccessDeniedException
 import me.rgunny.kachi.user.application.exception.SubscriptionNotFoundException
+import me.rgunny.kachi.user.application.token.TokenRole
 import me.rgunny.kachi.user.config.ApiVersionConfig
 import me.rgunny.kachi.user.domain.ChannelBindingId
 import me.rgunny.kachi.user.domain.SubscriptionId
 import me.rgunny.kachi.user.domain.KeywordName
 import me.rgunny.kachi.user.domain.SubscriptionChannel
 import me.rgunny.kachi.user.domain.UserId
-import me.rgunny.kachi.user.domain.UserRole
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Nested
@@ -418,7 +418,7 @@ class GlobalExceptionHandlerTest @Autowired constructor(
     }
 
     private fun authenticatedUserAuthentication(userId: UserId = UserId.newId()): UsernamePasswordAuthenticationToken {
-        val role = UserRole.USER
+        val role = TokenRole.USER
 
         return UsernamePasswordAuthenticationToken(
             AuthenticatedUser(

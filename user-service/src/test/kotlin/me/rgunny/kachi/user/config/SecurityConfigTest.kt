@@ -24,9 +24,9 @@ import me.rgunny.kachi.user.application.port.inbound.auth.AuthenticateAccessToke
 import me.rgunny.kachi.user.application.port.inbound.auth.ListTokenPublicKeysUseCase
 import me.rgunny.kachi.user.application.service.AccessTokenAuthenticationService
 import me.rgunny.kachi.user.application.service.TokenPublicKeyQueryService
+import me.rgunny.kachi.user.application.token.TokenRole
 import me.rgunny.kachi.user.domain.SubscriptionId
 import me.rgunny.kachi.user.domain.UserId
-import me.rgunny.kachi.user.domain.UserRole
 import me.rgunny.kachi.user.support.TestRsaKeys
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Nested
@@ -156,7 +156,7 @@ class SecurityConfigTest @Autowired constructor(
         @Test
         @DisplayName("내 정보 조회 API는 access token으로 접근할 수 있다")
         fun permitGetMeApiWithAccessToken() {
-            val token = jwtTokenProvider.createAccessToken(UserId.newId(), UserRole.USER)
+            val token = jwtTokenProvider.createAccessToken(UserId.newId(), TokenRole.USER)
 
             mockMvc.get("/api/v1/me") {
                 header("Authorization", "Bearer ${token.value}")
@@ -183,7 +183,7 @@ class SecurityConfigTest @Autowired constructor(
         @ValueSource(strings = ["/api/v1/me", "/api/v1/me/keywords", "/api/v1/me/channel-bindings", "/api/1/me", "/api/v1.0/me"])
         @DisplayName("관리자의 access token으로는 내 정보 아래의 API에 접근할 수 없다")
         fun rejectMeApisWithAdminToken(path: String) {
-            val token = jwtTokenProvider.createAccessToken(UserId.newId(), UserRole.ADMIN)
+            val token = jwtTokenProvider.createAccessToken(UserId.newId(), TokenRole.ADMIN)
 
             mockMvc.get(path) {
                 header("Authorization", "Bearer ${token.value}")
@@ -196,7 +196,7 @@ class SecurityConfigTest @Autowired constructor(
         @Test
         @DisplayName("관리자의 access token으로는 탈퇴할 수 없다")
         fun rejectWithdrawalWithAdminToken() {
-            val token = jwtTokenProvider.createAccessToken(UserId.newId(), UserRole.ADMIN)
+            val token = jwtTokenProvider.createAccessToken(UserId.newId(), TokenRole.ADMIN)
 
             mockMvc.delete("/api/v1/me") {
                 header("Authorization", "Bearer ${token.value}")
@@ -218,7 +218,7 @@ class SecurityConfigTest @Autowired constructor(
         @Test
         @DisplayName("내 탈퇴 API는 access token으로 접근할 수 있다")
         fun permitDeactivateMeApiWithAccessToken() {
-            val token = jwtTokenProvider.createAccessToken(UserId.newId(), UserRole.USER)
+            val token = jwtTokenProvider.createAccessToken(UserId.newId(), TokenRole.USER)
 
             mockMvc.delete("/api/v1/me") {
                 header("Authorization", "Bearer ${token.value}")
@@ -242,7 +242,7 @@ class SecurityConfigTest @Autowired constructor(
         @Test
         @DisplayName("인증 사용자 관심 키워드 등록 API는 access token으로 접근할 수 있다")
         fun permitRegisterMyKeywordApiWithAccessToken() {
-            val token = jwtTokenProvider.createAccessToken(UserId.newId(), UserRole.USER)
+            val token = jwtTokenProvider.createAccessToken(UserId.newId(), TokenRole.USER)
 
             mockMvc.post("/api/v1/me/keywords") {
                 header("Authorization", "Bearer ${token.value}")
@@ -266,7 +266,7 @@ class SecurityConfigTest @Autowired constructor(
         @Test
         @DisplayName("인증 사용자 관심 키워드 목록 조회 API는 access token으로 접근할 수 있다")
         fun permitListMyKeywordsApiWithAccessToken() {
-            val token = jwtTokenProvider.createAccessToken(UserId.newId(), UserRole.USER)
+            val token = jwtTokenProvider.createAccessToken(UserId.newId(), TokenRole.USER)
 
             mockMvc.get("/api/v1/me/keywords") {
                 header("Authorization", "Bearer ${token.value}")
@@ -290,7 +290,7 @@ class SecurityConfigTest @Autowired constructor(
         @Test
         @DisplayName("관심 키워드 수정 API는 access token으로 접근할 수 있다")
         fun permitUpdateKeywordApiWithAccessToken() {
-            val token = jwtTokenProvider.createAccessToken(UserId.newId(), UserRole.USER)
+            val token = jwtTokenProvider.createAccessToken(UserId.newId(), TokenRole.USER)
 
             mockMvc.patch("/api/v1/me/keywords/${SubscriptionId.newId().value}") {
                 header("Authorization", "Bearer ${token.value}")
@@ -312,7 +312,7 @@ class SecurityConfigTest @Autowired constructor(
         @Test
         @DisplayName("관심 키워드 삭제 API는 access token으로 접근할 수 있다")
         fun permitDeleteKeywordApiWithAccessToken() {
-            val token = jwtTokenProvider.createAccessToken(UserId.newId(), UserRole.USER)
+            val token = jwtTokenProvider.createAccessToken(UserId.newId(), TokenRole.USER)
 
             mockMvc.delete("/api/v1/me/keywords/${SubscriptionId.newId().value}") {
                 header("Authorization", "Bearer ${token.value}")
@@ -345,7 +345,7 @@ class SecurityConfigTest @Autowired constructor(
         @Test
         @DisplayName("채널 바인딩 등록 API는 access token으로 접근할 수 있다")
         fun permitBindChannelApiWithAccessToken() {
-            val token = jwtTokenProvider.createAccessToken(UserId.newId(), UserRole.USER)
+            val token = jwtTokenProvider.createAccessToken(UserId.newId(), TokenRole.USER)
 
             mockMvc.put("/api/v1/me/channel-bindings/SLACK") {
                 header("Authorization", "Bearer ${token.value}")
@@ -359,7 +359,7 @@ class SecurityConfigTest @Autowired constructor(
         @Test
         @DisplayName("Telegram 바인딩은 본문 없이 access token으로 접근할 수 있다")
         fun permitTelegramBindWithoutBody() {
-            val token = jwtTokenProvider.createAccessToken(UserId.newId(), UserRole.USER)
+            val token = jwtTokenProvider.createAccessToken(UserId.newId(), TokenRole.USER)
 
             mockMvc.put("/api/v1/me/channel-bindings/TELEGRAM") {
                 header("Authorization", "Bearer ${token.value}")
@@ -436,9 +436,9 @@ class SecurityConfigTest @Autowired constructor(
         }
 
         @ParameterizedTest
-        @EnumSource(UserRole::class)
+        @EnumSource(TokenRole::class)
         @DisplayName("로그인 토큰만으로는 401이다")
-        fun rejectLoginToken(role: UserRole) {
+        fun rejectLoginToken(role: TokenRole) {
             val token = jwtTokenProvider.createAccessToken(UserId.newId(), role)
 
             INTERNAL_APIS.keys.forEach { api ->
@@ -453,7 +453,7 @@ class SecurityConfigTest @Autowired constructor(
         @DisplayName("버전을 다르게 적은 경로도 로그인 토큰으로는 401, 허락되지 않은 호출자의 토큰으로는 403이다")
         fun rejectOtherVersionNotation(version: String) {
             val uri = URI("/api/$version/internal/users/${UUID.randomUUID()}/channel-bindings/SLACK")
-            val loginToken = jwtTokenProvider.createAccessToken(UserId.newId(), UserRole.ADMIN)
+            val loginToken = jwtTokenProvider.createAccessToken(UserId.newId(), TokenRole.ADMIN)
 
             val byLogin = mockMvc.perform(get(uri).header("Authorization", "Bearer ${loginToken.value}")).andReturn()
             val byAnotherCaller = mockMvc.perform(get(uri).header(ServiceTokenAuthenticationFilter.HEADER, ServiceCaller.AI.name)).andReturn()

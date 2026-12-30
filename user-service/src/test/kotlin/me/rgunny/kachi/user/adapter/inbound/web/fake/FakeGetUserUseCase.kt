@@ -4,7 +4,6 @@ import me.rgunny.kachi.user.application.port.inbound.user.model.GetUserQuery
 import me.rgunny.kachi.user.application.port.inbound.user.model.GetUserResult
 import me.rgunny.kachi.user.application.port.inbound.user.GetUserUseCase
 import me.rgunny.kachi.user.domain.AuthProvider
-import me.rgunny.kachi.user.domain.UserRole
 import me.rgunny.kachi.user.domain.UserStatus
 import java.time.Instant
 import me.rgunny.kachi.user.fixture.UserTestFixture
@@ -20,7 +19,6 @@ class FakeGetUserUseCase : GetUserUseCase {
             email = "rgunny@kachi.com",
             nickname = "rgunny",
             status = UserStatus.ACTIVE,
-            role = UserRole.USER,
             authProvider = AuthProvider.GOOGLE,
             registeredAt = REGISTERED_AT
         )

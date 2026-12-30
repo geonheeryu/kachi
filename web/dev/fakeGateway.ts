@@ -234,7 +234,6 @@ function newSession(provider: string): FakeSession {
       email: `user@${provider}.example`,
       nickname: '홍길동',
       status: 'ACTIVE',
-      role: 'USER',
       authProvider: provider.toUpperCase() as Me['authProvider'],
       registeredAt: new Date().toISOString(),
     },

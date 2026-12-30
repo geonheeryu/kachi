@@ -11,9 +11,9 @@ import me.rgunny.kachi.user.application.exception.AdminLoginFailedException
 import me.rgunny.kachi.user.application.port.inbound.admin.model.LoginAdminCommand
 import me.rgunny.kachi.user.application.port.outbound.auth.AdminPersistencePort
 import me.rgunny.kachi.user.application.port.outbound.auth.TokenPort
+import me.rgunny.kachi.user.application.token.TokenRole
 import me.rgunny.kachi.user.config.AdminProperties
 import me.rgunny.kachi.user.domain.Admin
-import me.rgunny.kachi.user.domain.UserRole
 import me.rgunny.kachi.user.fixture.UserTestFixture
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.DisplayName
@@ -52,7 +52,7 @@ class AdminLoginServiceIntegrationTest @Autowired constructor(
 
         val token = tokenPort.parseToken(result.accessToken)!!
         assertEquals(admin().id, token.userId)
-        assertEquals(UserRole.ADMIN, token.role)
+        assertEquals(TokenRole.ADMIN, token.role)
         assertEquals(0, admin().attemptCount)
     }
 

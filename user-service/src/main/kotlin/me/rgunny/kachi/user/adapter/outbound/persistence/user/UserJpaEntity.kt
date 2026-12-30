@@ -15,7 +15,6 @@ import me.rgunny.kachi.user.domain.Nickname
 import me.rgunny.kachi.user.domain.ProviderUserId
 import me.rgunny.kachi.user.domain.User
 import me.rgunny.kachi.user.domain.UserId
-import me.rgunny.kachi.user.domain.UserRole
 import me.rgunny.kachi.user.domain.UserStatus
 
 @Entity
@@ -46,10 +45,6 @@ class UserJpaEntity(
     val status: UserStatus,
 
     @Enumerated(EnumType.STRING)
-    @Column(name = "role", nullable = false, length = 20)
-    val role: UserRole,
-
-    @Enumerated(EnumType.STRING)
     @Column(name = "auth_provider", nullable = false, length = 20)
     val authProvider: AuthProvider,
 
@@ -74,7 +69,6 @@ class UserJpaEntity(
                 email = user.email.value,
                 nickname = user.nickname.value,
                 status = user.status,
-                role = user.role,
                 authProvider = user.authProvider,
                 providerUserId = user.providerUserId?.value,
                 registeredAt = user.registeredAt,
@@ -90,7 +84,6 @@ class UserJpaEntity(
             email = Email.of(email),
             nickname = Nickname.of(nickname),
             status = status,
-            role = role,
             authProvider = authProvider,
             providerUserId = providerUserId?.let(ProviderUserId::of),
             registeredAt = registeredAt,

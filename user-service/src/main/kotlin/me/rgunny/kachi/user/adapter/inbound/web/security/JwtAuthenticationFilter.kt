@@ -4,7 +4,7 @@ import jakarta.servlet.FilterChain
 import jakarta.servlet.http.HttpServletRequest
 import jakarta.servlet.http.HttpServletResponse
 import me.rgunny.kachi.user.application.port.inbound.auth.AuthenticateAccessTokenUseCase
-import me.rgunny.kachi.user.domain.UserRole
+import me.rgunny.kachi.user.application.token.TokenRole
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken
 import org.springframework.security.core.authority.SimpleGrantedAuthority
 import org.springframework.security.core.context.SecurityContextHolder
@@ -59,7 +59,7 @@ class JwtAuthenticationFilter(
         return authorization.removePrefix(BEARER_PREFIX).trim().ifBlank { null }
     }
 
-    private fun UserRole.authority(): String = "ROLE_$name"
+    private fun TokenRole.authority(): String = "ROLE_$name"
 
     companion object {
         private const val AUTHORIZATION_HEADER = "Authorization"

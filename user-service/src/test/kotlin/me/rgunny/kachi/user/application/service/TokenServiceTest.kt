@@ -13,6 +13,7 @@ import me.rgunny.kachi.user.application.port.outbound.user.UserPersistencePort
 import me.rgunny.kachi.user.application.token.IssuedToken
 import me.rgunny.kachi.user.application.token.ParsedToken
 import me.rgunny.kachi.user.application.token.StoredRefreshToken
+import me.rgunny.kachi.user.application.token.TokenRole
 import me.rgunny.kachi.user.application.token.TokenType
 import me.rgunny.kachi.user.domain.AuthProvider
 import me.rgunny.kachi.user.domain.Email
@@ -20,7 +21,6 @@ import me.rgunny.kachi.user.domain.Nickname
 import me.rgunny.kachi.user.domain.ProviderUserId
 import me.rgunny.kachi.user.domain.User
 import me.rgunny.kachi.user.domain.UserId
-import me.rgunny.kachi.user.domain.UserRole
 import me.rgunny.kachi.user.domain.UserStatus
 import me.rgunny.kachi.user.fixture.UserTestFixture
 import org.junit.jupiter.api.DisplayName
@@ -52,7 +52,7 @@ class TokenServiceTest {
             val result = service.issue(IssueAuthTokensCommand(userId))
 
             assertEquals(userId, tokenPort.issuedAccessTokenUserId)
-            assertEquals(UserRole.USER, tokenPort.issuedAccessTokenRole)
+            assertEquals(TokenRole.USER, tokenPort.issuedAccessTokenRole)
             assertEquals(userId, tokenPort.issuedRefreshTokenUserId)
             assertEquals(loggedInAt, service.userPersistencePort.savedUser?.lastLoginAt)
             assertEquals("new-refresh-token-id", service.refreshTokenStorePort.savedToken?.id)
@@ -95,7 +95,7 @@ class TokenServiceTest {
             assertEquals("valid-refresh-token", tokenPort.parsedToken)
             assertEquals(userId to "refresh-token-id", service.refreshTokenStorePort.checkedToken)
             assertEquals(userId, tokenPort.issuedAccessTokenUserId)
-            assertEquals(UserRole.USER, tokenPort.issuedAccessTokenRole)
+            assertEquals(TokenRole.USER, tokenPort.issuedAccessTokenRole)
             assertEquals(userId, tokenPort.issuedRefreshTokenUserId)
             assertEquals("refresh-token-id", service.refreshTokenStorePort.rotatedOldTokenId)
             assertEquals("new-refresh-token-id", service.refreshTokenStorePort.rotatedNewToken?.id)
@@ -261,10 +261,10 @@ class TokenServiceTest {
     ) : TokenPort {
         var parsedToken: String? = null
         var issuedAccessTokenUserId: UserId? = null
-        var issuedAccessTokenRole: UserRole? = null
+        var issuedAccessTokenRole: TokenRole? = null
         var issuedRefreshTokenUserId: UserId? = null
 
-        override fun issueAccessToken(userId: UserId, role: UserRole): IssuedToken {
+        override fun issueAccessToken(userId: UserId, role: TokenRole): IssuedToken {
             issuedAccessTokenUserId = userId
             issuedAccessTokenRole = role
 
@@ -372,7 +372,6 @@ class TokenServiceTest {
             email = Email.of("rgunny@kachi.com"),
             nickname = Nickname.of("rgunny"),
             status = status,
-            role = UserRole.USER,
             authProvider = AuthProvider.GOOGLE,
             providerUserId = ProviderUserId.of("google-123"),
             registeredAt = registeredAt,

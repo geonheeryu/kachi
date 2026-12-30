@@ -6,9 +6,9 @@ import me.rgunny.kachi.user.application.port.inbound.user.DeactivateUserUseCase
 import me.rgunny.kachi.user.application.port.inbound.user.model.GetUserQuery
 import me.rgunny.kachi.user.application.port.inbound.user.model.GetUserResult
 import me.rgunny.kachi.user.application.port.inbound.user.GetUserUseCase
+import me.rgunny.kachi.user.application.token.TokenRole
 import me.rgunny.kachi.user.domain.AuthProvider
 import me.rgunny.kachi.user.domain.UserId
-import me.rgunny.kachi.user.domain.UserRole
 import me.rgunny.kachi.user.domain.UserStatus
 import me.rgunny.kachi.user.fixture.UserTestFixture
 import org.junit.jupiter.api.DisplayName
@@ -34,7 +34,7 @@ class UserControllerTest {
             val controller = UserController(getUseCase, FakeDeactivateUserUseCase())
             val authenticatedUser = AuthenticatedUser(
                 userId = userId,
-                role = UserRole.USER
+                role = TokenRole.USER
             )
 
             val response = controller.getMe(authenticatedUser)
@@ -47,7 +47,6 @@ class UserControllerTest {
             assertEquals("rgunny@kachi.com", response.body?.data?.email)
             assertEquals("rgunny", response.body?.data?.nickname)
             assertEquals("ACTIVE", response.body?.data?.status)
-            assertEquals("USER", response.body?.data?.role)
             assertEquals("GOOGLE", response.body?.data?.authProvider)
             assertEquals(registeredAt, response.body?.data?.registeredAt)
         }
@@ -67,7 +66,7 @@ class UserControllerTest {
             )
             val authenticatedUser = AuthenticatedUser(
                 userId = userId,
-                role = UserRole.USER
+                role = TokenRole.USER
             )
 
             val response = controller.deactivateMe(authenticatedUser)
@@ -91,7 +90,6 @@ class UserControllerTest {
                 email = "rgunny@kachi.com",
                 nickname = "rgunny",
                 status = UserStatus.ACTIVE,
-                role = UserRole.USER,
                 authProvider = AuthProvider.GOOGLE,
                 registeredAt = registeredAt
             )
