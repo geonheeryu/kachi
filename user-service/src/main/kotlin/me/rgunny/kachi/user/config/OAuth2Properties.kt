@@ -1,6 +1,7 @@
 package me.rgunny.kachi.user.config
 
 import org.springframework.boot.context.properties.ConfigurationProperties
+import java.net.URI
 
 /**
  * OAuth2 로그인 설정.
@@ -9,8 +10,26 @@ import org.springframework.boot.context.properties.ConfigurationProperties
  */
 @ConfigurationProperties(prefix = "kachi.oauth2")
 class OAuth2Properties(
-    /** 로그인에 성공하거나 실패한 브라우저를 돌려보낼 frontend 주소. */
-    val successRedirectUri: String,
+    /** 브라우저가 접속하는 gateway의 주소. */
+    val gatewayUrl: URI,
     /** base64로 표기한 32바이트 이상의 쿠키 서명 키. */
     val cookieSecret: String
-)
+) {
+
+    init {
+        require(isOrigin(gatewayUrl) && acceptsSecureCookie(gatewayUrl)) { INVALID_GATEWAY_URL_MESSAGE }
+    }
+
+    private fun isOrigin(url: URI): Boolean {
+        return url.host != null && url.rawUserInfo == null && url.rawPath.isEmpty() && url.rawQuery == null && url.rawFragment == null
+    }
+
+    private fun acceptsSecureCookie(url: URI): Boolean {
+        return url.scheme == "https" || (url.scheme == "http" && url.host == "localhost")
+    }
+
+    companion object {
+        const val INVALID_GATEWAY_URL_MESSAGE =
+            "`kachi.oauth2.gateway-url`은 경로가 없는 `https://` 주소나 `http://localhost` 주소여야 합니다"
+    }
+}

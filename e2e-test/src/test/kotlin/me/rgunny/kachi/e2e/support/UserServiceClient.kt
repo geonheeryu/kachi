@@ -12,7 +12,7 @@ class UserServiceClient(
     private val googleOAuth: TestGoogleOAuthServer,
     private val serviceTokens: ServiceTokens
 ) {
-    private val browser = OAuthLoginBrowser(baseUrl)
+    private val browser = OAuthLoginBrowser(baseUrl, http, serviceTokens.gateway)
 
     /** 새 Google 계정으로 로그인해 가입한 사용자의 id와 access token을 돌려주는 함수. */
     fun registerUser(label: String): RegisteredUser {

@@ -52,18 +52,16 @@ class CookieOAuth2AuthorizationRequestRepository(
     ) {
         // 1. 저장할 값이 없으면 기존 authorization request 쿠키를 만료한다.
         if (authorizationRequest == null) {
-            expireCookie(request, response)
+            expireCookie(response)
             return
         }
 
         // 2. provider 이동 전 authorization request를 직렬화하고 서명해서 쿠키에 저장한다.
         response.addCookie(
-            Cookie(AUTHORIZATION_REQUEST_COOKIE_NAME, signedCookieValue(serialize(authorizationRequest))).apply {
-                path = COOKIE_PATH
-                isHttpOnly = true
-                secure = request.isSecure
-                maxAge = AUTHORIZATION_REQUEST_COOKIE_MAX_AGE_SECONDS
-            }
+            authorizationRequestCookie(
+                signedCookieValue(serialize(authorizationRequest)),
+                AUTHORIZATION_REQUEST_COOKIE_MAX_AGE_SECONDS
+            )
         )
     }
 
@@ -75,20 +73,24 @@ class CookieOAuth2AuthorizationRequestRepository(
         val authorizationRequest = loadAuthorizationRequest(request)
 
         // 2. 한 번 사용한 authorization request는 재사용되지 않도록 쿠키를 만료한다.
-        expireCookie(request, response)
+        expireCookie(response)
 
         return authorizationRequest
     }
 
-    private fun expireCookie(request: HttpServletRequest, response: HttpServletResponse) {
-        response.addCookie(
-            Cookie(AUTHORIZATION_REQUEST_COOKIE_NAME, "").apply {
-                path = COOKIE_PATH
-                isHttpOnly = true
-                secure = request.isSecure
-                maxAge = 0
-            }
-        )
+    private fun expireCookie(response: HttpServletResponse) {
+        response.addCookie(authorizationRequestCookie("", 0))
+    }
+
+    private fun authorizationRequestCookie(value: String, maxAgeSeconds: Int): Cookie {
+        return Cookie(AUTHORIZATION_REQUEST_COOKIE_NAME, value).apply {
+            path = COOKIE_PATH
+            isHttpOnly = true
+            secure = true
+            maxAge = maxAgeSeconds
+            // Strict 쿠키는 provider에서 시작한 이동에 실리지 않음
+            setAttribute("SameSite", "Lax")
+        }
     }
 
     private fun serialize(authorizationRequest: OAuth2AuthorizationRequest): String {
@@ -133,7 +135,10 @@ class CookieOAuth2AuthorizationRequestRepository(
         private val jsonMapper = JsonMapper.builder()
             .addModules(SecurityJacksonModules.getModules(CookieOAuth2AuthorizationRequestRepository::class.java.classLoader))
             .build()
-        private const val AUTHORIZATION_REQUEST_COOKIE_NAME = "oauth2_authorization_request"
+
+        /** 브라우저가 이 host의 서버가 https나 localhost에서 준 쿠키만 받는 이름. */
+        private const val AUTHORIZATION_REQUEST_COOKIE_NAME = "__Host-Http-oauth2-request"
+
         private const val AUTHORIZATION_REQUEST_COOKIE_MAX_AGE_SECONDS = 180
         private const val COOKIE_VALUE_SEPARATOR = "."
         private const val COOKIE_PATH = "/"

@@ -5,7 +5,7 @@ kachi:
   jwt:
     private-key: ${KACHI_JWT_PRIVATE_KEY}
   oauth2:
-    success-redirect-uri: ${KACHI_OAUTH2_SUCCESS_REDIRECT_URI:http://localhost:5173/oauth2/callback}
+    gateway-url: ${KACHI_GATEWAY_PUBLIC_URL:http://localhost:8088}
     cookie-secret: ${KACHI_OAUTH2_COOKIE_SECRET}
   user:
     binding:

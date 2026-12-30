@@ -1,9 +1,10 @@
 package me.rgunny.kachi.user.config
 
 import me.rgunny.kachi.user.adapter.inbound.web.oauth.CookieOAuth2AuthorizationRequestRepository
+import me.rgunny.kachi.user.adapter.inbound.web.oauth.LoginResultUrl
 import me.rgunny.kachi.user.adapter.inbound.web.oauth.OAuth2AuthenticationFailureHandler
 import me.rgunny.kachi.user.adapter.inbound.web.oauth.OAuth2AuthenticationSuccessHandler
-import me.rgunny.kachi.user.application.port.inbound.auth.IssueAuthTokensUseCase
+import me.rgunny.kachi.user.application.port.inbound.auth.IssueLoginCodeUseCase
 import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
@@ -18,19 +19,21 @@ import org.springframework.security.oauth2.core.endpoint.OAuth2AuthorizationRequ
 class OAuth2Config {
 
     @Bean
-    fun oAuth2AuthenticationSuccessHandler(
-        issueAuthTokensUseCase: IssueAuthTokensUseCase,
-        oAuth2Properties: OAuth2Properties
-    ): OAuth2AuthenticationSuccessHandler {
-        return OAuth2AuthenticationSuccessHandler(
-            issueAuthTokensUseCase = issueAuthTokensUseCase,
-            successRedirectUri = oAuth2Properties.successRedirectUri
-        )
+    fun loginResultUrl(oAuth2Properties: OAuth2Properties): LoginResultUrl {
+        return LoginResultUrl(oAuth2Properties.gatewayUrl)
     }
 
     @Bean
-    fun oAuth2AuthenticationFailureHandler(oAuth2Properties: OAuth2Properties): OAuth2AuthenticationFailureHandler {
-        return OAuth2AuthenticationFailureHandler(redirectUri = oAuth2Properties.successRedirectUri)
+    fun oAuth2AuthenticationSuccessHandler(
+        issueLoginCodeUseCase: IssueLoginCodeUseCase,
+        loginResultUrl: LoginResultUrl
+    ): OAuth2AuthenticationSuccessHandler {
+        return OAuth2AuthenticationSuccessHandler(issueLoginCodeUseCase, loginResultUrl)
+    }
+
+    @Bean
+    fun oAuth2AuthenticationFailureHandler(loginResultUrl: LoginResultUrl): OAuth2AuthenticationFailureHandler {
+        return OAuth2AuthenticationFailureHandler(loginResultUrl)
     }
 
     @Bean

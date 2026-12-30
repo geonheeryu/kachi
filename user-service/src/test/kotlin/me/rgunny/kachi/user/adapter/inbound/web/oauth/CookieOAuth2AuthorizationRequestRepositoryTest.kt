@@ -18,6 +18,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 @DisplayName("CookieOAuth2AuthorizationRequestRepository")
 class CookieOAuth2AuthorizationRequestRepositoryTest {
@@ -35,7 +36,7 @@ class CookieOAuth2AuthorizationRequestRepositoryTest {
             response
         )
 
-        val cookie = assertNotNull(response.getCookie("oauth2_authorization_request"))
+        val cookie = assertNotNull(response.getCookie("__Host-Http-oauth2-request"))
         val request = MockHttpServletRequest().apply {
             setCookies(cookie)
         }
@@ -49,13 +50,29 @@ class CookieOAuth2AuthorizationRequestRepositoryTest {
     }
 
     @Test
+    @DisplayName("요청이 http로 들어와도 브라우저가 `__Host-Http-` 쿠키로 받는 속성을 모두 붙인다")
+    fun saveWithHostPrefixAttributes() {
+        val response = MockHttpServletResponse()
+
+        CookieOAuth2AuthorizationRequestRepository(SIGNING_SECRET)
+            .saveAuthorizationRequest(authorizationRequest(), MockHttpServletRequest(), response)
+
+        val cookie = assertNotNull(response.getCookie("__Host-Http-oauth2-request"))
+        assertTrue(cookie.secure)
+        assertTrue(cookie.isHttpOnly)
+        assertEquals("/", cookie.path)
+        assertNull(cookie.domain)
+        assertEquals("Lax", cookie.getAttribute("SameSite"))
+    }
+
+    @Test
     @DisplayName("OAuth2 authorization request를 제거할 때 기존 값을 반환하고 쿠키를 만료한다")
     fun removeAuthorizationRequest() {
         val repository = CookieOAuth2AuthorizationRequestRepository(SIGNING_SECRET)
         val saveResponse = MockHttpServletResponse()
         val authorizationRequest = authorizationRequest()
         repository.saveAuthorizationRequest(authorizationRequest, MockHttpServletRequest(), saveResponse)
-        val cookie = assertNotNull(saveResponse.getCookie("oauth2_authorization_request"))
+        val cookie = assertNotNull(saveResponse.getCookie("__Host-Http-oauth2-request"))
         val request = MockHttpServletRequest().apply {
             setCookies(cookie)
         }
@@ -64,7 +81,7 @@ class CookieOAuth2AuthorizationRequestRepositoryTest {
         val removed = repository.removeAuthorizationRequest(request, removeResponse)
 
         assertEquals(authorizationRequest.state, removed?.state)
-        assertEquals(0, removeResponse.getCookie("oauth2_authorization_request")?.maxAge)
+        assertEquals(0, removeResponse.getCookie("__Host-Http-oauth2-request")?.maxAge)
     }
 
     @Test
@@ -73,7 +90,7 @@ class CookieOAuth2AuthorizationRequestRepositoryTest {
         val repository = CookieOAuth2AuthorizationRequestRepository(SIGNING_SECRET)
         val saveResponse = MockHttpServletResponse()
         repository.saveAuthorizationRequest(authorizationRequest(), MockHttpServletRequest(), saveResponse)
-        val cookie = assertNotNull(saveResponse.getCookie("oauth2_authorization_request"))
+        val cookie = assertNotNull(saveResponse.getCookie("__Host-Http-oauth2-request"))
         cookie.value = "${cookie.value.substringBefore(".")}.tampered-signature"
         val request = MockHttpServletRequest().apply {
             setCookies(cookie)
@@ -138,7 +155,7 @@ class CookieOAuth2AuthorizationRequestRepositoryTest {
             .additionalParameters(mapOf("nonce" to "hashed-nonce", "code_challenge" to "challenge"))
             .build()
         repository.saveAuthorizationRequest(saved, MockHttpServletRequest(), response)
-        val request = MockHttpServletRequest().apply { setCookies(assertNotNull(response.getCookie("oauth2_authorization_request"))) }
+        val request = MockHttpServletRequest().apply { setCookies(assertNotNull(response.getCookie("__Host-Http-oauth2-request"))) }
 
         val loaded = assertNotNull(repository.loadAuthorizationRequest(request))
 
@@ -150,7 +167,7 @@ class CookieOAuth2AuthorizationRequestRepositoryTest {
 
     private fun signedRequest(payload: String): MockHttpServletRequest {
         return MockHttpServletRequest().apply {
-            setCookies(Cookie("oauth2_authorization_request", "$payload.${signature(payload)}"))
+            setCookies(Cookie("__Host-Http-oauth2-request", "$payload.${signature(payload)}"))
         }
     }
 

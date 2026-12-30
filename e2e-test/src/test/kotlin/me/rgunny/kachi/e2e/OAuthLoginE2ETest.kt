@@ -13,7 +13,7 @@ class OAuthLoginE2ETest : KachiCycleE2ETestBase() {
         val id = UUID.randomUUID().toString()
         val account = TestGoogleAccount(id = id, email = "login-$id@kachi.e2e", name = "로그인 사용자")
         cluster.googleOAuth.addAccount(account)
-        val browser = OAuthLoginBrowser(cluster.userService.baseUrl)
+        val browser = OAuthLoginBrowser(cluster.userService.baseUrl, http, cluster.serviceTokens.gateway)
 
         val first = users.me(browser.loginWithGoogle(account))
         val second = users.me(browser.loginWithGoogle(account))
