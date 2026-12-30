@@ -1,6 +1,13 @@
-import type { Channel, ChannelBinding } from '../../api/types'
+import type { Channel, ChannelBinding, NotificationChannel } from '../../api/types'
 
-export const CHANNEL_NAMES: Record<Channel, string> = { SLACK: 'Slack', DISCORD: 'Discord', TELEGRAM: 'Telegram' }
+export const CHANNEL_NAMES: Record<NotificationChannel, string> = {
+  SLACK: 'Slack',
+  DISCORD: 'Discord',
+  TELEGRAM: 'Telegram',
+  SMS: '문자',
+  KAKAO: '카카오톡',
+  EMAIL: '이메일',
+}
 
 /** webhook 주소를 붙여 넣어 연결하는 채널. */
 export interface WebhookChannel {

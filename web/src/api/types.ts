@@ -1,5 +1,8 @@
-/** 알림을 받는 채널. */
+/** 사용자가 연결해 알림을 받는 채널. */
 export type Channel = 'SLACK' | 'DISCORD' | 'TELEGRAM'
+
+/** 알림이 나갈 수 있는 모든 채널. */
+export type NotificationChannel = Channel | 'SMS' | 'KAKAO' | 'EMAIL'
 
 /** 로그인한 사용자. */
 export interface Me {
@@ -35,7 +38,7 @@ export interface Subscription {
 /** 채널로 받은 알림 하나. 한 요약을 두 채널로 받으면 두 건이다. */
 export interface ReceivedNotification {
   notificationId: string
-  channel: Channel
+  channel: NotificationChannel
   /** 이 알림을 받게 한 키워드의 정규화한 값. */
   keywords: string[]
   message: string | null
