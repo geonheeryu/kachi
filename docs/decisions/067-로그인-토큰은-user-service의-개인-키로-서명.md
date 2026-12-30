@@ -6,6 +6,8 @@
 
 ## 결정
 
+> 현행: docs/인증-인가.md
+
 - user-service가 RSA 개인 키로 토큰을 서명한다(RS256). 개인 키는 user-service에만 준다.
 - user-service가 공개 키를 `GET /.well-known/jwks.json`으로 제공하고, 토큰을 검증하는 서비스는 키 대신 이 주소를 설정으로 받는다.
 - 토큰에 키의 이름(`kid`), 발급자(`iss`), 받을 곳(`aud`)을 넣고, 검증하는 서비스는 셋을 모두 확인한다.

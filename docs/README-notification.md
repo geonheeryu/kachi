@@ -192,7 +192,7 @@ notification-service만 HTTP API를 갖는다. 경로 앞에 `/api/v1`이 붙는
 | `/me/**` | 사용자의 `Authorization: Bearer <access token>` | `401 ACCESS_TOKEN_REQUIRED` |
 | `/admin/**` | 관리자의 `Authorization: Bearer <access token>` | `401 ACCESS_TOKEN_REQUIRED` |
 
-역할이 다른 access token이면 본문 없이 `403`이다. 접수 API의 서비스 토큰은 `KACHI_SERVICE_TOKEN_HASH_NOTIFICATION_REQUEST`에 해시를 넣은 것이고, 비우면 접수 API의 요청을 모두 거부한다.
+역할이 다른 access token이면 본문 없이 `403`이다. 접수 API의 서비스 토큰은 `KACHI_SERVICE_TOKEN_HASH_NOTIFICATION_REQUEST`에 해시를 넣은 것이고, 비우면 접수 API의 요청을 모두 거부한다. 토큰을 확인하는 방법은 [인증-인가.md](인증-인가.md)에 있다.
 
 | Method | Path | 설명 |
 | --- | --- | --- |
