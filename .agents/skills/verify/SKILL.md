@@ -97,12 +97,12 @@ curl -s localhost:<포트>/actuator/health         # {"status":"UP"}가 나올 �
 바뀐 코드가 받는 입력을 실제로 한 번 넣고 결과를 본다. 무엇을 넣었고 무엇을 봤는지 한 줄씩 적는다.
 
 - HTTP로 들어오는 흐름은 그 API를 `curl`로 부르고 응답 본문을 본다.
-  - 예: `curl -s -X POST localhost:8082/api/v1/internal/collections/news -H 'Content-Type: application/json' -d '{"keywords":["nvidia"]}'`
+  - 예: `curl -s -X POST localhost:8082/api/v1/admin/collections/news -H @<(printf 'Authorization: Bearer %s' "$(./scripts/admin-token.sh)") -H 'Content-Type: application/json' -d '{"keywords":["nvidia"]}'`
 - Kafka로 들어오는 흐름은 앞 서비스의 API로 그 레코드를 만들게 하거나, 계약 모듈(`*-contract`)의 타입대로 레코드를 직접 넣는다.
   ```sh
   docker exec -i kachi-kafka /opt/kafka/bin/kafka-console-producer.sh --bootstrap-server localhost:9092 --topic <토픽>
   ```
-- 스케줄로 도는 흐름은 그 작업을 한 번 돌리는 internal API를 부른다.
+- 스케줄로 도는 흐름은 그 작업을 한 번 돌리는 API를 부른다.
   - 예: `curl -s -X POST localhost:8083/api/v1/internal/ai/story-summaries/run`
 - 결과는 응답, 저장된 문서, 로그 줄로 본다.
   - 저장된 문서: `docker exec -i kachi-mongo mongosh --quiet <DB> --eval '<쿼리>'`

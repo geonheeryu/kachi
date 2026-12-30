@@ -16,17 +16,17 @@ import org.springframework.web.bind.annotation.RestController
 import java.util.UUID
 
 /**
- * 내부 운영용 outbox 조회/복구 API.
+ * 관리자가 outbox를 조회하고 복구하는 API.
  *
- * 복구는 상태 전이까지만 한다. 발행 경로는 relay 하나뿐이라 즉시 발행 API는 두지 않는다.
+ * 복구는 상태 전이까지만 하고, 발행은 relay가 한다.
  */
 @RestController
-class InternalCollectorOutboxController(
+class CollectorOutboxAdminController(
     private val findCollectorOutboxesUseCase: FindCollectorOutboxesUseCase,
     private val recoverCollectorOutboxUseCase: RecoverCollectorOutboxUseCase
 ) {
 
-    @GetMapping(ApiPaths.INTERNAL_COLLECTOR_OUTBOXES, version = ApiVersions.V1)
+    @GetMapping(ApiPaths.ADMIN_COLLECTOR_OUTBOXES, version = ApiVersions.V1)
     suspend fun findOutboxes(
         @RequestParam(required = false) status: CollectorOutboxStatus?,
         @RequestParam(required = false) limit: Int?
@@ -41,7 +41,7 @@ class InternalCollectorOutboxController(
         return ResponseEntity.ok(ApiResponse.success(result.outboxes.map(CollectorOutboxResponse::from)))
     }
 
-    @PostMapping(ApiPaths.INTERNAL_COLLECTOR_OUTBOX_RECOVER, version = ApiVersions.V1)
+    @PostMapping(ApiPaths.ADMIN_COLLECTOR_OUTBOX_RECOVER, version = ApiVersions.V1)
     suspend fun recover(
         @PathVariable outboxId: UUID
     ): ResponseEntity<ApiResponse<RecoverCollectorOutboxResponse>> {

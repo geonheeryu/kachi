@@ -4,7 +4,7 @@ package me.rgunny.kachi.collector.application.exception
  * collector-service application 예외의 최상위 타입.
  *
  * application 계층에서 던지는 예외는 모두 이 타입을 상속해 [errorCode]를 갖는다.
- * 예외를 다루는 지점(수집 실행 기록, internal API 오류 응답)이 단일 규약으로 관리하기 위함이다.
+ * 예외를 다루는 지점(수집 실행 기록, 운영 API 오류 응답)이 단일 규약으로 관리하기 위함이다.
  */
 abstract class CollectorException(
     val errorCode: CollectorErrorCode,

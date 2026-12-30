@@ -27,6 +27,7 @@ class KachiCluster private constructor() : AutoCloseable {
     val teiEmbedding = TestTeiServer(TestTeiRole.EMBEDDING)
     val teiReranker = TestTeiServer(TestTeiRole.RERANKER)
     val serviceTokens = ServiceTokens()
+    val adminPassword: String = generateSecret()
 
     lateinit var userService: KachiServiceContainer
         private set
@@ -83,7 +84,7 @@ class KachiCluster private constructor() : AutoCloseable {
                 "KACHI_USER_BINDING_KEY" to generateSecret(),
                 "KAKAO_ADMIN_KEY" to "e2e-kakao-admin-key",
                 "KACHI_ADMIN_LOGIN_ID" to ADMIN_LOGIN_ID,
-                "KACHI_ADMIN_PASSWORD" to generateSecret(),
+                "KACHI_ADMIN_PASSWORD" to adminPassword,
                 "KACHI_USER_TELEGRAM_BOT_USERNAME" to TELEGRAM_BOT_USERNAME,
                 // 관리자의 세 채널 주소(형식만 맞춘 값, 발송은 mock sender)
                 "KACHI_ADMIN_SLACK_WEBHOOK_URL" to "${UserServiceClient.SLACK_WEBHOOK_PREFIX}e2e-admin",
@@ -104,7 +105,7 @@ class KachiCluster private constructor() : AutoCloseable {
                 "KACHI_COLLECTOR_PROVIDERS_GOOGLE_BASEURL" to hostUrl(news.port),
                 "KACHI_COLLECTOR_PROVIDERS_NAVER_ENABLED" to "false",
                 "KACHI_COLLECTOR_PROVIDERS_FINNHUB_ENABLED" to "false",
-                // 수집은 테스트가 internal API로 일으킨다(스케줄러 실행과의 409 경합 방지)
+                // 수집은 테스트가 운영 API로 일으킨다(스케줄러 실행과의 409 경합 방지)
                 "KACHI_COLLECTOR_SCHEDULER_NEWS_ENABLED" to "false",
                 "KACHI_COLLECTOR_OUTBOX_RELAY_INITIALDELAY" to RELAY_DELAY,
                 "KACHI_COLLECTOR_OUTBOX_RELAY_FIXEDDELAY" to RELAY_DELAY
@@ -205,7 +206,7 @@ class KachiCluster private constructor() : AutoCloseable {
         const val NOTIFICATION_ROUTING_DATABASE = "kachi_notification_routing"
         const val NOTIFICATION_ROUTING_MYSQL_USER = "kachi_notification_routing"
         const val TELEGRAM_BOT_USERNAME = "kachi_e2e_bot"
-        private const val ADMIN_LOGIN_ID = "kachi-ops"
+        const val ADMIN_LOGIN_ID = "kachi-ops"
         private const val ADMIN_TELEGRAM_CHAT_ID = "900000001"
         const val QUARANTINE_FAILURE_THRESHOLD = 2
         // outbox relay의 initial-delay·fixed-delay(기본 15s·5s)

@@ -16,6 +16,7 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.EnumSource
 import org.springframework.beans.factory.annotation.Autowired
+import org.springframework.boot.security.oauth2.server.resource.autoconfigure.reactive.ReactiveOAuth2ResourceServerAutoConfiguration
 import org.springframework.boot.test.context.TestConfiguration
 import org.springframework.boot.webflux.test.autoconfigure.WebFluxTest
 import org.springframework.context.annotation.Bean
@@ -26,10 +27,13 @@ import tools.jackson.databind.JsonNode
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
-@WebFluxTest(controllers = [NewsProviderHealthController::class])
-@Import(ApiVersionConfig::class, NewsProviderHealthControllerTest.TestBeans::class)
-@DisplayName("NewsProviderHealthController")
-class NewsProviderHealthControllerTest {
+@WebFluxTest(
+    controllers = [NewsProviderHealthAdminController::class],
+    excludeAutoConfiguration = [ReactiveOAuth2ResourceServerAutoConfiguration::class]
+)
+@Import(ApiVersionConfig::class, NewsProviderHealthAdminControllerTest.TestBeans::class)
+@DisplayName("NewsProviderHealthAdminController")
+class NewsProviderHealthAdminControllerTest {
 
     @Autowired
     private lateinit var webTestClient: WebTestClient
@@ -105,7 +109,7 @@ class NewsProviderHealthControllerTest {
 
     private fun exchange(source: String, keyword: String, expectedStatus: HttpStatus): JsonNode {
         val body = webTestClient.get()
-            .uri("${ApiPaths.V1_INTERNAL_NEWS_PROVIDER_HEALTH}?keyword={keyword}", source, keyword)
+            .uri("${ApiPaths.V1_ADMIN_NEWS_PROVIDER_HEALTH}?keyword={keyword}", source, keyword)
             .exchange()
             .expectStatus().isEqualTo(expectedStatus)
             .expectBody(String::class.java)

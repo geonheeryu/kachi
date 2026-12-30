@@ -235,5 +235,5 @@ Claude Code 세션은 채점을 대신 돌리지 않는다. 세션 안에서 부
 
 1. 2027-01-25 16시 직전에 이슈 #307의 마지막 단계(20건, 관련도순) PR을 병합한다. 먼저 병합하면 최신순으로 받던 새 기사를 그만큼 일찍 잃는다.
 2. collector-service를 다시 기동한다.
-3. 16시 뒤에 `curl "http://localhost:8082/api/v1/internal/providers/news/NAVER/health?keyword=NVIDIA"`로 연결을 확인한다.
+3. 16시 뒤에 `curl -H @<(printf 'Authorization: Bearer %s' "$(./scripts/admin-token.sh)") "http://localhost:8082/api/v1/admin/providers/news/NAVER/health?keyword=NVIDIA"`로 연결을 확인한다.
 4. 개발자센터의 key는 2027-06-30까지만 쓸 수 있다. 그 전에 NAVER API HUB에서 key를 발급받는다.

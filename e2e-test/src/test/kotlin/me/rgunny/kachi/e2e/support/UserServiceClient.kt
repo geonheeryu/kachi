@@ -78,6 +78,16 @@ class UserServiceClient(
         }
     }
 
+    /** 관리자로 로그인해 access token을 받는 함수. */
+    fun loginAdmin(password: String): String {
+        val response = http.post(
+            "$baseUrl/api/v1/internal/auth/admin/login",
+            mapOf("loginId" to KachiCluster.ADMIN_LOGIN_ID, "password" to password),
+            serviceToken = serviceTokens.gateway
+        ).expect(200)
+        return response.data.path("accessToken").asText()
+    }
+
     companion object {
         const val SLACK_WEBHOOK_PREFIX = "https://hooks.slack.com/services/E2E/"
         const val DISCORD_WEBHOOK_PREFIX = "https://discord.com/api/webhooks/000000/"
