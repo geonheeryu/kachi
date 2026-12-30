@@ -1,10 +1,13 @@
 package me.rgunny.kachi.collector.adapter.outbound.outbox
 
 import org.apache.kafka.clients.producer.ProducerRecord
+import org.apache.kafka.common.InvalidRecordException
 import org.apache.kafka.common.errors.InvalidTopicException
 import org.apache.kafka.common.errors.NetworkException
 import org.apache.kafka.common.errors.NotLeaderOrFollowerException
+import org.apache.kafka.common.errors.RecordBatchTooLargeException
 import org.apache.kafka.common.errors.RecordTooLargeException
+import org.apache.kafka.common.errors.SaslAuthenticationException
 import org.apache.kafka.common.errors.SerializationException
 import org.apache.kafka.common.errors.TimeoutException
 import org.apache.kafka.common.errors.TopicAuthorizationException
@@ -23,8 +26,9 @@ class KafkaPublishFailureClassifierTest {
     fun classifyNonRetryable() {
         listOf(
             RecordTooLargeException("too large"),
-            SerializationException("serialization"),
-            InvalidTopicException("invalid topic")
+            RecordBatchTooLargeException("batch too large"),
+            InvalidRecordException("invalid record"),
+            SerializationException("serialization")
         ).forEach { error ->
             assertFalse(KafkaPublishFailureClassifier.isRetryable(error), error::class.simpleName)
         }
@@ -42,14 +46,17 @@ class KafkaPublishFailureClassifierTest {
         }
     }
 
-    /**
-     * 설정을 고쳐야 풀리는 문제지만 재시도 한도 안에 고쳐지면 스스로 회복한다. 즉시 DEAD로 보내서 얻는 것이 없다.
-     */
     @Test
-    @DisplayName("권한 오류와 topic 없음은 재시도한다")
+    @DisplayName("설정을 고치면 풀리는 실패는 재시도한다")
     fun classifyConfigurationErrorsAsRetryable() {
-        assertTrue(KafkaPublishFailureClassifier.isRetryable(TopicAuthorizationException("denied")))
-        assertTrue(KafkaPublishFailureClassifier.isRetryable(UnknownTopicOrPartitionException("unknown")))
+        listOf(
+            TopicAuthorizationException("denied"),
+            SaslAuthenticationException("bad credentials"),
+            UnknownTopicOrPartitionException("unknown"),
+            InvalidTopicException("invalid topic")
+        ).forEach { error ->
+            assertTrue(KafkaPublishFailureClassifier.isRetryable(error), error::class.simpleName)
+        }
     }
 
     @Test
