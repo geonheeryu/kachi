@@ -15,7 +15,8 @@ object RoutingRequestId {
         return "sum:$storyId:$version:u:$recipientId:c:${channel.name}"
     }
 
-    fun forQuarantine(eventKey: String, recipientId: String, channel: NotificationChannel): String {
-        return "qrt:$eventKey:u:$recipientId:c:${channel.name}"
+    /** 격리와 기사 제외의 requestId를 만드는 함수. */
+    fun forEvent(eventKey: String, recipientId: String, channel: NotificationChannel): String {
+        return "$eventKey:u:$recipientId:c:${channel.name}"
     }
 }

@@ -5,18 +5,24 @@ import java.time.Instant
 /**
  * story 격리 1건의 라우팅 입력 모델.
  *
- * eventKey는 `{quarantineId}:{quarantinedAt epoch millis}`이고 storyId는 격리된 story의 id다.
- * reason은 격리 사유 코드다.
+ * quarantineId는 격리마다 다르다.
+ * article은 격리를 일으킨 기사이고, 기사 한 건으로 좁혀지지 않은 격리면 null이다.
+ * oldestPendingAt은 미요약 기사가 없으면 null이다.
  */
 data class RouteQuarantineCommand(
-    val eventKey: String,
+    val quarantineId: String,
     val storyId: String,
-    val reason: String,
+    val reason: StoryQuarantineReason,
+    val keywords: List<String>,
+    val article: FailedArticle?,
+    val pendingArticleCount: Int,
+    val oldestPendingAt: Instant?,
+    val excludedArticles: List<ExcludedArticle>,
     val quarantinedAt: Instant,
 ) {
     init {
-        require(eventKey.isNotBlank()) { "eventKey must not be blank" }
+        require(quarantineId.isNotBlank()) { "quarantineId must not be blank" }
         require(storyId.isNotBlank()) { "storyId must not be blank" }
-        require(reason.isNotBlank()) { "reason must not be blank" }
+        require(pendingArticleCount >= 0) { "pendingArticleCount must not be negative" }
     }
 }

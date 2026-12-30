@@ -59,8 +59,8 @@ class AiStoryQuarantinedKafkaListener(
         metrics.recordRouting(RoutingJobKind.QUARANTINE, result, elapsed(startedAt))
 
         log.info(
-            "ai story quarantine routed eventKey={} outcome={} targets={} published={}",
-            command.eventKey, result.outcome, result.targetCount, result.publishedCount,
+            "ai story quarantine routed quarantineId={} outcome={} targets={} published={}",
+            command.quarantineId, result.outcome, result.targetCount, result.publishedCount,
         )
     }
 

@@ -2,9 +2,13 @@ package me.rgunny.kachi.notification.routing.application.service
 
 import kotlinx.coroutines.runBlocking
 import me.rgunny.kachi.notification.contract.NotificationChannel
+import me.rgunny.kachi.notification.routing.application.port.inbound.routing.model.ArticleExclusionReason
+import me.rgunny.kachi.notification.routing.application.port.inbound.routing.model.ExcludedArticle
+import me.rgunny.kachi.notification.routing.application.port.inbound.routing.model.RouteExclusionCommand
 import me.rgunny.kachi.notification.routing.application.port.inbound.routing.model.RouteNotificationOutcome
 import me.rgunny.kachi.notification.routing.application.port.inbound.routing.model.RouteQuarantineCommand
 import me.rgunny.kachi.notification.routing.application.port.inbound.routing.model.RouteSummaryCommand
+import me.rgunny.kachi.notification.routing.application.port.inbound.routing.model.StoryQuarantineReason
 import me.rgunny.kachi.notification.routing.application.port.inbound.routing.model.SummarySentiment
 import me.rgunny.kachi.notification.routing.application.port.outbound.messaging.model.NotificationRequestOrigin
 import me.rgunny.kachi.notification.routing.application.port.outbound.recipient.model.Recipient
@@ -405,14 +409,14 @@ class RouteNotificationServiceTest {
         assertEquals(1, reader.adminRequests)
         assertEquals(
             listOf(
-                "qrt:quarantine-1:1700000000000:u:user-9:c:SLACK",
-                "qrt:quarantine-1:1700000000000:u:user-9:c:TELEGRAM",
-                "qrt:quarantine-1:1700000000000:u:user-8:c:DISCORD",
+                "qrt:quarantine-1:u:user-9:c:SLACK",
+                "qrt:quarantine-1:u:user-9:c:TELEGRAM",
+                "qrt:quarantine-1:u:user-8:c:DISCORD",
             ),
             publisher.published.map { it.requestId },
         )
         val first = publisher.published.first()
-        assertEquals("[story 격리] 'story-1', 사유 REPEATED_INPUT_FAILURE, 2026-06-13T00:00:00Z", first.message)
+        assertTrue(first.message.startsWith("[story 격리] "))
         assertEquals(
             NotificationRequestOrigin(
                 summaryId = null,
@@ -427,7 +431,7 @@ class RouteNotificationServiceTest {
         val job = jobs.saved.single()
         assertEquals(RoutingJobStatus.COMPLETED, job.status)
         assertEquals(RoutingJobKind.QUARANTINE, job.kind)
-        assertEquals("quarantine-1:1700000000000", job.eventKey)
+        assertEquals("qrt:quarantine-1", job.eventKey)
         assertEquals("story-1", job.storyId)
     }
 
@@ -449,7 +453,7 @@ class RouteNotificationServiceTest {
     @DisplayName("격리 COMPLETED job은 SKIPPED이고 관리자를 조회하지 않는다")
     fun skipCompletedQuarantine() = runBlocking {
         val jobs = FakeRoutingJobPersistencePort().also {
-            it.put(RoutingJob.start("quarantine-1:1700000000000", RoutingJobKind.QUARANTINE, "story-1", now).complete(1, 1, now))
+            it.put(RoutingJob.start("qrt:quarantine-1", RoutingJobKind.QUARANTINE, "story-1", now).complete(1, 1, now))
         }
         val reader = FakeRecipientReaderPort()
 
@@ -457,6 +461,61 @@ class RouteNotificationServiceTest {
 
         assertEquals(RouteNotificationOutcome.SKIPPED, result.outcome)
         assertEquals(0, reader.adminRequests)
+    }
+
+    @Test
+    @DisplayName("기사 제외는 구독자를 조회하지 않고 관리자 x 채널로 발행하며 출처에 storyId와 userId만 싣는다")
+    fun routeExclusion() = runBlocking {
+        val jobs = FakeRoutingJobPersistencePort()
+        val reader = FakeRecipientReaderPort(
+            admins = listOf(
+                Recipient("user-9", NotificationChannel.SLACK),
+                Recipient("user-8", NotificationChannel.DISCORD),
+            )
+        )
+        val publisher = FakeNotificationRequestPublisherPort()
+
+        val result = service(jobs, reader, publisher).routeExclusion(exclusionCommand(cutSeq = 7))
+
+        assertEquals(RouteNotificationOutcome.ROUTED, result.outcome)
+        assertEquals(2, result.targetCount)
+        assertTrue(reader.subscriberRequests.isEmpty())
+        assertEquals(
+            listOf("exc:story-1:7:u:user-9:c:SLACK", "exc:story-1:7:u:user-8:c:DISCORD"),
+            publisher.published.map { it.requestId },
+        )
+        val first = publisher.published.first()
+        assertTrue(first.message.startsWith("[기사 제외] "))
+        assertEquals(NotificationRequestOrigin(null, "story-1", null, emptyList(), "user-9", null), first.origin)
+        val job = jobs.saved.single()
+        assertEquals(RoutingJobKind.EXCLUSION, job.kind)
+        assertEquals("exc:story-1:7", job.eventKey)
+        assertEquals("story-1", job.storyId)
+    }
+
+    @Test
+    @DisplayName("같은 제외 이벤트를 다시 받으면 SKIPPED이고, 번호가 같은 요약과 cutSeq가 다른 제외는 따로 라우팅한다")
+    fun skipOnlySameExclusion() = runBlocking {
+        val jobs = FakeRoutingJobPersistencePort()
+        val publisher = FakeNotificationRequestPublisherPort()
+
+        fun service() = service(jobs, FakeRecipientReaderPort(admins = listOf(Recipient("user-9", NotificationChannel.SLACK))), publisher)
+        val outcomes = listOf(
+            service().routeSummary(summaryCommand(version = 1)),
+            service().routeExclusion(exclusionCommand(cutSeq = 1)),
+            service().routeExclusion(exclusionCommand(cutSeq = 1)),
+            service().routeExclusion(exclusionCommand(cutSeq = 2)),
+        ).map { it.outcome }
+
+        assertEquals(
+            listOf(
+                RouteNotificationOutcome.ROUTED,
+                RouteNotificationOutcome.ROUTED,
+                RouteNotificationOutcome.SKIPPED,
+                RouteNotificationOutcome.ROUTED,
+            ),
+            outcomes,
+        )
     }
 
     private fun service(
@@ -498,10 +557,27 @@ class RouteNotificationServiceTest {
 
     private fun quarantineCommand(): RouteQuarantineCommand {
         return RouteQuarantineCommand(
-            eventKey = "quarantine-1:1700000000000",
+            quarantineId = "quarantine-1",
             storyId = "story-1",
-            reason = "REPEATED_INPUT_FAILURE",
+            reason = StoryQuarantineReason.REPEATED_INPUT_FAILURE,
+            keywords = listOf("nvidia"),
+            article = null,
+            pendingArticleCount = 5,
+            oldestPendingAt = null,
+            excludedArticles = emptyList(),
             quarantinedAt = now,
+        )
+    }
+
+    private fun exclusionCommand(cutSeq: Long = 1): RouteExclusionCommand {
+        return RouteExclusionCommand(
+            storyId = "story-1",
+            cutSeq = cutSeq,
+            keywords = listOf("nvidia"),
+            articles = listOf(
+                ExcludedArticle("TSMC earnings", "GOOGLE", "https://news.example.com/1", ArticleExclusionReason.INPUT_FAILURE, emptyList())
+            ),
+            pendingArticleCount = 2,
         )
     }
 }

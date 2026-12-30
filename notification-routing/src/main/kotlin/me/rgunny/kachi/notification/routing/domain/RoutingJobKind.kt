@@ -5,5 +5,6 @@ package me.rgunny.kachi.notification.routing.domain
  */
 enum class RoutingJobKind {
     SUMMARY,      // 요약 생성 -> 키워드 구독자 x 채널
-    QUARANTINE,   // 키워드 격리 -> 관리자 x 채널
+    QUARANTINE,   // story 격리 -> 관리자 x 채널
+    EXCLUSION,    // 기사 제외 -> 관리자 x 채널
 }

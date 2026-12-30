@@ -5,6 +5,7 @@ import me.rgunny.kachi.ai.contract.AiExcludedStoryArticle
 import me.rgunny.kachi.ai.contract.AiFailedStoryArticle
 import me.rgunny.kachi.ai.contract.AiLlmAttempt
 import me.rgunny.kachi.ai.contract.AiStoryArticleExclusionReason
+import me.rgunny.kachi.ai.contract.AiStoryArticlesExcludedEvent
 import me.rgunny.kachi.ai.contract.AiStoryQuarantineReason
 import me.rgunny.kachi.ai.contract.AiStoryQuarantinedEvent
 import me.rgunny.kachi.ai.contract.AiSummaryCreatedEvent
@@ -30,6 +31,7 @@ object RoutingTestFixture {
         autoOffsetReset: String = "earliest",
         summaryCreatedTopic: String = "ai.summary.created",
         storyQuarantinedTopic: String = "ai.story.quarantined",
+        storyArticlesExcludedTopic: String = "ai.story.articles-excluded",
         dltTopic: String = "notification.routing.dlt",
         initialBackoff: Duration = Duration.ofSeconds(1),
         maxBackoff: Duration = Duration.ofSeconds(30),
@@ -47,7 +49,7 @@ object RoutingTestFixture {
             groupId = groupId,
             requestTopic = requestTopic,
             autoOffsetReset = autoOffsetReset,
-            topics = NotificationRoutingProperties.Topics(summaryCreatedTopic, storyQuarantinedTopic),
+            topics = NotificationRoutingProperties.Topics(summaryCreatedTopic, storyQuarantinedTopic, storyArticlesExcludedTopic),
             dlt = NotificationRoutingProperties.Dlt(dltTopic),
             retry = NotificationRoutingProperties.Retry(initialBackoff, maxBackoff, multiplier, processingAllowance),
             userService = NotificationRoutingProperties.UserService(baseUrl, token, recipientsSearchPath, pageSize, usersPath, timeout, maxInMemorySize),
@@ -105,6 +107,23 @@ object RoutingTestFixture {
             oldestPendingAt = NOW.minusSeconds(3600),
             excludedArticles = listOf(excludedArticle()),
             quarantinedAt = NOW,
+        )
+    }
+
+    fun storyArticlesExcludedEvent(
+        schemaVersion: Int = AiStoryArticlesExcludedEvent.CURRENT_SCHEMA_VERSION,
+        storyId: String = "story-1",
+        cutSeq: Long = 7,
+        articles: List<AiExcludedStoryArticle> = listOf(excludedArticle()),
+    ): AiStoryArticlesExcludedEvent {
+        return AiStoryArticlesExcludedEvent(
+            schemaVersion = schemaVersion,
+            storyId = storyId,
+            cutSeq = cutSeq,
+            keywords = listOf("nvidia", "tsmc"),
+            articles = articles,
+            pendingArticleCount = 2,
+            occurredAt = NOW,
         )
     }
 
@@ -172,6 +191,28 @@ object RoutingTestFixture {
             }
           ],
           "quarantinedAt": "2026-06-13T00:00:00Z"
+        }
+    """
+
+    const val STORY_ARTICLES_EXCLUDED_JSON = """
+        {
+          "schemaVersion": 1,
+          "storyId": "story-1",
+          "cutSeq": 7,
+          "keywords": ["nvidia", "tsmc"],
+          "articles": [
+            {
+              "newsId": "news-1",
+              "title": "TSMC earnings",
+              "source": "GOOGLE",
+              "url": "https://news.example.com/1",
+              "reason": "INPUT_FAILURE",
+              "excludedAt": "2026-06-12T23:58:00Z",
+              "attempts": [{"model": "llama", "failureCode": "LLM_INVALID_RESPONSE", "httpStatus": 200}]
+            }
+          ],
+          "pendingArticleCount": 2,
+          "occurredAt": "2026-06-13T00:00:00Z"
         }
     """
 }

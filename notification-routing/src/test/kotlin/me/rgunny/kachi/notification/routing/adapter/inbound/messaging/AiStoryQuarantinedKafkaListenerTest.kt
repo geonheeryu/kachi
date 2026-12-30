@@ -36,7 +36,7 @@ class AiStoryQuarantinedKafkaListenerTest {
 
         val command = useCase.lastCommand
         requireNotNull(command)
-        assertEquals("quarantine-1:${RoutingTestFixture.NOW.toEpochMilli()}", command.eventKey)
+        assertEquals("quarantine-1", command.quarantineId)
         assertEquals("story-1", command.storyId)
         assertCounter("QUARANTINE", "skipped")
     }

@@ -33,8 +33,6 @@ story 하나는 키워드 여럿을 가진다.
 
 ### 멱등 키는 storyId와 version이다
 
-> 미구현. 이슈 #62. 지금 동작은 docs/README-notification.md
-
 `RoutingJob.eventKey`와 requestId는 이벤트와 수신자만으로 정해지는 순수 함수다.
 
 | 대상 | eventKey | requestId |
@@ -88,8 +86,6 @@ ai.summary.created (key = storyId)
 
 ### 본문은 수신자별로 application 계층이 만든다
 
-> 미구현. 이슈 #62. 지금 동작은 docs/README-notification.md
-
 요약 본문은 수신자마다 다르다.
 
 ```
@@ -122,8 +118,6 @@ application은 `ai.contract` 타입을 import하지 않는다. inbound 어댑터
 - notification-service는 이 값을 `NotificationOrigin`에 옮긴다. 발송 이력을 story·사용자 축으로 조회하는 read model의 원천이다.
 
 ### story 격리와 기사 제외 알림
-
-> 미구현. 이슈 #62. 지금 동작은 docs/도메인모델-notification.md
 
 - routing이 `ai.story.quarantined`(`AiStoryQuarantinedEvent`)를 소비해 ADMIN 사용자 x ACTIVE 바인딩 채널로 보낸다.
 - 수신자는 `GET /internal/users?role=ADMIN`이 돌려준 관리자와 그 ACTIVE 바인딩 채널이다. 수신자마다 `notification.requested`를 발행하고 job 종류는 `QUARANTINE`이다.
@@ -195,8 +189,6 @@ story 요약 저장과 outbox 행 기록은 항상 한 트랜잭션이다.
   - 본문을 수신자마다 렌더링하므로 같은 story의 요청 payload가 수신자 수만큼 따로 만들어진다.
 
 ## 운영 제약
-
-> 미구현. 이슈 #62. 지금 동작은 docs/README-notification.md
 
 - DLT 메시지의 재처리는 원 topic 재발행이다. job이 STARTED면 저장된 커서부터, COMPLETED면 SKIPPED다.
 - schemaVersion 1 레코드와 `ai.keyword.quarantined`의 레코드는 이행하지 않는다. 옛 데이터는 `./scripts/cycle.sh reset`으로 지우고 기동 시 다시 만든다.

@@ -23,7 +23,7 @@ kachi의 notification 컨텍스트를 한곳에서 읽는 문서다. 핵심만 �
 
 | 토픽 | 발행 | 파티션 키 | 소비 그룹 | 실패하면 |
 | --- | --- | --- | --- | --- |
-| `ai.summary.created`, `ai.story.quarantined` | ai-service | `storyId` | `notification-routing` | 1초에서 2배씩 30초까지 늘린 간격으로 끝날 때까지 재시도. 읽을 수 없거나 모르는 `schemaVersion`이면 바로 `notification.routing.dlt` |
+| `ai.summary.created`, `ai.story.quarantined`, `ai.story.articles-excluded` | ai-service | `storyId` | `notification-routing` | 1초에서 2배씩 30초까지 늘린 간격으로 끝날 때까지 재시도. 읽을 수 없거나 모르는 `schemaVersion`이면 바로 `notification.routing.dlt` |
 | `notification.requested` | routing | `requestId` | `notification-service` | 1초 간격 3회 뒤 `notification.requested.dlt`. 같은 요청의 앞선 접수가 끝나지 않았으면 5초 간격 25회 뒤 |
 | `notification.dispatch` | service relay | `recipientId` | `notification-worker` | 수동 ack. 1초 간격 3회 뒤 `notification.dispatch.dlt` |
 | `notification.dispatch.dlt` | worker | 원본 키 | `notification-worker-dlt` | MongoDB 저장이 성공한 뒤에만 ack |
@@ -132,15 +132,17 @@ routing은 계약 모듈에만 의존하는 독립 프로세스다. fan-out이 �
 
 요청 키는 입력만으로 정해진다.
 
-- 요약 알림은 `sum:{storyId}:{version}:u:{recipientId}:c:{CHANNEL}`, story 격리 알림은 `qrt:{eventKey}:u:{recipientId}:c:{CHANNEL}`이다.
+- 요약 알림은 `sum:{storyId}:{version}:u:{recipientId}:c:{CHANNEL}`, story 격리 알림은 `qrt:{quarantineId}:u:{recipientId}:c:{CHANNEL}`, 기사 제외 알림은 `exc:{storyId}:{cutSeq}:u:{recipientId}:c:{CHANNEL}`이다.
 - 키에 키워드가 없으므로 한 사용자가 story의 키워드를 몇 개 구독했든 story 한 버전에 채널당 한 통이다.
 
-요약 알림의 수신자는 user-service의 구독 수신자 조회를 페이지 단위로 읽어 정한다. 격리 알림의 수신자는 user-service에서 조회한 관리자다.
+요약 알림의 수신자는 user-service의 구독 수신자 조회를 페이지 단위로 읽어 정한다. 격리 알림과 기사 제외 알림의 수신자는 user-service에서 조회한 관리자다.
 
 - story의 키워드가 100개를 넘으면 100개씩 나눠 조회한다. 양쪽에 걸린 수신자도 한 통을 받고, 본문 머리에는 먼저 조회한 쪽의 키워드만 나온다.
 - 페이지의 요청을 동시에 발행하고 broker ack를 모두 받으면 `RoutingJob`에 다음 커서를 저장한다.
 - routing이 중간에 죽으면 재전달 때 저장된 커서부터 잇는다. 커서 뒤 페이지의 이미 발행된 요청은 같은 `requestId`라 접수 쪽 멱등이 거른다.
-- 본문 머리에는 그 수신자가 구독한 키워드의 `displayName`이 들어간다.
+- 요약 본문의 머리에는 그 수신자가 구독한 키워드의 `displayName`이 들어간다.
+- 격리 본문은 사유, 미요약 수, 운영 API 경로, 키워드, 격리를 일으킨 기사, 제외한 기사 순이다. 기사 제외 본문은 미요약 수, 운영 API 경로, 키워드, 제외한 기사 순이다.
+- 본문이 2000자를 넘으면 뒤를 자른다. 잘린 기사는 본문에 적힌 운영 API로 본다.
 - routing은 원천이 Kafka 레코드라 outbox를 두지 않는다.
 - 실패한 이벤트를 재시도하는 동안 같은 topic의 뒤 이벤트는 기다린다.
 

@@ -5,8 +5,10 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import me.rgunny.kachi.notification.contract.NotificationChannel
+import me.rgunny.kachi.notification.routing.application.port.inbound.routing.RouteExclusionNotificationUseCase
 import me.rgunny.kachi.notification.routing.application.port.inbound.routing.RouteQuarantineNotificationUseCase
 import me.rgunny.kachi.notification.routing.application.port.inbound.routing.RouteSummaryNotificationUseCase
+import me.rgunny.kachi.notification.routing.application.port.inbound.routing.model.RouteExclusionCommand
 import me.rgunny.kachi.notification.routing.application.port.inbound.routing.model.RouteNotificationOutcome
 import me.rgunny.kachi.notification.routing.application.port.inbound.routing.model.RouteNotificationResult
 import me.rgunny.kachi.notification.routing.application.port.inbound.routing.model.RouteQuarantineCommand
@@ -28,7 +30,7 @@ import me.rgunny.kachi.notification.routing.exception.routing.RoutingJobConflict
  *
  * 진행은 페이지의 요청이 모두 발행된 뒤에 저장한다.
  * 키워드가 [RecipientReaderPort.MAX_KEYWORDS]개를 넘는 요약은 한 수신자에게 요청을 여러 번 발행할 수 있고, requestId가 같아 접수 쪽이 거른다.
- * 격리는 관리자 x 채널 전체를 한 페이지로 발행하고 complete한다.
+ * 격리와 기사 제외는 관리자 x 채널 전체를 한 페이지로 발행하고 complete한다.
  * 예외를 잡지 않는다. 발행 실패와 조건부 저장 실패는 그대로 전파되고 job은 마지막으로 저장된 cursor에 남는다.
  * 같은 이벤트가 다시 오면 그 cursor부터 잇고, 다시 발행된 요청은 접수 쪽 requestId 멱등이 거른다.
  */
@@ -38,7 +40,7 @@ class RouteNotificationService(
     private val notificationRequestPublisherPort: NotificationRequestPublisherPort,
     private val policy: RoutingPolicy,
     private val clock: Clock,
-) : RouteSummaryNotificationUseCase, RouteQuarantineNotificationUseCase {
+) : RouteSummaryNotificationUseCase, RouteQuarantineNotificationUseCase, RouteExclusionNotificationUseCase {
 
     override suspend fun routeSummary(command: RouteSummaryCommand): RouteNotificationResult {
         // 1. eventKey당 job 하나. COMPLETED면 다시 라우팅하지 않는다.
@@ -75,15 +77,37 @@ class RouteNotificationService(
     }
 
     override suspend fun routeQuarantine(command: RouteQuarantineCommand): RouteNotificationResult {
+        return routeStoryProblem(
+            eventKey = RoutingEventKey.forQuarantine(command.quarantineId),
+            kind = RoutingJobKind.QUARANTINE,
+            storyId = command.storyId,
+        ) { NotificationMessageRenderer.renderQuarantine(command) }
+    }
+
+    override suspend fun routeExclusion(command: RouteExclusionCommand): RouteNotificationResult {
+        return routeStoryProblem(
+            eventKey = RoutingEventKey.forExclusion(command.storyId, command.cutSeq),
+            kind = RoutingJobKind.EXCLUSION,
+            storyId = command.storyId,
+        ) { NotificationMessageRenderer.renderExclusion(command) }
+    }
+
+    /** story의 문제를 알리는 이벤트를 관리자 x 채널로 라우팅하는 함수. */
+    private suspend fun routeStoryProblem(
+        eventKey: String,
+        kind: RoutingJobKind,
+        storyId: String,
+        renderMessage: () -> String,
+    ): RouteNotificationResult {
         // 1. eventKey당 job 하나. COMPLETED면 다시 라우팅하지 않는다.
-        val job = findOrStart(command.eventKey, RoutingJobKind.QUARANTINE, command.storyId)
+        val job = findOrStart(eventKey, kind, storyId)
         if (job.status == RoutingJobStatus.COMPLETED) {
             return result(job, RouteNotificationOutcome.SKIPPED)
         }
 
         // 2. 관리자 x 채널 전체를 한 페이지로 발행하고 완료를 저장한다.
-        val message = NotificationMessageRenderer.renderQuarantine(command)
-        val requests = recipientReaderPort.findAdmins().map { recipient -> quarantineRequest(command, recipient, message) }
+        val message = renderMessage()
+        val requests = recipientReaderPort.findAdmins().map { recipient -> storyProblemRequest(eventKey, storyId, recipient, message) }
         publishAll(requests)
 
         return result(complete(job, requests.size), RouteNotificationOutcome.ROUTED)
@@ -148,15 +172,20 @@ class RouteNotificationService(
         )
     }
 
-    private fun quarantineRequest(command: RouteQuarantineCommand, recipient: Recipient, message: String): NotificationRequest {
+    private fun storyProblemRequest(
+        eventKey: String,
+        storyId: String,
+        recipient: Recipient,
+        message: String,
+    ): NotificationRequest {
         return request(
-            requestId = RoutingRequestId.forQuarantine(command.eventKey, recipient.recipientId, recipient.channel),
+            requestId = RoutingRequestId.forEvent(eventKey, recipient.recipientId, recipient.channel),
             recipientId = recipient.recipientId,
             channel = recipient.channel,
             message = message,
             origin = NotificationRequestOrigin(
                 summaryId = null,
-                storyId = command.storyId,
+                storyId = storyId,
                 version = null,
                 keywords = emptyList(),
                 userId = recipient.recipientId,
