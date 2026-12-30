@@ -30,10 +30,6 @@ sealed interface AiOutboxEvent {
 
     /** 발행 순서를 지켜야 하는 단위. 같은 story의 이벤트는 같은 파티션으로 간다. */
     val partitionKey: String
-
-    companion object {
-        const val CURRENT_SCHEMA_VERSION = 1
-    }
 }
 
 /**

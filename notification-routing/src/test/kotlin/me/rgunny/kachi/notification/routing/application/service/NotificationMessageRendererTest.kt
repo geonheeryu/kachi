@@ -58,19 +58,18 @@ class NotificationMessageRendererTest {
     }
 
     @Test
-    @DisplayName("격리 본문은 격리 표시와 storyId·실패 횟수·사유·시각을 담는다")
+    @DisplayName("격리 본문은 격리 표시와 storyId·사유·시각을 담는다")
     fun renderQuarantine() {
         val message = NotificationMessageRenderer.renderQuarantine(
             RouteQuarantineCommand(
                 eventKey = "quarantine-1:1",
                 storyId = "story-1",
-                consecutiveFailures = 3,
-                lastFailureReason = "INVALID_RESPONSE",
+                reason = "REPEATED_INPUT_FAILURE",
                 quarantinedAt = NOW,
             )
         )
 
-        assertEquals("[story 격리] 'story-1' — 연속 실패 3회, 사유 INVALID_RESPONSE, 2026-06-13T00:00:00Z", message)
+        assertEquals("[story 격리] 'story-1', 사유 REPEATED_INPUT_FAILURE, 2026-06-13T00:00:00Z", message)
     }
 
     @Test
@@ -89,8 +88,7 @@ class NotificationMessageRendererTest {
             RouteQuarantineCommand(
                 eventKey = "quarantine-1:1",
                 storyId = "s".repeat(3000),
-                consecutiveFailures = 3,
-                lastFailureReason = "INVALID_RESPONSE",
+                reason = "REPEATED_INPUT_FAILURE",
                 quarantinedAt = NOW,
             )
         )

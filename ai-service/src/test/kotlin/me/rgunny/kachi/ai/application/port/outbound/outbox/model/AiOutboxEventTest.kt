@@ -5,13 +5,14 @@ import me.rgunny.kachi.ai.domain.quarantine.StoryQuarantine
 import me.rgunny.kachi.ai.domain.quarantine.StoryQuarantineId
 import me.rgunny.kachi.ai.domain.quarantine.StoryQuarantineStatus
 import me.rgunny.kachi.ai.domain.run.AiFailureReason
+import me.rgunny.kachi.ai.domain.story.StoryId
 import me.rgunny.kachi.ai.domain.summary.NewsSummarySentiment
 import me.rgunny.kachi.ai.domain.summary.StoryDevelopmentKind
 import me.rgunny.kachi.ai.fixture.AiTestFixture
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Nested
 import org.junit.jupiter.api.Test
-import java.time.Instant
+import java.util.UUID
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 
@@ -63,20 +64,22 @@ class AiOutboxEventTest {
     @Nested
     @DisplayName("StoryQuarantined")
     inner class StoryQuarantined {
+        private val story = AiTestFixture.aiStory(attachedAt = now.minusSeconds(60))
 
         @Test
-        @DisplayName("격리 기록에서 발행할 값을 그대로 옮긴다")
+        @DisplayName("격리 기록의 식별자와 시각, story의 키워드와 미요약 상태를 옮긴다")
         fun mapFromQuarantine() {
             val quarantine = AiTestFixture.storyQuarantine(consecutiveFailures = 3)
 
-            val event = StoryQuarantinedEvent.from(quarantine)
+            val event = StoryQuarantinedEvent.from(quarantine, story)
 
             assertEquals(quarantine.id.value, event.quarantineId)
             assertEquals(AiTestFixture.STORY_ID.value, event.storyId)
-            assertEquals(3, event.consecutiveFailures)
-            assertEquals(AiFailureReason.UNKNOWN, event.lastFailureReason)
+            assertEquals(listOf("NVIDIA"), event.keywords)
+            assertEquals(1, event.pendingArticleCount)
+            assertEquals(now.minusSeconds(60), event.oldestPendingAt)
             assertEquals(now, event.quarantinedAt)
-            assertEquals(AiOutboxEvent.CURRENT_SCHEMA_VERSION, event.schemaVersion)
+            assertEquals(StoryQuarantinedEvent.SCHEMA_VERSION, event.schemaVersion)
         }
 
         @Test
@@ -84,7 +87,7 @@ class AiOutboxEventTest {
         fun keyIncludesQuarantinedAt() {
             val quarantine = AiTestFixture.storyQuarantine(consecutiveFailures = 3)
 
-            val event = StoryQuarantinedEvent.from(quarantine)
+            val event = StoryQuarantinedEvent.from(quarantine, story)
 
             assertEquals(AiOutboxEventType.STORY_QUARANTINED, event.type)
             assertEquals("${quarantine.id.value}:${now.toEpochMilli()}", event.eventKey)
@@ -96,41 +99,34 @@ class AiOutboxEventTest {
         fun rejectNotQuarantined() {
             val tracking = AiTestFixture.storyQuarantine(consecutiveFailures = 1)
 
-            assertFailsWith<IllegalArgumentException> { StoryQuarantinedEvent.from(tracking) }
+            assertFailsWith<IllegalArgumentException> { StoryQuarantinedEvent.from(tracking, story) }
         }
 
         @Test
-        @DisplayName("격리 시각이나 마지막 실패 원인이 없으면 만들 수 없다")
-        fun rejectMissingQuarantineDetails() {
-            assertFailsWith<IllegalArgumentException> {
-                StoryQuarantinedEvent.from(
-                    restoreQuarantined(quarantinedAt = null, lastFailureReason = AiFailureReason.UNKNOWN)
-                )
-            }
-            assertFailsWith<IllegalArgumentException> {
-                StoryQuarantinedEvent.from(
-                    restoreQuarantined(quarantinedAt = now, lastFailureReason = null)
-                )
-            }
-        }
-    }
+        @DisplayName("격리 시각이 없으면 만들 수 없다")
+        fun rejectMissingQuarantinedAt() {
+            // 도메인 전이로는 만들 수 없는 결손 기록
+            val quarantine = StoryQuarantine.restore(
+                id = StoryQuarantineId.newId(),
+                storyId = AiTestFixture.STORY_ID,
+                consecutiveFailures = 3,
+                lastFailureReason = AiFailureReason.UNKNOWN,
+                status = StoryQuarantineStatus.QUARANTINED,
+                quarantinedAt = null,
+                releasedAt = null,
+                updatedAt = now
+            )
 
-    /**
-     * 도메인 전이로는 만들 수 없는 결손 기록.
-     */
-    private fun restoreQuarantined(
-        quarantinedAt: Instant?,
-        lastFailureReason: AiFailureReason?
-    ): StoryQuarantine {
-        return StoryQuarantine.restore(
-            id = StoryQuarantineId.newId(),
-            storyId = AiTestFixture.STORY_ID,
-            consecutiveFailures = 3,
-            lastFailureReason = lastFailureReason,
-            status = StoryQuarantineStatus.QUARANTINED,
-            quarantinedAt = quarantinedAt,
-            releasedAt = null,
-            updatedAt = now
-        )
+            assertFailsWith<IllegalArgumentException> { StoryQuarantinedEvent.from(quarantine, story) }
+        }
+
+        @Test
+        @DisplayName("다른 story의 격리 기록으로는 만들 수 없다")
+        fun rejectOtherStory() {
+            val quarantine = AiTestFixture.storyQuarantine(consecutiveFailures = 3)
+            val other = AiTestFixture.aiStory(storyId = StoryId.of(UUID.randomUUID()))
+
+            assertFailsWith<IllegalArgumentException> { StoryQuarantinedEvent.from(quarantine, other) }
+        }
     }
 }

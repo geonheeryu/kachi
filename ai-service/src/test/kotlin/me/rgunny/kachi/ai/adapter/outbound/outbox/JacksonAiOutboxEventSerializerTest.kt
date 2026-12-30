@@ -1,6 +1,5 @@
 package me.rgunny.kachi.ai.adapter.outbound.outbox
 
-import me.rgunny.kachi.ai.application.port.outbound.outbox.model.AiOutboxEvent
 import me.rgunny.kachi.ai.application.port.outbound.outbox.model.StoryQuarantinedEvent
 import me.rgunny.kachi.ai.application.port.outbound.outbox.model.StorySplitRequestedEvent
 import me.rgunny.kachi.ai.application.port.outbound.outbox.model.StorySummaryCreatedEvent
@@ -11,6 +10,7 @@ import org.junit.jupiter.api.Test
 import tools.jackson.databind.json.JsonMapper
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNull
 
 /**
  * payload 형식을 발행 계약으로 고정하는 테스트.
@@ -69,20 +69,25 @@ class JacksonAiOutboxEventSerializerTest {
     }
 
     @Test
-    @DisplayName("story 격리 이벤트를 계약대로 직렬화한다")
+    @DisplayName("story 격리 이벤트를 schemaVersion 2 계약대로 직렬화한다")
     fun serializeStoryQuarantined() {
         val quarantine = AiTestFixture.storyQuarantine(consecutiveFailures = 3)
-        val event = StoryQuarantinedEvent.from(quarantine)
+        val story = AiTestFixture.aiStory(keywords = listOf("NVIDIA", "GPU"), attachedAt = AiTestFixture.NOW.minusSeconds(60))
+        val event = StoryQuarantinedEvent.from(quarantine, story)
 
         val payload = parse(serializer.serialize(event))
 
-        assertEquals(setOf("schemaVersion", "quarantineId", "storyId", "consecutiveFailures",
-            "lastFailureReason", "quarantinedAt"), payload.keys)
-        assertEquals(AiOutboxEvent.CURRENT_SCHEMA_VERSION, payload["schemaVersion"])
+        assertEquals(setOf("schemaVersion", "quarantineId", "storyId", "reason", "keywords", "article",
+            "pendingArticleCount", "oldestPendingAt", "excludedArticles", "quarantinedAt"), payload.keys)
+        assertEquals(StoryQuarantinedEvent.SCHEMA_VERSION, payload["schemaVersion"])
         assertEquals(quarantine.id.value.toString(), payload["quarantineId"])
         assertEquals(AiTestFixture.STORY_ID.value.toString(), payload["storyId"])
-        assertEquals(3, payload["consecutiveFailures"])
-        assertEquals("UNKNOWN", payload["lastFailureReason"])
+        assertEquals("REPEATED_INPUT_FAILURE", payload["reason"])
+        assertEquals(listOf("NVIDIA", "GPU"), payload["keywords"])
+        assertNull(payload["article"])
+        assertEquals(1, payload["pendingArticleCount"])
+        assertEquals("2026-06-02T23:59:00Z", payload["oldestPendingAt"])
+        assertEquals(emptyList<Any>(), payload["excludedArticles"])
         assertEquals("2026-06-03T00:00:00Z", payload["quarantinedAt"])
     }
 

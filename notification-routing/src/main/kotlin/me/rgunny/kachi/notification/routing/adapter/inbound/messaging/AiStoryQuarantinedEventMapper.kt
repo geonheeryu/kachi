@@ -20,8 +20,7 @@ object AiStoryQuarantinedEventMapper {
         return RouteQuarantineCommand(
             eventKey = RoutingEventKey.forQuarantine(event.quarantineId, event.quarantinedAt),
             storyId = event.storyId,
-            consecutiveFailures = event.consecutiveFailures,
-            lastFailureReason = event.lastFailureReason.name,
+            reason = event.reason.name,
             quarantinedAt = event.quarantinedAt,
         )
     }

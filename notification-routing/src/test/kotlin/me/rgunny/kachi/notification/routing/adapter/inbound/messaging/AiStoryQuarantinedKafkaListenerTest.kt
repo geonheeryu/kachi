@@ -54,7 +54,7 @@ class AiStoryQuarantinedKafkaListenerTest {
     @DisplayName("지원하지 않는 schemaVersion은 invalid ai event 예외로 분류한다")
     fun rejectUnsupportedSchemaVersion() {
         assertFailsWith<InvalidAiEventMessageException> {
-            listener.consume(RoutingTestFixture.STORY_QUARANTINED_JSON.replace("\"schemaVersion\": 1", "\"schemaVersion\": 2"))
+            listener.consume(RoutingTestFixture.STORY_QUARANTINED_JSON.replace("\"schemaVersion\": 2", "\"schemaVersion\": 1"))
         }
 
         assertNull(useCase.lastCommand)
