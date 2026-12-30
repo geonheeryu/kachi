@@ -16,7 +16,7 @@ import org.springframework.test.context.DynamicPropertySource
 
 @SpringBootTest(
     webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
-    properties = ["spring.http.clients.read-timeout=500ms"]
+    properties = ["spring.http.clients.read-timeout=3s"]
 )
 class UserServiceTimeoutTest {
 
