@@ -1,4 +1,4 @@
-package me.rgunny.kachi.gateway.adapter.session
+package me.rgunny.kachi.gateway.adapter.inbound.web.session
 
 import org.springframework.data.redis.serializer.RedisSerializer
 import org.springframework.data.redis.serializer.SerializationException
@@ -6,7 +6,7 @@ import org.springframework.data.redis.serializer.SerializationException
 /**
  * 세션 값을 종류 한 글자와 문자열로 바꾸는 serializer.
  *
- * Java 직렬화와 달리 Redis의 값을 바꿔도 임의의 객체를 만들게 할 수 없다.
+ * Redis의 값을 바꾼 공격자도 문자열과 숫자 말고는 만들게 할 수 없다.
  */
 class SessionValueSerializer : RedisSerializer<Any> {
 

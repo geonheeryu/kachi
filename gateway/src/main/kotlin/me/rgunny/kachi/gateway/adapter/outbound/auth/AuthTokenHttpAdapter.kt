@@ -5,7 +5,7 @@ import me.rgunny.kachi.gateway.adapter.outbound.auth.dto.AuthTokenResponse
 import me.rgunny.kachi.gateway.application.exception.AuthServiceException
 import me.rgunny.kachi.gateway.application.exception.LoginRejectedException
 import me.rgunny.kachi.gateway.application.port.outbound.auth.AuthTokenPort
-import me.rgunny.kachi.gateway.domain.LoginTokens
+import me.rgunny.kachi.gateway.application.port.outbound.auth.model.LoginTokens
 import org.springframework.http.MediaType
 import org.springframework.web.client.RestClient
 import org.springframework.web.client.RestClientException

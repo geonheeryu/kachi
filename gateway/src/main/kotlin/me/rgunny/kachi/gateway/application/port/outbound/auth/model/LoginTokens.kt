@@ -1,4 +1,4 @@
-package me.rgunny.kachi.gateway.domain
+package me.rgunny.kachi.gateway.application.port.outbound.auth.model
 
 import java.time.Instant
 

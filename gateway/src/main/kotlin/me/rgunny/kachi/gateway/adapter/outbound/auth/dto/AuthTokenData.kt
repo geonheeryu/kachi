@@ -1,7 +1,7 @@
 package me.rgunny.kachi.gateway.adapter.outbound.auth.dto
 
 import java.time.Instant
-import me.rgunny.kachi.gateway.domain.LoginTokens
+import me.rgunny.kachi.gateway.application.port.outbound.auth.model.LoginTokens
 
 /**
  * 인증 API가 발급한 토큰.

@@ -1,7 +1,7 @@
 package me.rgunny.kachi.gateway.config
 
 import java.time.Duration
-import me.rgunny.kachi.gateway.adapter.session.SessionValueSerializer
+import me.rgunny.kachi.gateway.adapter.inbound.web.session.SessionValueSerializer
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
 import org.springframework.data.redis.serializer.RedisSerializer

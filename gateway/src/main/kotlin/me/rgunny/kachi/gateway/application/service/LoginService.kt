@@ -4,7 +4,7 @@ import me.rgunny.kachi.gateway.application.exception.GatewayException
 import me.rgunny.kachi.gateway.application.port.inbound.session.ExchangeLoginCodeUseCase
 import me.rgunny.kachi.gateway.application.port.inbound.session.LogoutUseCase
 import me.rgunny.kachi.gateway.application.port.outbound.auth.AuthTokenPort
-import me.rgunny.kachi.gateway.domain.LoginTokens
+import me.rgunny.kachi.gateway.application.port.outbound.auth.model.LoginTokens
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
 

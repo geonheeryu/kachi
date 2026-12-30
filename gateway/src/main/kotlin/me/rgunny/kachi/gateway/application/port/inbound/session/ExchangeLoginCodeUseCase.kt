@@ -1,6 +1,6 @@
 package me.rgunny.kachi.gateway.application.port.inbound.session
 
-import me.rgunny.kachi.gateway.domain.LoginTokens
+import me.rgunny.kachi.gateway.application.port.outbound.auth.model.LoginTokens
 
 /**
  * 로그인 코드를 토큰으로 바꾸는 입력 포트.

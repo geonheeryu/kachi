@@ -36,7 +36,7 @@ class ArchitectureTest {
         @JvmField
         val layered_architecture: ArchRule = layeredArchitecture()
             .consideringOnlyDependenciesInLayers()
-            .layer("Domain").definedBy("..domain..")
+            .optionalLayer("Domain").definedBy("..domain..")
             .layer("Application").definedBy("..application..")
             .layer("Adapter").definedBy("..adapter..")
             .optionalLayer("Config").definedBy("..config..")
@@ -50,6 +50,7 @@ class ArchitectureTest {
             .that().resideInAPackage("..domain..")
             .should().dependOnClassesThat()
             .resideInAnyPackage("..application..", "..adapter..", "..config..")
+            .allowEmptyShould(true)
 
         @ArchTest
         @JvmField
@@ -109,6 +110,7 @@ class ArchitectureTest {
             .orShould().beAnnotatedWith("org.springframework.stereotype.Repository")
             .orShould().beAnnotatedWith("org.springframework.stereotype.Controller")
             .orShould().beAnnotatedWith("org.springframework.web.bind.annotation.RestController")
+            .allowEmptyShould(true)
 
         @ArchTest
         @JvmField

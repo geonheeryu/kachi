@@ -1,7 +1,7 @@
-package me.rgunny.kachi.gateway.adapter.session
+package me.rgunny.kachi.gateway.adapter.inbound.web.session
 
 import java.time.Instant
-import me.rgunny.kachi.gateway.domain.LoginTokens
+import me.rgunny.kachi.gateway.application.port.outbound.auth.model.LoginTokens
 
 /**
  * 토큰과 세션 속성 문자열 사이의 codec.

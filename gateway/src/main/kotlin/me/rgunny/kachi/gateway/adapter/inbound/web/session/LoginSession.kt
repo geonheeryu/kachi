@@ -1,9 +1,8 @@
 package me.rgunny.kachi.gateway.adapter.inbound.web.session
 
 import jakarta.servlet.http.HttpServletRequest
-import me.rgunny.kachi.gateway.adapter.session.LoginTokensCodec
 import me.rgunny.kachi.gateway.application.port.inbound.session.LogoutUseCase
-import me.rgunny.kachi.gateway.domain.LoginTokens
+import me.rgunny.kachi.gateway.application.port.outbound.auth.model.LoginTokens
 
 /**
  * 브라우저의 요청에 붙은 로그인 세션.

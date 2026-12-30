@@ -1,6 +1,6 @@
 package me.rgunny.kachi.gateway.application.port.outbound.auth
 
-import me.rgunny.kachi.gateway.domain.LoginTokens
+import me.rgunny.kachi.gateway.application.port.outbound.auth.model.LoginTokens
 
 /**
  * user-service에서 토큰을 받고 폐기하는 출력 포트.
