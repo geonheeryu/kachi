@@ -1,27 +1,44 @@
 package me.rgunny.kachi.user.adapter.inbound.web
 
+import me.rgunny.kachi.user.adapter.inbound.web.dto.ExchangeLoginCodeRequest
 import me.rgunny.kachi.user.adapter.inbound.web.dto.LogoutRequest
 import me.rgunny.kachi.user.adapter.inbound.web.dto.RefreshTokenRequest
-import me.rgunny.kachi.user.application.port.inbound.auth.model.LogoutCommand
-import me.rgunny.kachi.user.application.port.inbound.auth.LogoutUseCase
-import me.rgunny.kachi.user.application.port.inbound.auth.model.RefreshTokenCommand
-import me.rgunny.kachi.user.application.port.inbound.auth.model.RefreshTokenResult
-import me.rgunny.kachi.user.application.port.inbound.auth.RefreshTokenUseCase
-import me.rgunny.kachi.user.fixture.UserTestFixture
+import me.rgunny.kachi.user.adapter.inbound.web.fake.FakeExchangeLoginCodeUseCase
+import me.rgunny.kachi.user.adapter.inbound.web.fake.FakeLogoutUseCase
+import me.rgunny.kachi.user.adapter.inbound.web.fake.FakeRefreshTokenUseCase
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
 import org.springframework.http.HttpStatus
-import java.time.Duration
 import kotlin.test.assertEquals
 
-@DisplayName("AuthController")
-class AuthControllerTest {
+@DisplayName("InternalAuthController")
+class InternalAuthControllerTest {
+
+    @Test
+    @DisplayName("로그인 코드를 access/refresh token으로 바꾸는 요청을 처리한다")
+    fun exchangeLoginCode() {
+        val useCase = FakeExchangeLoginCodeUseCase()
+        val controller = InternalAuthController(
+            exchangeLoginCodeUseCase = useCase,
+            refreshTokenUseCase = FakeRefreshTokenUseCase(),
+            logoutUseCase = FakeLogoutUseCase()
+        )
+
+        val response = controller.exchange(ExchangeLoginCodeRequest(code = "login-code", browserKey = "browser-key"))
+
+        assertEquals(HttpStatus.OK, response.statusCode)
+        assertEquals("login-code", useCase.command.code)
+        assertEquals("browser-key", useCase.command.browserKey)
+        assertEquals("access-token", response.body?.data?.accessToken)
+        assertEquals("refresh-token", response.body?.data?.refreshToken)
+    }
 
     @Test
     @DisplayName("refresh token으로 access/refresh token 갱신 요청을 처리한다")
     fun refreshToken() {
         val useCase = FakeRefreshTokenUseCase()
-        val controller = AuthController(
+        val controller = InternalAuthController(
+            exchangeLoginCodeUseCase = FakeExchangeLoginCodeUseCase(),
             refreshTokenUseCase = useCase,
             logoutUseCase = FakeLogoutUseCase()
         )
@@ -40,7 +57,8 @@ class AuthControllerTest {
     @DisplayName("refresh token 폐기 요청을 처리한다")
     fun logout() {
         val useCase = FakeLogoutUseCase()
-        val controller = AuthController(
+        val controller = InternalAuthController(
+            exchangeLoginCodeUseCase = FakeExchangeLoginCodeUseCase(),
             refreshTokenUseCase = FakeRefreshTokenUseCase(),
             logoutUseCase = useCase
         )
@@ -52,28 +70,5 @@ class AuthControllerTest {
         assertEquals(null, response.body?.error)
         assertEquals(null, response.body?.data)
         assertEquals("refresh-token", useCase.command.refreshToken)
-    }
-
-    private class FakeRefreshTokenUseCase : RefreshTokenUseCase {
-        lateinit var command: RefreshTokenCommand
-
-        override fun refresh(command: RefreshTokenCommand): RefreshTokenResult {
-            this.command = command
-
-            return RefreshTokenResult(
-                accessToken = "access-token",
-                accessTokenExpiresAt = UserTestFixture.NOW.plus(Duration.ofMinutes(15)),
-                refreshToken = "refresh-token",
-                refreshTokenExpiresAt = UserTestFixture.NOW.plus(Duration.ofDays(14))
-            )
-        }
-    }
-
-    private class FakeLogoutUseCase : LogoutUseCase {
-        lateinit var command: LogoutCommand
-
-        override fun logout(command: LogoutCommand) {
-            this.command = command
-        }
     }
 }

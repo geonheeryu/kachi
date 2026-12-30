@@ -10,8 +10,6 @@ object ApiPaths {
     /** 버전 접두사가 붙지 않는 표준 경로(RFC 8615). */
     const val JWKS = "/.well-known/jwks.json"
 
-    const val AUTH_TOKEN_REFRESH = "/auth/token/refresh"
-    const val AUTH_LOGOUT = "/auth/logout"
     const val ME = "/me"
     const val ME_KEYWORDS = "/me/keywords"
     const val ME_KEYWORD = "/me/keywords/{subscriptionId}"
@@ -22,10 +20,11 @@ object ApiPaths {
     const val INTERNAL_USERS = "/internal/users"
     const val INTERNAL_CHANNEL_BINDING = "/internal/users/{userId}/channel-bindings/{channel}"
     const val INTERNAL_TELEGRAM_LINK = "/internal/channel-bindings/telegram/link"
+    const val INTERNAL_LOGIN_CODE_EXCHANGE = "/internal/auth/login-codes/exchange"
+    const val INTERNAL_TOKEN_REFRESH = "/internal/auth/token/refresh"
+    const val INTERNAL_LOGOUT = "/internal/auth/logout"
     const val INTERNAL_ANY = "/internal/**"
 
-    const val V1_AUTH_TOKEN_REFRESH = "${ApiVersions.V1_PATH_PREFIX}$AUTH_TOKEN_REFRESH"
-    const val V1_AUTH_LOGOUT = "${ApiVersions.V1_PATH_PREFIX}$AUTH_LOGOUT"
     const val V1_ME = "${ApiVersions.V1_PATH_PREFIX}$ME"
     const val V1_ME_KEYWORDS = "${ApiVersions.V1_PATH_PREFIX}$ME_KEYWORDS"
     const val V1_ME_KEYWORD = "${ApiVersions.V1_PATH_PREFIX}$ME_KEYWORD"
@@ -37,5 +36,8 @@ object ApiPaths {
     const val V1_INTERNAL_USERS = "${ApiVersions.V1_PATH_PREFIX}$INTERNAL_USERS"
     const val V1_INTERNAL_CHANNEL_BINDING = "${ApiVersions.V1_PATH_PREFIX}$INTERNAL_CHANNEL_BINDING"
     const val V1_INTERNAL_TELEGRAM_LINK = "${ApiVersions.V1_PATH_PREFIX}$INTERNAL_TELEGRAM_LINK"
-    const val V1_INTERNAL_ANY = "${ApiVersions.V1_PATH_PREFIX}$INTERNAL_ANY"
+    const val V1_INTERNAL_LOGIN_CODE_EXCHANGE = "${ApiVersions.V1_PATH_PREFIX}$INTERNAL_LOGIN_CODE_EXCHANGE"
+    const val V1_INTERNAL_TOKEN_REFRESH = "${ApiVersions.V1_PATH_PREFIX}$INTERNAL_TOKEN_REFRESH"
+    const val V1_INTERNAL_LOGOUT = "${ApiVersions.V1_PATH_PREFIX}$INTERNAL_LOGOUT"
+    const val ALL_VERSIONS_INTERNAL_ANY = "${ApiVersions.PATH_ROOT}*$INTERNAL_ANY"
 }

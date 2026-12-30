@@ -66,6 +66,13 @@ kachi:
     # 기본값이 없으면 빠진 환경변수의 ${...}가 글자 그대로 비밀번호가 됨
     login-id: ${KACHI_ADMIN_LOGIN_ID:}
     password: ${KACHI_ADMIN_PASSWORD:}
+  service-token-hashes:
+    collector: ${KACHI_SERVICE_TOKEN_HASH_COLLECTOR:}
+    ai: ${KACHI_SERVICE_TOKEN_HASH_AI:}
+    routing: ${KACHI_SERVICE_TOKEN_HASH_ROUTING:}
+    worker: ${KACHI_SERVICE_TOKEN_HASH_WORKER:}
+    gateway: ${KACHI_SERVICE_TOKEN_HASH_GATEWAY:}
+    telegram-binding: ${KACHI_SERVICE_TOKEN_HASH_TELEGRAM_BINDING:}
   oauth2:
     success-redirect-uri: ${KACHI_OAUTH2_SUCCESS_REDIRECT_URI}
     cookie-secret: ${KACHI_OAUTH2_COOKIE_SECRET}

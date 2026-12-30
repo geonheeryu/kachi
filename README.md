@@ -31,6 +31,7 @@ Kachi는 사용자가 등록한 관심 키워드를 기준으로 뉴스와 시�
 
 | 서비스 | 언어 | 프레임워크 | DB | 역할 |
 | --- | --- | --- | --- | --- |
+| `gateway` | Kotlin | Spring MVC, Spring Cloud Gateway | 없음 | 브라우저의 요청을 받아 정해 둔 경로만 서비스로 전달 |
 | `user-service` | Kotlin | Spring MVC | MySQL | 사용자 인증, 사용자 상태, 키워드 구독, 채널 바인딩 관리 |
 | `collector-service` | Kotlin | WebFlux | MongoDB | 뉴스/시장 데이터 수집 |
 | `story-service` | Kotlin | WebFlux | MongoDB, Qdrant | 기사를 같은 사건 단위 story로 조립, story 이벤트 발행 |
@@ -66,6 +67,7 @@ user-service
 
 | 서비스 | 구현 범위 | 상세 문서 |
 | --- | --- | --- |
+| `gateway` | user-service의 사용자 API와 소셜 로그인 경로 전달 구현 | [gateway README](./gateway/README.md) |
 | `user-service` | 사용자, canonical 키워드·구독, 채널 바인딩(암호화 주소, Telegram 연결 링크), 활성 키워드·구독·바인딩 internal API, OAuth2/JWT, refresh token, MySQL/Redis 저장소 구현 | [user-service README](./user-service/README.md) |
 | `collector-service` | 뉴스 도메인, Google/Naver/Finnhub provider, user-service 키워드 조회, MongoDB 저장, scheduler/internal API 실행 진입점, 기사 outbox 기록과 relay의 `collector.news.collected` 발행(`collector-contract` 모듈) 구현 | [collector-service README](./collector-service/README.md) |
 | `story-service` | story·기사 사본·판정 기록 도메인, TEI 임베딩·판정기 adapter와 서킷, Qdrant gRPC 후보 색인, `collector.news.collected` 소비와 2단계 판정 조립, 닫기·병합·색인 정리 주기 작업, 조회·병합·분리·색인 재구축·outbox 운영 internal API, outbox relay의 `story.article.attached`/`story.merged` 발행(`story-contract` 모듈) 구현 | [story-service README](./story-service/README.md) |

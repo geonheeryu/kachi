@@ -8,6 +8,7 @@ import me.rgunny.kachi.user.application.exception.ChannelBindingNotFoundExceptio
 import me.rgunny.kachi.user.application.exception.InactiveUserException
 import me.rgunny.kachi.user.application.exception.DuplicateSubscriptionException
 import me.rgunny.kachi.user.application.exception.InvalidChannelAddressException
+import me.rgunny.kachi.user.application.exception.InvalidLoginCodeException
 import me.rgunny.kachi.user.application.exception.InvalidTokenException
 import me.rgunny.kachi.user.application.exception.LinkTokenInvalidException
 import me.rgunny.kachi.user.application.exception.SubscriptionAccessDeniedException
@@ -34,6 +35,11 @@ class GlobalExceptionHandler {
     @ExceptionHandler(InvalidTokenException::class)
     fun handleInvalidToken(exception: InvalidTokenException): ResponseEntity<ApiResponse<Unit>> {
         return error(ErrorCode.INVALID_TOKEN, exception.message)
+    }
+
+    @ExceptionHandler(InvalidLoginCodeException::class)
+    fun handleInvalidLoginCode(exception: InvalidLoginCodeException): ResponseEntity<ApiResponse<Unit>> {
+        return error(ErrorCode.INVALID_LOGIN_CODE, exception.message)
     }
 
     @ExceptionHandler(DuplicateSubscriptionException::class)

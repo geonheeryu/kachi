@@ -13,6 +13,9 @@ class WebMvcFakeUseCaseConfig {
     fun getUserUseCase(): FakeGetUserUseCase = FakeGetUserUseCase()
 
     @Bean
+    fun exchangeLoginCodeUseCase(): FakeExchangeLoginCodeUseCase = FakeExchangeLoginCodeUseCase()
+
+    @Bean
     fun refreshTokenUseCase(): FakeRefreshTokenUseCase = FakeRefreshTokenUseCase()
 
     @Bean
@@ -53,4 +56,7 @@ class WebMvcFakeUseCaseConfig {
 
     @Bean
     fun findAdminChannelsUseCase(): FakeFindAdminChannelsUseCase = FakeFindAdminChannelsUseCase()
+
+    @Bean
+    fun listActiveKeywordsUseCase(): FakeListActiveKeywordsUseCase = FakeListActiveKeywordsUseCase()
 }

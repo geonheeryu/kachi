@@ -6,20 +6,77 @@ import me.rgunny.kachi.user.adapter.inbound.web.oauth.CustomOAuth2UserService
 import me.rgunny.kachi.user.adapter.inbound.web.oauth.OAuth2AuthenticationFailureHandler
 import me.rgunny.kachi.user.adapter.inbound.web.oauth.OAuth2AuthenticationSuccessHandler
 import me.rgunny.kachi.user.adapter.inbound.web.security.JwtAuthenticationFilter
+import me.rgunny.kachi.user.adapter.inbound.web.security.ServiceCaller
+import me.rgunny.kachi.user.adapter.inbound.web.security.ServiceTokenAuthenticationFilter
+import me.rgunny.kachi.user.adapter.inbound.web.security.ServiceTokenCallers
+import me.rgunny.kachi.user.adapter.inbound.web.security.ServiceTokenRejectionHandler
 import me.rgunny.kachi.user.adapter.inbound.web.security.UnauthenticatedEntryPoint
 import me.rgunny.kachi.user.application.port.inbound.auth.AuthenticateAccessTokenUseCase
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
+import org.springframework.core.Ordered
+import org.springframework.core.annotation.Order
 import org.springframework.http.HttpMethod
 import org.springframework.security.config.annotation.web.builders.HttpSecurity
 import org.springframework.security.config.http.SessionCreationPolicy
 import org.springframework.security.oauth2.client.web.AuthorizationRequestRepository
 import org.springframework.security.oauth2.core.endpoint.OAuth2AuthorizationRequest
-import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter
 import org.springframework.security.web.SecurityFilterChain
+import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter
 
 @Configuration
 class SecurityConfig {
+
+    /**
+     * internal API를 서비스 토큰으로만 여는 filter chain을 만드는 함수.
+     *
+     * 버전을 다르게 적은 경로도 같은 controller로 갈 수 있으므로 모든 버전의 internal 경로를 이 chain이 받는다.
+     */
+    @Bean
+    @Order(Ordered.HIGHEST_PRECEDENCE)
+    fun internalSecurityFilterChain(
+        http: HttpSecurity,
+        serviceTokenCallers: ServiceTokenCallers,
+        serviceTokenRejectionHandler: ServiceTokenRejectionHandler
+    ): SecurityFilterChain {
+        http
+            .securityMatcher(ApiPaths.ALL_VERSIONS_INTERNAL_ANY)
+            .csrf { it.disable() }
+            .sessionManagement { it.sessionCreationPolicy(SessionCreationPolicy.STATELESS) }
+            .formLogin { it.disable() }
+            .httpBasic { it.disable() }
+            .exceptionHandling { exceptions ->
+                exceptions
+                    .authenticationEntryPoint(serviceTokenRejectionHandler)
+                    .accessDeniedHandler(serviceTokenRejectionHandler)
+            }
+            .authorizeHttpRequests { requests ->
+                requests
+                    .requestMatchers(HttpMethod.GET, ApiPaths.V1_INTERNAL_ACTIVE_KEYWORDS)
+                    .hasAnyAuthority(ServiceCaller.COLLECTOR.authority, ServiceCaller.AI.authority)
+                    .requestMatchers(HttpMethod.POST, ApiPaths.V1_INTERNAL_SUBSCRIPTION_RECIPIENTS_SEARCH)
+                    .hasAuthority(ServiceCaller.ROUTING.authority)
+                    .requestMatchers(HttpMethod.GET, ApiPaths.V1_INTERNAL_USERS)
+                    .hasAuthority(ServiceCaller.ROUTING.authority)
+                    .requestMatchers(HttpMethod.GET, ApiPaths.V1_INTERNAL_CHANNEL_BINDING)
+                    .hasAuthority(ServiceCaller.WORKER.authority)
+                    .requestMatchers(HttpMethod.POST, ApiPaths.V1_INTERNAL_TELEGRAM_LINK)
+                    .hasAuthority(ServiceCaller.TELEGRAM_BINDING.authority)
+                    .requestMatchers(HttpMethod.POST, ApiPaths.V1_INTERNAL_LOGIN_CODE_EXCHANGE)
+                    .hasAuthority(ServiceCaller.GATEWAY.authority)
+                    .requestMatchers(HttpMethod.POST, ApiPaths.V1_INTERNAL_TOKEN_REFRESH)
+                    .hasAuthority(ServiceCaller.GATEWAY.authority)
+                    .requestMatchers(HttpMethod.POST, ApiPaths.V1_INTERNAL_LOGOUT)
+                    .hasAuthority(ServiceCaller.GATEWAY.authority)
+                    .anyRequest().denyAll()
+            }
+            .addFilterBefore(
+                ServiceTokenAuthenticationFilter(serviceTokenCallers),
+                UsernamePasswordAuthenticationFilter::class.java
+            )
+
+        return http.build()
+    }
 
     @Bean
     fun securityFilterChain(
@@ -54,11 +111,6 @@ class SecurityConfig {
                     .requestMatchers(HttpMethod.GET, ApiPaths.JWKS).permitAll()
                     // OAuth2 provider 이동과 callback endpoint는 Spring Security OAuth2 filter가 처리한다.
                     .requestMatchers("/oauth2/**", "/login/oauth2/**").permitAll()
-                    // access token 없이 부르는 refresh token API
-                    .requestMatchers(HttpMethod.POST, ApiPaths.V1_AUTH_TOKEN_REFRESH).permitAll()
-                    .requestMatchers(HttpMethod.POST, ApiPaths.V1_AUTH_LOGOUT).permitAll()
-                    // internal API는 같은 호스트의 서비스끼리만 호출하므로 인증 없이 연다 (ADR 026).
-                    .requestMatchers(ApiPaths.V1_INTERNAL_ANY).permitAll()
                     // 그 외 API는 access token 인증을 요구한다.
                     .anyRequest().authenticated()
             }

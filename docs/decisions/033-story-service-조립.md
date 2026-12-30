@@ -50,6 +50,8 @@ search 지연은 차이가 없고 upsert에서 직렬화 크기(protobuf 4KB 대
 
 ### 판정 규칙과 임계값
 
+> ADR 073으로 대체
+
 기사 하나의 조립은 후보 검색 -> 점수 -> 판정 -> 저장 순이다.
 
 - 후보는 72시간 창에서 top-10이고, 후보 story의 점수는 `max(centroid 유사도, 그 story의 최근 기사 5건과의 최대 유사도)`다. centroid만 쓰면 큰 story의 평균에 묻혀 최신 전개와의 근접이 사라진다.
@@ -75,6 +77,8 @@ search 지연은 차이가 없고 upsert에서 직렬화 크기(protobuf 4KB 대
   - 기사를 DLT로 보내면 그 기사는 story에서 영영 빠진다. 알림 경로의 "3회 뒤 DLT"(ADR 027)는 requestId 멱등이 재발송을 막아주기에 성립하는 규칙이라 여기 옮기지 않는다.
 
 ### 주기 작업: 닫기·병합·정리
+
+> ADR 073으로 대체
 
 - 닫기: `lastArticleAt`이 48시간 지난 OPEN story를 CLOSED로 바꾸고 색인에서 그 story의 벡터를 지운다. 닫힌 뒤 온 같은 사건의 기사는 새 story가 되고 `parentStoryId`로 잇는다.
 - 병합: 어린 OPEN story끼리 centroid 유사도 ≥ θ_high면 합친다.
@@ -105,6 +109,8 @@ search 지연은 차이가 없고 upsert에서 직렬화 크기(protobuf 4KB 대
 - producer timeout 역산(발행 시도가 visibility timeout 안에 끝나야 stale 회수와 겹치지 않는다)은 ADR 023·032와 같다.
 
 ### `NEW_STORY` 분리 요청은 임베딩으로 다시 확인한 뒤 나눈다
+
+> ADR 073으로 대체
 
 ai-service는 요약 중 LLM이 다른 사건으로 판정한 기사들의 분리를 `ai.story.split-requested`로 요청한다(ADR 034).
 story-service가 소비해 판정하고 요청의 모든 기사에 답한다.

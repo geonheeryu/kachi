@@ -16,6 +16,7 @@
 | 8 | 자동 병합과 루프 실행기의 GitHub App, Slack 설정 | 저장소마다 한 번 |
 | 9 | 2단 채점 세트의 실행 | 2단의 지침, 모델, 구성을 바꾸는 PR마다 |
 | 10 | 웹 화면을 빌드하고 시험할 도구 | 머신마다 한 번 |
+| 11 | Naver 검색 API의 새 조건 적용 | 2027-01-25에 한 번, key를 옮길 때 한 번 |
 
 ## 1. `.env`·`.env.<profile>`의 실제 값
 
@@ -54,7 +55,7 @@
 
 이슈 #260에서 소셜 로그인 쿠키를 `KACHI_OAUTH2_COOKIE_SECRET`으로 서명하는 PR을 병합하기 전에 모두 넣는다. 쿠키의 비밀 값은 그 PR부터, 나머지 필수 값은 그 값을 읽는 PR부터 없으면 `local`에서도 받는 서비스가 기동하지 않는다.
 
-1. 저장소 루트에서 아래 명령을 한 번 실행한다. `KACHI_ADMIN_LOGIN_ID`와 `KACHI_JWT_ADDITIONAL_PUBLIC_KEYS`를 뺀 15개를 만들어 `.env.local` 끝에 붙이고, 파일을 본인만 읽을 수 있게 한다. 값은 화면에 나오지 않는다. 만들 키 가운데 하나라도 값이 이미 있으면 붙이지 않는다.
+1. 저장소 루트에서 아래 명령을 한 번 실행한다. `KACHI_ADMIN_LOGIN_ID`와 `KACHI_JWT_ADDITIONAL_PUBLIC_KEYS`를 뺀 17개를 만들어 `.env.local` 끝에 붙이고, 파일을 본인만 읽을 수 있게 한다. 값은 화면에 나오지 않는다. 만들 키 가운데 하나라도 값이 이미 있으면 붙이지 않는다.
 2. `.env.local`에 `KACHI_ADMIN_LOGIN_ID`를 적는다. 영문자, 숫자, `.`, `_`, `-`로 50자까지 쓸 수 있다.
    - 예: `KACHI_ADMIN_LOGIN_ID=kachi-ops`
 
@@ -68,7 +69,7 @@
   echo "KACHI_JWT_PRIVATE_KEY=$(openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 2>/dev/null | openssl pkcs8 -topk8 -nocrypt -outform DER | openssl base64 -A)"
   echo "KACHI_OAUTH2_COOKIE_SECRET=$(openssl rand -base64 32)"
   echo "KACHI_ADMIN_PASSWORD=$(openssl rand -base64 24)"
-  for caller in COLLECTOR AI ROUTING WORKER TELEGRAM_BINDING NOTIFICATION_REQUEST; do
+  for caller in COLLECTOR AI ROUTING WORKER GATEWAY TELEGRAM_BINDING NOTIFICATION_REQUEST; do
     token="$(openssl rand -hex 32)"
     echo "KACHI_SERVICE_TOKEN_$caller=$token"
     echo "KACHI_SERVICE_TOKEN_HASH_$caller=$(printf %s "$token" | openssl dgst -sha256 -r | cut -d ' ' -f 1)"
@@ -78,6 +79,21 @@ chmod 600 .env.local
 ```
 
 값을 다시 만들 때는 옛 줄을 지운 뒤 실행한다.
+
+다른 값은 이미 있고 gateway의 토큰과 해시만 없으면 아래 명령으로 그 둘만 붙인다.
+
+```sh
+(
+  if grep -Eq '^KACHI_SERVICE_TOKEN_(HASH_)?GATEWAY=.' .env.local; then
+    echo "gateway의 값이 .env.local에 이미 있다" >&2
+    exit 1
+  fi
+  token="$(openssl rand -hex 32)"
+  echo
+  echo "KACHI_SERVICE_TOKEN_GATEWAY=$token"
+  echo "KACHI_SERVICE_TOKEN_HASH_GATEWAY=$(printf %s "$token" | openssl dgst -sha256 -r | cut -d ' ' -f 1)"
+) >> .env.local
+```
 
 | 키 | 값 | 받는 쪽 | 필수 |
 | --- | --- | --- | --- |
@@ -90,12 +106,14 @@ chmod 600 .env.local
 | `KACHI_SERVICE_TOKEN_AI` | ai-service의 서비스 토큰 | ai-service | 필수 |
 | `KACHI_SERVICE_TOKEN_ROUTING` | notification-routing의 서비스 토큰 | notification-routing | 필수 |
 | `KACHI_SERVICE_TOKEN_WORKER` | notification-worker의 서비스 토큰 | notification-worker | 필수 |
+| `KACHI_SERVICE_TOKEN_GATEWAY` | 로그인 코드 교환, 토큰 재발급, 로그아웃 API의 서비스 토큰 | 이 API들을 부르는 쪽 | 선택 |
 | `KACHI_SERVICE_TOKEN_TELEGRAM_BINDING` | Telegram 연결 API의 서비스 토큰 | Telegram 연결 API를 부르는 쪽 | 선택 |
 | `KACHI_SERVICE_TOKEN_NOTIFICATION_REQUEST` | `POST /notifications`의 서비스 토큰 | `POST /notifications`를 부르는 쪽 | 선택 |
 | `KACHI_SERVICE_TOKEN_HASH_COLLECTOR` | `KACHI_SERVICE_TOKEN_COLLECTOR`의 해시 | user-service | 필수 |
 | `KACHI_SERVICE_TOKEN_HASH_AI` | `KACHI_SERVICE_TOKEN_AI`의 해시 | user-service | 필수 |
 | `KACHI_SERVICE_TOKEN_HASH_ROUTING` | `KACHI_SERVICE_TOKEN_ROUTING`의 해시 | user-service | 필수 |
 | `KACHI_SERVICE_TOKEN_HASH_WORKER` | `KACHI_SERVICE_TOKEN_WORKER`의 해시 | user-service | 필수 |
+| `KACHI_SERVICE_TOKEN_HASH_GATEWAY` | `KACHI_SERVICE_TOKEN_GATEWAY`의 해시 | user-service | 필수 |
 | `KACHI_SERVICE_TOKEN_HASH_TELEGRAM_BINDING` | `KACHI_SERVICE_TOKEN_TELEGRAM_BINDING`의 해시 | user-service | 선택 |
 | `KACHI_SERVICE_TOKEN_HASH_NOTIFICATION_REQUEST` | `KACHI_SERVICE_TOKEN_NOTIFICATION_REQUEST`의 해시 | notification-service | 선택 |
 
@@ -215,3 +233,12 @@ Claude Code 세션은 채점을 대신 돌리지 않는다. 세션 안에서 부
 - [ ] Google Chrome을 설치한다. 브라우저 시험은 설치된 Chrome을 쓰고 따로 내려받지 않는다.
 
 둘 가운데 하나라도 없으면 `./gradlew test`의 `:web:test`가 실패한다. `preflight.py`는 이 둘을 확인하지 않는다.
+
+## 11. Naver 검색 API의 새 조건 적용
+
+2027-01-25 16시부터 Naver는 `display=100`과 `sort=date`를 400으로 거절한다. 그 전에 새 조건으로 바꾸지 않으면 Naver 기사가 들어오지 않는다.
+
+1. 2027-01-25 16시 직전에 이슈 #307의 마지막 단계(20건, 관련도순) PR을 병합한다. 먼저 병합하면 최신순으로 받던 새 기사를 그만큼 일찍 잃는다.
+2. collector-service를 다시 기동한다.
+3. 16시 뒤에 `curl "http://localhost:8082/api/v1/internal/providers/news/NAVER/health?keyword=NVIDIA"`로 연결을 확인한다.
+4. 개발자센터의 key는 2027-06-30까지만 쓸 수 있다. 그 전에 NAVER API HUB에서 key를 발급받는다.

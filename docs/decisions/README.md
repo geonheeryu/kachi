@@ -36,7 +36,7 @@ ADR 번호의 원장이다. `docs/decisions/`에 있는 ADR과 `geonheeryu/kachi
 | [030. ai-service LLM 호출 단위, 실패 분류, 실호출 검증](https://github.com/geonheeryu/kachi-adr-archive/blob/main/030-ai-service-llm-호출-단위와-실패-분류와-실호출-검증.md) | API 규격·제공자·모델·용도 enum과 yaml의 경계, 전략·데코레이터·컴포지트 세 층 조립, 실패의 책임·지속 두 축, 프롬프트 버전을 코드에, `src/realTest` 소스셋과 운영 API(일부 ADR 069로 대체) |
 | [031. 요약 단위를 키워드에서 story로](https://github.com/geonheeryu/kachi-adr-archive/blob/main/031-요약-단위를-키워드에서-story로.md) | TDT 틀에서 같은 사건의 기사를 story로 묶는 방향, 세 층의 중복 제거, 모델 네 종류(임베딩·판정기·생성형·벡터 저장소)의 역할, 서비스 경계와 데이터 소유, 벡터 색인은 파생 캐시 |
 | [032. collector 기사 이벤트 발행과 collector-contract](https://github.com/geonheeryu/kachi-adr-archive/blob/main/032-collector-기사-이벤트-발행과-collector-contract.md) | 발췌문·URL 정규화 기사 모델, collector outbox와 relay, `collector.news.collected` 계약과 compact+delete topic, 발행·relay 스위치 분리 |
-| [033. story-service 조립](033-story-service-조립.md) | story·기사 사본 도메인, 골드셋으로 정한 2단계 판정 임계값, Mongo 먼저 색인 다음의 이중 쓰기, 닫기·병합·정리와 색인 자가 수리, Qdrant gRPC 채택 측정, delete 정책 topic 둘(일부 ADR 069로 대체) |
+| [033. story-service 조립](033-story-service-조립.md) | story·기사 사본 도메인, 골드셋으로 정한 2단계 판정 임계값, Mongo 먼저 색인 다음의 이중 쓰기, 닫기·병합·정리와 색인 자가 수리, Qdrant gRPC 채택 측정, delete 정책 topic 둘(일부 ADR 069로 대체)(일부 ADR 073으로 대체) |
 | [034. ai-service story 요약](034-ai-service-story-요약.md) | story·기사 사본으로 요약, 미요약 수 즉시 트리거와 대기 상한 tick, `(storyId, version)` 멱등과 story CAS, `developmentKind`별 발행, story 격리, `ai.summary.created` schemaVersion 2(일부 ADR 045로 대체)(일부 ADR 056으로 대체)(일부 ADR 059로 대체)(일부 ADR 069로 대체)(일부 ADR 082로 대체)(일부 ADR 083으로 대체) |
 | [035. notification-routing의 story 요약 소비와 storyId 멱등](035-notification-routing-story-요약-소비와-storyId-멱등.md) | schemaVersion 2만 소비, `{storyId}:{version}` 멱등, 구독 수신자 페이지 조회와 진행 커서의 조건부 저장, 수신자별 본문, story 격리 알림, 발행 스위치, 키워드 요약 경로 폐지(일부 ADR 059로 대체) |
 | [036. 실행 lock 포트 분리와 lock 범위](https://github.com/geonheeryu/kachi-adr-archive/blob/main/036-실행-lock-포트-분리와-lock-범위.md) | 중복 실행 방지를 `ExecutionLockPort`로 분리, 실행 단위마다 `INSTANCE`·`CLUSTER` 범위 선언, outbox relay가 `INSTANCE`인 이유 |
@@ -72,12 +72,15 @@ ADR 번호의 원장이다. `docs/decisions/`에 있는 ADR과 `geonheeryu/kachi
 | [070. 관리자는 이메일과 비밀번호로 로그인](070-관리자는-이메일과-비밀번호로-로그인.md) | `users`의 `LOCAL` 계정과 `admin_credentials`, 설정의 이메일과 비밀번호로 기동할 때 계정을 맞춤, 연속으로 실패하면 거부(일부 ADR 074로 대체)(일부 ADR 075로 대체) |
 | [071. 발행 48시간을 넘긴 기사는 수집하지 않음](https://github.com/geonheeryu/kachi-adr-archive/blob/main/071-발행-48시간을-넘긴-기사는-수집하지-않음.md) | 수집할 때 거름, story를 닫는 기준과 같은 값, 24시간과 story-service에서 거르는 안을 고르지 않은 이유 |
 | [072. 사진 설명만 내는 언론사의 Naver 기사는 언론사 코드로 거름](https://github.com/geonheeryu/kachi-adr-archive/blob/main/072-사진-설명만-내는-언론사의-Naver-기사는-언론사-코드로-거름.md) | Naver 뉴스 주소의 언론사 코드 077과 091을 제외, 제목의 언어와 길이로 거르는 안을 고르지 않은 이유 |
+| [073. story의 병합과 부착은 기사 쌍의 코사인으로 판정](073-story의-병합과-부착은-기사-쌍의-코사인으로-판정.md) | 기사 쌍 평균 코사인을 centroid의 내적으로 계산, 점수에서 centroid를 뺌, 분리 요청의 확인도 같은 값으로 바꿈, 규칙 다섯을 저장된 기사로 재현한 비교 |
 | [074. 관리자는 전용 테이블에 두고 아이디와 비밀번호로 로그인](074-관리자는-전용-테이블에-두고-아이디와-비밀번호로-로그인.md) | `users`와 나눈 `admins`, 이메일 대신 로그인 아이디, 설정을 바꿔도 유지되는 식별자와 채널 바인딩, 관리자의 이메일을 비우는 안과 지어내는 안을 고르지 않은 이유 |
 | [075. 관리자 로그인은 아이디가 맞을 때만 비밀번호를 비교함](075-관리자-로그인은-아이디가-맞을-때만-비밀번호를-비교함.md) | 로그인 요청이 몰려도 다른 API가 답하게 함, 실패를 바로 답해 걸리는 시간으로 아이디가 드러나는 점을 감수함, 늦게 답하는 안과 요청마다 해시를 계산하는 안을 고르지 않은 이유 |
 | [076. Google 검색어에 48시간의 기간 조건을 붙임](https://github.com/geonheeryu/kachi-adr-archive/blob/main/076-Google-검색어에-48시간의-기간-조건을-붙임.md) | 관련도 순 100건에서 새 기사가 빠지지 않게 `when:`을 붙임, 조건 없이 거르기만 하는 안을 고르지 않은 이유 |
+| [077. Naver 요청은 새 기사의 발췌문을 찾는 데 먼저 씀](077-Naver-요청은-새-기사의-발췌문을-찾는-데-먼저-씀.md) | 새 기사는 Google에서 찾고 제목으로 Naver의 발췌문을 찾음, 남은 요청으로 키워드 검색, 여러 쪽과 날짜를 붙인 검색어와 본문 읽기를 고르지 않은 이유 |
 | [078. 로그인 토큰은 gateway가 세션에 보관](078-로그인-토큰은-gateway가-세션에-보관.md) | 브라우저에는 토큰을 주지 않고 Redis의 세션에 저장, 세션은 gateway의 Redis 계정만 읽음, 세션마다 재발급을 하나로 묶음, 정해 둔 경로만 전달, 암호화한 쿠키와 서비스가 직접 주는 쿠키를 고르지 않은 이유 |
 | [079. 로그인 결과는 한 번만 쓰는 코드로 gateway에 전달](079-로그인-결과는-한-번만-쓰는-코드로-gateway에-전달.md) | 토큰을 주소에 싣지 않음, 코드를 로그인한 브라우저에 묶음, authorization server와 응답 헤더로 넘기는 안을 고르지 않은 이유 |
 | [080. 웹 화면은 React와 TypeScript로 작성](080-웹-화면은-React와-TypeScript로-작성.md) | `web/`의 React와 TypeScript, Gradle task로 빌드와 검사, Next.js와 Thymeleaf를 고르지 않은 이유 |
 | [081. 화면 파일은 gateway가 API와 같은 출처에서 제공](081-화면-파일은-gateway가-API와-같은-출처에서-제공.md) | 다른 출처의 요청을 허용하지 않음, CDN을 고르지 않은 이유 |
 | [082. 첫 요약은 10분만 기다림](https://github.com/geonheeryu/kachi-adr-archive/blob/main/082-첫-요약은-10분만-기다림.md) | 버전이 없는 story의 대기 상한 10분, 60분과 30분과 기다리지 않는 안을 고르지 않은 이유 |
 | [083. story에 같은 제목이 있는 기사는 요약하지 않음](https://github.com/geonheeryu/kachi-adr-archive/blob/main/083-story에-같은-제목이-있는-기사는-요약하지-않음.md) | 새 키워드가 없는 같은 제목의 기사는 저장만 함, 제목의 비교 규칙, collector의 제목 중복 제거와 임베딩 유사도를 고르지 않은 이유 |
+| [084. Naver 요청은 회차마다 상한을 두고 간격을 띄워 보냄](084-Naver-요청은-회차마다-상한을-두고-간격을-띄워-보냄.md) | 하루 한도의 90%를 회차 수로 나눈 상한, 초당 한도의 절반이 되는 간격, 하루에 보낸 수를 저장하는 안과 429를 받고 멈추는 안을 고르지 않은 이유 |

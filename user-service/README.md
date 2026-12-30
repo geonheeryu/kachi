@@ -26,33 +26,7 @@ HTTP API는 `/api/v1` prefix를 사용한다. 토큰의 공개 키를 조회하�
 
 ### Auth
 
-Access token 재발급:
-
-```http
-POST /api/v1/auth/token/refresh
-```
-
-```json
-{
-  "refreshToken": "..."
-}
-```
-
-로그아웃:
-
-```http
-POST /api/v1/auth/logout
-```
-
-```json
-{
-  "refreshToken": "..."
-}
-```
-
-로그아웃은 refresh token 저장소에서 해당 token을 제거해 추가 재발급을 막는다.
-
-토큰의 서명을 확인할 공개 키 조회:
+로그인 코드의 교환, 토큰 재발급, 로그아웃은 gateway(계획, 미구현)만 부르는 API라 아래 Internal에 있다. 토큰의 서명을 확인할 공개 키 조회:
 
 ```http
 GET /.well-known/jwks.json
@@ -199,14 +173,74 @@ Authorization: Bearer {accessToken}
 
 ### Internal
 
-internal API는 `/api/v1/internal/**`이며 인증 없이 열려 있다. 같은 호스트의 서비스끼리만 호출한다는 전제이고,
-외부 ingress를 붙이는 시점이 공유 토큰 인증을 넣는 조건이다.
+internal API는 `/api/v1/internal/**`이며 서비스 토큰을 `X-Internal-Token` 헤더로 받는다. 로그인 토큰은 받지 않는다.
+
+| API | 부를 수 있는 호출자 |
+| --- | --- |
+| `GET /internal/keywords/active` | collector-service, ai-service |
+| `POST /internal/subscriptions/recipients/search` | notification-routing |
+| `GET /internal/users` | notification-routing |
+| `GET /internal/users/{userId}/channel-bindings/{channel}` | notification-worker |
+| `POST /internal/channel-bindings/telegram/link` | Telegram 봇 수신기 |
+| `POST /internal/auth/login-codes/exchange` | gateway |
+| `POST /internal/auth/token/refresh` | gateway |
+| `POST /internal/auth/logout` | gateway |
+
+토큰이 없거나 모르는 값이면 `401 SERVICE_TOKEN_REQUIRED`, 호출자에게 허락되지 않은 API면 `403 SERVICE_CALLER_NOT_ALLOWED`다.
 응답은 모두 `{ "success", "data", "error" }`로 감싼다.
+
+로그인 코드를 토큰으로 교환:
+
+```http
+POST /api/v1/internal/auth/login-codes/exchange
+X-Internal-Token: {서비스 토큰}
+```
+
+```json
+{
+  "code": "...",
+  "browserKey": "..."
+}
+```
+
+`browserKey`는 로그인을 시작한 브라우저를 알아보는 난수다. 코드는 1분 안에 한 번만 쓸 수 있고, 교환에 실패해도 다시 쓸 수 없다.
+
+토큰 재발급과 로그아웃:
+
+```http
+POST /api/v1/internal/auth/token/refresh
+POST /api/v1/internal/auth/logout
+X-Internal-Token: {서비스 토큰}
+```
+
+```json
+{
+  "refreshToken": "..."
+}
+```
+
+로그아웃은 refresh token 저장소에서 해당 token을 제거해 추가 재발급을 막는다.
+
+교환과 재발급의 응답:
+
+```json
+{
+  "success": true,
+  "data": {
+    "accessToken": "...",
+    "accessTokenExpiresAt": "2026-12-30T04:15:00Z",
+    "refreshToken": "...",
+    "refreshTokenExpiresAt": "2027-01-13T04:00:00Z"
+  },
+  "error": null
+}
+```
 
 활성 키워드 조회 — collector-service·ai-service가 호출한다:
 
 ```http
 GET /api/v1/internal/keywords/active
+X-Internal-Token: {서비스 토큰}
 ```
 
 ```json
@@ -224,6 +258,7 @@ enabled 구독이 하나 이상인 canonical 키워드를 `canonicalKey` 순으�
 
 ```http
 POST /api/v1/internal/subscriptions/recipients/search
+X-Internal-Token: {서비스 토큰}
 ```
 
 ```json
@@ -267,6 +302,7 @@ enabled 구독의 채널 중 그 사용자의 `ACTIVE` 바인딩이 있는 채�
 
 ```http
 GET /api/v1/internal/users?role=ADMIN
+X-Internal-Token: {서비스 토큰}
 ```
 
 ```json
@@ -284,6 +320,7 @@ GET /api/v1/internal/users?role=ADMIN
 
 ```http
 GET /api/v1/internal/users/{userId}/channel-bindings/{channel}
+X-Internal-Token: {서비스 토큰}
 ```
 
 ```json
@@ -301,6 +338,7 @@ Telegram 연결 완료 — 봇 수신기가 `/start <token>`을 받았을 때 �
 
 ```http
 POST /api/v1/internal/channel-bindings/telegram/link
+X-Internal-Token: {서비스 토큰}
 ```
 
 ```json
@@ -390,6 +428,8 @@ Schema 변경은 Flyway migration으로 관리하고, JPA `ddl-auto`는 `validat
 | `kachi.jwt.additional-public-keys` | `KACHI_JWT_ADDITIONAL_PUBLIC_KEYS` | 서명 키를 바꾸는 동안 함께 쓸 공개 키. SubjectPublicKeyInfo DER을 base64로 표기하고 쉼표로 이어 둘까지 |
 | `kachi.admin.login-id` | `KACHI_ADMIN_LOGIN_ID` | 관리자의 로그인 아이디. 영문자, 숫자, `.`, `_`, `-`로 50자 이하. 대소문자는 구분하지 않는다 |
 | `kachi.admin.password` | `KACHI_ADMIN_PASSWORD` | 관리자의 비밀번호. 15자 이상, UTF-8로 72바이트 이하 |
+| `kachi.service-token-hashes.{collector,ai,routing,worker,gateway}` | `KACHI_SERVICE_TOKEN_HASH_{COLLECTOR,AI,ROUTING,WORKER,GATEWAY}` | 호출자의 서비스 토큰을 SHA-256으로 계산한 16진수 해시. 쉼표로 이어 둘까지이고 비우면 기동하지 않는다 |
+| `kachi.service-token-hashes.telegram-binding` | `KACHI_SERVICE_TOKEN_HASH_TELEGRAM_BINDING` | Telegram 봇 수신기의 해시. 비우면 Telegram 연결 API의 요청을 모두 거부한다 |
 | `kachi.oauth2.cookie-secret` | `KACHI_OAUTH2_COOKIE_SECRET` | 소셜 로그인 쿠키를 서명하는 키. base64로 표기한 32바이트 이상 |
 | `kachi.oauth2.success-redirect-uri` | `KACHI_OAUTH2_SUCCESS_REDIRECT_URI` | OAuth2 로그인 뒤 token이나 실패 사유를 넘길 frontend 주소 |
 | `kachi.user.seed.subscriber-addresses.{slack,discord,telegram}` | `KACHI_SUBSCRIBER_SLACK_WEBHOOK_URL`, `KACHI_SUBSCRIBER_DISCORD_WEBHOOK_URL`, `KACHI_SUBSCRIBER_TELEGRAM_CHAT_ID` | local 프로필에서 시드 구독자(`subscriber@kachi.local`)에게 심는 채널 주소. 비운 채널에는 바인딩과 구독을 심지 않는다 |
@@ -443,6 +483,26 @@ Schema 변경은 Flyway migration으로 관리하고, JPA `ddl-auto`는 `validat
 ```sh
 openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 | openssl pkcs8 -topk8 -nocrypt -outform DER | openssl base64 -A
 openssl base64 -d -A | openssl pkey -inform DER -pubout -outform DER | openssl base64 -A
+```
+
+### 서비스 토큰 교체
+
+호출하는 서비스가 401을 받지 않게, 새 해시를 먼저 받은 뒤 토큰을 바꾼다. 단계마다 그 단계에 적은 서비스의 인스턴스를 모두 다시 띄운 뒤 다음으로 넘어간다.
+
+| 단계 | 바꾸는 값 | 다시 띄우는 서비스 |
+| --- | --- | --- |
+| 1. 새 해시 추가 | `KACHI_SERVICE_TOKEN_HASH_<호출자>`에 옛 해시와 새 해시를 쉼표로 이어 적음 | user-service |
+| 2. 새 토큰으로 호출 | `KACHI_SERVICE_TOKEN_<호출자>`에 새 토큰 | 호출하는 서비스 |
+| 3. 옛 해시 삭제 | `KACHI_SERVICE_TOKEN_HASH_<호출자>`에 새 해시만 | user-service |
+
+토큰이 샜으면 1단계를 거치지 않고 2, 3단계의 값을 함께 넣는다. 호출하는 서비스를 멈추고, user-service를 다시 띄운 뒤, 호출하는 서비스를 띄운다.
+
+토큰과 해시를 만드는 명령:
+
+```sh
+token="$(openssl rand -hex 32)"
+echo "$token"
+printf %s "$token" | openssl dgst -sha256 -r | cut -d ' ' -f 1
 ```
 
 ## 실행

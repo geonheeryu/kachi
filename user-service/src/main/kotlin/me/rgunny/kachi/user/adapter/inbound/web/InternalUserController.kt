@@ -12,7 +12,7 @@ import org.springframework.web.bind.annotation.RestController
 /**
  * 사용자 internal API.
  *
- * 인증 없이 열려 있으며 알림 라우팅이 역할 단위 알림의 수신자를 물을 때 호출한다.
+ * 알림 라우팅이 역할 단위 알림의 수신자를 물을 때 호출한다.
  */
 @RestController
 class InternalUserController(
