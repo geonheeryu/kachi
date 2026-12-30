@@ -71,7 +71,10 @@ class StoryServiceApplicationTest {
         assertTrue(context.getBean(AssembleStoryUseCase::class.java) is AssembleStoryService)
         assertTrue(context.getBean(StoryOutboxEventSerializer::class.java) is JacksonStoryOutboxEventSerializer)
         val listeners = context.getBean(KafkaListenerEndpointRegistry::class.java).listenerContainers
-        assertEquals(listOf("collector.news.collected"), listeners.single().containerProperties.topics?.toList())
+        assertEquals(
+            setOf("collector.news.collected", "ai.story.split-requested"),
+            listeners.flatMap { it.containerProperties.topics.orEmpty().toList() }.toSet(),
+        )
     }
 
     @Test
