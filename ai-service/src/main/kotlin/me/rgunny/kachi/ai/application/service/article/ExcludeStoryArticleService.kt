@@ -12,10 +12,13 @@ import me.rgunny.kachi.ai.application.port.outbound.story.AiStoryPersistencePort
 import me.rgunny.kachi.ai.application.port.outbound.story.model.StoryArticleChange
 import me.rgunny.kachi.ai.application.port.outbound.story.model.StoryArticleChanges
 import me.rgunny.kachi.ai.application.port.outbound.story.model.StoryChange
+import me.rgunny.kachi.ai.application.port.outbound.summary.StorySummaryMetricsPort
+import me.rgunny.kachi.ai.application.port.outbound.summary.model.DraftDiscardReason
 import me.rgunny.kachi.ai.application.service.story.ExcludedArticleNotifier
 import me.rgunny.kachi.ai.domain.story.AiStory
 import me.rgunny.kachi.ai.domain.story.AiStoryArticle
 import me.rgunny.kachi.ai.domain.story.ArticleExclusion
+import me.rgunny.kachi.ai.domain.story.ArticleExclusionReason
 import me.rgunny.kachi.ai.domain.story.SummarySchedulePolicy
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
@@ -31,6 +34,7 @@ class ExcludeStoryArticleService(
     private val aiStoryArticlePersistencePort: AiStoryArticlePersistencePort,
     private val storyArticleFinder: StoryArticleFinder,
     private val excludedArticleNotifier: ExcludedArticleNotifier,
+    private val metrics: StorySummaryMetricsPort,
     private val schedule: SummarySchedulePolicy,
     private val clock: Clock
 ) : ExcludeStoryArticleUseCase {
@@ -53,7 +57,12 @@ class ExcludeStoryArticleService(
 
             // 2. 기사를 빼고 남은 미요약을 story에 반영해 함께 쓴다. 경합에서 지면 다시 읽는다.
             val excluded = article.exclude(ArticleExclusion.manual(now))
-            if (aiStoryPersistencePort.saveChanges(changesOf(story, article, excluded, now))) {
+            val changes = changesOf(story, article, excluded, now)
+            if (aiStoryPersistencePort.saveChanges(changes)) {
+                metrics.recordExclusion(ArticleExclusionReason.MANUAL)
+                if (story.drafted && changes.stories.none { it.story.drafted }) {
+                    metrics.recordDiscardedDraft(DraftDiscardReason.ARTICLE_EXCLUDED)
+                }
                 log.info(
                     "Story article excluded by operator: newsId={}, storyId={}, seq={}",
                     excluded.newsId,

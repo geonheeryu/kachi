@@ -9,13 +9,16 @@ import me.rgunny.kachi.ai.application.exception.StoryArticleNotExcludableExcepti
 import me.rgunny.kachi.ai.application.exception.StoryRecordConflictException
 import me.rgunny.kachi.ai.application.port.inbound.article.model.ExcludeStoryArticleCommand
 import me.rgunny.kachi.ai.application.port.outbound.outbox.model.StoryArticlesExcludedEvent
+import me.rgunny.kachi.ai.application.port.outbound.summary.model.DraftDiscardReason
 import me.rgunny.kachi.ai.application.service.story.ExcludedArticleNotifier
 import me.rgunny.kachi.ai.domain.story.AiStoryArticle
 import me.rgunny.kachi.ai.domain.story.AiStoryArticleStatus
 import me.rgunny.kachi.ai.domain.story.ArticleExclusion
+import me.rgunny.kachi.ai.domain.story.ArticleExclusionReason
 import me.rgunny.kachi.ai.domain.story.PendingArticles
 import me.rgunny.kachi.ai.fake.FakeAiOutboxEventSerializer
 import me.rgunny.kachi.ai.fake.InMemoryStoryStore
+import me.rgunny.kachi.ai.fake.RecordingStorySummaryMetrics
 import me.rgunny.kachi.ai.fixture.AiTestFixture
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
@@ -26,12 +29,14 @@ class ExcludeStoryArticleServiceTest {
     private val now = AiTestFixture.NOW
     private val otherNewsId = UUID.fromString("018f0000-0000-7000-8000-000000000402")
     private val store = InMemoryStoryStore()
+    private val metrics = RecordingStorySummaryMetrics()
     private val serializer = FakeAiOutboxEventSerializer()
     private val service = ExcludeStoryArticleService(
         aiStoryPersistencePort = store,
         aiStoryArticlePersistencePort = store,
         storyArticleFinder = StoryArticleFinder(store, store),
         excludedArticleNotifier = ExcludedArticleNotifier(store, serializer),
+        metrics = metrics,
         schedule = AiTestFixture.SCHEDULE,
         clock = AiTestFixture.CLOCK
     )
@@ -51,6 +56,8 @@ class ExcludeStoryArticleServiceTest {
         val excluded = service.exclude(command)
 
         assertEquals(ArticleExclusion.manual(now), excluded.exclusion)
+        assertEquals(listOf(ArticleExclusionReason.MANUAL), metrics.exclusions)
+        assertTrue(metrics.discardedDrafts.isEmpty())
         assertEquals(1, store.stories.getValue(AiTestFixture.STORY_ID).pendingCount)
         assertTrue(store.outboxes.isEmpty())
     }
@@ -90,6 +97,22 @@ class ExcludeStoryArticleServiceTest {
 
         assertEquals(AiTestFixture.OTHER_STORY_ID, excluded.storyId)
         assertEquals(0, store.stories.getValue(AiTestFixture.OTHER_STORY_ID).pendingCount)
+    }
+
+    @Test
+    @DisplayName("초안에 실은 기사를 빼면 버린 초안을 세고, 싣지 않은 기사만 빼면 세지 않는다")
+    fun countDiscardedDraft() = runBlocking {
+        store.stories[AiTestFixture.STORY_ID] = AiTestFixture.aiStory().accept(null, now, AiTestFixture.SCHEDULE, now)
+            .openRound(stepSize = 1, now = now)
+            .applyStep(AiTestFixture.summaryStep(throughSeq = 1), now)
+        put(AiTestFixture.storyArticle(seq = 2))
+        put(AiTestFixture.storyArticle(newsId = otherNewsId, seq = 1))
+
+        service.exclude(command)
+        assertTrue(metrics.discardedDrafts.isEmpty())
+
+        service.exclude(ExcludeStoryArticleCommand(otherNewsId))
+        assertEquals(listOf(DraftDiscardReason.ARTICLE_EXCLUDED), metrics.discardedDrafts)
     }
 
     @Test

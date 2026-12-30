@@ -22,16 +22,13 @@ class FakeStoryQuarantinePersistencePort(
         return quarantines.values.filter { it.storyId == storyId }.maxByOrNull { it.quarantinedAt }
     }
 
-    override suspend fun findAll(status: StoryQuarantineStatus): List<StoryQuarantine> {
-        return quarantines.values.filter { it.status == status }
-    }
-
     override suspend fun findPage(
         status: StoryQuarantineStatus,
         after: StoryQuarantineCursor?,
         limit: Int
     ): List<StoryQuarantine> {
-        return findAll(status)
+        return quarantines.values
+            .filter { it.status == status }
             .sortedWith(compareByDescending<StoryQuarantine> { it.quarantinedAt }.thenByDescending { it.id.value })
             .filter {
                 after == null || it.quarantinedAt < after.quarantinedAt ||

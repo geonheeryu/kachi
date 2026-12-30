@@ -1,21 +1,26 @@
 package me.rgunny.kachi.ai.adapter.outbound.persistence.story
 
 import java.time.Instant
+import kotlinx.coroutines.reactive.awaitFirstOrNull
 import kotlinx.coroutines.reactor.awaitSingle
 import kotlinx.coroutines.reactor.awaitSingleOrNull
 import me.rgunny.kachi.ai.adapter.outbound.persistence.outbox.AiOutboxMongoDocument
 import me.rgunny.kachi.ai.adapter.outbound.persistence.quarantine.StoryQuarantineMongoDocument
 import me.rgunny.kachi.ai.adapter.outbound.persistence.staleOnWriteConflict
 import me.rgunny.kachi.ai.application.port.outbound.story.AiStoryPersistencePort
+import me.rgunny.kachi.ai.application.port.outbound.story.model.QuarantinedStories
 import me.rgunny.kachi.ai.application.port.outbound.story.model.StoryArticleChange
 import me.rgunny.kachi.ai.application.port.outbound.story.model.StoryArticleChanges
 import me.rgunny.kachi.ai.application.port.outbound.story.model.StoryChange
 import me.rgunny.kachi.ai.application.port.outbound.story.model.StoryMerge
 import me.rgunny.kachi.ai.domain.story.AiStory
 import me.rgunny.kachi.ai.domain.story.StoryId
+import org.bson.Document
 import org.springframework.dao.DuplicateKeyException
 import org.springframework.data.domain.Sort
 import org.springframework.data.mongodb.core.ReactiveMongoTemplate
+import org.springframework.data.mongodb.core.aggregation.AccumulatorOperators
+import org.springframework.data.mongodb.core.aggregation.Aggregation
 import org.springframework.data.mongodb.core.aggregation.AggregationUpdate
 import org.springframework.data.mongodb.core.aggregation.ArithmeticOperators
 import org.springframework.data.mongodb.core.query.Criteria
@@ -64,6 +69,36 @@ class AiStoryPersistenceAdapter(
         return mongoTemplate.findOne(oldestPendingQuery(), AiStoryMongoDocument::class.java)
             .awaitSingleOrNull()
             ?.oldestPendingAt
+    }
+
+    override suspend fun findOldestDueSince(now: Instant): Instant? {
+        val aggregation = Aggregation.newAggregation(
+            AiStoryMongoDocument::class.java,
+            Aggregation.match(dueCriteria(now)),
+            Aggregation.project()
+                .and(AccumulatorOperators.Max.maxOf("summaryDueAt").and("oldestPendingAt")).`as`("dueSince"),
+            Aggregation.group().min("dueSince").`as`("oldestDueSince")
+        )
+
+        return mongoTemplate.aggregate(aggregation, Document::class.java)
+            .awaitFirstOrNull()
+            ?.getDate("oldestDueSince")
+            ?.toInstant()
+    }
+
+    override suspend fun measureQuarantined(): QuarantinedStories {
+        val aggregation = Aggregation.newAggregation(
+            AiStoryMongoDocument::class.java,
+            Aggregation.match(quarantinedCriteria()),
+            Aggregation.group()
+                .count().`as`("count")
+                .min("quarantinedAt").`as`("oldestQuarantinedAt")
+                .sum("pendingCount").`as`("pendingArticleCount")
+        )
+
+        return mongoTemplate.aggregate(aggregation, QuarantinedStories::class.java)
+            .awaitFirstOrNull()
+            ?: QuarantinedStories.NONE
     }
 
     override suspend fun merge(merge: StoryMerge): Boolean {
@@ -134,21 +169,31 @@ class AiStoryPersistenceAdapter(
 }
 
 /**
- * 예정 시각이 [now]까지 왔고 맡은 워커가 없거나 맡은 시한이 지난 story 하나를 예정 시각 순으로 찾는 조회문을 만드는 함수.
- *
- * 흡수되거나 격리된 story의 summaryDueAt은 null이다.
+ * [dueCriteria]의 story 하나를 예정 시각 순으로 찾는 조회문을 만드는 함수.
  */
 internal fun dueQuery(now: Instant): Query {
-    return Query(
-        Criteria.where("summaryDueAt").lte(now)
-            .orOperator(
-                Criteria.where("claim").`is`(null),
-                Criteria.where("claim.expiresAt").lte(now)
-            )
-    )
+    return Query(dueCriteria(now))
         .with(Sort.by(Sort.Direction.ASC, "summaryDueAt"))
         .limit(1)
 }
+
+/**
+ * 예정 시각이 [now]까지 왔고 맡은 워커가 없거나 맡은 시한이 지난 story를 고르는 조건을 만드는 함수.
+ *
+ * 흡수되거나 격리된 story의 summaryDueAt은 null이다.
+ */
+internal fun dueCriteria(now: Instant): Criteria {
+    return Criteria.where("summaryDueAt").lte(now)
+        .orOperator(
+            Criteria.where("claim").`is`(null),
+            Criteria.where("claim.expiresAt").lte(now)
+        )
+}
+
+/**
+ * 격리된 story를 고르는 조건을 만드는 함수.
+ */
+internal fun quarantinedCriteria(): Criteria = Criteria.where("quarantinedAt").ne(null)
 
 /**
  * 격리되지 않은 story 가운데 가장 오래 기다린 미요약 기사를 가진 하나를 찾는 조회문을 만드는 함수.

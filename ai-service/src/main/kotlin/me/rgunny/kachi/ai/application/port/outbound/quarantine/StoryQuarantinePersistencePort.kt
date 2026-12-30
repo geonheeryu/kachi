@@ -20,8 +20,6 @@ interface StoryQuarantinePersistencePort {
      */
     suspend fun findLatest(storyId: StoryId): StoryQuarantine?
 
-    suspend fun findAll(status: StoryQuarantineStatus): List<StoryQuarantine>
-
     /**
      * 상태가 [status]인 기록을 [after] 다음부터 최근에 격리한 순으로 읽는 함수.
      */

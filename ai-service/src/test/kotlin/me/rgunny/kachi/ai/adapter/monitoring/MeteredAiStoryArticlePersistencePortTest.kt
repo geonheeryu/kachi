@@ -36,7 +36,25 @@ class MeteredAiStoryArticlePersistencePortTest {
     }
 
     @Test
-    @DisplayName("이미 있는 기사와 경합으로 저장하지 못한 기사는 세지 않는다")
+    @DisplayName("이미 있는 기사는 지금 놓인 story가 이벤트의 story와 같은지로 나눠 센다")
+    fun countDuplicated() = runBlocking {
+        val replayed = AiTestFixture.storyArticle(newsId = UUID.randomUUID())
+        val moved = AiTestFixture.storyArticle(newsId = UUID.randomUUID())
+        store.stories[story.storyId] = story
+        store.articles[replayed.newsId] = replayed
+        store.articles[moved.newsId] = moved.moveByMerge(AiTestFixture.OTHER_STORY_ID, seq = 5)
+
+        attach(replayed)
+        port.openStory(story, moved)
+        attach(moved)
+
+        val counts = registry.get(AiMetricContract.STORY_ARTICLES_DUPLICATED).counters()
+            .associate { it.id.getTag(AiMetricContract.TAG_OTHER_STORY).orEmpty() to it.count() }
+        assertEquals(mapOf("false" to 1.0, "true" to 2.0), counts)
+    }
+
+    @Test
+    @DisplayName("이미 있는 기사와 경합으로 저장하지 못한 기사는 새로 저장한 수에 넣지 않는다")
     fun ignoreNotRecorded() = runBlocking {
         val article = AiTestFixture.storyArticle(newsId = UUID.randomUUID())
         store.stories[story.storyId] = story

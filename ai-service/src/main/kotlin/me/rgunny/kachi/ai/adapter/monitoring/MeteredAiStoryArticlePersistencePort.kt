@@ -7,7 +7,7 @@ import me.rgunny.kachi.ai.domain.story.AiStoryArticle
 import me.rgunny.kachi.ai.domain.story.AiStoryArticleStatus
 
 /**
- * 새로 저장한 기사 사본을 세는 [AiStoryArticlePersistencePort] 데코레이터.
+ * 새로 저장한 기사 사본과 이미 있어 버린 기사를 세는 [AiStoryArticlePersistencePort] 데코레이터.
  */
 class MeteredAiStoryArticlePersistencePort(
     private val delegate: AiStoryArticlePersistencePort,
@@ -27,8 +27,12 @@ class MeteredAiStoryArticlePersistencePort(
     }
 
     private fun recorded(article: AiStoryArticle, outcome: RecordStoryArticleOutcome): RecordStoryArticleOutcome {
-        if (outcome == RecordStoryArticleOutcome.RECORDED) {
-            metrics.recordRecorded(repeated = article.status == AiStoryArticleStatus.REPEATED)
+        when (outcome) {
+            RecordStoryArticleOutcome.RECORDED ->
+                metrics.recordRecorded(repeated = article.status == AiStoryArticleStatus.REPEATED)
+            RecordStoryArticleOutcome.DUPLICATED -> metrics.recordDuplicated(otherStory = false)
+            RecordStoryArticleOutcome.IN_OTHER_STORY -> metrics.recordDuplicated(otherStory = true)
+            RecordStoryArticleOutcome.STORY_CHANGED -> Unit
         }
 
         return outcome

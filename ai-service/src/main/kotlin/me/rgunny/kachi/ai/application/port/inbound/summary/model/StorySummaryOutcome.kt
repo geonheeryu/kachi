@@ -19,6 +19,9 @@ enum class StorySummaryOutcome {
     /** 한 번에 맡을 수 있는 양을 채워 남은 요약을 다음 차례로 넘김. */
     YIELDED,
 
-    /** 맡은 시한이 지났거나 다른 워커가 이어 맡았거나 story가 흡수됨. */
+    /** 저장을 되풀이하다 맡은 시한이 지남. */
+    CLAIM_EXPIRED,
+
+    /** 다른 워커가 이어 맡았거나 story가 흡수됨. */
     CLAIM_LOST
 }

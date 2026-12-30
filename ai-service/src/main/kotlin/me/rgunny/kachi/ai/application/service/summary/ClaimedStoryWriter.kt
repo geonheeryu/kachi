@@ -49,7 +49,7 @@ class ClaimedStoryWriter(
             }
             if (claim.expired(Instant.now(clock))) {
                 log.warn("Story claim expired while saving: storyId={}", story.storyId.value)
-                return SummaryEnded(StorySummaryOutcome.CLAIM_LOST)
+                return SummaryEnded(StorySummaryOutcome.CLAIM_EXPIRED)
             }
             if (stored.round?.cursorSeq != story.round?.cursorSeq || !unchanged(batch)) {
                 return SummaryContinued(stored)

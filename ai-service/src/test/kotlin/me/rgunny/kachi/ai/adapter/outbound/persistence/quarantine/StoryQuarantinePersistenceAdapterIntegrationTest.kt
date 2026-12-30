@@ -110,8 +110,8 @@ class StoryQuarantinePersistenceAdapterIntegrationTest : PersistenceAdapterInteg
         val second = quarantineStory(AiTestFixture.STORY_ID, now)
 
         assertEquals(second.id, adapter.findLatest(AiTestFixture.STORY_ID)?.id)
-        assertEquals(listOf(second.id), adapter.findAll(status = StoryQuarantineStatus.QUARANTINED).map { it.id })
-        assertEquals(listOf(first.id), adapter.findAll(status = StoryQuarantineStatus.RELEASED).map { it.id })
+        assertEquals(listOf(second.id), adapter.findPage(StoryQuarantineStatus.QUARANTINED, after = null, limit = 5).map { it.id })
+        assertEquals(listOf(first.id), adapter.findPage(StoryQuarantineStatus.RELEASED, after = null, limit = 5).map { it.id })
     }
 
     @Test

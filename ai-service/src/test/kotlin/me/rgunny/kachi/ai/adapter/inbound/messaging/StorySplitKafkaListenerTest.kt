@@ -1,9 +1,12 @@
 package me.rgunny.kachi.ai.adapter.inbound.messaging
 
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 import me.rgunny.kachi.ai.adapter.inbound.messaging.exception.InvalidStoryEventMessageException
+import me.rgunny.kachi.ai.adapter.monitoring.AiMetricContract
+import me.rgunny.kachi.ai.adapter.monitoring.StorySplitMetrics
 import me.rgunny.kachi.ai.fake.RecordingApplyStorySplitUseCase
 import me.rgunny.kachi.ai.fixture.AiTestFixture
 import org.junit.jupiter.api.DisplayName
@@ -15,9 +18,11 @@ import tools.jackson.module.kotlin.KotlinModule
 class StorySplitKafkaListenerTest {
 
     private val useCase = RecordingApplyStorySplitUseCase()
+    private val registry = SimpleMeterRegistry()
     private val listener = StorySplitKafkaListener(
         applyStorySplitUseCase = useCase,
-        jsonMapper = JsonMapper.builder().addModule(KotlinModule.Builder().build()).build()
+        jsonMapper = JsonMapper.builder().addModule(KotlinModule.Builder().build()).build(),
+        metrics = StorySplitMetrics(registry)
     )
 
     private fun payload(schemaVersion: Int = 1): String {
@@ -44,6 +49,18 @@ class StorySplitKafkaListenerTest {
     }
 
     @Test
+    @DisplayName("분리 요청에 답한 분리만 요청 수만큼 세고, 관리자가 나눈 분리는 세지 않는다")
+    fun countAnsweredRequests() {
+        listener.consume(payload())
+        assertEquals(0.0, accepted())
+
+        useCase.answeredRequestCount = 2
+        listener.consume(payload())
+
+        assertEquals(2.0, accepted())
+    }
+
+    @Test
     @DisplayName("계약에 맞지 않는 payload는 재시도 불가 예외로 바꾼다")
     fun rejectInvalidPayload() {
         assertFailsWith<InvalidStoryEventMessageException> { listener.consume("not-json") }
@@ -57,5 +74,12 @@ class StorySplitKafkaListenerTest {
         useCase.failure = IllegalStateException("mongo down")
 
         assertFailsWith<IllegalStateException> { listener.consume(payload()) }
+    }
+
+    private fun accepted(): Double {
+        return registry.get(AiMetricContract.STORY_SPLIT_RESOLVED)
+            .tag(AiMetricContract.TAG_OUTCOME, AiMetricContract.SPLIT_ACCEPTED)
+            .counter()
+            .count()
     }
 }

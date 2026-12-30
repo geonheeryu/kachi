@@ -5,11 +5,13 @@ import java.util.UUID
 import me.rgunny.kachi.ai.application.port.outbound.story.AiStoryArticlePersistencePort
 import me.rgunny.kachi.ai.application.port.outbound.story.AiStoryPersistencePort
 import me.rgunny.kachi.ai.application.port.outbound.story.model.ExcludedArticleCursor
+import me.rgunny.kachi.ai.application.port.outbound.story.model.QuarantinedStories
 import me.rgunny.kachi.ai.application.port.outbound.story.model.RecordStoryArticleOutcome
 import me.rgunny.kachi.ai.application.port.outbound.story.model.StoryArticleChange
 import me.rgunny.kachi.ai.application.port.outbound.story.model.StoryArticleChanges
 import me.rgunny.kachi.ai.application.port.outbound.story.model.StoryChange
 import me.rgunny.kachi.ai.application.port.outbound.story.model.StoryMerge
+import me.rgunny.kachi.ai.application.port.outbound.story.model.WaitingArticles
 import me.rgunny.kachi.ai.application.port.outbound.summary.StorySummaryPersistencePort
 import me.rgunny.kachi.ai.domain.outbox.AiOutbox
 import me.rgunny.kachi.ai.domain.quarantine.StoryQuarantine
@@ -76,8 +78,24 @@ class InMemoryStoryStore :
 
     override suspend fun findDue(now: Instant): AiStory? {
         return stories.values
-            .filter { it.summaryDueAt?.isAfter(now) == false && it.claim?.expired(now) != false }
+            .filter { it.dueAndFree(now) }
             .minByOrNull { checkNotNull(it.summaryDueAt) }
+    }
+
+    override suspend fun findOldestDueSince(now: Instant): Instant? {
+        return stories.values
+            .filter { it.dueAndFree(now) }
+            .minOfOrNull { listOfNotNull(it.summaryDueAt, it.oldestPendingAt).max() }
+    }
+
+    override suspend fun measureQuarantined(): QuarantinedStories {
+        val quarantined = stories.values.filter { it.quarantined }
+
+        return QuarantinedStories(
+            count = quarantined.size,
+            oldestQuarantinedAt = quarantined.mapNotNull { it.quarantinedAt }.minOrNull(),
+            pendingArticleCount = quarantined.sumOf { it.pendingCount }
+        )
     }
 
     override suspend fun merge(merge: StoryMerge): Boolean {
@@ -114,9 +132,7 @@ class InMemoryStoryStore :
     }
 
     override suspend fun openStory(story: AiStory, article: AiStoryArticle): RecordStoryArticleOutcome {
-        if (article.newsId in articles) {
-            return RecordStoryArticleOutcome.DUPLICATED
-        }
+        duplicatedOutcome(article)?.let { return it }
         if (story.storyId in stories) {
             return RecordStoryArticleOutcome.STORY_CHANGED
         }
@@ -132,9 +148,7 @@ class InMemoryStoryStore :
         expectedVersion: Long
     ): RecordStoryArticleOutcome {
         attachOutcomeOverride?.let { return it }
-        if (article.newsId in articles) {
-            return RecordStoryArticleOutcome.DUPLICATED
-        }
+        duplicatedOutcome(article)?.let { return it }
         if (stories[story.storyId]?.version != expectedVersion) {
             return RecordStoryArticleOutcome.STORY_CHANGED
         }
@@ -176,6 +190,18 @@ class InMemoryStoryStore :
 
     override suspend fun countActive(storyId: StoryId, afterSeq: Long, throughSeq: Long): Int {
         return articles.values.count { it.activeIn(storyId, afterSeq) && it.seq <= throughSeq }
+    }
+
+    override suspend fun measureSplitPending(): WaitingArticles {
+        val pending = articles.values.filter { it.awaitingSplit }
+
+        return WaitingArticles(count = pending.size, oldestSince = pending.mapNotNull { it.split.requestedAt }.minOrNull())
+    }
+
+    override suspend fun measureUnreviewedExclusions(): WaitingArticles {
+        val unreviewed = articles.values.mapNotNull { it.exclusion }.filter { it.acknowledgedAt == null }
+
+        return WaitingArticles(count = unreviewed.size, oldestSince = unreviewed.minOfOrNull { it.excludedAt })
     }
 
     override suspend fun findExcluded(
@@ -237,6 +263,16 @@ class InMemoryStoryStore :
         this.outboxes += outboxes
 
         return true
+    }
+
+    private fun duplicatedOutcome(article: AiStoryArticle): RecordStoryArticleOutcome? {
+        val saved = articles[article.newsId] ?: return null
+
+        return if (saved.storyId == article.storyId) RecordStoryArticleOutcome.DUPLICATED else RecordStoryArticleOutcome.IN_OTHER_STORY
+    }
+
+    private fun AiStory.dueAndFree(now: Instant): Boolean {
+        return summaryDueAt?.isAfter(now) == false && claim?.expired(now) != false
     }
 
     private fun AiStoryArticle.activeIn(storyId: StoryId, afterSeq: Long): Boolean {

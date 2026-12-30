@@ -1,5 +1,6 @@
 package me.rgunny.kachi.ai.application.service.story
 
+import java.util.UUID
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
@@ -9,6 +10,7 @@ import me.rgunny.kachi.ai.application.exception.StoryMergeCycleException
 import me.rgunny.kachi.ai.application.exception.StoryRecordConflictException
 import me.rgunny.kachi.ai.application.port.inbound.story.model.ApplyStoryMergeCommand
 import me.rgunny.kachi.ai.application.port.outbound.outbox.model.StoryArticlesExcludedEvent
+import me.rgunny.kachi.ai.application.port.outbound.summary.model.DraftDiscardReason
 import me.rgunny.kachi.ai.domain.keyword.AiKeyword
 import me.rgunny.kachi.ai.domain.quarantine.StoryQuarantineStatus
 import me.rgunny.kachi.ai.domain.story.PendingArticles
@@ -16,15 +18,16 @@ import me.rgunny.kachi.ai.domain.story.StoryId
 import me.rgunny.kachi.ai.fake.FakeAiOutboxEventSerializer
 import me.rgunny.kachi.ai.fake.FakeStoryQuarantinePersistencePort
 import me.rgunny.kachi.ai.fake.InMemoryStoryStore
+import me.rgunny.kachi.ai.fake.RecordingStorySummaryMetrics
 import me.rgunny.kachi.ai.fixture.AiTestFixture
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
-import java.util.UUID
 
 @DisplayName("ApplyStoryMergeService")
 class ApplyStoryMergeServiceTest {
 
     private val store = InMemoryStoryStore()
+    private val metrics = RecordingStorySummaryMetrics()
     private val quarantinePort = FakeStoryQuarantinePersistencePort(store)
     private val serializer = FakeAiOutboxEventSerializer()
     private val service = ApplyStoryMergeService(
@@ -33,6 +36,7 @@ class ApplyStoryMergeServiceTest {
         storyQuarantinePersistencePort = quarantinePort,
         mergedStoryResolver = MergedStoryResolver(store),
         excludedArticleNotifier = ExcludedArticleNotifier(store, serializer),
+        metrics = metrics,
         schedule = AiTestFixture.SCHEDULE,
         clock = AiTestFixture.CLOCK
     )
@@ -68,6 +72,20 @@ class ApplyStoryMergeServiceTest {
         val moved = store.articles.getValue(newsId(1))
         assertEquals(AiTestFixture.STORY_ID, moved.storyId)
         assertEquals(2, moved.seq)
+    }
+
+    @Test
+    @DisplayName("흡수된 story의 초안을 버리면 센다")
+    fun countDiscardedDraft() = runBlocking {
+        store.stories[AiTestFixture.STORY_ID] = AiTestFixture.aiStory()
+        store.stories[AiTestFixture.OTHER_STORY_ID] = AiTestFixture.aiStory(storyId = AiTestFixture.OTHER_STORY_ID)
+            .openRound(stepSize = AiTestFixture.STEP_SIZE, now = AiTestFixture.NOW)
+            .applyStep(AiTestFixture.summaryStep(throughSeq = 1), AiTestFixture.NOW)
+
+        service.apply(command)
+        service.apply(command)
+
+        assertEquals(listOf(DraftDiscardReason.STORY_MERGED), metrics.discardedDrafts)
     }
 
     @Test

@@ -14,6 +14,7 @@ import me.rgunny.kachi.ai.domain.story.AiStory
 import me.rgunny.kachi.ai.domain.story.AiStoryArticle
 import me.rgunny.kachi.ai.domain.story.AiStoryArticleStatus
 import me.rgunny.kachi.ai.fake.InMemoryStoryStore
+import me.rgunny.kachi.ai.fake.RecordingStorySummaryMetrics
 import me.rgunny.kachi.ai.fixture.AiTestFixture
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
@@ -23,10 +24,12 @@ class RestoreStoryArticleServiceTest {
 
     private val now = AiTestFixture.NOW
     private val store = InMemoryStoryStore()
+    private val metrics = RecordingStorySummaryMetrics()
     private val service = RestoreStoryArticleService(
         aiStoryPersistencePort = store,
         storyArticleFinder = StoryArticleFinder(store, store),
         mergedStoryResolver = MergedStoryResolver(store),
+        metrics = metrics,
         schedule = AiTestFixture.SCHEDULE,
         clock = AiTestFixture.CLOCK
     )
@@ -52,6 +55,7 @@ class RestoreStoryArticleServiceTest {
         assertEquals(1, story.pendingCount)
         assertNotNull(story.summaryDueAt)
         assertTrue(story.isPending(store.articles.getValue(AiTestFixture.NEWS_ID)))
+        assertEquals(1, metrics.restorations)
     }
 
     @Test

@@ -1,10 +1,11 @@
 package me.rgunny.kachi.ai.application.service.backlog
 
 import java.time.Duration
+import java.util.UUID
 import kotlin.test.assertEquals
 import kotlinx.coroutines.runBlocking
-import me.rgunny.kachi.ai.application.port.inbound.backlog.model.StoryBacklog
-import me.rgunny.kachi.ai.fake.FakeStoryQuarantinePersistencePort
+import me.rgunny.kachi.ai.domain.story.AiStoryArticle
+import me.rgunny.kachi.ai.domain.story.ArticleExclusion
 import me.rgunny.kachi.ai.fake.InMemoryStoryStore
 import me.rgunny.kachi.ai.fixture.AiTestFixture
 import me.rgunny.kachi.ai.fixture.AiTestFixture.NOW
@@ -17,57 +18,54 @@ import org.junit.jupiter.api.Test
 class MeasureStoryBacklogServiceTest {
 
     private val store = InMemoryStoryStore()
-    private val quarantines = FakeStoryQuarantinePersistencePort(store)
-    private val service = MeasureStoryBacklogService(store, quarantines, AiTestFixture.CLOCK)
+    private val service = MeasureStoryBacklogService(store, store, AiTestFixture.CLOCK)
 
-    @Test
-    @DisplayName("기다리는 기사와 격리된 story가 없으면 시각은 null이고 수는 0이다")
-    fun measureNothing() = runBlocking {
-        val backlog = service.measure()
+    private fun newsId(index: Int): UUID = UUID.fromString("018f0000-0000-7000-8000-00000000070$index")
 
-        assertEquals(
-            StoryBacklog(measuredAt = NOW, oldestPendingAt = null, quarantinedCount = 0, oldestQuarantinedAt = null),
-            backlog
-        )
+    private fun put(article: AiStoryArticle) {
+        store.articles[article.newsId] = article
     }
 
     @Test
-    @DisplayName("격리된 story는 가장 오래 기다렸어도 요약 대기에서 뺀다")
-    fun excludeQuarantinedStoryFromPending() = runBlocking {
+    @DisplayName("기다리는 것이 없으면 시각은 null이고 수는 0이다")
+    fun measureNothing() = runBlocking {
+        assertEquals(AiTestFixture.storyBacklog(measuredAt = NOW), service.measure())
+    }
+
+    @Test
+    @DisplayName("격리된 story는 요약 대기와 예정 시각에서 빼고, 묶인 기사 수를 따로 센다")
+    fun separateQuarantinedStory() = runBlocking {
         val pendingAt = NOW.minus(Duration.ofMinutes(20))
-        store.save(
-            AiTestFixture.quarantined(AiTestFixture.aiStory(storyId = STORY_ID, attachedAt = NOW.minus(Duration.ofHours(5))), NOW)
-        )
-        store.save(AiTestFixture.aiStory(storyId = OTHER_STORY_ID, attachedAt = pendingAt))
-        quarantines.put(AiTestFixture.storyQuarantine(storyId = STORY_ID))
+        val quarantinedAt = NOW.minus(Duration.ofHours(1))
+        val held = AiTestFixture.aiStory(storyId = STORY_ID, attachedAt = NOW.minus(Duration.ofHours(5)))
+            .accept(null, NOW, AiTestFixture.SCHEDULE, NOW)
+        store.save(AiTestFixture.quarantined(held, quarantinedAt))
+        val waiting = AiTestFixture.aiStory(storyId = OTHER_STORY_ID, attachedAt = pendingAt, now = pendingAt)
+        store.save(waiting)
 
         val backlog = service.measure()
 
         assertEquals(pendingAt, backlog.oldestPendingAt)
+        assertEquals(waiting.summaryDueAt, backlog.oldestDueSince)
         assertEquals(1, backlog.quarantinedCount)
+        assertEquals(quarantinedAt, backlog.oldestQuarantinedAt)
+        assertEquals(2, backlog.quarantinedPendingCount)
     }
 
     @Test
-    @DisplayName("해제한 격리는 세지 않는다")
-    fun countOnlyQuarantinedStories() = runBlocking {
-        quarantines.put(AiTestFixture.storyQuarantine().release(NOW))
+    @DisplayName("응답을 기다리는 분리 요청과 확인하지 않은 자동 제외를 가장 이른 시각과 함께 센다")
+    fun measureArticlesWaitingForAnswer() = runBlocking {
+        val earlier = NOW.minus(Duration.ofMinutes(5))
+        put(AiTestFixture.storyArticle(newsId = newsId(1)).awaitSplit(AiTestFixture.SPLIT_REQUEST_ID, NOW))
+        put(AiTestFixture.storyArticle(newsId = newsId(2), seq = 2).awaitSplit("other:2", earlier))
+        put(AiTestFixture.storyArticle(newsId = newsId(3), seq = 3).exclude(AiTestFixture.articleExclusion(earlier)))
+        put(AiTestFixture.storyArticle(newsId = newsId(4), seq = 4).exclude(ArticleExclusion.manual(NOW)))
 
         val backlog = service.measure()
 
-        assertEquals(0, backlog.quarantinedCount)
-        assertEquals(null, backlog.oldestQuarantinedAt)
-    }
-
-    @Test
-    @DisplayName("격리 시각은 격리된 story 가운데 가장 이른 것이다")
-    fun findOldestQuarantine() = runBlocking {
-        val oldest = NOW.minus(Duration.ofDays(2))
-        quarantines.put(AiTestFixture.storyQuarantine(storyId = STORY_ID))
-        quarantines.put(AiTestFixture.storyQuarantine(storyId = OTHER_STORY_ID, quarantinedAt = oldest))
-
-        val backlog = service.measure()
-
-        assertEquals(2, backlog.quarantinedCount)
-        assertEquals(oldest, backlog.oldestQuarantinedAt)
+        assertEquals(2, backlog.splitPendingCount)
+        assertEquals(earlier, backlog.oldestSplitRequestedAt)
+        assertEquals(1, backlog.unreviewedExclusionCount)
+        assertEquals(earlier, backlog.oldestUnreviewedExclusionAt)
     }
 }

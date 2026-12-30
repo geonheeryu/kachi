@@ -55,7 +55,7 @@ class RecordStoryArticleService(
             }
             val replayed = when (outcome) {
                 RecordStoryArticleOutcome.RECORDED -> false
-                RecordStoryArticleOutcome.DUPLICATED -> true
+                RecordStoryArticleOutcome.DUPLICATED, RecordStoryArticleOutcome.IN_OTHER_STORY -> true
                 RecordStoryArticleOutcome.STORY_CHANGED -> return@repeat
             }
 

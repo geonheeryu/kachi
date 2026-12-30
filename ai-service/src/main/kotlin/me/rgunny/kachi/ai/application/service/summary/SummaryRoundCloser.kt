@@ -1,6 +1,7 @@
 package me.rgunny.kachi.ai.application.service.summary
 
 import java.time.Clock
+import java.time.Duration
 import java.time.Instant
 import me.rgunny.kachi.ai.application.port.inbound.summary.model.StorySummaryOutcome
 import me.rgunny.kachi.ai.application.port.outbound.outbox.AiOutboxEventSerializer
@@ -10,7 +11,9 @@ import me.rgunny.kachi.ai.application.port.outbound.story.AiStoryArticlePersiste
 import me.rgunny.kachi.ai.application.port.outbound.story.AiStoryPersistencePort
 import me.rgunny.kachi.ai.application.port.outbound.story.model.StoryArticleChanges
 import me.rgunny.kachi.ai.application.port.outbound.story.model.StoryChange
+import me.rgunny.kachi.ai.application.port.outbound.summary.StorySummaryMetricsPort
 import me.rgunny.kachi.ai.application.port.outbound.summary.StorySummaryPersistencePort
+import me.rgunny.kachi.ai.application.port.outbound.summary.model.DraftDiscardReason
 import me.rgunny.kachi.ai.application.service.story.ExcludedArticleNotifier
 import me.rgunny.kachi.ai.domain.outbox.AiOutbox
 import me.rgunny.kachi.ai.domain.story.AiStory
@@ -36,6 +39,7 @@ class SummaryRoundCloser(
     private val aiStoryArticlePersistencePort: AiStoryArticlePersistencePort,
     private val storySummaryPersistencePort: StorySummaryPersistencePort,
     private val aiOutboxEventSerializer: AiOutboxEventSerializer,
+    private val metrics: StorySummaryMetricsPort,
     private val roundPolicy: SummaryRoundPolicy,
     private val workerPolicy: SummaryWorkerPolicy,
     private val schedule: SummarySchedulePolicy,
@@ -54,7 +58,9 @@ class SummaryRoundCloser(
 
             when {
                 active == round.coveredCount -> confirm(current, round, now)
-                current.canRestartRound(roundPolicy) -> restart(current, round, active, now)
+                current.canRestartRound(roundPolicy) -> restart(current, round, active, now)?.also {
+                    if (current.drafted) metrics.recordDiscardedDraft(DraftDiscardReason.ARTICLE_COUNT_MISMATCH)
+                }
                 else -> quarantiner.ofInconsistentRound(current, now)
             }
         }
@@ -95,6 +101,11 @@ class SummaryRoundCloser(
         if (!saved) {
             return null
         }
+        metrics.recordVersion(
+            kind = summary.developmentKind,
+            judged = round.kind,
+            delay = Duration.between(story.oldestPendingAt ?: now, now)
+        )
         log.info(
             "Story summary created: storyId={}, version={}, developmentKind={}, judgedKind={}, articles={}, fromSeq={}, throughSeq={}, pending={}",
             story.storyId.value,

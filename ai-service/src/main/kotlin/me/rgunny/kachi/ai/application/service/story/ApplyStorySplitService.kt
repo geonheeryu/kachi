@@ -12,6 +12,8 @@ import me.rgunny.kachi.ai.application.port.outbound.story.AiStoryPersistencePort
 import me.rgunny.kachi.ai.application.port.outbound.story.model.StoryArticleChange
 import me.rgunny.kachi.ai.application.port.outbound.story.model.StoryArticleChanges
 import me.rgunny.kachi.ai.application.port.outbound.story.model.StoryChange
+import me.rgunny.kachi.ai.application.port.outbound.summary.StorySummaryMetricsPort
+import me.rgunny.kachi.ai.application.port.outbound.summary.model.DraftDiscardReason
 import me.rgunny.kachi.ai.domain.story.AiStory
 import me.rgunny.kachi.ai.domain.story.AiStoryArticle
 import me.rgunny.kachi.ai.domain.story.AiStoryArticleStatus
@@ -30,6 +32,7 @@ class ApplyStorySplitService(
     private val aiStoryArticlePersistencePort: AiStoryArticlePersistencePort,
     private val mergedStoryResolver: MergedStoryResolver,
     private val excludedArticleNotifier: ExcludedArticleNotifier,
+    private val metrics: StorySummaryMetricsPort,
     private val schedule: SummarySchedulePolicy,
     private val clock: Clock
 ) : ApplyStorySplitUseCase {
@@ -67,6 +70,9 @@ class ApplyStorySplitService(
             if (changes.isNotEmpty() && !save(changes, moves, now)) {
                 return@repeat
             }
+            repeat(changes.count { located[it.story.storyId]?.drafted == true && !it.story.drafted }) {
+                metrics.recordDiscardedDraft(DraftDiscardReason.ARTICLE_MOVED)
+            }
             log.info(
                 "Story split applied: storyId={}, newStoryId={}, arrivedStoryId={}, requested={}, moved={}",
                 command.storyId.value,
@@ -76,7 +82,11 @@ class ApplyStorySplitService(
                 moves.size
             )
 
-            return ApplyStorySplitResult(storyId = target.storyId, movedCount = moves.size)
+            return ApplyStorySplitResult(
+                storyId = target.storyId,
+                movedCount = moves.size,
+                answeredRequestCount = moves.mapNotNull { it.before.split.requestId }.distinct().size
+            )
         }
 
         throw StoryRecordConflictException(storyId = command.storyId, attempts = MAX_CAS_ATTEMPTS)

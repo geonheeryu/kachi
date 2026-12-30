@@ -275,8 +275,9 @@ groups:
             datasourceUid: prometheus
             model:
               refId: A
-              # 130분: 한 번 합쳐진 story가 정상으로 기다릴 수 있는 두 시간(max-wait 60분의 두 배)과 주기 실행의 여유
-              expr: 'max(kachi_ai_story_pending_oldest_age_seconds)'
+              # 10분: min-interval 30분의 3분의 1
+              # 재시도를 기다리는 story는 요약할 시각이 뒤로 미뤄져 있어 재지 않음(요약 호출 실패가 맡음)
+              expr: 'max(kachi_ai_story_summary_due_lag_seconds)'
               instant: true
               range: false
           - refId: C
@@ -288,12 +289,12 @@ groups:
               conditions:
                 - evaluator:
                     type: gt
-                    params: [7800]
+                    params: [600]
         noDataState: OK
         execErrState: Error
-        for: 1m
+        for: 10m
         annotations:
-          summary: '{{ if $values.C }}요약되지 않은 기사가 130분 넘게 기다리고 있다.{{ else }}Prometheus에서 요약 대기 시간을 읽지 못했다.{{ end }}'
+          summary: '{{ if $values.C }}요약할 때가 된 story를 10분 넘게 요약하지 못하는 상태가 이어진다.{{ else }}Prometheus에서 요약할 시각이 지난 시간을 읽지 못했다.{{ end }}'
 
       - uid: kachi-summary-failing
         title: 요약 호출 실패
@@ -306,11 +307,11 @@ groups:
             datasourceUid: prometheus
             model:
               refId: A
-              # 모델의 차단은 cooldown과 반열림마다 풀려 이어지지 않으므로 호출 결과로 판정
-              # 30분의 앞 절반과 뒤 절반에 모두 실패하고 그사이 성공이 없음(실패 한 번으로는 울리지 않음)
-              # aborted: 요약할 story가 있는데 부를 모델이 없어 멈춘 주기 실행
-              # 요청 거부와 계약에 맞지 않는 응답은 그 story의 탓이라 제외(격리가 맡음)
-              expr: '((sum(increase(kachi_ai_llm_call_total{use="STORY_SUMMARY", result!="success", failure_code!~"LLM_REQUEST_REJECTED|LLM_INVALID_RESPONSE"}[15m])) + sum(increase(kachi_ai_story_summary_run_total{result="aborted"}[15m]))) > 0 and (sum(increase(kachi_ai_llm_call_total{use="STORY_SUMMARY", result!="success", failure_code!~"LLM_REQUEST_REJECTED|LLM_INVALID_RESPONSE"}[15m] offset 15m)) + sum(increase(kachi_ai_story_summary_run_total{result="aborted"}[15m] offset 15m))) > 0) unless sum(increase(kachi_ai_llm_call_total{use="STORY_SUMMARY", result="success"}[30m])) > 0'
+              # 30분의 앞 절반과 뒤 절반에 모두 미뤄지고 그사이 저장한 묶음이 없음(실패 한 번으로는 울리지 않음)
+              # 호출에 성공해도 저장하지 못하면 미뤄지므로 호출의 성공으로 판정하지 않음
+              # 미뤄진 story는 길어도 10분마다 다시 시도함(retry.max-delay)
+              # 한 기사의 탓인 실패는 미루지 않고 기사를 제외하거나 story를 격리함
+              expr: '(sum(increase(kachi_ai_story_summary_total{result="postponed"}[15m])) > 0 and sum(increase(kachi_ai_story_summary_total{result="postponed"}[15m] offset 15m)) > 0) unless sum(increase(kachi_ai_story_summary_steps_total[30m])) > 0'
               instant: true
               range: false
           - refId: C
@@ -327,7 +328,39 @@ groups:
         execErrState: Error
         for: 10m
         annotations:
-          summary: '{{ if $values.C }}요약에 쓰는 LLM 모델이 모두 실패하거나 막혀 30분 가까이 요약을 만들지 못하고 있다.{{ else }}Prometheus에서 요약 호출 결과를 읽지 못했다.{{ end }}'
+          summary: '{{ if $values.C }}요약이 30분 가까이 한 번도 성공하지 못하고 계속 미뤄진다. LLM 모델이 모두 실패하거나 막혔을 수 있고, 결과를 저장하지 못했을 수 있다.{{ else }}Prometheus에서 요약 결과를 읽지 못했다.{{ end }}'
+
+      - uid: kachi-pending-abandoned
+        title: 미요약 방치
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 600
+              to: 0
+            datasourceUid: prometheus
+            model:
+              refId: A
+              # 130분: 합쳐진 story가 정상으로 기다릴 수 있는 두 시간(max-wait 60분의 두 배)과 여유
+              # 10분: 제외했던 오래된 기사를 되돌린 뒤 요약이 끝나기까지의 여유
+              expr: 'max(kachi_ai_story_pending_oldest_age_seconds)'
+              instant: true
+              range: false
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator:
+                    type: gt
+                    params: [7800]
+        noDataState: OK
+        execErrState: Error
+        for: 10m
+        annotations:
+          summary: '{{ if $values.C }}요약되지 않은 기사가 130분 넘게 기다리고 있다.{{ else }}Prometheus에서 요약 대기 시간을 읽지 못했다.{{ end }}'
 
       - uid: kachi-quarantine-unattended
         title: 격리 방치
@@ -359,6 +392,130 @@ groups:
         for: 0s
         annotations:
           summary: '{{ if $values.C }}격리된 story가 하루 넘게 풀리지 않았다.{{ else }}Prometheus에서 격리된 시간을 읽지 못했다.{{ end }}'
+
+      - uid: kachi-exclusion-unattended
+        title: 제외 미확인
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 600
+              to: 0
+            datasourceUid: prometheus
+            model:
+              refId: A
+              # 24시간: 새 기사가 없는 story가 닫히는 48시간의 절반(제외한 때의 알림은 kachi의 발송 경로로 감)
+              expr: 'max(kachi_ai_story_articles_excluded_unreviewed_oldest_age_seconds)'
+              instant: true
+              range: false
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator:
+                    type: gt
+                    params: [86400]
+        noDataState: OK
+        execErrState: Error
+        for: 0s
+        annotations:
+          summary: '{{ if $values.C }}요약에서 자동으로 제외한 기사를 하루 넘게 아무도 확인하지 않았다.{{ else }}Prometheus에서 확인하지 않은 제외의 시간을 읽지 못했다.{{ end }}'
+
+      - uid: kachi-split-unanswered
+        title: 분리 응답 지연
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 600
+              to: 0
+            datasourceUid: prometheus
+            model:
+              refId: A
+              # 응답은 Kafka 왕복과 임베딩 비교로 끝남(LLM을 부르지 않음)
+              expr: 'max(kachi_ai_story_split_pending_oldest_age_seconds)'
+              instant: true
+              range: false
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator:
+                    type: gt
+                    params: [600]
+        noDataState: OK
+        execErrState: Error
+        for: 1m
+        annotations:
+          summary: '{{ if $values.C }}분리를 요청한 기사가 10분 넘게 응답을 기다린다. 그 기사는 어느 요약에도 실리지 않는다.{{ else }}Prometheus에서 분리 응답을 기다린 시간을 읽지 못했다.{{ end }}'
+
+      - uid: kachi-llm-defective
+        title: 모델 결함
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 600
+              to: 0
+            datasourceUid: prometheus
+            model:
+              refId: A
+              # 호출이 거절돼 뺀 모델은 1시간마다 한 번 다시 시도하므로 막힌 동안 값이 이어짐
+              # token 수를 보고하지 않은 응답은 한 번으로는 울리지 않음(30분의 앞 절반과 뒤 절반에 모두 있음)
+              expr: 'max by (model) (kachi_ai_llm_model_blocked{reason=~"model_hold|provider_hold"}) > 0 or sum by (model) (increase(kachi_ai_llm_input_truncated_total[15m])) > 0 or (sum by (model) (increase(kachi_ai_llm_usage_unknown_total[15m])) > 0 and sum by (model) (increase(kachi_ai_llm_usage_unknown_total[15m] offset 15m)) > 0)'
+              instant: true
+              range: false
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator:
+                    type: gt
+                    params: [0]
+        noDataState: OK
+        execErrState: Error
+        for: 1m
+        annotations:
+          summary: '{{ if $values.C }}{{ $labels.model }}: 모델이나 계정 문제로 호출이 거절돼 빠졌거나, 입력이 잘렸거나, 응답이 token 수를 계속 보고하지 않는다.{{ else }}Prometheus에서 모델의 상태를 읽지 못했다.{{ end }}'
+
+      - uid: kachi-story-event-stuck
+        title: story 이벤트 소비 정지
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 600
+              to: 0
+            datasourceUid: prometheus
+            model:
+              refId: A
+              expr: 'max by (topic) (kachi_ai_story_consumer_retry_oldest_age_seconds)'
+              instant: true
+              range: false
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator:
+                    type: gt
+                    params: [300]
+        noDataState: OK
+        execErrState: Error
+        for: 0s
+        annotations:
+          summary: '{{ if $values.C }}{{ $labels.topic }}: 이벤트 하나의 처리가 5분 넘게 계속 실패하고 있다. 그 뒤에 온 이벤트의 기사도 요약되지 못한다.{{ else }}Prometheus에서 story 이벤트의 재시도 시간을 읽지 못했다.{{ end }}'
 
       - uid: kachi-outbox-late
         title: 이벤트 발행 지연

@@ -35,16 +35,15 @@ class StoryQuarantinePersistenceAdapter(
             ?.toDomain()
     }
 
-    override suspend fun findAll(status: StoryQuarantineStatus): List<StoryQuarantine> {
-        return find(Query(Criteria.where("status").`is`(status.name)))
-    }
-
     override suspend fun findPage(
         status: StoryQuarantineStatus,
         after: StoryQuarantineCursor?,
         limit: Int
     ): List<StoryQuarantine> {
-        return find(quarantinePageQuery(status, after, limit))
+        return mongoTemplate.find(quarantinePageQuery(status, after, limit), StoryQuarantineMongoDocument::class.java)
+            .collectList()
+            .awaitSingle()
+            .map { it.toDomain() }
     }
 
     override suspend fun saveQuarantined(
@@ -83,13 +82,6 @@ class StoryQuarantinePersistenceAdapter(
                 true
             }
         }
-    }
-
-    private suspend fun find(query: Query): List<StoryQuarantine> {
-        return mongoTemplate.find(query, StoryQuarantineMongoDocument::class.java)
-            .collectList()
-            .awaitSingle()
-            .map { it.toDomain() }
     }
 
     private suspend fun replaceStory(story: AiStory, expectedVersion: Long): Boolean {

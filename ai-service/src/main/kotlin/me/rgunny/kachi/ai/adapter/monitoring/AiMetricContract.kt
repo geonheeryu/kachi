@@ -15,13 +15,25 @@ object AiMetricContract {
     const val LLM_CANDIDATES_AVAILABLE = "kachi.ai.llm.candidates.available"
 
     const val STORY_ARTICLES = "kachi.ai.story.articles"
+    const val STORY_ARTICLES_DUPLICATED = "kachi.ai.story.articles.duplicated"
+    const val STORY_ARTICLES_EXCLUDED = "kachi.ai.story.articles.excluded"
+    const val STORY_ARTICLES_RESTORED = "kachi.ai.story.articles.restored"
+    const val STORY_ARTICLES_UNREVIEWED_COUNT = "kachi.ai.story.articles.excluded.unreviewed.count"
+    const val STORY_ARTICLES_UNREVIEWED_OLDEST_AGE = "kachi.ai.story.articles.excluded.unreviewed.oldest.age"
     const val STORY_SUMMARY = "kachi.ai.story.summary"
     const val STORY_SUMMARY_VERSIONS = "kachi.ai.story.summary.versions"
-    const val STORY_SUMMARY_RUN = "kachi.ai.story.summary.run"
     const val STORY_SUMMARY_DELAY = "kachi.ai.story.summary.delay"
+    const val STORY_SUMMARY_DUE_LAG = "kachi.ai.story.summary.due.lag"
+    const val STORY_SUMMARY_STEPS = "kachi.ai.story.summary.steps"
+    const val STORY_SUMMARY_STEP_ARTICLES = "kachi.ai.story.summary.step.articles"
+    const val STORY_SUMMARY_ROUND_RESTARTS = "kachi.ai.story.summary.round.restarts"
+    const val STORY_SPLIT_RESOLVED = "kachi.ai.story.split.resolved"
+    const val STORY_SPLIT_PENDING_COUNT = "kachi.ai.story.split.pending.count"
+    const val STORY_SPLIT_PENDING_OLDEST_AGE = "kachi.ai.story.split.pending.oldest.age"
     const val STORY_PENDING_OLDEST_AGE = "kachi.ai.story.pending.oldest.age"
     const val STORY_QUARANTINE_COUNT = "kachi.ai.story.quarantine.count"
     const val STORY_QUARANTINE_OLDEST_AGE = "kachi.ai.story.quarantine.oldest.age"
+    const val STORY_QUARANTINE_PENDING_ARTICLES = "kachi.ai.story.quarantine.pending.articles"
     const val STORY_BACKLOG_LAST_SUCCESS_TIMESTAMP = "kachi.ai.story.backlog.last.success.timestamp"
     const val STORY_CONSUMER_RETRY_OLDEST_AGE = "kachi.ai.story.consumer.retry.oldest.age"
     const val DLT = "kachi.ai.dlt"
@@ -36,8 +48,12 @@ object AiMetricContract {
     const val TAG_TYPE = "type"
     const val TAG_REASON = "reason"
     const val TAG_TOPIC = "topic"
+    const val TAG_OUTCOME = "outcome"
 
-    /** 저장한 버전의 종류. */
+    /** 이미 기록한 기사가 지금 다른 story에 놓여 있는지. */
+    const val TAG_OTHER_STORY = "other_story"
+
+    /** 저장한 버전이나 묶음의 종류. */
     const val TAG_KIND = "kind"
 
     /** LLM이 판정한 종류. */
@@ -60,13 +76,15 @@ object AiMetricContract {
     const val ARTICLES_REPEATED = "repeated"
 
     const val SUMMARY_CREATED = "created"
-    const val SUMMARY_SKIPPED = "skipped"
-    const val SUMMARY_FAILED = "failed"
-    const val SUMMARY_REASON_NONE = "NONE"
+    const val SUMMARY_CLOSED = "closed"
+    const val SUMMARY_QUARANTINED = "quarantined"
+    const val SUMMARY_POSTPONED = "postponed"
+    const val SUMMARY_YIELDED = "yielded"
+    const val SUMMARY_CLAIM_EXPIRED = "claim_expired"
+    const val SUMMARY_CLAIM_LOST = "claim_lost"
+    const val SUMMARY_ERROR = "error"
 
-    const val RUN_COMPLETED = "completed"
-    const val RUN_ABORTED = "aborted"
-    const val RUN_ALREADY_RUNNING = "already_running"
-    const val RUN_LOCK_UNAVAILABLE = "lock_unavailable"
-    const val RUN_ERROR = "error"
+    const val SPLIT_ACCEPTED = "accepted"
+    const val SPLIT_REJECTED = "rejected"
+    const val SPLIT_REASON_NONE = "NONE"
 }

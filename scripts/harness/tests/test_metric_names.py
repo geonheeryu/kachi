@@ -22,7 +22,6 @@ RESULT_CONSTANTS = {
     "kachi.ai.llm.call": "CALL_",
     "kachi.ai.story.articles": "ARTICLES_",
     "kachi.ai.story.summary": "SUMMARY_",
-    "kachi.ai.story.summary.run": "RUN_",
     "kachi.collector.articles": "ARTICLES_",
     "kachi.collector.provider.call": "CALL_",
     "kachi.collector.run": "RUN_",
@@ -66,7 +65,7 @@ def exposed_names(name: str, kind: str) -> set[str]:
     if kind == "Counter":
         return {f"{base}_total"}
     if kind == "Gauge":
-        return {f"{base}_seconds" if name.endswith((".age", ".timestamp")) else base}
+        return {f"{base}_seconds" if name.endswith((".age", ".lag", ".timestamp")) else base}
     if kind == "DistributionSummary":
         return {f"{base}_{suffix}" for suffix in ("sum", "count", "max")}
     suffixes = ("sum", "count", "max") + (("bucket",) if kind == "Timer(bucket)" else ())

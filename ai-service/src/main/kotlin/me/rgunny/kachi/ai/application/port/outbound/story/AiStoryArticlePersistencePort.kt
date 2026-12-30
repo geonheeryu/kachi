@@ -3,6 +3,7 @@ package me.rgunny.kachi.ai.application.port.outbound.story
 import java.util.UUID
 import me.rgunny.kachi.ai.application.port.outbound.story.model.ExcludedArticleCursor
 import me.rgunny.kachi.ai.application.port.outbound.story.model.RecordStoryArticleOutcome
+import me.rgunny.kachi.ai.application.port.outbound.story.model.WaitingArticles
 import me.rgunny.kachi.ai.domain.story.AiStory
 import me.rgunny.kachi.ai.domain.story.AiStoryArticle
 import me.rgunny.kachi.ai.domain.story.PendingArticles
@@ -66,6 +67,16 @@ interface AiStoryArticlePersistencePort {
         afterSeq: Long,
         excluding: Collection<UUID> = emptyList()
     ): PendingArticles
+
+    /**
+     * 모든 story에서 분리 응답을 기다리는 기사를 요청한 시각과 함께 세는 함수.
+     */
+    suspend fun measureSplitPending(): WaitingArticles
+
+    /**
+     * 관리자가 확인하지 않은 제외 기사를 제외한 시각과 함께 세는 함수.
+     */
+    suspend fun measureUnreviewedExclusions(): WaitingArticles
 
     /**
      * 확인 여부가 [acknowledged]인 제외 기사를 [after] 다음부터 최근에 제외한 순으로 읽는 함수.

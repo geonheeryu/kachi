@@ -1,6 +1,7 @@
 package me.rgunny.kachi.ai.adapter.inbound.scheduler
 
 import ch.qos.logback.classic.Level
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry
 import java.time.Duration
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -13,6 +14,8 @@ import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.time.withTimeout
 import kotlinx.coroutines.yield
+import me.rgunny.kachi.ai.adapter.monitoring.AiMetricContract
+import me.rgunny.kachi.ai.adapter.monitoring.StorySummaryMetrics
 import me.rgunny.kachi.ai.application.port.inbound.summary.model.StorySummaryOutcome
 import me.rgunny.kachi.ai.fake.ScriptedSummarizeDueStoryUseCase
 import me.rgunny.kachi.ai.support.RecordingLogAppender
@@ -23,6 +26,7 @@ import org.junit.jupiter.api.Test
 class StorySummaryWorkerTest {
 
     private val limit = Duration.ofSeconds(10)
+    private val registry = SimpleMeterRegistry()
 
     private fun worker(
         useCase: ScriptedSummarizeDueStoryUseCase,
@@ -31,6 +35,7 @@ class StorySummaryWorkerTest {
     ): StorySummaryWorker {
         return StorySummaryWorker(
             summarizeDueStoryUseCase = useCase,
+            metrics = StorySummaryMetrics(registry),
             settings = StorySummaryWorkerSettings(
                 pollDelay = Duration.ofSeconds(5),
                 initialDelay = Duration.ZERO,
@@ -38,6 +43,13 @@ class StorySummaryWorkerTest {
                 shutdownGrace = shutdownGrace
             )
         )
+    }
+
+    /** 한 번이라도 센 결과와 그 횟수. */
+    private fun recordedResults(): Map<String, Double> {
+        return registry.get(AiMetricContract.STORY_SUMMARY).counters()
+            .filter { it.count() > 0 }
+            .associate { it.id.getTag(AiMetricContract.TAG_RESULT).orEmpty() to it.count() }
     }
 
     @Test
@@ -60,6 +72,7 @@ class StorySummaryWorkerTest {
         worker.stop()
 
         assertEquals(3, useCase.callCount)
+        assertEquals(mapOf(AiMetricContract.SUMMARY_CREATED to 2.0), recordedResults())
         assertFalse(worker.isRunning)
     }
 
@@ -92,6 +105,7 @@ class StorySummaryWorkerTest {
         }
 
         assertEquals(listOf("Story summary worker failed and will retry at the next poll"), errors)
+        assertEquals(mapOf(AiMetricContract.SUMMARY_POSTPONED to 1.0, AiMetricContract.SUMMARY_ERROR to 1.0), recordedResults())
     }
 
     @Test

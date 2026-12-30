@@ -15,6 +15,7 @@ import me.rgunny.kachi.ai.application.port.outbound.story.AiStoryPersistencePort
 import me.rgunny.kachi.ai.application.port.outbound.story.model.StoryArticleChange
 import me.rgunny.kachi.ai.application.port.outbound.story.model.StoryArticleChanges
 import me.rgunny.kachi.ai.application.port.outbound.story.model.StoryChange
+import me.rgunny.kachi.ai.application.port.outbound.summary.StorySummaryMetricsPort
 import me.rgunny.kachi.ai.application.port.outbound.summary.StorySummaryPersistencePort
 import me.rgunny.kachi.ai.domain.llm.LlmAttempt
 import me.rgunny.kachi.ai.domain.outbox.AiOutbox
@@ -46,6 +47,7 @@ class SummaryStepRunner(
     private val aiStoryArticlePersistencePort: AiStoryArticlePersistencePort,
     private val storySummaryPersistencePort: StorySummaryPersistencePort,
     private val aiOutboxEventSerializer: AiOutboxEventSerializer,
+    private val metrics: StorySummaryMetricsPort,
     private val roundPolicy: SummaryRoundPolicy,
     private val workerPolicy: SummaryWorkerPolicy,
     private val clock: Clock
@@ -142,6 +144,7 @@ class SummaryStepRunner(
         return writer.write(story, batch) { current ->
             val now = Instant.now(clock)
             save(before = current, after = current.applyStep(step, now), now = now)
+                ?.also { metrics.recordStep(step.kind, step.articleCount) }
         }
     }
 
@@ -166,6 +169,7 @@ class SummaryStepRunner(
                 outbox = request.toOutbox(payload = aiOutboxEventSerializer.serialize(request), now = now)
             )
             if (progress != null) {
+                metrics.recordStep(StoryDevelopmentKind.NEW_STORY, batch.size)
                 log.info("Story split requested: storyId={}, requestId={}, articles={}", current.storyId.value, request.eventKey, batch.size)
             }
 
@@ -249,7 +253,7 @@ class SummaryStepRunner(
                 after = current.excludeArticle(excluded, remainingWithout(current, batch), now),
                 now = now,
                 articles = listOf(StoryArticleChange(before = article, after = excluded))
-            )
+            )?.also { metrics.recordExclusion(reason) }
         }
     }
 

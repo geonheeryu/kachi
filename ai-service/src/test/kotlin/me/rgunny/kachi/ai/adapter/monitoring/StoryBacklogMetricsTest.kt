@@ -32,7 +32,10 @@ class StoryBacklogMetricsTest {
             AiTestFixture.storyBacklog(
                 oldestPendingAt = NOW.minus(Duration.ofSeconds(90)),
                 quarantinedCount = 2,
-                oldestQuarantinedAt = NOW.minus(Duration.ofSeconds(600))
+                oldestQuarantinedAt = NOW.minus(Duration.ofSeconds(600)),
+                oldestDueSince = NOW.minus(Duration.ofSeconds(45)),
+                oldestSplitRequestedAt = NOW.minus(Duration.ofSeconds(15)),
+                oldestUnreviewedExclusionAt = NOW.minus(Duration.ofSeconds(300))
             )
         )
         assertEquals(90.0, gauge(AiMetricContract.STORY_PENDING_OLDEST_AGE))
@@ -42,7 +45,27 @@ class StoryBacklogMetricsTest {
 
         assertEquals(120.0, gauge(AiMetricContract.STORY_PENDING_OLDEST_AGE))
         assertEquals(630.0, gauge(AiMetricContract.STORY_QUARANTINE_OLDEST_AGE))
+        assertEquals(75.0, gauge(AiMetricContract.STORY_SUMMARY_DUE_LAG))
+        assertEquals(45.0, gauge(AiMetricContract.STORY_SPLIT_PENDING_OLDEST_AGE))
+        assertEquals(330.0, gauge(AiMetricContract.STORY_ARTICLES_UNREVIEWED_OLDEST_AGE))
+    }
+
+    @Test
+    @DisplayName("격리, 격리에 묶인 기사, 분리 응답, 확인하지 않은 제외의 수를 따로 낸다")
+    fun exposeCounts() {
+        metrics.record(
+            AiTestFixture.storyBacklog(
+                quarantinedCount = 2,
+                quarantinedPendingCount = 7,
+                splitPendingCount = 3,
+                unreviewedExclusionCount = 4
+            )
+        )
+
         assertEquals(2.0, gauge(AiMetricContract.STORY_QUARANTINE_COUNT))
+        assertEquals(7.0, gauge(AiMetricContract.STORY_QUARANTINE_PENDING_ARTICLES))
+        assertEquals(3.0, gauge(AiMetricContract.STORY_SPLIT_PENDING_COUNT))
+        assertEquals(4.0, gauge(AiMetricContract.STORY_ARTICLES_UNREVIEWED_COUNT))
     }
 
     @Test
@@ -88,7 +111,7 @@ class StoryBacklogMetricsTest {
     }
 
     @Test
-    @DisplayName("Prometheus에는 label 없는 네 표본이 계약 이름으로 나간다")
+    @DisplayName("Prometheus에는 label 없는 표본이 계약 이름으로 나간다")
     fun exposePrometheusNames() {
         val prometheusRegistry = PrometheusMeterRegistry(PrometheusConfig.DEFAULT)
         StoryBacklogMetrics(prometheusRegistry, clock).record(AiTestFixture.storyBacklog())
@@ -100,6 +123,12 @@ class StoryBacklogMetricsTest {
                 "kachi_ai_story_pending_oldest_age_seconds",
                 "kachi_ai_story_quarantine_count",
                 "kachi_ai_story_quarantine_oldest_age_seconds",
+                "kachi_ai_story_quarantine_pending_articles",
+                "kachi_ai_story_summary_due_lag_seconds",
+                "kachi_ai_story_split_pending_count",
+                "kachi_ai_story_split_pending_oldest_age_seconds",
+                "kachi_ai_story_articles_excluded_unreviewed_count",
+                "kachi_ai_story_articles_excluded_unreviewed_oldest_age_seconds",
                 "kachi_ai_story_backlog_last_success_timestamp_seconds"
             ),
             samples.map { it.substringBefore(' ') }.toSet()
