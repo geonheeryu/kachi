@@ -192,7 +192,7 @@ story-service의 `realTest`와 전체 사이클 스모크가 이 컨테이너를
 주석과 테스트 이름만 바꾼 PR의 자동 병합을 켜기 전(`.agents/merge-policy.json`의 `mode`를 `active`로 바꾸기 전):
 
 - [ ] [자동병합-설치.md](자동병합-설치.md)의 순서대로 Environment `loop`, GitHub App, Slack webhook을 만들고 값 셋을 등록한다.
-- [ ] 같은 문서의 "등록 확인"을 한다.
+- [ ] 같은 문서의 "등록 확인"에서 점검 워크플로의 성공까지 확인한다.
 
 자동 병합을 바로 중지하는 방법은 [자동병합.md](자동병합.md)의 "긴급 중지"에 있다.
 
