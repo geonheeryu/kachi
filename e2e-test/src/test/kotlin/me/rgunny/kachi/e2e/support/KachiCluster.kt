@@ -134,7 +134,6 @@ class KachiCluster private constructor() : AutoCloseable {
                 "KACHI_AI_LLM_PROVIDERS_OLLAMA_BASEURL" to hostUrl(llm.port),
                 "KACHI_AI_OUTBOX_RELAY_INITIALDELAY" to RELAY_DELAY,
                 "KACHI_AI_OUTBOX_RELAY_FIXEDDELAY" to RELAY_DELAY,
-                "KACHI_AI_STORYQUARANTINE_FAILURETHRESHOLD" to QUARANTINE_FAILURE_THRESHOLD.toString(),
                 // 시나리오 밖에서 LLM stub을 부르는 키워드 확장 tick
                 "KACHI_AI_SCHEDULER_KEYWORDEXPANSION_ENABLED" to "false"
             )
@@ -209,7 +208,6 @@ class KachiCluster private constructor() : AutoCloseable {
         const val TELEGRAM_BOT_USERNAME = "kachi_e2e_bot"
         const val ADMIN_LOGIN_ID = "kachi-ops"
         private const val ADMIN_TELEGRAM_CHAT_ID = "900000001"
-        const val QUARANTINE_FAILURE_THRESHOLD = 2
         // outbox relay의 initial-delay·fixed-delay(기본 15s·5s)
         private const val RELAY_DELAY = "1s"
 

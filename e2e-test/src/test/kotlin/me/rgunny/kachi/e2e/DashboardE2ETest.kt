@@ -49,7 +49,8 @@ class DashboardE2ETest : KachiObservabilityE2ETestBase() {
                 if (values.isNotEmpty()) answered += query
                 if (values.any { it > 0 }) counted += query.panel
             }
-            val empty = queries.filter { it !in answered && it.panel !in EMPTY_IN_NORMAL_FLOW }.map { "값 없음: $it" }
+            val empty = queries.filter { it !in answered && it.panel !in EMPTY_IN_NORMAL_FLOW && !it.readsSummaryMetric() }
+                .map { "값 없음: $it" }
             val zero = queries.map { it.panel }.toSet() - counted - EMPTY_IN_NORMAL_FLOW - ZERO_IN_NORMAL_FLOW
             empty + zero.map { "모두 0: $it" }
         }
@@ -116,6 +117,10 @@ class DashboardE2ETest : KachiObservabilityE2ETestBase() {
         assertEquals(emptyList(), awaitUntilNone(METRICS_TIMEOUT) { observability.missingMetrics(http, names) })
     }
 
+    private fun DashboardQuery.readsSummaryMetric(): Boolean {
+        return SUMMARY_METRICS.any { it in expression }
+    }
+
     private fun alertedDltTopics(): Set<String> {
         return observability.alertRuleResult(http, "kachi-message-dlt")
             .filter { it.path("value").path(1).asString().toDouble() > 0 }
@@ -136,11 +141,10 @@ class DashboardE2ETest : KachiObservabilityE2ETestBase() {
         val webhookPath = UUID.randomUUID().toString()
         users.bindSlack(user, webhookPath)
         users.subscribe(user, keyword.displayName, setOf(SLACK))
-        cluster.llm.respondSummary(marker)
-        publishArticles(marker, listOf(keyword), count = MIN_NEW_ARTICLES)
-        assertEquals(MIN_NEW_ARTICLES, collectNews())
-        val storyId = awaitStoryOf(keyword, MIN_NEW_ARTICLES)
-        val requestId = summaryRequestId(readSummary(awaitSummaryRecordOf(storyId)), user.userId, SLACK)
+        publishArticles(marker, listOf(keyword), count = ARTICLES_PER_STORY)
+        assertEquals(ARTICLES_PER_STORY, collectNews())
+        val storyId = awaitStoryOf(keyword, ARTICLES_PER_STORY)
+        val requestId = summaryRequestId(publishSummary(storyId, listOf(keyword)), user.userId, SLACK)
         notifications.awaitStatus(requestId, NotificationStore.STATUS_SENT)
         val notificationId = notifications.findByRecipient(user.userId, requestId).single()["_id"].toString()
         return listOf(user.userId, user.accessToken, webhookPath, storyId, requestId, notificationId)
@@ -155,10 +159,19 @@ class DashboardE2ETest : KachiObservabilityE2ETestBase() {
         /** TEI의 지표(추론 서버 stub은 지표를 내지 않음). */
         const val INFERENCE_SERVER_METRIC_PREFIX = "te_"
 
-        /** 정상 흐름에서 값이 없는 패널(실패의 원인, 지표를 내지 않는 추론 서버 stub, 하루에 한 번 도는 작업). */
-        val EMPTY_IN_NORMAL_FLOW = panels("Kachi 수집", "provider 호출 실패") +
+        /** 요약을 만들어야 값이 생기는 지표(다른 단계와 한 패널에 함께 그림). */
+        val SUMMARY_METRICS = listOf("kachi_ai_story_summary_total", "kachi_ai_llm_call_total")
+
+        /** 정상 흐름에서 값이 없는 패널(실패의 원인, 지표를 내지 않는 추론 서버 stub, 하루에 한 번 도는 작업, 이 서비스가 만들지 않는 요약). */
+        val EMPTY_IN_NORMAL_FLOW = panels("Kachi 전체 흐름", "만든 요약", "조립에서 요약까지") +
+            panels("Kachi 수집", "provider 호출 실패") +
             panels("Kachi story", "추론 호출 실패", "TEI 대기열", "TEI 처리 시간 p95") +
-            panels("Kachi 요약", "요약하지 않은 이유", "호출 실패의 원인", "막힌 모델") +
+            panels(
+                "Kachi 요약",
+                "최근 1시간에 만든 요약", "요약 결과", "요약하지 않은 이유", "저장한 버전의 종류", "조립에서 요약까지 걸린 시간",
+                "주기 요약의 실행 결과", "요약 하나에 쓴 token", "모델 호출", "응답 시간 p95", "token 사용량",
+                "호출 실패의 원인", "막힌 모델"
+            ) +
             panels("Kachi 알림", "채널 호출 실패의 원인") +
             panels("Kachi 플랫폼", "메시지 처리 실패", "DLT에 쌓인 메시지", "MongoDB 명령 실패", "드물게 도는 작업")
 
@@ -176,7 +189,7 @@ class DashboardE2ETest : KachiObservabilityE2ETestBase() {
             "발행하지 못한 이벤트가 기다린 시간", "발행 포기", "발행을 포기한 이벤트"
         ) + panels(
             "Kachi 요약",
-            "주기 요약의 실행 결과", "요약을 기다린 시간", "격리된 story", "가장 오래 격리된 시간", "token을 보고하지 않은 응답", "소비하지 못하고 남은 메시지", "처리를 포기한 메시지",
+            "요약을 기다린 시간", "격리된 story", "가장 오래 격리된 시간", "token을 보고하지 않은 응답", "소비하지 못하고 남은 메시지", "처리를 포기한 메시지",
             "발행하지 못한 이벤트가 기다린 시간", "발행 포기", "발행을 포기한 이벤트"
         ) + panels(
             "Kachi 알림",

@@ -47,11 +47,6 @@ import me.rgunny.kachi.ai.domain.summary.StorySummary
 import me.rgunny.kachi.ai.domain.quarantine.StoryQuarantine
 import me.rgunny.kachi.ai.application.port.inbound.backlog.model.StoryBacklog
 import me.rgunny.kachi.ai.application.port.inbound.outbox.model.AiOutboxBacklog
-import me.rgunny.kachi.ai.application.port.inbound.story.model.CreatedStorySummaryResult
-import me.rgunny.kachi.ai.application.service.story.StoryQuarantinePolicy
-import me.rgunny.kachi.ai.application.service.story.StorySummaryPolicy
-import me.rgunny.kachi.ai.config.StorySummaryProperties
-import me.rgunny.kachi.ai.domain.summary.StorySummaryId
 import java.time.Clock
 import java.time.Duration
 import java.time.Instant
@@ -401,12 +396,6 @@ object AiTestFixture {
         )
     }
 
-    fun storyQuarantinePolicy(
-        failureThreshold: Int = DEFAULT_QUARANTINE_FAILURE_THRESHOLD
-    ): StoryQuarantinePolicy {
-        return StoryQuarantinePolicy(failureThreshold = failureThreshold)
-    }
-
     fun circuitBreakerProperties(
         slidingWindowSize: Int = 6,
         minimumNumberOfCalls: Int = 3,
@@ -476,38 +465,6 @@ object AiTestFixture {
 
     const val DEFAULT_QUARANTINE_FAILURE_THRESHOLD = 3
 
-    fun storySummaryPolicy(
-        minNewArticles: Int = 3,
-        minInterval: Duration = Duration.ofMinutes(30),
-        firstMaxWait: Duration = Duration.ofMinutes(10),
-        maxWait: Duration = Duration.ofMinutes(60),
-        maxArticlesPerVersion: Int = 50
-    ): StorySummaryPolicy {
-        return StorySummaryPolicy(
-            minNewArticles = minNewArticles,
-            minInterval = minInterval,
-            firstMaxWait = firstMaxWait,
-            maxWait = maxWait,
-            maxArticlesPerVersion = maxArticlesPerVersion
-        )
-    }
-
-    fun storySummaryProperties(
-        minNewArticles: Int = 3,
-        minInterval: Duration = Duration.ofMinutes(30),
-        firstMaxWait: Duration = Duration.ofMinutes(10),
-        maxWait: Duration = Duration.ofMinutes(60),
-        maxArticlesPerVersion: Int = 50
-    ): StorySummaryProperties {
-        return StorySummaryProperties(
-            minNewArticles = minNewArticles,
-            minInterval = minInterval,
-            firstMaxWait = firstMaxWait,
-            maxWait = maxWait,
-            maxArticlesPerVersion = maxArticlesPerVersion
-        )
-    }
-
     fun aiStory(
         storyId: StoryId = STORY_ID,
         keywords: List<String> = listOf("NVIDIA"),
@@ -569,28 +526,6 @@ object AiTestFixture {
             requestedModel = REQUESTED_MODEL,
             promptVersion = STORY_SUMMARY_PROMPT_VERSION,
             tokenUsage = TOKEN_USAGE,
-            createdAt = createdAt
-        )
-    }
-
-    fun createdResult(
-        storyId: StoryId = STORY_ID,
-        version: Long = 1,
-        developmentKind: StoryDevelopmentKind = StoryDevelopmentKind.DEVELOPMENT,
-        judgedKind: StoryDevelopmentKind = developmentKind,
-        published: Boolean = true,
-        earliestAttachedAt: Instant = NOW,
-        createdAt: Instant = NOW
-    ): CreatedStorySummaryResult {
-        return CreatedStorySummaryResult(
-            summaryId = StorySummaryId.newId(),
-            storyId = storyId,
-            version = version,
-            developmentKind = developmentKind,
-            judgedKind = judgedKind,
-            newArticleCount = 1,
-            published = published,
-            earliestAttachedAt = earliestAttachedAt,
             createdAt = createdAt
         )
     }

@@ -14,11 +14,6 @@ enum class AiExecutionLock(
     KEYWORD_EXPANSION("ai-service:keyword-expansion", ExecutionLockScope.CLUSTER),
 
     /**
-     * 요약할 때가 된 story를 훑는 tick.
-     */
-    STORY_SUMMARY("ai-service:story-summary", ExecutionLockScope.CLUSTER),
-
-    /**
      * 같은 인스턴스에서 앞선 tick이 끝나기 전 다음 tick의 재조회를 막는 outbox relay(중복 발행 차단은 저장소 조건부 쓰기).
      */
     OUTBOX_RELAY("ai-service:outbox-relay", ExecutionLockScope.INSTANCE)

@@ -4,11 +4,8 @@ import java.time.Clock
 import java.time.Instant
 import me.rgunny.kachi.ai.application.exception.StoryRecordConflictException
 import me.rgunny.kachi.ai.application.port.inbound.story.ApplyStoryMergeUseCase
-import me.rgunny.kachi.ai.application.port.inbound.story.SummarizeStoryUseCase
 import me.rgunny.kachi.ai.application.port.inbound.story.model.ApplyStoryMergeCommand
 import me.rgunny.kachi.ai.application.port.inbound.story.model.ApplyStoryMergeResult
-import me.rgunny.kachi.ai.application.port.inbound.story.model.SummarizeStoryCommand
-import me.rgunny.kachi.ai.application.port.inbound.story.model.SummarizeStoryResult
 import me.rgunny.kachi.ai.application.port.outbound.story.AiStoryPersistencePort
 import me.rgunny.kachi.ai.domain.story.AiStory
 import me.rgunny.kachi.ai.domain.story.StoryId
@@ -19,13 +16,10 @@ import org.springframework.stereotype.Service
  * story 병합 이벤트를 받아 흡수된 story의 미요약 기사와 키워드를 흡수한 story로 옮기는 유스케이스.
  *
  * 흡수된 story의 상태가 없으면 자리표시만 남긴다.
- * 옮긴 뒤 story가 즉시 트리거를 충족하면 그 자리에서 요약한다.
  */
 @Service
 class ApplyStoryMergeService(
     private val aiStoryPersistencePort: AiStoryPersistencePort,
-    private val summarizeStoryUseCase: SummarizeStoryUseCase,
-    private val policy: StorySummaryPolicy,
     private val clock: Clock
 ) : ApplyStoryMergeUseCase {
 
@@ -44,10 +38,10 @@ class ApplyStoryMergeService(
                     command.mergedStoryId.value,
                     command.storyId.value
                 )
-                return ApplyStoryMergeResult(replayed = false, movedPendingCount = 0, summary = null)
+                return ApplyStoryMergeResult(replayed = false, movedPendingCount = 0)
             }
             if (absorbed.merged) {
-                return ApplyStoryMergeResult(replayed = true, movedPendingCount = 0, summary = null)
+                return ApplyStoryMergeResult(replayed = true, movedPendingCount = 0)
             }
 
             // 2. 흡수한 story의 흡수 체인을 따라간 끝이 실제 목적지다.
@@ -77,11 +71,7 @@ class ApplyStoryMergeService(
                 moved
             )
 
-            return ApplyStoryMergeResult(
-                replayed = false,
-                movedPendingCount = moved,
-                summary = summarizeIfTriggered(absorbing.storyId)
-            )
+            return ApplyStoryMergeResult(replayed = false, movedPendingCount = moved)
         }
 
         throw StoryRecordConflictException(storyId = command.storyId, attempts = MAX_CAS_ATTEMPTS)
@@ -105,21 +95,6 @@ class ApplyStoryMergeService(
                 "흡수 체인의 story 상태가 없습니다: ${next.value}"
             }
         }
-    }
-
-    private suspend fun summarizeIfTriggered(storyId: StoryId): SummarizeStoryResult? {
-        val story = aiStoryPersistencePort.findByStoryId(storyId) ?: return null
-        if (!policy.requiresImmediateSummary(story, Instant.now(clock))) {
-            return null
-        }
-
-        log.info(
-            "Story summary triggered by merged pending articles: storyId={}, pending={}",
-            story.storyId.value,
-            story.pendingCount
-        )
-
-        return summarizeStoryUseCase.summarize(SummarizeStoryCommand(storyId = story.storyId))
     }
 
     private companion object {

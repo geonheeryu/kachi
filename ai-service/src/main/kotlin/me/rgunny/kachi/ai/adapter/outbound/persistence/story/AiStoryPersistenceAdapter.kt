@@ -1,13 +1,9 @@
 package me.rgunny.kachi.ai.adapter.outbound.persistence.story
 
 import java.time.Instant
-import java.util.UUID
 import kotlinx.coroutines.reactor.awaitSingle
 import kotlinx.coroutines.reactor.awaitSingleOrNull
-import me.rgunny.kachi.ai.adapter.outbound.persistence.quarantine.StoryQuarantineMongoDocument
 import me.rgunny.kachi.ai.application.port.outbound.story.AiStoryPersistencePort
-import me.rgunny.kachi.ai.application.port.outbound.story.model.SummaryDueCondition
-import me.rgunny.kachi.ai.domain.quarantine.StoryQuarantineStatus
 import me.rgunny.kachi.ai.domain.story.AiStory
 import me.rgunny.kachi.ai.domain.story.StoryId
 import org.springframework.data.domain.Sort
@@ -47,27 +43,6 @@ class AiStoryPersistenceAdapter(
             casQuery(story.storyId, expectedVersion),
             AiStoryMongoDocument.fromDomain(story)
         ).awaitSingleOrNull() != null
-    }
-
-    override suspend fun findSummaryDue(condition: SummaryDueCondition, limit: Int): List<AiStory> {
-        val criteria = Criteria.where("pendingCount").gte(1)
-            .and("mergedInto").isNull()
-            .and("_id").nin(findQuarantinedStoryIds())
-            .orOperator(
-                Criteria.where("latestVersionAt").isNull()
-                    .and("oldestPendingAt").lte(condition.firstWaitedSince),
-                Criteria.where("latestVersionAt").lte(condition.waitedSince),
-                Criteria.where("latestVersionAt").lte(condition.fullSince)
-                    .and("pendingCount").gte(condition.minNewArticles)
-            )
-        val query = Query(criteria)
-            .with(Sort.by(Sort.Direction.ASC, "oldestPendingAt"))
-            .limit(limit)
-
-        return mongoTemplate.find(query, AiStoryMongoDocument::class.java)
-            .collectList()
-            .awaitSingle()
-            .map { it.toDomain() }
     }
 
     override suspend fun findOldestPendingAt(excluded: Set<StoryId>): Instant? {
@@ -110,16 +85,6 @@ class AiStoryPersistenceAdapter(
 
             true
         }
-    }
-
-    private suspend fun findQuarantinedStoryIds(): List<UUID> {
-        return mongoTemplate.query(StoryQuarantineMongoDocument::class.java)
-            .distinct("storyId")
-            .matching(Query(Criteria.where("status").`is`(StoryQuarantineStatus.QUARANTINED.name)))
-            .`as`(UUID::class.java)
-            .all()
-            .collectList()
-            .awaitSingle()
     }
 
     private fun casQuery(storyId: StoryId, expectedVersion: Long): Query {

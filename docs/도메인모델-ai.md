@@ -1,7 +1,7 @@
 # AI 컨텍스트 도메인 모델
 
-ai-service의 도메인 모델이다. story-service의 이벤트를 받아 story마다 LLM 요약 버전을 쌓고, 키워드를 확장한다.
-반복 실패하는 story는 격리해 다른 story의 요약을 막지 않는다.
+ai-service의 도메인 모델이다. story-service의 이벤트를 받아 story 사본을 기록하고, 키워드를 확장한다.
+story마다 쌓인 요약 버전과 격리 상태를 갖는다.
 공통 관례는 [도메인모델.md](도메인모델.md)를 따른다.
 
 ## 격리

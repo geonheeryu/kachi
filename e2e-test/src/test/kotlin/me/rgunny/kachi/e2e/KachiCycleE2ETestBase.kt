@@ -1,6 +1,8 @@
 package me.rgunny.kachi.e2e
 
+import me.rgunny.kachi.ai.contract.AiDevelopmentKind
 import me.rgunny.kachi.ai.contract.AiSummaryCreatedEvent
+import me.rgunny.kachi.ai.contract.AiSummarySentiment
 import me.rgunny.kachi.e2e.support.JsonHttp
 import me.rgunny.kachi.e2e.support.KachiCluster
 import me.rgunny.kachi.e2e.support.KafkaSupport
@@ -19,6 +21,7 @@ import org.junit.jupiter.api.TestInstance
 import org.junit.jupiter.api.extension.ExtendWith
 import java.time.Duration
 import java.time.Instant
+import java.util.UUID
 import kotlin.test.assertEquals
 
 /**
@@ -98,17 +101,37 @@ abstract class KachiCycleE2ETestBase {
         return storyIds.single()
     }
 
-    /** [storyId]의 `ai.summary.created` 레코드 하나를 기다린다. key는 storyId다. */
-    protected fun awaitSummaryRecordOf(storyId: String): ConsumerRecord<String, String> {
-        val records = kafka.recordsOf(KafkaSupport.TOPIC_SUMMARY_CREATED, expected = 1, timeout = PIPELINE_TIMEOUT) {
-            it.key() == storyId
-        }
-        assertEquals(1, records.size, "ai.summary.created for story $storyId")
-        return records.single()
+    /** [storyId]의 첫 요약 버전을 `ai.summary.created`로 발행하고 그 이벤트를 돌려주는 함수. */
+    protected fun publishSummary(
+        storyId: String,
+        keywords: List<TestKeyword>,
+        title: String = "요약 제목",
+        content: String = "요약 본문"
+    ): AiSummaryCreatedEvent {
+        val now = Instant.now()
+        val event = AiSummaryCreatedEvent(
+            summaryId = UUID.randomUUID().toString(),
+            storyId = storyId,
+            version = 1,
+            keywords = keywords.map { it.canonicalKey },
+            developmentKind = AiDevelopmentKind.DEVELOPMENT,
+            title = title,
+            content = content,
+            sentiment = AiSummarySentiment.NEUTRAL,
+            sourceNewsCount = ARTICLES_PER_STORY,
+            provider = "e2e",
+            model = "e2e",
+            promptVersion = "e2e",
+            earliestCollectedAt = now,
+            createdAt = now
+        )
+        sendSummary(event)
+
+        return event
     }
 
-    protected fun readSummary(record: ConsumerRecord<String, String>): AiSummaryCreatedEvent {
-        return http.jsonMapper.readValue(record.value(), AiSummaryCreatedEvent::class.java)
+    protected fun sendSummary(event: AiSummaryCreatedEvent) {
+        kafka.send(KafkaSupport.TOPIC_SUMMARY_CREATED, event.storyId, http.jsonMapper.writeValueAsString(event))
     }
 
     protected fun summaryRequestId(summary: AiSummaryCreatedEvent, userId: String, channel: String): String {
@@ -124,10 +147,10 @@ abstract class KachiCycleE2ETestBase {
         const val DISCORD = "DISCORD"
         const val TELEGRAM = "TELEGRAM"
 
-        // ai-service `kachi.ai.story-summary.min-new-articles` 기본값(덮어쓰지 않음)
-        const val MIN_NEW_ARTICLES = 3
+        /** 시나리오가 story 하나에 붙이는 기사 수. */
+        const val ARTICLES_PER_STORY = 3
 
-        // 수집에서 요약 이벤트까지(첫 테스트의 consumer group 합류 포함)
+        // 수집에서 story 이벤트까지(첫 테스트의 consumer group 합류 포함)
         val PIPELINE_TIMEOUT: Duration = Duration.ofSeconds(120)
     }
 }

@@ -6,8 +6,8 @@ spring:
   task:
     scheduling:
       pool:
-        # @Scheduled 작업 수(story 요약, 키워드 확장, outbox relay, 요약 대기와 격리 측정, outbox 발행 대기 측정)
-        size: 5
+        # @Scheduled 작업 수(키워드 확장, outbox relay, 요약 대기와 격리 측정, outbox 발행 대기 측정)
+        size: 4
   security:
     oauth2:
       resourceserver:
@@ -47,8 +47,6 @@ management:
       slo:
         # 8s, 10s 경계의 근거(원격 후보의 slow-after 8s, timeout 10s)
         "[kachi.ai.llm.call.duration]": 500ms,1s,2s,5s,8s,10s
-        # 5m, 10m, 30m, 1h 경계의 근거(story-summary의 fixed-delay 5m, first-max-wait 10m, min-interval 30m, max-wait 60m)
-        "[kachi.ai.story.summary.delay]": 1m,5m,10m,30m,1h,90m,2h,3h,6h
 
 kachi:
   ai:
@@ -60,25 +58,13 @@ kachi:
         fixed-delay: 24h
         initial-delay: 5m
         max-expansions-per-keyword: 5
-      story-summary:
-        enabled: true
-        fixed-delay: 5m
-        initial-delay: 1m
-        max-stories-per-tick: 20
       story-backlog:
         fixed-delay: 30s
         initial-delay: 15s
-    story-summary:
-      min-new-articles: 3
-      min-interval: 30m
-      first-max-wait: 10m
-      max-wait: 60m
-      max-articles-per-version: 50
     consumer:
       group-id: ai-service
       auto-offset-reset: earliest
       concurrency: 1
-      # 즉시 트리거의 LLM 호출이 poll 처리 시간에 들어가므로 한 poll을 작게 잡는다.
       max-poll-records: 10
       topics:
         story-article-attached: story.article.attached
@@ -89,8 +75,6 @@ kachi:
         initial-backoff: 1s
         max-backoff: 30s
         multiplier: 2.0
-    story-quarantine:
-      failure-threshold: 3
     outbox:
       relay:
         enabled: true

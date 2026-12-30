@@ -14,17 +14,12 @@ import me.rgunny.kachi.ai.adapter.outbound.persistence.outbox.AiOutboxMongoDocum
 import me.rgunny.kachi.ai.adapter.outbound.persistence.quarantine.StoryQuarantineMongoDocument
 import me.rgunny.kachi.ai.adapter.outbound.persistence.story.AiStoryArticleMongoDocument
 import me.rgunny.kachi.ai.adapter.outbound.persistence.story.AiStoryMongoDocument
-import me.rgunny.kachi.ai.adapter.outbound.persistence.summary.StorySummaryMongoDocument
 import me.rgunny.kachi.ai.application.port.inbound.outbox.RelayAiOutboxUseCase
 import me.rgunny.kachi.ai.application.port.outbound.llm.LlmProviderAdminPort
-import me.rgunny.kachi.ai.contract.AiDevelopmentKind
-import me.rgunny.kachi.ai.contract.AiStoryQuarantinedEvent
-import me.rgunny.kachi.ai.contract.AiStorySplitRequestedEvent
-import me.rgunny.kachi.ai.contract.AiSummaryCreatedEvent
+import me.rgunny.kachi.ai.application.port.outbound.llm.LlmProviderPort
 import me.rgunny.kachi.ai.domain.llm.LlmModel
 import me.rgunny.kachi.ai.domain.outbox.AiOutboxClaim
 import me.rgunny.kachi.ai.domain.outbox.AiOutboxStatus
-import me.rgunny.kachi.ai.domain.quarantine.StoryQuarantineStatus
 import me.rgunny.kachi.ai.domain.story.StoryId
 import me.rgunny.kachi.ai.fixture.AiTestFixture
 import me.rgunny.kachi.ai.support.AiOutboxCollection
@@ -52,31 +47,27 @@ import org.testcontainers.kafka.KafkaContainer
 import tools.jackson.databind.json.JsonMapper
 
 /**
- * story 이벤트 한 건이 소비 -> 사본 기록 -> 즉시 트리거 -> LLM 호출 -> 버전 저장 -> outbox -> relay -> broker까지 완주하는지 보는 통합 테스트.
- *
- * LLM은 테스트 JVM 안의 stub이 받고, Mongo replica set과 Kafka는 컨테이너다.
- * broker에서 읽은 레코드는 소비자가 쓰는 계약 타입(`ai-contract`)으로 역직렬화한다.
+ * story 이벤트의 소비와 사본 기록, outbox의 relay 발행을 Mongo replica set과 Kafka 컨테이너로 확인하는 통합 테스트.
  */
 @ActiveProfiles("test")
 @SpringBootTest(
     properties = [
         "kachi.ai.events.enabled=true",
-        "kachi.ai.story-summary.min-new-articles=3",
-        // v1 바로 뒤의 기사로 v2를 만드는 테스트
-        "kachi.ai.story-summary.min-interval=1ms",
         "kachi.ai.outbox.relay.enabled=true",
-        "kachi.ai.outbox.relay.initial-delay=1h",
-        "kachi.ai.story-quarantine.failure-threshold=2"
+        "kachi.ai.outbox.relay.initial-delay=1h"
     ]
 )
 @Import(AiServiceTestContainersConfig::class)
-class AiStorySummaryCycleIntegrationTest {
+class AiStoryEventIntegrationTest {
 
     @Autowired
     private lateinit var relayUseCase: RelayAiOutboxUseCase
 
     @Autowired
     private lateinit var providerAdmin: LlmProviderAdminPort
+
+    @Autowired
+    private lateinit var llmProviderPort: LlmProviderPort
 
     @Autowired
     private lateinit var mongoTemplate: ReactiveMongoTemplate
@@ -106,72 +97,20 @@ class AiStorySummaryCycleIntegrationTest {
             AiOutboxMongoDocument::class.java,
             AiStoryMongoDocument::class.java,
             AiStoryArticleMongoDocument::class.java,
-            StorySummaryMongoDocument::class.java,
             StoryQuarantineMongoDocument::class.java
         ).forEach { mongoTemplate.remove(it).all().block() }
     }
 
     @Test
-    @DisplayName("기사 3건이 붙으면 즉시 요약되어 schemaVersion 2 계약으로 발행된다")
-    fun publishStorySummaryCreatedEvent() = runBlocking {
-        val storyId = UUID.randomUUID()
-        llm.enqueueStorySummary(title = "NVIDIA 사건 요약", content = "전개 요약")
-
-        publishAttached(storyId, count = 3, keywords = listOf("nvidia", "gpu"))
-        val summary = awaitSummary(storyId)
-
-        assertEquals(1, summary.version)
-        assertEquals(3, summary.sourceNewsCount)
-        assertEquals(1, llm.requests.size)
-        // 요청과 다른 이름으로 답하는 stub(응답이 보고한 모델과 요청한 모델을 각각 저장)
-        assertEquals("test-model", summary.model)
-        assertEquals(MODEL.code, summary.requestedModel)
-        assertEquals(
-            0,
-            mongoTemplate.findAll(AiStoryArticleMongoDocument::class.java).collectList().block()!!
-                .count { it.summarizedInVersion == null }
-        )
-
-        val relayed = relayUseCase.relay()
-        assertEquals(1, relayed.published)
-        assertEquals(AiOutboxStatus.PUBLISHED.name, outboxCollection.findAll().single().status)
-        val record = recordsOf(AiTestFixture.EVENT_TOPIC_SUMMARY_CREATED, key = storyId.toString(), expected = 1).single()
-        val event = jsonMapper.readValue(record.value(), AiSummaryCreatedEvent::class.java)
-        assertEquals(AiSummaryCreatedEvent.CURRENT_SCHEMA_VERSION, event.schemaVersion)
-        assertEquals(storyId.toString(), event.storyId)
-        assertEquals(1, event.version)
-        assertEquals(listOf("nvidia", "gpu"), event.keywords)
-        assertEquals(AiDevelopmentKind.DEVELOPMENT, event.developmentKind)
-        assertEquals("NVIDIA 사건 요약", event.title)
-        assertEquals(3, event.sourceNewsCount)
-        assertEquals(AiTestFixture.NOW, event.earliestCollectedAt)
-        assertEquals(MODEL.provider.code, event.provider)
-    }
-
-    @Test
-    @DisplayName("기사 도착이 부른 요약의 결과, 버전, 기다린 시간이 지표에 남는다")
-    fun recordSummaryMetrics() = runBlocking {
-        val storyId = UUID.randomUUID()
-        val createdBefore = summaryCount("created", "NONE")
-        val versionsBefore = versionCount("DEVELOPMENT", "NO_CHANGE")
-        val delaysBefore = summaryDelayCount()
-        llm.enqueueStorySummary(developmentKind = "NO_CHANGE")
-
-        publishAttached(storyId, count = 3, keywords = listOf("nvidia"))
-
-        awaitCondition("요약 결과 기록") { summaryDelayCount() == delaysBefore + 1 }
-        assertEquals(createdBefore + 1.0, summaryCount("created", "NONE"))
-        assertEquals(versionsBefore + 1.0, versionCount("DEVELOPMENT", "NO_CHANGE"))
-    }
-
-    @Test
     @DisplayName("LLM을 HTTP로 부른 뒤에도 HTTP client 지표를 내지 않는다")
     fun exposeNoHttpClientMetrics() = runBlocking {
-        val storyId = UUID.randomUUID()
         llm.enqueueStorySummary()
 
-        publishAttached(storyId, count = 3, keywords = listOf("nvidia"))
-        awaitSummary(storyId)
+        llmProviderPort.prepareStorySummary().summarize(
+            keywords = listOf(AiTestFixture.keyword()),
+            previousSummary = null,
+            articles = listOf(AiTestFixture.storySummaryArticle())
+        )
 
         assertEquals(1, llm.requests.size)
         assertTrue(meterRegistry.meters.none { it.id.name.startsWith("http.client") })
@@ -216,11 +155,10 @@ class AiStorySummaryCycleIntegrationTest {
     }
 
     @Test
-    @DisplayName("병합 이벤트가 미요약을 흡수한 story로 옮기고 임계에 닿으면 요약한다")
-    fun mergeTriggersSummary() = runBlocking {
+    @DisplayName("소비한 기사는 미요약으로 쌓이고 병합 이벤트가 흡수한 story로 옮긴다")
+    fun recordArticlesAndMerge() = runBlocking {
         val absorbing = UUID.randomUUID()
         val absorbed = UUID.randomUUID()
-        llm.enqueueStorySummary()
 
         publishAttached(absorbing, count = 2, keywords = listOf("nvidia"))
         publishAttached(absorbed, count = 2, keywords = listOf("gpu"))
@@ -243,59 +181,10 @@ class AiStorySummaryCycleIntegrationTest {
             )
         ).get()
 
-        val summary = awaitSummary(absorbing)
-        assertEquals(4, summary.sourceNewsCount)
-        assertEquals(setOf("nvidia", "gpu"), summary.keywords.toSet())
-        val absorbedState = mongoTemplate.findById(absorbed, AiStoryMongoDocument::class.java).block()!!
-        assertEquals(absorbing, absorbedState.mergedInto)
-    }
-
-    @Test
-    @DisplayName("NEW_STORY 판정이면 요약 알림 대신 분리 요청이 발행된다")
-    fun publishSplitRequestOnNewStory() = runBlocking {
-        val storyId = UUID.randomUUID()
-        llm.enqueueStorySummary()
-        llm.enqueueStorySummary(developmentKind = "NEW_STORY")
-
-        publishAttached(storyId, count = 3, keywords = listOf("nvidia"))
-        awaitSummary(storyId)
-        publishAttached(storyId, count = 3, keywords = listOf("nvidia"), startIndex = 3)
-        awaitCondition("v2 저장") {
-            mongoTemplate.findAll(StorySummaryMongoDocument::class.java).collectList().block()!!
-                .any { it.storyId == storyId && it.version == 2L }
-        }
-
-        relayUseCase.relay()
-        val record = recordsOf(AiTestFixture.EVENT_TOPIC_STORY_SPLIT_REQUESTED, key = storyId.toString(), expected = 1).single()
-        val event = jsonMapper.readValue(record.value(), AiStorySplitRequestedEvent::class.java)
-        assertEquals(AiStorySplitRequestedEvent.CURRENT_SCHEMA_VERSION, event.schemaVersion)
-        assertEquals("split:$storyId:2", event.requestId)
-        assertEquals(storyId.toString(), event.storyId)
-        assertEquals(3, event.newsIds.size)
-    }
-
-    @Test
-    @DisplayName("story 탓 실패가 임계치에 닿으면 격리 이벤트가 broker에 발행된다")
-    fun publishStoryQuarantinedEvent() = runBlocking {
-        val storyId = UUID.randomUUID()
-        val failedBefore = summaryCount("failed", "CLIENT_ERROR")
-        llm.enqueueClientError()
-        llm.enqueueClientError()
-
-        publishAttached(storyId, count = 3, keywords = listOf("nvidia"))
-        awaitCondition("첫 실패 기록") { quarantineOf(storyId)?.consecutiveFailures == 1 }
-        publishAttached(storyId, count = 1, keywords = listOf("nvidia"), startIndex = 3)
-        awaitCondition("격리 전이") { quarantineOf(storyId)?.status == StoryQuarantineStatus.QUARANTINED }
-        awaitCondition("실패 두 건 기록") { summaryCount("failed", "CLIENT_ERROR") == failedBefore + 2.0 }
-
-        val relayed = relayUseCase.relay()
-        assertEquals(2, llm.requests.size)
-        assertEquals(1, relayed.published)
-        val record = recordsOf(AiTestFixture.EVENT_TOPIC_STORY_QUARANTINED, key = storyId.toString(), expected = 1).single()
-        val event = jsonMapper.readValue(record.value(), AiStoryQuarantinedEvent::class.java)
-        assertEquals(AiStoryQuarantinedEvent.CURRENT_SCHEMA_VERSION, event.schemaVersion)
-        assertEquals(storyId.toString(), event.storyId)
-        assertEquals(2, event.consecutiveFailures)
+        awaitCondition("병합 반영") { storyOf(absorbed)?.mergedInto == absorbing }
+        val merged = storyOf(absorbing)!!
+        assertEquals(4, merged.pendingCount)
+        assertEquals(setOf("nvidia", "gpu"), merged.keywords.toSet())
     }
 
     @Test
@@ -375,46 +264,16 @@ class AiStorySummaryCycleIntegrationTest {
         }
     }
 
-    private fun summaryCount(result: String, reason: String): Double {
-        return meterRegistry.get(AiMetricContract.STORY_SUMMARY)
-            .tags("result", result, "reason", reason)
-            .counter()
-            .count()
-    }
-
-    private fun versionCount(kind: String, judged: String): Double {
-        return meterRegistry.get(AiMetricContract.STORY_SUMMARY_VERSIONS)
-            .tags("kind", kind, "judged", judged)
-            .counter()
-            .count()
-    }
-
     private fun dltCount(): Double {
         return meterRegistry.get(AiMetricContract.DLT).counter().count()
-    }
-
-    private fun summaryDelayCount(): Long {
-        return meterRegistry.get(AiMetricContract.STORY_SUMMARY_DELAY).timer().count()
     }
 
     private fun gauge(name: String): Double {
         return meterRegistry.get(name).gauge().value()
     }
 
-    private fun quarantineOf(storyId: UUID): StoryQuarantineMongoDocument? {
-        return mongoTemplate.findAll(StoryQuarantineMongoDocument::class.java).collectList().block()!!
-            .singleOrNull { it.storyId == storyId }
-    }
-
-    private suspend fun awaitSummary(storyId: UUID): StorySummaryMongoDocument {
-        awaitCondition("storyId=$storyId 요약 저장") {
-            mongoTemplate.findAll(StorySummaryMongoDocument::class.java).collectList().block()!!
-                .any { it.storyId == storyId }
-        }
-
-        return mongoTemplate.findAll(StorySummaryMongoDocument::class.java).collectList().block()!!
-            .filter { it.storyId == storyId }
-            .maxByOrNull { it.version }!!
+    private fun storyOf(storyId: UUID): AiStoryMongoDocument? {
+        return mongoTemplate.findById(storyId, AiStoryMongoDocument::class.java).block()
     }
 
     private suspend fun awaitCondition(

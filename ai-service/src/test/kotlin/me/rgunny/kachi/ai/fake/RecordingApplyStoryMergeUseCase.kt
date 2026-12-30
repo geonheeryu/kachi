@@ -16,6 +16,6 @@ class RecordingApplyStoryMergeUseCase : ApplyStoryMergeUseCase {
         commands += command
         failure?.let { throw it }
 
-        return ApplyStoryMergeResult(replayed = false, movedPendingCount = 0, summary = null)
+        return ApplyStoryMergeResult(replayed = false, movedPendingCount = 0)
     }
 }

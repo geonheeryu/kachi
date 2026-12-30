@@ -28,11 +28,6 @@ kachi:
     scheduler:
       keyword-expansion:
         enabled: true
-      story-summary:
-        enabled: true
-    consumer:
-      # arm64 CPU 추론에서 즉시 트리거의 LLM 호출이 poll 하나를 오래 잡는다
-      max-poll-records: 1
     outbox:
       relay:
         enabled: true
