@@ -255,7 +255,7 @@ X-Internal-Token: {서비스 토큰}
 응답의 `data`에는 `accessToken`과 `accessTokenExpiresAt`만 온다. 만료되면 다시 로그인한다.
 
 - 아이디나 비밀번호가 맞지 않으면 `401 ADMIN_LOGIN_FAILED`다.
-- 10번 이어서 실패하면 15분 동안 맞는 비밀번호에도 같은 401로 답한다.
+- 이어서 실패해 [로그인이 거부된 동안](../docs/도메인모델-user.md)에는 맞는 비밀번호에도 같은 401로 답한다.
 
 활성 키워드 조회 — collector-service·ai-service가 호출한다:
 
