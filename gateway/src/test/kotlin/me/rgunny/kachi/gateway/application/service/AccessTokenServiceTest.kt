@@ -2,6 +2,7 @@ package me.rgunny.kachi.gateway.application.service
 
 import java.time.Clock
 import java.time.Duration
+import java.time.Instant
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -12,10 +13,11 @@ import me.rgunny.kachi.gateway.application.exception.LoginExpiredException
 import me.rgunny.kachi.gateway.application.exception.TokenRefreshTimeoutException
 import me.rgunny.kachi.gateway.config.AuthTokenClientConfig
 import me.rgunny.kachi.gateway.domain.LoginTokens
+import me.rgunny.kachi.gateway.domain.UserLogin
 import me.rgunny.kachi.gateway.fake.FakeAuthTokenPort
 import me.rgunny.kachi.gateway.fake.FakeLoginSessionPort
 import me.rgunny.kachi.gateway.fake.FakeRefreshLockPort
-import me.rgunny.kachi.gateway.fixture.LoginTokensFixture.NOW
+import me.rgunny.kachi.gateway.fixture.UserLoginFixture.NOW
 import me.rgunny.kachi.gateway.support.MutableClock
 import org.junit.jupiter.api.Test
 
@@ -40,7 +42,7 @@ class AccessTokenServiceTest {
         login(expiresIn = Duration.ofSeconds(30))
 
         assertEquals("access-1", service(auth).get(SESSION))
-        assertEquals("refresh-1", sessions.sessions.getValue(SESSION).refreshToken)
+        assertEquals("refresh-1", sessions.sessions.getValue(SESSION).tokens.refreshToken)
         assertTrue(lock.owners.isEmpty())
     }
 
@@ -94,6 +96,27 @@ class AccessTokenServiceTest {
     }
 
     @Test
+    fun `로그인한 지 30일이 되면 쓰고 있어도 세션을 지우고 refresh token을 폐기한다`() {
+        val auth = FakeAuthTokenPort(clock)
+        login(expiresIn = Duration.ofMinutes(15), loggedInAt = NOW - Duration.ofDays(30))
+
+        assertFailsWith<LoginExpiredException> { service(auth).get(SESSION) }
+
+        assertTrue(sessions.sessions.isEmpty())
+        assertEquals(listOf("refresh-0"), auth.revoked)
+    }
+
+    @Test
+    fun `재발급해도 로그인한 시각은 바뀌지 않는다`() {
+        val loggedInAt = NOW - Duration.ofDays(30) + Duration.ofSeconds(1)
+        login(expiresIn = Duration.ZERO, loggedInAt = loggedInAt)
+
+        assertEquals("access-1", service(FakeAuthTokenPort(clock)).get(SESSION))
+
+        assertEquals(loggedInAt, sessions.sessions.getValue(SESSION).loggedInAt)
+    }
+
+    @Test
     fun `세션이 없으면 다시 로그인해야 한다`() {
         assertFailsWith<LoginExpiredException> { service(FakeAuthTokenPort(clock)).get(SESSION) }
     }
@@ -118,8 +141,8 @@ class AccessTokenServiceTest {
         return AccessTokenService(sessions, lock, auth, clock)
     }
 
-    private fun login(expiresIn: Duration, refreshToken: String = "refresh-0") {
-        sessions.sessions[SESSION] = LoginTokens("access-0", NOW + expiresIn, refreshToken)
+    private fun login(expiresIn: Duration, refreshToken: String = "refresh-0", loggedInAt: Instant = NOW) {
+        sessions.sessions[SESSION] = UserLogin(LoginTokens("access-0", NOW + expiresIn, refreshToken), loggedInAt)
     }
 
     private companion object {

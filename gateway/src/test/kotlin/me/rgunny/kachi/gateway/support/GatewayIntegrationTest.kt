@@ -5,7 +5,7 @@ import java.net.http.HttpClient
 import java.net.http.HttpRequest
 import java.net.http.HttpResponse
 import kotlin.test.assertEquals
-import me.rgunny.kachi.gateway.fixture.LoginTokensFixture
+import me.rgunny.kachi.gateway.fixture.UserLoginFixture
 import org.junit.jupiter.api.BeforeEach
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
@@ -35,7 +35,7 @@ abstract class GatewayIntegrationTest {
     @BeforeEach
     fun reset() {
         userService.reset()
-        clock.now = LoginTokensFixture.NOW
+        clock.now = UserLoginFixture.NOW
     }
 
     /** 소셜 로그인을 마친 브라우저의 세션 쿠키를 얻는 함수. */

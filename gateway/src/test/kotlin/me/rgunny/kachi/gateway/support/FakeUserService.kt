@@ -9,7 +9,7 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.Semaphore
 import java.util.concurrent.TimeUnit
-import me.rgunny.kachi.gateway.fixture.LoginTokensFixture
+import me.rgunny.kachi.gateway.fixture.UserLoginFixture
 
 /**
  * 받은 요청을 기록하고 정한 응답을 돌려주는 user-service의 대역.
@@ -118,7 +118,7 @@ class FakeUserService {
 
         const val BODY = """{"success":true}"""
 
-        private val TOKENS = tokensBody("access-1", LoginTokensFixture.EXPIRES_AT, "refresh-1")
+        private val TOKENS = tokensBody("access-1", UserLoginFixture.EXPIRES_AT, "refresh-1")
 
         private fun tokensBody(accessToken: String, expiresAt: Instant, refreshToken: String): String {
             return """{"success":true,"data":{"accessToken":"$accessToken","accessTokenExpiresAt":"$expiresAt",""" +

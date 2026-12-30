@@ -1,6 +1,6 @@
 package me.rgunny.kachi.gateway.support
 
-import me.rgunny.kachi.gateway.fixture.LoginTokensFixture
+import me.rgunny.kachi.gateway.fixture.UserLoginFixture
 import org.springframework.boot.test.context.TestConfiguration
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Primary
@@ -13,5 +13,5 @@ class MutableClockConfig {
 
     @Bean
     @Primary
-    fun mutableClock(): MutableClock = MutableClock(LoginTokensFixture.NOW)
+    fun mutableClock(): MutableClock = MutableClock(UserLoginFixture.NOW)
 }

@@ -34,7 +34,7 @@ class LoginCallbackController(
             return redirect(failurePath(error))
         }
 
-        val tokens = try {
+        val login = try {
             exchangeLoginCodeUseCase.exchange(code, browserKey)
         } catch (_: LoginRejectedException) {
             return redirect(failurePath(LOGIN_FAILED))
@@ -42,7 +42,7 @@ class LoginCallbackController(
             log.warn("로그인 코드를 교환하지 못함: cause={}", exception.cause?.javaClass?.simpleName)
             return redirect(failurePath(LOGIN_FAILED))
         }
-        LoginSession.start(request, tokens)
+        LoginSession.start(request, login)
 
         return redirect(HOME_PATH)
     }

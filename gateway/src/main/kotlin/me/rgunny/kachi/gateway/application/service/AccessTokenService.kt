@@ -12,6 +12,7 @@ import me.rgunny.kachi.gateway.application.port.outbound.auth.AuthTokenPort
 import me.rgunny.kachi.gateway.application.port.outbound.session.LoginSessionPort
 import me.rgunny.kachi.gateway.application.port.outbound.session.RefreshLockPort
 import me.rgunny.kachi.gateway.domain.LoginTokens
+import me.rgunny.kachi.gateway.domain.UserLogin
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
 
@@ -31,8 +32,9 @@ class AccessTokenService(
 
         while (true) {
             // 1. 다른 요청이 재발급했을 수 있어 매번 저장된 토큰을 다시 읽는다.
-            val tokens = find(sessionId)
-            if (!tokens.needsRefresh(Instant.now(clock))) {
+            val now = Instant.now(clock)
+            val tokens = find(sessionId, now).tokens
+            if (!tokens.needsRefresh(now)) {
                 return tokens.accessToken
             }
 
@@ -53,43 +55,50 @@ class AccessTokenService(
     private fun refreshAndRelease(sessionId: String, owner: String): String {
         try {
             // 토큰을 읽은 뒤 lock을 얻기 전에 끝난 재발급의 결과
-            val latest = find(sessionId)
-            if (!latest.needsRefresh(Instant.now(clock))) {
-                return latest.accessToken
+            val now = Instant.now(clock)
+            val latest = find(sessionId, now)
+            if (!latest.tokens.needsRefresh(now)) {
+                return latest.tokens.accessToken
             }
 
-            return refresh(sessionId, latest).accessToken
+            return refresh(sessionId, latest)
         } finally {
             refreshLockPort.release(sessionId, owner)
         }
     }
 
-    private fun refresh(sessionId: String, tokens: LoginTokens): LoginTokens {
+    private fun refresh(sessionId: String, login: UserLogin): String {
         val refreshed = try {
-            authTokenPort.refresh(tokens.refreshToken)
+            authTokenPort.refresh(login.tokens.refreshToken)
         } catch (exception: LoginRejectedException) {
             loginSessionPort.remove(sessionId)
             throw LoginExpiredException(exception)
         }
 
         // 재발급하는 사이에 로그아웃한 세션
-        if (!loginSessionPort.replace(sessionId, refreshed)) {
+        if (!loginSessionPort.replace(sessionId, login.refreshed(refreshed))) {
             revoke(refreshed)
             throw LoginExpiredException()
         }
 
-        return refreshed
+        return refreshed.accessToken
     }
 
-    private fun find(sessionId: String): LoginTokens {
-        return loginSessionPort.find(sessionId) ?: throw LoginExpiredException()
+    private fun find(sessionId: String, now: Instant): UserLogin {
+        val login = loginSessionPort.find(sessionId) ?: throw LoginExpiredException()
+        if (login.isOver(now)) {
+            loginSessionPort.remove(sessionId)?.let { revoke(it.tokens) }
+            throw LoginExpiredException()
+        }
+
+        return login
     }
 
     private fun revoke(tokens: LoginTokens) {
         try {
             authTokenPort.revoke(tokens.refreshToken)
         } catch (exception: GatewayException) {
-            log.warn("로그아웃한 세션의 새 refresh token을 폐기하지 못함: cause={}", exception.javaClass.simpleName)
+            log.warn("끝난 세션의 refresh token을 폐기하지 못함: cause={}", exception.javaClass.simpleName)
         }
     }
 
