@@ -1,7 +1,6 @@
 package me.rgunny.kachi.notification.service.adapter.inbound.web.received.response
 
 import me.rgunny.kachi.notification.application.port.inbound.received.model.ReceivedNotificationPage
-import me.rgunny.kachi.notification.service.adapter.inbound.web.received.ReceivedNotificationCursorCodec
 
 /**
  * 받은 알림 한 페이지의 응답.
@@ -13,10 +12,10 @@ data class ReceivedNotificationListResponse(
     val nextCursor: String?
 ) {
     companion object {
-        fun from(page: ReceivedNotificationPage): ReceivedNotificationListResponse {
+        fun from(page: ReceivedNotificationPage, nextCursor: String?): ReceivedNotificationListResponse {
             return ReceivedNotificationListResponse(
                 notifications = page.notifications.map(ReceivedNotificationResponse::from),
-                nextCursor = page.next?.let(ReceivedNotificationCursorCodec::encode)
+                nextCursor = nextCursor
             )
         }
     }

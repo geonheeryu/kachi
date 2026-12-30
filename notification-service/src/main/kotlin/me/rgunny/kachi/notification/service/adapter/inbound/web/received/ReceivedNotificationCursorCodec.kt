@@ -25,11 +25,17 @@ object ReceivedNotificationCursorCodec {
             val parts = String(Base64.getUrlDecoder().decode(value)).split(SEPARATOR)
             require(parts.size == 2) { INVALID_CURSOR }
 
+            val requestedAt = Instant.parse(parts[0])
+            // MongoDB의 날짜로 바꿀 수 없는 시각이면 ArithmeticException
+            requestedAt.toEpochMilli()
+
             return ReceivedNotificationCursor(
-                requestedAt = Instant.parse(parts[0]),
+                requestedAt = requestedAt,
                 notificationId = NotificationId.of(UUID.fromString(parts[1]))
             )
         } catch (exception: DateTimeException) {
+            throw IllegalArgumentException(INVALID_CURSOR, exception)
+        } catch (exception: ArithmeticException) {
             throw IllegalArgumentException(INVALID_CURSOR, exception)
         } catch (exception: IllegalArgumentException) {
             throw IllegalArgumentException(INVALID_CURSOR, exception)

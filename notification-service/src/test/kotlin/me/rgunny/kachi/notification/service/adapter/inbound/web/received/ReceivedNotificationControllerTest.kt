@@ -1,5 +1,6 @@
 package me.rgunny.kachi.notification.service.adapter.inbound.web.received
 
+import java.time.Clock
 import java.util.UUID
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -17,6 +18,7 @@ import me.rgunny.kachi.notification.service.config.SecurityConfig
 import me.rgunny.kachi.notification.service.fake.RecordingListReceivedNotificationsUseCase
 import me.rgunny.kachi.notification.service.fixture.NotificationServiceTestFixture.NOW
 import me.rgunny.kachi.notification.service.support.JsonBody
+import me.rgunny.kachi.notification.service.support.MutableClock
 import me.rgunny.kachi.notification.service.support.TestTokenIssuer
 import org.junit.jupiter.api.AfterAll
 import org.junit.jupiter.api.BeforeEach
@@ -54,7 +56,7 @@ class ReceivedNotificationControllerTest {
     @Autowired
     private lateinit var useCase: RecordingListReceivedNotificationsUseCase
 
-    private val userId = UUID.randomUUID().toString()
+    private val recipientId = UUID.randomUUID().toString()
 
     @BeforeEach
     fun resetUseCase() = useCase.reset()
@@ -85,7 +87,7 @@ class ReceivedNotificationControllerTest {
         assertEquals("[NVIDIA] 새 GPU 발표", notification.get("message").asString())
         assertEquals(NOW.toString(), notification.get("requestedAt").asString())
         assertTrue(data.get("nextCursor").isNull)
-        assertEquals(listOf(ReceivedNotificationQuery(userId, after = null, size = 20)), useCase.queries)
+        assertEquals(listOf(ReceivedNotificationQuery(recipientId, after = null, size = 20)), useCase.queries)
     }
 
     @Test
@@ -97,7 +99,7 @@ class ReceivedNotificationControllerTest {
 
         get(HttpStatus.OK, "size" to "1", "cursor" to nextCursor)
 
-        assertEquals(ReceivedNotificationQuery(userId, after = next, size = 1), useCase.queries.last())
+        assertEquals(ReceivedNotificationQuery(recipientId, after = next, size = 1), useCase.queries.last())
     }
 
     @Test
@@ -105,7 +107,7 @@ class ReceivedNotificationControllerTest {
     fun ignoreRecipientParameter() {
         get(HttpStatus.OK, "recipientId" to "other-user")
 
-        assertEquals(listOf(userId), useCase.queries.map { it.recipientId })
+        assertEquals(listOf(recipientId), useCase.queries.map { it.recipientId })
     }
 
     @ParameterizedTest
@@ -141,7 +143,7 @@ class ReceivedNotificationControllerTest {
                 parameters.forEach { (name, value) -> builder.queryParam(name, value) }
                 builder.build()
             }
-            .headers { it.setBearerAuth(issuer.token { subject(userId) }) }
+            .headers { it.setBearerAuth(issuer.token { subject(recipientId) }) }
             .exchange()
             .expectStatus().isEqualTo(expected)
             .expectBody(String::class.java)
@@ -156,10 +158,14 @@ class ReceivedNotificationControllerTest {
 
         @Bean
         fun listReceivedNotificationsUseCase() = RecordingListReceivedNotificationsUseCase()
+
+        @Bean
+        fun clock(): Clock = clock
     }
 
     private companion object {
-        val issuer = TestTokenIssuer()
+        val clock = MutableClock(NOW)
+        val issuer = TestTokenIssuer(clock)
 
         @JvmStatic
         @DynamicPropertySource

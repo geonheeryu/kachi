@@ -38,6 +38,8 @@ class ReceivedNotificationController(
             )
         )
 
-        return ResponseEntity.ok(ApiResponse.success(ReceivedNotificationListResponse.from(page)))
+        val nextCursor = page.next?.let(ReceivedNotificationCursorCodec::encode)
+
+        return ResponseEntity.ok(ApiResponse.success(ReceivedNotificationListResponse.from(page, nextCursor)))
     }
 }

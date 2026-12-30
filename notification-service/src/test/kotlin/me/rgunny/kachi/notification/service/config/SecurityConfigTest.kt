@@ -1,6 +1,7 @@
 package me.rgunny.kachi.notification.service.config
 
 import com.nimbusds.jwt.JWTClaimsSet
+import java.time.Clock
 import java.time.Duration
 import java.util.Date
 import kotlin.test.assertEquals
@@ -9,8 +10,10 @@ import me.rgunny.kachi.notification.service.adapter.inbound.web.received.Receive
 import me.rgunny.kachi.notification.service.adapter.inbound.web.security.UnauthenticatedEntryPoint
 import me.rgunny.kachi.notification.service.fake.RecordingListReceivedNotificationsUseCase
 import me.rgunny.kachi.notification.service.fixture.NotificationServiceTestFixture.NOW
+import me.rgunny.kachi.notification.service.support.MutableClock
 import me.rgunny.kachi.notification.service.support.TestTokenIssuer
 import org.junit.jupiter.api.AfterAll
+import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
@@ -42,6 +45,13 @@ class SecurityConfigTest {
     @Autowired
     private lateinit var webTestClient: WebTestClient
 
+    /** 앞 테스트가 받아 둔 공개 키를 버리는 함수. */
+    @BeforeEach
+    fun discardKeys() {
+        issuer.reset()
+        clock.advance(KEY_CACHE_TTL)
+    }
+
     @Test
     @DisplayName("사용자가 아닌 역할의 토큰은 403이다")
     fun rejectAdminToken() {
@@ -57,7 +67,7 @@ class SecurityConfigTest {
             "다른 발급자" to { issuer("other-issuer") },
             "다른 곳에 보낸 토큰" to { audience("other-api") },
             "받을 곳이 없는 토큰" to { audience(emptyList()) },
-            "만료된 토큰" to { expirationTime(Date.from(NOW.plus(Duration.ofMinutes(15)))) }
+            "만료된 지 1분이 지난 토큰" to { expirationTime(Date.from(clock.instant().minusSeconds(61))) }
         )
 
         assertEquals(HttpStatus.OK, call(issuer.token()))
@@ -82,11 +92,21 @@ class SecurityConfigTest {
     @DisplayName("공개 키를 받지 못하면 500이다")
     fun failWhenKeysAreUnavailable() {
         issuer.available = false
-        try {
-            assertEquals(HttpStatus.INTERNAL_SERVER_ERROR, call(issuer.token(signingKey = TestTokenIssuer.newKey("unknown-key"))))
-        } finally {
-            issuer.available = true
-        }
+
+        assertEquals(HttpStatus.INTERNAL_SERVER_ERROR, call(issuer.token()))
+    }
+
+    @Test
+    @DisplayName("user-service가 제공을 멈춘 키로 서명한 토큰은 받아 둔 지 5분이 지나면 401이다")
+    fun rejectTokenSignedWithWithdrawnKey() {
+        assertEquals(HttpStatus.OK, call(issuer.token()))
+        issuer.publish(TestTokenIssuer.newKey("new-key"))
+        issuer.withdrawFirstKey()
+
+        clock.advance(KEY_CACHE_TTL.minusMillis(1))
+        assertEquals(HttpStatus.OK, call(issuer.token()))
+        clock.advance(Duration.ofMillis(1))
+        assertEquals(HttpStatus.UNAUTHORIZED, call(issuer.token()))
     }
 
     @ParameterizedTest
@@ -131,10 +151,15 @@ class SecurityConfigTest {
 
         @Bean
         fun listReceivedNotificationsUseCase() = RecordingListReceivedNotificationsUseCase()
+
+        @Bean
+        fun clock(): Clock = clock
     }
 
     private companion object {
-        val issuer = TestTokenIssuer()
+        val KEY_CACHE_TTL: Duration = Duration.ofMinutes(5)
+        val clock = MutableClock(NOW)
+        val issuer = TestTokenIssuer(clock)
         val OTHER_KEY = TestTokenIssuer.newKey(TestTokenIssuer.KEY_ID)
 
         @JvmStatic
