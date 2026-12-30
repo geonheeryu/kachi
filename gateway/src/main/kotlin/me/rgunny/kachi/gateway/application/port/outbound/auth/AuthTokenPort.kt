@@ -4,6 +4,8 @@ import me.rgunny.kachi.gateway.domain.LoginTokens
 
 /**
  * user-service에서 토큰을 받고 폐기하는 출력 포트.
+ *
+ * 답을 받지 못하면 [me.rgunny.kachi.gateway.application.exception.AuthServiceException]을 던진다.
  */
 interface AuthTokenPort {
 

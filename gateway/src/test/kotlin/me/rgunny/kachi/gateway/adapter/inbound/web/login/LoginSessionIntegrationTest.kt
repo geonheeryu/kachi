@@ -7,14 +7,14 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNotEquals
 import kotlin.test.assertTrue
-import me.rgunny.kachi.gateway.support.GatewayTest
+import me.rgunny.kachi.gateway.support.GatewayIntegrationTest
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.CsvSource
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.data.redis.core.StringRedisTemplate
 
-class LoginSessionTest : GatewayTest() {
+class LoginSessionIntegrationTest : GatewayIntegrationTest() {
 
     @Autowired
     private lateinit var redisTemplate: StringRedisTemplate
@@ -82,6 +82,31 @@ class LoginSessionTest : GatewayTest() {
     }
 
     @Test
+    fun `다시 로그인하기 시작하면 이전 세션을 끝낸다`() {
+        val session = mapOf("Cookie" to login())
+        userService.authReceived.clear()
+
+        val response = send("GET", "/oauth2/authorization/google", session)
+
+        assertEquals(302, response.statusCode())
+        assertAttributes(setCookie(response, SESSION_COOKIE), "Max-Age=0")
+        val revoke = userService.authReceived.single()
+        assertEquals("/api/v1/internal/auth/logout", revoke.uri)
+        assertEquals("""{"refreshToken":"refresh-1"}""", revoke.body)
+        assertEquals(401, send("GET", "/api/v1/me", session).statusCode())
+    }
+
+    @Test
+    fun `provider로 보내지 못하면 이전 세션을 남긴다`() {
+        val session = mapOf("Cookie" to login())
+        userService.socialLoginStatus = 500
+
+        send("GET", "/oauth2/authorization/google", session)
+
+        assertEquals(200, send("GET", "/api/v1/me", session).statusCode())
+    }
+
+    @Test
     fun `로그인하기 전의 세션 식별자를 이어 쓰지 않는다`() {
         val first = login()
 
@@ -108,7 +133,7 @@ class LoginSessionTest : GatewayTest() {
     @Test
     fun `세션은 14일 동안 보관하고 Java 직렬화로 저장하지 않는다`() {
         redisTemplate.connectionFactory!!.connection.use { it.serverCommands().flushDb() }
-        loggedInHeaders()
+        login()
 
         val key = redisTemplate.keys("gateway:session:sessions:*").single()
         val ttl = Duration.ofSeconds(redisTemplate.getExpire(key))
@@ -120,6 +145,18 @@ class LoginSessionTest : GatewayTest() {
             values.keys
         )
         assertTrue(values.values.all { it.first() in "sli" })
+    }
+
+    @Test
+    fun `쓰는 동안 세션의 14일을 다시 센다`() {
+        redisTemplate.connectionFactory!!.connection.use { it.serverCommands().flushDb() }
+        val headers = loggedInHeaders()
+        val key = redisTemplate.keys("gateway:session:sessions:*").single()
+        redisTemplate.expire(key, Duration.ofDays(1))
+
+        send("GET", "/api/v1/me", headers)
+
+        assertTrue(redisTemplate.getExpire(key) > Duration.ofDays(13).toSeconds())
     }
 
     private fun assertAttributes(cookie: String, vararg attributes: String) {

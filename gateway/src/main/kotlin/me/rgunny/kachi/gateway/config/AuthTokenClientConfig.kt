@@ -5,6 +5,7 @@ import me.rgunny.kachi.gateway.adapter.outbound.auth.AuthTokenHttpAdapter
 import me.rgunny.kachi.gateway.application.port.outbound.auth.AuthTokenPort
 import org.springframework.boot.http.client.ClientHttpRequestFactoryBuilder
 import org.springframework.boot.http.client.HttpClientSettings
+import org.springframework.boot.http.client.HttpRedirects
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
 import org.springframework.web.client.RestClient
@@ -17,7 +18,10 @@ class AuthTokenClientConfig {
 
     @Bean
     fun authTokenPort(properties: GatewayProperties, builder: RestClient.Builder): AuthTokenPort {
-        val settings = HttpClientSettings.defaults().withTimeouts(CONNECT_TIMEOUT, READ_TIMEOUT)
+        val settings = HttpClientSettings.defaults()
+            .withTimeouts(CONNECT_TIMEOUT, READ_TIMEOUT)
+            // redirect를 따라가면 서비스 토큰이 다른 주소로 나갈 수 있음
+            .withRedirects(HttpRedirects.DONT_FOLLOW)
 
         return AuthTokenHttpAdapter(
             builder

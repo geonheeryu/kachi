@@ -8,9 +8,9 @@ import kotlin.test.assertEquals
 import org.junit.jupiter.api.BeforeEach
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.boot.test.web.server.LocalServerPort
+import org.springframework.context.annotation.Import
 import org.springframework.test.context.DynamicPropertyRegistry
 import org.springframework.test.context.DynamicPropertySource
-import org.testcontainers.containers.GenericContainer
 
 /**
  * user-service의 대역과 Redis 컨테이너로 gateway를 띄우는 시험의 바탕.
@@ -19,7 +19,8 @@ import org.testcontainers.containers.GenericContainer
     webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
     properties = ["kachi.gateway.service-token=gateway-token"]
 )
-abstract class GatewayTest {
+@Import(RedisTestContainersConfig::class)
+abstract class GatewayIntegrationTest {
 
     @LocalServerPort
     private var port: Int = 0
@@ -81,14 +82,11 @@ abstract class GatewayTest {
 
         private val client = HttpClient.newHttpClient()
         private val userService = FakeUserService()
-        private val redis = GenericContainer("redis:7-alpine").withExposedPorts(6379).apply { start() }
 
         @JvmStatic
         @DynamicPropertySource
         fun properties(registry: DynamicPropertyRegistry) {
             registry.add("kachi.gateway.user-service-url", userService::url)
-            registry.add("spring.data.redis.host", redis::getHost)
-            registry.add("spring.data.redis.port", redis::getFirstMappedPort)
         }
     }
 }

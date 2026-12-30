@@ -10,7 +10,8 @@ interface ExchangeLoginCodeUseCase {
     /**
      * [code]와 로그인한 브라우저의 난수로 토큰을 받는 함수.
      *
-     * 코드가 끝났거나 난수가 다르면 [me.rgunny.kachi.gateway.application.exception.LoginRejectedException]을 던진다.
+     * 거절되면 [me.rgunny.kachi.gateway.application.exception.LoginRejectedException],
+     * 답을 받지 못하면 [me.rgunny.kachi.gateway.application.exception.AuthServiceException]을 던진다.
      */
     fun exchange(code: String, browserKey: String): LoginTokens
 }

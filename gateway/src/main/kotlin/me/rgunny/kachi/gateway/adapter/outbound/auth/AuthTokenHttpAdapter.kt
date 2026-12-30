@@ -2,6 +2,7 @@ package me.rgunny.kachi.gateway.adapter.outbound.auth
 
 import me.rgunny.kachi.gateway.adapter.outbound.auth.dto.AuthErrorResponse
 import me.rgunny.kachi.gateway.adapter.outbound.auth.dto.AuthTokenResponse
+import me.rgunny.kachi.gateway.application.exception.AuthServiceException
 import me.rgunny.kachi.gateway.application.exception.LoginRejectedException
 import me.rgunny.kachi.gateway.application.port.outbound.auth.AuthTokenPort
 import me.rgunny.kachi.gateway.domain.LoginTokens
@@ -19,17 +20,25 @@ class AuthTokenHttpAdapter(
 ) : AuthTokenPort {
 
     override fun exchange(code: String, browserKey: String): LoginTokens {
-        val response = try {
+        val response = call {
             post(EXCHANGE_PATH, mapOf("code" to code, "browserKey" to browserKey)).body<AuthTokenResponse>()
-        } catch (exception: RestClientResponseException) {
-            throw if (errorCodeOf(exception) in LOGIN_REJECTIONS) LoginRejectedException() else exception
         }
 
-        return response?.data?.toLoginTokens() ?: throw RestClientException("인증 API의 응답에 본문이 없습니다")
+        return response?.data?.toLoginTokens() ?: throw AuthServiceException()
     }
 
     override fun revoke(refreshToken: String) {
-        post(REVOKE_PATH, mapOf("refreshToken" to refreshToken)).toBodilessEntity()
+        call { post(REVOKE_PATH, mapOf("refreshToken" to refreshToken)).toBodilessEntity() }
+    }
+
+    private fun <T> call(request: () -> T): T {
+        return try {
+            request()
+        } catch (exception: RestClientResponseException) {
+            throw if (errorCodeOf(exception) in LOGIN_REJECTIONS) LoginRejectedException() else AuthServiceException(exception)
+        } catch (exception: RestClientException) {
+            throw AuthServiceException(exception)
+        }
     }
 
     private fun post(path: String, body: Map<String, String>): RestClient.ResponseSpec {
@@ -40,7 +49,11 @@ class AuthTokenHttpAdapter(
             .retrieve()
     }
 
-    /** 상태 코드로는 사용자의 거절과 서비스 토큰의 설정 오류를 구분할 수 없다. 둘 다 401로 온다. */
+    /**
+     * 실패 응답의 본문에서 에러 코드를 읽는 함수(해석할 수 없는 본문은 null).
+     *
+     * 로그인 코드의 거절과 서비스 토큰의 설정 오류는 상태 코드가 모두 401이다.
+     */
     private fun errorCodeOf(exception: RestClientResponseException): String? {
         return try {
             exception.getResponseBodyAs(AuthErrorResponse::class.java)?.error?.code

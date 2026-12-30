@@ -2,6 +2,7 @@ package me.rgunny.kachi.gateway.adapter.inbound.web.security
 
 import jakarta.servlet.http.HttpServletRequest
 import jakarta.servlet.http.HttpServletResponse
+import jakarta.servlet.http.HttpSession
 import java.util.UUID
 import org.springframework.security.web.csrf.CsrfToken
 import org.springframework.security.web.csrf.CsrfTokenRepository
@@ -12,7 +13,7 @@ import org.springframework.security.web.csrf.DefaultCsrfToken
  */
 class SessionCsrfTokenRepository : CsrfTokenRepository {
 
-    override fun generateToken(request: HttpServletRequest): CsrfToken = token(UUID.randomUUID().toString())
+    override fun generateToken(request: HttpServletRequest): CsrfToken = token(newValue())
 
     override fun saveToken(token: CsrfToken?, request: HttpServletRequest, response: HttpServletResponse) {
         // 로그인하지 않은 요청이 세션을 만들지 않음
@@ -30,9 +31,17 @@ class SessionCsrfTokenRepository : CsrfTokenRepository {
 
     private fun token(value: String): CsrfToken = DefaultCsrfToken(HEADER, PARAMETER, value)
 
-    private companion object {
-        const val ATTRIBUTE = "csrfToken"
-        const val HEADER = "X-CSRF-TOKEN"
-        const val PARAMETER = "_csrf"
+    companion object {
+
+        private const val ATTRIBUTE = "csrfToken"
+        private const val HEADER = "X-CSRF-TOKEN"
+        private const val PARAMETER = "_csrf"
+
+        /** 새 세션의 CSRF token을 정하는 함수. */
+        fun issue(session: HttpSession) {
+            session.setAttribute(ATTRIBUTE, newValue())
+        }
+
+        private fun newValue(): String = UUID.randomUUID().toString()
     }
 }

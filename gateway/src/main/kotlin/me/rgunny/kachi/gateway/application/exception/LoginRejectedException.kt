@@ -1,6 +1,6 @@
 package me.rgunny.kachi.gateway.application.exception
 
 /**
- * user-service가 로그인 코드나 refresh token을 받지 않음.
+ * 로그인 코드가 끝났거나, 난수가 다르거나, 그 사용자가 탈퇴해 로그인할 수 없음.
  */
-class LoginRejectedException : RuntimeException("user-service가 로그인 정보를 거절했습니다")
+class LoginRejectedException : GatewayException(LoginErrorCode.LOGIN_REJECTED)

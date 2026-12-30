@@ -4,12 +4,12 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import me.rgunny.kachi.gateway.support.FakeUserService
-import me.rgunny.kachi.gateway.support.GatewayTest
+import me.rgunny.kachi.gateway.support.GatewayIntegrationTest
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.ValueSource
 
-class UserServiceRoutesTest : GatewayTest() {
+class UserServiceRoutesIntegrationTest : GatewayIntegrationTest() {
 
     @ParameterizedTest
     @ValueSource(
@@ -32,7 +32,7 @@ class UserServiceRoutesTest : GatewayTest() {
 
         val response = send(method, uri, headers)
 
-        assertEquals(200, response.statusCode())
+        assertEquals(if ("oauth2" in uri) 302 else 200, response.statusCode())
         assertEquals(FakeUserService.BODY, response.body())
         assertEquals(listOf(method to uri), userService.received.map { it.method to it.uri })
     }
@@ -72,6 +72,13 @@ class UserServiceRoutesTest : GatewayTest() {
 
         assertEquals(404, response.statusCode())
         assertEquals(emptyList(), userService.received)
+    }
+
+    @Test
+    fun `로그인하지 않아도 정하지 않은 경로를 읽으면 404다`() {
+        for (uri in listOf("/api/v1/internal/keywords/active", "/notifications", "/actuator/health")) {
+            assertEquals(404, send("GET", uri).statusCode(), uri)
+        }
     }
 
     @ParameterizedTest
@@ -148,7 +155,6 @@ class UserServiceRoutesTest : GatewayTest() {
 
     @Test
     fun `소셜 로그인의 redirect와 쿠키를 브라우저로 넘긴다`() {
-        userService.status = 302
         userService.responseHeaders = mapOf(
             "Location" to "https://accounts.google.com/o/oauth2/v2/auth?state=s",
             "Set-Cookie" to "__Host-Http-oauth2-request=signed; HttpOnly"

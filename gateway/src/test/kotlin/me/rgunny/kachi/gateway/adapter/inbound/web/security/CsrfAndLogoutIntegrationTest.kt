@@ -2,12 +2,12 @@ package me.rgunny.kachi.gateway.adapter.inbound.web.security
 
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
-import me.rgunny.kachi.gateway.support.GatewayTest
+import me.rgunny.kachi.gateway.support.GatewayIntegrationTest
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.ValueSource
 
-class CsrfAndLogoutTest : GatewayTest() {
+class CsrfAndLogoutIntegrationTest : GatewayIntegrationTest() {
 
     @ParameterizedTest
     @ValueSource(strings = ["POST /api/v1/me/keywords", "PUT /api/v1/me/channel-bindings/SLACK", "DELETE /api/v1/me/channel-bindings/SLACK", "POST /logout"])
@@ -28,8 +28,8 @@ class CsrfAndLogoutTest : GatewayTest() {
     }
 
     @Test
-    fun `로그인이 끝난 브라우저의 쓰기 요청은 401이다`() {
-        for (uri in listOf("/api/v1/me/keywords", "/logout")) {
+    fun `로그인 세션이 없는 쓰기 요청은 정하지 않은 경로도 401이다`() {
+        for (uri in listOf("/api/v1/me/keywords", "/logout", "/notifications")) {
             val response = send("POST", uri, mapOf("Cookie" to "$SESSION_COOKIE=unknown", "X-CSRF-TOKEN" to "t"))
 
             assertEquals(401, response.statusCode())

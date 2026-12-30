@@ -4,6 +4,7 @@ import me.rgunny.kachi.gateway.adapter.inbound.web.ForwardedHeaders
 import me.rgunny.kachi.gateway.adapter.inbound.web.UpstreamFailureResponse
 import me.rgunny.kachi.gateway.adapter.inbound.web.login.BrowserKeyFilter
 import me.rgunny.kachi.gateway.adapter.inbound.web.login.LoginRequiredFilter
+import me.rgunny.kachi.gateway.adapter.inbound.web.login.PreviousLoginFilter
 import org.springframework.cloud.gateway.server.mvc.filter.BeforeFilterFunctions.uri
 import org.springframework.cloud.gateway.server.mvc.handler.GatewayRouterFunctions.route
 import org.springframework.cloud.gateway.server.mvc.handler.HandlerFunctions.http
@@ -21,7 +22,8 @@ import org.springframework.web.servlet.function.ServerResponse
  */
 @Configuration
 class UserServiceRouteConfig(
-    private val properties: GatewayProperties
+    private val properties: GatewayProperties,
+    private val previousLoginFilter: PreviousLoginFilter
 ) {
 
     @Bean
@@ -48,6 +50,7 @@ class UserServiceRouteConfig(
             .GET("/oauth2/authorization/$PROVIDER_VARIABLE", http())
             .before(uri(properties.userServiceUrl))
             .before(ForwardedHeaders::keepForSocialLogin)
+            .filter(previousLoginFilter)
             .onError(ResourceAccessException::class.java, UpstreamFailureResponse::of)
             .build()
     }

@@ -1,7 +1,9 @@
 package me.rgunny.kachi.gateway.adapter.inbound.web.login
 
 import jakarta.servlet.http.HttpServletRequest
+import me.rgunny.kachi.gateway.adapter.inbound.web.security.SessionCsrfTokenRepository
 import me.rgunny.kachi.gateway.adapter.session.LoginTokensCodec
+import me.rgunny.kachi.gateway.application.port.inbound.session.LogoutUseCase
 import me.rgunny.kachi.gateway.domain.LoginTokens
 
 /**
@@ -16,7 +18,16 @@ object LoginSession {
      */
     fun start(request: HttpServletRequest, tokens: LoginTokens) {
         request.getSession(false)?.invalidate()
-        request.getSession(true).setAttribute(LoginTokensCodec.ATTRIBUTE, LoginTokensCodec.encode(tokens))
+        val session = request.getSession(true)
+        session.setAttribute(LoginTokensCodec.ATTRIBUTE, LoginTokensCodec.encode(tokens))
+        // 겹친 첫 요청들이 서로 다른 CSRF token을 만들지 않게 로그인할 때 정함
+        SessionCsrfTokenRepository.issue(session)
+    }
+
+    /** 세션의 refresh token을 폐기하고 세션을 지우는 함수. */
+    fun end(request: HttpServletRequest, logoutUseCase: LogoutUseCase) {
+        tokens(request)?.let(logoutUseCase::logout)
+        request.getSession(false)?.invalidate()
     }
 
     /** 세션에 보관한 토큰을 읽는 함수(로그인하지 않은 요청은 null). */

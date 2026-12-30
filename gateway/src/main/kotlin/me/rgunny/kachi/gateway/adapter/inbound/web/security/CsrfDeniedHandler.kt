@@ -12,7 +12,7 @@ import org.springframework.stereotype.Component
 /**
  * CSRF token을 확인하지 못한 요청에 답하는 handler.
  *
- * token은 세션에 있어, 로그인이 끝난 브라우저의 쓰기 요청도 여기로 온다.
+ * token은 세션에 있어, 세션이 없는 브라우저의 쓰기 요청도 여기로 온다.
  */
 @Component
 class CsrfDeniedHandler(

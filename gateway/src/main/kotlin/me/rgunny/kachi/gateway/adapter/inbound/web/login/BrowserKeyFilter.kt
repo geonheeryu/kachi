@@ -18,7 +18,10 @@ class BrowserKeyFilter : HandlerFilterFunction<ServerResponse, ServerResponse> {
                 .headers { it.set(HASH_HEADER, browserKey.hash()) }
                 .build()
         )
-        response.headers().add(HttpHeaders.SET_COOKIE, BrowserKeyCookie.of(browserKey).toString())
+        // user-service에 닿지 못해 gateway가 만든 오류 응답은 header를 고칠 수 없음
+        if (response.statusCode().is3xxRedirection) {
+            response.headers().add(HttpHeaders.SET_COOKIE, BrowserKeyCookie.of(browserKey).toString())
+        }
 
         return response
     }

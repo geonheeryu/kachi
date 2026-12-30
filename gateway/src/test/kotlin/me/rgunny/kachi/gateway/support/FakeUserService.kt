@@ -6,6 +6,8 @@ import java.net.InetSocketAddress
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
+import java.util.concurrent.Semaphore
+import java.util.concurrent.TimeUnit
 import me.rgunny.kachi.gateway.fixture.LoginTokensFixture
 
 /**
@@ -20,21 +22,32 @@ class FakeUserService {
 
     /** 응답을 보내기 전에 기다릴 latch(기본값은 바로 응답). */
     var responseGate: CountDownLatch = CountDownLatch(0)
+
+    /** internal 인증 API가 응답을 보내기 전에 기다릴 latch(기본값은 바로 응답). */
+    var authResponseGate: CountDownLatch = CountDownLatch(0)
     var status: Int = 200
+
+    /** 소셜 로그인 경로가 답할 상태. */
+    var socialLoginStatus: Int = 302
     var responseHeaders: Map<String, String> = emptyMap()
     var authStatus: Int = 200
     var authBody: String = TOKENS
+
+    private val receivedSignal = Semaphore(0)
 
     private val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
         executor = Executors.newVirtualThreadPerTaskExecutor()
         createContext("/") { exchange ->
             received += read(exchange)
+            receivedSignal.release()
             responseGate.await()
             responseHeaders.forEach(exchange.responseHeaders::add)
-            respond(exchange, status, BODY)
+            val social = "oauth2" in exchange.requestURI.path
+            respond(exchange, if (social) socialLoginStatus else status, BODY)
         }
         createContext("/api/v1/internal/auth/") { exchange ->
             authReceived += read(exchange)
+            authResponseGate.await()
             exchange.responseHeaders.add("Content-Type", "application/json")
             respond(exchange, authStatus, authBody)
         }
@@ -46,12 +59,18 @@ class FakeUserService {
     fun reset() {
         received.clear()
         authReceived.clear()
+        receivedSignal.drainPermits()
         responseGate = CountDownLatch(0)
+        authResponseGate = CountDownLatch(0)
         status = 200
+        socialLoginStatus = 302
         responseHeaders = emptyMap()
         authStatus = 200
         authBody = TOKENS
     }
+
+    /** 요청이 하나 올 때까지 기다리고 왔는지 답하는 함수. */
+    fun awaitReceived(): Boolean = receivedSignal.tryAcquire(10, TimeUnit.SECONDS)
 
     fun failAuth(status: Int, code: String) {
         authStatus = status
