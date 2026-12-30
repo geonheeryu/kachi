@@ -9,7 +9,11 @@ import kotlin.test.assertSame
 import me.rgunny.kachi.ai.adapter.inbound.messaging.exception.InvalidStoryEventMessageException
 import me.rgunny.kachi.ai.adapter.monitoring.AiMetricContract
 import me.rgunny.kachi.ai.adapter.monitoring.DltMetrics
+import me.rgunny.kachi.ai.adapter.monitoring.StoryConsumerMetrics
+import me.rgunny.kachi.ai.application.exception.StoryArticleNotRecordedException
+import me.rgunny.kachi.ai.application.exception.StoryMergeCycleException
 import me.rgunny.kachi.ai.application.exception.StoryRecordConflictException
+import me.rgunny.kachi.ai.fixture.AiTestFixture
 import org.apache.kafka.clients.consumer.ConsumerRecord
 import org.apache.kafka.clients.consumer.MockConsumer
 import org.junit.jupiter.api.DisplayName
@@ -32,6 +36,7 @@ class StoryEventConsumerKafkaConfigTest {
     private val config = StoryEventConsumerKafkaConfig()
     private val registry = SimpleMeterRegistry()
     private val metrics = DltMetrics(registry)
+    private val tracker = config.retryingRecordTracker(properties(), StoryConsumerMetrics(registry), AiTestFixture.CLOCK)
     private val record = ConsumerRecord("story.article.attached", 0, 7L, "story-1", "{}")
     private val consumer = MockConsumer<String, String>("earliest")
     private val failure = IllegalStateException("record failed")
@@ -41,7 +46,8 @@ class StoryEventConsumerKafkaConfigTest {
     fun buildFactoryWithRecordAck() {
         val factory = config.storyEventKafkaListenerContainerFactory(
             consumerFactory = DefaultKafkaConsumerFactory<String, String>(emptyMap<String, Any>()),
-            storyEventConsumerErrorHandler = DefaultErrorHandler()
+            storyEventConsumerErrorHandler = DefaultErrorHandler(),
+            retryingRecordTracker = tracker
         )
 
         assertEquals(ContainerProperties.AckMode.RECORD, factory.containerProperties.ackMode)
@@ -60,16 +66,19 @@ class StoryEventConsumerKafkaConfigTest {
     }
 
     @Test
-    @DisplayName("메시지 결함 예외만 재시도 불가로 분류한다")
-    fun classifyOnlyInvalidMessageAsNotRetryable() {
+    @DisplayName("메시지 결함과 흡수 체인의 순환만 재시도 불가로 분류한다")
+    fun classifyPermanentFailuresAsNotRetryable() {
         val handler = config.storyEventConsumerErrorHandler(
             kafkaTemplate = KafkaTemplate(DefaultKafkaProducerFactory<String, String>(emptyMap<String, Any>())),
             properties = properties(),
-            metrics = metrics
+            metrics = metrics,
+            retryingRecordTracker = tracker
         )
 
         // removeClassification 반환값: false = 재시도 불가로 등록, null = 미등록
         assertEquals(false, handler.removeClassification(InvalidStoryEventMessageException::class.java))
+        assertEquals(false, handler.removeClassification(StoryMergeCycleException::class.java))
+        assertNull(handler.removeClassification(StoryArticleNotRecordedException::class.java))
         assertNull(handler.removeClassification(StoryRecordConflictException::class.java))
         assertNull(handler.removeClassification(IllegalStateException::class.java))
     }
@@ -110,10 +119,7 @@ class StoryEventConsumerKafkaConfigTest {
             autoOffsetReset = "earliest",
             concurrency = 1,
             maxPollRecords = 10,
-            topics = StoryEventConsumerProperties.Topics(
-                storyArticleAttached = "story.article.attached",
-                storyMerged = "story.merged"
-            ),
+            topics = AiTestFixture.consumerTopics(),
             dlt = StoryEventConsumerProperties.Dlt(topic = "ai.story.dlt"),
             retry = retry()
         )

@@ -3,9 +3,16 @@ package me.rgunny.kachi.ai.adapter.outbound.persistence.story
 import java.time.Instant
 import kotlinx.coroutines.reactor.awaitSingle
 import kotlinx.coroutines.reactor.awaitSingleOrNull
+import me.rgunny.kachi.ai.adapter.outbound.persistence.outbox.AiOutboxMongoDocument
+import me.rgunny.kachi.ai.adapter.outbound.persistence.quarantine.StoryQuarantineMongoDocument
 import me.rgunny.kachi.ai.application.port.outbound.story.AiStoryPersistencePort
+import me.rgunny.kachi.ai.application.port.outbound.story.model.StoryArticleChange
+import me.rgunny.kachi.ai.application.port.outbound.story.model.StoryArticleChanges
+import me.rgunny.kachi.ai.application.port.outbound.story.model.StoryChange
+import me.rgunny.kachi.ai.application.port.outbound.story.model.StoryMerge
 import me.rgunny.kachi.ai.domain.story.AiStory
 import me.rgunny.kachi.ai.domain.story.StoryId
+import org.springframework.dao.DuplicateKeyException
 import org.springframework.data.domain.Sort
 import org.springframework.data.mongodb.core.ReactiveMongoTemplate
 import org.springframework.data.mongodb.core.aggregation.AggregationUpdate
@@ -52,43 +59,66 @@ class AiStoryPersistenceAdapter(
             ?.oldestPendingAt
     }
 
-    /**
-     * 두 story의 CAS 교체와 기사의 소속 이동을 한 트랜잭션으로 쓴다.
-     *
-     * 어느 한쪽의 version이 어긋나면 전부 되돌리고 false를 돌려준다.
-     */
-    override suspend fun merge(
-        absorbed: AiStory,
-        expectedAbsorbedVersion: Long,
-        absorbing: AiStory,
-        expectedAbsorbingVersion: Long,
-        seqOffset: Long
-    ): Boolean {
-        return transactionalOperator.executeAndAwait { transaction ->
-            val absorbedReplaced = mongoTemplate.findAndReplace(
-                AiStoryMongoDocument.casQuery(absorbed.storyId, expectedAbsorbedVersion),
-                AiStoryMongoDocument.fromDomain(absorbed)
-            ).awaitSingleOrNull()
-            val absorbingReplaced = mongoTemplate.findAndReplace(
-                AiStoryMongoDocument.casQuery(absorbing.storyId, expectedAbsorbingVersion),
-                AiStoryMongoDocument.fromDomain(absorbing)
-            ).awaitSingleOrNull()
+    override suspend fun merge(merge: StoryMerge): Boolean {
+        val absorbed = merge.absorbed.story
+        val absorbing = merge.absorbing.story
 
-            if (absorbedReplaced == null || absorbingReplaced == null) {
+        return transactionalOperator.executeAndAwait { transaction ->
+            if (!write(merge.absorbed) || !write(merge.absorbing) || !merge.splitPendings.all { write(it) }) {
                 transaction.setRollbackOnly()
                 return@executeAndAwait false
             }
 
             mongoTemplate.updateMulti(
-                Query(AiStoryArticleMongoDocument.activeAfter(absorbed.storyId, absorbed.summarizedThroughSeq)),
+                Query(AiStoryArticleMongoDocument.movedByMergeAfter(absorbed.storyId, absorbed.summarizedThroughSeq)),
                 AggregationUpdate.update()
                     .set("storyId").toValue(absorbing.storyId.value)
-                    .set("seq").toValue(ArithmeticOperators.valueOf("seq").add(seqOffset)),
+                    .set("seq").toValue(ArithmeticOperators.valueOf("seq").add(merge.seqOffset)),
                 AiStoryArticleMongoDocument::class.java
             ).awaitSingle()
+            merge.closedQuarantine?.let { mongoTemplate.save(StoryQuarantineMongoDocument.fromDomain(it)).awaitSingle() }
+            merge.exclusionNotice?.let { mongoTemplate.insert(AiOutboxMongoDocument.fromDomain(it)).awaitSingle() }
 
             true
         }
+    }
+
+    override suspend fun saveChanges(changes: StoryArticleChanges): Boolean {
+        return transactionalOperator.executeAndAwait { transaction ->
+            if (!changes.stories.all { write(it) } || !changes.articles.all { write(it) }) {
+                transaction.setRollbackOnly()
+                return@executeAndAwait false
+            }
+            changes.outboxes.forEach { mongoTemplate.insert(AiOutboxMongoDocument.fromDomain(it)).awaitSingle() }
+
+            true
+        }
+    }
+
+    private suspend fun write(change: StoryChange): Boolean {
+        val expectedVersion = change.expectedVersion ?: return open(change.story)
+
+        return update(change.story, expectedVersion)
+    }
+
+    /**
+     * 새 story를 저장하고, 다른 트랜잭션이 먼저 열었으면 false를 돌려주는 함수.
+     */
+    private suspend fun open(story: AiStory): Boolean {
+        return try {
+            save(story)
+
+            true
+        } catch (error: DuplicateKeyException) {
+            false
+        }
+    }
+
+    private suspend fun write(change: StoryArticleChange): Boolean {
+        return mongoTemplate.findAndReplace(
+            AiStoryArticleMongoDocument.casQuery(change.before),
+            AiStoryArticleMongoDocument.fromDomain(change.after)
+        ).awaitSingleOrNull() != null
     }
 }
 

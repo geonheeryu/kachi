@@ -58,6 +58,14 @@ class AiStory private constructor(
         get() = quarantinedAt != null
 
     /**
+     * 알리지 않은 제외 기사를 지금 알려야 하는지.
+     *
+     * 라운드도 미요약 기사도 없으면 그 기사를 알릴 다음 라운드가 열리지 않는다.
+     */
+    val exclusionsDue: Boolean
+        get() = round == null && pendingCount == 0 && unnotifiedExclusions.isNotEmpty()
+
+    /**
      * 미요약 기사 하나를 [nextSeq]로 받은 상태를 만드는 함수.
      *
      * [snapshot]이 null이면 이 story의 상태가 실려 있지 않은 이벤트(흡수된 story로 온 기사)다.
@@ -101,6 +109,21 @@ class AiStory private constructor(
 
         return !covered.containsAll(keywords)
     }
+
+    /**
+     * [snapshot]의 키워드 가운데 이 story에 붙은 것으로 볼 키워드를 고르는 함수.
+     *
+     * 이미 반영한 상태보다 앞선 스냅샷에는 분리로 떠난 키워드가 남아 있을 수 있다.
+     * [snapshot]은 이 story의 것이어야 한다(버전은 story마다 따로 매긴다).
+     */
+    fun currentKeywordsOf(snapshot: StorySnapshot): List<AiKeyword> {
+        return if (isNewer(snapshot)) snapshot.keywords else snapshot.keywords.filter(keywords::contains)
+    }
+
+    /**
+     * [snapshot]이 반영한 상태보다 뒤의 상태인지 판정하는 함수.
+     */
+    fun isNewer(snapshot: StorySnapshot): Boolean = snapshot.sourceVersion > sourceVersion
 
     /**
      * 지금까지 붙은 미요약 기사를 다루는 라운드를 연 상태를 만드는 함수.
@@ -277,6 +300,7 @@ class AiStory private constructor(
      * [target]에 흡수된 상태로 바꾸는 함수.
      *
      * 미요약 기사는 흡수한 쪽이 [absorb]로 받는다.
+     * 알리지 않은 제외 기사는 비워지므로 이 상태를 저장하는 쪽이 그 기사를 함께 알린다.
      */
     fun mergeInto(target: StoryId, now: Instant): AiStory {
         check(!merged) { "이미 흡수된 story입니다: ${storyId.value}" }
@@ -287,18 +311,22 @@ class AiStory private constructor(
             oldestPendingAt = null,
             summaryDueAt = null,
             round = null,
+            roundRestarts = 0,
+            unnotifiedExclusions = emptyList(),
+            quarantinedAt = null,
             mergedInto = target,
             now = now
         )
     }
 
     /**
-     * [absorbed]의 워터마크 위 기사를 이어지는 일련번호로 받은 상태를 만드는 함수.
+     * [absorbed]의 워터마크 위 기사와 분리 응답을 기다리는 기사 [splitPendingCount]건을 이어지는 일련번호로 받은 상태를 만드는 함수.
      *
      * [snapshot]이 null이면 이 story의 상태가 실려 있지 않은 이벤트(이 story를 흡수 체인으로 찾은 병합)다.
      */
     fun absorb(
         absorbed: AiStory,
+        splitPendingCount: Int,
         snapshot: StorySnapshot?,
         schedule: SummarySchedulePolicy,
         now: Instant
@@ -306,7 +334,7 @@ class AiStory private constructor(
         requireNotMerged()
 
         return copy(
-            lastSeq = lastSeq + (absorbed.lastSeq - absorbed.summarizedThroughSeq),
+            lastSeq = lastSeqAfterPendingOf(absorbed) + splitPendingCount,
             pendingCount = pendingCount + absorbed.pendingCount,
             oldestPendingAt = absorbed.oldestPendingAt?.let { minOfNullable(oldestPendingAt, it) } ?: oldestPendingAt,
             now = now
@@ -319,10 +347,81 @@ class AiStory private constructor(
     fun seqOffsetOf(absorbed: AiStory): Long = lastSeq - absorbed.summarizedThroughSeq
 
     /**
+     * [absorbed]의 워터마크 위 기사를 받은 뒤의 마지막 일련번호를 구하는 함수.
+     *
+     * 분리 응답을 기다리는 기사의 새 번호는 이 값의 다음부터다.
+     */
+    fun lastSeqAfterPendingOf(absorbed: AiStory): Long = absorbed.lastSeq + seqOffsetOf(absorbed)
+
+    /**
+     * 기사 [leaving]이 다른 story로 떠난 상태를 만드는 함수.
+     *
+     * 열린 라운드가 이미 읽은 기사가 떠나면 초안을 버리고 라운드를 닫는다.
+     * 분리 응답을 기다리던 기사는 초안에 실린 적이 없다.
+     * [leaving]은 떠나기 전의 사본이고 [remaining]은 [leaving]을 뺀 미요약 기사다.
+     */
+    fun moveOut(
+        leaving: List<AiStoryArticle>,
+        remaining: PendingArticles,
+        snapshot: StorySnapshot?,
+        schedule: SummarySchedulePolicy,
+        now: Instant
+    ): AiStory {
+        requireNotMerged()
+        require(leaving.all { it.storyId == storyId }) { "이 story의 기사만 떠날 수 있습니다: ${storyId.value}" }
+        val draftStale = round != null && leaving.any { !it.awaitingSplit && it.seq <= round.cursorSeq }
+        val leavingIds = leaving.map { it.newsId }.toSet()
+
+        return copy(
+            pendingCount = remaining.count,
+            oldestPendingAt = remaining.oldestAttachedAt,
+            round = if (draftStale) null else round,
+            unnotifiedExclusions = unnotifiedExclusions - leavingIds,
+            now = now
+        ).reflect(snapshot).hasten(summaryDueAt, schedule, now)
+    }
+
+    /**
+     * 분리나 분리 거절로 들어온 기사 [arriving]을 받은 상태를 만드는 함수.
+     *
+     * [arriving]은 [nextSeq]부터 이어지는 일련번호를 받은 사본이다.
+     * [unnotified]는 그 가운데 앞 story가 알리지 않은 제외 기사다.
+     */
+    fun moveIn(
+        arriving: List<AiStoryArticle>,
+        unnotified: List<UUID>,
+        snapshot: StorySnapshot?,
+        schedule: SummarySchedulePolicy,
+        now: Instant
+    ): AiStory {
+        requireNotMerged()
+        require(arriving.all { it.storyId == storyId }) { "이 story로 옮긴 기사만 받을 수 있습니다: ${storyId.value}" }
+        require(arriving.map { it.seq } == List(arriving.size) { nextSeq + it }) {
+            "받는 기사의 일련번호가 이어지지 않습니다: lastSeq=$lastSeq"
+        }
+        val pending = arriving.filter { it.status == AiStoryArticleStatus.ACTIVE }
+
+        return copy(
+            lastSeq = lastSeq + arriving.size,
+            pendingCount = pendingCount + pending.size,
+            oldestPendingAt = pending.fold(oldestPendingAt) { oldest, article -> minOfNullable(oldest, article.attachedAt) },
+            unnotifiedExclusions = unnotifiedExclusions + unnotified,
+            now = now
+        ).reflect(snapshot).hasten(summaryDueAt, schedule, now)
+    }
+
+    /**
+     * 알리지 않은 제외 기사를 비운 상태를 만드는 함수.
+     *
+     * 이 상태를 저장하는 쪽이 그 기사를 함께 알린다.
+     */
+    fun clearExclusions(): AiStory = copy(unnotifiedExclusions = emptyList(), version = version, now = updatedAt)
+
+    /**
      * 더 높은 버전의 스냅샷만 키워드와 기사 수에 반영하는 함수.
      */
     private fun reflect(snapshot: StorySnapshot?): AiStory {
-        if (snapshot == null || snapshot.sourceVersion <= sourceVersion) {
+        if (snapshot == null || !isNewer(snapshot)) {
             return this
         }
 

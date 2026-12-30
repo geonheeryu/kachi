@@ -1,5 +1,6 @@
 package me.rgunny.kachi.ai.application.port.outbound.story
 
+import java.util.UUID
 import me.rgunny.kachi.ai.application.port.outbound.story.model.RecordStoryArticleOutcome
 import me.rgunny.kachi.ai.domain.story.AiStory
 import me.rgunny.kachi.ai.domain.story.AiStoryArticle
@@ -40,9 +41,25 @@ interface AiStoryArticlePersistencePort {
     ): List<AiStoryArticle>
 
     /**
-     * [afterSeq] 뒤에서 요약을 기다리는 기사를 세는 함수.
+     * [newsIds]의 기사를 순서 없이 읽는 함수.
+     *
+     * 사본이 없는 기사는 결과에서 빠진다.
      */
-    suspend fun measurePending(storyId: StoryId, afterSeq: Long): PendingArticles
+    suspend fun findByNewsIds(newsIds: Collection<UUID>): List<AiStoryArticle>
+
+    /**
+     * story에서 분리 응답을 기다리는 기사를 일련번호 순으로 읽는 함수.
+     */
+    suspend fun findSplitPending(storyId: StoryId): List<AiStoryArticle>
+
+    /**
+     * [afterSeq] 뒤에서 요약을 기다리는 기사를 [excluding]의 기사를 빼고 세는 함수.
+     */
+    suspend fun measurePending(
+        storyId: StoryId,
+        afterSeq: Long,
+        excluding: Collection<UUID> = emptyList()
+    ): PendingArticles
 
     /**
      * story에 지금 속한 요약했거나 요약할 기사 가운데 제목이 같은 것이 있는지 확인하는 함수.

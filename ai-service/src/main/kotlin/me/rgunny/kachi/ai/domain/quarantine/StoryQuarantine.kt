@@ -34,8 +34,15 @@ class StoryQuarantine private constructor(
     val isQuarantined: Boolean
         get() = status == StoryQuarantineStatus.QUARANTINED
 
-    fun release(now: Instant): StoryQuarantine {
-        check(isQuarantined) { "격리된 story만 해제할 수 있습니다: ${storyId.value}" }
+    fun release(now: Instant): StoryQuarantine = close(StoryQuarantineStatus.RELEASED, now)
+
+    /**
+     * story가 다른 story에 흡수되어 닫힌 기록을 만드는 함수.
+     */
+    fun closeByMerge(now: Instant): StoryQuarantine = close(StoryQuarantineStatus.MERGED, now)
+
+    private fun close(status: StoryQuarantineStatus, now: Instant): StoryQuarantine {
+        check(isQuarantined) { "격리 중인 기록만 닫을 수 있습니다: ${storyId.value}" }
 
         return StoryQuarantine(
             id = id,
@@ -44,7 +51,7 @@ class StoryQuarantine private constructor(
             articleNewsId = articleNewsId,
             attempts = attempts,
             excludedNewsIds = excludedNewsIds,
-            status = StoryQuarantineStatus.RELEASED,
+            status = status,
             quarantinedAt = quarantinedAt,
             closedAt = now
         )

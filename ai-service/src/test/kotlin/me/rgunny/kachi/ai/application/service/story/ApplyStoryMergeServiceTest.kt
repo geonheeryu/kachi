@@ -5,10 +5,16 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import kotlinx.coroutines.runBlocking
+import me.rgunny.kachi.ai.application.exception.StoryMergeCycleException
 import me.rgunny.kachi.ai.application.exception.StoryRecordConflictException
 import me.rgunny.kachi.ai.application.port.inbound.story.model.ApplyStoryMergeCommand
+import me.rgunny.kachi.ai.application.port.outbound.outbox.model.StoryArticlesExcludedEvent
 import me.rgunny.kachi.ai.domain.keyword.AiKeyword
+import me.rgunny.kachi.ai.domain.quarantine.StoryQuarantineStatus
+import me.rgunny.kachi.ai.domain.story.PendingArticles
 import me.rgunny.kachi.ai.domain.story.StoryId
+import me.rgunny.kachi.ai.fake.FakeAiOutboxEventSerializer
+import me.rgunny.kachi.ai.fake.FakeStoryQuarantinePersistencePort
 import me.rgunny.kachi.ai.fake.InMemoryStoryStore
 import me.rgunny.kachi.ai.fixture.AiTestFixture
 import org.junit.jupiter.api.DisplayName
@@ -19,8 +25,14 @@ import java.util.UUID
 class ApplyStoryMergeServiceTest {
 
     private val store = InMemoryStoryStore()
+    private val quarantinePort = FakeStoryQuarantinePersistencePort(store)
+    private val serializer = FakeAiOutboxEventSerializer()
     private val service = ApplyStoryMergeService(
         aiStoryPersistencePort = store,
+        aiStoryArticlePersistencePort = store,
+        storyQuarantinePersistencePort = quarantinePort,
+        mergedStoryResolver = MergedStoryResolver(store),
+        excludedArticleNotifier = ExcludedArticleNotifier(store, serializer),
         schedule = AiTestFixture.SCHEDULE,
         clock = AiTestFixture.CLOCK
     )
@@ -115,6 +127,76 @@ class ApplyStoryMergeServiceTest {
         assertEquals(2, finalStory.pendingCount)
         assertEquals(1, finalStory.sourceVersion)
         assertEquals(listOf(AiKeyword.of("NVIDIA")), finalStory.keywords)
+    }
+
+    @Test
+    @DisplayName("흡수된 story의 분리 응답을 기다리는 기사는 상태 그대로 흡수한 story의 마지막 번호 뒤로 옮긴다")
+    fun moveSplitPending() = runBlocking {
+        store.stories[AiTestFixture.STORY_ID] = AiTestFixture.aiStory()
+        val absorbed = AiTestFixture.aiStory(storyId = AiTestFixture.OTHER_STORY_ID)
+            .accept(null, AiTestFixture.NOW, AiTestFixture.SCHEDULE, AiTestFixture.NOW)
+        store.stories[AiTestFixture.OTHER_STORY_ID] = absorbed
+        store.articles[newsId(1)] = AiTestFixture.storyArticle(newsId = newsId(1), storyId = AiTestFixture.OTHER_STORY_ID)
+            .awaitSplit(AiTestFixture.SPLIT_REQUEST_ID, AiTestFixture.NOW)
+        store.articles[newsId(2)] =
+            AiTestFixture.storyArticle(newsId = newsId(2), storyId = AiTestFixture.OTHER_STORY_ID, seq = 2)
+
+        service.apply(command)
+
+        assertEquals(3, store.articles.getValue(newsId(2)).seq)
+        val waiting = store.articles.getValue(newsId(1))
+        assertEquals(AiTestFixture.STORY_ID, waiting.storyId)
+        assertEquals(4, waiting.seq)
+        assertEquals(AiTestFixture.SPLIT_REQUEST_ID, waiting.split.requestId)
+        assertEquals(4, store.stories.getValue(AiTestFixture.STORY_ID).lastSeq)
+    }
+
+    @Test
+    @DisplayName("흡수된 story가 알리지 않은 제외 기사는 그 story의 마지막 번호로 이벤트를 함께 쓴다")
+    fun notifyExclusionsOfAbsorbedStory() = runBlocking {
+        store.stories[AiTestFixture.STORY_ID] = AiTestFixture.aiStory()
+        val excluded = AiTestFixture.storyArticle(newsId = newsId(1), storyId = AiTestFixture.OTHER_STORY_ID)
+            .exclude(AiTestFixture.articleExclusion())
+        store.articles[newsId(1)] = excluded
+        store.stories[AiTestFixture.OTHER_STORY_ID] = AiTestFixture.aiStory(storyId = AiTestFixture.OTHER_STORY_ID)
+            .accept(null, AiTestFixture.NOW, AiTestFixture.SCHEDULE, AiTestFixture.NOW)
+            .openRound(stepSize = 4, now = AiTestFixture.NOW)
+            .excludeArticle(excluded, PendingArticles(count = 1, oldestAttachedAt = AiTestFixture.NOW), AiTestFixture.NOW)
+
+        service.apply(command)
+
+        val event = serializer.serialized.single() as StoryArticlesExcludedEvent
+        assertEquals(AiTestFixture.OTHER_STORY_ID.value, event.storyId)
+        assertEquals(2, event.cutSeq)
+        assertEquals(listOf(newsId(1)), event.articles.map { it.newsId })
+        assertEquals(1, store.outboxes.size)
+        assertEquals(AiTestFixture.STORY_ID, store.articles.getValue(newsId(1)).storyId)
+        assertTrue(store.stories.getValue(AiTestFixture.STORY_ID).unnotifiedExclusions.isEmpty())
+    }
+
+    @Test
+    @DisplayName("흡수된 story가 격리 중이었으면 격리 기록을 병합으로 닫는다")
+    fun closeQuarantineOfAbsorbedStory() = runBlocking {
+        store.stories[AiTestFixture.STORY_ID] = AiTestFixture.aiStory()
+        store.stories[AiTestFixture.OTHER_STORY_ID] =
+            AiTestFixture.quarantined(AiTestFixture.aiStory(storyId = AiTestFixture.OTHER_STORY_ID))
+        quarantinePort.put(AiTestFixture.storyQuarantine(storyId = AiTestFixture.OTHER_STORY_ID))
+
+        service.apply(command)
+
+        assertEquals(StoryQuarantineStatus.MERGED, store.closedQuarantines.single().status)
+        assertFalse(store.stories.getValue(AiTestFixture.OTHER_STORY_ID).quarantined)
+        assertEquals(2, store.stories.getValue(AiTestFixture.STORY_ID).pendingCount)
+    }
+
+    @Test
+    @DisplayName("흡수한 story가 흡수된 story로 이어지면 순환으로 끝낸다")
+    fun rejectCycle() = runBlocking<Unit> {
+        store.stories[AiTestFixture.OTHER_STORY_ID] = AiTestFixture.aiStory(storyId = AiTestFixture.OTHER_STORY_ID)
+        store.stories[AiTestFixture.STORY_ID] =
+            AiTestFixture.aiStory().mergeInto(AiTestFixture.OTHER_STORY_ID, AiTestFixture.NOW)
+
+        assertFailsWith<StoryMergeCycleException> { service.apply(command) }
     }
 
     @Test

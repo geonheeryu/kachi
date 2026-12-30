@@ -198,6 +198,7 @@ class AiStoryTest {
             val accepted = opened.accept(null, openedAt, schedule, openedAt).accept(null, openedAt, schedule, openedAt)
             val absorbed = opened.absorb(
                 absorbed = AiTestFixture.aiStory(storyId = AiTestFixture.OTHER_STORY_ID),
+                splitPendingCount = 0,
                 snapshot = null,
                 schedule = schedule,
                 now = openedAt
@@ -323,7 +324,7 @@ class AiStoryTest {
             val absorbing = AiTestFixture.aiStory().openRound(stepSize = 5, now = now)
 
             assertNull(absorbed.mergeInto(absorbing.storyId, now).round)
-            assertEquals(absorbing.round, absorbing.absorb(absorbed, null, schedule, now).round)
+            assertEquals(absorbing.round, absorbing.absorb(absorbed, 0, null, schedule, now).round)
         }
     }
 
@@ -478,7 +479,7 @@ class AiStoryTest {
             val gpu = AiKeyword.of("GPU")
             val placeholder = AiStory.trackMerged(AiTestFixture.OTHER_STORY_ID, AiTestFixture.STORY_ID, now)
             val absorbing = AiTestFixture.summarized(AiTestFixture.aiStory())
-                .absorb(placeholder, AiTestFixture.storySnapshot(2, listOf("NVIDIA", "GPU"), 2), schedule, now)
+                .absorb(placeholder, 0, AiTestFixture.storySnapshot(2, listOf("NVIDIA", "GPU"), 2), schedule, now)
 
             assertTrue(absorbing.addsKeyword(listOf(gpu)))
             assertFalse(absorbing.addsKeyword(listOf(AiKeyword.of("NVIDIA"))))
@@ -504,6 +505,7 @@ class AiStoryTest {
             val closed = absorbed.mergeInto(absorbing.storyId, now.plusSeconds(90))
             val merged = absorbing.absorb(
                 absorbed = absorbed,
+                splitPendingCount = 0,
                 snapshot = AiTestFixture.storySnapshot(2, listOf("NVIDIA", "tesla"), 4),
                 schedule = schedule,
                 now = now.plusSeconds(90)

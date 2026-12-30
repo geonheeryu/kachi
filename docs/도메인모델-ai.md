@@ -29,6 +29,7 @@ story를 한 번 격리한 기록이다. 요약 대상에서 빠졌는지는 [st
 - `static ofInconsistentRound(...)`: 라운드의 기사 수가 거듭 어긋나 격리한 기록을 만든다
 - `static restore(...)`: 저장소 snapshot을 복원한다
 - `release(now)`: 관리자의 해제로 기록을 닫는다
+- `closeByMerge(now)`: story가 흡수되어 기록을 닫는다
 
 #### 규칙(Rules)
 
@@ -39,7 +40,7 @@ story를 한 번 격리한 기록이다. 요약 대상에서 빠졌는지는 [st
 ### story 격리 기록 식별자(StoryQuarantineId) · 상태(StoryQuarantineStatus) · 사유(StoryQuarantineReason)
 
 - `StoryQuarantineId`: _Value Object_. 격리 기록 식별 UUID, `newId()` / `of()`
-- `StoryQuarantineStatus`: _Enum_. `QUARANTINED`(격리 중), `RELEASED`(관리자가 해제)
+- `StoryQuarantineStatus`: _Enum_. `QUARANTINED`(격리 중), `RELEASED`(관리자가 해제), `MERGED`(다른 story에 흡수됨)
 - `StoryQuarantineReason`: _Enum_
   - `REPEATED_INPUT_FAILURE`: 한 라운드의 제외 상한에 닿은 뒤 입력 탓 실패가 또 나왔다
   - `ROUND_INCONSISTENT`: 초안에 반영한 기사 수와 저장된 기사 수가 연속으로 어긋났다
@@ -47,7 +48,7 @@ story를 한 번 격리한 기록이다. 요약 대상에서 빠졌는지는 [st
 ## story 사본 애그리거트
 
 story의 정본은 story-service이고 기사 사실의 정본은 collector다.
-ai-service는 `story.article.attached`·`story.merged`가 실어 온 값으로 사본을 만들고 요약은 이 사본만 읽는다.
+ai-service는 `story.article.attached`·`story.merged`·`story.split`·`story.split-rejected`가 실어 온 값으로 사본을 만들고 고치며, 요약은 이 사본만 읽는다.
 
 ### story 사본(AiStory)
 
@@ -72,7 +73,7 @@ ai-service가 요약 대상으로 추적하는 story의 상태다. 요약 시점
 - `mergedInto`: `StoryId?` 이 story를 흡수한 story (흡수되지 않았으면 null)
 - `version`: 저장 CAS의 기대값. 전이마다 1씩 커진다
 - `updatedAt`: 갱신 시각
-- 파생: `nextVersion`(`latestVersion + 1`), `nextSeq`(`lastSeq + 1`), `merged`, `quarantined`
+- 파생: `nextVersion`(`latestVersion + 1`), `nextSeq`(`lastSeq + 1`), `merged`, `quarantined`, `exclusionsDue`(라운드도 미요약 기사도 없는데 알리지 않은 제외 기사가 남았는지)
 
 #### 행위(Behaviors)
 
@@ -82,6 +83,7 @@ ai-service가 요약 대상으로 추적하는 story의 상태다. 요약 시점
 - `accept(snapshot, attachedAt, schedule, now)`: 미요약 기사 하나를 `nextSeq`로 받는다
 - `acceptRepeated(keywords, snapshot, now)`: 같은 제목이 이미 있는 기사 하나를 `nextSeq`로 받는다. 미요약 수와 예정 시각은 그대로다
 - `addsKeyword(keywords)`: 만들었거나 만들 요약 버전에 실리지 않는 키워드가 있는지 판정한다
+- `isNewer(snapshot)` / `currentKeywordsOf(snapshot)`: 스냅샷이 반영한 상태보다 뒤인지 답하고, 스냅샷의 키워드에서 분리로 떠난 키워드를 뺀다
 - `openRound(stepSize, now)`: 지금까지 붙은 미요약 기사를 다루는 라운드를 연다. 예정 시각은 연 시각이 된다
 - `stepKindOf(judged)`: LLM의 판정을 묶음의 전개 종류로 바꾼다
 - `applyStep(step, now)`: 열린 라운드에 묶음 하나를 반영한다
@@ -94,8 +96,11 @@ ai-service가 요약 대상으로 추적하는 story의 상태다. 요약 시점
 - `quarantine(remaining, now)`: 라운드와 초안을 버리고 요약을 멈춘다. 미요약 수는 저장된 기사로 다시 맞춘다
 - `release(schedule, now)`: 격리를 풀고 예정 시각을 다시 계산한다
 - `mergeInto(target, now)`: 이 story가 `target`에 흡수된 것으로 표시한다
-- `absorb(absorbed, snapshot, schedule, now)`: 흡수된 story의 워터마크 위 기사를 이어지는 일련번호로 넘겨받는다
-- `seqOffsetOf(absorbed)`: 흡수된 story에서 옮겨 오는 기사의 일련번호에 더할 값을 답한다
+- `absorb(absorbed, splitPendingCount, snapshot, schedule, now)`: 흡수된 story의 워터마크 위 기사와 분리 응답을 기다리는 기사를 이어지는 일련번호로 넘겨받는다
+- `seqOffsetOf(absorbed)` / `lastSeqAfterPendingOf(absorbed)`: 흡수된 story에서 옮겨 오는 기사의 일련번호에 더할 값과, 그 기사를 받은 뒤의 마지막 일련번호를 답한다
+- `moveOut(leaving, remaining, snapshot, schedule, now)`: 기사가 다른 story로 떠난 것을 반영한다
+- `moveIn(arriving, unnotified, snapshot, schedule, now)`: 분리나 분리 거절로 들어온 기사를 `nextSeq`부터 받는다
+- `clearExclusions()`: 알리지 않은 제외 기사를 비운다
 
 #### 규칙(Rules)
 
@@ -104,7 +109,9 @@ ai-service가 요약 대상으로 추적하는 story의 상태다. 요약 시점
 - 키워드와 기사 수는 스냅샷의 버전이 `sourceVersion`보다 높을 때만 그 스냅샷으로 바뀐다.
 - 흡수된 story로 온 이벤트의 스냅샷은 흡수한 story에 반영하지 않는다.
 - 기사 기록과 병합은 `summaryDueAt`을 앞당기기만 하고, 라운드가 열려 있으면 바꾸지 않는다. 라운드를 닫으면 새로 계산한다.
-- 옮긴 기사의 일련번호는 `흡수한 story의 lastSeq + (옛 일련번호 - 흡수된 story의 워터마크)`다.
+- 병합으로 옮긴 기사의 일련번호는 `흡수한 story의 lastSeq + (옛 일련번호 - 흡수된 story의 워터마크)`다. 분리 응답을 기다리는 기사는 그 뒤 번호를 이어 받는다.
+- 분리로 옮긴 기사와 분리가 거절된 기사는 받는 story의 `nextSeq`부터 옛 순서대로 번호를 받는다.
+- 라운드가 이미 읽은 기사가 떠나면 초안을 버리고 라운드를 닫는다. 분리 응답을 기다리던 기사는 초안에 실린 적이 없어 라운드를 그대로 둔다.
 - 흡수된 story는 기사를 받지 않고 다른 story를 흡수하지도 않는다.
 - story는 자신에게 흡수될 수 없다.
 - 새 키워드가 붙은 기사는 요약에서 뺄 수 없다.
@@ -115,9 +122,10 @@ ai-service가 요약 대상으로 추적하는 story의 상태다. 요약 시점
 - 견줄 초안도 직전 버전도 없는 묶음은 LLM의 판정과 무관하게 `DEVELOPMENT`다.
 - 입력 탓 실패는 묶음을 줄이고, 기사 한 건이 연속으로 실패하면 그 기사를 제외하며, 한 라운드의 제외 상한에 닿은 뒤 또 실패하면 story를 격리한다.
 - 라운드를 닫으면 알릴 목록과 재시작 횟수가 비워진다. 남은 기사가 없어 라운드를 다시 열지 않을 때도 알릴 목록이 비워진다.
-- 알릴 목록을 비운 상태를 저장하는 쪽이 제외 알림을 함께 기록한다. 라운드를 닫은 알림의 번호는 `cutSeq`이고, 다시 열지 않은 알림의 번호는 `lastSeq`다.
+- 알릴 목록을 비운 상태를 저장하는 쪽이 제외 알림을 함께 기록한다. 라운드를 닫은 알림의 번호는 `cutSeq`이고, 라운드 밖에서 낸 알림의 번호는 `lastSeq`다.
+- 흡수되거나 `exclusionsDue`가 된 story는 알릴 다음 라운드가 없으므로 그 전이를 저장할 때 바로 알린다.
 - 격리된 story도 기사를 받지만 예정 시각이 없고 라운드를 열 수 없다.
-- 흡수된 story의 라운드는 버리고, 흡수한 story의 라운드는 그대로 둔다. 옮겨 온 기사의 번호는 라운드의 끝보다 크다.
+- 흡수된 story의 라운드와 격리는 버리고, 흡수한 story의 라운드는 그대로 둔다. 옮겨 온 기사의 번호는 라운드의 끝보다 크다.
 - 남은 미요약이 0일 때만 `oldestPendingAt`이 null이다.
 - 자리표시는 키워드가 비어 있고 기사 수와 미요약 수가 0이다. `story.merged`가 흡수된 story의 기사보다 먼저 온 경우에 만든다.
 
@@ -192,13 +200,18 @@ story에 붙은 기사의 사본이다.
 - `seq`: story 안의 일련번호
 - `status`: `AiStoryArticleStatus`
 - `exclusion`: `ArticleExclusion?` 요약에서 제외한 기록 (제외하지 않았으면 null)
-- 파생: `titleKey`(`StoryTitleKey`)
+- `split`: `ArticleSplit` 분리 요청과 분리의 기록
+- 파생: `titleKey`(`StoryTitleKey`), `awaitingSplit`(분리 응답을 기다리는지)
 
 #### 행위(Behaviors)
 
 - `static create(...)`: `ACTIVE`로 만든다 / `static restore(...)`: 저장소 snapshot을 복원한다
 - `markRepeated()`: 같은 제목이 이미 있는 기사(`REPEATED`)로 표시한다
 - `exclude(exclusion)`: 요약에서 제외한 기사(`EXCLUDED`)로 표시한다
+- `awaitSplit(requestId, now)`: 분리 요청의 응답을 기다리는 기사(`SPLIT_PENDING`)로 표시한다
+- `moveBySplit(storyId, seq, splitAt)`: 분리로 옮긴다. 기다리던 기사는 `ACTIVE`로 돌아간다
+- `returnFromSplit(seq, reason)`: 분리가 거절된 기사를 새 일련번호의 `ACTIVE`로 되돌린다
+- `moveByMerge(storyId, seq)`: 병합으로 옮긴다. 상태는 그대로다
 
 #### 규칙(Rules)
 
@@ -208,7 +221,10 @@ story에 붙은 기사의 사본이다.
 - 제외 기록은 `EXCLUDED`인 기사에만 있다.
 - `ACTIVE`인 기사만 제외할 수 있고, 되돌리는 전이는 없다.
 - 원 기사가 제외돼도 그 제목 때문에 `REPEATED`가 된 기사는 요약 대상이 되지 않는다.
-- 병합은 워터마크 위의 `ACTIVE` 기사만 옮기고, `REPEATED` 기사는 흡수된 story에 남긴다.
+- 병합과 분리는 워터마크 위의 `ACTIVE`·`EXCLUDED` 기사와 모든 `SPLIT_PENDING` 기사를 옮긴다. 워터마크 이하의 기사와 `REPEATED` 기사는 놓인 story에 남긴다.
+- 원 기사가 분리로 떠나고 같은 제목의 `REPEATED` 기사만 남으면 그 기사는 놓인 story에서 요약되지 않는다.
+- 분리의 도착 story가 기사가 놓인 story이면 `SPLIT_PENDING` 기사만 새 일련번호로 되돌린다.
+- 거절은 기사의 `requestId`가 응답의 `requestId`와 같을 때만 반영한다.
 
 ### 기사 상태(AiStoryArticleStatus)
 
@@ -217,6 +233,21 @@ _Enum_
 - `ACTIVE`: 요약에 싣는 기사다. 워터마크 위면 미요약이고 아래면 요약됐다
 - `REPEATED`: 같은 story에 같은 제목이 이미 있어 저장만 하는 기사다. 일련번호는 받는다
 - `EXCLUDED`: 입력 탓 실패가 이어져 요약에서 제외한 기사다
+- `SPLIT_PENDING`: 분리 요청의 응답을 기다리느라 요약에 싣지 않는 기사다. 미요약 수에서 빠지고 워터마크가 지나간다
+
+### 기사 분리 기록(ArticleSplit) · 거절 사유(SplitRejectionReason)
+
+- `ArticleSplit`: _Value Object_
+  - `requestId` / `requestedAt`: 응답을 기다리는 요청과 그 시각 (기다리지 않으면 null)
+  - `rejected`: 거절되어 다시 분리를 요청하지 않을 기사인지
+  - `mismatches`: story의 소속이 어긋나 거절된 횟수
+  - `splitAt`: 이 기사를 옮긴 마지막 분리의 시각 (옮긴 적이 없으면 null)
+  - `request(requestId, now)` / `reject(reason)`: 요청을 보낸 기록과 거절된 기록을 만든다
+  - `supersedes(splitAt)`: 그 시각이나 그 뒤의 분리가 이미 이 기사를 옮겼는지 답한다
+- `SplitRejectionReason`: _Enum_
+  - 다시 요청해도 답이 같은 사유: `TOO_SIMILAR`, `ALL_ARTICLES`, `AUTO_SPLIT_DISABLED`, `STORY_CLOSED`. 한 번에 `rejected`가 된다
+  - 소속이 어긋난 사유: `STORY_MERGED`, `NOT_IN_STORY`. 두 번째 거절에서 `rejected`가 된다
+- 분리로 옮긴 기사의 기록은 `splitAt`만 남는다. 앞 story에서 받은 거절은 옮긴 story에 이어지지 않는다.
 
 ### 기사 제외 기록(ArticleExclusion) · 사유(ArticleExclusionReason)
 

@@ -79,6 +79,8 @@ kachi:
       topics:
         story-article-attached: story.article.attached
         story-merged: story.merged
+        story-split: story.split
+        story-split-rejected: story.split-rejected
       dlt:
         topic: ai.story.dlt
       retry:
@@ -106,6 +108,7 @@ kachi:
         summary-created: ai.summary.created
         story-split-requested: ai.story.split-requested
         story-quarantined: ai.story.quarantined
+        story-articles-excluded: ai.story.articles-excluded
     clients:
       user-service:
         base-url: ${KACHI_USER_SERVICE_BASE_URL:}

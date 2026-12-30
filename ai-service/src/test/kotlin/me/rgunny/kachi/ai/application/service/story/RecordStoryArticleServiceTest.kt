@@ -31,6 +31,7 @@ class RecordStoryArticleServiceTest {
         return RecordStoryArticleService(
             aiStoryPersistencePort = store,
             aiStoryArticlePersistencePort = articlePort,
+            mergedStoryResolver = MergedStoryResolver(store),
             schedule = AiTestFixture.SCHEDULE,
             clock = AiTestFixture.CLOCK
         )
@@ -147,6 +148,7 @@ class RecordStoryArticleServiceTest {
         store.stories[AiTestFixture.STORY_ID] = AiTestFixture.summarized(store.stories.getValue(AiTestFixture.STORY_ID))
             .absorb(
                 absorbed = AiStory.trackMerged(AiTestFixture.OTHER_STORY_ID, AiTestFixture.STORY_ID, AiTestFixture.NOW),
+                splitPendingCount = 0,
                 snapshot = AiTestFixture.storySnapshot(2, listOf("NVIDIA", "GPU"), 2),
                 schedule = AiTestFixture.SCHEDULE,
                 now = AiTestFixture.NOW
@@ -158,6 +160,19 @@ class RecordStoryArticleServiceTest {
 
         assertEquals(AiStoryArticleStatus.ACTIVE, store.articles.getValue(newsId(2)).status)
         assertEquals(1, store.stories.getValue(AiTestFixture.STORY_ID).pendingCount)
+    }
+
+    @Test
+    @DisplayName("분리로 떠난 키워드를 실은 늦은 이벤트는 새 키워드로 보지 않는다")
+    fun ignoreDepartedKeywordOfLateEvent() = runBlocking {
+        service.record(command(newsId = newsId(1), title = "실적 발표", articleCount = 5))
+
+        service.record(
+            command(newsId = newsId(2), title = "실적 발표", articleCount = 2, keywords = listOf("NVIDIA", "GPU"))
+        )
+
+        assertEquals(AiStoryArticleStatus.REPEATED, store.articles.getValue(newsId(2)).status)
+        assertEquals(listOf(AiKeyword.of("NVIDIA")), store.stories.getValue(AiTestFixture.STORY_ID).keywords)
     }
 
     @Test

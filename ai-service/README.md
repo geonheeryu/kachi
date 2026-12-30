@@ -56,6 +56,10 @@ story.article.attached -> StoryArticleAttachedKafkaListener
   -> RecordStoryArticleUseCase: 기사 사본을 story별 일련번호로 기록, 요약 예정 시각 계산(새 키워드 없이 같은 제목이 이미 있는 기사는 기록만)
 story.merged -> StoryMergedKafkaListener
   -> ApplyStoryMergeUseCase: 흡수된 story의 미요약 기사를 흡수한 story로 이동, 병합 뒤의 스냅샷 반영
+story.split -> StorySplitKafkaListener
+  -> ApplyStorySplitUseCase: 아직 알리지 않은 기사를 새 story로 이동, 분리 뒤 두 story의 스냅샷 반영
+story.split-rejected -> StorySplitRejectedKafkaListener
+  -> RejectStorySplitUseCase: 응답을 기다리던 기사를 놓인 story의 미요약 기사로 되돌림
 ```
 
 요약 예정 시각과 묶음의 크기는 `kachi.ai.story-summary`로 정한다.
@@ -79,7 +83,7 @@ story.merged -> StoryMergedKafkaListener
 | `auto-offset-reset` | `earliest` |
 | `max-poll-records` | `10` |
 
-읽을 수 없는 메시지는 `ai.story.dlt`로 보낸다.
+읽을 수 없는 메시지와 서로를 흡수한 story의 병합 메시지는 `ai.story.dlt`로 보낸다.
 그 밖의 실패는 같은 offset을 backoff(1s에서 2배씩 30s까지)로 다시 처리한다.
 
 ## 이벤트 발행
@@ -94,6 +98,7 @@ key는 storyId다.
 | `SUMMARY_CREATED` | `ai.summary.created` | `AiSummaryCreatedEvent`(schemaVersion 2) |
 | `STORY_SPLIT_REQUESTED` | `ai.story.split-requested` | `AiStorySplitRequestedEvent`(schemaVersion 2) |
 | `STORY_QUARANTINED` | `ai.story.quarantined` | `AiStoryQuarantinedEvent`(schemaVersion 2) |
+| `STORY_ARTICLES_EXCLUDED` | `ai.story.articles-excluded` | `AiStoryArticlesExcludedEvent`(schemaVersion 1) |
 
 outbox 행은 요약 버전이나 격리 전이와 같은 트랜잭션에서 쓴다.
 
@@ -286,7 +291,7 @@ GET /api/v1/admin/ai/story-summaries?storyId={storyId}&limit={limit}
 story 격리 조회와 해제:
 
 ```http
-GET /api/v1/admin/ai/story-quarantines?status={QUARANTINED|RELEASED}
+GET /api/v1/admin/ai/story-quarantines?status={QUARANTINED|RELEASED|MERGED}
 POST /api/v1/admin/ai/story-quarantines/{storyId}/release
 ```
 
@@ -347,7 +352,7 @@ kachi:
 
 ### story-service
 
-`story.article.attached`·`story.merged`를 Kafka로 소비한다(계약은 `story-contract` 모듈).
+`story.article.attached`·`story.merged`·`story.split`·`story.split-rejected`를 Kafka로 소비한다(계약은 `story-contract` 모듈).
 
 ## 실행
 

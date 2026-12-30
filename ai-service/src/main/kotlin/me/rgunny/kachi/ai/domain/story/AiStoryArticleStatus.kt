@@ -11,5 +11,8 @@ enum class AiStoryArticleStatus {
     REPEATED,
 
     /** 요약하지 못해 뺀 기사(워터마크가 지나간다). */
-    EXCLUDED
+    EXCLUDED,
+
+    /** 분리 요청의 응답을 기다리느라 요약에 싣지 않는 기사(워터마크가 지나간다). */
+    SPLIT_PENDING
 }

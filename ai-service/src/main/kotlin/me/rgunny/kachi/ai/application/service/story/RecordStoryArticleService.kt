@@ -9,10 +9,10 @@ import me.rgunny.kachi.ai.application.port.inbound.story.model.RecordStoryArticl
 import me.rgunny.kachi.ai.application.port.outbound.story.AiStoryArticlePersistencePort
 import me.rgunny.kachi.ai.application.port.outbound.story.AiStoryPersistencePort
 import me.rgunny.kachi.ai.application.port.outbound.story.model.RecordStoryArticleOutcome
+import me.rgunny.kachi.ai.domain.keyword.AiKeyword
 import me.rgunny.kachi.ai.domain.story.AiStory
 import me.rgunny.kachi.ai.domain.story.AiStoryArticle
 import me.rgunny.kachi.ai.domain.story.AiStoryArticleStatus
-import me.rgunny.kachi.ai.domain.story.StoryId
 import me.rgunny.kachi.ai.domain.story.SummarySchedulePolicy
 import org.springframework.stereotype.Service
 
@@ -26,6 +26,7 @@ import org.springframework.stereotype.Service
 class RecordStoryArticleService(
     private val aiStoryPersistencePort: AiStoryPersistencePort,
     private val aiStoryArticlePersistencePort: AiStoryArticlePersistencePort,
+    private val mergedStoryResolver: MergedStoryResolver,
     private val schedule: SummarySchedulePolicy,
     private val clock: Clock
 ) : RecordStoryArticleUseCase {
@@ -35,7 +36,7 @@ class RecordStoryArticleService(
             val now = Instant.now(clock)
 
             // 1. 흡수 체인의 끝에서 기사가 속할 story를 찾고, 처음 보는 story면 연다.
-            val tracked = resolveTarget(command.storyId)
+            val tracked = mergedStoryResolver.resolve(command.storyId)
             val story = tracked ?: AiStory.open(storyId = command.storyId, snapshot = command.snapshot, now = now)
 
             // 2. 기사에 다음 일련번호를 주고, 같은 제목이 이미 있으면 요약에서 뺀다.
@@ -64,19 +65,6 @@ class RecordStoryArticleService(
         throw StoryRecordConflictException(storyId = command.storyId, attempts = MAX_CAS_ATTEMPTS)
     }
 
-    private suspend fun resolveTarget(storyId: StoryId): AiStory? {
-        var current = aiStoryPersistencePort.findByStoryId(storyId) ?: return null
-        val visited = mutableSetOf(storyId)
-
-        while (true) {
-            val next = current.mergedInto ?: return current
-            check(visited.add(next)) { "story 흡수 체인에 순환이 있습니다: ${next.value}" }
-            current = checkNotNull(aiStoryPersistencePort.findByStoryId(next)) {
-                "흡수 체인의 story 상태가 없습니다: ${next.value}"
-            }
-        }
-    }
-
     private suspend fun articleOf(command: RecordStoryArticleCommand, story: AiStory): AiStoryArticle {
         val article = AiStoryArticle.create(
             newsId = command.newsId,
@@ -90,7 +78,7 @@ class RecordStoryArticleService(
             collectedAt = command.collectedAt,
             attachedAt = command.attachedAt
         )
-        val titleRepeated = !story.addsKeyword(command.snapshot.keywords) &&
+        val titleRepeated = !story.addsKeyword(keywordsOf(command, story)) &&
             aiStoryArticlePersistencePort.existsTitle(story.storyId, article.titleKey)
 
         return if (titleRepeated) article.markRepeated() else article
@@ -117,12 +105,17 @@ class RecordStoryArticleService(
                 now = now
             )
             AiStoryArticleStatus.REPEATED -> story.acceptRepeated(
-                keywords = command.snapshot.keywords,
+                keywords = keywordsOf(command, story),
                 snapshot = snapshot,
                 now = now
             )
-            AiStoryArticleStatus.EXCLUDED -> error("새로 붙은 기사는 제외될 수 없습니다: ${article.newsId}")
+            AiStoryArticleStatus.EXCLUDED,
+            AiStoryArticleStatus.SPLIT_PENDING -> error("새로 붙은 기사가 가질 수 없는 상태입니다: ${article.newsId} (${article.status})")
         }
+    }
+
+    private fun keywordsOf(command: RecordStoryArticleCommand, story: AiStory): List<AiKeyword> {
+        return if (story.storyId == command.storyId) story.currentKeywordsOf(command.snapshot) else command.snapshot.keywords
     }
 
     private companion object {
