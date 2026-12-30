@@ -1,4 +1,4 @@
-package me.rgunny.kachi.ai.adapter.outbound.persistence.llm
+package me.rgunny.kachi.ai.adapter.outbound.persistence
 
 import me.rgunny.kachi.ai.domain.llm.LlmAttempt
 import me.rgunny.kachi.ai.domain.llm.LlmFailureCode

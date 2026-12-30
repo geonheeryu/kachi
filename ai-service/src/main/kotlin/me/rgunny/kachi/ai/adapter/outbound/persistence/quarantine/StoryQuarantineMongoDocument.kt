@@ -2,7 +2,7 @@ package me.rgunny.kachi.ai.adapter.outbound.persistence.quarantine
 
 import java.time.Instant
 import java.util.UUID
-import me.rgunny.kachi.ai.adapter.outbound.persistence.llm.LlmAttemptMongoDocument
+import me.rgunny.kachi.ai.adapter.outbound.persistence.LlmAttemptMongoDocument
 import me.rgunny.kachi.ai.domain.quarantine.StoryQuarantine
 import me.rgunny.kachi.ai.domain.quarantine.StoryQuarantineId
 import me.rgunny.kachi.ai.domain.quarantine.StoryQuarantineReason

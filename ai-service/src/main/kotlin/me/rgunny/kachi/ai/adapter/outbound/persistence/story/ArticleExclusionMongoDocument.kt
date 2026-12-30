@@ -1,7 +1,7 @@
 package me.rgunny.kachi.ai.adapter.outbound.persistence.story
 
 import java.time.Instant
-import me.rgunny.kachi.ai.adapter.outbound.persistence.llm.LlmAttemptMongoDocument
+import me.rgunny.kachi.ai.adapter.outbound.persistence.LlmAttemptMongoDocument
 import me.rgunny.kachi.ai.domain.story.ArticleExclusion
 import me.rgunny.kachi.ai.domain.story.ArticleExclusionReason
 

@@ -4,6 +4,7 @@ import java.time.Duration
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import me.rgunny.kachi.ai.domain.keyword.AiKeyword
@@ -438,10 +439,12 @@ class AiStoryTest {
         @Test
         @DisplayName("격리하면 라운드와 예정 시각이 비고 기사가 붙어도 예정 시각이 생기지 않는다")
         fun quarantineStopsSummary() {
-            val quarantined = opened.excludeArticle(excluded, remaining, now).quarantine(remaining, now)
+            val excludedOne = opened.excludeArticle(excluded, remaining, now)
+            val quarantined = excludedOne.quarantine(remaining, now)
             val accepted = (1..3).fold(quarantined) { story, _ -> story.accept(null, now, schedule, now) }
 
-            assertFalse(opened.quarantined)
+            assertFalse(excludedOne.quarantined)
+            assertNotNull(excludedOne.round)
             assertTrue(quarantined.quarantined)
             assertNull(quarantined.round)
             assertTrue(quarantined.unnotifiedExclusions.isEmpty())
