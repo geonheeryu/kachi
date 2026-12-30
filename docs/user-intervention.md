@@ -30,7 +30,7 @@
   |---|---|
   | `MYSQL_ROOT_PASSWORD` | MySQL 컨테이너 |
   | `MYSQL_PASSWORD` | MySQL 컨테이너, user-service |
-  | `REDIS_PASSWORD` | Redis 컨테이너, user-service, notification-service, notification-worker |
+  | `REDIS_PASSWORD` | Redis 컨테이너, user-service, gateway, notification-service, notification-worker |
   | `KACHI_USER_BINDING_KEY` | user-service |
 
   - 값이 비면 컨테이너는 로그에, `app.sh`는 화면에 키 이름을 남기고 기동에 실패한다.
