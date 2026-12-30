@@ -11,6 +11,7 @@ import me.rgunny.kachi.ai.domain.outbox.AiOutbox
 import me.rgunny.kachi.ai.domain.story.AiStory
 import me.rgunny.kachi.ai.domain.story.AiStoryArticle
 import me.rgunny.kachi.ai.domain.story.StoryId
+import me.rgunny.kachi.ai.domain.story.StoryTitleKey
 import me.rgunny.kachi.ai.domain.summary.StoryDevelopmentKind
 import me.rgunny.kachi.ai.domain.summary.StorySummary
 
@@ -125,6 +126,10 @@ class InMemoryStoryStore :
             .filter { it.storyId == storyId && it.pending }
             .sortedBy { it.attachedAt }
             .take(limit)
+    }
+
+    override suspend fun existsTitle(storyId: StoryId, titleKey: StoryTitleKey): Boolean {
+        return articles.values.any { it.storyId == storyId && it.titleKey == titleKey }
     }
 
     override suspend fun findLatest(storyId: StoryId): StorySummary? {

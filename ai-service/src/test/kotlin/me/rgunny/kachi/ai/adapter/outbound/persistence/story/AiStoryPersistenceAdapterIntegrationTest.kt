@@ -16,6 +16,7 @@ import me.rgunny.kachi.ai.application.port.outbound.story.model.SummaryDueCondit
 import me.rgunny.kachi.ai.domain.keyword.AiKeyword
 import me.rgunny.kachi.ai.domain.story.AiStory
 import me.rgunny.kachi.ai.domain.story.StoryId
+import me.rgunny.kachi.ai.domain.story.StoryTitleKey
 import me.rgunny.kachi.ai.fixture.AiTestFixture
 import me.rgunny.kachi.ai.support.MongoIndexes
 import org.junit.jupiter.api.BeforeEach
@@ -126,6 +127,43 @@ class AiStoryPersistenceAdapterIntegrationTest : PersistenceAdapterIntegrationTe
     }
 
     @Nested
+    @DisplayName("같은 제목의 기사와 existsTitle()")
+    inner class RepeatedArticle {
+
+        @Test
+        @DisplayName("같은 제목의 기사는 저장하고 미요약 조회에서 뺀다")
+        fun skipRepeatedInPending() = runBlocking {
+            val story = AiTestFixture.aiStory()
+            articleAdapter.openStory(story, AiTestFixture.storyArticle())
+
+            val outcome = articleAdapter.attach(
+                article = AiTestFixture.storyArticle(newsId = newsId(1)).markRepeated(),
+                story = story.acceptRepeated(story.keywords, 2, now),
+                expectedVersion = story.version
+            )
+
+            assertEquals(RecordStoryArticleOutcome.RECORDED, outcome)
+            assertEquals(
+                listOf(AiTestFixture.NEWS_ID),
+                articleAdapter.findPendingByStory(AiTestFixture.STORY_ID, 10).map { it.newsId }
+            )
+            val stored = mongoTemplate.findById(newsId(1), AiStoryArticleMongoDocument::class.java).block()!!.toDomain()
+            assertTrue(stored.repeated)
+        }
+
+        @Test
+        @DisplayName("표기만 다른 제목은 같은 story 안에서만 찾는다")
+        fun findSameTitleInStory() = runBlocking {
+            articleAdapter.openStory(AiTestFixture.aiStory(), AiTestFixture.storyArticle(title = "\"NVIDIA\" 신제품 - 연합뉴스"))
+            val sameTitle = StoryTitleKey.of("NAVER", "nvidia 신제품")
+
+            assertTrue(articleAdapter.existsTitle(AiTestFixture.STORY_ID, sameTitle))
+            assertFalse(articleAdapter.existsTitle(AiTestFixture.OTHER_STORY_ID, sameTitle))
+            assertFalse(articleAdapter.existsTitle(AiTestFixture.STORY_ID, StoryTitleKey.of("NAVER", "nvidia 실적")))
+        }
+    }
+
+    @Nested
     @DisplayName("update()와 findSummaryDue()")
     inner class DueQuery {
 
@@ -139,6 +177,7 @@ class AiStoryPersistenceAdapterIntegrationTest : PersistenceAdapterIntegrationTe
             assertTrue(storyAdapter.update(summarized, expectedVersion = story.version))
             assertFalse(storyAdapter.update(summarized, expectedVersion = story.version))
             assertEquals(1, storyAdapter.findByStoryId(AiTestFixture.STORY_ID)?.latestVersion)
+            assertEquals(story.keywords, storyAdapter.findByStoryId(story.storyId)?.summarizedKeywords)
         }
 
         @Test
@@ -305,6 +344,32 @@ class AiStoryPersistenceAdapterIntegrationTest : PersistenceAdapterIntegrationTe
 
             assertTrue(applied)
             assertTrue(storyAdapter.findByStoryId(AiTestFixture.OTHER_STORY_ID)!!.merged)
+            assertEquals(2, articleAdapter.findPendingByStory(AiTestFixture.STORY_ID, 10).size)
+        }
+
+        @Test
+        @DisplayName("같은 제목의 기사는 흡수된 story에 남긴다")
+        fun leaveRepeatedArticle() = runBlocking {
+            val opened = AiTestFixture.aiStory(storyId = AiTestFixture.OTHER_STORY_ID)
+            articleAdapter.openStory(opened, AiTestFixture.storyArticle(newsId = newsId(1), storyId = AiTestFixture.OTHER_STORY_ID))
+            val absorbed = opened.acceptRepeated(opened.keywords, 2, now)
+            articleAdapter.attach(
+                article = AiTestFixture.storyArticle(newsId = newsId(3), storyId = AiTestFixture.OTHER_STORY_ID).markRepeated(),
+                story = absorbed,
+                expectedVersion = opened.version
+            )
+            val absorbing = AiTestFixture.aiStory()
+            articleAdapter.openStory(absorbing, AiTestFixture.storyArticle(newsId = newsId(2)))
+
+            storyAdapter.merge(
+                absorbed = absorbed.mergeInto(absorbing.storyId, now),
+                expectedAbsorbedVersion = absorbed.version,
+                absorbing = absorbing.absorb(1, absorbed.oldestPendingAt, absorbed.keywords, now),
+                expectedAbsorbingVersion = absorbing.version
+            )
+
+            val repeated = mongoTemplate.findById(newsId(3), AiStoryArticleMongoDocument::class.java).block()!!
+            assertEquals(AiTestFixture.OTHER_STORY_ID.value, repeated.storyId)
             assertEquals(2, articleAdapter.findPendingByStory(AiTestFixture.STORY_ID, 10).size)
         }
 

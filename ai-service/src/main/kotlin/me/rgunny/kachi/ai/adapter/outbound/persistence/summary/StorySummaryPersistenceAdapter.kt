@@ -67,9 +67,8 @@ class StorySummaryPersistenceAdapter(
                 // 1. 이 버전의 기사를 미요약에서 마킹으로 바꾼다. 수가 어긋나면 되돌린다(다른 실행의 개입).
                 val marked = mongoTemplate.updateMulti(
                     Query(
-                        Criteria.where("_id").`in`(summary.newNewsIds)
-                            .and("storyId").`is`(summary.storyId.value)
-                            .and("summarizedInVersion").isNull()
+                        AiStoryArticleMongoDocument.pendingOf(summary.storyId)
+                            .and("_id").`in`(summary.newNewsIds)
                     ),
                     Update.update("summarizedInVersion", summary.version),
                     AiStoryArticleMongoDocument::class.java
