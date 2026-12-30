@@ -50,7 +50,7 @@ class CollectNewsService(
         val keywords = command.keywords.ifEmpty {
             keywordReaderPort.findActiveKeywords()
         }
-        // 발췌문을 찾는 요청이 키워드 검색보다 먼저 쓰도록 발췌문을 주지 않는 provider를 앞에 둔다.
+        // 발췌문을 주지 않는 provider가 앞인 순서 (발췌문을 찾는 요청이 키워드 검색보다 요청 수를 먼저 씀)
         val providers = newsProviderPorts
             .filter { provider -> command.sources.isEmpty() || provider.source in command.sources }
             .sortedBy { it.providesExcerpt }
