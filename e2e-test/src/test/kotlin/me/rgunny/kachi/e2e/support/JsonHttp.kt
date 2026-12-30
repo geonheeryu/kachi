@@ -35,6 +35,13 @@ class JsonHttp(
         return client.send(request, HttpResponse.BodyHandlers.ofString()).body()
     }
 
+    /** 응답의 상태 코드와 본문을 읽는 함수. */
+    fun read(response: HttpResponse<String>): JsonHttpResponse {
+        val body = response.body()
+        val json = if (body.isBlank()) jsonMapper.createObjectNode() else jsonMapper.readTree(body)
+        return JsonHttpResponse(response.statusCode(), json, body)
+    }
+
     private fun publisher(body: Any?): HttpRequest.BodyPublisher {
         return if (body == null) {
             HttpRequest.BodyPublishers.noBody()
@@ -48,13 +55,6 @@ class JsonHttp(
         bearer?.let { builder.header("Authorization", "Bearer $it") }
         serviceToken?.let { builder.header("X-Internal-Token", it) }
         return read(client.send(builder.build(), HttpResponse.BodyHandlers.ofString()))
-    }
-
-    /** 응답의 상태 코드와 본문을 읽는 함수. */
-    fun read(response: HttpResponse<String>): JsonHttpResponse {
-        val body = response.body()
-        val json = if (body.isBlank()) jsonMapper.createObjectNode() else jsonMapper.readTree(body)
-        return JsonHttpResponse(response.statusCode(), json, body)
     }
 }
 

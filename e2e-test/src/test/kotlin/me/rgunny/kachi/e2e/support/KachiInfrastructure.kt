@@ -134,8 +134,6 @@ class KachiInfrastructure : AutoCloseable {
         return (result.stdout + result.stderr).trim()
     }
 
-    private fun loginSessionKey(sessionId: String): String = "gateway:session:sessions:$sessionId"
-
     override fun close() {
         listOf(qdrant, kafka, redis, mongo, mysql).forEach { it.stop() }
         network.close()
@@ -154,6 +152,8 @@ class KachiInfrastructure : AutoCloseable {
         }
         error("Mongo replica set did not elect a primary in 30s")
     }
+
+    private fun loginSessionKey(sessionId: String): String = "gateway:session:sessions:$sessionId"
 
     companion object {
         const val MYSQL_ALIAS = "mysql"

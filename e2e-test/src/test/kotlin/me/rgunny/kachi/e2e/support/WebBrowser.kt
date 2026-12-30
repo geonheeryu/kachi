@@ -5,7 +5,7 @@ import java.net.URLEncoder
 import java.util.Base64
 
 /**
- * 사용자의 브라우저가 gateway에 접속해 보내는 요청.
+ * gateway에 접속해 쿠키를 보관하는 사용자의 브라우저.
  */
 class WebBrowser(private val gatewayUrl: String, private val json: JsonHttp) {
     private val http = BrowserHttp()
