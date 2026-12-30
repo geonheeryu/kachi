@@ -11,12 +11,15 @@
   - 불렛·문단 안의 인라인 `예:`. 예시는 `  - 예:` 하위 불렛으로 내린다.
   - 문장이 셋 이상인 표 셀. 셀은 정의 한 문장과 구별·범위 한 문장까지다.
 
+ADR 참조 검사:
+  - 현행 문서(docs/decisions/와 experiments/ 밖의 .md)의 `ADR NNN` 꼴 번호와 `decisions/NNN-` 꼴 경로(NNN은 숫자 셋). 소스의 주석은 보지 않는다.
+
 줄표 검사(--staged):
   - 이번 커밋이 문서와 소스에 더한 줄의 줄표(U+2014). 옮기기만 한 줄과 병합 커밋은 보지 않는다.
   - 밖에서 온 글은 보지 않는다. 문서의 코드 블록, 코드 스팬, 큰따옴표 인용과 실험의 입력, 결과 데이터가 해당한다.
   - 소스에 옮긴 밖의 글은 줄표를 `\\u2014`로 적는다.
 
-ADR 목록 검사(docs/decisions/가 있을 때, ADR 043):
+ADR 목록 검사(docs/decisions/가 있을 때):
   - ADR 번호마다 파일이 하나이고, ADR 목록(docs/decisions/README.md)에 행이 하나 있다.
   - 행의 링크가 이 저장소의 경로면 목록 파일 기준의 상대 경로로 그 파일이 있다.
   - 요약의 대체 표기는 `(ADR NNN으로 대체)`·`(일부 ADR NNN으로 대체)` 꼴이고, 가리키는 ADR에 행이 있다.
@@ -132,6 +135,18 @@ QUOTED = re.compile(rf'"(?:[^"\n]|{SAME_BLOCK})*"|\u201c(?:[^\u201d\n]|{SAME_BLO
 HUNK_START = re.compile(r"^@@ -\S+ \+(\d+)")
 
 
+def adr_reference_errors(rels: list[str], read: Callable[[str], str | None]) -> list[str]:
+    """현행 문서가 ADR을 번호나 파일 경로로 가리키는 줄을 찾는다. 결정 기록과 실험 기록은 보지 않는다."""
+    errors = []
+    for rel in rels:
+        if rel.startswith(ADR_REFERENCE_EXEMPT):
+            continue
+        for no, line in enumerate((read(rel) or "").splitlines(), 1):
+            if ADR_REFERENCE.search(line):
+                errors.append(f"{rel}:{no} 현행 문서가 ADR을 가리킵니다: 지금의 동작만 적고 참조를 지우세요")
+    return errors
+
+
 def added_line_numbers(patch: str) -> list[int]:
     """`git diff -U0`의 출력에서 더한 줄의 번호를 읽는다."""
     numbers = []
@@ -200,6 +215,8 @@ def staged_em_dash_errors(root: Path) -> list[str]:
 
 ADR_DIR = "docs/decisions/"
 ADR_LEDGER = ADR_DIR + "README.md"
+ADR_REFERENCE = re.compile(r"\bADR[ -]?\d{3}|decisions/\d{3}-")
+ADR_REFERENCE_EXEMPT = (ADR_DIR, "experiments/")
 ADR_FILE = re.compile(r"^docs/decisions/(\d{3})-[^/]+\.md$")
 LEDGER_ROW = re.compile(r"^\|\s*\[(\d{3})\.[^\]]*\]\(([^)]+)\)\s*\|(.*)\|\s*$")
 LEDGER_SUPERSEDED = re.compile(r"\((?:일부 )?ADR (\d{3})(?:으로|로) 대체\)")
@@ -357,6 +374,7 @@ def check_default(root: Path, config_rel: str) -> list[str]:
         errors
         + line_limit_errors(allow, read_working_tree)
         + prose_errors(allow, tracked, read_working_tree)
+        + adr_reference_errors(tracked, read_working_tree)
         + adr_ledger_errors(adr_paths, read_working_tree)
         + adr_mark_errors(adr_paths, read_working_tree, tracked_exists(root))
     )
@@ -386,7 +404,7 @@ def check_staged(root: Path, config_rel: str) -> list[str]:
     if any(rel.startswith(ADR_DIR) for rel in staged):
         adr_paths = git_paths("ls-files", "--", ADR_DIR, cwd=root)
         ledger = adr_ledger_errors(adr_paths, read_index_any) + adr_mark_errors(adr_paths, read_index_any, tracked_exists(root))
-    return errors + line_limit_errors(allow, read_index) + prose_errors(allow, staged_docs, read_index) + staged_em_dash_errors(root) + ledger
+    return errors + line_limit_errors(allow, read_index) + prose_errors(allow, staged_docs, read_index) + adr_reference_errors(staged_docs, read_index) + staged_em_dash_errors(root) + ledger
 
 
 def main() -> None:
