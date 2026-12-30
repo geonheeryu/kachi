@@ -9,8 +9,12 @@ import org.apache.kafka.clients.consumer.ConsumerRecord
 import org.apache.kafka.clients.consumer.MockConsumer
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.extension.ExtendWith
+import org.springframework.boot.test.system.CapturedOutput
+import org.springframework.boot.test.system.OutputCaptureExtension
 import org.springframework.kafka.listener.ConsumerAwareRecordRecoverer
 import java.time.Duration
+import kotlin.test.assertContains
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertSame
@@ -79,6 +83,16 @@ class NotificationRoutingKafkaConfigTest {
 
         assertEquals(1, delegateCalls)
         assertEquals(1.0, dltCount())
+    }
+
+    @Test
+    @ExtendWith(OutputCaptureExtension::class)
+    @DisplayName("처리에 실패하면 레코드의 위치와 원인을 로그에 남긴다")
+    fun logFailure(output: CapturedOutput) {
+        NotificationRoutingKafkaConfig().failureLoggingListener().failedDelivery(record, failure, 4)
+
+        assertContains(output.all, "topic=ai.summary.created partition=0 offset=7 attempt=4")
+        assertContains(output.all, "IllegalStateException: routing failed")
     }
 
     @Test

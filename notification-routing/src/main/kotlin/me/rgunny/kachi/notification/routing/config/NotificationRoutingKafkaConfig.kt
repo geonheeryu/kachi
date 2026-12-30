@@ -7,6 +7,7 @@ import me.rgunny.kachi.notification.routing.adapter.monitoring.RetryingRecordTra
 import me.rgunny.kachi.notification.routing.domain.RoutingJobKind
 import org.apache.kafka.clients.consumer.ConsumerConfig
 import org.apache.kafka.common.TopicPartition
+import org.slf4j.LoggerFactory
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
 import org.springframework.kafka.config.ConcurrentKafkaListenerContainerFactory
@@ -15,6 +16,7 @@ import org.springframework.kafka.core.KafkaOperations
 import org.springframework.kafka.listener.ConsumerAwareRecordRecoverer
 import org.springframework.kafka.listener.DeadLetterPublishingRecoverer
 import org.springframework.kafka.listener.DefaultErrorHandler
+import org.springframework.kafka.listener.RetryListener
 import org.springframework.util.backoff.ExponentialBackOff
 
 /**
@@ -74,7 +76,21 @@ class NotificationRoutingKafkaConfig {
 
         return DefaultErrorHandler(recoverer, unboundedBackOff(properties.retry)).apply {
             addNotRetryableExceptions(InvalidAiEventMessageException::class.java)
-            setRetryListeners(retryingRecordTracker)
+            setRetryListeners(retryingRecordTracker, failureLoggingListener())
+        }
+    }
+
+    /**
+     * 처리에 실패할 때마다 원인을 로그로 남기는 listener를 만드는 함수.
+     *
+     * [DefaultErrorHandler]는 레코드를 재시도할 때 원인을 남기지 않는다.
+     */
+    fun failureLoggingListener(): RetryListener {
+        return RetryListener { record, exception, attempt ->
+            log.warn(
+                "ai event routing failed topic={} partition={} offset={} attempt={}",
+                record.topic(), record.partition(), record.offset(), attempt, exception,
+            )
         }
     }
 
@@ -120,5 +136,9 @@ class NotificationRoutingKafkaConfig {
             delegate.accept(record, consumer, exception)
             metrics.recordDlt()
         }
+    }
+
+    private companion object {
+        val log = LoggerFactory.getLogger(NotificationRoutingKafkaConfig::class.java)
     }
 }
