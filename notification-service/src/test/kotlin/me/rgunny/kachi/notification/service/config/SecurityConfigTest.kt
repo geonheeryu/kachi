@@ -2,6 +2,7 @@ package me.rgunny.kachi.notification.service.config
 
 import com.nimbusds.jwt.JWTClaimsSet
 import java.time.Clock
+import java.util.Base64
 import java.util.Date
 import kotlin.test.assertEquals
 import me.rgunny.kachi.notification.service.adapter.inbound.web.ApiPaths
@@ -73,6 +74,8 @@ class SecurityConfigTest {
         }
         assertEquals(HttpStatus.UNAUTHORIZED, call(issuer.token(signingKey = OTHER_KEY)), "다른 키로 서명한 토큰")
         assertEquals(HttpStatus.UNAUTHORIZED, call("not-a-jwt"), "JWT가 아닌 값")
+        val unknownAlgorithm = Base64.getUrlEncoder().withoutPadding().encodeToString("""{"alg":"X"}""".toByteArray())
+        assertEquals(HttpStatus.UNAUTHORIZED, call("$unknownAlgorithm.e30.AA"), "모르는 알고리즘을 적은 토큰")
     }
 
     @Test
