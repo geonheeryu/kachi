@@ -28,7 +28,7 @@
 
 ## 사용자 가입과 로그인
 
-모든 시나리오의 사용자는 Google OAuth2 stub으로 로그인해 가입하고, user-service가 발급한 access token을 쓴다. 토큰의 서명, claim, 발급 순서가 바뀌어도 테스트가 따로 흉내 낼 것이 없다.
+모든 시나리오의 사용자는 Google OAuth2 stub으로 로그인해 가입하고, user-service가 발급한 access token을 쓴다. `OAuthLoginBrowser`가 gateway의 역할도 해, 브라우저 난수의 해시를 콜백에 싣고 받은 로그인 코드를 토큰으로 바꾼다. 토큰의 서명, claim, 발급 순서가 바뀌어도 테스트가 따로 흉내 낼 것이 없다.
 
 - 반려한 안: user-service에 넘긴 키로 테스트가 access token을 만든다. 로그인을 거치지 않아 빠르지만, 토큰의 모양이 바뀔 때마다 테스트도 고쳐야 하고 로그인이 깨져도 드러나지 않는다.
 - 반려한 안: 테스트용 로그인 API를 user-service에 둔다. 토큰을 쉽게 받지만, 인증을 건너뛰는 경로가 배포하는 코드에 들어간다.
