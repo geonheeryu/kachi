@@ -12,7 +12,6 @@ import me.rgunny.kachi.ai.application.port.outbound.story.model.RecordStoryArtic
 import me.rgunny.kachi.ai.domain.story.AiStory
 import me.rgunny.kachi.ai.domain.story.AiStoryArticle
 import me.rgunny.kachi.ai.domain.story.StoryId
-import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
 
 /**
@@ -135,8 +134,6 @@ class RecordStoryArticleService(
     }
 
     private companion object {
-        val log = LoggerFactory.getLogger(RecordStoryArticleService::class.java)
-
         /** CAS 경합 재시도 상한. */
         const val MAX_CAS_ATTEMPTS = 3
     }

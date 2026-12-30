@@ -83,7 +83,7 @@ key는 storyId다.
 | `STORY_SPLIT_REQUESTED` | `ai.story.split-requested` | `AiStorySplitRequestedEvent`(schemaVersion 2) |
 | `STORY_QUARANTINED` | `ai.story.quarantined` | `AiStoryQuarantinedEvent` |
 
-outbox 행은 요약 버전이나 격리 전이와 같은 트랜잭션에서 쓴다. `NO_CHANGE` 버전은 이벤트가 없어 행을 남기지 않는다.
+outbox 행은 요약 버전이나 격리 전이와 같은 트랜잭션에서 쓴다.
 
 발행 스위치는 둘이다.
 

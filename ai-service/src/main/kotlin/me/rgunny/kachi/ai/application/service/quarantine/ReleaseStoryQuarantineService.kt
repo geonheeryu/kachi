@@ -35,7 +35,7 @@ class ReleaseStoryQuarantineService(
         val now = Instant.now(clock)
         logRelease(quarantine)
 
-        // 3. 연속 실패 누적은 도메인이 0으로 되돌린다. 다음 트리거부터 다시 대상에 들어온다.
+        // 3. 연속 실패 누적은 도메인이 0으로 되돌린다.
         val released = storyQuarantinePersistencePort.save(quarantine.release(now))
 
         return ReleaseStoryQuarantineResult(

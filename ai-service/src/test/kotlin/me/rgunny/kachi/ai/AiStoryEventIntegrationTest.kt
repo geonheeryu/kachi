@@ -17,6 +17,9 @@ import me.rgunny.kachi.ai.adapter.outbound.persistence.story.AiStoryMongoDocumen
 import me.rgunny.kachi.ai.application.port.inbound.outbox.RelayAiOutboxUseCase
 import me.rgunny.kachi.ai.application.port.outbound.llm.LlmProviderAdminPort
 import me.rgunny.kachi.ai.application.port.outbound.llm.LlmProviderPort
+import me.rgunny.kachi.ai.application.port.outbound.outbox.AiOutboxEventSerializer
+import me.rgunny.kachi.ai.application.port.outbound.outbox.model.StorySummaryCreatedEvent
+import me.rgunny.kachi.ai.contract.AiSummaryCreatedEvent
 import me.rgunny.kachi.ai.domain.llm.LlmModel
 import me.rgunny.kachi.ai.domain.outbox.AiOutboxClaim
 import me.rgunny.kachi.ai.domain.outbox.AiOutboxStatus
@@ -80,6 +83,9 @@ class AiStoryEventIntegrationTest {
 
     @Autowired
     private lateinit var jsonMapper: JsonMapper
+
+    @Autowired
+    private lateinit var serializer: AiOutboxEventSerializer
 
     @Autowired
     private lateinit var meterRegistry: MeterRegistry
@@ -188,10 +194,11 @@ class AiStoryEventIntegrationTest {
     }
 
     @Test
-    @DisplayName("발행 중에 멈춘 행은 회수되어 broker까지 간다")
+    @DisplayName("발행 중에 멈춘 행은 회수되어 소비자의 계약대로 broker까지 간다")
     fun recoverStalePublishingRow() = runBlocking {
-        val key = UUID.randomUUID().toString()
-        val payload = """{"schemaVersion":2,"storyId":"$key"}"""
+        val summary = AiTestFixture.storySummary(storyId = StoryId.of(UUID.randomUUID()))
+        val key = summary.storyId.value.toString()
+        val payload = serializer.serialize(StorySummaryCreatedEvent.from(summary, earliestCollectedAt = AiTestFixture.NOW))
         val staleClaimedAt = Instant.now().minus(Duration.ofMinutes(10))
         outboxCollection.insert(
             AiTestFixture.restoredOutbox(
@@ -218,7 +225,9 @@ class AiStoryEventIntegrationTest {
 
         assertEquals(AiOutboxStatus.PUBLISHED.name, outboxCollection.findAll().single().status)
         val record = recordsOf(AiTestFixture.EVENT_TOPIC_SUMMARY_CREATED, key = key, expected = 1).single()
-        assertEquals(payload, record.value())
+        val event = jsonMapper.readValue(record.value(), AiSummaryCreatedEvent::class.java)
+        assertEquals(summary.id.value.toString(), event.summaryId)
+        assertEquals(key, event.storyId)
     }
 
     @Test
