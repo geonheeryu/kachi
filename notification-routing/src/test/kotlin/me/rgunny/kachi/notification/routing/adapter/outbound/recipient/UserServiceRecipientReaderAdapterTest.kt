@@ -80,11 +80,13 @@ class UserServiceRecipientReaderAdapterTest {
         @Test
         @DisplayName("keywords가 비었거나 100개를 넘으면 요청하지 않고 거부한다")
         fun rejectKeywordCount() = runBlocking {
-            val adapter = adapterOf(jsonExchangeFunction(subscribersJson))
+            val exchange = CapturingExchangeFunction(subscribersJson)
+            val adapter = adapterOf(exchange)
 
             assertFailsWith<IllegalArgumentException> { adapter.findSubscribers(emptySet(), null) }
             assertFailsWith<IllegalArgumentException> { adapter.findSubscribers((1..101).map { "k$it" }.toSet(), null) }
-            Unit
+
+            assertEquals(0, exchange.requestCount)
         }
 
         @Test

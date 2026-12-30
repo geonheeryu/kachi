@@ -14,7 +14,11 @@ internal data class SubscriberCursor(
         require(pageCursor == null || pageCursor.isNotBlank()) { "pageCursor must not be blank" }
     }
 
-    /** `{묶음 번호}:{페이지 커서}`로 바꾸는 함수. 묶음의 첫 페이지면 콜론 뒤가 비어 있다. */
+    /**
+     * `{묶음 번호}:{페이지 커서}`로 바꾸는 함수.
+     *
+     * 묶음의 첫 페이지면 콜론 뒤가 비어 있다.
+     */
     fun encode(): String = "$batch$SEPARATOR${pageCursor.orEmpty()}"
 
     companion object {
@@ -22,7 +26,11 @@ internal data class SubscriberCursor(
 
         val FIRST = SubscriberCursor(batch = 0, pageCursor = null)
 
-        /** [encode]의 결과를 되돌리는 함수. 페이지 커서에는 콜론이 들어 있을 수 있다. */
+        /**
+         * [encode]의 결과를 되돌리는 함수.
+         *
+         * 페이지 커서에는 콜론이 들어 있을 수 있다.
+         */
         fun decode(value: String): SubscriberCursor {
             val batch = value.substringBefore(SEPARATOR, missingDelimiterValue = "").toIntOrNull()
             requireNotNull(batch) { "invalid subscriber cursor. cursor=$value" }
