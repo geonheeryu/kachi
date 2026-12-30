@@ -32,9 +32,9 @@
 
 ## 결과
 
-2026-12-30에 MongoDB 7.0.40을 CPU 2개, 메모리 2GB, 저장소 cache 1GB의 컨테이너로 띄워 쟀다(Apple Silicon 10코어, 32GB). 세 번 쟀고 값은 세 번의 범위다. 원본은 `results/summary.json`이다.
+2026-12-30에 MongoDB 7.0.40을 CPU 2개, 메모리 2GB, 저장소 cache 1GB의 컨테이너로 띄워 쟀다(Apple Silicon 10코어, 32GB). 세 번 쟀고 값은 세 번의 범위다. 집계 결과는 `results/summary.json`이다.
 
-처음 잰 세 번은 다른 시험과 겹쳤다. 값을 읽기 전에 버리기로 정하고 다시 쟀다. 겹친 세 번은 `overlapped`에 있고 판정은 같다.
+예측을 적은 뒤 문서 20,000건으로 한 번 돌려 스크립트를 점검했다. 본 측정에서 처음 잰 세 번은 다른 시험과 겹쳤다. 값을 읽기 전에 버리기로 정하고 다시 쟀다. 겹친 세 번은 `overlapped`에 있고 판정은 같다.
 
 | 앞에 있는 건수 | offset이 읽은 key | cursor가 읽은 key | offset p50 | cursor p50 | 비 |
 | --- | --- | --- | --- | --- | --- |
@@ -66,5 +66,5 @@
 Docker가 필요하다. 출력 하나가 `results/summary.json`의 배열 원소 하나다.
 
 ```sh
-./scripts/run.sh > "$HOME/.local/state/experiments/list-paging/run1.json"
+./scripts/run.sh > "$HOME/.local/state/experiments/list-paging/$(date +%m%d-%H%M).json"
 ```
