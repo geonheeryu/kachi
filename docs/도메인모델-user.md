@@ -216,7 +216,7 @@ _Aggregate Root_
 
 _Value Object_
 
-- `value`: 앞에 알고리즘의 이름이 붙은 해시. 알고리즘은 bcrypt다
+- `value`: 앞에 알고리즘의 이름이 붙은 해시. 새 해시는 bcrypt로 만든다 (어댑터가 정한다)
   - 예: `{bcrypt}$2a$12$...`
 - `of()`: 알고리즘의 이름이 없는 값은 받지 않는다. 255자 이하.
 - `toString()`: 값을 가린다.
