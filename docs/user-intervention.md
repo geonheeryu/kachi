@@ -16,6 +16,7 @@
 | 8 | 자동 병합과 루프 실행기의 GitHub App, Slack 설정 | 저장소마다 한 번 |
 | 9 | 2단 채점 세트의 실행 | 2단의 지침, 모델, 구성을 바꾸는 PR마다 |
 | 10 | 웹 화면을 빌드하고 시험할 도구 | 머신마다 한 번 |
+| 11 | Naver 검색 API의 새 조건 적용 | 2027-01-25에 한 번, key를 옮길 때 한 번 |
 
 ## 1. `.env`·`.env.<profile>`의 실제 값
 
@@ -233,3 +234,12 @@ Claude Code 세션은 채점을 대신 돌리지 않는다. 세션 안에서 부
 - [ ] Google Chrome을 설치한다. 브라우저 시험은 설치된 Chrome을 쓰고 따로 내려받지 않는다.
 
 둘 가운데 하나라도 없으면 `./gradlew test`의 `:web:test`가 실패한다. `preflight.py`는 이 둘을 확인하지 않는다.
+
+## 11. Naver 검색 API의 새 조건 적용
+
+2027-01-25 16시부터 Naver는 `display=100`과 `sort=date`를 400으로 거절한다. 그 전에 새 조건으로 바꾸지 않으면 Naver 기사가 들어오지 않는다.
+
+1. 2027-01-25 16시 직전에 이슈 #307의 마지막 단계(20건, 관련도순) PR을 병합한다. 먼저 병합하면 최신순으로 받던 새 기사를 그만큼 일찍 잃는다.
+2. collector-service를 다시 기동한다.
+3. 16시 뒤에 `curl "http://localhost:8082/api/v1/internal/providers/news/NAVER/health?keyword=NVIDIA"`로 연결을 확인한다.
+4. 개발자센터의 key는 2027-06-30까지만 쓸 수 있다. 그 전에 NAVER API HUB에서 key를 발급받는다.
