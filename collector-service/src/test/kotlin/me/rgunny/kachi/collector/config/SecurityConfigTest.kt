@@ -3,6 +3,7 @@ package me.rgunny.kachi.collector.config
 import com.nimbusds.jwt.JWTClaimsSet
 import me.rgunny.kachi.collector.adapter.inbound.web.ApiPaths
 import me.rgunny.kachi.collector.adapter.inbound.web.CollectorOutboxAdminController
+import me.rgunny.kachi.collector.adapter.inbound.web.security.UnauthenticatedEntryPoint
 import me.rgunny.kachi.collector.fake.RecordingFindCollectorOutboxesUseCase
 import me.rgunny.kachi.collector.fake.RecordingRecoverCollectorOutboxUseCase
 import me.rgunny.kachi.collector.fixture.CollectorTestFixture.NOW
@@ -20,6 +21,7 @@ import org.springframework.boot.test.context.TestConfiguration
 import org.springframework.boot.webflux.test.autoconfigure.WebFluxTest
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Import
+import org.springframework.http.HttpHeaders
 import org.springframework.http.HttpMethod
 import org.springframework.http.HttpStatus
 import org.springframework.test.context.DynamicPropertyRegistry
@@ -31,7 +33,12 @@ import kotlin.test.assertEquals
 
 @WebFluxTest(controllers = [CollectorOutboxAdminController::class])
 @ImportAutoConfiguration(ReactiveWebSecurityAutoConfiguration::class)
-@Import(ApiVersionConfig::class, SecurityConfig::class, SecurityConfigTest.TestBeans::class)
+@Import(
+    ApiVersionConfig::class,
+    SecurityConfig::class,
+    UnauthenticatedEntryPoint::class,
+    SecurityConfigTest.TestBeans::class
+)
 @DisplayName("SecurityConfig")
 class SecurityConfigTest @Autowired constructor(private val webTestClient: WebTestClient) {
 
@@ -47,9 +54,16 @@ class SecurityConfigTest @Autowired constructor(private val webTestClient: WebTe
     }
 
     @Test
-    @DisplayName("토큰이 없으면 401이다")
+    @DisplayName("토큰이 없거나 유효하지 않으면 401과 공통 오류 본문으로 답한다")
     fun rejectMissingToken() {
-        assertEquals(HttpStatus.UNAUTHORIZED, call(token = null))
+        listOf(null, issuer.token(signingKey = OTHER_KEY), "not-a-jwt").forEach { token ->
+            webTestClient.get().uri(ApiPaths.V1_ADMIN_COLLECTOR_OUTBOXES)
+                .headers { headers -> token?.let(headers::setBearerAuth) }
+                .exchange()
+                .expectStatus().isUnauthorized
+                .expectHeader().valueEquals(HttpHeaders.WWW_AUTHENTICATE, "Bearer")
+                .expectBody().jsonPath("$.error.code").isEqualTo("ACCESS_TOKEN_REQUIRED")
+        }
     }
 
     @Test

@@ -3,6 +3,7 @@ package me.rgunny.kachi.collector.config
 import io.netty.channel.ChannelOption
 import me.rgunny.kachi.collector.adapter.inbound.web.ApiPaths
 import me.rgunny.kachi.collector.adapter.inbound.web.security.SignedTokenConverter
+import me.rgunny.kachi.collector.adapter.inbound.web.security.UnauthenticatedEntryPoint
 import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.boot.security.oauth2.server.resource.autoconfigure.reactive.JwkSetUriReactiveJwtDecoderBuilderCustomizer
 import org.springframework.context.annotation.Bean
@@ -28,7 +29,10 @@ class SecurityConfig {
 
     /** 운영 API를 관리자의 access token으로만 여는 filter chain을 만드는 함수. */
     @Bean
-    fun securityWebFilterChain(http: ServerHttpSecurity): SecurityWebFilterChain {
+    fun securityWebFilterChain(
+        http: ServerHttpSecurity,
+        unauthenticatedEntryPoint: UnauthenticatedEntryPoint
+    ): SecurityWebFilterChain {
         return http
             // 쿠키를 쓰지 않는 API
             .csrf { it.disable() }
@@ -42,7 +46,10 @@ class SecurityConfig {
                     .pathMatchers(ApiPaths.V1_ADMIN_ANY).hasRole(ADMIN_ROLE)
                     .anyExchange().denyAll()
             }
-            .oauth2ResourceServer { it.bearerTokenConverter(SignedTokenConverter()).jwt { } }
+            .exceptionHandling { it.authenticationEntryPoint(unauthenticatedEntryPoint) }
+            .oauth2ResourceServer {
+                it.bearerTokenConverter(SignedTokenConverter()).authenticationEntryPoint(unauthenticatedEntryPoint).jwt { }
+            }
             .build()
     }
 
