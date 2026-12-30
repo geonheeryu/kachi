@@ -9,6 +9,7 @@ import me.rgunny.kachi.user.adapter.inbound.web.security.JwtAuthenticationFilter
 import me.rgunny.kachi.user.adapter.inbound.web.security.ServiceCaller
 import me.rgunny.kachi.user.adapter.inbound.web.security.ServiceTokenAuthenticationFilter
 import me.rgunny.kachi.user.adapter.inbound.web.security.ServiceTokenCallers
+import me.rgunny.kachi.user.adapter.inbound.web.security.ServiceTokenRejectionHandler
 import me.rgunny.kachi.user.adapter.inbound.web.security.UnauthenticatedEntryPoint
 import me.rgunny.kachi.user.application.port.inbound.auth.AuthenticateAccessTokenUseCase
 import org.springframework.context.annotation.Bean
@@ -16,13 +17,11 @@ import org.springframework.context.annotation.Configuration
 import org.springframework.core.Ordered
 import org.springframework.core.annotation.Order
 import org.springframework.http.HttpMethod
-import org.springframework.http.HttpStatus
 import org.springframework.security.config.annotation.web.builders.HttpSecurity
 import org.springframework.security.config.http.SessionCreationPolicy
 import org.springframework.security.oauth2.client.web.AuthorizationRequestRepository
 import org.springframework.security.oauth2.core.endpoint.OAuth2AuthorizationRequest
 import org.springframework.security.web.SecurityFilterChain
-import org.springframework.security.web.authentication.HttpStatusEntryPoint
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter
 
 @Configuration
@@ -37,7 +36,8 @@ class SecurityConfig {
     @Order(Ordered.HIGHEST_PRECEDENCE)
     fun internalSecurityFilterChain(
         http: HttpSecurity,
-        serviceTokenCallers: ServiceTokenCallers
+        serviceTokenCallers: ServiceTokenCallers,
+        serviceTokenRejectionHandler: ServiceTokenRejectionHandler
     ): SecurityFilterChain {
         http
             .securityMatcher(ApiPaths.ALL_VERSIONS_INTERNAL_ANY)
@@ -45,7 +45,11 @@ class SecurityConfig {
             .sessionManagement { it.sessionCreationPolicy(SessionCreationPolicy.STATELESS) }
             .formLogin { it.disable() }
             .httpBasic { it.disable() }
-            .exceptionHandling { it.authenticationEntryPoint(HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED)) }
+            .exceptionHandling { exceptions ->
+                exceptions
+                    .authenticationEntryPoint(serviceTokenRejectionHandler)
+                    .accessDeniedHandler(serviceTokenRejectionHandler)
+            }
             .authorizeHttpRequests { requests ->
                 requests
                     .requestMatchers(HttpMethod.GET, ApiPaths.V1_INTERNAL_ACTIVE_KEYWORDS)

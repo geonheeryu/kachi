@@ -209,8 +209,8 @@ internal API는 `/api/v1/internal/**`이며 서비스 토큰을 `X-Internal-Toke
 | `GET /internal/users/{userId}/channel-bindings/{channel}` | notification-worker |
 | `POST /internal/channel-bindings/telegram/link` | Telegram 봇 수신기 |
 
-토큰이 없거나 모르는 값이면 `401`, 호출자에게 허락되지 않은 API면 `403`이다. 두 응답에는 본문이 없다.
-그 밖의 응답은 모두 `{ "success", "data", "error" }`로 감싼다.
+토큰이 없거나 모르는 값이면 `401 SERVICE_TOKEN_REQUIRED`, 호출자에게 허락되지 않은 API면 `403 SERVICE_CALLER_NOT_ALLOWED`다.
+응답은 모두 `{ "success", "data", "error" }`로 감싼다.
 
 활성 키워드 조회 — collector-service·ai-service가 호출한다:
 
@@ -403,7 +403,7 @@ Schema 변경은 Flyway migration으로 관리하고, JPA `ddl-auto`는 `validat
 | `kachi.jwt.additional-public-keys` | `KACHI_JWT_ADDITIONAL_PUBLIC_KEYS` | 서명 키를 바꾸는 동안 함께 쓸 공개 키. SubjectPublicKeyInfo DER을 base64로 표기하고 쉼표로 이어 둘까지 |
 | `kachi.admin.login-id` | `KACHI_ADMIN_LOGIN_ID` | 관리자의 로그인 아이디. 영문자, 숫자, `.`, `_`, `-`로 50자 이하. 대소문자는 구분하지 않는다 |
 | `kachi.admin.password` | `KACHI_ADMIN_PASSWORD` | 관리자의 비밀번호. 15자 이상, UTF-8로 72바이트 이하 |
-| `kachi.service-token-hashes.{collector,ai,routing,worker}` | `KACHI_SERVICE_TOKEN_HASH_{COLLECTOR,AI,ROUTING,WORKER}` | 호출자의 서비스 토큰을 SHA-256으로 계산한 16진수 해시. 쉼표로 이어 둘까지. 없으면 기동하지 않는다 |
+| `kachi.service-token-hashes.{collector,ai,routing,worker}` | `KACHI_SERVICE_TOKEN_HASH_{COLLECTOR,AI,ROUTING,WORKER}` | 호출자의 서비스 토큰을 SHA-256으로 계산한 16진수 해시. 쉼표로 이어 둘까지이고 비우면 기동하지 않는다 |
 | `kachi.service-token-hashes.telegram-binding` | `KACHI_SERVICE_TOKEN_HASH_TELEGRAM_BINDING` | Telegram 봇 수신기의 해시. 비우면 Telegram 연결 API의 요청을 모두 거부한다 |
 | `kachi.oauth2.cookie-secret` | `KACHI_OAUTH2_COOKIE_SECRET` | 소셜 로그인 쿠키를 서명하는 키. base64로 표기한 32바이트 이상 |
 | `kachi.oauth2.success-redirect-uri` | `KACHI_OAUTH2_SUCCESS_REDIRECT_URI` | OAuth2 로그인 뒤 token이나 실패 사유를 넘길 frontend 주소 |

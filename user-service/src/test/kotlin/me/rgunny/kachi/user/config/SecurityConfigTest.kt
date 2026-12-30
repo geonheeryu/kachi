@@ -14,6 +14,7 @@ import me.rgunny.kachi.user.adapter.inbound.web.fake.WebMvcFakeUseCaseConfig
 import me.rgunny.kachi.user.adapter.inbound.web.security.ServiceCaller
 import me.rgunny.kachi.user.adapter.inbound.web.security.ServiceTokenAuthenticationFilter
 import me.rgunny.kachi.user.adapter.inbound.web.security.ServiceTokenCallers
+import me.rgunny.kachi.user.adapter.inbound.web.security.ServiceTokenRejectionHandler
 import me.rgunny.kachi.user.adapter.inbound.web.security.UnauthenticatedEntryPoint
 import me.rgunny.kachi.user.adapter.outbound.auth.JwtKeySet
 import me.rgunny.kachi.user.adapter.outbound.auth.JwtTokenProvider
@@ -62,6 +63,7 @@ import java.time.Clock
 import java.time.Duration
 import java.util.HexFormat
 import java.util.UUID
+import kotlin.test.assertContains
 import kotlin.test.assertEquals
 
 @WebMvcTest(
@@ -87,6 +89,7 @@ import kotlin.test.assertEquals
     ApiVersionConfig::class,
     SecurityConfig::class,
     UnauthenticatedEntryPoint::class,
+    ServiceTokenRejectionHandler::class,
     SecurityConfigTest.JwtTestConfig::class,
     WebMvcFakeOAuth2Config::class,
     WebMvcFakeUseCaseConfig::class
@@ -414,6 +417,18 @@ class SecurityConfigTest @Autowired constructor(
             }
         }
 
+        @Test
+        @DisplayName("거부한 응답은 공통 오류 본문으로 사유를 싣는다")
+        fun respondErrorCode() {
+            val withoutToken = mockMvc.get(USERS).andReturn().response
+            val byAnotherCaller = mockMvc.get(USERS) {
+                header(ServiceTokenAuthenticationFilter.HEADER, ServiceCaller.AI.name)
+            }.andReturn().response
+
+            assertContains(withoutToken.contentAsString, "\"code\":\"SERVICE_TOKEN_REQUIRED\"")
+            assertContains(byAnotherCaller.contentAsString, "\"code\":\"SERVICE_CALLER_NOT_ALLOWED\"")
+        }
+
         @ParameterizedTest
         @EnumSource(UserRole::class)
         @DisplayName("로그인 토큰만으로는 401이다")
@@ -539,6 +554,7 @@ class SecurityConfigTest @Autowired constructor(
     }
 
     private companion object {
+        const val USERS = "/api/v1/internal/users?role=ADMIN"
         const val RECIPIENTS_SEARCH = "/api/v1/internal/subscriptions/recipients/search"
         const val TELEGRAM_LINK = "/api/v1/internal/channel-bindings/telegram/link"
 
@@ -546,7 +562,7 @@ class SecurityConfigTest @Autowired constructor(
         val INTERNAL_APIS = mapOf(
             (HttpMethod.GET to "/api/v1/internal/keywords/active") to setOf(ServiceCaller.COLLECTOR, ServiceCaller.AI),
             (HttpMethod.POST to RECIPIENTS_SEARCH) to setOf(ServiceCaller.ROUTING),
-            (HttpMethod.GET to "/api/v1/internal/users?role=ADMIN") to setOf(ServiceCaller.ROUTING),
+            (HttpMethod.GET to USERS) to setOf(ServiceCaller.ROUTING),
             (HttpMethod.GET to "/api/v1/internal/users/${UUID.randomUUID()}/channel-bindings/SLACK") to setOf(ServiceCaller.WORKER),
             (HttpMethod.POST to TELEGRAM_LINK) to setOf(ServiceCaller.TELEGRAM_BINDING)
         )

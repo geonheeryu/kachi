@@ -1,5 +1,7 @@
 package me.rgunny.kachi.user.config
 
+import java.security.MessageDigest
+import java.util.HexFormat
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
@@ -75,6 +77,17 @@ class ServiceTokenHashPropertiesTest {
         )
     }
 
+    @Test
+    @DisplayName("빈 토큰의 해시면 기동하지 않는다")
+    fun rejectEmptyTokenHash() {
+        val emptyTokenHash = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(ByteArray(0)))
+
+        assertRejected(
+            ServiceTokenHashProperties.EMPTY_TOKEN_MESSAGE,
+            VARIABLES + ("KACHI_SERVICE_TOKEN_HASH_WORKER" to emptyTokenHash)
+        )
+    }
+
     private fun assertRejected(message: String, variables: Map<String, Any>): Throwable {
         val cause = generateSequence<Throwable>(assertFailsWith<BindException> { bind(variables) }) { it.cause }.last()
 
@@ -82,7 +95,6 @@ class ServiceTokenHashPropertiesTest {
         return cause
     }
 
-    /** [variables]를 유일한 환경변수 출처로 두고 `application.yaml`의 해시를 바인딩하는 함수. */
     private fun bind(variables: Map<String, Any>): ServiceTokenHashProperties {
         val sources = MutablePropertySources()
         sources.addFirst(MapPropertySource("variables", variables))
