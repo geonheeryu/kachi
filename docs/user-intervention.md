@@ -54,7 +54,7 @@
 
 이슈 #260에서 소셜 로그인 쿠키를 `KACHI_OAUTH2_COOKIE_SECRET`으로 서명하는 PR을 병합하기 전에 모두 넣는다. 쿠키의 비밀 값은 그 PR부터, 나머지 필수 값은 그 값을 읽는 PR부터 없으면 `local`에서도 받는 서비스가 기동하지 않는다.
 
-1. 저장소 루트에서 아래 명령을 한 번 실행한다. `KACHI_ADMIN_LOGIN_ID`와 `KACHI_JWT_ADDITIONAL_PUBLIC_KEYS`를 뺀 15개를 만들어 `.env.local` 끝에 붙이고, 파일을 본인만 읽을 수 있게 한다. 값은 화면에 나오지 않는다. 만들 키 가운데 하나라도 값이 이미 있으면 붙이지 않는다.
+1. 저장소 루트에서 아래 명령을 한 번 실행한다. `KACHI_ADMIN_LOGIN_ID`와 `KACHI_JWT_ADDITIONAL_PUBLIC_KEYS`를 뺀 17개를 만들어 `.env.local` 끝에 붙이고, 파일을 본인만 읽을 수 있게 한다. 값은 화면에 나오지 않는다. 만들 키 가운데 하나라도 값이 이미 있으면 붙이지 않는다.
 2. `.env.local`에 `KACHI_ADMIN_LOGIN_ID`를 적는다. 영문자, 숫자, `.`, `_`, `-`로 50자까지 쓸 수 있다.
    - 예: `KACHI_ADMIN_LOGIN_ID=kachi-ops`
 
@@ -78,6 +78,21 @@ chmod 600 .env.local
 ```
 
 값을 다시 만들 때는 옛 줄을 지운 뒤 실행한다.
+
+다른 값은 이미 있고 gateway의 토큰과 해시만 없으면 아래 명령으로 그 둘만 붙인다.
+
+```sh
+(
+  if grep -Eq '^KACHI_SERVICE_TOKEN_(HASH_)?GATEWAY=.' .env.local; then
+    echo "gateway의 값이 .env.local에 이미 있다" >&2
+    exit 1
+  fi
+  token="$(openssl rand -hex 32)"
+  echo
+  echo "KACHI_SERVICE_TOKEN_GATEWAY=$token"
+  echo "KACHI_SERVICE_TOKEN_HASH_GATEWAY=$(printf %s "$token" | openssl dgst -sha256 -r | cut -d ' ' -f 1)"
+) >> .env.local
+```
 
 | 키 | 값 | 받는 쪽 | 필수 |
 | --- | --- | --- | --- |
