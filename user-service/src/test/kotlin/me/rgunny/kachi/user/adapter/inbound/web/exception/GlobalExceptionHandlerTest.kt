@@ -89,6 +89,7 @@ class GlobalExceptionHandlerTest @Autowired constructor(
 
     @BeforeEach
     fun setUp() {
+        exchangeLoginCodeUseCase.exception = null
         refreshTokenUseCase.exception = null
         registerSubscriptionUseCase.exception = null
         updateSubscriptionUseCase.exception = null
