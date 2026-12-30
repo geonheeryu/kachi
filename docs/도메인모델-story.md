@@ -240,6 +240,7 @@ _Value Object_
 
 - `code`: `InferenceFailureCode`(귀속·transient 내장), `target`: `InferenceTarget`(`EMBEDDING`·`JUDGE`), `message`, `statusCode?`
 - INPUT 귀속(400·413·422)은 기사 결함으로 DLT, 나머지는 재시도 대상이다
+- 임베딩 서버가 단위 벡터가 아닌 값을 주면 추론 실패이고 재시도 대상이다
 
 ### 후보 색인 실패(CandidateIndexFailure)
 
