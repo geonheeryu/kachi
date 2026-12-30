@@ -16,16 +16,20 @@ import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
+import org.springframework.boot.security.oauth2.server.resource.autoconfigure.reactive.ReactiveOAuth2ResourceServerAutoConfiguration
 import org.springframework.boot.test.context.TestConfiguration
 import org.springframework.boot.webflux.test.autoconfigure.WebFluxTest
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Import
 import org.springframework.test.web.reactive.server.WebTestClient
 
-@WebFluxTest(controllers = [InternalStoryIndexController::class])
-@Import(ApiVersionConfig::class, InternalStoryIndexControllerTest.TestBeans::class)
-@DisplayName("InternalStoryIndexController")
-class InternalStoryIndexControllerTest {
+@WebFluxTest(
+    controllers = [StoryIndexAdminController::class],
+    excludeAutoConfiguration = [ReactiveOAuth2ResourceServerAutoConfiguration::class]
+)
+@Import(ApiVersionConfig::class, StoryIndexAdminControllerTest.TestBeans::class)
+@DisplayName("StoryIndexAdminController")
+class StoryIndexAdminControllerTest {
 
     @Autowired
     private lateinit var webTestClient: WebTestClient
@@ -43,7 +47,7 @@ class InternalStoryIndexControllerTest {
     @DisplayName("재구축을 시작하면 시작 여부만 응답한다")
     fun startRebuild() {
         val body = webTestClient.post()
-            .uri(ApiPaths.V1_INTERNAL_STORY_INDEX_REBUILD)
+            .uri(ApiPaths.V1_ADMIN_STORY_INDEX_REBUILD)
             .exchange()
             .expectStatus().isOk
             .expectBody(String::class.java)
@@ -61,7 +65,7 @@ class InternalStoryIndexControllerTest {
         lock.outcome = AlreadyHeldExecutionLockOutcome(ExecutionLockHolder(acquiredAt = NOW, owner = "other"))
 
         val body = webTestClient.post()
-            .uri(ApiPaths.V1_INTERNAL_STORY_INDEX_REBUILD)
+            .uri(ApiPaths.V1_ADMIN_STORY_INDEX_REBUILD)
             .exchange()
             .expectStatus().isEqualTo(ErrorCode.INDEX_REBUILD_ALREADY_RUNNING.status)
             .expectBody(String::class.java)
@@ -77,7 +81,7 @@ class InternalStoryIndexControllerTest {
         lock.outcome = UnavailableExecutionLockOutcome(IllegalStateException("lock store unavailable"))
 
         webTestClient.post()
-            .uri(ApiPaths.V1_INTERNAL_STORY_INDEX_REBUILD)
+            .uri(ApiPaths.V1_ADMIN_STORY_INDEX_REBUILD)
             .exchange()
             .expectStatus().isEqualTo(ErrorCode.INDEX_REBUILD_LOCK_UNAVAILABLE.status)
     }

@@ -31,16 +31,20 @@ import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
+import org.springframework.boot.security.oauth2.server.resource.autoconfigure.reactive.ReactiveOAuth2ResourceServerAutoConfiguration
 import org.springframework.boot.test.context.TestConfiguration
 import org.springframework.boot.webflux.test.autoconfigure.WebFluxTest
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Import
 import org.springframework.test.web.reactive.server.WebTestClient
 
-@WebFluxTest(controllers = [InternalStoryController::class])
-@Import(ApiVersionConfig::class, InternalStoryControllerTest.TestBeans::class)
-@DisplayName("InternalStoryController")
-class InternalStoryControllerTest {
+@WebFluxTest(
+    controllers = [StoryAdminController::class],
+    excludeAutoConfiguration = [ReactiveOAuth2ResourceServerAutoConfiguration::class]
+)
+@Import(ApiVersionConfig::class, StoryAdminControllerTest.TestBeans::class)
+@DisplayName("StoryAdminController")
+class StoryAdminControllerTest {
 
     @Autowired
     private lateinit var webTestClient: WebTestClient
@@ -83,7 +87,7 @@ class InternalStoryControllerTest {
 
         val body = webTestClient.get()
             .uri { builder ->
-                builder.path(ApiPaths.V1_INTERNAL_STORIES)
+                builder.path(ApiPaths.V1_ADMIN_STORIES)
                     .queryParam("status", StoryStatus.OPEN.name)
                     .queryParam("from", from.toString())
                     .queryParam("limit", 10)
@@ -113,7 +117,7 @@ class InternalStoryControllerTest {
     @DisplayName("조회 조건을 생략하면 전체 상태를 기본 개수만큼 조회한다")
     fun findStoriesWithDefaults() {
         webTestClient.get()
-            .uri(ApiPaths.V1_INTERNAL_STORIES)
+            .uri(ApiPaths.V1_ADMIN_STORIES)
             .exchange()
             .expectStatus().isOk
 
@@ -131,7 +135,7 @@ class InternalStoryControllerTest {
         getUseCase.detail = StoryDetail(story = story, articles = listOf(article))
 
         val body = webTestClient.get()
-            .uri(ApiPaths.V1_INTERNAL_STORY, story.id.value)
+            .uri(ApiPaths.V1_ADMIN_STORY, story.id.value)
             .exchange()
             .expectStatus().isOk
             .expectBody(String::class.java)
@@ -154,7 +158,7 @@ class InternalStoryControllerTest {
         getUseCase.failure = StoryOperationException(StoryOperationErrorCode.STORY_NOT_FOUND)
 
         val body = webTestClient.get()
-            .uri(ApiPaths.V1_INTERNAL_STORY, UUID.randomUUID())
+            .uri(ApiPaths.V1_ADMIN_STORY, UUID.randomUUID())
             .exchange()
             .expectStatus().isNotFound
             .expectBody(String::class.java)
@@ -174,7 +178,7 @@ class InternalStoryControllerTest {
         mergeUseCase.result = MergeStoryPairResult(survivor = survivor, mergedStoryId = mergedStoryId)
 
         val body = webTestClient.post()
-            .uri(ApiPaths.V1_INTERNAL_STORY_MERGE, survivor.id.value, mergedStoryId.value)
+            .uri(ApiPaths.V1_ADMIN_STORY_MERGE, survivor.id.value, mergedStoryId.value)
             .exchange()
             .expectStatus().isOk
             .expectBody(String::class.java)
@@ -196,7 +200,7 @@ class InternalStoryControllerTest {
         mergeUseCase.failure = StoryOperationException(StoryOperationErrorCode.REORGANIZE_CONFLICT)
 
         val body = webTestClient.post()
-            .uri(ApiPaths.V1_INTERNAL_STORY_MERGE, UUID.randomUUID(), UUID.randomUUID())
+            .uri(ApiPaths.V1_ADMIN_STORY_MERGE, UUID.randomUUID(), UUID.randomUUID())
             .exchange()
             .expectStatus().isEqualTo(ErrorCode.STORY_CHANGED.status)
             .expectBody(String::class.java)
@@ -215,7 +219,7 @@ class InternalStoryControllerTest {
         splitUseCase.result = SplitStoryResult(original = original, newStory = newStory, movedArticleCount = 1)
 
         val body = webTestClient.post()
-            .uri(ApiPaths.V1_INTERNAL_STORY_SPLIT, original.id.value)
+            .uri(ApiPaths.V1_ADMIN_STORY_SPLIT, original.id.value)
             .bodyValue(mapOf("newsIds" to listOf(moved.newsId.value.toString())))
             .exchange()
             .expectStatus().isOk
@@ -239,7 +243,7 @@ class InternalStoryControllerTest {
         splitUseCase.failure = StoryOperationException(StoryOperationErrorCode.SPLIT_ALL_ARTICLES_REJECTED)
 
         val body = webTestClient.post()
-            .uri(ApiPaths.V1_INTERNAL_STORY_SPLIT, UUID.randomUUID())
+            .uri(ApiPaths.V1_ADMIN_STORY_SPLIT, UUID.randomUUID())
             .bodyValue(mapOf("newsIds" to listOf(UUID.randomUUID().toString())))
             .exchange()
             .expectStatus().isBadRequest
@@ -255,7 +259,7 @@ class InternalStoryControllerTest {
     fun rejectInvalidStatus() {
         val body = webTestClient.get()
             .uri { builder ->
-                builder.path(ApiPaths.V1_INTERNAL_STORIES)
+                builder.path(ApiPaths.V1_ADMIN_STORIES)
                     .queryParam("status", "UNKNOWN")
                     .build()
             }
@@ -265,7 +269,7 @@ class InternalStoryControllerTest {
             .returnResult()
             .responseBody
 
-        assertEquals(ErrorCode.INVALID_INTERNAL_REQUEST.name, JsonBody.parse(body).get("error").get("code").asString())
+        assertEquals(ErrorCode.INVALID_REQUEST.name, JsonBody.parse(body).get("error").get("code").asString())
         assertEquals(0, findUseCase.invokeCount)
     }
 

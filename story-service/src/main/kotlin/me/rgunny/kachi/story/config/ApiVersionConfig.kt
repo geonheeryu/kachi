@@ -7,7 +7,7 @@ import org.springframework.web.reactive.config.PathMatchConfigurer
 import org.springframework.web.reactive.config.WebFluxConfigurer
 
 /**
- * 내부 API 경로에 version prefix를 붙이는 설정.
+ * 운영 API 경로에 version prefix를 붙이는 설정.
  */
 @Configuration
 class ApiVersionConfig : WebFluxConfigurer {

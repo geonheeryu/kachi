@@ -115,6 +115,7 @@ class KachiCluster private constructor() : AutoCloseable {
             module = "story-service",
             port = 8087,
             environment = mongoEnvironment(database = "kachi_story") + mapOf(
+                "KACHI_USER_SERVICE_BASE_URL" to userServiceUrl,
                 "KACHI_STORY_TEI_EMBEDDING_BASE_URL" to hostUrl(teiEmbedding.port),
                 "KACHI_STORY_TEI_RERANKER_BASE_URL" to hostUrl(teiReranker.port),
                 "KACHI_STORY_QDRANT_HOST" to KachiInfrastructure.QDRANT_ALIAS,
