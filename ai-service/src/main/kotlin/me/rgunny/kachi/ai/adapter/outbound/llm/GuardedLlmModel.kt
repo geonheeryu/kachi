@@ -119,7 +119,7 @@ class GuardedLlmModel(
     /**
      * 서킷·cooldown·모델 hold·제공자 hold를 전부 푼다.
      *
-     * 이미 닫힌 회로는 전이하지 않는다(Resilience4j는 CLOSED -> CLOSED 전이 요청을 거부함).
+     * 이미 닫힌 서킷은 전이하지 않는다(Resilience4j는 CLOSED -> CLOSED 전이 요청을 거부함).
      */
     fun reset() {
         if (circuitBreaker.state != CircuitBreaker.State.CLOSED) {
@@ -174,7 +174,7 @@ class GuardedLlmModel(
     private suspend fun <T : Any> guarded(call: suspend () -> T): T {
         val now = Instant.now(clock)
 
-        // 1. hold와 cooldown은 회로에 닿기 전에 막는다. 이 차단은 집계에 넣지 않는다.
+        // 1. hold와 cooldown은 서킷에 닿기 전에 막는다. 이 차단은 집계에 넣지 않는다.
         providerHolds.holdOf(model.provider, now)?.let { throw notPermitted(providerHoldReason(it)) }
         activeModelHold(now)?.let { throw notPermitted(modelHoldReason(it)) }
         coolingDownUntil(now)?.let { throw notPermitted(cooldownReason(it)) }
@@ -184,7 +184,7 @@ class GuardedLlmModel(
             throw notPermitted(blockedReason(Instant.now(clock)))
         }
 
-        // 3. 호출하고 걸린 시간과 함께 결과를 집계한다. 무엇을 실패로 셀지는 회로 설정의 predicate가 가른다.
+        // 3. 호출하고 걸린 시간과 함께 결과를 집계한다. 무엇을 실패로 셀지는 서킷 설정의 predicate가 가른다.
         val start = circuitBreaker.currentTimestamp
         val timestampUnit = circuitBreaker.timestampUnit
 

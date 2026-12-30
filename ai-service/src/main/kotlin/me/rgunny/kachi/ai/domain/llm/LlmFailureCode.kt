@@ -13,7 +13,7 @@ enum class LlmFailureCode(
     val attribution: LlmFailureAttribution,
     val transient: Boolean
 ) {
-    /** 404. 제공이 끝났거나 이름이 틀린 모델. 이 모델만 빼면 된다. */
+    /** 제공이 끝났거나 이름이 틀린 모델의 404. */
     LLM_MODEL_NOT_FOUND(
         code = "LLM_MODEL_NOT_FOUND",
         defaultMessage = "llm model not found",
@@ -21,7 +21,7 @@ enum class LlmFailureCode(
         transient = false
     ),
 
-    /** 400·413·422. 요청 본문이 거부됐다. */
+    /** 요청 본문이 거부된 400·413·422. */
     LLM_REQUEST_REJECTED(
         code = "LLM_REQUEST_REJECTED",
         defaultMessage = "llm provider rejected the request",
@@ -45,7 +45,7 @@ enum class LlmFailureCode(
         transient = false
     ),
 
-    /** 403. 권한이나 일일 한도. */
+    /** 권한이나 일일 한도의 403. */
     LLM_FORBIDDEN(
         code = "LLM_FORBIDDEN",
         defaultMessage = "llm provider forbade the request",
@@ -83,7 +83,7 @@ enum class LlmFailureCode(
         transient = true
     ),
 
-    /** 200이지만 JSON 계약을 어겼거나 content가 비었다. */
+    /** JSON 계약을 어겼거나 content가 빈 200. */
     LLM_INVALID_RESPONSE(
         code = "LLM_INVALID_RESPONSE",
         defaultMessage = "llm provider response does not match the expected contract",
@@ -91,7 +91,7 @@ enum class LlmFailureCode(
         transient = false
     ),
 
-    /** 서킷·cooldown·hold가 호출 전에 막았다. */
+    /** 서킷·cooldown·hold가 호출 전에 막은 실패. */
     LLM_NOT_PERMITTED(
         code = "LLM_NOT_PERMITTED",
         defaultMessage = "llm call not permitted",
