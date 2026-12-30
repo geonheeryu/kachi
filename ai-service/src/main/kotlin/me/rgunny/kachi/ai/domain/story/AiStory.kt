@@ -37,6 +37,12 @@ class AiStory private constructor(
     val unnotifiedExclusions: List<UUID>,
     /** 격리된 시각(격리 중이 아니면 null). */
     val quarantinedAt: Instant?,
+    /** 이 story의 요약을 맡은 워커의 표시(맡은 워커가 없으면 null). */
+    val claim: SummaryClaim?,
+    /** 이 시각까지 요약을 미룸(미루지 않았으면 null). */
+    val retryAfter: Instant?,
+    /** 일시 실패로 요약을 미룬 연속 횟수. */
+    val retryAttempts: Int,
     /** 이 story를 흡수한 story(흡수되지 않았으면 null). */
     val mergedInto: StoryId?,
     val version: Long,
@@ -126,6 +132,59 @@ class AiStory private constructor(
     fun isNewer(snapshot: StorySnapshot): Boolean = snapshot.sourceVersion > sourceVersion
 
     /**
+     * 워커가 [claim]으로 이 story의 요약을 맡은 상태를 만드는 함수.
+     */
+    fun claimBy(claim: SummaryClaim, now: Instant): AiStory {
+        check(summaryDueAt != null && !summaryDueAt.isAfter(now)) { "요약할 때가 되지 않은 story입니다: ${storyId.value}" }
+        check(this.claim == null || this.claim.expired(now)) { "다른 워커가 맡은 story입니다: ${storyId.value}" }
+
+        return copy(claim = claim, now = now)
+    }
+
+    /**
+     * 맡은 시한을 [expiresAt]으로 늦추고 미룬 횟수를 비운 상태를 만드는 함수.
+     *
+     * 묶음 하나의 결과를 반영한 전이에 이어 쓰므로 version은 그대로다.
+     */
+    fun extendClaim(expiresAt: Instant): AiStory {
+        val held = checkNotNull(claim) { "맡은 워커가 없는 story입니다: ${storyId.value}" }
+
+        return copy(
+            claim = held.copy(expiresAt = expiresAt),
+            retryAfter = null,
+            retryAttempts = 0,
+            version = version,
+            now = updatedAt
+        )
+    }
+
+    /**
+     * 일시 실패로 요약을 미루고 맡은 표시를 지운 상태를 만드는 함수.
+     */
+    fun postpone(policy: SummaryRetryPolicy, now: Instant): AiStory {
+        return handBack(
+            retryAfter = now.plus(policy.delayAfter(retryAttempts)),
+            retryAttempts = retryAttempts + 1,
+            now = now
+        )
+    }
+
+    /**
+     * 요약이 남은 채로 맡은 표시를 지우고 먼저 온 다른 story의 뒤로 보낸 상태를 만드는 함수.
+     */
+    fun yieldClaim(now: Instant): AiStory = handBack(retryAfter = now, retryAttempts = retryAttempts, now = now)
+
+    private fun handBack(retryAfter: Instant, retryAttempts: Int, now: Instant): AiStory {
+        return copy(
+            summaryDueAt = summaryDueAt?.let { maxOf(it, retryAfter) },
+            claim = null,
+            retryAfter = retryAfter,
+            retryAttempts = retryAttempts,
+            now = now
+        )
+    }
+
+    /**
      * 지금까지 붙은 미요약 기사를 다루는 라운드를 연 상태를 만드는 함수.
      *
      * [stepSize]는 한 묶음에 넣을 기사 수의 상한이다.
@@ -164,6 +223,25 @@ class AiStory private constructor(
         require(step.kind == stepKindOf(step.kind)) { "견줄 요약이 없는 첫 묶음은 새 전개여야 합니다: ${step.kind}" }
 
         return copy(round = openedRound().apply(step), now = now)
+    }
+
+    /**
+     * 열린 라운드의 다음 묶음 [awaiting]을 분리 응답을 기다리는 기사로 두고 지나간 상태를 만드는 함수.
+     *
+     * 라운드의 초안은 그대로다.
+     * [remaining]은 [awaiting]을 뺀 미요약 기사다.
+     */
+    fun awaitSplit(awaiting: List<AiStoryArticle>, remaining: PendingArticles, now: Instant): AiStory {
+        require(awaiting.isNotEmpty() && awaiting.all { it.storyId == storyId && it.awaitingSplit }) {
+            "분리 응답을 기다리는 이 story의 기사가 아닙니다: ${storyId.value}"
+        }
+
+        return copy(
+            pendingCount = remaining.count,
+            oldestPendingAt = remaining.oldestAttachedAt,
+            round = openedRound().skipAwaiting(awaiting.maxOf { it.seq }),
+            now = now
+        )
     }
 
     /**
@@ -206,6 +284,7 @@ class AiStory private constructor(
     /**
      * 초안을 버리고 저장된 미요약 기사 [remaining]으로 라운드를 다시 연 상태를 만드는 함수.
      *
+     * 남은 기사가 없으면 맡은 표시와 알리지 않은 제외 기사도 비운다.
      * 비운 제외 기사는 이 상태를 저장하는 쪽이 함께 알린다.
      */
     fun restartRound(remaining: PendingArticles, now: Instant): AiStory {
@@ -220,7 +299,14 @@ class AiStory private constructor(
         )
 
         return if (remaining.count == 0) {
-            discarded.copy(unnotifiedExclusions = emptyList(), version = discarded.version, now = now)
+            discarded.copy(
+                unnotifiedExclusions = emptyList(),
+                claim = null,
+                retryAfter = null,
+                retryAttempts = 0,
+                version = discarded.version,
+                now = now
+            )
         } else {
             discarded.openRound(stepSize = inconsistent.maxStepSize, now = now).copy(version = discarded.version, now = now)
         }
@@ -244,6 +330,9 @@ class AiStory private constructor(
             roundRestarts = 0,
             unnotifiedExclusions = emptyList(),
             quarantinedAt = now,
+            claim = null,
+            retryAfter = null,
+            retryAttempts = 0,
             now = now
         )
     }
@@ -292,6 +381,9 @@ class AiStory private constructor(
             round = null,
             roundRestarts = 0,
             unnotifiedExclusions = emptyList(),
+            claim = null,
+            retryAfter = null,
+            retryAttempts = 0,
             now = now
         ).reschedule(schedule, now)
     }
@@ -314,6 +406,9 @@ class AiStory private constructor(
             roundRestarts = 0,
             unnotifiedExclusions = emptyList(),
             quarantinedAt = null,
+            claim = null,
+            retryAfter = null,
+            retryAttempts = 0,
             mergedInto = target,
             now = now
         )
@@ -456,12 +551,14 @@ class AiStory private constructor(
             return null
         }
 
-        return schedule.dueAt(
+        val due = schedule.dueAt(
             pendingCount = pendingCount,
             oldestPendingAt = oldestPendingAt,
             latestVersionAt = latestVersionAt,
             now = now
         )
+
+        return if (due != null && retryAfter != null) maxOf(due, retryAfter) else due
     }
 
     private fun openedRound(): SummaryRound {
@@ -488,6 +585,9 @@ class AiStory private constructor(
         roundRestarts: Int = this.roundRestarts,
         unnotifiedExclusions: List<UUID> = this.unnotifiedExclusions,
         quarantinedAt: Instant? = this.quarantinedAt,
+        claim: SummaryClaim? = this.claim,
+        retryAfter: Instant? = this.retryAfter,
+        retryAttempts: Int = this.retryAttempts,
         mergedInto: StoryId? = this.mergedInto,
         version: Long = this.version + 1,
         now: Instant
@@ -509,6 +609,9 @@ class AiStory private constructor(
             roundRestarts = roundRestarts,
             unnotifiedExclusions = unnotifiedExclusions,
             quarantinedAt = quarantinedAt,
+            claim = claim,
+            retryAfter = retryAfter,
+            retryAttempts = retryAttempts,
             mergedInto = mergedInto,
             version = version,
             updatedAt = now
@@ -538,6 +641,9 @@ class AiStory private constructor(
                 roundRestarts = 0,
                 unnotifiedExclusions = emptyList(),
                 quarantinedAt = null,
+                claim = null,
+                retryAfter = null,
+                retryAttempts = 0,
                 mergedInto = null,
                 version = 1,
                 updatedAt = now
@@ -573,6 +679,9 @@ class AiStory private constructor(
                 roundRestarts = 0,
                 unnotifiedExclusions = emptyList(),
                 quarantinedAt = null,
+                claim = null,
+                retryAfter = null,
+                retryAttempts = 0,
                 mergedInto = mergedInto,
                 version = 1,
                 updatedAt = now
@@ -596,6 +705,9 @@ class AiStory private constructor(
             roundRestarts: Int,
             unnotifiedExclusions: List<UUID>,
             quarantinedAt: Instant?,
+            claim: SummaryClaim?,
+            retryAfter: Instant?,
+            retryAttempts: Int,
             mergedInto: StoryId?,
             version: Long,
             updatedAt: Instant
@@ -617,6 +729,9 @@ class AiStory private constructor(
                 roundRestarts = roundRestarts,
                 unnotifiedExclusions = unnotifiedExclusions,
                 quarantinedAt = quarantinedAt,
+                claim = claim,
+                retryAfter = retryAfter,
+                retryAttempts = retryAttempts,
                 mergedInto = mergedInto,
                 version = version,
                 updatedAt = updatedAt

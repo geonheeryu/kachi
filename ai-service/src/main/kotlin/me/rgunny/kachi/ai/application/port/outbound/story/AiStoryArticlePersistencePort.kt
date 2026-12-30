@@ -41,6 +41,11 @@ interface AiStoryArticlePersistencePort {
     ): List<AiStoryArticle>
 
     /**
+     * 일련번호가 [afterSeq]보다 크고 [throughSeq] 이하인 요약할 기사를 세는 함수.
+     */
+    suspend fun countActive(storyId: StoryId, afterSeq: Long, throughSeq: Long): Int
+
+    /**
      * [newsIds]의 기사를 순서 없이 읽는 함수.
      *
      * 사본이 없는 기사는 결과에서 빠진다.

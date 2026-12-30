@@ -137,6 +137,17 @@ data class SummaryRound(
     }
 
     /**
+     * 분리 응답을 기다리게 된 묶음을 [throughSeq]까지 싣지 않고 지나간 라운드를 만드는 함수.
+     *
+     * 줄어 있던 묶음의 상한은 처음 값으로 돌아간다.
+     */
+    fun skipAwaiting(throughSeq: Long): SummaryRound {
+        requireUnread(throughSeq)
+
+        return copy(cursorSeq = throughSeq, stepSize = maxStepSize, failingSeq = null, singleFailures = 0)
+    }
+
+    /**
      * 범위에 더 읽을 기사가 없을 때 초안을 그대로 두고 읽은 자리를 끝으로 옮긴 라운드를 만드는 함수.
      *
      * 끝까지 실을 기사가 남아 있지 않다는 것은 부르는 쪽이 저장된 기사에서 확인한다.

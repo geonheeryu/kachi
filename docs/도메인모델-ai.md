@@ -70,6 +70,8 @@ ai-service가 요약 대상으로 추적하는 story의 상태다. 요약 시점
 - `roundRestarts`: 기사 수가 어긋나 라운드를 다시 연 연속 횟수
 - `unnotifiedExclusions`: 제외했고 알리지 않은 기사의 `newsId`
 - `quarantinedAt`: 격리된 시각 (격리 중이 아니면 null)
+- `claim`: `SummaryClaim?` 요약을 맡은 워커의 표시 (맡은 워커가 없으면 null)
+- `retryAfter` / `retryAttempts`: 맡았던 워커가 내려놓으며 정한 다음 시각과 일시 실패로 미룬 연속 횟수 (미룬 적이 없으면 null과 0)
 - `mergedInto`: `StoryId?` 이 story를 흡수한 story (흡수되지 않았으면 null)
 - `version`: 저장 CAS의 기대값. 전이마다 1씩 커진다
 - `updatedAt`: 갱신 시각
@@ -84,9 +86,14 @@ ai-service가 요약 대상으로 추적하는 story의 상태다. 요약 시점
 - `acceptRepeated(keywords, snapshot, now)`: 같은 제목이 이미 있는 기사 하나를 `nextSeq`로 받는다. 미요약 수와 예정 시각은 그대로다
 - `addsKeyword(keywords)`: 만들었거나 만들 요약 버전에 실리지 않는 키워드가 있는지 판정한다
 - `isNewer(snapshot)` / `currentKeywordsOf(snapshot)`: 스냅샷이 반영한 상태보다 뒤인지 답하고, 스냅샷의 키워드에서 분리로 떠난 키워드를 뺀다
+- `claimBy(claim, now)`: 워커가 요약을 맡는다. 예정 시각이 되지 않았거나 다른 워커의 시한이 남았으면 거부한다
+- `extendClaim(expiresAt)`: 맡은 시한을 늦추고 미룬 횟수를 비운다. 묶음 하나의 전이에 이어 쓰므로 `version`은 그대로다
+- `postpone(policy, now)`: 일시 실패로 요약을 미루고 맡은 표시를 지운다
+- `yieldClaim(now)`: 요약이 남은 채로 맡은 표시를 지우고 먼저 온 다른 story의 뒤로 보낸다
 - `openRound(stepSize, now)`: 지금까지 붙은 미요약 기사를 다루는 라운드를 연다. 예정 시각은 연 시각이 된다
 - `stepKindOf(judged)`: LLM의 판정을 묶음의 전개 종류로 바꾼다
 - `applyStep(step, now)`: 열린 라운드에 묶음 하나를 반영한다
+- `awaitSplit(awaiting, remaining, now)`: 라운드의 다음 묶음을 분리 응답을 기다리는 기사로 두고 지나간다. 초안은 그대로다
 - `shrinkStep(articleCount, now)`: 실패한 묶음의 절반으로 다음 묶음을 줄인다
 - `countSingleFailure(seq, now)`: 기사 한 건만 넣은 호출의 입력 탓 실패를 그 기사의 것으로 센다
 - `excludeArticle(article, remaining, now)`: 라운드의 다음 기사를 요약에서 제외하고 알릴 목록에 더한다
@@ -112,6 +119,8 @@ ai-service가 요약 대상으로 추적하는 story의 상태다. 요약 시점
 - 병합으로 옮긴 기사의 일련번호는 `흡수한 story의 lastSeq + (옛 일련번호 - 흡수된 story의 워터마크)`다. 분리 응답을 기다리는 기사는 그 뒤 번호를 이어 받는다.
 - 분리로 옮긴 기사와 분리가 거절된 기사는 받는 story의 `nextSeq`부터 옛 순서대로 번호를 받는다.
 - 라운드가 이미 읽은 기사가 떠나면 초안을 버리고 라운드를 닫는다. 분리 응답을 기다리던 기사는 초안에 실린 적이 없어 라운드를 그대로 둔다.
+- `retryAfter`가 있으면 예정 시각은 정책이 답한 시각과 `retryAfter` 가운데 늦은 쪽이다. 미룬 사이에 붙은 기사가 재시도를 앞당기지 않는다.
+- 라운드를 닫거나, 격리하거나, 흡수되거나, 남은 기사가 없어 라운드를 다시 열지 않으면 맡은 표시와 재시도를 비운다.
 - 흡수된 story는 기사를 받지 않고 다른 story를 흡수하지도 않는다.
 - story는 자신에게 흡수될 수 없다.
 - 새 키워드가 붙은 기사는 요약에서 뺄 수 없다.
@@ -151,6 +160,7 @@ story의 미요약 기사를 묶음으로 나눠 요약 버전 하나를 만드�
 - `shrink(articleCount)`: 다음 묶음의 상한을 실패한 묶음 기사 수의 절반으로 줄인다
 - `countSingleFailure(seq)`: 기사 한 건만 넣은 호출의 실패를 센다. 앞서 실패한 기사와 다른 기사면 1부터 다시 센다
 - `skipExcluded(seq)`: 제외한 기사를 지나간다. 다음 묶음의 상한은 1이다
+- `skipAwaiting(throughSeq)`: 분리 응답을 기다리게 된 묶음을 지나간다. 줄어 있던 상한은 처음 값으로 돌아간다
 - `finish()`: 초안을 그대로 두고 읽은 자리를 끝으로 옮긴다
 
 범위는 여는 시점에 정해진다. 그 뒤에 붙은 기사는 다음 라운드가 싣는다.
@@ -170,6 +180,13 @@ _Value Object_
 - `singleFailureThreshold`: 기사 한 건이 연속으로 몇 번 실패하면 제외하는지 (1 이상)
 - `maxExclusionsPerRound`: 한 라운드가 제외할 수 있는 기사 수
 - `maxConsecutiveRestarts`: 기사 수가 어긋난 라운드가 연속으로 몇 번 나오면 격리하는지 (1 이상)
+
+### 요약을 맡은 표시(SummaryClaim) · 재시도 간격(SummaryRetryPolicy)
+
+_Value Object_
+
+- `SummaryClaim`: `token`(맡을 때마다 새로 만드는 UUID)과 `expiresAt`. `expired(now)`는 다른 워커가 이어 맡을 수 있는지 답한다
+- `SummaryRetryPolicy`: `baseDelay`에서 시작해 연속으로 미룰 때마다 두 배씩 늘고 `maxDelay`에서 멈춘다. `delayAfter(attempts)`
 
 ### 입력 탓 실패에 할 일(InputFailureReaction)
 

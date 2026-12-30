@@ -3,6 +3,7 @@ package me.rgunny.kachi.ai.adapter.outbound.persistence.story
 import java.util.UUID
 import kotlinx.coroutines.reactor.awaitSingle
 import kotlinx.coroutines.reactor.awaitSingleOrNull
+import me.rgunny.kachi.ai.adapter.outbound.persistence.staleOnWriteConflict
 import me.rgunny.kachi.ai.application.port.outbound.story.AiStoryArticlePersistencePort
 import me.rgunny.kachi.ai.application.port.outbound.story.model.RecordStoryArticleOutcome
 import me.rgunny.kachi.ai.domain.story.AiStory
@@ -35,12 +36,14 @@ class AiStoryArticlePersistenceAdapter(
 
     override suspend fun openStory(story: AiStory, article: AiStoryArticle): RecordStoryArticleOutcome {
         return try {
-            transactionalOperator.executeAndAwait {
-                mongoTemplate.insert(AiStoryArticleMongoDocument.fromDomain(article)).awaitSingle()
-                mongoTemplate.insert(AiStoryMongoDocument.fromDomain(story)).awaitSingle()
-            }
+            staleOnWriteConflict(stale = RecordStoryArticleOutcome.STORY_CHANGED) {
+                transactionalOperator.executeAndAwait {
+                    mongoTemplate.insert(AiStoryArticleMongoDocument.fromDomain(article)).awaitSingle()
+                    mongoTemplate.insert(AiStoryMongoDocument.fromDomain(story)).awaitSingle()
+                }
 
-            RecordStoryArticleOutcome.RECORDED
+                RecordStoryArticleOutcome.RECORDED
+            }
         } catch (error: DuplicateKeyException) {
             duplicatedOutcome(article)
         }
@@ -52,18 +55,20 @@ class AiStoryArticlePersistenceAdapter(
         expectedVersion: Long
     ): RecordStoryArticleOutcome {
         return try {
-            transactionalOperator.executeAndAwait { transaction ->
-                mongoTemplate.insert(AiStoryArticleMongoDocument.fromDomain(article)).awaitSingle()
-                val replaced = mongoTemplate.findAndReplace(
-                    AiStoryMongoDocument.casQuery(story.storyId, expectedVersion),
-                    AiStoryMongoDocument.fromDomain(story)
-                ).awaitSingleOrNull()
+            staleOnWriteConflict(stale = RecordStoryArticleOutcome.STORY_CHANGED) {
+                transactionalOperator.executeAndAwait { transaction ->
+                    mongoTemplate.insert(AiStoryArticleMongoDocument.fromDomain(article)).awaitSingle()
+                    val replaced = mongoTemplate.findAndReplace(
+                        AiStoryMongoDocument.casQuery(story.storyId, expectedVersion),
+                        AiStoryMongoDocument.fromDomain(story)
+                    ).awaitSingleOrNull()
 
-                if (replaced == null) {
-                    transaction.setRollbackOnly()
-                    RecordStoryArticleOutcome.STORY_CHANGED
-                } else {
-                    RecordStoryArticleOutcome.RECORDED
+                    if (replaced == null) {
+                        transaction.setRollbackOnly()
+                        RecordStoryArticleOutcome.STORY_CHANGED
+                    } else {
+                        RecordStoryArticleOutcome.RECORDED
+                    }
                 }
             }
         } catch (error: DuplicateKeyException) {
@@ -82,6 +87,12 @@ class AiStoryArticlePersistenceAdapter(
             .limit(limit)
 
         return find(query)
+    }
+
+    override suspend fun countActive(storyId: StoryId, afterSeq: Long, throughSeq: Long): Int {
+        val query = Query(AiStoryArticleMongoDocument.activeAfter(storyId, afterSeq).lte(throughSeq))
+
+        return mongoTemplate.count(query, AiStoryArticleMongoDocument::class.java).awaitSingle().toInt()
     }
 
     override suspend fun findByNewsIds(newsIds: Collection<UUID>): List<AiStoryArticle> {

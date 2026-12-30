@@ -17,6 +17,7 @@ import me.rgunny.kachi.ai.fixture.AiTestFixture
  * [failedKeywords]의 키워드는 확장 호출에서 [IllegalStateException]으로 실패한다.
  * [failureByKeyword]에 예외가 있는 키워드는 그 예외를 그대로 던진다.
  * [storyFailure]가 있으면 story 요약 호출에서 던진다.
+ * [beforeStoryReply]는 story 요약 호출마다 답하기 직전에 돌고, 던진 예외는 그 호출의 실패가 된다.
  * 한 번에 [fittingArticles]건까지 넣을 수 있다고 답한다.
  */
 class FakeLlmProviderPort : LlmProviderPort {
@@ -25,6 +26,7 @@ class FakeLlmProviderPort : LlmProviderPort {
     var failedKeywords: Set<AiKeyword> = emptySet()
     var failureByKeyword: Map<AiKeyword, Throwable> = emptyMap()
     var storyFailure: Throwable? = null
+    var beforeStoryReply: suspend (List<StorySummaryArticle>) -> Unit = {}
     var fittingArticles: Int = Int.MAX_VALUE
     var storyDevelopmentKind: StoryDevelopmentKind = StoryDevelopmentKind.DEVELOPMENT
     var storyContent: String = "story 요약 후속 본문"
@@ -62,6 +64,7 @@ class FakeLlmProviderPort : LlmProviderPort {
         lastStoryPreviousSummary = previousSummary
         lastStoryArticles = articles
         storyFailure?.let { throw it }
+        beforeStoryReply(articles)
 
         return LlmStorySummaryResult(
             title = "${keywords.first().value} story 요약",

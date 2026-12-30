@@ -48,6 +48,9 @@ data class AiStoryMongoDocument(
     val roundRestarts: Int,
     val unnotifiedExclusions: List<UUID>,
     val quarantinedAt: Instant?,
+    val claim: SummaryClaimMongoDocument?,
+    val retryAfter: Instant?,
+    val retryAttempts: Int,
     val mergedInto: UUID?,
     val version: Long,
     val updatedAt: Instant
@@ -71,6 +74,9 @@ data class AiStoryMongoDocument(
             roundRestarts = roundRestarts,
             unnotifiedExclusions = unnotifiedExclusions,
             quarantinedAt = quarantinedAt,
+            claim = claim?.toDomain(),
+            retryAfter = retryAfter,
+            retryAttempts = retryAttempts,
             mergedInto = mergedInto?.let(StoryId::of),
             version = version,
             updatedAt = updatedAt
@@ -96,6 +102,9 @@ data class AiStoryMongoDocument(
                 roundRestarts = story.roundRestarts,
                 unnotifiedExclusions = story.unnotifiedExclusions,
                 quarantinedAt = story.quarantinedAt,
+                claim = story.claim?.let(SummaryClaimMongoDocument::fromDomain),
+                retryAfter = story.retryAfter,
+                retryAttempts = story.retryAttempts,
                 mergedInto = story.mergedInto?.value,
                 version = story.version,
                 updatedAt = story.updatedAt

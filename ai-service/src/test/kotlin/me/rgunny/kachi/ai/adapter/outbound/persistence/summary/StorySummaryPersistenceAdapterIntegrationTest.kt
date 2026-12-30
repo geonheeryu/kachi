@@ -17,6 +17,7 @@ import me.rgunny.kachi.ai.domain.summary.StoryDevelopmentKind
 import me.rgunny.kachi.ai.domain.summary.StorySummary
 import me.rgunny.kachi.ai.fixture.AiTestFixture
 import me.rgunny.kachi.ai.support.AiOutboxCollection
+import me.rgunny.kachi.ai.support.HeldStoryLock
 import org.bson.Document
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.DisplayName
@@ -24,6 +25,7 @@ import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.data.mongodb.core.ReactiveMongoTemplate
 import org.springframework.data.mongodb.core.query.Query
+import org.springframework.transaction.reactive.TransactionalOperator
 import reactor.core.publisher.Mono
 
 @DisplayName("StorySummaryPersistenceAdapter 통합 테스트")
@@ -40,6 +42,9 @@ class StorySummaryPersistenceAdapterIntegrationTest : PersistenceAdapterIntegrat
 
     @Autowired
     private lateinit var mongoTemplate: ReactiveMongoTemplate
+
+    @Autowired
+    private lateinit var transactionalOperator: TransactionalOperator
 
     private val outboxes: AiOutboxCollection by lazy { AiOutboxCollection(mongoTemplate) }
 
@@ -132,6 +137,24 @@ class StorySummaryPersistenceAdapterIntegrationTest : PersistenceAdapterIntegrat
         assertFalse(saved)
         assertTrue(adapter.findByStory(AiTestFixture.STORY_ID, 10).isEmpty())
         assertEquals(0, storyAdapter.findByStoryId(AiTestFixture.STORY_ID)?.summarizedThroughSeq)
+    }
+
+    @Test
+    @DisplayName("같은 story를 바꾸는 트랜잭션이 끝나지 않았으면 예외 대신 false를 돌려주고 요약도 남기지 않는다")
+    fun reportWriteConflictAsStale() = runBlocking {
+        val story = seedStoryWithArticle()
+
+        val saved = HeldStoryLock(mongoTemplate, transactionalOperator).during(story) {
+            adapter.saveVersion(
+                summary = AiTestFixture.storySummary(),
+                story = AiTestFixture.summarized(story),
+                expectedStoryVersion = story.version,
+                outboxes = emptyList()
+            )
+        }
+
+        assertFalse(saved)
+        assertTrue(adapter.findByStory(AiTestFixture.STORY_ID, 10).isEmpty())
     }
 
     @Test

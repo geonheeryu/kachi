@@ -15,6 +15,11 @@ interface AiStoryPersistencePort {
 
     suspend fun findByStoryId(storyId: StoryId): AiStory?
 
+    /**
+     * 예정 시각이 [now]까지 온 story 가운데 맡은 워커가 없고 예정 시각이 가장 이른 하나(없으면 null)를 찾는 함수.
+     */
+    suspend fun findDue(now: Instant): AiStory?
+
     suspend fun save(story: AiStory): AiStory
 
     /**
