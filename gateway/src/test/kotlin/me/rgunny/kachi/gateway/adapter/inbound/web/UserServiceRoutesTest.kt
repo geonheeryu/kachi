@@ -61,28 +61,49 @@ class UserServiceRoutesTest {
         strings = [
             "GET /api/v1/internal/keywords/active",
             "GET /api/1/internal/keywords/active",
+            "GET /api/v1.0/internal/keywords/active",
+            "POST /api/v1/internal/auth/login-codes/exchange",
+            "POST /api/v1/internal/auth/token/refresh",
+            "POST /api/v1/internal/auth/logout",
+            "POST /api/v1/auth/token/refresh",
+            "POST /api/v1/auth/logout",
+            "POST /api/v1/admin/auth/login",
+            "GET /admin/notifications",
+            "POST /notifications",
+            "GET /actuator/health",
+            "GET /actuator/prometheus",
             "GET /api/v1.0/me",
             "GET /api/1/me",
+            "DELETE /api/v1/me",
+            "PUT /api/v1/me",
+            "PUT /api/v1/me/channel-bindings/TELEGRAM",
+            "HEAD /api/v1/me/keywords/$ID",
+            "POST /api/v1/users",
+            "GET /oauth2/authorization/unknown",
+            "GET /.well-known/jwks.json"
+        ]
+    )
+    fun `정하지 않은 경로는 404이고 어디로도 전달하지 않는다`(request: String) {
+        val (method, uri) = request.split(" ")
+
+        val response = send(method, uri)
+
+        assertEquals(404, response.statusCode())
+        assertEquals(emptyList(), userService.received)
+    }
+
+    @ParameterizedTest
+    @ValueSource(
+        strings = [
             "GET /api/v1/me/",
             "GET //api/v1/me",
             "GET /API/v1/me",
             "GET /api/v1/me/../internal/keywords/active",
             "PATCH /api/v1/me/keywords/..%2F..%2Finternal",
-            "PATCH /api/v1/me/keywords/%2e%2e",
-            "PUT /api/v1/me/channel-bindings/TELEGRAM",
-            "PUT /api/v1/me",
-            "HEAD /api/v1/me/keywords/$ID",
-            "POST /api/v1/users",
-            "POST /api/v1/auth/token/refresh",
-            "POST /api/v1/auth/logout",
-            "POST /api/v1/admin/auth/login",
-            "GET /admin/notifications",
-            "GET /oauth2/authorization/unknown",
-            "GET /.well-known/jwks.json",
-            "GET /actuator/health"
+            "PATCH /api/v1/me/keywords/%2e%2e"
         ]
     )
-    fun `정하지 않은 경로는 어디로도 전달하지 않는다`(request: String) {
+    fun `정한 경로를 다르게 적은 요청은 어디로도 전달하지 않는다`(request: String) {
         val (method, uri) = request.split(" ")
 
         val response = send(method, uri)
@@ -161,14 +182,15 @@ class UserServiceRoutesTest {
     }
 
     @Test
-    fun `서비스가 제한 시간 안에 답하지 않으면 504다`() {
+    fun `서비스가 제한 시간 안에 답하지 않으면 다시 보내지 않고 504로 답한다`() {
         val gate = CountDownLatch(1)
         userService.responseGate = gate
 
-        val response = send("GET", "/api/v1/me")
+        val response = send("POST", "/api/v1/me/keywords", body = """{"name":"환율"}""")
         gate.countDown()
 
         assertEquals(504, response.statusCode())
+        assertEquals(1, userService.received.size)
         assertTrue("UPSTREAM_UNAVAILABLE" in response.body())
     }
 

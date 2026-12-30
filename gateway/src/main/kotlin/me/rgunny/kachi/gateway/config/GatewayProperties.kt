@@ -12,6 +12,11 @@ data class GatewayProperties(
 ) {
 
     init {
-        require(userServiceUrl.isAbsolute) { "kachi.gateway.user-service-url은 http://로 시작하는 주소여야 합니다" }
+        require(userServiceUrl.scheme in SCHEMES && userServiceUrl.host != null) { INVALID_URL_MESSAGE }
+    }
+
+    companion object {
+        const val INVALID_URL_MESSAGE = "`kachi.gateway.user-service-url`은 `http://`나 `https://`로 시작하는 주소여야 합니다"
+        private val SCHEMES = setOf("http", "https")
     }
 }
