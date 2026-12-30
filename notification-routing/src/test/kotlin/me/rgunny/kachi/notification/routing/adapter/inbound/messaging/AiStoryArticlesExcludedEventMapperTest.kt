@@ -1,10 +1,10 @@
 package me.rgunny.kachi.notification.routing.adapter.inbound.messaging
 
 import me.rgunny.kachi.ai.contract.AiStoryArticleExclusionReason
-import me.rgunny.kachi.notification.routing.application.port.inbound.routing.model.ArticleExclusionReason
-import me.rgunny.kachi.notification.routing.application.port.inbound.routing.model.ExcludedArticle
-import me.rgunny.kachi.notification.routing.application.port.inbound.routing.model.LlmAttempt
-import me.rgunny.kachi.notification.routing.application.port.inbound.routing.model.RouteExclusionCommand
+import me.rgunny.kachi.notification.routing.application.port.inbound.problem.model.ArticleExclusionReason
+import me.rgunny.kachi.notification.routing.application.port.inbound.problem.model.ExcludedArticle
+import me.rgunny.kachi.notification.routing.application.port.inbound.problem.model.LlmAttempt
+import me.rgunny.kachi.notification.routing.application.port.inbound.problem.model.RouteExclusionCommand
 import me.rgunny.kachi.notification.routing.support.RoutingTestFixture
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test

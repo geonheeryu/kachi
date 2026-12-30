@@ -150,8 +150,8 @@ class RoutingKafkaContractIntegrationTest {
         kafkaTemplate.send(properties.topics.storyQuarantined, storyId, jsonMapper.writeValueAsString(event)).get()
 
         val expectedKeys = setOf(
-            RoutingRequestId.forEvent(eventKey, "user-9", NotificationChannel.SLACK),
-            RoutingRequestId.forEvent(eventKey, "user-9", NotificationChannel.TELEGRAM)
+            RoutingRequestId.forStoryProblem(eventKey, "user-9", NotificationChannel.SLACK),
+            RoutingRequestId.forStoryProblem(eventKey, "user-9", NotificationChannel.TELEGRAM)
         )
         val records = recordsOf(properties.requestTopic, expected = 2) { it.key() in expectedKeys }
         assertEquals(expectedKeys, records.map { it.key() }.toSet())
@@ -184,8 +184,8 @@ class RoutingKafkaContractIntegrationTest {
         kafkaTemplate.send(properties.topics.storyArticlesExcluded, storyId, jsonMapper.writeValueAsString(event)).get()
 
         val expectedKeys = setOf(
-            RoutingRequestId.forEvent(eventKey, "user-9", NotificationChannel.SLACK),
-            RoutingRequestId.forEvent(eventKey, "user-9", NotificationChannel.TELEGRAM)
+            RoutingRequestId.forStoryProblem(eventKey, "user-9", NotificationChannel.SLACK),
+            RoutingRequestId.forStoryProblem(eventKey, "user-9", NotificationChannel.TELEGRAM)
         )
         val records = recordsOf(properties.requestTopic, expected = 2) { it.key() in expectedKeys }
         assertEquals(expectedKeys, records.map { it.key() }.toSet())

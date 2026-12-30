@@ -2,8 +2,8 @@ package me.rgunny.kachi.notification.routing.adapter.inbound.messaging
 
 import me.rgunny.kachi.ai.contract.AiStoryQuarantineReason
 import me.rgunny.kachi.ai.contract.AiStoryQuarantinedEvent
-import me.rgunny.kachi.notification.routing.application.port.inbound.routing.model.RouteQuarantineCommand
-import me.rgunny.kachi.notification.routing.application.port.inbound.routing.model.StoryQuarantineReason
+import me.rgunny.kachi.notification.routing.application.port.inbound.problem.model.RouteQuarantineCommand
+import me.rgunny.kachi.notification.routing.application.port.inbound.problem.model.StoryQuarantineReason
 
 /**
  * story 격리 계약을 routing command로 옮기는 Mapper.

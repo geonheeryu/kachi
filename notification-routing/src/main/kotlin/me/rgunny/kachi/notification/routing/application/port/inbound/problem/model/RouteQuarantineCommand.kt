@@ -1,4 +1,4 @@
-package me.rgunny.kachi.notification.routing.application.port.inbound.routing.model
+package me.rgunny.kachi.notification.routing.application.port.inbound.problem.model
 
 import java.time.Instant
 

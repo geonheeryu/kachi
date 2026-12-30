@@ -4,10 +4,10 @@ import me.rgunny.kachi.ai.contract.AiExcludedStoryArticle
 import me.rgunny.kachi.ai.contract.AiFailedStoryArticle
 import me.rgunny.kachi.ai.contract.AiLlmAttempt
 import me.rgunny.kachi.ai.contract.AiStoryArticleExclusionReason
-import me.rgunny.kachi.notification.routing.application.port.inbound.routing.model.ArticleExclusionReason
-import me.rgunny.kachi.notification.routing.application.port.inbound.routing.model.ExcludedArticle
-import me.rgunny.kachi.notification.routing.application.port.inbound.routing.model.FailedArticle
-import me.rgunny.kachi.notification.routing.application.port.inbound.routing.model.LlmAttempt
+import me.rgunny.kachi.notification.routing.application.port.inbound.problem.model.ArticleExclusionReason
+import me.rgunny.kachi.notification.routing.application.port.inbound.problem.model.ExcludedArticle
+import me.rgunny.kachi.notification.routing.application.port.inbound.problem.model.FailedArticle
+import me.rgunny.kachi.notification.routing.application.port.inbound.problem.model.LlmAttempt
 
 /**
  * 격리와 기사 제외 계약의 기사를 routing의 기사 모델로 옮기는 Mapper.

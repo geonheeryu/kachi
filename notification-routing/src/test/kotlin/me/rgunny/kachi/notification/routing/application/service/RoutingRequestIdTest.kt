@@ -29,14 +29,14 @@ class RoutingRequestIdTest {
 
     @Test
     @DisplayName("격리와 기사 제외 requestId는 {eventKey}:u:{recipientId}:c:{CHANNEL}이다")
-    fun forEvent() {
+    fun forStoryProblem() {
         assertEquals(
             "qrt:quarantine-1:u:user-9:c:TELEGRAM",
-            RoutingRequestId.forEvent("qrt:quarantine-1", "user-9", NotificationChannel.TELEGRAM),
+            RoutingRequestId.forStoryProblem("qrt:quarantine-1", "user-9", NotificationChannel.TELEGRAM),
         )
         assertEquals(
             "exc:story-1:7:u:user-9:c:SLACK",
-            RoutingRequestId.forEvent("exc:story-1:7", "user-9", NotificationChannel.SLACK),
+            RoutingRequestId.forStoryProblem("exc:story-1:7", "user-9", NotificationChannel.SLACK),
         )
     }
 

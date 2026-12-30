@@ -3,8 +3,8 @@ package me.rgunny.kachi.notification.routing.adapter.inbound.messaging
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry
 import me.rgunny.kachi.notification.routing.adapter.monitoring.NotificationRoutingMetricContract
 import me.rgunny.kachi.notification.routing.adapter.monitoring.NotificationRoutingMetrics
-import me.rgunny.kachi.notification.routing.application.port.inbound.routing.RouteExclusionNotificationUseCase
-import me.rgunny.kachi.notification.routing.application.port.inbound.routing.model.RouteExclusionCommand
+import me.rgunny.kachi.notification.routing.application.port.inbound.problem.RouteExclusionNotificationUseCase
+import me.rgunny.kachi.notification.routing.application.port.inbound.problem.model.RouteExclusionCommand
 import me.rgunny.kachi.notification.routing.application.port.inbound.routing.model.RouteNotificationOutcome
 import me.rgunny.kachi.notification.routing.application.port.inbound.routing.model.RouteNotificationResult
 import me.rgunny.kachi.notification.routing.domain.RoutingJobId
@@ -55,6 +55,17 @@ class AiStoryArticlesExcludedKafkaListenerTest {
     fun rejectUnsupportedSchemaVersion() {
         assertFailsWith<InvalidAiEventMessageException> {
             listener.consume(RoutingTestFixture.STORY_ARTICLES_EXCLUDED_JSON.replace("\"schemaVersion\": 1", "\"schemaVersion\": 2"))
+        }
+
+        assertNull(useCase.lastCommand)
+        assertCounter("EXCLUSION", "invalid")
+    }
+
+    @Test
+    @DisplayName("기사 목록에 null이 든 payload는 invalid ai event 예외로 분류한다")
+    fun rejectNullArticle() {
+        assertFailsWith<InvalidAiEventMessageException> {
+            listener.consume(RoutingTestFixture.STORY_ARTICLES_EXCLUDED_JSON.replace(Regex("\"articles\": \\["), "\"articles\": [null, "))
         }
 
         assertNull(useCase.lastCommand)

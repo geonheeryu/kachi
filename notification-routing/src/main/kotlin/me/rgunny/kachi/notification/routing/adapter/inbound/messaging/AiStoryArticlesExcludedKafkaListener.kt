@@ -3,7 +3,7 @@ package me.rgunny.kachi.notification.routing.adapter.inbound.messaging
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
 import me.rgunny.kachi.ai.contract.AiStoryArticlesExcludedEvent
-import me.rgunny.kachi.notification.routing.application.port.inbound.routing.RouteExclusionNotificationUseCase
+import me.rgunny.kachi.notification.routing.application.port.inbound.problem.RouteExclusionNotificationUseCase
 import me.rgunny.kachi.notification.routing.domain.RoutingJobKind
 import me.rgunny.kachi.notification.routing.exception.routing.RoutingJobTransitionConflictException
 import me.rgunny.kachi.notification.routing.adapter.monitoring.NotificationRoutingMetrics
@@ -16,9 +16,6 @@ import java.time.Duration
 
 /**
  * ai.story.articles-excluded Kafka 인입 adapter.
- *
- * 기사 제외 계약을 읽어 routing command로 바꾸고, 관리자 x 채널 라우팅은 use case에 맡긴다.
- * 읽을 수 없거나 command로 옮길 수 없는 payload는 InvalidAiEventMessageException으로 던진다.
  */
 @Component
 class AiStoryArticlesExcludedKafkaListener(
@@ -37,12 +34,12 @@ class AiStoryArticlesExcludedKafkaListener(
         val startedAt = System.nanoTime()
         val command = try {
             AiStoryArticlesExcludedEventMapper.toCommand(readEvent(payload))
-        } catch (exception: IllegalArgumentException) {
-            metrics.recordInvalidRoutingMessage(RoutingJobKind.EXCLUSION, elapsed(startedAt))
-            throw InvalidAiEventMessageException("invalid ai story articles excluded event", exception)
         } catch (exception: InvalidAiEventMessageException) {
             metrics.recordInvalidRoutingMessage(RoutingJobKind.EXCLUSION, elapsed(startedAt))
             throw exception
+        } catch (exception: Exception) {
+            metrics.recordInvalidRoutingMessage(RoutingJobKind.EXCLUSION, elapsed(startedAt))
+            throw InvalidAiEventMessageException("invalid ai story articles excluded event", exception)
         }
 
         val result = try {

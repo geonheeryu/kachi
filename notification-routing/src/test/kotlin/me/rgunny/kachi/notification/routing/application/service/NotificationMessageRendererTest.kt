@@ -1,13 +1,13 @@
 package me.rgunny.kachi.notification.routing.application.service
 
-import me.rgunny.kachi.notification.routing.application.port.inbound.routing.model.ArticleExclusionReason
-import me.rgunny.kachi.notification.routing.application.port.inbound.routing.model.ExcludedArticle
-import me.rgunny.kachi.notification.routing.application.port.inbound.routing.model.FailedArticle
-import me.rgunny.kachi.notification.routing.application.port.inbound.routing.model.LlmAttempt
-import me.rgunny.kachi.notification.routing.application.port.inbound.routing.model.RouteExclusionCommand
-import me.rgunny.kachi.notification.routing.application.port.inbound.routing.model.RouteQuarantineCommand
+import me.rgunny.kachi.notification.routing.application.port.inbound.problem.model.ArticleExclusionReason
+import me.rgunny.kachi.notification.routing.application.port.inbound.problem.model.ExcludedArticle
+import me.rgunny.kachi.notification.routing.application.port.inbound.problem.model.FailedArticle
+import me.rgunny.kachi.notification.routing.application.port.inbound.problem.model.LlmAttempt
+import me.rgunny.kachi.notification.routing.application.port.inbound.problem.model.RouteExclusionCommand
+import me.rgunny.kachi.notification.routing.application.port.inbound.problem.model.RouteQuarantineCommand
+import me.rgunny.kachi.notification.routing.application.port.inbound.problem.model.StoryQuarantineReason
 import me.rgunny.kachi.notification.routing.application.port.inbound.routing.model.RouteSummaryCommand
-import me.rgunny.kachi.notification.routing.application.port.inbound.routing.model.StoryQuarantineReason
 import me.rgunny.kachi.notification.routing.application.port.inbound.routing.model.SummarySentiment
 import me.rgunny.kachi.notification.routing.application.port.outbound.recipient.model.SubscribedKeyword
 import me.rgunny.kachi.notification.routing.support.RoutingTestFixture.NOW

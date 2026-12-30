@@ -1,4 +1,4 @@
-package me.rgunny.kachi.notification.routing.application.port.inbound.routing.model
+package me.rgunny.kachi.notification.routing.application.port.inbound.problem.model
 
 /**
  * 모델 후보 하나를 시도해 실패한 기록.

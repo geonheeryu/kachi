@@ -1,4 +1,4 @@
-package me.rgunny.kachi.notification.routing.application.port.inbound.routing.model
+package me.rgunny.kachi.notification.routing.application.port.inbound.problem.model
 
 /**
  * 기사 제외 이벤트 1건의 라우팅 입력 모델.

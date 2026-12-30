@@ -5,13 +5,13 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import me.rgunny.kachi.notification.contract.NotificationChannel
-import me.rgunny.kachi.notification.routing.application.port.inbound.routing.RouteExclusionNotificationUseCase
-import me.rgunny.kachi.notification.routing.application.port.inbound.routing.RouteQuarantineNotificationUseCase
+import me.rgunny.kachi.notification.routing.application.port.inbound.problem.RouteExclusionNotificationUseCase
+import me.rgunny.kachi.notification.routing.application.port.inbound.problem.RouteQuarantineNotificationUseCase
+import me.rgunny.kachi.notification.routing.application.port.inbound.problem.model.RouteExclusionCommand
+import me.rgunny.kachi.notification.routing.application.port.inbound.problem.model.RouteQuarantineCommand
 import me.rgunny.kachi.notification.routing.application.port.inbound.routing.RouteSummaryNotificationUseCase
-import me.rgunny.kachi.notification.routing.application.port.inbound.routing.model.RouteExclusionCommand
 import me.rgunny.kachi.notification.routing.application.port.inbound.routing.model.RouteNotificationOutcome
 import me.rgunny.kachi.notification.routing.application.port.inbound.routing.model.RouteNotificationResult
-import me.rgunny.kachi.notification.routing.application.port.inbound.routing.model.RouteQuarantineCommand
 import me.rgunny.kachi.notification.routing.application.port.inbound.routing.model.RouteSummaryCommand
 import me.rgunny.kachi.notification.routing.application.port.outbound.job.RoutingJobPersistencePort
 import me.rgunny.kachi.notification.routing.application.port.outbound.messaging.NotificationRequestPublisherPort
@@ -92,7 +92,6 @@ class RouteNotificationService(
         ) { NotificationMessageRenderer.renderExclusion(command) }
     }
 
-    /** story의 문제를 알리는 이벤트를 관리자 x 채널로 라우팅하는 함수. */
     private suspend fun routeStoryProblem(
         eventKey: String,
         kind: RoutingJobKind,
@@ -179,7 +178,7 @@ class RouteNotificationService(
         message: String,
     ): NotificationRequest {
         return request(
-            requestId = RoutingRequestId.forEvent(eventKey, recipient.recipientId, recipient.channel),
+            requestId = RoutingRequestId.forStoryProblem(eventKey, recipient.recipientId, recipient.channel),
             recipientId = recipient.recipientId,
             channel = recipient.channel,
             message = message,

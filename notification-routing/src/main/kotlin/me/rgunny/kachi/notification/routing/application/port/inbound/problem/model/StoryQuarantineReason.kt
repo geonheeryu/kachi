@@ -1,4 +1,4 @@
-package me.rgunny.kachi.notification.routing.application.port.inbound.routing.model
+package me.rgunny.kachi.notification.routing.application.port.inbound.problem.model
 
 /**
  * 격리 본문에 표시하는 격리 사유.

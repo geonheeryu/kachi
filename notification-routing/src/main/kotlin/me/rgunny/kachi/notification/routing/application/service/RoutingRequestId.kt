@@ -16,7 +16,7 @@ object RoutingRequestId {
     }
 
     /** 격리와 기사 제외의 requestId를 만드는 함수. */
-    fun forEvent(eventKey: String, recipientId: String, channel: NotificationChannel): String {
+    fun forStoryProblem(eventKey: String, recipientId: String, channel: NotificationChannel): String {
         return "$eventKey:u:$recipientId:c:${channel.name}"
     }
 }
