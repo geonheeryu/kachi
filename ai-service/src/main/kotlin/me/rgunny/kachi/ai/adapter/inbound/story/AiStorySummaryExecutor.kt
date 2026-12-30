@@ -10,7 +10,7 @@ import me.rgunny.kachi.ai.application.port.outbound.lock.ExecutionLockPort
 import org.springframework.stereotype.Component
 
 /**
- * scheduler와 internal API에서 들어온 story 요약 tick 요청을 받아 [AiExecutionLock.STORY_SUMMARY]로 중복 실행을 막고 유스케이스를 호출하는 executor.
+ * scheduler와 운영 API의 story 요약 tick 요청을 [AiExecutionLock.STORY_SUMMARY]로 하나씩만 실행하는 executor.
  */
 @Component
 class AiStorySummaryExecutor(

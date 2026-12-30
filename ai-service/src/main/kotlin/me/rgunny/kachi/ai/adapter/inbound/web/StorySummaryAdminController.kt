@@ -19,18 +19,16 @@ import org.springframework.web.bind.annotation.RequestParam
 import org.springframework.web.bind.annotation.RestController
 
 /**
- * 내부 운영용 story 요약 조회·tick 수동 실행 API.
- *
- * HTTP 요청과 응답 변환만 하고, 조회와 실행은 유스케이스와 executor에 맡긴다.
+ * 관리자가 story 요약을 조회하고 요약 tick을 실행하는 API.
  */
 @RestController
-class InternalStorySummaryController(
+class StorySummaryAdminController(
     private val findStorySummariesUseCase: FindStorySummariesUseCase,
     private val executor: AiStorySummaryExecutor,
     private val schedulerSettings: AiStorySummarySchedulerSettings
 ) {
 
-    @GetMapping(ApiPaths.INTERNAL_AI_STORY_SUMMARIES, version = ApiVersions.V1)
+    @GetMapping(ApiPaths.ADMIN_AI_STORY_SUMMARIES, version = ApiVersions.V1)
     suspend fun findStorySummaries(
         @RequestParam storyId: UUID,
         @RequestParam(required = false) limit: Int?
@@ -47,7 +45,7 @@ class InternalStorySummaryController(
         )
     }
 
-    @PostMapping(ApiPaths.INTERNAL_AI_STORY_SUMMARY_RUN, version = ApiVersions.V1)
+    @PostMapping(ApiPaths.ADMIN_AI_STORY_SUMMARY_RUN, version = ApiVersions.V1)
     suspend fun runStorySummaries(): ResponseEntity<ApiResponse<*>> {
         log.info("Manual story summary tick requested: maxStoriesPerTick={}", schedulerSettings.maxStoriesPerTick)
 
@@ -88,6 +86,6 @@ class InternalStorySummaryController(
     }
 
     private companion object {
-        val log = LoggerFactory.getLogger(InternalStorySummaryController::class.java)
+        val log = LoggerFactory.getLogger(StorySummaryAdminController::class.java)
     }
 }

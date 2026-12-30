@@ -156,7 +156,7 @@ class AiServiceApplicationTest {
      */
     @Test
     @DisplayName("운영 API가 쓰는 유스케이스 빈이 모두 등록된다")
-    fun registerInternalApiUseCases() {
+    fun registerAdminApiUseCases() {
         listOf(
             FindStoryQuarantinesUseCase::class.java,
             ReleaseStoryQuarantineUseCase::class.java,

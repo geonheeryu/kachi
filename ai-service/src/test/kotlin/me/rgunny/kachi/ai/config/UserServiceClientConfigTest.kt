@@ -27,9 +27,18 @@ class UserServiceClientConfigTest {
 
     @ParameterizedTest
     @ValueSource(strings = ["", " "])
+    @DisplayName("user-service의 주소가 비어 있으면 거부한다")
+    fun rejectBlankBaseUrl(baseUrl: String) {
+        val exception = assertFailsWith<IllegalArgumentException> { properties(baseUrl = baseUrl) }
+
+        assertEquals(UserServiceKeywordProperties.NO_BASE_URL_MESSAGE, exception.message)
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = ["", " "])
     @DisplayName("서비스 토큰이 비어 있으면 거부한다")
     fun rejectBlankToken(token: String) {
-        val exception = assertFailsWith<IllegalArgumentException> { properties(token) }
+        val exception = assertFailsWith<IllegalArgumentException> { properties(token = token) }
 
         assertEquals(UserServiceKeywordProperties.NO_TOKEN_MESSAGE, exception.message)
     }
@@ -40,9 +49,12 @@ class UserServiceClientConfigTest {
         assertFalse(TOKEN in properties().toString())
     }
 
-    private fun properties(token: String = TOKEN): UserServiceKeywordProperties {
+    private fun properties(
+        baseUrl: String = "http://user-service-test",
+        token: String = TOKEN
+    ): UserServiceKeywordProperties {
         return UserServiceKeywordProperties(
-            baseUrl = "http://user-service-test",
+            baseUrl = baseUrl,
             token = token,
             activeKeywordsPath = "/api/v1/internal/keywords/active",
             timeout = Duration.ofSeconds(3),

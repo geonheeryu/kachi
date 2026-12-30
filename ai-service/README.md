@@ -12,7 +12,7 @@ LLM 기반 키워드 확장과 story 요약을 담당하는 서비스다.
 `ai-service`는 Hexagonal Architecture를 따른다.
 
 ```text
-Scheduler 또는 Internal API
+Scheduler 또는 운영 API
   -> AiExecutionExecutor
       -> ExpandKeywordsUseCase
           -> KeywordReaderPort
@@ -31,7 +31,7 @@ LLM 호출은 외부 I/O가 많고 timeout, retry, rate limit 대응이 필요�
 ## 구현 범위
 
 - `KeywordExpansion`, `StorySummary`, `AiRun` 도메인 모델
-- 키워드 확장 internal API
+- 키워드 확장, story 요약과 격리, outbox, LLM 모델 상태의 운영 API
 - 단일 인스턴스 기준 중복 실행 방지
 - MongoDB 기반 확장 결과, 요약 결과, 실행 기록 저장
 - LLM provider adapter
@@ -183,12 +183,22 @@ api-key 검증은 후보에 오른 제공자에만 건다. 정의만 있는 클�
 
 HTTP API는 `/api/v1` prefix를 사용한다.
 
-### Internal
+모두 관리자가 부르는 운영 API다. `Authorization: Bearer <access token>`에 관리자로 로그인해 받은 토큰을 넣는다.
+
+| 요청 | 응답 |
+| --- | --- |
+| 토큰이 없거나 유효하지 않음 | `401 ACCESS_TOKEN_REQUIRED` |
+| 관리자의 토큰이 아님 | `403` |
+| 토큰을 확인할 공개 키를 user-service에서 받지 못함 | `500` |
+
+`403`에는 본문이 없다.
+
+상태 확인(`/actuator/health`)과 지표(`/actuator/prometheus`)는 토큰 없이 부른다.
 
 LLM 모델 상태 조회:
 
 ```http
-GET /api/v1/internal/llm/models
+GET /api/v1/admin/llm/models
 ```
 
 어느 용도에든 후보로 오른 모델 전부의 차단 상태를 돌려준다.
@@ -223,7 +233,7 @@ GET /api/v1/internal/llm/models
 차단 해제:
 
 ```http
-POST /api/v1/internal/llm/models/{model}/reset
+POST /api/v1/admin/llm/models/{model}/reset
 ```
 
 그 모델의 서킷·cooldown·모델 hold를 풀고 제공자 hold도 함께 푼다. 운영자가 원인 해소를 확인했다는 뜻이다.
@@ -232,7 +242,7 @@ POST /api/v1/internal/llm/models/{model}/reset
 실제 호출 확인(probe):
 
 ```http
-POST /api/v1/internal/llm/models/{model}/probe
+POST /api/v1/admin/llm/models/{model}/probe
 ```
 
 지정한 모델 하나에 키워드 확장 요청을 한 번 실제로 보내 응답 여부를 확인한다. 후보 순회를 거치지 않지만 차단 장치는 그대로 지난다.
@@ -263,7 +273,7 @@ POST /api/v1/internal/llm/models/{model}/probe
 키워드 확장 수동 실행:
 
 ```http
-POST /api/v1/internal/ai/keyword-expansions
+POST /api/v1/admin/ai/keyword-expansions
 ```
 
 요청 body를 생략하거나 `keywords`가 비어 있으면 `user-service`의 활성 키워드를 조회한다.
@@ -280,7 +290,7 @@ POST /api/v1/internal/ai/keyword-expansions
 story 요약 버전 조회:
 
 ```http
-GET /api/v1/internal/ai/story-summaries?storyId={storyId}&limit={limit}
+GET /api/v1/admin/ai/story-summaries?storyId={storyId}&limit={limit}
 ```
 
 `limit`은 1 이상 100 이하이고 생략하면 20이다.
@@ -289,7 +299,7 @@ GET /api/v1/internal/ai/story-summaries?storyId={storyId}&limit={limit}
 story 요약 tick 수동 실행:
 
 ```http
-POST /api/v1/internal/ai/story-summaries/run
+POST /api/v1/admin/ai/story-summaries/run
 ```
 
 scheduler와 같은 설정으로 요약할 때가 된 story를 요약하고 `due`, `created`, `skipped`, `failed`, `aborted`를 돌려준다.
@@ -298,8 +308,8 @@ tick이 이미 돌고 있으면 `409 CONFLICT`, 실행 lock을 확인할 수 없
 story 격리 조회와 해제:
 
 ```http
-GET /api/v1/internal/ai/story-quarantines?status={TRACKING|QUARANTINED|RELEASED}
-POST /api/v1/internal/ai/story-quarantines/{storyId}/release
+GET /api/v1/admin/ai/story-quarantines?status={TRACKING|QUARANTINED|RELEASED}
+POST /api/v1/admin/ai/story-quarantines/{storyId}/release
 ```
 
 `status`를 생략하면 전체를 돌려준다.
@@ -308,8 +318,8 @@ POST /api/v1/internal/ai/story-quarantines/{storyId}/release
 outbox 조회와 복구:
 
 ```http
-GET /api/v1/internal/ai/outboxes?status={status}&limit={limit}
-POST /api/v1/internal/ai/outboxes/{outboxId}/recover
+GET /api/v1/admin/ai/outboxes?status={status}&limit={limit}
+POST /api/v1/admin/ai/outboxes/{outboxId}/recover
 ```
 
 조회 기본값은 `status=DEAD`, `limit=50`이고 `limit`은 1 이상 500 이하다.
@@ -342,6 +352,21 @@ GET {KACHI_USER_SERVICE_BASE_URL}/api/v1/internal/keywords/active
 X-Internal-Token: {KACHI_SERVICE_TOKEN_AI}
 ```
 
+관리자 토큰의 공개 키 조회:
+
+```text
+GET {KACHI_USER_SERVICE_BASE_URL}/.well-known/jwks.json
+```
+
+설정:
+
+```yaml
+kachi:
+  ai:
+    jwk-set:
+      timeout: 3s
+```
+
 ### story-service
 
 `story.article.attached`·`story.merged`를 Kafka로 소비한다(계약은 `story-contract` 모듈).
@@ -369,6 +394,13 @@ kachi.ai.llm.uses.*.candidates=[OLLAMA_QWEN3_9B]
 ```
 
 프로필은 셸의 `SPRING_PROFILES_ACTIVE`로 정한다(기본 `local`).
+
+운영 API 호출(user-service가 떠 있어야 한다):
+
+```sh
+TOKEN="$(./scripts/admin-token.sh)"
+curl -H @<(printf 'Authorization: Bearer %s' "$TOKEN") http://localhost:8083/api/v1/admin/llm/models
+```
 
 scheduler·outbox relay·이벤트 발행은 local에서도 켜져 있다. 끄고 띄우려면 환경 변수로 준다.
 

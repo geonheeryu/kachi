@@ -13,14 +13,14 @@ import org.springframework.web.bind.annotation.RequestBody
 import org.springframework.web.bind.annotation.RestController
 
 /**
- * ai-service 내부 운영용 키워드 확장 실행 API.
+ * 관리자가 키워드 확장을 실행하는 API.
  */
 @RestController
-class InternalAiKeywordExpansionController(
+class AiKeywordExpansionAdminController(
     private val executor: AiKeywordExpansionExecutor
 ) {
 
-    @PostMapping(ApiPaths.INTERNAL_AI_KEYWORD_EXPANSIONS, version = ApiVersions.V1)
+    @PostMapping(ApiPaths.ADMIN_AI_KEYWORD_EXPANSIONS, version = ApiVersions.V1)
     suspend fun expandKeywords(
         @RequestBody(required = false) request: ExpandKeywordsRequest?
     ): ResponseEntity<ApiResponse<*>> {
@@ -60,7 +60,7 @@ class InternalAiKeywordExpansionController(
                     result.result.failureCount
                 )
 
-                // 4. 실행이 시작되어 완료된 결과를 내부 API 응답 DTO로 변환한다.
+                // 4. 실행이 시작되어 완료된 결과를 운영 API 응답 DTO로 변환한다.
                 ResponseEntity.ok(ApiResponse.success(KeywordExpansionRunResponse.from(result.result)))
             }
 
@@ -78,6 +78,6 @@ class InternalAiKeywordExpansionController(
     }
 
     private companion object {
-        val log = LoggerFactory.getLogger(InternalAiKeywordExpansionController::class.java)
+        val log = LoggerFactory.getLogger(AiKeywordExpansionAdminController::class.java)
     }
 }

@@ -22,6 +22,7 @@ class AdminApiAuthenticationE2ETest : KachiCycleE2ETestBase() {
 
     private fun adminApis(): List<String> = listOf(
         "${cluster.collector.baseUrl}/api/v1/admin/collector/outboxes",
-        "${cluster.storyService.baseUrl}/api/v1/admin/stories"
+        "${cluster.storyService.baseUrl}/api/v1/admin/stories",
+        "${cluster.aiService.baseUrl}/api/v1/admin/ai/outboxes"
     )
 }
