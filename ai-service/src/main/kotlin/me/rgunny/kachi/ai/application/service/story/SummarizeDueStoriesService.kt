@@ -14,6 +14,7 @@ import me.rgunny.kachi.ai.application.port.inbound.story.model.SummarizeDueStori
 import me.rgunny.kachi.ai.application.port.inbound.story.model.SummarizeStoryCommand
 import me.rgunny.kachi.ai.application.port.inbound.story.model.SummarizeStoryResult
 import me.rgunny.kachi.ai.application.port.outbound.story.AiStoryPersistencePort
+import me.rgunny.kachi.ai.application.port.outbound.story.model.SummaryDueCondition
 import me.rgunny.kachi.ai.domain.story.AiStory
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
@@ -33,8 +34,14 @@ class SummarizeDueStoriesService(
 
     override suspend fun summarizeDue(command: SummarizeDueStoriesCommand): SummarizeDueStoriesResult {
         val now = Instant.now(clock)
+        val threshold = policy.dueThreshold(now)
         val due = aiStoryPersistencePort.findSummaryDue(
-            threshold = policy.dueThreshold(now),
+            condition = SummaryDueCondition(
+                firstWaitedSince = threshold,
+                waitedSince = threshold,
+                fullSince = threshold,
+                minNewArticles = policy.minNewArticles
+            ),
             limit = command.maxStories
         )
 
