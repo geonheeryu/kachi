@@ -122,7 +122,7 @@ class AiStoryArticle private constructor(
     }
 
     private fun requireExcluded() {
-        require(status == AiStoryArticleStatus.EXCLUDED) { "요약에서 제외한 기사가 아닙니다: $newsId ($status)" }
+        check(status == AiStoryArticleStatus.EXCLUDED) { "요약에서 제외한 기사가 아닙니다: $newsId ($status)" }
     }
 
     private fun copy(

@@ -381,6 +381,8 @@ class AiStoryTest {
             val unread = drafted.excludeManually(AiTestFixture.storyArticle(seq = 2), remaining, schedule, now)
             val read = drafted.excludeManually(AiTestFixture.storyArticle(seq = 1), remaining, schedule, now)
 
+            assertNotNull(drafted.round?.draft)
+            assertEquals(2, drafted.pendingCount)
             assertEquals(drafted.round, unread.round)
             assertNull(read.round)
             assertEquals(listOf(1, 1), listOf(unread.pendingCount, read.pendingCount))
@@ -405,6 +407,9 @@ class AiStoryTest {
 
             val restored = story.restoreArticle(excluded.restoreTo(story.storyId, story.nextSeq), schedule, now)
 
+            assertEquals(2, story.lastSeq)
+            assertEquals(1, story.pendingCount)
+            assertEquals(listOf(excluded.newsId), story.unnotifiedExclusions)
             assertEquals(3, restored.lastSeq)
             assertEquals(2, restored.pendingCount)
             assertTrue(restored.unnotifiedExclusions.isEmpty())
