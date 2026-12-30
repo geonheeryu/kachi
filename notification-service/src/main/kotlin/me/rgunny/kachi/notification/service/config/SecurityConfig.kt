@@ -1,29 +1,21 @@
 package me.rgunny.kachi.notification.service.config
 
 import io.netty.channel.ChannelOption
-import java.time.Clock
 import me.rgunny.kachi.notification.service.adapter.inbound.web.ApiPaths
+import me.rgunny.kachi.notification.service.adapter.inbound.web.security.SignedTokenConverter
 import me.rgunny.kachi.notification.service.adapter.inbound.web.security.UnauthenticatedEntryPoint
 import org.springframework.boot.context.properties.EnableConfigurationProperties
-import org.springframework.boot.security.oauth2.server.resource.autoconfigure.OAuth2ResourceServerProperties
+import org.springframework.boot.security.oauth2.server.resource.autoconfigure.reactive.JwkSetUriReactiveJwtDecoderBuilderCustomizer
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
 import org.springframework.http.HttpMethod
 import org.springframework.http.client.reactive.ReactorClientHttpConnector
 import org.springframework.security.config.web.server.ServerHttpSecurity
 import org.springframework.security.oauth2.core.OAuth2TokenValidator
-import org.springframework.security.oauth2.jwt.BadJwtException
 import org.springframework.security.oauth2.jwt.Jwt
-import org.springframework.security.oauth2.jwt.JwtClaimNames
 import org.springframework.security.oauth2.jwt.JwtClaimValidator
-import org.springframework.security.oauth2.jwt.JwtIssuerValidator
-import org.springframework.security.oauth2.jwt.JwtTimestampValidator
-import org.springframework.security.oauth2.jwt.JwtValidators
-import org.springframework.security.oauth2.jwt.NimbusReactiveJwtDecoder
-import org.springframework.security.oauth2.jwt.ReactiveJwtDecoder
 import org.springframework.security.web.server.SecurityWebFilterChain
 import org.springframework.web.reactive.function.client.WebClient
-import reactor.core.publisher.Mono
 import reactor.netty.http.client.HttpClient
 
 /**
@@ -59,47 +51,36 @@ class SecurityConfig {
                     .anyExchange().denyAll()
             }
             .exceptionHandling { it.authenticationEntryPoint(unauthenticatedEntryPoint) }
-            .oauth2ResourceServer { it.authenticationEntryPoint(unauthenticatedEntryPoint).jwt { } }
+            .oauth2ResourceServer {
+                it.bearerTokenConverter(SignedTokenConverter()).authenticationEntryPoint(unauthenticatedEntryPoint).jwt { }
+            }
             .build()
     }
 
+    /** 종류가 access token인 토큰만 통과시키는 검증기를 만드는 함수. */
+    @Bean
+    fun accessTokenTypeValidator(): OAuth2TokenValidator<Jwt> {
+        return JwtClaimValidator<String>(TYPE_CLAIM) { it == ACCESS_TYPE }
+    }
+
     /**
-     * user-service가 발급한 사용자의 access token만 통과시키는 decoder를 만드는 함수.
+     * 공개 키를 받는 요청에 제한 시간을 거는 customizer를 만드는 함수.
      *
      * 받아 둔 공개 키는 모르는 키로 서명한 토큰이 올 때까지 쓰므로, 개인 키가 새면 이 서비스를 다시 띄워야 한다.
      */
     @Bean
-    fun accessTokenDecoder(
-        jwkSetProperties: JwkSetProperties,
-        resourceServerProperties: OAuth2ResourceServerProperties,
-        clock: Clock
-    ): ReactiveJwtDecoder {
-        val jwt = resourceServerProperties.jwt
+    fun jwkSetTimeoutCustomizer(properties: JwkSetProperties): JwkSetUriReactiveJwtDecoderBuilderCustomizer {
         val httpClient = HttpClient.create()
-            .option(ChannelOption.CONNECT_TIMEOUT_MILLIS, jwkSetProperties.timeout.toMillis().toInt())
-            .responseTimeout(jwkSetProperties.timeout)
+            .option(ChannelOption.CONNECT_TIMEOUT_MILLIS, properties.timeout.toMillis().toInt())
+            .responseTimeout(properties.timeout)
         val webClient = WebClient.builder().clientConnector(ReactorClientHttpConnector(httpClient)).build()
-        val validators = listOf<OAuth2TokenValidator<Jwt>>(
-            JwtTimestampValidator().apply { setClock(clock) },
-            JwtIssuerValidator(jwt.issuerUri!!),
-            JwtClaimValidator<Collection<String>>(JwtClaimNames.AUD) { it?.any(jwt.audiences::contains) == true },
-            JwtClaimValidator<String>(TYPE_CLAIM) { it == ACCESS_TYPE }
-        )
 
-        val decoder = NimbusReactiveJwtDecoder.withJwkSetUri(jwt.jwkSetUri!!).webClient(webClient).build().apply {
-            setJwtValidator(JwtValidators.createDefaultWithValidators(validators))
-        }
-
-        return ReactiveJwtDecoder { token ->
-            // 암호화한 토큰(다섯 조각)이면 Nimbus decoder가 401이 아닌 500으로 끝남
-            if (token.count { it == '.' } == SIGNED_TOKEN_SEPARATORS) decoder.decode(token) else Mono.error(BadJwtException("not a signed JWT"))
-        }
+        return JwkSetUriReactiveJwtDecoderBuilderCustomizer { it.webClient(webClient) }
     }
 
     private companion object {
         const val USER_ROLE = "USER"
         const val TYPE_CLAIM = "type"
         const val ACCESS_TYPE = "ACCESS"
-        const val SIGNED_TOKEN_SEPARATORS = 2
     }
 }

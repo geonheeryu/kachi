@@ -1,6 +1,5 @@
 package me.rgunny.kachi.notification.service.adapter.inbound.web.received
 
-import java.time.Clock
 import java.util.UUID
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -18,7 +17,6 @@ import me.rgunny.kachi.notification.service.config.SecurityConfig
 import me.rgunny.kachi.notification.service.fake.RecordingListReceivedNotificationsUseCase
 import me.rgunny.kachi.notification.service.fixture.NotificationServiceTestFixture.NOW
 import me.rgunny.kachi.notification.service.support.JsonBody
-import me.rgunny.kachi.notification.service.support.MutableClock
 import me.rgunny.kachi.notification.service.support.TestTokenIssuer
 import org.junit.jupiter.api.AfterAll
 import org.junit.jupiter.api.BeforeEach
@@ -158,14 +156,10 @@ class ReceivedNotificationControllerTest {
 
         @Bean
         fun listReceivedNotificationsUseCase() = RecordingListReceivedNotificationsUseCase()
-
-        @Bean
-        fun clock(): Clock = clock
     }
 
     private companion object {
-        val clock = MutableClock(NOW)
-        val issuer = TestTokenIssuer(clock)
+        val issuer = TestTokenIssuer()
 
         @JvmStatic
         @DynamicPropertySource

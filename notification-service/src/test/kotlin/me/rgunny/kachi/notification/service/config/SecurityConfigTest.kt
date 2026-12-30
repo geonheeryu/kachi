@@ -1,7 +1,6 @@
 package me.rgunny.kachi.notification.service.config
 
 import com.nimbusds.jwt.JWTClaimsSet
-import java.time.Clock
 import java.util.Base64
 import java.util.Date
 import kotlin.test.assertEquals
@@ -10,7 +9,6 @@ import me.rgunny.kachi.notification.service.adapter.inbound.web.received.Receive
 import me.rgunny.kachi.notification.service.adapter.inbound.web.security.UnauthenticatedEntryPoint
 import me.rgunny.kachi.notification.service.fake.RecordingListReceivedNotificationsUseCase
 import me.rgunny.kachi.notification.service.fixture.NotificationServiceTestFixture.NOW
-import me.rgunny.kachi.notification.service.support.MutableClock
 import me.rgunny.kachi.notification.service.support.TestTokenIssuer
 import org.junit.jupiter.api.AfterAll
 import org.junit.jupiter.api.BeforeEach
@@ -65,7 +63,7 @@ class SecurityConfigTest {
             "다른 발급자" to { issuer("other-issuer") },
             "다른 곳에 보낸 토큰" to { audience("other-api") },
             "받을 곳이 없는 토큰" to { audience(emptyList()) },
-            "만료된 지 1분이 지난 토큰" to { expirationTime(Date.from(clock.instant().minusSeconds(61))) }
+            "만료된 토큰" to { expirationTime(Date.from(NOW)) }
         )
 
         assertEquals(HttpStatus.OK, call(issuer.token()))
@@ -157,14 +155,10 @@ class SecurityConfigTest {
 
         @Bean
         fun listReceivedNotificationsUseCase() = RecordingListReceivedNotificationsUseCase()
-
-        @Bean
-        fun clock(): Clock = clock
     }
 
     private companion object {
-        val clock = MutableClock(NOW)
-        val issuer = TestTokenIssuer(clock)
+        val issuer = TestTokenIssuer()
         val OTHER_KEY = TestTokenIssuer.newKey(TestTokenIssuer.KEY_ID)
 
         @JvmStatic
