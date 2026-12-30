@@ -3,6 +3,7 @@ package me.rgunny.kachi.user
 import me.rgunny.kachi.user.application.port.outbound.user.UserPersistencePort
 import me.rgunny.kachi.user.domain.AuthProvider
 import me.rgunny.kachi.user.domain.ProviderUserId
+import me.rgunny.kachi.user.fixture.UserTestFixture
 import me.rgunny.kachi.user.support.StubGoogleOAuthServer
 import org.junit.jupiter.api.AfterAll
 import org.junit.jupiter.api.DisplayName
@@ -22,13 +23,12 @@ import org.springframework.test.web.servlet.post
 import org.springframework.web.util.UriComponentsBuilder
 import org.springframework.web.util.UriUtils
 import java.security.MessageDigest
-import java.time.Instant
 import java.util.Base64
 import java.util.UUID
 import kotlin.test.assertContains
 import kotlin.test.assertEquals
-import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -45,9 +45,11 @@ class SocialLoginIntegrationTest @Autowired constructor(
     fun exchangeCodeAfterLogin() {
         val location = login(newAccount(), hashOf(BROWSER_KEY))
 
+        val result = UriComponentsBuilder.fromUriString(location).build()
         assertEquals("http://localhost:8088/login/callback", location.substringBefore("?"))
-        assertFalse(location.contains("token", ignoreCase = true))
-        val response = exchange(location.substringAfter("?code="), BROWSER_KEY)
+        assertEquals(setOf("code"), result.queryParams.keys)
+        assertNull(result.fragment)
+        val response = exchange(result.queryParams.getFirst("code")!!, BROWSER_KEY)
         assertEquals(200, response.status)
         assertContains(response.contentAsString, "\"accessToken\":\"")
     }
@@ -77,7 +79,7 @@ class SocialLoginIntegrationTest @Autowired constructor(
         val user = assertNotNull(
             userPersistencePort.findByAuthProviderAndProviderUserId(AuthProvider.GOOGLE, ProviderUserId.of(account))
         )
-        userPersistencePort.save(user.deactivate(Instant.now()))
+        userPersistencePort.save(user.deactivate(UserTestFixture.NOW))
 
         assertEquals(FAILED_URL, login(account, hashOf(BROWSER_KEY)))
     }

@@ -67,7 +67,7 @@ class OAuthLoginBrowser(
         return checkNotNull(parameters["code"]?.single()) { "로그인 결과에 코드가 없다: ${parameters["error"]}" }
     }
 
-    /** user-service의 `BrowserKeyHash`와 같은 표기의 해시. */
+    /** [browserKey]의 SHA-256을 padding 없는 base64url로 적는 함수. */
     private fun hashOf(browserKey: String): String {
         val digest = MessageDigest.getInstance("SHA-256").digest(browserKey.toByteArray())
         return Base64.getUrlEncoder().withoutPadding().encodeToString(digest)

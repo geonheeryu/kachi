@@ -10,14 +10,23 @@ import java.net.URI
  */
 @ConfigurationProperties(prefix = "kachi.oauth2")
 class OAuth2Properties(
-    /** 브라우저가 접속하는 gateway의 주소. */
-    val gatewayUrl: URI,
+    gatewayUrl: String,
     /** base64로 표기한 32바이트 이상의 쿠키 서명 키. */
     val cookieSecret: String
 ) {
 
-    init {
-        require(isOrigin(gatewayUrl) && acceptsSecureCookie(gatewayUrl)) { INVALID_GATEWAY_URL_MESSAGE }
+    /**
+     * 브라우저가 접속하는 gateway의 주소.
+     *
+     * `application.yaml`의 redirect-uri는 바인딩한 값이 아니라 설정의 문자열을 그대로 쓴다.
+     */
+    val gatewayUrl: URI = parse(gatewayUrl)
+
+    private fun parse(value: String): URI {
+        val url = runCatching { URI(value) }.getOrNull()
+        require(url != null && isOrigin(url) && acceptsSecureCookie(url)) { INVALID_GATEWAY_URL_MESSAGE }
+
+        return url
     }
 
     private fun isOrigin(url: URI): Boolean {
