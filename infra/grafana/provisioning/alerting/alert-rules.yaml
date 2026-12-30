@@ -39,6 +39,40 @@ groups:
         annotations:
           summary: '{{ if $labels.job }}{{ $labels.job }}: 2분 넘게 지표 요청에 응답하지 않는다.{{ else }}2분 넘게 Prometheus에서 값을 읽지 못한다.{{ end }}'
 
+      - uid: kachi-browser-request-failing
+        title: 브라우저 요청 실패
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 600
+              to: 0
+            datasourceUid: prometheus
+            model:
+              refId: A
+              # 사용자에게 보인 실패(서비스가 살아 있어도 제한 시간을 넘기거나 오류를 내는 경우를 포함)
+              # 비율: 요청이 많을 때 드문 실패로 울리지 않게 하는 조건
+              # 처음 생긴 시계열: increase가 첫 건을 세지 못해 지금 값으로 대신함
+              expr: 'sum((http_server_requests_seconds_count{job="gateway", uri!~"/actuator.*", status=~"5.."} unless last_over_time(http_server_requests_seconds_count{job="gateway", uri!~"/actuator.*", status=~"5.."}[2m] offset 10m)) or increase(http_server_requests_seconds_count{job="gateway", uri!~"/actuator.*", status=~"5.."}[10m])) and sum((http_server_requests_seconds_count{job="gateway", uri!~"/actuator.*", status=~"5.."} unless last_over_time(http_server_requests_seconds_count{job="gateway", uri!~"/actuator.*", status=~"5.."}[2m] offset 10m)) or increase(http_server_requests_seconds_count{job="gateway", uri!~"/actuator.*", status=~"5.."}[10m])) / sum((http_server_requests_seconds_count{job="gateway", uri!~"/actuator.*"} unless last_over_time(http_server_requests_seconds_count{job="gateway", uri!~"/actuator.*"}[2m] offset 10m)) or increase(http_server_requests_seconds_count{job="gateway", uri!~"/actuator.*"}[10m])) > 0.05'
+              instant: true
+              range: false
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator:
+                    type: gt
+                    # 다섯 건(increase가 구간의 길이에 맞춰 늘린 값은 정수가 아님)
+                    params: [4.5]
+        noDataState: OK
+        execErrState: Error
+        for: 1m
+        annotations:
+          summary: '{{ if $values.C }}최근 10분 동안 브라우저의 요청이 다섯 번 이상 서버 오류로 끝났다.{{ else }}Prometheus에서 브라우저 요청의 결과를 읽지 못했다.{{ end }}'
+
       - uid: kachi-dispatch-dead
         title: 발송 DEAD
         condition: C

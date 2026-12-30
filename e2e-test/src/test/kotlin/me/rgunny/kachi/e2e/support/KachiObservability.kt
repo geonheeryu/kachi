@@ -245,9 +245,9 @@ class KachiObservability(network: Network, kafkaBootstrap: String, private val s
         fun prometheusConfig(services: List<KachiServiceContainer>): String {
             val original = Files.readString(infraPath("prometheus/prometheus.yml")).replace("15s", "5s")
             return services.fold(original) { config, service ->
-                val hostAddress = "host.docker.internal:${service.port}\""
+                val hostAddress = "host.docker.internal:${service.managementPort}\""
                 check(hostAddress in config) { "Prometheus 설정에 ${service.module}이 없다" }
-                config.replace(hostAddress, "${service.module}:${service.port}\"")
+                config.replace(hostAddress, "${service.module}:${service.managementPort}\"")
             }
         }
     }

@@ -36,6 +36,10 @@ management:
     web:
       exposure:
         include: health,prometheus
+  metrics:
+    enable:
+      # HTTP client 지표를 켜지 않는 규칙(docs/모니터링.md의 "지표 추가 규칙")
+      "[http.client.requests]": false
 
 kachi:
   gateway:

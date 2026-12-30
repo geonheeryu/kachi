@@ -4,7 +4,10 @@ import me.rgunny.kachi.e2e.support.DashboardQuery
 import me.rgunny.kachi.e2e.support.KafkaSupport
 import me.rgunny.kachi.e2e.support.NotificationStore
 import me.rgunny.kachi.e2e.support.StoryMarker
+import me.rgunny.kachi.e2e.support.TestGoogleAccount
 import me.rgunny.kachi.e2e.support.TestKeyword
+import me.rgunny.kachi.e2e.support.UserServiceClient
+import me.rgunny.kachi.e2e.support.WebBrowser
 import me.rgunny.kachi.e2e.support.promqlMetricNames
 import org.junit.jupiter.api.BeforeAll
 import org.junit.jupiter.api.DisplayName
@@ -20,7 +23,7 @@ class DashboardE2ETest : KachiObservabilityE2ETestBase() {
     @BeforeAll
     fun deliverUnderObservation() {
         awaitScrapeOfEveryService()
-        identifiers = deliverOneNotification()
+        identifiers = deliverOneNotification() + manageKeywordInBrowser()
         assertEquals(emptyList(), awaitUntilNone(METRICS_TIMEOUT) { observability.missingMetrics(http, listOf(ARRIVAL)) })
         awaitScrapeOfEveryService()
     }
@@ -39,6 +42,7 @@ class DashboardE2ETest : KachiObservabilityE2ETestBase() {
 
         // increase가 세는 둘째 증가(처음 생긴 시계열의 첫 증가는 세지 못함)
         deliverOneNotification()
+        manageKeywordInBrowser()
 
         // 한 번이라도 값을 낸 패널(짧은 구간을 세는 패널은 알림이 지나간 뒤 다시 비거나 0이 됨)
         val answered = mutableSetOf<DashboardQuery>()
@@ -58,7 +62,7 @@ class DashboardE2ETest : KachiObservabilityE2ETestBase() {
     }
 
     @Test
-    @DisplayName("지표의 tag에 알림을 받은 사용자, 주소, token, 알림의 식별자가 없다")
+    @DisplayName("지표의 tag에 사용자, 주소, token, 알림, 키워드 구독의 식별자가 없다")
     fun hideIdentifiersFromLabels() {
         val labels = observability.labelValues(http)
 
@@ -143,6 +147,19 @@ class DashboardE2ETest : KachiObservabilityE2ETestBase() {
         notifications.awaitStatus(requestId, NotificationStore.STATUS_SENT)
         val notificationId = notifications.findByRecipient(user.userId, requestId).single()["_id"].toString()
         return listOf(user.userId, user.accessToken, webhookPath, storyId, requestId, notificationId)
+    }
+
+    /** 로그인한 브라우저로 키워드를 등록하고 지운 뒤, 지표에 실리면 안 되는 값을 돌려주는 함수. */
+    private fun manageKeywordInBrowser(): List<String> {
+        val id = UUID.randomUUID().toString()
+        val account = TestGoogleAccount(id = id, email = "browser-$id@kachi.e2e", name = "브라우저 사용자").also { cluster.googleOAuth.addAccount(it) }
+        val browser = WebBrowser(cluster.gateway.baseUrl, http).also { it.loginWithGoogle(account) }
+        val userId = browser.get("/api/v1/me").expect(200).data.path("id").asString()
+        browser.write("PUT", "/api/v1/me/channel-bindings/SLACK", mapOf("webhookUrl" to "${UserServiceClient.SLACK_WEBHOOK_PREFIX}$id")).expect(200, 201)
+        val keyword = mapOf("name" to TestKeyword.unique("Browser").displayName, "channels" to setOf(SLACK))
+        val subscriptionId = browser.write("POST", "/api/v1/me/keywords", keyword).expect(201).data.path("id").asString()
+        browser.write("DELETE", "/api/v1/me/keywords/$subscriptionId").expect(200, 204)
+        return listOf(id, account.email, userId, subscriptionId)
     }
 
     private companion object {

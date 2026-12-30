@@ -86,6 +86,14 @@ class AlertRuleE2ETest : KachiObservabilityE2ETestBase() {
         /** 39분에 처음 생긴 counter를 만드는 함수. */
         fun appearedWith(value: Int) = gauge { if (it < 39) null else value }
 
+        fun browserRequest(status: Int) = "http_server_requests_seconds_count{job=\"gateway\",instance=\"gateway\",uri=\"/api/v1/me\",status=\"$status\"}"
+
+        /** 20분부터 1분에 하나씩 [failures]번 실패하고 [succeeded]번씩 성공하는 요청을 만드는 함수. */
+        fun browserFailures(failures: Int, succeeded: Int) = mapOf(
+            browserRequest(500) to counter { if (it in 20 until 20 + failures) 1 else 0 },
+            browserRequest(200) to counter { succeeded }
+        )
+
         fun uptime(service: String) = "process_uptime_seconds{$service}"
 
         fun providerFailure(provider: String) = "kachi_collector_provider_call_total{result=\"failed\",provider=\"$provider\"}"
@@ -166,6 +174,12 @@ class AlertRuleE2ETest : KachiObservabilityE2ETestBase() {
         val CASES = listOf(
             AlertRuleCase("kachi-service-down", "2분째 응답하지 않음", AI_SERVICE_DOWN, 22, listOf(mapOf("job" to "ai-service", "instance" to "ai-service"))),
             AlertRuleCase("kachi-service-down", "응답하지 않은 지 1분", AI_SERVICE_DOWN, 21, QUIET),
+
+            AlertRuleCase("kachi-browser-request-failing", "10분 동안 다섯 번 실패함", browserFailures(failures = 5, succeeded = 1), 26, ONE_ALERT),
+            AlertRuleCase("kachi-browser-request-failing", "10분 동안 네 번 실패함", browserFailures(failures = 4, succeeded = 1), 26, QUIET),
+            AlertRuleCase("kachi-browser-request-failing", "다섯 번 실패했지만 전체의 5%가 안 됨", browserFailures(failures = 5, succeeded = 10), 26, QUIET),
+            AlertRuleCase("kachi-browser-request-failing", "실패한 지 10분이 지남", browserFailures(failures = 5, succeeded = 1), 36, QUIET),
+            AlertRuleCase("kachi-browser-request-failing", "처음 생긴 시계열이 이미 다섯 번 실패함", mapOf(browserRequest(502) to appearedWith(5)), 40, ONE_ALERT),
 
             AlertRuleCase("kachi-dispatch-dead", "DEAD로 끝난 뒤 첫 scrape", mapOf(DISPATCH_DEAD to onceAt(20)), 21, listOf(mapOf("channel" to "SLACK"))),
             AlertRuleCase("kachi-dispatch-dead", "DEAD로 끝난 지 5분 안", mapOf(DISPATCH_DEAD to onceAt(20)), 25, listOf(mapOf("channel" to "SLACK"))),
