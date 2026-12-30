@@ -14,8 +14,6 @@ import org.springframework.web.servlet.function.ServerResponse
 
 /**
  * notification-service로 전달하는 경로와 method의 목록.
- *
- * notification-service의 접수 API와 운영 API에는 인증이 없다.
  */
 @Configuration
 class NotificationServiceRouteConfig(
