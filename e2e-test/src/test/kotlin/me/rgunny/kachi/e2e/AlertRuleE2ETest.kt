@@ -92,6 +92,8 @@ class AlertRuleE2ETest : KachiObservabilityE2ETestBase() {
 
         fun requested(source: String, result: String) = "kachi_notification_request_total{source=\"$source\",result=\"$result\"}"
 
+        fun routingRetryAge(kind: String) = "kachi_notification_routing_retry_oldest_age_seconds{kind=\"$kind\",$ROUTING}"
+
         fun inProgressAge(status: String) = "kachi_notification_in_progress_oldest_age_seconds{status=\"$status\"}"
 
         fun lag(partition: Int = 0) =
@@ -277,6 +279,10 @@ class AlertRuleE2ETest : KachiObservabilityE2ETestBase() {
             AlertRuleCase("kachi-routing-dlt", "포기한 지 5분이 지남", mapOf(ROUTING_DLT to onceAt(20)), 26, QUIET),
             AlertRuleCase("kachi-routing-dlt", "기동 5분 안, 첫 scrape 전의 포기", raisedBeforeFirstScrape(ROUTING_DLT, ROUTING), 43, ONE_ALERT),
             AlertRuleCase("kachi-routing-dlt", "기동 5분 뒤, 첫 scrape 전의 포기", raisedBeforeFirstScrape(ROUTING_DLT, ROUTING), 44, QUIET),
+
+            AlertRuleCase("kachi-routing-stuck", "한 종류의 재시도가 5분을 넘김", mapOf(routingRetryAge("SUMMARY") to aging(), routingRetryAge("QUARANTINE") to constant(0)), 6, listOf(mapOf("kind" to "SUMMARY"))),
+            AlertRuleCase("kachi-routing-stuck", "재시도한 지 5분", mapOf(routingRetryAge("SUMMARY") to aging()), 5, QUIET),
+            AlertRuleCase("kachi-routing-stuck", "4분 만에 성공함", mapOf(routingRetryAge("SUMMARY") to gauge { it % 5 * 60 }), 38, QUIET),
 
             AlertRuleCase("kachi-request-failed", "읽을 수 없는 요청 하나", mapOf(requested("kafka", "invalid") to appearedWith(1)), 39, ONE_ALERT),
             AlertRuleCase("kachi-request-failed", "읽을 수 없는 요청이 온 지 5분이 지남", mapOf(requested("kafka", "invalid") to appearedWith(1)), 44, QUIET),

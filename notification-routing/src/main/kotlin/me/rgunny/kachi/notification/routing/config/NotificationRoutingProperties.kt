@@ -49,13 +49,16 @@ data class NotificationRoutingProperties(
         }
     }
 
+    /** 같은 레코드를 다시 처리하는 간격. 횟수의 상한은 없다. */
     data class Retry(
-        val maxAttempts: Long,
-        val backoff: Duration,
+        val initialBackoff: Duration,
+        val maxBackoff: Duration,
+        val multiplier: Double,
     ) {
         init {
-            require(maxAttempts >= 1) { "retry.max-attempts는 1 이상이어야 합니다" }
-            require(!backoff.isNegative && !backoff.isZero) { "retry.backoff는 0보다 커야 합니다" }
+            require(!initialBackoff.isNegative && !initialBackoff.isZero) { "retry.initial-backoff는 0보다 커야 합니다" }
+            require(maxBackoff >= initialBackoff) { "retry.max-backoff는 initial-backoff 이상이어야 합니다" }
+            require(multiplier >= 1.0) { "retry.multiplier는 1 이상이어야 합니다" }
         }
     }
 

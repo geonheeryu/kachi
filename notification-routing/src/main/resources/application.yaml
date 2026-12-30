@@ -57,8 +57,10 @@ kachi:
       dlt:
         topic: notification.routing.dlt
       retry:
-        max-attempts: 3
-        backoff: 1s
+        initial-backoff: 1s
+        # max.poll.interval.ms보다 짧아야 하는 값(어기면 기동 실패)
+        max-backoff: 30s
+        multiplier: 2.0
       user-service:
         base-url: ${KACHI_USER_SERVICE_BASE_URL:}
         # 기본값이 없으면 빠진 환경변수의 ${...}가 글자 그대로 토큰이 됨

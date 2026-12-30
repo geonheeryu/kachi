@@ -3,12 +3,14 @@ package me.rgunny.kachi.notification.routing.config
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry
 import me.rgunny.kachi.notification.routing.adapter.monitoring.NotificationRoutingMetricContract
 import me.rgunny.kachi.notification.routing.adapter.monitoring.NotificationRoutingMetrics
+import me.rgunny.kachi.notification.routing.support.RoutingTestFixture
 import org.apache.kafka.clients.consumer.Consumer
 import org.apache.kafka.clients.consumer.ConsumerRecord
 import org.apache.kafka.clients.consumer.MockConsumer
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
 import org.springframework.kafka.listener.ConsumerAwareRecordRecoverer
+import java.time.Duration
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertSame
@@ -77,6 +79,38 @@ class NotificationRoutingKafkaConfigTest {
 
         assertEquals(1, delegateCalls)
         assertEquals(1.0, dltCount())
+    }
+
+    @Test
+    @DisplayName("재시도 간격은 1s에서 2배씩 30s까지 늘고 횟수와 시간에 상한이 없다")
+    fun retryWithoutLimit() {
+        val execution = NotificationRoutingKafkaConfig().unboundedBackOff(RoutingTestFixture.properties().retry).start()
+
+        assertEquals(listOf(1_000L, 2_000L, 4_000L, 8_000L, 16_000L, 30_000L, 30_000L), List(7) { execution.nextBackOff() })
+        repeat(10_000) { assertEquals(30_000L, execution.nextBackOff()) }
+    }
+
+    @Test
+    @DisplayName("최대 재시도 간격이 max.poll.interval.ms 이상이면 거부한다")
+    fun rejectBackoffBeyondPollInterval() {
+        val config = NotificationRoutingKafkaConfig()
+        val retry = RoutingTestFixture.properties(maxBackoff = Duration.ofSeconds(30)).retry
+
+        assertFailsWith<IllegalArgumentException> {
+            config.requireBackoffWithinPollInterval(retry, mapOf("max.poll.interval.ms" to 30_000))
+        }
+        config.requireBackoffWithinPollInterval(retry, mapOf("max.poll.interval.ms" to "30001"))
+    }
+
+    @Test
+    @DisplayName("max.poll.interval.ms를 설정하지 않으면 Kafka의 기본값 5분과 비교한다")
+    fun compareWithDefaultPollInterval() {
+        val config = NotificationRoutingKafkaConfig()
+
+        assertFailsWith<IllegalArgumentException> {
+            config.requireBackoffWithinPollInterval(RoutingTestFixture.properties(maxBackoff = Duration.ofMinutes(5)).retry, emptyMap())
+        }
+        config.requireBackoffWithinPollInterval(RoutingTestFixture.properties(maxBackoff = Duration.ofSeconds(299)).retry, emptyMap())
     }
 
     private fun dltCount(): Double {

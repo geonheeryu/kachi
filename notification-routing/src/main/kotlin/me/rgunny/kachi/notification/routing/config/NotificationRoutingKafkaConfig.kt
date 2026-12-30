@@ -1,7 +1,11 @@
 package me.rgunny.kachi.notification.routing.config
 
+import java.time.Clock
 import me.rgunny.kachi.notification.routing.adapter.inbound.messaging.InvalidAiEventMessageException
 import me.rgunny.kachi.notification.routing.adapter.monitoring.NotificationRoutingMetrics
+import me.rgunny.kachi.notification.routing.adapter.monitoring.RetryingRecordTracker
+import me.rgunny.kachi.notification.routing.domain.RoutingJobKind
+import org.apache.kafka.clients.consumer.ConsumerConfig
 import org.apache.kafka.common.TopicPartition
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
@@ -11,14 +15,14 @@ import org.springframework.kafka.core.KafkaOperations
 import org.springframework.kafka.listener.ConsumerAwareRecordRecoverer
 import org.springframework.kafka.listener.DeadLetterPublishingRecoverer
 import org.springframework.kafka.listener.DefaultErrorHandler
-import org.springframework.util.backoff.FixedBackOff
+import org.springframework.util.backoff.ExponentialBackOff
 
 /**
  * ai.* topic을 읽는 routing listener 전용 Kafka runtime 설정.
  *
  * 읽을 수 없는 payload나 지원하지 않는 schemaVersion은 다시 받아도 같으므로 즉시 DLT로 보낸다.
- * user-service·MySQL·접수 topic 발행 장애로 라우팅이 실패하면 짧게 재시도한 뒤 DLT로 보낸다.
- * 라우팅 도중 실패해도 RoutingJob이 STARTED로 남아 DLT 재발행 시 저장된 cursor부터 다시 발행되고, 접수 쪽 requestId 멱등이 중복을 거른다.
+ * user-service·MySQL·접수 topic 발행 장애와 RoutingJob 저장의 경합은 상한 없는 backoff로 같은 offset을 다시 처리한다.
+ * 라우팅 도중 실패해도 RoutingJob이 STARTED로 남아 저장된 cursor부터 다시 발행되고, 접수 쪽 requestId 멱등이 중복을 거른다.
  */
 @Configuration
 class NotificationRoutingKafkaConfig {
@@ -27,34 +31,77 @@ class NotificationRoutingKafkaConfig {
     fun notificationRoutingKafkaListenerContainerFactory(
         consumerFactory: ConsumerFactory<String, String>,
         notificationRoutingErrorHandler: DefaultErrorHandler,
+        retryingRecordTracker: RetryingRecordTracker,
+        properties: NotificationRoutingProperties,
     ): ConcurrentKafkaListenerContainerFactory<String, String> {
+        requireBackoffWithinPollInterval(properties.retry, consumerFactory.configurationProperties)
+
         return ConcurrentKafkaListenerContainerFactory<String, String>().apply {
             setConsumerFactory(consumerFactory)
             setCommonErrorHandler(notificationRoutingErrorHandler)
+            setRecordInterceptor(retryingRecordTracker)
+            containerProperties.setConsumerRebalanceListener(retryingRecordTracker)
         }
     }
 
-    /**
-     * 재시도를 다 쓴 레코드를 DLT로 보내는 error handler를 만드는 함수.
-     *
-     * [FixedBackOff]의 maxAttempts는 첫 시도를 뺀 재시도 횟수다.
-     */
+    @Bean
+    fun retryingRecordTracker(
+        properties: NotificationRoutingProperties,
+        metrics: NotificationRoutingMetrics,
+        clock: Clock,
+    ): RetryingRecordTracker {
+        return RetryingRecordTracker(
+            kindByTopic = mapOf(
+                properties.topics.summaryCreated to RoutingJobKind.SUMMARY,
+                properties.topics.storyQuarantined to RoutingJobKind.QUARANTINE,
+            ),
+            metrics = metrics,
+            clock = clock,
+        )
+    }
+
     @Bean
     fun notificationRoutingErrorHandler(
         kafkaTemplate: KafkaOperations<String, String>,
         properties: NotificationRoutingProperties,
         metrics: NotificationRoutingMetrics,
+        retryingRecordTracker: RetryingRecordTracker,
     ): DefaultErrorHandler {
         val deadLetterPublisher = DeadLetterPublishingRecoverer(kafkaTemplate) { record, _ ->
             TopicPartition(properties.dlt.topic, record.partition())
         }
-        val backOff = FixedBackOff(
-            properties.retry.backoff.toMillis(),
-            (properties.retry.maxAttempts - 1).coerceAtLeast(0),
-        )
+        val recoverer = dltCountingRecoverer(deadLetterPublisher, metrics)
 
-        return DefaultErrorHandler(dltCountingRecoverer(deadLetterPublisher, metrics), backOff).apply {
+        return DefaultErrorHandler(recoverer, unboundedBackOff(properties.retry)).apply {
             addNotRetryableExceptions(InvalidAiEventMessageException::class.java)
+            setRetryListeners(retryingRecordTracker)
+        }
+    }
+
+    /**
+     * 상한 없는 지수 backoff를 만드는 함수.
+     *
+     * [ExponentialBackOff]에 시간이나 횟수의 상한을 정하면 상한에 닿은 레코드가 DLT로 간다.
+     */
+    fun unboundedBackOff(retry: NotificationRoutingProperties.Retry): ExponentialBackOff {
+        return ExponentialBackOff(retry.initialBackoff.toMillis(), retry.multiplier).apply {
+            maxInterval = retry.maxBackoff.toMillis()
+        }
+    }
+
+    /**
+     * backoff의 최대 간격이 `max.poll.interval.ms`보다 짧은지 확인하는 함수.
+     *
+     * 소비 스레드가 backoff 동안 poll하지 않으므로, 간격이 더 길면 재시도할 때마다 파티션을 잃는다.
+     */
+    fun requireBackoffWithinPollInterval(
+        retry: NotificationRoutingProperties.Retry,
+        consumerProperties: Map<String, Any?>,
+    ) {
+        val key = ConsumerConfig.MAX_POLL_INTERVAL_MS_CONFIG
+        val maxPollInterval = (consumerProperties[key] ?: ConsumerConfig.configDef().defaultValues()[key]).toString().toLong()
+        require(retry.maxBackoff.toMillis() < maxPollInterval) {
+            "retry.max-backoff는 $key(${maxPollInterval}ms)보다 짧아야 합니다: ${retry.maxBackoff}"
         }
     }
 

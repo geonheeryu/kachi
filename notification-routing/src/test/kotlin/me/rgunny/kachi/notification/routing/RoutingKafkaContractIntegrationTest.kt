@@ -164,6 +164,28 @@ class RoutingKafkaContractIntegrationTest {
     }
 
     @Test
+    @DisplayName("user-service가 세 번 넘게 실패해도 DLT로 보내지 않고 회복한 뒤 발행한다")
+    fun retryUntilUserServiceRecovers() {
+        val storyId = uniqueId("retried")
+        repeat(FAILURES_BEFORE_RECOVERY) {
+            userService.enqueue(RoutingTestFixture.RECIPIENTS_SEARCH_PATH, TestStubResponse(statusCode = 503, body = "{}"))
+        }
+        userService.enqueue(
+            RoutingTestFixture.RECIPIENTS_SEARCH_PATH,
+            recipientPage(recipients = """[{"userId":"user-1","channel":"SLACK","keywordIndexes":[0]}]""", nextCursor = "null")
+        )
+        val event = RoutingTestFixture.summaryCreatedEvent(storyId = storyId, summaryId = UUID.randomUUID().toString())
+        val dltCountBefore = dltCount()
+
+        kafkaTemplate.send(properties.topics.summaryCreated, storyId, jsonMapper.writeValueAsString(event)).get()
+
+        val requestId = RoutingRequestId.forSummary(storyId, event.version, "user-1", NotificationChannel.SLACK)
+        assertEquals(1, recordsOf(properties.requestTopic, expected = 1) { it.key() == requestId }.size)
+        assertEquals(FAILURES_BEFORE_RECOVERY + 1, userService.requestCount(RoutingTestFixture.RECIPIENTS_SEARCH_PATH))
+        assertEquals(dltCountBefore, dltCount())
+    }
+
+    @Test
     @DisplayName("모르는 schemaVersion은 재시도 없이 DLT로 보내고 user-service를 부르지 않으며 접수 이벤트를 만들지 않는다")
     fun sendUnknownSchemaVersionToDlt() {
         val storyId = uniqueId("unknown-schema")
@@ -239,6 +261,7 @@ class RoutingKafkaContractIntegrationTest {
         private val POLL_TIMEOUT: Duration = Duration.ofSeconds(20)
         private val SHORT_TIMEOUT: Duration = Duration.ofSeconds(3)
         private val METRIC_POLL_INTERVAL: Duration = Duration.ofMillis(100)
+        private const val FAILURES_BEFORE_RECOVERY = 5
         private val userService = TestStubServer()
 
         @JvmStatic
@@ -246,6 +269,8 @@ class RoutingKafkaContractIntegrationTest {
         fun stubUrls(registry: DynamicPropertyRegistry) {
             registry.add("kachi.notification.routing.user-service.base-url") { userService.baseUrl }
             registry.add("kachi.notification.routing.user-service.token") { "test-service-token" }
+            registry.add("kachi.notification.routing.retry.initial-backoff") { "50ms" }
+            registry.add("kachi.notification.routing.retry.max-backoff") { "100ms" }
         }
 
         @JvmStatic

@@ -2,11 +2,13 @@ package me.rgunny.kachi.notification.routing.adapter.monitoring
 
 import io.micrometer.core.instrument.Counter
 import io.micrometer.core.instrument.MeterRegistry
+import io.micrometer.core.instrument.TimeGauge
 import me.rgunny.kachi.notification.routing.application.port.inbound.routing.model.RouteNotificationOutcome
 import me.rgunny.kachi.notification.routing.application.port.inbound.routing.model.RouteNotificationResult
 import me.rgunny.kachi.notification.routing.domain.RoutingJobKind
 import org.springframework.stereotype.Component
 import java.time.Duration
+import java.util.concurrent.TimeUnit
 
 /**
  * notification-routing runtime metric recorder.
@@ -58,6 +60,17 @@ class NotificationRoutingMetrics(
 
     fun recordDlt() {
         dltCounter().increment()
+    }
+
+    /**
+     * 재시도 중인 이벤트의 나이를 내는 gauge를 등록하는 함수.
+     *
+     * [age]는 재시도 중인 이벤트가 없으면 0이고, 지표를 읽을 때마다 불린다.
+     */
+    fun registerRetryOldestAge(kind: RoutingJobKind, age: () -> Duration) {
+        TimeGauge.builder(NotificationRoutingMetricContract.Names.ROUTING_RETRY_OLDEST_AGE, { age().toMillis() }, TimeUnit.MILLISECONDS)
+            .tag(NotificationRoutingMetricContract.Tags.KIND, kind.name)
+            .register(registry)
     }
 
     private fun record(kind: RoutingJobKind, result: String, elapsed: Duration) {
