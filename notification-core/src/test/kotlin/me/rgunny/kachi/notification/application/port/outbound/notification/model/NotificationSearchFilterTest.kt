@@ -14,10 +14,16 @@ import org.junit.jupiter.params.provider.ValueSource
 class NotificationSearchFilterTest {
 
     @ParameterizedTest
-    @ValueSource(strings = ["", " ", "rate\u0000limited"])
-    @DisplayName("비었거나 NUL이 든 사유로는 찾을 수 없다")
-    fun rejectInvalidReason(failureReason: String) {
+    @ValueSource(strings = ["", " "])
+    @DisplayName("빈 사유로는 찾을 수 없다")
+    fun rejectBlankReason(failureReason: String) {
         assertFailsWith<IllegalArgumentException> { filter(failureReason = failureReason) }
+    }
+
+    @Test
+    @DisplayName("NUL이 든 사유로는 찾을 수 없다")
+    fun rejectReasonWithNul() {
+        assertFailsWith<IllegalArgumentException> { filter(failureReason = "rate\u0000limited") }
     }
 
     @ParameterizedTest

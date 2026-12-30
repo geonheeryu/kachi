@@ -166,7 +166,7 @@ class NotificationMongoSearchPersistenceAdapterIntegrationTest : PersistenceAdap
     }
 
     @Test
-    @DisplayName("맞는 사유가 없는 검색 뒤에도 첫 페이지와 다음 페이지를 순서대로 읽는 index로 찾는다")
+    @DisplayName("맞는 사유가 없는 검색 뒤에도 순서대로 읽는 index를 쓴다")
     fun keepIndexAfterEmptySearch() = runBlocking {
         saveMixed(count = 60)
 
