@@ -343,7 +343,9 @@ test('더 보기에 실패하면 읽던 목록을 두고 알리고 다시 누르
   await page.route(
     (url) => url.pathname === '/api/v1/me/notifications',
     async (route) => {
-      const cursor = new URL(route.request().url()).searchParams.get('cursor')
+      const params = new URL(route.request().url()).searchParams
+      const cursor = params.get('cursor')
+      if (params.get('size') !== '20') return route.fulfill({ status: 400 })
       if (cursor === null) return route.fulfill({ json: received('최근 소식', 'next+page/1') })
       if (lastPageStatus !== 200 || cursor !== 'next+page/1') return route.fulfill({ status: lastPageStatus })
       return route.fulfill({ json: received('지난 소식', null) })
