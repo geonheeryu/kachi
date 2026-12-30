@@ -4,7 +4,7 @@ import java.net.URI
 import java.net.http.HttpClient
 import java.net.http.HttpRequest
 import java.net.http.HttpResponse
-import java.time.Duration
+import java.util.concurrent.CountDownLatch
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
@@ -162,9 +162,11 @@ class UserServiceRoutesTest {
 
     @Test
     fun `서비스가 제한 시간 안에 답하지 않으면 504다`() {
-        userService.delay = Duration.ofSeconds(2)
+        val gate = CountDownLatch(1)
+        userService.responseGate = gate
 
         val response = send("GET", "/api/v1/me")
+        gate.countDown()
 
         assertEquals(504, response.statusCode())
         assertTrue("UPSTREAM_UNAVAILABLE" in response.body())

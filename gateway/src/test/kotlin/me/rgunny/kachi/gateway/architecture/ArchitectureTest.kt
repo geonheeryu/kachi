@@ -8,7 +8,7 @@ import com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes
 import com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses
 
 /**
- * gateway의 배치 규칙(ADR 002, 패키지구조.md)을 검증하는 ArchUnit 테스트.
+ * gateway의 배치 규칙(docs/패키지구조.md)을 검증하는 ArchUnit 테스트.
  */
 @AnalyzeClasses(
     packages = ["me.rgunny.kachi.gateway"],

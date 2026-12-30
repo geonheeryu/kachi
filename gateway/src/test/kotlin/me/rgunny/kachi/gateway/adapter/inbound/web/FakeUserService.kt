@@ -2,8 +2,8 @@ package me.rgunny.kachi.gateway.adapter.inbound.web
 
 import com.sun.net.httpserver.HttpServer
 import java.net.InetSocketAddress
-import java.time.Duration
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 
 /**
@@ -12,7 +12,9 @@ import java.util.concurrent.Executors
 class FakeUserService {
 
     val received = CopyOnWriteArrayList<ReceivedRequest>()
-    var delay: Duration = Duration.ZERO
+
+    /** 응답을 보내기 전에 기다릴 latch(기본값은 바로 응답). */
+    var responseGate: CountDownLatch = CountDownLatch(0)
     var status: Int = 200
     var responseHeaders: Map<String, String> = emptyMap()
 
@@ -25,7 +27,7 @@ class FakeUserService {
                 headers = exchange.requestHeaders.mapKeys { it.key.lowercase() },
                 body = exchange.requestBody.readAllBytes().decodeToString()
             )
-            Thread.sleep(delay)
+            responseGate.await()
             responseHeaders.forEach(exchange.responseHeaders::add)
             exchange.sendResponseHeaders(status, 0)
             exchange.responseBody.use { it.write(BODY.toByteArray()) }
@@ -37,7 +39,7 @@ class FakeUserService {
 
     fun reset() {
         received.clear()
-        delay = Duration.ZERO
+        responseGate = CountDownLatch(0)
         status = 200
         responseHeaders = emptyMap()
     }

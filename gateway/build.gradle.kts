@@ -6,7 +6,7 @@ plugins {
     id("io.spring.dependency-management")
 }
 
-description = "브라우저의 요청을 받아 정해 둔 경로만 서비스로 전달하는 gateway (ADR 078)"
+description = "브라우저의 요청을 받아 정해 둔 경로만 서비스로 전달하는 gateway"
 
 java {
     toolchain {
