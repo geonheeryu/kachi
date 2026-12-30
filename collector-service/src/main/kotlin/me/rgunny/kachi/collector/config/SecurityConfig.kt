@@ -2,6 +2,7 @@ package me.rgunny.kachi.collector.config
 
 import io.netty.channel.ChannelOption
 import me.rgunny.kachi.collector.adapter.inbound.web.ApiPaths
+import me.rgunny.kachi.collector.adapter.inbound.web.security.SignedTokenConverter
 import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.boot.security.oauth2.server.resource.autoconfigure.reactive.JwkSetUriReactiveJwtDecoderBuilderCustomizer
 import org.springframework.context.annotation.Bean
@@ -16,7 +17,11 @@ import org.springframework.security.web.server.SecurityWebFilterChain
 import org.springframework.web.reactive.function.client.WebClient
 import reactor.netty.http.client.HttpClient
 
-/** 운영 API의 관리자 인증 설정. */
+/**
+ * 운영 API의 관리자 인증 설정.
+ *
+ * 받아 둔 공개 키는 모르는 키로 서명한 토큰이 올 때까지 쓰므로, 토큰을 서명하는 개인 키가 새면 이 서비스를 다시 띄워야 한다.
+ */
 @Configuration
 @EnableConfigurationProperties(JwkSetProperties::class)
 class SecurityConfig {
@@ -32,16 +37,16 @@ class SecurityConfig {
             .logout { it.disable() }
             .authorizeExchange { exchanges ->
                 exchanges
-                    // 토큰 없는 상태 확인과 Prometheus scrape 경로 (외부 공개를 배포 네트워크가 막는다는 전제, ADR 052)
+                    // 토큰 없는 상태 확인과 Prometheus scrape 경로 (외부 공개를 배포 네트워크가 막는다는 전제)
                     .pathMatchers(HttpMethod.GET, "/actuator/health", "/actuator/health/**", "/actuator/prometheus").permitAll()
                     .pathMatchers(ApiPaths.V1_ADMIN_ANY).hasRole(ADMIN_ROLE)
                     .anyExchange().denyAll()
             }
-            .oauth2ResourceServer { it.jwt { } }
+            .oauth2ResourceServer { it.bearerTokenConverter(SignedTokenConverter()).jwt { } }
             .build()
     }
 
-    /** 종류가 access token인 토큰만 통과시키는 검증기를 만드는 함수. */
+    /** 종류가 access token인 토큰만 통과시키는 validator를 만드는 함수. */
     @Bean
     fun accessTokenTypeValidator(): OAuth2TokenValidator<Jwt> {
         return JwtClaimValidator<String>(TYPE_CLAIM) { it == ACCESS_TYPE }

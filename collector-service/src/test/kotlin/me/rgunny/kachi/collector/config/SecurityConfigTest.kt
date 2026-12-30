@@ -8,6 +8,7 @@ import me.rgunny.kachi.collector.fake.RecordingRecoverCollectorOutboxUseCase
 import me.rgunny.kachi.collector.fixture.CollectorTestFixture.NOW
 import me.rgunny.kachi.collector.support.TestTokenIssuer
 import org.junit.jupiter.api.AfterAll
+import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
@@ -24,7 +25,7 @@ import org.springframework.http.HttpStatus
 import org.springframework.test.context.DynamicPropertyRegistry
 import org.springframework.test.context.DynamicPropertySource
 import org.springframework.test.web.reactive.server.WebTestClient
-import java.time.Duration
+import java.util.Base64
 import java.util.Date
 import kotlin.test.assertEquals
 
@@ -33,6 +34,11 @@ import kotlin.test.assertEquals
 @Import(ApiVersionConfig::class, SecurityConfig::class, SecurityConfigTest.TestBeans::class)
 @DisplayName("SecurityConfig")
 class SecurityConfigTest @Autowired constructor(private val webTestClient: WebTestClient) {
+
+    @BeforeEach
+    fun resetIssuer() {
+        issuer.available = true
+    }
 
     @Test
     @DisplayName("관리자의 access token으로 운영 API를 부를 수 있다")
@@ -61,14 +67,31 @@ class SecurityConfigTest @Autowired constructor(private val webTestClient: WebTe
             "다른 발급자" to { issuer("other-issuer") },
             "다른 곳에 보낸 토큰" to { audience("other-api") },
             "받을 곳이 없는 토큰" to { audience(emptyList()) },
-            "만료된 토큰" to { expirationTime(Date.from(NOW.plus(Duration.ofMinutes(15)))) }
+            "만료된 토큰" to { expirationTime(Date.from(NOW)) }
         )
 
         customizations.forEach { (name, customize) ->
             assertEquals(HttpStatus.UNAUTHORIZED, call(issuer.token(customize = customize)), name)
         }
         assertEquals(HttpStatus.UNAUTHORIZED, call(issuer.token(signingKey = OTHER_KEY)), "다른 키로 서명한 토큰")
-        assertEquals(HttpStatus.UNAUTHORIZED, call("not-a-jwt"), "JWT가 아닌 값")
+    }
+
+    @Test
+    @DisplayName("access token의 모양이 아닌 값은 401이다")
+    fun rejectMalformedTokens() {
+        val zeroSignature = Base64.getUrlEncoder().withoutPadding().encodeToString(ByteArray(256))
+        val tokens = mapOf(
+            "JWT가 아닌 값" to "not-a-jwt",
+            "모르는 알고리즘" to "${header("""{"alg":"X"}""")}.e30.AA",
+            "서명하지 않은 토큰" to "${header("""{"alg":"none"}""")}.e30.",
+            "암호화한 토큰" to "${header("""{"alg":"RSA-OAEP-256","enc":"A256GCM"}""")}.AA.AA.AA.AA",
+            "본문을 인코딩하지 않는다는 헤더" to "${header("""{"alg":"RS256","b64":false,"crit":["b64"]}""")}.e30.$zeroSignature",
+            "kid가 없는 토큰" to "${header("""{"alg":"RS256"}""")}.e30.$zeroSignature",
+            "0으로 채운 서명" to "${header("""{"alg":"RS256","kid":"${TestTokenIssuer.KEY_ID}"}""")}.e30.$zeroSignature",
+            "길이가 다른 서명" to "${header("""{"alg":"RS256","kid":"${TestTokenIssuer.KEY_ID}"}""")}.e30.AA"
+        )
+
+        tokens.forEach { (name, token) -> assertEquals(HttpStatus.UNAUTHORIZED, call(token), name) }
     }
 
     @Test
@@ -85,11 +108,8 @@ class SecurityConfigTest @Autowired constructor(private val webTestClient: WebTe
     @DisplayName("공개 키를 받지 못하면 500이다")
     fun failWhenKeysAreUnavailable() {
         issuer.available = false
-        try {
-            assertEquals(HttpStatus.INTERNAL_SERVER_ERROR, call(issuer.token(signingKey = TestTokenIssuer.newKey("unknown-key"))))
-        } finally {
-            issuer.available = true
-        }
+
+        assertEquals(HttpStatus.INTERNAL_SERVER_ERROR, call(issuer.token(signingKey = TestTokenIssuer.newKey("unknown-key"))))
     }
 
     @ParameterizedTest
@@ -111,6 +131,10 @@ class SecurityConfigTest @Autowired constructor(private val webTestClient: WebTe
     fun permitHealthAndMetrics(path: String) {
         // slice에 actuator endpoint가 없어 404 (filter chain 통과 여부만 검증)
         assertEquals(HttpStatus.NOT_FOUND, call(token = null, path))
+    }
+
+    private fun header(json: String): String {
+        return Base64.getUrlEncoder().withoutPadding().encodeToString(json.toByteArray())
     }
 
     private fun call(token: String?, path: String = ApiPaths.V1_ADMIN_COLLECTOR_OUTBOXES): HttpStatus {

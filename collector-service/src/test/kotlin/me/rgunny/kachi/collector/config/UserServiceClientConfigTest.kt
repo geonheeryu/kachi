@@ -40,15 +40,24 @@ class UserServiceClientConfigTest {
         assertEquals(UserServiceKeywordProperties.NO_TOKEN_MESSAGE, exception.message)
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = ["", " "])
+    @DisplayName("user-service의 주소가 비어 있으면 거부한다")
+    fun rejectBlankBaseUrl(baseUrl: String) {
+        val exception = assertFailsWith<IllegalArgumentException> { properties(baseUrl = baseUrl) }
+
+        assertEquals(UserServiceKeywordProperties.NO_BASE_URL_MESSAGE, exception.message)
+    }
+
     @Test
     @DisplayName("설정을 문자열로 바꿔도 서비스 토큰이 드러나지 않는다")
     fun hideToken() {
         assertFalse(TOKEN in properties().toString())
     }
 
-    private fun properties(token: String = TOKEN): UserServiceKeywordProperties {
+    private fun properties(token: String = TOKEN, baseUrl: String = "http://user-service-test"): UserServiceKeywordProperties {
         return UserServiceKeywordProperties(
-            baseUrl = "http://user-service-test",
+            baseUrl = baseUrl,
             token = token,
             activeKeywordsPath = "/api/v1/internal/keywords/active",
             timeout = Duration.ofSeconds(3),
