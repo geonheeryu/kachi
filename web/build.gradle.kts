@@ -19,6 +19,18 @@ val sources = fileTree(projectDir) {
     exclude("node_modules", "dist", "build", "test-results", "playwright-report")
 }
 
+// 서비스의 비밀 값을 뺀, npm과 화면의 시험이 읽는 환경변수
+val npmEnvironment = System.getenv().filterKeys { name ->
+    name.uppercase() in setOf(
+        "PATH", "HOME", "USER", "SHELL", "LANG", "LC_ALL", "TMPDIR", "CI", "KACHI_WEB_TEST_PORT",
+        "HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY", "NODE_EXTRA_CA_CERTS"
+    ) || listOf("NPM_CONFIG_", "PLAYWRIGHT_").any { name.uppercase().startsWith(it) }
+}
+
+tasks.withType<Exec>().configureEach {
+    setEnvironment(npmEnvironment)
+}
+
 val installPackages by tasks.registering(Exec::class) {
     description = "lock 파일에 적힌 npm 패키지를 설치한다. 패키지의 설치 스크립트는 실행하지 않는다."
     inputs.files("package.json", "package-lock.json", ".npmrc")
