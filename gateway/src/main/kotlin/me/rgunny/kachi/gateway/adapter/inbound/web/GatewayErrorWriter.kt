@@ -1,7 +1,6 @@
-package me.rgunny.kachi.gateway.adapter.inbound.web.security
+package me.rgunny.kachi.gateway.adapter.inbound.web
 
 import jakarta.servlet.http.HttpServletResponse
-import me.rgunny.kachi.gateway.adapter.inbound.web.GatewayError
 import org.springframework.http.HttpStatus
 import org.springframework.http.MediaType
 import org.springframework.stereotype.Component

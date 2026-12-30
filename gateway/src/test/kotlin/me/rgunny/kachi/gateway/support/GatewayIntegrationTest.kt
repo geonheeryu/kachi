@@ -37,7 +37,7 @@ abstract class GatewayIntegrationTest {
         val back = send("GET", "/login/oauth2/code/google?code=c&state=s")
         val response = send("GET", "/login/callback?code=login-code", mapOf("Cookie" to cookie(back, BROWSER_KEY_COOKIE)))
         assertEquals("/", response.headers().firstValue("Location").get())
-        userService.received.clear()
+        userService.clearReceived()
 
         return cookie(response, SESSION_COOKIE)
     }

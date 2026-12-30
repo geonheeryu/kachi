@@ -1,5 +1,6 @@
 package me.rgunny.kachi.gateway.adapter.inbound.web.login
 
+import me.rgunny.kachi.gateway.adapter.inbound.web.session.LoginSession
 import me.rgunny.kachi.gateway.application.port.inbound.session.LogoutUseCase
 import org.springframework.stereotype.Component
 import org.springframework.web.servlet.function.HandlerFilterFunction

@@ -2,7 +2,7 @@ package me.rgunny.kachi.gateway.config
 
 import me.rgunny.kachi.gateway.adapter.inbound.web.security.CsrfDeniedHandler
 import me.rgunny.kachi.gateway.adapter.inbound.web.security.RevokeTokenLogoutHandler
-import me.rgunny.kachi.gateway.adapter.inbound.web.security.SessionCsrfTokenRepository
+import me.rgunny.kachi.gateway.adapter.inbound.web.session.SessionCsrfTokenRepository
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
 import org.springframework.http.HttpStatus

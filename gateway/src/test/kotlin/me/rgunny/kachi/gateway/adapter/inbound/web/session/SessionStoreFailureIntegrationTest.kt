@@ -1,5 +1,6 @@
-package me.rgunny.kachi.gateway.adapter.inbound.web.login
+package me.rgunny.kachi.gateway.adapter.inbound.web.session
 
+import java.time.Duration
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -7,6 +8,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import me.rgunny.kachi.gateway.support.GatewayIntegrationTest
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.assertTimeout
 import org.springframework.beans.factory.annotation.Autowired
 import org.testcontainers.containers.GenericContainer
 
@@ -23,7 +25,7 @@ class SessionStoreFailureIntegrationTest : GatewayIntegrationTest() {
         try {
             for (request in listOf("GET /api/v1/me", "POST /api/v1/me/keywords", "GET /csrf", "POST /logout")) {
                 val (method, uri) = request.split(" ")
-                val response = send(method, uri, headers)
+                val response = assertTimeout(Duration.ofSeconds(10), request) { send(method, uri, headers) }
 
                 assertEquals(503, response.statusCode(), request)
                 assertTrue("SESSION_UNAVAILABLE" in response.body(), request)

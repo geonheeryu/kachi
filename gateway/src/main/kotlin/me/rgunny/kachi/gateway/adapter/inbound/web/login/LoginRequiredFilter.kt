@@ -1,6 +1,7 @@
 package me.rgunny.kachi.gateway.adapter.inbound.web.login
 
 import me.rgunny.kachi.gateway.adapter.inbound.web.GatewayError
+import me.rgunny.kachi.gateway.adapter.inbound.web.session.LoginSession
 import org.springframework.http.HttpStatus
 import org.springframework.http.MediaType
 import org.springframework.web.servlet.function.HandlerFilterFunction

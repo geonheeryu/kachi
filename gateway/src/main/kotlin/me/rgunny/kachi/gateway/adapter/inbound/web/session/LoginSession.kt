@@ -1,7 +1,6 @@
-package me.rgunny.kachi.gateway.adapter.inbound.web.login
+package me.rgunny.kachi.gateway.adapter.inbound.web.session
 
 import jakarta.servlet.http.HttpServletRequest
-import me.rgunny.kachi.gateway.adapter.inbound.web.security.SessionCsrfTokenRepository
 import me.rgunny.kachi.gateway.adapter.session.LoginTokensCodec
 import me.rgunny.kachi.gateway.application.port.inbound.session.LogoutUseCase
 import me.rgunny.kachi.gateway.domain.LoginTokens

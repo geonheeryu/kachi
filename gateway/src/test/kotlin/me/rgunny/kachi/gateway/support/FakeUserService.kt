@@ -57,9 +57,8 @@ class FakeUserService {
     val url: String = "http://127.0.0.1:${server.address.port}"
 
     fun reset() {
-        received.clear()
+        clearReceived()
         authReceived.clear()
-        receivedSignal.drainPermits()
         responseGate = CountDownLatch(0)
         authResponseGate = CountDownLatch(0)
         status = 200
@@ -67,6 +66,12 @@ class FakeUserService {
         responseHeaders = emptyMap()
         authStatus = 200
         authBody = TOKENS
+    }
+
+    /** 지금까지 받은 요청을 지워 [awaitReceived]가 다음 요청만 기다리게 하는 함수. */
+    fun clearReceived() {
+        received.clear()
+        receivedSignal.drainPermits()
     }
 
     /** 요청이 하나 올 때까지 기다리고 왔는지 답하는 함수. */

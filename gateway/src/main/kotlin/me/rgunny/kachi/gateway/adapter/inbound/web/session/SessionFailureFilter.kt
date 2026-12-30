@@ -1,10 +1,10 @@
-package me.rgunny.kachi.gateway.adapter.inbound.web.login
+package me.rgunny.kachi.gateway.adapter.inbound.web.session
 
 import jakarta.servlet.FilterChain
 import jakarta.servlet.http.HttpServletRequest
 import jakarta.servlet.http.HttpServletResponse
 import me.rgunny.kachi.gateway.adapter.inbound.web.GatewayError
-import me.rgunny.kachi.gateway.adapter.inbound.web.security.GatewayErrorWriter
+import me.rgunny.kachi.gateway.adapter.inbound.web.GatewayErrorWriter
 import org.springframework.core.annotation.Order
 import org.springframework.dao.DataAccessException
 import org.springframework.http.HttpStatus

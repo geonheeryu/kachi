@@ -2,7 +2,7 @@ package me.rgunny.kachi.gateway.adapter.inbound.web.security
 
 import jakarta.servlet.http.HttpServletRequest
 import me.rgunny.kachi.gateway.adapter.inbound.web.GatewayError
-import me.rgunny.kachi.gateway.adapter.inbound.web.login.LoginSession
+import me.rgunny.kachi.gateway.adapter.inbound.web.session.LoginSession
 import org.springframework.http.HttpStatus
 import org.springframework.http.ResponseEntity
 import org.springframework.security.web.csrf.CsrfToken

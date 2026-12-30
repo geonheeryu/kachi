@@ -2,7 +2,7 @@ package me.rgunny.kachi.gateway.adapter.inbound.web.security
 
 import jakarta.servlet.http.HttpServletRequest
 import jakarta.servlet.http.HttpServletResponse
-import me.rgunny.kachi.gateway.adapter.inbound.web.login.LoginSession
+import me.rgunny.kachi.gateway.adapter.inbound.web.session.LoginSession
 import me.rgunny.kachi.gateway.application.port.inbound.session.LogoutUseCase
 import org.springframework.security.core.Authentication
 import org.springframework.security.web.authentication.logout.LogoutHandler
