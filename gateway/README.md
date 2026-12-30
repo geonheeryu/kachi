@@ -69,7 +69,7 @@ access token이 끝나기 전에 refresh token으로 새 토큰을 받아 세션
 
 ## 실행
 
-`.env.local`에 `KACHI_SERVICE_TOKEN_GATEWAY`와 `GATEWAY_REDIS_PASSWORD`가 있어야 한다. 넣는 명령은 [user-intervention.md](../docs/user-intervention.md) 1번에 있다. 빌드할 때 화면도 만들어 Node.js가 필요하다.
+`.env.local`에 `KACHI_SERVICE_TOKEN_GATEWAY`와 `GATEWAY_REDIS_PASSWORD`가 있어야 한다. 넣는 명령은 [user-intervention.md](../docs/user-intervention.md) 1번에 있다. 빌드할 때 화면도 만들어 Node.js가 필요하다([user-intervention.md](../docs/user-intervention.md) 10번).
 
 ```bash
 ./scripts/infra.sh redis start

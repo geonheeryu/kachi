@@ -13,7 +13,6 @@ object IndexPageResponse {
 
     private val INDEX_PAGE = ClassPathResource("web/index.html")
 
-    /** 화면 파일을 담은 응답을 만드는 함수. */
     fun of(@Suppress("UNUSED_PARAMETER") request: ServerRequest): ServerResponse {
         return ServerResponse.ok()
             .contentType(MediaType.TEXT_HTML)

@@ -22,9 +22,13 @@ val sources = fileTree(projectDir) {
 // 서비스의 비밀 값을 뺀, npm과 화면의 시험이 읽는 환경변수
 val npmEnvironment = System.getenv().filterKeys { name ->
     name.uppercase() in setOf(
-        "PATH", "HOME", "USER", "SHELL", "LANG", "LC_ALL", "TMPDIR", "CI", "KACHI_WEB_TEST_PORT",
+        "PATH", "HOME", "USER", "SHELL", "LANG", "LC_ALL", "TZ", "TMPDIR", "CI", "KACHI_WEB_TEST_PORT",
         "HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY", "NODE_EXTRA_CA_CERTS"
-    ) || listOf("NPM_CONFIG_", "PLAYWRIGHT_").any { name.uppercase().startsWith(it) }
+    ) || listOf(
+        "NPM_CONFIG_", "PLAYWRIGHT_",
+        // Node.js 버전 관리자
+        "ASDF_", "FNM_", "MISE_", "NODENV_", "NVM_", "VOLTA_", "XDG_"
+    ).any { name.uppercase().startsWith(it) }
 }
 
 tasks.withType<Exec>().configureEach {
