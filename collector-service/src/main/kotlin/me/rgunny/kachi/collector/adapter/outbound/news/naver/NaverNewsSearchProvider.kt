@@ -20,6 +20,8 @@ class NaverNewsSearchProvider(
 
     override val source: NewsSource = NewsSource.NAVER
 
+    override val providesExcerpt: Boolean = true
+
     override suspend fun collect(keyword: CollectedKeyword): List<CollectedArticle> {
         return NewsProviderFailureClassifier.classifying(source) { fetchArticles(keyword) }
     }

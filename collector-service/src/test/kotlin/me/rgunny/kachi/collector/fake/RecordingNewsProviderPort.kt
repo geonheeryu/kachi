@@ -13,6 +13,7 @@ import me.rgunny.kachi.collector.domain.NewsSource
 class RecordingNewsProviderPort(
     override val source: NewsSource
 ) : NewsProviderPort {
+    override val providesExcerpt: Boolean = true
     var lastKeyword: CollectedKeyword? = null
     var articles: List<CollectedArticle> = emptyList()
     var failure: Exception? = null

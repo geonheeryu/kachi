@@ -7,6 +7,7 @@ import me.rgunny.kachi.collector.application.port.inbound.collection.model.Colle
 import me.rgunny.kachi.collector.application.port.outbound.news.model.CollectedArticle
 import me.rgunny.kachi.collector.application.port.outbound.collection.CollectionRunPersistencePort
 import me.rgunny.kachi.collector.application.port.outbound.keyword.KeywordReaderPort
+import me.rgunny.kachi.collector.application.port.outbound.news.NewsExcerptPort
 import me.rgunny.kachi.collector.application.port.outbound.news.NewsPersistencePort
 import me.rgunny.kachi.collector.application.port.outbound.news.NewsProviderPort
 import me.rgunny.kachi.collector.application.port.outbound.news.model.SaveNewsResult
@@ -34,6 +35,7 @@ import java.time.Instant
 class CollectNewsService(
     private val keywordReaderPort: KeywordReaderPort,
     private val newsProviderPorts: List<NewsProviderPort>,
+    private val newsExcerptPort: NewsExcerptPort?,
     private val newsPersistencePort: NewsPersistencePort,
     private val collectionRunPersistencePort: CollectionRunPersistencePort,
     private val eventSerializer: CollectorOutboxEventSerializer,
@@ -61,9 +63,10 @@ class CollectNewsService(
         )
 
         // 3. provider별 수집 결과를 만든다. 일부 provider 실패는 전체 예외로 올리지 않고, 취소는 그대로 올린다.
+        val excerptFiller = NewsExcerptFiller(newsExcerptPort)
         val providerResults = providers.map { provider ->
             runCatching {
-                collectWithProvider(provider, keywords, Instant.now(clock))
+                collectWithProvider(provider, keywords, excerptFiller, Instant.now(clock))
             }.getOrElse { error ->
                 if (error is CancellationException) throw error
                 val failureReason = (error as? NewsProviderException)?.failureReason ?: ProviderFailureReason.UNKNOWN
@@ -90,6 +93,7 @@ class CollectNewsService(
     private suspend fun collectWithProvider(
         provider: NewsProviderPort,
         keywords: List<CollectedKeyword>,
+        excerptFiller: NewsExcerptFiller,
         collectedAt: Instant
     ): ProviderCollectionResult {
         
@@ -118,8 +122,10 @@ class CollectNewsService(
         var savedCount = 0
         var duplicateCount = batchDuplicateCount + (mergedCandidates.size - newCandidates.size)
 
-        // 5. 저장 중 unique 충돌이 나면 실패가 아니라 중복으로 집계한다.
-        for (news in newCandidates) {
+        // 5. 발췌문을 주지 않는 provider의 기사는 저장하기 직전에 발췌문을 채운다.
+        // 6. 저장 중 unique 충돌이 나면 실패가 아니라 중복으로 집계한다.
+        for (candidate in newCandidates) {
+            val news = if (provider.providesExcerpt) candidate else excerptFiller.fill(candidate)
             // 기사 저장과 발행 대기 행 기록이 한 트랜잭션이다. 소비자는 이 행의 payload만으로 기사를 안다.
             val event = NewsCollectedEvent.from(news)
             val outbox = event.toOutbox(payload = eventSerializer.serialize(event), now = Instant.now(clock))

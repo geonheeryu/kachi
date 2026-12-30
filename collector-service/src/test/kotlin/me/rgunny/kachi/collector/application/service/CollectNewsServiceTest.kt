@@ -13,6 +13,7 @@ import me.rgunny.kachi.collector.application.port.outbound.news.NewsProviderPort
 import me.rgunny.kachi.collector.application.port.outbound.news.model.SaveNewsResult
 import me.rgunny.kachi.collector.domain.outbox.CollectorOutbox
 import me.rgunny.kachi.collector.fake.FakeCollectorOutboxEventSerializer
+import me.rgunny.kachi.collector.fake.FakeNewsExcerptPort
 import me.rgunny.kachi.collector.domain.CollectedKeyword
 import me.rgunny.kachi.collector.domain.CollectionRun
 import me.rgunny.kachi.collector.domain.CollectionRunId
@@ -36,6 +37,7 @@ class CollectNewsServiceTest {
     private val clock = CollectorTestFixture.CLOCK
     private val keyword = CollectedKeyword.of("NVIDIA")
     private val keywordReader = FakeKeywordReaderPort()
+    private val newsExcerpt = FakeNewsExcerptPort()
     private val newsPersistence = FakeNewsPersistencePort()
     private val collectionRunPersistence = FakeCollectionRunPersistencePort()
 
@@ -306,12 +308,73 @@ class CollectNewsServiceTest {
                 newsPersistence.savedNews.map { it.url.value }
             )
         }
+
+        @Test
+        @DisplayName("발췌문을 주지 않는 provider의 새 기사는 제목으로 찾은 발췌문으로 저장한다")
+        fun fillExcerptOfNewArticle() = runBlocking {
+            newsExcerpt.excerpts["NVIDIA 실적 발표"] = "매출이 처음으로 천억 달러를 넘었다"
+            newsPersistence.existingNewsKeys += NewsSource.GOOGLE to NewsUrl.of("https://kachi.com/news/3").hash
+            val google = FakeNewsProviderPort(
+                source = NewsSource.GOOGLE,
+                articles = listOf(
+                    article(NewsSource.GOOGLE, "NVIDIA 실적 발표", "https://kachi.com/news/1"),
+                    article(NewsSource.GOOGLE, "NVIDIA 신제품 공개", "https://kachi.com/news/2"),
+                    article(NewsSource.GOOGLE, "NVIDIA 주가 상승", "https://kachi.com/news/3")
+                ),
+                providesExcerpt = false
+            )
+
+            serviceOf(google).collect(CollectNewsCommand(keywords = listOf(keyword)))
+
+            assertEquals(
+                listOf("매출이 처음으로 천억 달러를 넘었다", "NVIDIA 신제품 공개 발췌문"),
+                newsPersistence.savedNews.map { it.excerpt.value }
+            )
+            assertEquals(listOf("NVIDIA 실적 발표", "NVIDIA 신제품 공개"), newsExcerpt.requestedTitles)
+        }
+
+        @Test
+        @DisplayName("발췌문을 주는 provider의 기사는 발췌문을 찾지 않는다")
+        fun keepExcerptOfProvider() = runBlocking {
+            val naver = FakeNewsProviderPort(
+                source = NewsSource.NAVER,
+                articles = listOf(article(NewsSource.NAVER, "NVIDIA 실적 발표", "https://kachi.com/news/1"))
+            )
+
+            serviceOf(naver).collect(CollectNewsCommand(keywords = listOf(keyword)))
+
+            assertEquals(emptyList(), newsExcerpt.requestedTitles)
+        }
+
+        @Test
+        @DisplayName("발췌문 조회가 실패하면 그 실행에서는 더 찾지 않고 받은 발췌문으로 저장한다")
+        fun saveWithoutFillingAfterLookupFailure() = runBlocking {
+            newsExcerpt.failure = NewsProviderException(NewsSource.NAVER, NewsProviderErrorCode.RATE_LIMITED)
+            val google = FakeNewsProviderPort(
+                source = NewsSource.GOOGLE,
+                articles = listOf(
+                    article(NewsSource.GOOGLE, "NVIDIA 실적 발표", "https://kachi.com/news/1"),
+                    article(NewsSource.GOOGLE, "NVIDIA 신제품 공개", "https://kachi.com/news/2")
+                ),
+                providesExcerpt = false
+            )
+
+            val result = serviceOf(google).collect(CollectNewsCommand(keywords = listOf(keyword)))
+
+            assertEquals(CollectionRunStatus.SUCCEEDED, result.status)
+            assertEquals(
+                listOf("NVIDIA 실적 발표 발췌문", "NVIDIA 신제품 공개 발췌문"),
+                newsPersistence.savedNews.map { it.excerpt.value }
+            )
+            assertEquals(1, newsExcerpt.requestedTitles.size)
+        }
     }
 
     private fun serviceOf(vararg providers: NewsProviderPort): CollectNewsService {
         return CollectNewsService(
             keywordReaderPort = keywordReader,
             newsProviderPorts = providers.toList(),
+            newsExcerptPort = newsExcerpt,
             newsPersistencePort = newsPersistence,
             collectionRunPersistencePort = collectionRunPersistence,
             eventSerializer = FakeCollectorOutboxEventSerializer(),
@@ -353,7 +416,8 @@ class CollectNewsServiceTest {
     private class FakeNewsProviderPort(
         override val source: NewsSource,
         private val articles: List<CollectedArticle> = emptyList(),
-        private val failure: RuntimeException? = null
+        private val failure: RuntimeException? = null,
+        override val providesExcerpt: Boolean = true
     ) : NewsProviderPort {
         var collectCount: Int = 0
 
