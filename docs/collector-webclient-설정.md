@@ -93,7 +93,7 @@ kachi:
         write-timeout: 5s
         max-in-memory-size: 524288
       naver:
-        enabled: false
+        enabled: true
         base-url: https://openapi.naver.com
         news-search-path: /v1/search/news.json
         client-id: ${NAVER_CLIENT_ID}
@@ -103,7 +103,7 @@ kachi:
         sort: date
         excluded-press-codes: ["077", "091"]
       finnhub:
-        enabled: false
+        enabled: true
         base-url: https://finnhub.io
         company-news-path: /api/v1/company-news
         api-key: ${FINNHUB_API_KEY}

@@ -98,6 +98,7 @@ ai-service가 요약 대상으로 추적하는 story의 상태다. 요약 시점
 _Entity_
 
 story에 붙은 기사의 사본이다.
+같은 제목인지는 기사를 기록할 때 판정하고, story가 병합돼도 다시 판정하지 않는다.
 
 #### 속성(Attributes)
 
@@ -125,7 +126,7 @@ story에 붙은 기사의 사본이다.
 
 _Value Object_
 
-- `value`: 공백, 따옴표, 대소문자를 없앤 제목. Google 기사는 제목 끝의 매체 이름도 뗀다, `of(source, title)`
+- `value`: 공백, 따옴표, 대소문자를 없앤 제목. Google 기사는 제목 끝의 매체 이름도 뗀다. 숫자의 부호와 소수점은 남긴다, `of(source, title)`
 
 ### story 식별자(StoryId)
 

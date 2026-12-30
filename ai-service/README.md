@@ -54,6 +54,9 @@ local 프로필은 둘 다 켠다. story 요약은 기본값 그대로이고 키
 test 프로필은 둘 다 끈다.
 
 실행 중인 같은 AI 작업이 있으면 이번 tick은 건너뛰고 로그만 남긴다.
+호출할 수 있는 후보 모델이 없으면 이번 tick의 남은 story를 건너뛰고 다음 tick에 다시 요약한다.
+
+실행 lock의 범위는 키워드 확장과 story 요약이 `CLUSTER`, outbox relay가 `INSTANCE`다. 구현은 in-memory라 단일 인스턴스 전제다.
 
 ## story 요약
 
@@ -105,7 +108,7 @@ key는 storyId다.
 | eventType | topic | 계약 |
 | --- | --- | --- |
 | `SUMMARY_CREATED` | `ai.summary.created` | `AiSummaryCreatedEvent`(schemaVersion 2) |
-| `STORY_SPLIT_REQUESTED` | `ai.story.split-requested` | `AiStorySplitRequestedEvent` |
+| `STORY_SPLIT_REQUESTED` | `ai.story.split-requested` | `AiStorySplitRequestedEvent`(schemaVersion 2) |
 | `STORY_QUARANTINED` | `ai.story.quarantined` | `AiStoryQuarantinedEvent` |
 
 outbox 행은 요약 버전이나 격리 전이와 같은 트랜잭션에서 쓴다. `NO_CHANGE` 버전은 이벤트가 없어 행을 남기지 않는다.
@@ -120,6 +123,8 @@ outbox 행은 요약 버전이나 격리 전이와 같은 트랜잭션에서 쓴
 
 relay만 켜고 어댑터가 없으면 기동에 실패한다. local은 둘 다 켜고 test 프로파일은 둘 다 `false`다.
 relay를 끈 동안 행은 `PENDING`으로 쌓이고, relay를 켜면 발행된다.
+`PUBLISHING`인 채로 `kachi.ai.outbox.relay.publishing-visibility-timeout`(기본 60s)을 넘긴 행은 다음 relay 실행이 실패로 기록하고 재시도 대상으로 돌린다. producer의 `max.block.ms`와 `delivery.timeout.ms`의 합(15s)은 이 값보다 짧게 둔다.
+이 서비스는 topic을 선언하지 않는다. local에서는 broker가 첫 발행 때 topic을 자동으로 만든다.
 누가 어떤 채널로 받는지는 이 서비스가 모른다. 요약을 알림으로 fan-out하는 일은 notification-service의 routing이 한다.
 
 ## LLM
@@ -159,7 +164,9 @@ yaml은 `kachi.ai.llm` 아래에 있다.
 env로 덮을 때는 Spring relaxed binding 이름을 쓴다. Ollama가 다른 머신에 있으면 `KACHI_AI_LLM_PROVIDERS_OLLAMA_BASEURL`이다.
 api-key 검증은 후보에 오른 제공자에만 건다. 정의만 있는 클라우드 제공자 때문에 local이 뜨지 못하면 안 되기 때문이다.
 
-실패는 책임(입력 탓·모델 탓·제공자 탓)과 지속(transient 여부) 두 축으로 가른다. 모델 탓은 그 모델을, 제공자 탓은 그 제공자의 모델 전부를 후보에서 빼고 다음 후보로 간다.
+실패는 책임(입력 탓·모델 탓·제공자 탓)과 지속(transient 여부) 두 축으로 가른다. 모델 탓은 그 모델을, 제공자 탓은 그 제공자의 모델 전부를 후보에서 뺀다.
+후보가 실패하면 실패의 종류와 관계없이 다음 후보를 부른다. 한 요청에서 후보 하나는 한 번만 부른다.
+서킷, cooldown, hold의 상태는 인스턴스마다 따로 갖는다.
 후보 전부가 입력 탓이라고 합의할 때만 story 격리 카운트가 오른다. 상태는 아래 [API](#api)의 모델 상태 조회로 본다.
 
 ## 제외 범위
@@ -312,7 +319,7 @@ POST /api/v1/internal/ai/outboxes/{outboxId}/recover
 
 ## 저장소
 
-`ai-service`는 MongoDB를 사용한다.
+`ai-service`는 MongoDB를 사용한다. 요약 버전, 기사 표시, story 상태, outbox를 한 트랜잭션으로 쓰므로 replica set 전제다.
 
 저장 대상:
 

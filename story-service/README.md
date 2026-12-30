@@ -49,10 +49,11 @@ Kafka ai.story.split-requested (split-request.enabled가 true일 때)
 ```
 
 판정은 후보 점수 `max(centroid 유사도, 최근 기사 5건과의 최대 유사도)`가 θ_high(0.70) 이상이면 자동 병합,
-θ_low(0.60) 미만이면 새 story, 사이면 판정기 점수 θ_judge(0.30)가 정한다. 값의 근거는 ADR 033의 골드셋 측정이다.
+θ_low(0.60) 미만이면 새 story, 사이면 판정기 점수 θ_judge(0.30)가 정한다. 모델이나 임계값을 바꾸면 골드셋으로 다시 잰다.
 
 소비 실패 중 기사 결함(payload 불량, 모르는 schemaVersion, TEI INPUT 귀속)만 DLT(`story.assembly.dlt`)로 가고,
 나머지는 같은 offset을 backoff로 다시 처리한다. TEI·Qdrant 장애 동안 소비는 멈추고 lag로 쌓이며 유실은 없다.
+색인은 MongoDB 저장이 끝난 뒤 쓴다. 색인 쓰기가 실패한 기사는 다시 처리할 때 저장된 임베딩으로 색인만 다시 쓴다.
 
 ## 분리 요청 소비
 
@@ -150,7 +151,7 @@ kachi:
 - 정리: 후보 창(`assembly.candidate-window`)을 지난 기사 벡터를 지운다. 보관 창 키는 조립의 것을 같이 읽는다.
 - relay: PENDING claim -> 발행 -> finalize CAS. visibility timeout이 지난 PUBLISHING 행을 회수한다.
 
-lock 범위는 주기 작업이 `CLUSTER`, relay가 `INSTANCE`다. 구현은 in-memory라 단일 인스턴스 전제다.
+lock 범위는 주기 작업과 색인 재구축이 `CLUSTER`, relay가 `INSTANCE`다. 구현은 in-memory라 단일 인스턴스 전제다.
 
 ## 저장소
 
@@ -170,7 +171,7 @@ Qdrant 컬렉션(`story-articles-bge-m3`)은 파생 캐시다. 점 id는 newsId,
 
 - **TEI 둘** (`infra/docker-compose.tei.yml`): 임베딩 `bge-m3`(8090), 판정기 `bge-reranker-v2-m3`(8091). HTTP `/embed`·`/rerank`만 부른다.
   기동 시 `/info`로 모델 일치를 검사해 부재·불일치는 기동 실패다. 기동 뒤 장애는 서킷이 소비를 멈춘다.
-- **Qdrant** (`infra/docker-compose.qdrant.yml`): gRPC 6334. 공식 클라이언트 `io.qdrant:client`를 쓴다. 채택 근거 측정은 ADR 033.
+- **Qdrant** (`infra/docker-compose.qdrant.yml`): gRPC 6334. 공식 클라이언트 `io.qdrant:client`를 쓴다.
 - **Kafka**: `collector.news.collected`·`ai.story.split-requested` 소비, `story.*` 발행. poll당 레코드 10건 제한은 CPU 추론 속도에 맞춘 값이다.
 
 user-service·다른 서비스의 API는 부르지 않는다.

@@ -252,6 +252,7 @@ enabled 구독의 채널 중 그 사용자의 `ACTIVE` 바인딩이 있는 채�
 
 `limit`은 사용자 수이고 한 사용자의 항목은 모두 한 페이지에 들어간다.
 `cursor`에는 앞 페이지의 `nextCursor`를 보내고, `nextCursor`가 `null`이면 마지막 페이지다.
+페이지를 나눠 읽는 동안 `cursor` 앞쪽의 사용자가 새로 구독하면 그 조회에는 나오지 않는다.
 페이지의 사용자가 모두 `ACTIVE` 바인딩이 없으면 `recipients`가 비어 있어도 `nextCursor`가 있다.
 `userId` 순서는 UUID 16바이트의 부호 없는 바이트 순이다.
 
@@ -261,6 +262,8 @@ enabled 구독의 채널 중 그 사용자의 `ACTIVE` 바인딩이 있는 채�
 - `limit`이 1~100을 벗어난다. 생략하면 100이다.
 - `cursor`가 UUID 형식이 아니다.
 - 정규화하면 빈 값이 되거나 100자를 넘는 키워드가 있다.
+
+`keywords`, `limit`, 채널 수의 상한을 올릴 때는 가장 큰 응답이 notification-routing의 `max-in-memory-size`(262,144바이트) 안인지 확인한다.
 
 역할별 수신자 조회 — notification-routing이 키워드 격리 이벤트의 수신자를 물을 때 호출한다:
 
@@ -328,6 +331,7 @@ GET /oauth2/authorization/{registrationId}
 - `naver`
 
 provider가 확인하지 않은 이메일로는 새로 가입할 수 없다. Naver는 확인 여부를 알려 주지 않아 `@naver.com` 이메일만 받는다.
+provider가 닉네임을 주지 않으면 이메일의 `@` 앞부분을 닉네임으로 쓴다. 이메일이나 사용자 식별자를 주지 않으면 `login_failed`로 끝난다.
 
 OAuth2 authorization request는 서버 세션 대신 서명된 쿠키에 저장한다.
 성공 후 token은 redirect URI fragment로 전달한다.
@@ -460,6 +464,8 @@ openssl base64 -d -A | openssl pkey -inform DER -pubout -outform DER | openssl b
 ./scripts/app.sh user-service start
 ```
 
+종료 신호를 받으면 새 요청을 받지 않고, 처리 중인 요청이 끝나기를 30초까지 기다린다.
+
 Health check:
 
 ```sh
@@ -471,7 +477,3 @@ curl "http://localhost:8080/actuator/health"
 ```sh
 ./gradlew :user-service:test
 ```
-
-## 관련 문서
-
-- [user-service 운영 기본 설정](../docs/decisions/007-user-service-운영성-기본설정.md)

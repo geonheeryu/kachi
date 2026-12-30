@@ -1,6 +1,6 @@
 # 이슈 작성 규격
 
-변경 하나의 스펙은 GitHub Issue다. 위험 등급 `low`인 PR과 표현 PR은 이슈 없이 연다(7절). 흐름과 역할, 확정을 고른 까닭은 `docs/SDD.md`에, 분기와 쌓기의 규칙과 까닭은 `docs/브랜치전략.md`에, 형식을 정한 이유는 ADR 043, ADR 044, ADR 048에 있다. 이슈는 사용자가 쓰지 않고 에이전트가 쓴다. 발행과 착수를 사용자에게 묻는 때는 6절에 있다. 신호 이슈를 쓰는 스크립트는 미구현이다(이슈 #56). 규칙 값은 `.agents/issue-rules.json`에 있고, `.github/workflows/issue-check.yml`이 이슈 이벤트마다 `main`의 `scripts/harness/issue_check.py`로 형식을 다시 검사한다.
+변경 하나의 스펙은 GitHub Issue다. 위험 등급 `low`인 PR과 표현 PR은 이슈 없이 연다(7절). 흐름과 역할, 확정을 고른 까닭은 `docs/SDD.md`에, 분기와 쌓기의 규칙과 까닭은 `docs/브랜치전략.md`에 있다. 이슈는 사용자가 쓰지 않고 에이전트가 쓴다. 발행과 착수를 사용자에게 묻는 때는 6절에 있다. 신호 이슈를 쓰는 스크립트는 미구현이다(이슈 #56). 규칙 값은 `.agents/issue-rules.json`에 있고, `.github/workflows/issue-check.yml`이 이슈 이벤트마다 `main`의 `scripts/harness/issue_check.py`로 형식을 다시 검사한다.
 
 ## 1. 종류
 

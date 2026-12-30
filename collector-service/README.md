@@ -51,6 +51,7 @@ CollectorOutboxRelayScheduler
 `CollectNewsCommand.keywords`가 비어 있으면 `user-service`에서 활성 키워드를 조회한다.
 수동 실행 요청에서 키워드를 직접 넘기면 해당 키워드만 수집한다.
 발행된 지 `kachi.collector.news.max-age`(기본 `48h`)를 넘긴 기사는 저장하지 않는다. Google에서는 이 기간의 기사만 검색한다.
+이 값은 story-service의 `kachi.story.jobs.close.close-after`보다 길게 두지 않는다.
 
 ## API
 
@@ -176,6 +177,7 @@ topic 선언은 `NewTopic` 빈으로 두고, 이미 있는 topic의 설정은 �
 | `kachi.collector.events.enabled` | Kafka 발행 어댑터와 topic 선언 | `true` |
 
 relay만 켜고 어댑터가 없으면 기동에 실패한다. local은 둘 다 켜고 test 프로파일은 둘 다 `false`다.
+`PUBLISHING`인 채로 `kachi.collector.outbox.relay.publishing-visibility-timeout`(기본 60s)을 넘긴 행은 다음 relay 실행이 실패로 기록하고 재시도 대상으로 돌린다.
 
 ## Scheduler
 
@@ -192,6 +194,7 @@ kachi:
 ```
 
 기본 설정은 `application.yaml`에 두고 test 프로필만 scheduler를 끈다. local은 운영과 같이 켜져 있다.
+이미 수집이 실행 중이거나 실행 lock을 확인할 수 없으면 이번 tick은 건너뛰고 로그를 남긴다.
 
 ## 단일 인스턴스 실행 가정
 
