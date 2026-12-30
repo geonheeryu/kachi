@@ -57,7 +57,7 @@ story.article.attached -> StoryArticleAttachedKafkaListener
 story.merged -> StoryMergedKafkaListener
   -> ApplyStoryMergeUseCase: 흡수된 story의 미요약 기사를 흡수한 story로 이동, 병합 뒤의 스냅샷 반영
 story.split -> StorySplitKafkaListener
-  -> ApplyStorySplitUseCase: 아직 알리지 않은 기사를 새 story로 이동, 분리 뒤 두 story의 스냅샷 반영
+  -> ApplyStorySplitUseCase: 알리지 않은 기사를 새 story로 이동, 분리 뒤 두 story의 스냅샷 반영
 story.split-rejected -> StorySplitRejectedKafkaListener
   -> RejectStorySplitUseCase: 응답을 기다리던 기사를 놓인 story의 미요약 기사로 되돌림
 ```

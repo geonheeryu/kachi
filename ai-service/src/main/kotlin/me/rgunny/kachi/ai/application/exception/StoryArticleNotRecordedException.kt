@@ -4,7 +4,7 @@ import java.util.UUID
 import me.rgunny.kachi.ai.domain.story.StoryId
 
 /**
- * 분리할 기사의 사본이 아직 없을 때의 실패.
+ * 분리할 기사의 사본이 없을 때의 실패.
  *
  * 그 기사를 붙인 이벤트가 기록되면 풀린다.
  */

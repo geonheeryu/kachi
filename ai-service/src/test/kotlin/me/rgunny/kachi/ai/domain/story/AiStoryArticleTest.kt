@@ -2,12 +2,15 @@ package me.rgunny.kachi.ai.domain.story
 
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertTrue
 import me.rgunny.kachi.ai.fixture.AiTestFixture
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
 
 @DisplayName("AiStoryArticle")
 class AiStoryArticleTest {
+
+    private val now = AiTestFixture.NOW
 
     @Test
     @DisplayName("생성 직후에는 요약에 싣는 기사이고 제목·발췌문은 다듬어 담는다")
@@ -66,5 +69,75 @@ class AiStoryArticleTest {
         assertEquals(3, excluded.seq)
         assertFailsWith<IllegalStateException> { excluded.exclude(exclusion) }
         assertFailsWith<IllegalStateException> { excluded.markRepeated() }
+    }
+
+    @Test
+    @DisplayName("분리를 요청한 기사는 요청과 시각을 갖고 다시 요청할 수 없다")
+    fun awaitSplitOnce() {
+        val article = AiTestFixture.storyArticle(seq = 3)
+
+        val waiting = article.awaitSplit(AiTestFixture.SPLIT_REQUEST_ID, now)
+
+        assertEquals(AiStoryArticleStatus.ACTIVE, article.status)
+        assertTrue(waiting.awaitingSplit)
+        assertEquals(AiTestFixture.SPLIT_REQUEST_ID, waiting.split.requestId)
+        assertEquals(now, waiting.split.requestedAt)
+        assertEquals(3, waiting.seq)
+        assertFailsWith<IllegalStateException> { waiting.awaitSplit(AiTestFixture.SPLIT_REQUEST_ID, now) }
+    }
+
+    @Test
+    @DisplayName("응답을 기다리던 기사는 분리되면 새 story의 요약할 기사가 된다")
+    fun moveWaitingBySplit() {
+        val waiting = AiTestFixture.storyArticle(seq = 3).awaitSplit(AiTestFixture.SPLIT_REQUEST_ID, now)
+
+        val moved = waiting.moveBySplit(AiTestFixture.OTHER_STORY_ID, seq = 1, splitAt = now.plusSeconds(60))
+
+        assertEquals(AiTestFixture.STORY_ID, waiting.storyId)
+        assertEquals(AiTestFixture.OTHER_STORY_ID, moved.storyId)
+        assertEquals(1, moved.seq)
+        assertEquals(AiStoryArticleStatus.ACTIVE, moved.status)
+        assertEquals(ArticleSplit.moved(now.plusSeconds(60)), moved.split)
+    }
+
+    @Test
+    @DisplayName("제외한 기사는 분리로 옮겨도 제외한 채다")
+    fun keepExclusionWhenMovedBySplit() {
+        val excluded = AiTestFixture.storyArticle(seq = 3).exclude(AiTestFixture.articleExclusion())
+
+        val moved = excluded.moveBySplit(AiTestFixture.OTHER_STORY_ID, seq = 1, splitAt = now)
+
+        assertEquals(AiStoryArticleStatus.EXCLUDED, moved.status)
+        assertEquals(excluded.exclusion, moved.exclusion)
+    }
+
+    @Test
+    @DisplayName("분리가 거절된 기사는 새 일련번호로 돌아오고 다시 분리를 요청할 수 없다")
+    fun returnFromRejectedSplit() {
+        val waiting = AiTestFixture.storyArticle(seq = 3).awaitSplit(AiTestFixture.SPLIT_REQUEST_ID, now)
+
+        val returned = waiting.returnFromSplit(seq = 7, reason = SplitRejectionReason.TOO_SIMILAR)
+
+        assertTrue(waiting.awaitingSplit)
+        assertEquals(AiStoryArticleStatus.ACTIVE, returned.status)
+        assertEquals(7, returned.seq)
+        assertTrue(returned.split.rejected)
+        assertFailsWith<IllegalStateException> { returned.returnFromSplit(seq = 8, reason = SplitRejectionReason.TOO_SIMILAR) }
+        assertFailsWith<IllegalStateException> { returned.awaitSplit(AiTestFixture.SPLIT_REQUEST_ID, now) }
+    }
+
+    @Test
+    @DisplayName("병합으로 옮긴 기사는 story와 일련번호만 바뀐다")
+    fun moveByMerge() {
+        val waiting = AiTestFixture.storyArticle(seq = 3).awaitSplit(AiTestFixture.SPLIT_REQUEST_ID, now)
+
+        val moved = waiting.moveByMerge(AiTestFixture.OTHER_STORY_ID, seq = 9)
+
+        assertEquals(AiTestFixture.STORY_ID, waiting.storyId)
+        assertEquals(3, waiting.seq)
+        assertEquals(AiTestFixture.OTHER_STORY_ID, moved.storyId)
+        assertEquals(9, moved.seq)
+        assertEquals(waiting.split, moved.split)
+        assertTrue(moved.awaitingSplit)
     }
 }

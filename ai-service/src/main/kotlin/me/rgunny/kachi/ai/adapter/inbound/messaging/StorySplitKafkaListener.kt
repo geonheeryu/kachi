@@ -54,9 +54,6 @@ class StorySplitKafkaListener(
         )
     }
 
-    /**
-     * 실패를 warn 로그로 남기고 그대로 돌려준다.
-     */
     private fun retrying(command: ApplyStorySplitCommand, exception: Exception): Exception {
         log.warn(
             "story split apply failed and will be retried storyId={} newStoryId={}",

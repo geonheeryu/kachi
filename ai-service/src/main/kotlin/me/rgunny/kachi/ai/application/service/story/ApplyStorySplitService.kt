@@ -22,7 +22,7 @@ import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
 
 /**
- * story 분리 이벤트를 받아 아직 알리지 않은 기사를 새 story로 옮기고 두 story의 분리 뒤 상태를 반영하는 유스케이스.
+ * story 분리 이벤트를 받아 알리지 않은 기사를 새 story로 옮기고 두 story의 분리 뒤 상태를 반영하는 유스케이스.
  */
 @Service
 class ApplyStorySplitService(

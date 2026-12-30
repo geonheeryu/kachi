@@ -58,10 +58,13 @@ class StoryQuarantineTest {
     @Test
     @DisplayName("흡수된 story의 기록은 병합으로 닫히고 해제할 수 없다")
     fun closeByMerge() {
-        val merged = AiTestFixture.storyQuarantine().closeByMerge(now.plusSeconds(60))
+        val quarantine = AiTestFixture.storyQuarantine()
 
+        val merged = quarantine.closeByMerge(now.plusSeconds(60))
+
+        assertTrue(quarantine.isQuarantined)
         assertEquals(StoryQuarantineStatus.MERGED, merged.status)
         assertEquals(now.plusSeconds(60), merged.closedAt)
-        assertFailsWith<IllegalArgumentException> { merged.release(now) }
+        assertFailsWith<IllegalStateException> { merged.release(now) }
     }
 }

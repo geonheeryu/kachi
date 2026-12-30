@@ -22,7 +22,7 @@ class ArticleSplitTest {
 
         assertTrue(rejected.rejected)
         assertFalse(rejected.awaiting)
-        assertFailsWith<IllegalArgumentException> { rejected.request("split:2", now) }
+        assertFailsWith<IllegalStateException> { rejected.request("split:2", now) }
     }
 
     @ParameterizedTest

@@ -32,7 +32,7 @@ data class ArticleSplit(
      * 분리 요청 [requestId]의 응답을 기다리는 기록을 만드는 함수.
      */
     fun request(requestId: String, now: Instant): ArticleSplit {
-        require(!rejected) { "분리가 거절된 기사는 다시 분리를 요청할 수 없습니다: $requestId" }
+        check(!rejected) { "분리가 거절된 기사는 다시 분리를 요청할 수 없습니다: $requestId" }
 
         return copy(requestId = requestId, requestedAt = now)
     }

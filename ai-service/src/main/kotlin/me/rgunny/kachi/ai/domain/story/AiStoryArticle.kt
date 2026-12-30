@@ -85,7 +85,7 @@ class AiStoryArticle private constructor(
      * 분리가 거절되어 [seq]의 요약할 기사로 돌아온 사본을 만드는 함수.
      */
     fun returnFromSplit(seq: Long, reason: SplitRejectionReason): AiStoryArticle {
-        require(awaitingSplit) { "분리 응답을 기다리지 않는 기사입니다: $newsId ($status)" }
+        check(awaitingSplit) { "분리 응답을 기다리지 않는 기사입니다: $newsId ($status)" }
 
         return copy(seq = seq, status = AiStoryArticleStatus.ACTIVE, split = split.reject(reason))
     }
