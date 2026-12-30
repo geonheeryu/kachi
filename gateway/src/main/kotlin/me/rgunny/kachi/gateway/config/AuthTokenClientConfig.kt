@@ -32,10 +32,10 @@ class AuthTokenClientConfig {
         )
     }
 
-    private companion object {
+    companion object {
 
-        const val SERVICE_TOKEN_HEADER = "X-Internal-Token"
-        val CONNECT_TIMEOUT: Duration = Duration.ofSeconds(1)
-        val READ_TIMEOUT: Duration = Duration.ofSeconds(4)
+        private const val SERVICE_TOKEN_HEADER = "X-Internal-Token"
+        internal val CONNECT_TIMEOUT: Duration = Duration.ofSeconds(1)
+        internal val READ_TIMEOUT: Duration = Duration.ofSeconds(4)
     }
 }

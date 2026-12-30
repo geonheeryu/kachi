@@ -10,6 +10,7 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 import me.rgunny.kachi.gateway.application.exception.LoginExpiredException
 import me.rgunny.kachi.gateway.application.exception.TokenRefreshTimeoutException
+import me.rgunny.kachi.gateway.config.AuthTokenClientConfig
 import me.rgunny.kachi.gateway.domain.LoginTokens
 import me.rgunny.kachi.gateway.fake.FakeAuthTokenPort
 import me.rgunny.kachi.gateway.fake.FakeLoginSessionPort
@@ -104,6 +105,13 @@ class AccessTokenServiceTest {
         val ticking = MutableClock(NOW, step = Duration.ofSeconds(1))
 
         assertFailsWith<TokenRefreshTimeoutException> { service(FakeAuthTokenPort(ticking), ticking).get(SESSION) }
+    }
+
+    @Test
+    fun `기다리는 요청은 다른 요청의 재발급이 제한 시간을 다 쓰고 끝날 때까지 포기하지 않는다`() {
+        val refresh = AuthTokenClientConfig.CONNECT_TIMEOUT + AuthTokenClientConfig.READ_TIMEOUT
+
+        assertTrue(AccessTokenService.WAIT_LIMIT > refresh)
     }
 
     private fun service(auth: FakeAuthTokenPort, clock: Clock = this.clock): AccessTokenService {

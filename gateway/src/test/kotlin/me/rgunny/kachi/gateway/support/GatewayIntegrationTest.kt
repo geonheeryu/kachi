@@ -4,7 +4,6 @@ import java.net.URI
 import java.net.http.HttpClient
 import java.net.http.HttpRequest
 import java.net.http.HttpResponse
-import java.time.Clock
 import kotlin.test.assertEquals
 import me.rgunny.kachi.gateway.fixture.LoginTokensFixture
 import org.junit.jupiter.api.BeforeEach
@@ -22,17 +21,14 @@ import org.springframework.test.context.DynamicPropertySource
     webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
     properties = ["kachi.gateway.service-token=gateway-token"]
 )
-@Import(RedisTestContainersConfig::class, FixedClockConfig::class)
+@Import(RedisTestContainersConfig::class, MutableClockConfig::class)
 abstract class GatewayIntegrationTest {
 
     @LocalServerPort
     private var port: Int = 0
 
     @Autowired
-    private lateinit var fixedClock: Clock
-
-    protected val clock: MutableClock
-        get() = fixedClock as MutableClock
+    protected lateinit var clock: MutableClock
 
     protected val userService: FakeUserService = Companion.userService
 

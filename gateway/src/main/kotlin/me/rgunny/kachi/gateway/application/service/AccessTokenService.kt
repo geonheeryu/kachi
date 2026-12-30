@@ -93,11 +93,11 @@ class AccessTokenService(
         }
     }
 
-    private companion object {
+    companion object {
 
         /** lock을 쥔 요청이 응답을 기다리는 시간(인증 API의 제한 시간 5초)보다 긴 값. */
-        val WAIT_LIMIT: Duration = Duration.ofSeconds(6)
-        val POLL_INTERVAL: Duration = Duration.ofMillis(50)
-        val log = LoggerFactory.getLogger(AccessTokenService::class.java)
+        internal val WAIT_LIMIT: Duration = Duration.ofSeconds(6)
+        private val POLL_INTERVAL: Duration = Duration.ofMillis(50)
+        private val log = LoggerFactory.getLogger(AccessTokenService::class.java)
     }
 }
