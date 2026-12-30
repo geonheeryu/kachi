@@ -113,7 +113,16 @@
 2. 다른 문서에 있는 내용은 옮겨 적지 않고 경로로 가리킨다. 본문은 짧게 쓴다. Copilot PR 3,180건에서 "The shorter the description, the more likely the issue results in a merged pull request."였다([Sayagh 외](https://arxiv.org/abs/2512.21426)).
 3. 올리기 전에 같은 검사를 로컬에서 돌린다: `python3 scripts/harness/issue_check.py --title "<제목>" --body-file <파일> --kind kind:change`
 4. `tech-critic-lead`의 판정을 받는다. 부모는 목표와 단계 나눔을, 단계의 스펙(5절)은 자기 수정 범위, 설계, 완료 조건을 판정받는다. 판정은 참고 의견이다. 부모는 사용자가, 확정된 목표 안의 단계 스펙은 세션이 정한다.
-5. `gh issue create --title "<제목>" --body-file <파일> --label kind:change`로 올리고 판정문을 그 이슈의 코멘트로 단다.
+5. `gh issue create --title "<제목>" --body-file <파일> --label kind:change --milestone "<마일스톤>"`으로 올리고 판정문을 그 이슈의 코멘트로 단다.
+
+### 마일스톤
+
+- 마일스톤은 시작할 수 있는 이슈가 여럿일 때 고르는 순서다.
+- 제목 앞의 번호가 작은 것부터 한다. 설명에 나란히 진행한다고 적힌 마일스톤은 함께 한다. 제목과 설명은 `gh api 'repos/{owner}/{repo}/milestones' --jq '.[] | "\(.title): \(.description)"'`로 본다.
+- `kind:change`, `kind:defect`, `kind:parent`는 올릴 때 마일스톤 하나를 붙인다.
+- 열린 이슈에 마일스톤이 없거나 닫힌 마일스톤이면 검사기가 `format:invalid`를 단다.
+- 마일스톤과 그 순서는 사용자가 정한다.
+- 맞는 마일스톤이 없으면 번호가 가장 큰 마일스톤에 넣고 사용자에게 알린다.
 
 ## 5. 단계의 스펙
 

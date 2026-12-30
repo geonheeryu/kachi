@@ -20,18 +20,21 @@
     "kind:change": {
       "required": ["목표", "근거", "수정 범위", "완료 조건", "출처"],
       "optional": ["변경 금지 사항", "참고 위치", "실행 조건", "확인 필요"],
-      "acceptance": "완료 조건"
+      "acceptance": "완료 조건",
+      "milestone": true
     },
     "kind:defect": {
       "required": ["현재 동작", "기대 동작", "재현", "근거", "수정 범위", "완료 조건", "출처"],
       "optional": ["변경 금지 사항", "원인 PR", "확인 필요"],
-      "acceptance": "완료 조건"
+      "acceptance": "완료 조건",
+      "milestone": true
     },
     "kind:parent": {
       "required": ["목표", "근거", "단계", "완료 조건 요약", "출처"],
       "optional": ["확인 필요"],
       "stages": "단계",
-      "stagesMin": 2
+      "stagesMin": 2,
+      "milestone": true
     },
     "kind:signal": {
       "required": ["신호", "증거", "발생"],
