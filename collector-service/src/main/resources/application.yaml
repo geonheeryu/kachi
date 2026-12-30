@@ -62,7 +62,6 @@ kachi:
         batch-size: 50
         publishing-visibility-timeout: 60s
         retry:
-          max-attempts: 5
           base-delay: 1s
           max-delay: 1m
           multiplier: 2.0

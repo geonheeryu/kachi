@@ -9,7 +9,6 @@ import java.time.Duration
  * 같은 규칙을 두 곳에 두면 한쪽만 고쳐졌을 때 갈라진다.
  */
 data class AiOutboxRetryProperties(
-    val maxAttempts: Int,
     val baseDelay: Duration,
     val maxDelay: Duration,
     val multiplier: Double

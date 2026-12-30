@@ -38,7 +38,6 @@ data class StoryOutboxRelayProperties(
      * 재시도 값. 규칙 검증은 [StoryOutboxRetryPolicy]가 하고 여기서는 yaml 값을 옮기기만 한다.
      */
     data class Retry(
-        val maxAttempts: Int,
         val baseDelay: Duration,
         val maxDelay: Duration,
         val multiplier: Double
@@ -55,7 +54,6 @@ data class StoryOutboxRelayProperties(
 
     fun toRetryPolicy(): StoryOutboxRetryPolicy {
         return StoryOutboxRetryPolicy(
-            maxAttempts = retry.maxAttempts,
             baseDelay = retry.baseDelay,
             maxDelay = retry.maxDelay,
             multiplier = retry.multiplier

@@ -5,13 +5,12 @@ import kotlin.math.pow
 import kotlin.random.Random
 
 /**
- * outbox 발행 재시도 한도와 backoff 간격.
+ * outbox 발행 재시도의 backoff 간격.
  *
  * 재시도 구동은 relay tick이 맡고 이 정책은 "다음에 언제 다시 볼지"만 계산한다. in-process 재시도 루프는 두지 않는다.
  * 같은 장애로 한 tick에 실패한 행들이 다음 tick에 한꺼번에 몰리지 않도록 jitter를 적용한다.
  */
 class AiOutboxRetryPolicy(
-    val maxAttempts: Int,
     val baseDelay: Duration,
     val maxDelay: Duration,
     val multiplier: Double = DEFAULT_MULTIPLIER,
@@ -19,16 +18,11 @@ class AiOutboxRetryPolicy(
     private val random: Random = Random.Default
 ) {
     init {
-        require(maxAttempts >= 1) { "outbox maxAttempts는 1 이상이어야 합니다" }
         require(!baseDelay.isNegative && !baseDelay.isZero) { "outbox baseDelay는 양수여야 합니다" }
         require(!maxDelay.isNegative && !maxDelay.isZero) { "outbox maxDelay는 양수여야 합니다" }
         require(maxDelay >= baseDelay) { "outbox maxDelay는 baseDelay 이상이어야 합니다" }
         require(multiplier >= 1.0) { "outbox multiplier는 1 이상이어야 합니다" }
         require(jitterRatio in 0.0..1.0) { "outbox jitterRatio는 0과 1 사이여야 합니다" }
-    }
-
-    fun exhausted(attempts: Int): Boolean {
-        return attempts >= maxAttempts
     }
 
     /**

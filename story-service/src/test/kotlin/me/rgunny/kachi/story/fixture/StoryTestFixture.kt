@@ -144,13 +144,11 @@ object StoryTestFixture {
     }
 
     fun retryProperties(
-        maxAttempts: Int = 5,
         baseDelay: Duration = Duration.ofSeconds(1),
         maxDelay: Duration = Duration.ofMinutes(1),
         multiplier: Double = 2.0
     ): StoryOutboxRelayProperties.Retry {
         return StoryOutboxRelayProperties.Retry(
-            maxAttempts = maxAttempts,
             baseDelay = baseDelay,
             maxDelay = maxDelay,
             multiplier = multiplier
@@ -198,14 +196,12 @@ object StoryTestFixture {
 
     /** 재시도 정책. jitter는 기본으로 끈다. */
     fun retryPolicy(
-        maxAttempts: Int = 5,
         baseDelay: Duration = Duration.ofSeconds(1),
         maxDelay: Duration = Duration.ofMinutes(1),
         multiplier: Double = 2.0,
         jitterRatio: Double = 0.0
     ): StoryOutboxRetryPolicy {
         return StoryOutboxRetryPolicy(
-            maxAttempts = maxAttempts,
             baseDelay = baseDelay,
             maxDelay = maxDelay,
             multiplier = multiplier,

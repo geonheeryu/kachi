@@ -211,7 +211,8 @@ _Enum_
 _Aggregate Root_
 
 - 발행해야 할 story 이벤트 1건과 그 발행 상태. `eventType`·`eventKey`·`partitionKey`·`payload`(생성 시점에 계약 JSON으로 고정)·`status`·`retryCount`·`nextRetryAt`·`claim` 등
-- 전이: PENDING -> PUBLISHING(claim) -> PUBLISHED | DEAD, PUBLISHING -> PENDING(재시도 가능한 실패, 한도 미만), DEAD -> PENDING(운영자 복구). 늦은 결과는 저장소의 claim CAS가 거른다
+- 전이: PENDING -> PUBLISHING(claim) -> PUBLISHED | DEAD, PUBLISHING -> PENDING(재시도), DEAD -> PENDING(운영자 복구). 늦은 결과는 저장소의 claim CAS가 거른다
+- 재시도 횟수에 상한이 없다. 다시 보내도 실패가 그대로인 행만 DEAD가 된다
 
 ### 발행 소유권(StoryOutboxClaim)
 
@@ -229,8 +230,8 @@ _Value Object_
 
 _Value Object_
 
-- `maxAttempts`, `baseDelay`, `maxDelay`, `multiplier`, `jitterRatio`
-- `backoff(attempts)`: 지수 backoff에 ±jitter를 더한 대기 시간. `exhausted(attempts)`가 DEAD 판정 기준이다
+- `baseDelay`, `maxDelay`, `multiplier`, `jitterRatio`
+- `backoff(attempts)`: 지수 backoff를 `maxDelay`에서 자른 뒤 ±jitter를 더한 대기 시간
 
 ## 실패 모델
 

@@ -295,13 +295,14 @@ _Aggregate Root_
 - `static restore(...)`: 저장소 snapshot을 복원한다
 - `markPublishing(now, claimedBy)`: 발행을 시작하며 소유권을 잡는다
 - `markPublished(now)`: 발행 완료로 옮긴다
-- `recordFailure(reason, retryPolicy, now)`: 재시도 가능한 실패를 기록한다. 한도 미만이면 backoff 뒤 `PENDING`, 한도에 도달하면 `DEAD`다
-- `markDead(reason, now)`: 재시도해도 결과가 달라지지 않는 실패를 한도와 무관하게 `DEAD`로 보낸다
+- `recordFailure(reason, retryPolicy, now)`: 재시도 가능한 실패를 기록하고 backoff 뒤 다시 발행하도록 `PENDING`으로 돌린다
+- `markDead(reason, now)`: 재시도해도 결과가 달라지지 않는 실패를 `DEAD`로 보낸다
 - `recoverToPending(now)`: 운영자가 `DEAD`를 다시 발행 대상으로 되돌린다. `retryCount`는 0이 된다
 
 #### 규칙(Rules)
 
 - 전이: PENDING -> PUBLISHING(claim) -> PUBLISHED | DEAD, PUBLISHING -> PENDING(재시도), DEAD -> PENDING(운영자 복구). 자동 복구는 두지 않는다.
+- 재시도 횟수에 상한이 없다. 다시 보내도 실패가 그대로인 행만 DEAD가 된다.
 - 불변이며 전이 메서드는 새 인스턴스를 반환한다.
 - 상태에 맞지 않는 전이 요청은 예외를 던진다.
 - 늦은 결과는 도메인이 아니라 저장소의 CAS가 거른다. finalize는 `claim`을 기대값으로 쓴다.
@@ -325,8 +326,8 @@ _Value Object_
 
 _Value Object_
 
-- `maxAttempts`, `baseDelay`, `maxDelay`, `multiplier`, `jitterRatio`
-- `backoff(attempts)`: 지수 backoff에 ±jitter를 더한 대기 시간이다. `exhausted(attempts)`가 DEAD 판정 기준이다
+- `baseDelay`, `maxDelay`, `multiplier`, `jitterRatio`
+- `backoff(attempts)`: 지수 backoff를 `maxDelay`에서 자른 뒤 ±jitter를 더한 대기 시간이다
 
 ## LLM 호출 단위
 

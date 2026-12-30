@@ -104,7 +104,6 @@ class CollectorOutboxRelayWiringTest {
     fun bindProductionRelayPolicy() {
         assertEquals(50, policy.batchSize)
         assertEquals(Duration.ofSeconds(60), policy.publishingVisibilityTimeout)
-        assertEquals(5, policy.retryPolicy.maxAttempts)
         assertEquals(Duration.ofSeconds(1), policy.retryPolicy.baseDelay)
         assertEquals(Duration.ofMinutes(1), policy.retryPolicy.maxDelay)
         assertEquals(2.0, policy.retryPolicy.multiplier)

@@ -55,7 +55,6 @@ data class AiOutboxRelayProperties(
 
     fun toRetryPolicy(): AiOutboxRetryPolicy {
         return AiOutboxRetryPolicy(
-            maxAttempts = retry.maxAttempts,
             baseDelay = retry.baseDelay,
             maxDelay = retry.maxDelay,
             multiplier = retry.multiplier
