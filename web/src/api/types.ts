@@ -31,3 +31,19 @@ export interface Subscription {
   registeredAt: string
   disabledAt: string | null
 }
+
+/** 채널로 받은 알림 하나. 한 요약을 두 채널로 받으면 두 건이다. */
+export interface ReceivedNotification {
+  notificationId: string
+  channel: Channel
+  /** 이 알림을 받게 한 키워드의 정규화한 값. */
+  keywords: string[]
+  message: string | null
+  requestedAt: string
+}
+
+/** 받은 알림의 한 페이지. 마지막 페이지면 `nextCursor`가 null이다. */
+export interface ReceivedNotificationPage {
+  notifications: ReceivedNotification[]
+  nextCursor: string | null
+}

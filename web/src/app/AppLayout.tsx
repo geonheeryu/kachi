@@ -5,6 +5,7 @@ import { Loaded } from '../ui/Loaded'
 
 const MENU = [
   { to: '/', label: '키워드' },
+  { to: '/received', label: '받은 요약' },
   { to: '/channels', label: '채널' },
   { to: '/me', label: '내 정보' },
 ]
