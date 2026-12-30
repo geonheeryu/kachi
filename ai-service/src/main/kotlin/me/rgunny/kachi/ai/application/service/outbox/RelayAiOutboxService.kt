@@ -118,9 +118,6 @@ class RelayAiOutboxService(
 
     /**
      * 소유권을 잡은 행을 내보내고 그 결과로 전이한 행을 만드는 함수.
-     *
-     * 발행 실패는 예외로 올리지 않고 재시도 예약이나 DEAD 전이로 바꾼다.
-     * 코루틴 취소만 그대로 전파한다.
      */
     private suspend fun publish(outbox: AiOutbox, now: Instant): AiOutbox {
         return try {
