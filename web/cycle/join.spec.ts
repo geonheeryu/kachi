@@ -3,10 +3,16 @@ import { input } from './input.ts'
 import { watchTokens } from './tokens.ts'
 
 test('Google 계정으로 가입해 채널을 연결하고 키워드를 등록한다', async ({ page, context }) => {
-  const expectNoTokens = watchTokens(page)
+  const tokens = watchTokens(page)
   await page.goto('/')
-  await page.getByRole('link', { name: 'Google로 계속하기' }).click()
-  await page.getByRole('link', { name: input('EMAIL') }).click()
+  const google = page.getByRole('link', { name: 'Google로 계속하기' })
+  await expect(google).toBeVisible()
+  await tokens.readAll()
+  await google.click()
+  const account = page.getByRole('link', { name: input('EMAIL') })
+  await expect(account).toBeVisible()
+  await tokens.readAll()
+  await account.click()
 
   await page.getByRole('link', { name: '채널 연결하기' }).click()
   const slack = page.getByRole('listitem').filter({ has: page.getByRole('heading', { name: 'Slack' }) })
@@ -19,6 +25,6 @@ test('Google 계정으로 가입해 채널을 연결하고 키워드를 등록�
   await page.getByRole('button', { name: '등록' }).click()
   await expect(page.getByRole('heading', { name: input('KEYWORD') })).toBeVisible()
 
-  await expectNoTokens()
+  await tokens.expectNone()
   await context.storageState({ path: input('STATE') })
 })

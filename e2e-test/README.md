@@ -35,7 +35,7 @@
 
 ## 사용자 가입과 로그인
 
-모든 시나리오의 사용자는 Google OAuth2 stub으로 로그인해 가입한다. `OAuthLoginE2ETest`와 `DashboardE2ETest`의 `WebBrowser`는 gateway에 접속해 세션 쿠키와 CSRF token으로 요청한다.
+모든 시나리오의 사용자는 Google OAuth2 stub으로 로그인해 가입한다. `OAuthLoginE2ETest`, `ReceivedNotificationE2ETest`, `DashboardE2ETest`의 `WebBrowser`는 gateway에 접속해 세션 쿠키와 CSRF token으로 요청한다.
 
 사용자로 부르는 그 밖의 요청은 user-service가 발급한 access token을 쓴다. `OAuthLoginBrowser`가 gateway의 역할도 해, 브라우저 난수의 해시를 콜백에 싣고 받은 로그인 코드를 토큰으로 바꾼다. 토큰의 서명, claim, 발급 순서가 바뀌어도 테스트가 따로 흉내 낼 것이 없다.
 
@@ -55,7 +55,7 @@
 
 ## 덮어쓰는 설정
 
-서비스는 `local` 프로파일로 뜨고, 인프라·stub·user-service 주소, 비밀번호와 키, 아래 값을 환경변수로 덮는다.
+서비스는 `local` 프로파일로 뜨고, 인프라·stub·user-service·notification-service 주소, 브라우저가 접속할 gateway의 주소, 비밀번호와 키, 아래 값을 환경변수로 덮는다.
 
 | 서비스 | 환경변수 | 값 | 이유 |
 | --- | --- | --- | --- |

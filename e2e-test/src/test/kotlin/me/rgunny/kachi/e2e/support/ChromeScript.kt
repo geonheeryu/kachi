@@ -13,7 +13,7 @@ import java.util.concurrent.TimeUnit
 class ChromeScript(private val input: Map<String, String>) {
     private val results = Path.of("build/browser").toAbsolutePath()
 
-    /** `web/cycle/<name>.spec.ts`를 끝까지 실행하고, 실패하면 그 출력으로 예외를 던지는 함수. */
+    /** `web/cycle/<name>.spec.ts`를 끝까지 실행하는 함수. */
     fun run(name: String) {
         Files.createDirectories(results)
         val output = results.resolve("$name.log")

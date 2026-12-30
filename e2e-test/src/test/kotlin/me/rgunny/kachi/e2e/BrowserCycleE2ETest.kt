@@ -44,7 +44,7 @@ class BrowserCycleE2ETest : KachiCycleE2ETestBase() {
         }
         notifications.awaitStatus(requested.single().key(), NotificationStore.STATUS_SENT)
 
-        // 3. 같은 브라우저로 돌아와 받은 요약을 읽는다.
+        // 3. 같은 로그인으로 돌아와 받은 요약을 읽는다.
         chrome.run("read")
     }
 
