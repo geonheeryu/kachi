@@ -13,7 +13,7 @@ class FakeNotificationService {
 
     val received = CopyOnWriteArrayList<ReceivedRequest>()
 
-    /** 응답을 보내기 전에 기다릴 latch(기본값은 바로 응답). */
+    /** 응답을 보내기 전에 기다릴 latch. */
     var responseGate: CountDownLatch = CountDownLatch(0)
 
     private val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
