@@ -26,7 +26,7 @@ HTTP API는 `/api/v1` prefix를 사용한다. 토큰의 공개 키를 조회하�
 
 ### Auth
 
-로그인 코드의 교환, 토큰 재발급, 로그아웃은 gateway(계획, 미구현)만 부르는 API라 아래 Internal에 있다. 토큰의 서명을 확인할 공개 키 조회:
+로그인 코드의 교환, 토큰 재발급, 로그아웃은 gateway의 서비스 토큰으로만 부르는 API라 아래 Internal에 있다. 토큰의 서명을 확인할 공개 키 조회:
 
 ```http
 GET /.well-known/jwks.json
@@ -356,8 +356,8 @@ GET /oauth2/authorization/{registrationId}
   -> provider 인증
   -> /login/oauth2/code/{registrationId}
   -> 내부 사용자 조회/등록
-  -> JWT access/refresh token 발급
-  -> kachi.oauth2.success-redirect-uri 로 redirect
+  -> 로그인 코드 발급
+  -> {kachi.oauth2.gateway-url}/login/callback?code={로그인 코드} 로 redirect
 ```
 
 지원 provider:
@@ -368,9 +368,11 @@ GET /oauth2/authorization/{registrationId}
 
 provider가 확인하지 않은 이메일로는 새로 가입할 수 없다. Naver는 확인 여부를 알려 주지 않아 `@naver.com` 이메일만 받는다.
 
-OAuth2 authorization request는 서버 세션 대신 서명된 쿠키에 저장한다.
-성공 후 token은 redirect URI fragment로 전달한다.
-token을 발급하기 전에 실패하면 같은 redirect URI에 `error` 파라미터로 사유를 전달한다.
+브라우저는 gateway를 거쳐 로그인한다. 로그인 코드를 토큰으로 바꾸는 API는 위의 Internal에 있다.
+
+`/login/oauth2/code/{registrationId}` 요청에는 `X-Login-Browser-Key-Hash` header가 있어야 한다. 값은 코드를 교환할 때 `browserKey`로 보낼 난수의 SHA-256을 padding 없는 base64url로 적은 것이다. header가 없거나 형식이 틀리면 `login_failed`로 실패한다. gateway에는 이 header를 붙이는 기능이 없다.
+
+실패하면 `/login/callback`에 `code` 대신 `error`로 사유를 보낸다.
 
 | `error` | 뜻 |
 | --- | --- |
@@ -407,7 +409,7 @@ MySQL:
 Redis:
 
 - `refresh_token:{userId}:{jti}`
-- `login_code:{code}` (소셜 로그인 결과를 gateway에 넘기는 일회용 코드. 미사용)
+- `login_code:{code}` (소셜 로그인 결과를 gateway에 넘기는 일회용 코드)
 
 Schema 변경은 Flyway migration으로 관리하고, JPA `ddl-auto`는 `validate`로 둔다.
 
@@ -431,7 +433,7 @@ Schema 변경은 Flyway migration으로 관리하고, JPA `ddl-auto`는 `validat
 | `kachi.service-token-hashes.{collector,ai,routing,worker,gateway}` | `KACHI_SERVICE_TOKEN_HASH_{COLLECTOR,AI,ROUTING,WORKER,GATEWAY}` | 호출자의 서비스 토큰을 SHA-256으로 계산한 16진수 해시. 쉼표로 이어 둘까지이고 비우면 기동하지 않는다 |
 | `kachi.service-token-hashes.telegram-binding` | `KACHI_SERVICE_TOKEN_HASH_TELEGRAM_BINDING` | Telegram 봇 수신기의 해시. 비우면 Telegram 연결 API의 요청을 모두 거부한다 |
 | `kachi.oauth2.cookie-secret` | `KACHI_OAUTH2_COOKIE_SECRET` | 소셜 로그인 쿠키를 서명하는 키. base64로 표기한 32바이트 이상 |
-| `kachi.oauth2.success-redirect-uri` | `KACHI_OAUTH2_SUCCESS_REDIRECT_URI` | OAuth2 로그인 뒤 token이나 실패 사유를 넘길 frontend 주소 |
+| `kachi.oauth2.gateway-url` | `KACHI_GATEWAY_PUBLIC_URL` | 브라우저가 접속하는 gateway의 주소. 경로 없이 `https://`로 적고, `http://`는 `localhost`만 쓸 수 있다(local 프로필의 기본값 `http://localhost:8088`) |
 | `kachi.user.seed.subscriber-addresses.{slack,discord,telegram}` | `KACHI_SUBSCRIBER_SLACK_WEBHOOK_URL`, `KACHI_SUBSCRIBER_DISCORD_WEBHOOK_URL`, `KACHI_SUBSCRIBER_TELEGRAM_CHAT_ID` | local 프로필에서 시드 구독자(`subscriber@kachi.local`)에게 심는 채널 주소. 비운 채널에는 바인딩과 구독을 심지 않는다 |
 | `kachi.user.seed.admin-addresses.{slack,discord,telegram}` | `KACHI_ADMIN_SLACK_WEBHOOK_URL`, `KACHI_ADMIN_DISCORD_WEBHOOK_URL`, `KACHI_ADMIN_TELEGRAM_CHAT_ID` | local 프로필에서 관리자에게 심는 채널 주소. 비운 채널에는 바인딩을 심지 않는다 |
 

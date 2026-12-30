@@ -112,7 +112,7 @@ class SecurityConfigTest @Autowired constructor(
             }.andExpect {
                 status { is3xxRedirection() }
                 header { exists("Location") }
-                cookie { exists("oauth2_authorization_request") }
+                cookie { exists("__Host-Http-oauth2-request") }
             }
         }
 
@@ -482,7 +482,7 @@ class SecurityConfigTest @Autowired constructor(
                 param("error", "access_denied")
                 param("state", UriUtils.decode(state, Charsets.UTF_8))
             }.andExpect {
-                redirectedUrl("http://localhost:5173/oauth2/callback?error=cancelled")
+                redirectedUrl("http://localhost:8088/login/callback?error=cancelled")
             }
         }
 
@@ -493,7 +493,7 @@ class SecurityConfigTest @Autowired constructor(
                 param("code", "code")
                 param("state", "state")
             }.andExpect {
-                redirectedUrl("http://localhost:5173/oauth2/callback?error=login_failed")
+                redirectedUrl("http://localhost:8088/login/callback?error=login_failed")
             }
         }
     }

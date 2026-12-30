@@ -25,6 +25,7 @@ class OAuth2ClientRegistrationTest {
         val google = assertNotNull(properties.registration["google"])
         assertEquals("local-google-client-id", google.clientId)
         assertEquals("local-google-client-secret", google.clientSecret)
+        assertEquals("http://localhost:8088/login/oauth2/code/{registrationId}", google.redirectUri)
         assertEquals(setOf("email", "profile"), google.scope)
 
         val kakao = assertNotNull(properties.registration["kakao"])
@@ -32,7 +33,7 @@ class OAuth2ClientRegistrationTest {
         assertEquals("local-kakao-client-secret", kakao.clientSecret)
         assertEquals("client_secret_post", kakao.clientAuthenticationMethod)
         assertEquals("authorization_code", kakao.authorizationGrantType)
-        assertEquals("{baseUrl}/login/oauth2/code/{registrationId}", kakao.redirectUri)
+        assertEquals("http://localhost:8088/login/oauth2/code/{registrationId}", kakao.redirectUri)
         assertEquals(setOf("profile_nickname", "account_email"), kakao.scope)
 
         val kakaoProvider = assertNotNull(properties.provider["kakao"])
@@ -45,7 +46,7 @@ class OAuth2ClientRegistrationTest {
         assertEquals("local-naver-client-id", naver.clientId)
         assertEquals("local-naver-client-secret", naver.clientSecret)
         assertEquals("authorization_code", naver.authorizationGrantType)
-        assertEquals("{baseUrl}/login/oauth2/code/{registrationId}", naver.redirectUri)
+        assertEquals("http://localhost:8088/login/oauth2/code/{registrationId}", naver.redirectUri)
         assertEquals(setOf("name", "email", "nickname"), naver.scope)
         assertEquals("Naver", naver.clientName)
 

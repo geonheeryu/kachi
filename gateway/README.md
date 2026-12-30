@@ -14,7 +14,7 @@
 | `/oauth2/authorization/{google, kakao, naver}` | GET | user-service |
 | `/login/oauth2/code/{google, kakao, naver}` | GET | user-service |
 
-소셜 로그인의 redirect 주소는 user-service의 주소라, 로그인 결과는 gateway로 돌아오지 않는다.
+로그인 결과를 받는 `/login/callback`은 없다. 소셜 로그인을 마친 브라우저는 404를 받는다.
 
 ## 서비스가 답하지 않을 때
 

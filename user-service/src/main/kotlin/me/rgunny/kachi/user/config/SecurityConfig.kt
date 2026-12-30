@@ -124,7 +124,6 @@ class SecurityConfig {
                         // provider별 attributes를 내부 사용자 식별자로 변환한다.
                         userInfo.userService(customOAuth2UserService)
                     }
-                    // OAuth2 인증 성공 후 일반 로그인과 동일하게 JWT access/refresh token을 발급한다.
                     .successHandler(oAuth2AuthenticationSuccessHandler)
                     .failureHandler(oAuth2AuthenticationFailureHandler)
             }
