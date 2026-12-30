@@ -124,8 +124,8 @@ class SecurityConfigTest {
     }
 
     @Test
-    @DisplayName("access token의 모양이 아닌 값은 401이다")
-    fun rejectMalformedTokens() {
+    @DisplayName("형식이 잘못됐거나 서명이 틀린 토큰은 401이다")
+    fun rejectUnverifiableTokens() {
         val zeroSignature = Base64.getUrlEncoder().withoutPadding().encodeToString(ByteArray(256))
         val tokens = mapOf(
             "JWT가 아닌 값" to "not-a-jwt",
