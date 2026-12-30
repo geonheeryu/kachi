@@ -1,4 +1,4 @@
-package me.rgunny.kachi.ai.adapter.inbound.summary
+package me.rgunny.kachi.ai.adapter.inbound.scheduler
 
 import ch.qos.logback.classic.Level
 import java.time.Duration

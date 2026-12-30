@@ -1,4 +1,4 @@
-package me.rgunny.kachi.ai.adapter.inbound.summary
+package me.rgunny.kachi.ai.adapter.inbound.scheduler
 
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableJob

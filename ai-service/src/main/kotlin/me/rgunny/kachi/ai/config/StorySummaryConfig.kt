@@ -1,7 +1,7 @@
 package me.rgunny.kachi.ai.config
 
 import java.time.Duration
-import me.rgunny.kachi.ai.adapter.inbound.summary.StorySummaryWorkerSettings
+import me.rgunny.kachi.ai.adapter.inbound.scheduler.StorySummaryWorkerSettings
 import me.rgunny.kachi.ai.application.service.summary.SummaryWorkerPolicy
 import me.rgunny.kachi.ai.domain.llm.LlmUse
 import me.rgunny.kachi.ai.domain.llm.StorySummaryPrompt
