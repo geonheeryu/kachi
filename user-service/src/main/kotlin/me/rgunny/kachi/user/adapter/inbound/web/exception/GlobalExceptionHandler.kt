@@ -95,7 +95,7 @@ class GlobalExceptionHandler {
     /**
      * 읽을 수 없는 본문을 400으로 답하는 함수.
      *
-     * 예외 메시지에 본문의 비밀번호나 토큰이 들어 있으므로 로그와 응답에 넣지 않는다.
+     * 예외 메시지에 본문의 비밀번호나 토큰이 들어 있을 수 있으므로 로그와 응답에 넣지 않는다.
      */
     @ExceptionHandler(HttpMessageNotReadableException::class)
     fun handleUnreadableBody(): ResponseEntity<ApiResponse<Unit>> {

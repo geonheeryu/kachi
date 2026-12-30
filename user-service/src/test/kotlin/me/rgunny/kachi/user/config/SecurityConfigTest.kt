@@ -194,6 +194,18 @@ class SecurityConfigTest @Autowired constructor(
         }
 
         @Test
+        @DisplayName("관리자의 access token으로는 탈퇴할 수 없다")
+        fun rejectWithdrawalWithAdminToken() {
+            val token = jwtTokenProvider.createAccessToken(UserId.newId(), UserRole.ADMIN)
+
+            mockMvc.delete("/api/v1/me") {
+                header("Authorization", "Bearer ${token.value}")
+            }.andExpect {
+                status { isForbidden() }
+            }
+        }
+
+        @Test
         @DisplayName("내 탈퇴 API는 인증을 요구한다")
         fun requireAuthenticationForDeactivateMeApi() {
             mockMvc.delete("/api/v1/me") {
