@@ -16,6 +16,7 @@ import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.NullSource
 import org.junit.jupiter.params.provider.ValueSource
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.TestConfiguration
@@ -71,10 +72,12 @@ class NotificationResendControllerTest : AdminApiTestBase() {
         assertEquals(listOf(ADMIN_ID), useCase.adminIds)
     }
 
-    @Test
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = ["kachi-ops"])
     @DisplayName("토큰의 sub가 UUID가 아니면 조작하지 않는다")
-    fun rejectSubjectThatIsNotUuid() {
-        post("""{"seenResendCount": 0, "reason": "customer request"}""", HttpStatus.BAD_REQUEST, adminToken("kachi-ops"))
+    fun rejectSubjectThatIsNotUuid(subject: String?) {
+        post("""{"seenResendCount": 0, "reason": "customer request"}""", HttpStatus.BAD_REQUEST, adminToken(subject))
 
         assertEquals(emptyList(), useCase.commands)
     }

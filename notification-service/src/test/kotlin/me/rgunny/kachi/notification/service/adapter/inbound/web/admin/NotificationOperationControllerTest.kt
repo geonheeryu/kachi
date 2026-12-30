@@ -44,11 +44,7 @@ class NotificationOperationControllerTest : AdminApiTestBase() {
     @DisplayName("조작 기록을 종류와 기간으로 걸러 최근 순으로 돌려준다")
     fun list() {
         val recent = resendSummary()
-        val older = resendSummary().copy(
-            type = NotificationOperationType.DLT_DISCARD,
-            createdNotificationId = null,
-            operatedAt = NOW.minusSeconds(60),
-        )
+        val older = resendSummary().copy(operatedAt = NOW.minusSeconds(60))
         useCase.page = NotificationOperationPage(listOf(recent, older), next = null)
 
         val data = list(HttpStatus.OK, "from" to FROM, "until" to UNTIL, "type" to "RESEND").get("data")
@@ -64,7 +60,6 @@ class NotificationOperationControllerTest : AdminApiTestBase() {
         assertEquals("SENT", first.get("toStatus").asString())
         assertEquals(recent.createdNotificationId?.id.toString(), first.get("createdNotificationId").asString())
         assertEquals(NOW.toString(), first.get("operatedAt").asString())
-        assertTrue(operations.last().get("createdNotificationId").isNull)
         assertTrue(data.get("nextCursor").isNull)
         assertEquals(listOf(query(NotificationOperationType.RESEND, after = null, size = 20)), useCase.queries)
     }
@@ -73,11 +68,14 @@ class NotificationOperationControllerTest : AdminApiTestBase() {
     @DisplayName("nextCursor를 이어 넣으면 다음 기록부터 돌려준다")
     fun listNextPage() {
         val next = NotificationOperationCursor(NOW, NotificationOperationId.newId())
-        useCase.page = NotificationOperationPage(operations = emptyList(), next = next)
-        val nextCursor = list(HttpStatus.OK, "from" to FROM, "until" to UNTIL).get("data").get("nextCursor").asString()
+        val discard = resendSummary().copy(type = NotificationOperationType.DLT_DISCARD, createdNotificationId = null)
+        useCase.page = NotificationOperationPage(listOf(discard), next)
+        val data = list(HttpStatus.OK, "from" to FROM, "until" to UNTIL).get("data")
+        val nextCursor = data.get("nextCursor").asString()
 
         list(HttpStatus.OK, "from" to FROM, "until" to UNTIL, "size" to "1", "cursor" to nextCursor)
 
+        assertTrue(data.get("operations").single().get("createdNotificationId").isNull)
         assertEquals(query(type = null, after = next, size = 1), useCase.queries.last())
     }
 
@@ -93,9 +91,11 @@ class NotificationOperationControllerTest : AdminApiTestBase() {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = [FROM, "2026-07-01T00:00:00Z"])
+    @ValueSource(longs = [0, 1])
     @DisplayName("기간의 시작이 끝보다 늦거나 같으면 조작 기록을 조회하지 않는다")
-    fun rejectReversedPeriod(until: String) {
+    fun rejectReversedPeriod(secondsBeforeFrom: Long) {
+        val until = NOW.minusSeconds(3600 + secondsBeforeFrom).toString()
+
         list(HttpStatus.BAD_REQUEST, "from" to FROM, "until" to until)
 
         assertEquals(emptyList(), useCase.queries)
@@ -178,7 +178,7 @@ class NotificationOperationControllerTest : AdminApiTestBase() {
     }
 
     private companion object {
-        const val FROM = "2026-07-12T23:00:00Z"
-        const val UNTIL = "2026-07-13T01:00:00Z"
+        val FROM = NOW.minusSeconds(3600).toString()
+        val UNTIL = NOW.plusSeconds(3600).toString()
     }
 }

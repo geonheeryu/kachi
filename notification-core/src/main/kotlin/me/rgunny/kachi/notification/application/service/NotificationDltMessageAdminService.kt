@@ -44,9 +44,6 @@ class NotificationDltMessageAdminService(
         return NotificationDltMessageDetail.from(message)
     }
 
-    /**
-     * 운영자가 재처리하지 않기로 판단한 PENDING DLT 메시지를 DISCARDED로 폐기한다.
-     */
     override suspend fun discard(
         command: DiscardNotificationDltMessageCommand,
         adminId: UUID,

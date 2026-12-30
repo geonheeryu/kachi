@@ -12,6 +12,8 @@ import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.MethodSource
+import org.junit.jupiter.params.provider.NullSource
+import org.junit.jupiter.params.provider.ValueSource
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.TestConfiguration
 import org.springframework.boot.webflux.test.autoconfigure.WebFluxTest
@@ -49,10 +51,12 @@ class NotificationOutboxRecoveryApiTest : AdminApiTestBase() {
         assertEquals(emptyList(), useCase.recoveries)
     }
 
-    @Test
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = ["kachi-ops"])
     @DisplayName("토큰의 sub가 UUID가 아니면 조작하지 않는다")
-    fun rejectSubjectThatIsNotUuid() {
-        post(ApiPaths.V1_ADMIN_NOTIFICATION_OUTBOX_RECOVER, useCase.outboxId.id, """{"reason": "broker restored"}""", HttpStatus.BAD_REQUEST, adminToken("kachi-ops"))
+    fun rejectSubjectThatIsNotUuid(subject: String?) {
+        post(ApiPaths.V1_ADMIN_NOTIFICATION_OUTBOX_RECOVER, useCase.outboxId.id, """{"reason": "broker restored"}""", HttpStatus.BAD_REQUEST, adminToken(subject))
 
         assertEquals(emptyList(), useCase.recoveries)
     }

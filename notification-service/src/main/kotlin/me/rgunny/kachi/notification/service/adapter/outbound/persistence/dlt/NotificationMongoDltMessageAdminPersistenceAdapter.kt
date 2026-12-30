@@ -75,9 +75,6 @@ class NotificationMongoDltMessageAdminPersistenceAdapter(
         }
     }
 
-    /**
-     * DLT 메시지를 PENDING일 때만 DISCARDED로 바꾸는 함수.
-     */
     private suspend fun updateIfPending(message: NotificationDltMessage): NotificationDltMessage? {
         // 1. 조회 이후 다른 운영자가 먼저 처리했을 수 있으므로 id와 현재 상태를 함께 조건으로 건다.
         return mongoTemplate.findAndModify(

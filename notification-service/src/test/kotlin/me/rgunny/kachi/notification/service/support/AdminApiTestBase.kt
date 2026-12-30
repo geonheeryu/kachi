@@ -35,7 +35,7 @@ abstract class AdminApiTestBase {
     @Autowired
     protected lateinit var webTestClient: WebTestClient
 
-    protected fun adminToken(subject: String = ADMIN_ID.toString()): String {
+    protected fun adminToken(subject: String? = ADMIN_ID.toString()): String {
         return issuer.token { claim("role", "ADMIN").subject(subject) }
     }
 

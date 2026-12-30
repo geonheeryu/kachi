@@ -51,7 +51,6 @@ class NotificationResendE2ETest : KachiCycleE2ETestBase() {
         assertEquals(subjectOf(users.loginAdmin(cluster.adminPassword)), operation.path("adminId").asString())
     }
 
-    /** [resentAt]에 한 재발송의 기록을 운영 API로 읽는 함수. */
     private fun operationsOf(resentAt: String): List<JsonNode> {
         val at = Instant.parse(resentAt)
         return http.get(

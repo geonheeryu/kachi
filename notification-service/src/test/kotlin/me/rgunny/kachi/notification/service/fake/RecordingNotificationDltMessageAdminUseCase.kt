@@ -1,6 +1,5 @@
 package me.rgunny.kachi.notification.service.fake
 
-import java.time.Instant
 import java.util.UUID
 import me.rgunny.kachi.notification.application.port.inbound.dlt.NotificationDltMessageAdminUseCase
 import me.rgunny.kachi.notification.application.port.inbound.dlt.model.DiscardNotificationDltMessageCommand
@@ -11,12 +10,12 @@ import me.rgunny.kachi.notification.application.port.inbound.dlt.model.Notificat
 import me.rgunny.kachi.notification.application.port.inbound.dlt.model.NotificationDltMessageSummary
 import me.rgunny.kachi.notification.domain.NotificationDltMessageId
 import me.rgunny.kachi.notification.domain.NotificationDltMessageStatus
+import me.rgunny.kachi.notification.service.fixture.NotificationServiceTestFixture.NOW
 
 /**
  * 받은 요청을 기록하고 정해 둔 DLT 메시지를 돌려주는 DLT 운영 유스케이스.
  */
 class RecordingNotificationDltMessageAdminUseCase : NotificationDltMessageAdminUseCase {
-    val now: Instant = Instant.parse("2026-07-13T00:00:00Z")
     val messageId: NotificationDltMessageId = NotificationDltMessageId.fromOriginalRecord("notification.dispatch", 0, 100)
     var lastQuery: NotificationDltMessageQuery? = null
         private set
@@ -36,7 +35,7 @@ class RecordingNotificationDltMessageAdminUseCase : NotificationDltMessageAdminU
                     originalTopic = "notification.dispatch",
                     originalPartition = 0,
                     originalOffset = 100,
-                    originalTimestamp = now.minusSeconds(1),
+                    originalTimestamp = NOW.minusSeconds(1),
                     dltTopic = "notification.dispatch.dlt",
                     dltPartition = 0,
                     dltOffset = 200,
@@ -44,8 +43,8 @@ class RecordingNotificationDltMessageAdminUseCase : NotificationDltMessageAdminU
                     messageKey = "key-1",
                     exceptionFqcn = "java.net.SocketTimeoutException",
                     exceptionMessage = "timeout",
-                    deadLetteredAt = now,
-                    storedAt = now.plusSeconds(1),
+                    deadLetteredAt = NOW,
+                    storedAt = NOW.plusSeconds(1),
                     discardedAt = null,
                     discardReason = null,
                     reprocessedAt = null,
@@ -63,7 +62,7 @@ class RecordingNotificationDltMessageAdminUseCase : NotificationDltMessageAdminU
             originalTopic = "notification.dispatch",
             originalPartition = 0,
             originalOffset = 100,
-            originalTimestamp = now.minusSeconds(1),
+            originalTimestamp = NOW.minusSeconds(1),
             dltTopic = "notification.dispatch.dlt",
             dltPartition = 0,
             dltOffset = 200,
@@ -72,8 +71,8 @@ class RecordingNotificationDltMessageAdminUseCase : NotificationDltMessageAdminU
             payload = """{"notificationId":"n1"}""",
             exceptionFqcn = "java.net.SocketTimeoutException",
             exceptionMessage = "timeout",
-            deadLetteredAt = now,
-            storedAt = now.plusSeconds(1),
+            deadLetteredAt = NOW,
+            storedAt = NOW.plusSeconds(1),
             discardedAt = null,
             discardReason = null,
             reprocessedAt = null,
@@ -89,7 +88,7 @@ class RecordingNotificationDltMessageAdminUseCase : NotificationDltMessageAdminU
         return DiscardNotificationDltMessageResult(
             messageId = command.messageId,
             status = NotificationDltMessageStatus.DISCARDED,
-            discardedAt = now,
+            discardedAt = NOW,
             discardReason = command.reason,
         )
     }
