@@ -1,6 +1,6 @@
 # e2e-test
 
-서비스 일곱 개의 bootJar를 컨테이너로 실행해 기사 수집과 story 조립, 요약 이벤트의 라우팅과 발송을 확인하는 모듈이다. 외부 vendor인 Google News RSS, Google OAuth2, LLM, TEI 추론 서버 둘은 테스트 JVM 안의 stub이 받고, 발송 vendor는 worker의 mock sender다. 다른 모듈은 이 모듈에 의존하지 않고, 이 모듈은 각 서비스의 bootJar와 계약 모듈만 사용한다.
+서비스 일곱 개의 bootJar를 컨테이너로 실행해 기사 수집, story 조립, 요약, 라우팅, 발송 사이클을 끝까지 확인하는 모듈이다. 외부 vendor인 Google News RSS, Google OAuth2, LLM, TEI 추론 서버 둘은 테스트 JVM 안의 stub이 받고, 발송 vendor는 worker의 mock sender다. 다른 모듈은 이 모듈에 의존하지 않고, 이 모듈은 각 서비스의 bootJar와 계약 모듈만 사용한다.
 
 ## 실행
 
@@ -14,8 +14,10 @@
 
 ## 구성
 
-- `KachiCycleE2ETestBase`: 공유 클러스터 연결, 기사 게시, 수집 API 호출, story 레코드 대기, 요약 이벤트 발행.
+- `KachiCycleE2ETestBase`: 공유 클러스터 연결, 기사 게시, 수집 API 호출, story와 요약 레코드 대기, 관리자 알림 확인.
 - `StorySummaryNotificationE2ETest`: 3채널 발송, 수신자당 한 통, 요약 이벤트 재전달 멱등, 바인딩 없는 수신자 스킵.
+- `StorySplitE2ETest`: 다른 사건으로 판정된 기사의 분리와 거절, 그 뒤의 요약과 발송.
+- `StoryArticleExclusionNotificationE2ETest`: LLM이 받지 않는 기사를 뺀 요약과 관리자 알림.
 - `StoryQuarantineNotificationE2ETest`: story 격리 알림의 관리자 채널 발송.
 - `OAuthLoginE2ETest`: Google 계정의 가입과 재로그인.
 - `ServiceTokenE2ETest`: 서비스 토큰이 없거나 허락되지 않은 호출의 거부.
@@ -40,9 +42,10 @@
 
 - TEI 임베딩 stub은 표지에서 정한 단위 벡터에 텍스트마다 다른 성분을 가중치 0.2로 더해 정규화한다.
   - 같은 표지의 기사끼리는 코사인이 약 0.96이라 story-service 기본값 `theta-high` 0.70을 넘어 한 story에 붙는다.
+  - 표지 뒤에 `-branch`가 붙은 기사는 그 표지의 나머지 기사와 코사인이 약 0.65다. 판정기를 거쳐 같은 story에 붙고, 분리를 요청하면 `theta-high`보다 낮아 나뉜다.
   - 표지가 다른 기사와는 코사인이 0 근처라 `theta-low` 0.60에 닿지 않고 새 story가 된다.
 - TEI judge stub의 rerank 점수는 질의와 후보의 표지가 같으면 0.95, 다르면 0.05다.
-- LLM stub은 요청 본문의 표지에 정해 둔 응답을 돌려준다.
+- LLM stub은 요청 본문의 표지에 정해 둔 응답을 돌려준다. 거절하기로 한 기사의 제목이 본문에 있으면 표지와 무관하게 400이다.
 
 ## 덮어쓰는 설정
 
@@ -54,7 +57,8 @@
 | collector-service | `KACHI_COLLECTOR_SCHEDULER_NEWS_ENABLED` | `false` | 수집은 테스트가 운영 API로 일으킨다. 스케줄러 실행과 겹치면 API가 409를 돌려준다. |
 | collector, story, ai | `KACHI_*_OUTBOX_RELAY_INITIALDELAY`, `..._FIXEDDELAY` | `1s` | 기본값은 15s와 5s다. |
 | ai-service | `KACHI_AI_SCHEDULER_KEYWORDEXPANSION_ENABLED` | `false` | 시나리오 밖에서 LLM stub을 부르는 주기 작업이다. |
-| ai-service | `KACHI_AI_STORYSUMMARY_WORKER_ENABLED` | `false` | 요약과 격리의 이벤트는 테스트가 직접 발행한다. |
+| ai-service | `KACHI_AI_STORYSUMMARY_MININTERVAL` | `1s` | 같은 story의 다음 요약까지 두는 간격이다. 기본값은 30m이다. |
+| ai-service | `KACHI_AI_STORYSUMMARY_EXCLUSION_MAXPERROUND` | `1` | 한 라운드의 제외 상한이다. 기본값은 3이고, 격리 시나리오가 기사 셋으로 상한에 닿게 한다. |
 | notification-worker | `KACHI_NOTIFICATION_SENDER_*_ENABLED` | `false` | 실 sender를 모두 끄면 mock sender가 모든 채널을 맡는다. |
 
-story-service의 판정 임계값과 judge 종류는 기본값 그대로다.
+story-service의 판정 임계값과 judge 종류, ai-service의 `min-new-articles`는 기본값 그대로다.

@@ -1,7 +1,5 @@
 # 034. ai-service story 요약
 
-> 미구현. 이슈 #62. 지금 동작은 ai-service/README.md
-
 ## 배경
 
 ADR 031은 요약 단위를 키워드에서 story로 바꿨고, ADR 033은 story-service가 기사를 story로 조립해 `story.article.attached`·`story.merged`·`story.split`을 발행하게 했다.
@@ -112,6 +110,8 @@ story-service를 조회하지 않으므로 story-service가 내려가 있어도 
 
 ### 병합과 분리
 
+> 현행: docs/도메인모델-ai.md
+
 `story.article.attached`, `story.merged`, `story.split`, `story.split-rejected`는 topic이 달라 서로 순서가 보장되지 않는다.
 
 - 병합을 받으면 흡수된 story의 워터마크 위 기사를 제외 상태까지 그대로 흡수한 story로 옮기고, 흡수된 story에는 `mergedInto`를 남긴다.
@@ -172,6 +172,8 @@ step은 다음 순서다.
 - 초안에 반영한 기사가 없는 라운드는 버전 없이 워터마크만 전진시킨다. 범위의 기사가 전부 제외됐거나 분리 보류인 경우다.
 
 ### 묶음은 건수 상한과 입력 token 예산으로 자른다
+
+> 현행: ai-service/README.md
 
 - 건수 상한은 용도의 설정 `max-articles-per-llm-call`이고 값은 20이다.
   - ADR 033의 실기동 측정에서 기사 1,528건이 story 268개로 조립됐다(story당 평균 5.7건). story별 기사 수의 분포는 재지 않았다.

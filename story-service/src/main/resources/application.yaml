@@ -158,8 +158,7 @@ kachi:
         max-backoff: 30s
         multiplier: 2.0
       split-request:
-        # ai-service의 분리 응답 소비가 배포된 뒤에 켠다
-        enabled: false
+        enabled: true
         group-id: story-service-split-request
         topic: ai.story.split-requested
         dlt:

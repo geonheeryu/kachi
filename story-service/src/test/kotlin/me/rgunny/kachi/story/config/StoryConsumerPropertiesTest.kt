@@ -75,7 +75,7 @@ class StoryConsumerPropertiesTest {
         assertEquals(Duration.ofSeconds(1), properties.retry.initialBackoff)
         assertEquals(Duration.ofSeconds(30), properties.retry.maxBackoff)
         assertEquals(2.0, properties.retry.multiplier)
-        assertEquals(false, properties.splitRequest.enabled)
+        assertEquals(true, properties.splitRequest.enabled)
         assertEquals("story-service-split-request", properties.splitRequest.groupId)
         assertEquals("ai.story.split-requested", properties.splitRequest.topic)
         assertEquals("story.split-request.dlt", properties.splitRequest.dlt.topic)

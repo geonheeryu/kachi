@@ -135,7 +135,8 @@ class AlertRuleE2ETest : KachiObservabilityE2ETestBase() {
         } + (SUMMARY_TOPIC to constant(5))
 
         val CONSUMER_GROUPS = listOf(
-            "story-service", "ai-service", "notification-routing", "notification-service", "notification-worker", "notification-worker-dlt"
+            "story-service", "story-service-split-request", "ai-service", "notification-routing", "notification-service",
+            "notification-worker", "notification-worker-dlt"
         )
 
         /** 10분부터 broker가 응답하지 않는 상태. */

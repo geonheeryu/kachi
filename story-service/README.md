@@ -40,7 +40,7 @@ StoryOutboxRelayScheduler
       -> RelayStoryOutboxUseCase
           -> StoryOutboxPublisherPort   -> Kafka story.article.attached / story.merged / story.split / story.split-rejected
 
-Kafka ai.story.split-requested (split-request.enabled가 true일 때)
+Kafka ai.story.split-requested
   -> SplitRequestedKafkaListener
       -> 분리 요청 유스케이스
           -> StoryReorganizePersistencePort
@@ -75,7 +75,7 @@ ai-service는 요약 중 LLM이 다른 사건으로 판정한 기사들의 분�
 | `STORY_MERGED` | story가 다른 story에 흡수됐다 |
 | `NOT_IN_STORY` | 그 기사가 요청의 story에 없다 |
 
-소비자는 `kachi.story.consumer.split-request.enabled`로 켜고 기본값은 `false`다. 소비 그룹은 기사 소비자와 다른 `story-service-split-request`다.
+소비자는 `kachi.story.consumer.split-request.enabled`를 `false`로 주면 꺼진다. 꺼 두는 동안 "소비자 없음" 장애 알람이 울린다. 소비 그룹은 기사 소비자와 다른 `story-service-split-request`다.
 
 ## API
 
@@ -219,5 +219,4 @@ TEI·Qdrant 주소는 `.env`의 `KACHI_STORY_TEI_EMBEDDING_BASE_URL`·`KACHI_STO
 
 ## 다음 작업
 
-- ai-service가 `story.split`·`story.split-rejected`를 반영하면 분리 요청 소비자를 켠다.
 - Schema Registry 도입은 정하지 않았다.
