@@ -4,7 +4,7 @@
 
 ## 방법
 
-- 문서 1,000,000건 가운데 100,000건이 한 사용자의 것이다. 나머지는 다른 사용자 1,000명의 것이다.
+- 알림 1,000,000건 가운데 100,000건이 한 사용자의 것이다. 나머지는 다른 사용자 900명의 것이다.
 - index는 `{ recipientId: 1, status: 1, requestedAt: -1, _id: -1 }`이고 두 방식이 같은 index와 같은 정렬을 쓴다.
 - 한 페이지는 20건이다. 앞에 0건, 1,000건, 10,000건, 99,980건이 있는 페이지를 읽는다.
 - 깊이마다 10번 예열한 뒤 100번씩 재고, 먼저 재는 방식을 매번 바꾼다. 시간은 컨테이너 안의 `mongosh`에서 잰 왕복이다.
@@ -34,7 +34,7 @@
 
 2026-12-30에 MongoDB 7.0.40을 CPU 2개, 메모리 2GB, 저장소 cache 1GB의 컨테이너로 띄워 쟀다(Apple Silicon 10코어, 32GB). 세 번 쟀고 값은 세 번의 범위다. 집계 결과는 `results/summary.json`이다.
 
-예측을 적은 뒤 문서 20,000건으로 한 번 돌려 스크립트를 점검했다. 본 측정에서 처음 잰 세 번은 다른 시험과 겹쳤다. 값을 읽기 전에 버리기로 정하고 다시 쟀다. 겹친 세 번은 `overlapped`에 있고 판정은 같다.
+예측을 적은 뒤 알림 20,000건으로 한 번 돌려 스크립트를 점검했다. 본 측정에서 처음 잰 세 번은 다른 시험과 겹쳤다. 값을 읽기 전에 버리기로 정하고 다시 쟀다. 겹친 세 번은 `overlapped`에 있고 판정은 같다.
 
 | 앞에 있는 건수 | offset이 읽은 key | cursor가 읽은 key | offset p50 | cursor p50 | 비 |
 | --- | --- | --- | --- | --- | --- |
@@ -60,11 +60,14 @@
 - 여러 사용자가 함께 읽을 때의 시간
 - 데이터가 cache보다 커서 디스크를 읽을 때의 시간
 - 상태나 기간 조건을 더해 index의 순서로 읽지 못하는 목록
+- 접수 시각이 같은 알림이 여럿일 때 cursor가 더 읽는 key(잰 알림은 시각이 모두 다르다)
 
 ## 실행
 
-Docker가 필요하다. 출력 하나가 `results/summary.json`의 배열 원소 하나다.
+Docker와 `jq`가 필요하다. `run.sh`가 한 번 재고, `summarize.jq`가 여러 번의 출력을 `results/summary.json`의 `judged`나 `overlapped` 하나로 모은다.
 
 ```sh
-./scripts/run.sh > "$HOME/.local/state/experiments/list-paging/$(date +%m%d-%H%M).json"
+out="$HOME/.local/state/experiments/list-paging"
+for i in 1 2 3; do ./scripts/run.sh > "$out/$i.json"; done
+jq -s -f scripts/summarize.jq "$out"/[1-3].json
 ```
