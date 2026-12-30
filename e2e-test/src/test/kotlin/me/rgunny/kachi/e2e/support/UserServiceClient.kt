@@ -1,6 +1,5 @@
 package me.rgunny.kachi.e2e.support
 
-import tools.jackson.databind.JsonNode
 import java.util.UUID
 
 /**
@@ -24,12 +23,8 @@ class UserServiceClient(
         )
         googleOAuth.addAccount(account)
         val accessToken = browser.loginWithGoogle(account)
-        return RegisteredUser(userId = me(accessToken).path("id").asText(), accessToken = accessToken)
-    }
-
-    /** [accessToken]의 사용자 정보를 조회하는 함수. */
-    fun me(accessToken: String): JsonNode {
-        return http.get("$baseUrl/api/v1/me", accessToken).expect(200).data
+        val userId = http.get("$baseUrl/api/v1/me", accessToken).expect(200).data.path("id").asText()
+        return RegisteredUser(userId = userId, accessToken = accessToken)
     }
 
     fun bindSlack(user: RegisteredUser, path: String = UUID.randomUUID().toString()) {

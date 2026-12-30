@@ -41,6 +41,8 @@ class BrowserHttp {
         return uri.resolve(response.headers().firstValue("Location").orElseThrow())
     }
 
+    fun cookie(uri: URI, name: String): String = cookies.getValue(uri.authority).getValue(name)
+
     private fun keepCookies(jar: MutableMap<String, String>, response: HttpResponse<String>) {
         response.headers().allValues("Set-Cookie").forEach { header ->
             val name = header.substringBefore("=")

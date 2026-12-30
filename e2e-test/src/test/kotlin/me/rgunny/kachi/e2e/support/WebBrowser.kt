@@ -2,12 +2,17 @@ package me.rgunny.kachi.e2e.support
 
 import java.net.URI
 import java.net.URLEncoder
+import java.util.Base64
 
 /**
  * 사용자의 브라우저가 gateway에 접속해 보내는 요청.
  */
 class WebBrowser(private val gatewayUrl: String, private val json: JsonHttp) {
     private val http = BrowserHttp()
+
+    /** gateway가 Redis에 저장한 이 브라우저의 세션 식별자(쿠키에는 base64로 실림). */
+    val sessionId: String
+        get() = Base64.getDecoder().decode(http.cookie(URI.create(gatewayUrl), "__Host-Http-session")).decodeToString()
 
     /** [account]로 Google 로그인을 마치고 세션 쿠키를 받는 함수. */
     fun loginWithGoogle(account: TestGoogleAccount) {

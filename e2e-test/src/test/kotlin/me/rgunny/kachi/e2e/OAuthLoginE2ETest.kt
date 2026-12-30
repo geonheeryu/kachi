@@ -2,7 +2,9 @@ package me.rgunny.kachi.e2e
 
 import java.util.UUID
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNotEquals
+import kotlin.test.assertTrue
 import me.rgunny.kachi.e2e.support.TestGoogleAccount
 import me.rgunny.kachi.e2e.support.TestKeyword
 import me.rgunny.kachi.e2e.support.UserServiceClient
@@ -40,12 +42,12 @@ class OAuthLoginE2ETest : KachiCycleE2ETestBase() {
         val browser = login(newAccount())
         val issued = refreshTokenKeys(browser).single()
 
-        cluster.infrastructure.expireAccessTokens()
+        cluster.infrastructure.expireAccessToken(browser.sessionId)
         val refreshed = refreshTokenKeys(browser).single()
         assertNotEquals(issued, refreshed)
 
         // 첫 재발급이 세션에 저장한 refresh token으로 다시 받음
-        cluster.infrastructure.expireAccessTokens()
+        cluster.infrastructure.expireAccessToken(browser.sessionId)
         assertNotEquals(refreshed, refreshTokenKeys(browser).single())
     }
 
@@ -56,8 +58,12 @@ class OAuthLoginE2ETest : KachiCycleE2ETestBase() {
         val issued = refreshTokenKeys(browser)
         val other = login(account)
 
+        val sessionId = browser.sessionId
+        assertTrue(cluster.infrastructure.hasLoginSession(sessionId))
+
         browser.write("POST", "/logout").expect(204)
 
+        assertFalse(cluster.infrastructure.hasLoginSession(sessionId))
         browser.get(ME).expect(401)
         val left = refreshTokenKeys(other)
         assertEquals(1, left.size)
@@ -73,7 +79,6 @@ class OAuthLoginE2ETest : KachiCycleE2ETestBase() {
         return WebBrowser(cluster.gateway.baseUrl, http).also { it.loginWithGoogle(account) }
     }
 
-    /** 로그인한 브라우저로 내 정보를 조회한 뒤, user-service가 저장한 그 사용자의 refresh token key를 읽는 함수. */
     private fun refreshTokenKeys(browser: WebBrowser): Set<String> {
         val userId = browser.get(ME).expect(200).data.path("id").asString()
         return cluster.infrastructure.redisKeys("refresh_token:$userId:*").toSet()

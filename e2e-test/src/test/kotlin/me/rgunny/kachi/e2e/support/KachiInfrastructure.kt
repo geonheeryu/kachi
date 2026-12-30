@@ -112,16 +112,16 @@ class KachiInfrastructure : AutoCloseable {
     }
 
     /**
-     * 모든 로그인 세션의 access token 만료 시각을 지난 시각으로 바꾸는 함수.
+     * 로그인 세션의 access token 만료 시각을 지난 시각으로 바꾸는 함수.
      *
      * 세션의 토큰은 access token, 만료 시각, refresh token을 줄바꿈으로 이은 문자열이다.
      */
-    fun expireAccessTokens() {
-        redisKeys("gateway:session:sessions:*").forEach { key ->
-            val replaced = redis.execInContainer("redis-cli", "EVAL", EXPIRE_ACCESS_TOKEN_SCRIPT, "1", key).stdout.trim()
-            check(replaced == "1") { "세션의 만료 시각을 바꾸지 못했다: $replaced" }
-        }
+    fun expireAccessToken(sessionId: String) {
+        val replaced = redis.execInContainer("redis-cli", "EVAL", EXPIRE_ACCESS_TOKEN_SCRIPT, "1", loginSessionKey(sessionId)).stdout.trim()
+        check(replaced == "1") { "세션의 만료 시각을 바꾸지 못했다: $replaced" }
     }
+
+    fun hasLoginSession(sessionId: String): Boolean = redisKeys(loginSessionKey(sessionId)).isNotEmpty()
 
     /** 계정이 그 명령을 실행할 수 있는지 Redis에 묻는 함수(실행할 수 있으면 `OK`, 없으면 까닭). */
     fun redisPermission(account: String, vararg command: String): String {
@@ -133,6 +133,8 @@ class KachiInfrastructure : AutoCloseable {
         val result = redis.execInContainer("redis-cli", "--no-auth-warning", "--user", account, "--pass", password, *command)
         return (result.stdout + result.stderr).trim()
     }
+
+    private fun loginSessionKey(sessionId: String): String = "gateway:session:sessions:$sessionId"
 
     override fun close() {
         listOf(qdrant, kafka, redis, mongo, mysql).forEach { it.stop() }
