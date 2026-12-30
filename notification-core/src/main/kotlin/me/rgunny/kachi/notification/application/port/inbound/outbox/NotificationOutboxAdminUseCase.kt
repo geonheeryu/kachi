@@ -21,10 +21,11 @@ interface NotificationOutboxAdminUseCase {
     suspend fun recover(command: RecoverNotificationOutboxCommand): RecoverNotificationOutboxResult
 
     /**
-     * outbox를 복구하고 [adminId]가 한 조작의 기록을 함께 저장하는 함수.
+     * `DEAD` outbox를 `PENDING`으로, 그 알림을 `REQUESTED`로 되돌리고 [adminId]가 한 조작의 기록을 함께 저장하는 함수.
      *
      * [reason]은 기록과 알림의 상태 이력에 남는다.
-     * 예외는 기록 없는 복구와 같고, 기록을 저장하지 못하면 복구도 하지 않는다.
+     * 발송 중이거나 끝난 알림의 outbox면 상태 충돌로 실패한다.
+     * 기록을 저장하지 못하면 복구도 하지 않는다.
      */
     suspend fun recover(
         command: RecoverNotificationOutboxCommand,

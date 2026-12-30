@@ -63,9 +63,6 @@ class NotificationDltMessageAdminService(
         }
     }
 
-    /**
-     * 관리자가 재처리하지 않기로 판단한 PENDING DLT 메시지를 DISCARDED로 바꿔 [save]로 저장하는 함수.
-     */
     private suspend fun discard(
         command: DiscardNotificationDltMessageCommand,
         save: suspend (previous: NotificationDltMessage, discarded: NotificationDltMessage) -> NotificationDltMessage?,
