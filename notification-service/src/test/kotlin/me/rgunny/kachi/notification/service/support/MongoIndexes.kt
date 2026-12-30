@@ -40,7 +40,18 @@ class MongoIndexes(
         return valuesOf("stage", winningPlan(documentType, query))
     }
 
+    /**
+     * MongoDB가 [query]를 실행하려고 견준 계획의 수를 돌려주는 함수.
+     */
+    suspend fun planCountFor(documentType: KClass<*>, query: Query): Int {
+        return queryPlanner(documentType, query).getList("rejectedPlans", Document::class.java).size + 1
+    }
+
     private suspend fun winningPlan(documentType: KClass<*>, query: Query): Any? {
+        return queryPlanner(documentType, query)["winningPlan"]
+    }
+
+    private suspend fun queryPlanner(documentType: KClass<*>, query: Query): Document {
         val collection = mongoTemplate.getCollection(mongoTemplate.getCollectionName(documentType.java)).awaitSingle()
         val explained = Mono.from(
             collection.find(query.queryObject)
@@ -50,7 +61,7 @@ class MongoIndexes(
                 .explain(Document::class.java)
         ).awaitSingle()
 
-        return explained.get("queryPlanner", Document::class.java)["winningPlan"]
+        return explained.get("queryPlanner", Document::class.java)
     }
 
     private fun valuesOf(key: String, plan: Any?): List<String> {

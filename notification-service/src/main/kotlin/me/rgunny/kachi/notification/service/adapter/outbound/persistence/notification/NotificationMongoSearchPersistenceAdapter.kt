@@ -62,9 +62,10 @@ internal fun searchQuery(filter: NotificationSearchFilter, after: NotificationSe
     if (filter.excludeResent) criteria.and(FIELD_RESEND_COUNT).`is`(0)
 
     if (after != null) {
-        criteria.orOperator(
-            Criteria.where(FIELD_REQUESTED_AT).lt(after.requestedAt),
-            Criteria.where(FIELD_ID).lt(after.notificationId.id.toString()),
+        // 접수 시각이 같은 알림 가운데 이미 본 것을 뺌(or로 적으면 같은 index에서도 계획이 둘로 나뉘는 조건)
+        criteria.norOperator(
+            Criteria.where(FIELD_REQUESTED_AT).`is`(after.requestedAt)
+                .and(FIELD_ID).gte(after.notificationId.id.toString()),
         )
     }
 

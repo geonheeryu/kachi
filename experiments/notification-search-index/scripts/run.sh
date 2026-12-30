@@ -1,5 +1,5 @@
 #!/bin/bash
-# MongoDB 컨테이너 하나를 띄워 재고 지움. 인자는 측정(search, plan-cache), 출력은 JSON
+# MongoDB 컨테이너 하나를 띄워 재고 지움. 인자는 측정(search, plan-cache, next-page, next-page-plan), 출력은 JSON
 set -euo pipefail
 measurement="$1"
 name=notification-search-lab

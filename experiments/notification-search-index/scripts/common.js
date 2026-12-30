@@ -1,4 +1,4 @@
-// 두 측정이 함께 쓰는 알림, 조회 조건, 시간 재기
+// 측정 넷이 함께 쓰는 알림, 조회 조건, 시간 재기
 const TOTAL = Number(process.env.TOTAL || 1_000_000);
 const SIZE = 20;
 const WARMUP = 5;
@@ -75,7 +75,7 @@ function fill() {
 }
 
 // 고르지 않은 상태와 채널은 모든 값을 나열해 index의 순서로 읽게 함
-function filter({ statuses, channel, recipientId, reason, contains }) {
+function filter({ statuses, channel, recipientId, reason, contains, after, exclude }) {
   const where = {
     status: { $in: statuses || (reason || contains ? STATUSES.filter((it) => it !== "SENT") : STATUSES) },
     channel: { $in: channel ? [channel] : CHANNELS },
@@ -84,6 +84,11 @@ function filter({ statuses, channel, recipientId, reason, contains }) {
   if (recipientId) where.recipientId = recipientId;
   if (reason) where.failureReason = { $regex: `^${reason}` };
   if (contains) where.failureReason = { $regex: contains };
+  if (after) {
+    where.requestedAt.$lte = after.requestedAt;
+    if (exclude) where.$nor = [{ requestedAt: after.requestedAt, _id: { $gte: after._id } }];
+    else where.$or = [{ requestedAt: { $lt: after.requestedAt } }, { _id: { $lt: after._id } }];
+  }
   return where;
 }
 
@@ -135,4 +140,39 @@ function measure(condition) {
     p50: percentile(values.slice(WARMUP), 0.5),
     p95: percentile(values.slice(WARMUP), 0.95)
   };
+}
+
+const SEARCH = "status_1_channel_1_requestedAt_-1__id_-1";
+const RECEIVED = "recipientId_1_status_1_requestedAt_-1__id_-1";
+const MISS = { contains: "status=404" };
+const HIT = { contains: "SocketTimeout" };
+
+function find(condition, hinted) {
+  const cursor = list.find(filter(condition)).sort(sort).limit(SIZE);
+  return hinted ? cursor.hint(condition.recipientId ? RECEIVED : SEARCH) : cursor;
+}
+
+// 한 번의 실행이 실제로 읽은 양. explain은 plan cache를 쓰지 않아 profiler로 잼
+function executed(condition, hinted) {
+  lab.setProfilingLevel(2);
+  find(condition, hinted).toArray();
+  lab.setProfilingLevel(0);
+  const last = lab.system.profile.find({ op: "query", ns: "search.notifications" }).sort({ ts: -1 }).limit(1).toArray()[0];
+  return { keys: last.keysExamined, docs: last.docsExamined, sorted: Boolean(last.hasSortStage), plan: last.planSummary };
+}
+
+function repeat(condition, hinted) {
+  const values = [];
+  let rows = 0;
+  for (let i = 0; i < WARMUP + REPEAT; i++) values.push(elapsed(() => { rows = find(condition, hinted).toArray().length; }));
+  return {
+    rows,
+    ...executed(condition, hinted),
+    p50: percentile(values.slice(WARMUP), 0.5),
+    p95: percentile(values.slice(WARMUP), 0.95)
+  };
+}
+
+function forget() {
+  list.getPlanCache().clear();
 }

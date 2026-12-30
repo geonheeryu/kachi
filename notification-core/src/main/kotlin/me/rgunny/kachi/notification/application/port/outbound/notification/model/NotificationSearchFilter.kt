@@ -27,6 +27,8 @@ data class NotificationSearchFilter(
     init {
         require(from < until) { "from must be before until" }
         require(failureReason == null || failureReason.isNotBlank()) { "failureReason must not be blank" }
+        // 저장소의 검색어에 넣을 수 없는 글자
+        require(failureReason == null || '\u0000' !in failureReason) { "failureReason must not contain NUL" }
     }
 
     /**

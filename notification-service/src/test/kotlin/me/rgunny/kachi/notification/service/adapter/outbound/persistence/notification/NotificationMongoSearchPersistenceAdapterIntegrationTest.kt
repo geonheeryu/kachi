@@ -166,16 +166,31 @@ class NotificationMongoSearchPersistenceAdapterIntegrationTest : PersistenceAdap
     }
 
     @Test
-    @DisplayName("맞는 사유가 없는 검색 뒤에도 순서대로 읽는 index를 쓴다")
+    @DisplayName("맞는 사유가 없는 검색 뒤에도 첫 페이지와 다음 페이지를 순서대로 읽는 index로 찾는다")
     fun keepIndexAfterEmptySearch() = runBlocking {
         saveMixed(count = 60)
-        repeat(5) { search(filter(failureReason = "no such reason")) }
 
-        val executed = profiled { search(filter(failureReason = "rate limited")) }
+        for (cursor in listOf(null, NotificationSearchCursor(NOW, NotificationId.newId()))) {
+            repeat(5) { search(filter(failureReason = "no such reason"), cursor) }
 
-        assertFalse(executed.getBoolean("hasSortStage", false))
-        val scans = Regex("IXSCAN \\{[^}]*}").findAll(executed.getString("planSummary")).map { it.value }.toSet()
-        assertEquals(setOf("IXSCAN { status: 1, channel: 1, requestedAt: -1, _id: -1 }"), scans)
+            val executed = profiled { search(filter(failureReason = "rate limited"), cursor) }
+
+            assertFalse(executed.getBoolean("hasSortStage", false))
+            assertEquals(setOf("IXSCAN { status: 1, channel: 1, requestedAt: -1, _id: -1 }"), scansOf(executed))
+        }
+    }
+
+    @Test
+    @DisplayName("첫 페이지와 다음 페이지 모두 MongoDB가 고를 계획이 하나다")
+    fun haveSinglePlan() = runBlocking {
+        saveMixed(count = 60)
+        val indexes = MongoIndexes(mongoTemplate)
+
+        for (filter in listOf(filter(failureReason = "rate limited"), filter(recipientId = "user-1"))) {
+            for (cursor in listOf(null, NotificationSearchCursor(NOW, NotificationId.newId()))) {
+                assertEquals(1, indexes.planCountFor(NotificationDocument::class, searchQuery(filter, cursor, size = 20)))
+            }
+        }
     }
 
     @Test
@@ -183,14 +198,20 @@ class NotificationMongoSearchPersistenceAdapterIntegrationTest : PersistenceAdap
     fun useRecipientIndex() = runBlocking {
         saveMixed(count = 60)
         val indexes = MongoIndexes(mongoTemplate)
-        val query = searchQuery(filter(recipientId = "user-1"), after = null, size = 20)
 
-        assertEquals(setOf(INDEX_RECEIVED), indexes.chosenFor(NotificationDocument::class, query).toSet())
-        assertFalse("SORT" in indexes.stagesFor(NotificationDocument::class, query))
+        for (cursor in listOf(null, NotificationSearchCursor(NOW, NotificationId.newId()))) {
+            val query = searchQuery(filter(recipientId = "user-1"), cursor, size = 20)
+
+            assertEquals(setOf(INDEX_RECEIVED), indexes.chosenFor(NotificationDocument::class, query).toSet())
+            assertFalse("SORT" in indexes.stagesFor(NotificationDocument::class, query))
+        }
     }
 
-    private suspend fun search(filter: NotificationSearchFilter): List<NotificationId> {
-        return adapter.search(filter, after = null, size = 20).map { it.id }
+    private suspend fun search(
+        filter: NotificationSearchFilter,
+        after: NotificationSearchCursor? = null,
+    ): List<NotificationId> {
+        return adapter.search(filter, after, size = 20).map { it.id }
     }
 
     private suspend fun readPages(size: Int): List<List<NotificationId>> {
@@ -220,6 +241,10 @@ class NotificationMongoSearchPersistenceAdapterIntegrationTest : PersistenceAdap
             .with(Sort.by(Sort.Direction.DESC, "ts"))
             .limit(1)
         return checkNotNull(mongoTemplate.findOne(query, Document::class.java, "system.profile").block())
+    }
+
+    private fun scansOf(executed: Document): Set<String> {
+        return Regex("IXSCAN \\{[^}]*}").findAll(executed.getString("planSummary")).map { it.value }.toSet()
     }
 
     private suspend fun saveMixed(count: Int) {
