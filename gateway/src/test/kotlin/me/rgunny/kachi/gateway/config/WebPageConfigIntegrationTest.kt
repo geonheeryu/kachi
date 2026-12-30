@@ -18,7 +18,25 @@ class WebPageConfigIntegrationTest : GatewayIntegrationTest() {
 
         assertEquals(200, response.statusCode())
         assertTrue("""<div id="root">""" in response.body())
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = ["/", "/login", "/channels", "/me"])
+    fun `화면의 주소는 HEAD 요청에도 200으로 답한다`(path: String) {
+        assertEquals(200, send("HEAD", path).statusCode())
+    }
+
+    @Test
+    fun `화면 파일은 요청할 때마다 새 것인지 묻게 한다`() {
+        val response = send("GET", "/")
+
         assertEquals("no-cache", response.headers().firstValue("Cache-Control").get())
+    }
+
+    @Test
+    fun `화면은 같은 출처의 스크립트만 실행하게 한다`() {
+        val response = send("GET", "/")
+
         assertTrue("script-src 'self'" in response.headers().firstValue("Content-Security-Policy").get())
     }
 
