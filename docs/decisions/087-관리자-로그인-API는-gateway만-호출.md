@@ -1,7 +1,5 @@
 # 087. 관리자 로그인 API는 gateway만 호출
 
-> 미구현. 이슈 #260. 지금 동작은 user-service/README.md
-
 ## 배경
 
 ADR 070은 관리자 로그인 API를 누구나 부를 수 있는 `POST /api/v1/auth/admin/login`으로 정했다. 관리자가 화면으로 로그인하면 이 API를 부르는 것은 gateway와 로컬의 스크립트, 시험뿐이라, 인증 없이 열어 둘 까닭이 없다. 이 API는 아직 만들지 않았다.

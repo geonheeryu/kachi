@@ -58,8 +58,8 @@
 이슈 #260에서 소셜 로그인 쿠키를 `KACHI_OAUTH2_COOKIE_SECRET`으로 서명하는 PR을 병합하기 전에 모두 넣는다. 쿠키의 비밀 값은 그 PR부터, 나머지 필수 값은 그 값을 읽는 PR부터 없으면 `local`에서도 받는 서비스가 기동하지 않는다.
 
 1. 저장소 루트에서 아래 명령을 한 번 실행한다. `KACHI_ADMIN_LOGIN_ID`와 `KACHI_JWT_ADDITIONAL_PUBLIC_KEYS`를 뺀 17개를 만들어 `.env.local` 끝에 붙이고, 파일을 본인만 읽을 수 있게 한다. 값은 화면에 나오지 않는다. 만들 키 가운데 하나라도 값이 이미 있으면 붙이지 않는다.
-2. `.env.local`에 `KACHI_ADMIN_LOGIN_ID`를 적는다. 영문자, 숫자, `.`, `_`, `-`로 50자까지 쓸 수 있다.
-   - 예: `KACHI_ADMIN_LOGIN_ID=kachi-ops`
+2. `.env.local`에 `KACHI_ADMIN_LOGIN_ID`를 적는다. 영문자, 숫자, `.`, `_`, `-`로 50자까지 쓸 수 있다. 아이디가 맞는지는 응답 시간으로 드러나므로 짐작할 수 없는 값으로 정한다.
+   - 예: `KACHI_ADMIN_LOGIN_ID=kachi-<openssl rand -hex 8의 출력>`
 
 ```sh
 (
@@ -108,7 +108,7 @@ chmod 600 .env.local
 | `KACHI_SERVICE_TOKEN_AI` | ai-service의 서비스 토큰 | ai-service | 필수 |
 | `KACHI_SERVICE_TOKEN_ROUTING` | notification-routing의 서비스 토큰 | notification-routing | 필수 |
 | `KACHI_SERVICE_TOKEN_WORKER` | notification-worker의 서비스 토큰 | notification-worker | 필수 |
-| `KACHI_SERVICE_TOKEN_GATEWAY` | 로그인 코드 교환, 토큰 재발급, 로그아웃 API의 서비스 토큰 | 이 API들을 부르는 쪽 | 선택 |
+| `KACHI_SERVICE_TOKEN_GATEWAY` | 로그인 코드 교환, 토큰 재발급, 로그아웃, 관리자 로그인 API의 서비스 토큰 | 이 API들을 부르는 쪽 | 선택 |
 | `KACHI_SERVICE_TOKEN_TELEGRAM_BINDING` | Telegram 연결 API의 서비스 토큰 | Telegram 연결 API를 부르는 쪽 | 선택 |
 | `KACHI_SERVICE_TOKEN_NOTIFICATION_REQUEST` | `POST /notifications`의 서비스 토큰 | `POST /notifications`를 부르는 쪽 | 선택 |
 | `KACHI_SERVICE_TOKEN_HASH_COLLECTOR` | `KACHI_SERVICE_TOKEN_COLLECTOR`의 해시 | user-service | 필수 |

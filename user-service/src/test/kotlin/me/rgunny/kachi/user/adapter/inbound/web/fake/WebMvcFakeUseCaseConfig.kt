@@ -22,6 +22,9 @@ class WebMvcFakeUseCaseConfig {
     fun logoutUseCase(): FakeLogoutUseCase = FakeLogoutUseCase()
 
     @Bean
+    fun loginAdminUseCase(): FakeLoginAdminUseCase = FakeLoginAdminUseCase()
+
+    @Bean
     fun registerSubscriptionUseCase(): FakeRegisterSubscriptionUseCase = FakeRegisterSubscriptionUseCase()
 
     @Bean

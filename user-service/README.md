@@ -11,6 +11,7 @@ notification-routing과 notification-worker는 같은 internal API로 키워드�
 - OAuth2 provider 기반 사용자 식별
 - Google, Kakao, Naver OAuth2 사용자 정보 정규화
 - JWT access token / refresh token 발급
+- 설정한 아이디와 비밀번호로 하는 관리자 로그인
 - Redis 기반 refresh token 저장, 회전, 로그아웃
 - MySQL 기반 사용자/키워드/구독/채널 바인딩 persistence adapter (바인딩 주소는 AES-256-GCM 암호문)
 - 내 정보 조회, 탈퇴 API
@@ -26,7 +27,7 @@ HTTP API는 `/api/v1` prefix를 사용한다. 토큰의 공개 키를 조회하�
 
 ### Auth
 
-로그인 코드의 교환, 토큰 재발급, 로그아웃은 gateway의 서비스 토큰으로만 부르는 API라 아래 Internal에 있다. 토큰의 서명을 확인할 공개 키 조회:
+로그인 코드의 교환, 토큰 재발급, 로그아웃, 관리자 로그인은 gateway의 서비스 토큰으로만 부르는 API라 아래 Internal에 있다. 토큰의 서명을 확인할 공개 키 조회:
 
 ```http
 GET /.well-known/jwks.json
@@ -185,6 +186,7 @@ internal API는 `/api/v1/internal/**`이며 서비스 토큰을 `X-Internal-Toke
 | `POST /internal/auth/login-codes/exchange` | gateway |
 | `POST /internal/auth/token/refresh` | gateway |
 | `POST /internal/auth/logout` | gateway |
+| `POST /internal/auth/admin/login` | gateway |
 
 토큰이 없거나 모르는 값이면 `401 SERVICE_TOKEN_REQUIRED`, 호출자에게 허락되지 않은 API면 `403 SERVICE_CALLER_NOT_ALLOWED`다.
 응답은 모두 `{ "success", "data", "error" }`로 감싼다.
@@ -235,6 +237,25 @@ X-Internal-Token: {서비스 토큰}
   "error": null
 }
 ```
+
+관리자 로그인:
+
+```http
+POST /api/v1/internal/auth/admin/login
+X-Internal-Token: {서비스 토큰}
+```
+
+```json
+{
+  "loginId": "kachi-ops",
+  "password": "..."
+}
+```
+
+응답의 `data`에는 `accessToken`과 `accessTokenExpiresAt`만 온다. 만료되면 다시 로그인한다.
+
+- 아이디나 비밀번호가 맞지 않으면 `401 ADMIN_LOGIN_FAILED`다.
+- 이어서 실패해 [로그인이 거부된 동안](../docs/도메인모델-user.md)에는 맞는 비밀번호에도 같은 401로 답한다.
 
 활성 키워드 조회 — collector-service·ai-service가 호출한다:
 

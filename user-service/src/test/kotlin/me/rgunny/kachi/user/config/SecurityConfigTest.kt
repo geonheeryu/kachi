@@ -1,6 +1,7 @@
 package me.rgunny.kachi.user.config
 
 import me.rgunny.kachi.user.adapter.inbound.web.ChannelBindingController
+import me.rgunny.kachi.user.adapter.inbound.web.InternalAdminAuthController
 import me.rgunny.kachi.user.adapter.inbound.web.InternalAuthController
 import me.rgunny.kachi.user.adapter.inbound.web.InternalChannelBindingController
 import me.rgunny.kachi.user.adapter.inbound.web.InternalKeywordController
@@ -72,6 +73,7 @@ import kotlin.test.assertEquals
         SubscriptionController::class,
         ChannelBindingController::class,
         InternalAuthController::class,
+        InternalAdminAuthController::class,
         InternalChannelBindingController::class,
         InternalKeywordController::class,
         InternalSubscriptionController::class,
@@ -174,6 +176,32 @@ class SecurityConfigTest @Autowired constructor(
                 accept = MediaType.APPLICATION_JSON
             }.andExpect {
                 status { isUnauthorized() }
+            }
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = ["/api/v1/me", "/api/v1/me/keywords", "/api/v1/me/channel-bindings", "/api/1/me", "/api/v1.0/me"])
+        @DisplayName("관리자의 access token으로는 내 정보 아래의 API에 접근할 수 없다")
+        fun rejectMeApisWithAdminToken(path: String) {
+            val token = jwtTokenProvider.createAccessToken(UserId.newId(), UserRole.ADMIN)
+
+            mockMvc.get(path) {
+                header("Authorization", "Bearer ${token.value}")
+                accept = MediaType.APPLICATION_JSON
+            }.andExpect {
+                status { isForbidden() }
+            }
+        }
+
+        @Test
+        @DisplayName("관리자의 access token으로는 탈퇴할 수 없다")
+        fun rejectWithdrawalWithAdminToken() {
+            val token = jwtTokenProvider.createAccessToken(UserId.newId(), UserRole.ADMIN)
+
+            mockMvc.delete("/api/v1/me") {
+                header("Authorization", "Bearer ${token.value}")
+            }.andExpect {
+                status { isForbidden() }
             }
         }
 
@@ -530,6 +558,7 @@ class SecurityConfigTest @Autowired constructor(
         const val LOGIN_CODE_EXCHANGE = "/api/v1/internal/auth/login-codes/exchange"
         const val TOKEN_REFRESH = "/api/v1/internal/auth/token/refresh"
         const val LOGOUT = "/api/v1/internal/auth/logout"
+        const val ADMIN_LOGIN = "/api/v1/internal/auth/admin/login"
 
         /** internal API와 그 API를 부를 수 있는 호출자. */
         val INTERNAL_APIS = mapOf(
@@ -540,14 +569,16 @@ class SecurityConfigTest @Autowired constructor(
             (HttpMethod.POST to TELEGRAM_LINK) to setOf(ServiceCaller.TELEGRAM_BINDING),
             (HttpMethod.POST to LOGIN_CODE_EXCHANGE) to setOf(ServiceCaller.GATEWAY),
             (HttpMethod.POST to TOKEN_REFRESH) to setOf(ServiceCaller.GATEWAY),
-            (HttpMethod.POST to LOGOUT) to setOf(ServiceCaller.GATEWAY)
+            (HttpMethod.POST to LOGOUT) to setOf(ServiceCaller.GATEWAY),
+            (HttpMethod.POST to ADMIN_LOGIN) to setOf(ServiceCaller.GATEWAY)
         )
         val INTERNAL_BODIES = mapOf(
             RECIPIENTS_SEARCH to """{"keywords": ["tesla"], "cursor": null}""",
             TELEGRAM_LINK to """{"token": "token", "chatId": "123456789"}""",
             LOGIN_CODE_EXCHANGE to """{"code": "login-code", "browserKey": "browser-key"}""",
             TOKEN_REFRESH to """{"refreshToken": "refresh-token"}""",
-            LOGOUT to """{"refreshToken": "refresh-token"}"""
+            LOGOUT to """{"refreshToken": "refresh-token"}""",
+            ADMIN_LOGIN to """{"loginId": "kachi-ops", "password": "correct-admin-password"}"""
         )
     }
 
