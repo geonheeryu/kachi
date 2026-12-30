@@ -191,15 +191,8 @@ story-service의 `realTest`와 전체 사이클 스모크가 이 컨테이너를
 
 주석과 테스트 이름만 바꾼 PR의 자동 병합을 켜기 전(`.agents/merge-policy.json`의 `mode`를 `active`로 바꾸기 전):
 
-- [ ] GitHub App을 등록한다: 프로필 사진 > **Settings** > **Developer settings** > **GitHub Apps** > **New GitHub App**.
-  - **Homepage URL**은 `https://github.com/geonheeryu/kachi`, Webhook의 **Active**는 해제한다.
-  - Repository permissions는 PR을 병합하는 권한인 Contents만 Read & write로 둔다.
-  - **Where can this GitHub App be installed?**는 **Only on this account**다.
-- [ ] Settings > Environments > **New environment**로 `loop`를 만들고, **Deployment branches**를 **Selected branches and tags**로 바꾼 뒤 **Add deployment branch or tag rule**로 `main` 하나만 더한다.
-- [ ] App 설정의 **Credentials** > **Key pairs** > **New key**로 private key를 만들고, 내려받은 파일 전체(BEGIN·END 줄 포함)를 `loop` Environment의 secret에 넣는다: `gh secret set LOOP_APP_PRIVATE_KEY --env loop < <내려받은 .pem 경로>`. 넣은 뒤 `.pem` 파일은 지운다.
-- [ ] App의 Client ID(App ID와 다른 값)를 변수에 넣는다: `gh variable set LOOP_APP_CLIENT_ID --body <Client ID>`.
-- [ ] App 설정의 **Install App**에서 이 계정에 설치하고, **Only select repositories**에서 kachi 하나만 고른다.
-- [ ] Slack incoming webhook을 만든다: Slack 앱 관리 화면에서 **Create New App** > 앱 이름과 workspace 선택 > **Incoming Webhooks** > **Activate Incoming Webhooks** 켬 > **Add New Webhook to Workspace** > 받을 채널 선택 > **Authorize**. 생긴 URL을 `loop` Environment의 secret에 넣는다: `gh secret set LOOP_SLACK_WEBHOOK_URL --env loop`. 앱 설정의 `KACHI_ADMIN_SLACK_WEBHOOK_URL`과 다른 채널을 쓴다.
+- [ ] [자동병합-설치.md](자동병합-설치.md)의 순서대로 Environment `loop`, GitHub App, Slack webhook을 만들고 값 셋을 등록한다.
+- [ ] 같은 문서의 "등록 확인"에서 점검 워크플로의 성공까지 확인한다.
 
 자동 병합을 바로 중지하는 방법은 [자동병합.md](자동병합.md)의 "긴급 중지"에 있다.
 

@@ -43,6 +43,9 @@ out/
 !.env.example
 !**/.env.example
 
+### Private keys ###
+*.pem
+
 ### Local runtime ###
 .run/
 logs/
