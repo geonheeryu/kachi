@@ -46,6 +46,7 @@ class MongoIndexes(
             collection.find(query.queryObject)
                 .sort(query.sortObject)
                 .limit(query.limit)
+                .hintString(query.hint)
                 .explain(Document::class.java)
         ).awaitSingle()
 
