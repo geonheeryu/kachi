@@ -9,9 +9,7 @@ import me.rgunny.kachi.collector.domain.NewsSource
 interface ProviderKeywordCursorPersistencePort {
 
     /**
-     * [source]의 cursor를 읽는 함수.
-     *
-     * 저장한 적이 없으면 null이다.
+     * [source]의 cursor(저장한 적이 없으면 null)를 읽는 함수.
      */
     suspend fun find(source: NewsSource): CollectedKeyword?
 
