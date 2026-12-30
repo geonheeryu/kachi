@@ -1,11 +1,14 @@
 package me.rgunny.kachi.gateway.architecture
 
+import com.tngtech.archunit.core.domain.JavaClass
 import com.tngtech.archunit.core.importer.ImportOption
 import com.tngtech.archunit.junit.AnalyzeClasses
 import com.tngtech.archunit.junit.ArchTest
 import com.tngtech.archunit.lang.ArchRule
 import com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes
 import com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses
+import com.tngtech.archunit.library.Architectures.layeredArchitecture
+import com.tngtech.archunit.library.dependencies.SlicesRuleDefinition.slices
 
 /**
  * gateway의 배치 규칙(docs/패키지구조.md)을 검증하는 ArchUnit 테스트.
@@ -21,7 +24,105 @@ class ArchitectureTest {
         @ArchTest
         @JvmField
         val classes_reside_in_known_packages: ArchRule = classes()
-            .should().resideInAnyPackage("me.rgunny.kachi.gateway", "..gateway.adapter..", "..gateway.config..")
+            .should().resideInAnyPackage(
+                "me.rgunny.kachi.gateway",
+                "..gateway.domain..",
+                "..gateway.application..",
+                "..gateway.adapter..",
+                "..gateway.config.."
+            )
+
+        @ArchTest
+        @JvmField
+        val layered_architecture: ArchRule = layeredArchitecture()
+            .consideringOnlyDependenciesInLayers()
+            .layer("Domain").definedBy("..domain..")
+            .layer("Application").definedBy("..application..")
+            .layer("Adapter").definedBy("..adapter..")
+            .optionalLayer("Config").definedBy("..config..")
+            .whereLayer("Adapter").mayOnlyBeAccessedByLayers("Config")
+            .whereLayer("Application").mayOnlyBeAccessedByLayers("Adapter", "Config")
+            .whereLayer("Domain").mayOnlyBeAccessedByLayers("Application", "Adapter", "Config")
+
+        @ArchTest
+        @JvmField
+        val domain_does_not_depend_on_outer_layers: ArchRule = noClasses()
+            .that().resideInAPackage("..domain..")
+            .should().dependOnClassesThat()
+            .resideInAnyPackage("..application..", "..adapter..", "..config..")
+
+        @ArchTest
+        @JvmField
+        val application_does_not_depend_on_config: ArchRule = noClasses()
+            .that().resideInAPackage("..application..")
+            .should().dependOnClassesThat()
+            .resideInAPackage("..config..")
+
+        @ArchTest
+        @JvmField
+        val application_ports_are_independent: ArchRule = noClasses()
+            .that().resideInAPackage("..application.port..")
+            .should().dependOnClassesThat()
+            .resideInAnyPackage("..application.service..", "..adapter..")
+
+        @ArchTest
+        @JvmField
+        val inbound_adapter_does_not_depend_on_outbound_adapter: ArchRule = noClasses()
+            .that().resideInAPackage("..adapter.inbound..")
+            .should().dependOnClassesThat()
+            .resideInAPackage("..adapter.outbound..")
+
+        @ArchTest
+        @JvmField
+        val inbound_adapters_do_not_implement_outbound_ports: ArchRule = noClasses()
+            .that().resideInAPackage("..adapter.inbound..")
+            .should().implement(JavaClass.Predicates.resideInAPackage("..application.port.outbound.."))
+            .allowEmptyShould(true)
+
+        @ArchTest
+        @JvmField
+        val outbound_adapters_do_not_depend_on_each_other: ArchRule = slices()
+            .matching("..adapter.outbound.(*)..")
+            .should().notDependOnEachOther()
+
+        @ArchTest
+        @JvmField
+        val outbound_adapter_packages_are_named_after_ports: ArchRule = classes()
+            .that().resideInAPackage("..adapter.outbound..")
+            .should().resideInAnyPackage(
+                "..adapter.outbound.auth.."
+            )
+            .because("adapter/outbound 1단은 그 어댑터가 구현하는 포트 패키지의 이름이다. 포트가 다른 어댑터들이 같은 구현 클래스를 함께 쓸 때만 기술 이름을 쓴다 (docs/패키지구조.md)")
+
+        @ArchTest
+        @JvmField
+        val no_package_cycles: ArchRule = slices()
+            .matching("me.rgunny.kachi.gateway.(*)..")
+            .should().beFreeOfCycles()
+
+        @ArchTest
+        @JvmField
+        val domain_is_free_of_spring_stereotypes: ArchRule = noClasses()
+            .that().resideInAPackage("..domain..")
+            .should().beAnnotatedWith("org.springframework.stereotype.Component")
+            .orShould().beAnnotatedWith("org.springframework.stereotype.Service")
+            .orShould().beAnnotatedWith("org.springframework.stereotype.Repository")
+            .orShould().beAnnotatedWith("org.springframework.stereotype.Controller")
+            .orShould().beAnnotatedWith("org.springframework.web.bind.annotation.RestController")
+
+        @ArchTest
+        @JvmField
+        val outbound_port_roots_hold_only_interfaces: ArchRule = classes()
+            .that().resideInAPackage("..application.port.outbound.*")
+            .and().areTopLevelClasses()
+            .should().beInterfaces()
+
+        @ArchTest
+        @JvmField
+        val inbound_port_roots_hold_only_interfaces: ArchRule = classes()
+            .that().resideInAPackage("..application.port.inbound.*")
+            .and().areTopLevelClasses()
+            .should().beInterfaces()
 
         @ArchTest
         @JvmField

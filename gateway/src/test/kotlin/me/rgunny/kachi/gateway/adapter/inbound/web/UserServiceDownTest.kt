@@ -13,7 +13,7 @@ import org.springframework.boot.test.web.server.LocalServerPort
 // 아무도 듣지 않는 포트(1번)
 @SpringBootTest(
     webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
-    properties = ["kachi.gateway.user-service-url=http://127.0.0.1:1"]
+    properties = ["kachi.gateway.user-service-url=http://127.0.0.1:1", "kachi.gateway.service-token=t"]
 )
 class UserServiceDownTest {
 
@@ -22,7 +22,7 @@ class UserServiceDownTest {
 
     @Test
     fun `서비스에 연결하지 못하면 502다`() {
-        val request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:$port/api/v1/me")).build()
+        val request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:$port/oauth2/authorization/google")).build()
 
         val response = HttpClient.newHttpClient().send(request, HttpResponse.BodyHandlers.ofString())
 
