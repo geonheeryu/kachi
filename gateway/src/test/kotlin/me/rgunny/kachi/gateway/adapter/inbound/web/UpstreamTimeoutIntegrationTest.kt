@@ -5,6 +5,9 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import me.rgunny.kachi.gateway.support.GatewayIntegrationTest
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.extension.ExtendWith
+import org.springframework.boot.test.system.CapturedOutput
+import org.springframework.boot.test.system.OutputCaptureExtension
 import org.springframework.test.context.TestPropertySource
 
 @TestPropertySource(properties = ["spring.http.clients.read-timeout=3s"])
@@ -25,7 +28,8 @@ class UpstreamTimeoutIntegrationTest : GatewayIntegrationTest() {
     }
 
     @Test
-    fun `받은 알림 조회가 제한 시간 안에 답하지 않아도 504로 답한다`() {
+    @ExtendWith(OutputCaptureExtension::class)
+    fun `받은 알림 조회가 제한 시간 안에 답하지 않아도 504로 답하고 로그에 route를 남긴다`(output: CapturedOutput) {
         val headers = loggedInHeaders()
         val gate = CountDownLatch(1)
         notificationService.responseGate = gate
@@ -35,6 +39,7 @@ class UpstreamTimeoutIntegrationTest : GatewayIntegrationTest() {
 
         assertEquals(504, response.statusCode())
         assertTrue("UPSTREAM_UNAVAILABLE" in response.body())
+        assertTrue("route=received-notification, method=GET, status=504" in output.out)
     }
 
     @Test

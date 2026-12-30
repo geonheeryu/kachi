@@ -4,6 +4,7 @@ import java.net.http.HttpConnectTimeoutException
 import java.net.http.HttpTimeoutException
 import me.rgunny.kachi.gateway.application.exception.TokenRefreshTimeoutException
 import org.slf4j.LoggerFactory
+import org.springframework.cloud.gateway.server.mvc.common.MvcUtils
 import org.springframework.http.HttpStatus
 import org.springframework.http.MediaType
 import org.springframework.web.servlet.function.ServerRequest
@@ -26,7 +27,8 @@ object UpstreamFailureResponse {
 
         // 예외 메시지를 뺀 원인의 종류(소셜 로그인의 code가 든 주소가 로그에 남지 않음)
         log.warn(
-            "서비스에서 응답을 받지 못함: method={}, status={}, cause={}",
+            "서비스에서 응답을 받지 못함: route={}, method={}, status={}, cause={}",
+            request.attributes()[MvcUtils.GATEWAY_ROUTE_ID_ATTR],
             request.method(),
             status.value(),
             causes.last().javaClass.simpleName
