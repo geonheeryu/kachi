@@ -130,9 +130,6 @@ class RelayStoryOutboxService(
         return catchingRow(outbox) { finalize(next, claimOf(outbox)) }
     }
 
-    /**
-     * 발행 실패를 다음 상태로 옮긴다. 재시도해도 결과가 같은 실패만 DEAD로 보낸다.
-     */
     private fun failed(outbox: StoryOutbox, error: Exception, now: Instant): StoryOutbox {
         val reason = reasonOf(error)
 

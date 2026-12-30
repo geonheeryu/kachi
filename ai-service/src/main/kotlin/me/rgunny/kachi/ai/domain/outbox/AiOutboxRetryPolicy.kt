@@ -7,7 +7,8 @@ import kotlin.random.Random
 /**
  * outbox 발행 재시도의 backoff 간격.
  *
- * 재시도 구동은 relay tick이 맡고 이 정책은 "다음에 언제 다시 볼지"만 계산한다. in-process 재시도 루프는 두지 않는다.
+ * 재시도 구동은 relay tick이 맡고 이 정책은 "다음에 언제 다시 볼지"만 계산한다.
+ * in-process 재시도 루프는 두지 않는다.
  * 같은 장애로 한 tick에 실패한 행들이 다음 tick에 한꺼번에 몰리지 않도록 jitter를 적용한다.
  */
 class AiOutboxRetryPolicy(

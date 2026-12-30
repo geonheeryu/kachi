@@ -13,7 +13,9 @@ import java.time.Instant
  * DEAD ──recover(운영자)──▶ PENDING
  * ```
  *
- * 불변이며 전이 메서드는 새 인스턴스를 반환한다. 상태에 맞지 않는 전이는 예외다. 늦은 결과는 저장소의 CAS가 거른다.
+ * 불변이며 전이 메서드는 새 인스턴스를 반환한다.
+ * 상태에 맞지 않는 전이는 예외다.
+ * 늦은 결과는 저장소의 CAS가 거른다.
  */
 class StoryOutbox private constructor(
     val id: StoryOutboxId,

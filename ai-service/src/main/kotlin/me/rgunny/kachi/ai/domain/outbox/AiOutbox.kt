@@ -15,8 +15,10 @@ import java.time.Instant
  * DEAD ──recover(운영자)──▶ PENDING
  * ```
  *
- * 불변이므로 전이 메서드는 새 인스턴스를 반환한다. 상태에 맞지 않는 전이 요청은 예외를 던진다.
- * "이미 PUBLISHED면 무시" 같은 관대한 처리는 두지 않는다. 늦은 결과를 거르는 것은 저장소의 CAS 몫이다.
+ * 불변이므로 전이 메서드는 새 인스턴스를 반환한다.
+ * 상태에 맞지 않는 전이 요청은 예외를 던진다.
+ * "이미 PUBLISHED면 무시" 같은 관대한 처리는 두지 않는다.
+ * 늦은 결과를 거르는 것은 저장소의 CAS 몫이다.
  */
 class AiOutbox private constructor(
     val id: AiOutboxId,
