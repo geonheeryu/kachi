@@ -303,8 +303,12 @@ class MilestoneTests(unittest.TestCase):
                 self.assertIn("마일스톤:", issue_check.milestone_errors(self.MISSING, kind, RULES)[0])
 
     def test_open_issue_with_milestone_passes(self):
-        issue = {"state": "open", "milestone": {"number": 1}}
+        issue = {"state": "open", "milestone": {"state": "open"}}
         self.assertEqual(issue_check.milestone_errors(issue, "kind:change", RULES), [])
+
+    def test_open_issue_in_closed_milestone_fails(self):
+        issue = {"state": "open", "milestone": {"state": "closed"}}
+        self.assertEqual(len(issue_check.milestone_errors(issue, "kind:change", RULES)), 1)
 
     def test_closed_issue_and_signal_are_not_checked(self):
         self.assertEqual(issue_check.milestone_errors({"state": "closed", "milestone": None}, "kind:change", RULES), [])
@@ -313,7 +317,7 @@ class MilestoneTests(unittest.TestCase):
 
     def test_command_reports_missing_milestone(self):
         issue = {"title": "ADR 목록 검사가 대체 줄 누락을 잡는다", "body": CHANGE_BODY, "labels": [{"name": "kind:change"}], "author_association": "OWNER", "user": {"login": "someone"}}
-        for milestone, code in ((None, 1), ({"number": 1}, 0)):
+        for milestone, code in ((None, 1), ({"state": "open"}, 0)):
             with self.subTest(milestone=milestone), mock.patch.object(issue_check, "fetch_issue", return_value={**issue, "state": "open", "milestone": milestone}), contextlib.redirect_stdout(io.StringIO()) as out:
                 self.assertEqual(issue_check.main(["--repo", "o/r", "--issue", "7"]), code)
                 self.assertEqual("마일스톤:" in out.getvalue(), code == 1)

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""이슈 본문과 단계 스펙이 prompts/issue-create.md의 형식을 지키는지 검사한다. 형식만 보고 내용의 사실 여부는 보지 않는다.
+"""이슈와 단계 스펙이 prompts/issue-create.md의 형식을 지키고 열린 이슈에 마일스톤이 있는지 검사한다. 형식만 보고 내용의 사실 여부는 보지 않는다.
 
 규칙 값은 .agents/issue-rules.json에 있다. 본문은 `### 항목 이름` 제목으로 항목을 나눈다.
 --repo/--issue는 API로 이슈를 읽고, --apply면 format:ok 또는 format:invalid 레이블 하나와 검사 코멘트 하나를 쓴다.
@@ -292,10 +292,11 @@ def check(title: str, body: str, labels: list[str], rules: dict, tracked: list[s
 
 
 def milestone_errors(issue: dict, kind: str | None, rules: dict) -> list[str]:
-    """열린 이슈에 마일스톤이 있는지 본다. 규칙에 `milestone`이 없는 종류와 닫힌 이슈는 보지 않는다."""
-    if issue.get("state") != "open" or issue.get("milestone") or not rules["kinds"].get(kind, {}).get("milestone"):
+    """열린 이슈에 열린 마일스톤이 있는지 본다. 규칙에 `milestone`이 없는 종류와 닫힌 이슈는 보지 않는다."""
+    has_open = (issue.get("milestone") or {}).get("state") == "open"
+    if issue.get("state") != "open" or has_open or not rules["kinds"].get(kind, {}).get("milestone"):
         return []
-    return ["마일스톤: 열린 이슈에 마일스톤이 없다. 할 순서에 맞는 마일스톤을 붙인다"]
+    return ["마일스톤: 열린 이슈에 열린 마일스톤이 없다. 할 순서에 맞는 마일스톤을 붙인다"]
 
 
 def render(kind: str | None, errors: list[str]) -> str:
