@@ -1,6 +1,9 @@
-// ai-service 데이터베이스의 story_summaries, stories, ai_story_quarantines, ai_outbox 인덱스.
+// ai-service 데이터베이스의 story_summaries, stories, story_articles, ai_story_quarantines, ai_outbox 인덱스.
 // 가장 최근 DEVELOPMENT 버전 조회가 (storyId, developmentKind, version) 인덱스를 쓴다.
-// 요약을 가장 오래 기다린 story 조회가 oldestPendingAt 인덱스를, 격리된 story 조회가 status 인덱스를 쓴다.
+// 예정 시각이 지난 story 조회가 summaryDueAt 인덱스를, 요약을 가장 오래 기다린 story 조회가 oldestPendingAt 인덱스를 쓴다.
+// 요약할 기사 조회가 (storyId, status, seq) 인덱스를, 같은 제목의 조회가 (storyId, titleKey) 인덱스를 쓴다.
+// (storyId, seq) unique 인덱스가 한 story에서 같은 일련번호를 두 번 매기지 못하게 한다.
+// 격리된 story 조회가 status 인덱스를 쓴다.
 // 가장 오래된 미발행 outbox 행 조회가 (status, createdAt) 인덱스를 쓴다.
 
 const databaseName = process.env.MONGO_AI_DATABASE
@@ -17,9 +20,42 @@ database.story_summaries.createIndex(
 );
 
 database.stories.createIndex(
+  { summaryDueAt: 1 },
+  {
+    name: "ix_stories_summary_due_at",
+    background: true
+  }
+);
+
+database.stories.createIndex(
   { oldestPendingAt: 1 },
   {
     name: "ix_stories_oldest_pending_at",
+    background: true
+  }
+);
+
+database.story_articles.createIndex(
+  { storyId: 1, seq: 1 },
+  {
+    name: "ux_story_articles_story_seq",
+    unique: true,
+    background: true
+  }
+);
+
+database.story_articles.createIndex(
+  { storyId: 1, status: 1, seq: 1 },
+  {
+    name: "ix_story_articles_story_status_seq",
+    background: true
+  }
+);
+
+database.story_articles.createIndex(
+  { storyId: 1, titleKey: 1 },
+  {
+    name: "ix_story_articles_story_title_key",
     background: true
   }
 );

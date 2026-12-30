@@ -14,6 +14,8 @@ import me.rgunny.kachi.ai.application.port.outbound.story.model.RecordStoryArtic
 import me.rgunny.kachi.ai.domain.keyword.AiKeyword
 import me.rgunny.kachi.ai.domain.story.AiStory
 import me.rgunny.kachi.ai.domain.story.AiStoryArticle
+import me.rgunny.kachi.ai.domain.story.AiStoryArticleStatus
+import me.rgunny.kachi.ai.domain.story.PendingArticles
 import me.rgunny.kachi.ai.domain.story.StoryId
 import me.rgunny.kachi.ai.fake.InMemoryStoryStore
 import me.rgunny.kachi.ai.fixture.AiTestFixture
@@ -30,6 +32,7 @@ class RecordStoryArticleServiceTest {
         return RecordStoryArticleService(
             aiStoryPersistencePort = store,
             aiStoryArticlePersistencePort = articlePort,
+            schedule = AiTestFixture.SCHEDULE,
             clock = AiTestFixture.CLOCK
         )
     }
@@ -39,6 +42,7 @@ class RecordStoryArticleServiceTest {
         newsId: UUID = AiTestFixture.NEWS_ID,
         keywords: List<String> = listOf("NVIDIA"),
         articleCount: Int = 1,
+        storyVersion: Long = articleCount - 1L,
         title: String = "기사 $newsId"
     ): RecordStoryArticleCommand {
         return RecordStoryArticleCommand(
@@ -50,8 +54,7 @@ class RecordStoryArticleServiceTest {
             url = "https://news.example.com/1",
             publishedAt = AiTestFixture.NOW,
             collectedAt = COLLECTED_AT,
-            storyKeywords = keywords.map(AiKeyword::of),
-            storyArticleCount = articleCount,
+            snapshot = AiTestFixture.storySnapshot(storyVersion, keywords, articleCount),
             attachedAt = AiTestFixture.NOW
         )
     }
@@ -66,11 +69,12 @@ class RecordStoryArticleServiceTest {
         assertFalse(result.replayed)
         assertEquals(AiTestFixture.STORY_ID, result.storyId)
         assertEquals(1, store.stories.getValue(AiTestFixture.STORY_ID).pendingCount)
+        assertEquals(1, store.articles.values.single().seq)
         assertEquals(COLLECTED_AT, store.articles.values.single().collectedAt)
     }
 
     @Test
-    @DisplayName("이후 기사는 미요약 수와 키워드를 누적한다")
+    @DisplayName("이후 기사는 이어지는 일련번호를 받고 story는 마지막 스냅샷을 갖는다")
     fun accumulateArticles() = runBlocking {
         service.record(command(newsId = newsId(1)))
         service.record(command(newsId = newsId(2), articleCount = 2))
@@ -80,6 +84,20 @@ class RecordStoryArticleServiceTest {
         assertEquals(3, story.pendingCount)
         assertEquals(listOf(AiKeyword.of("NVIDIA"), AiKeyword.of("GPU")), story.keywords)
         assertEquals(3, story.articleCount)
+        assertEquals(listOf(1L, 2L, 3L), (1..3).map { store.articles.getValue(newsId(it)).seq })
+    }
+
+    @Test
+    @DisplayName("순서가 뒤바뀌어 온 옛 스냅샷은 story의 키워드와 기사 수를 되돌리지 않는다")
+    fun ignoreStaleSnapshot() = runBlocking {
+        service.record(command(newsId = newsId(2), articleCount = 2, keywords = listOf("NVIDIA", "GPU")))
+
+        service.record(command(newsId = newsId(1), articleCount = 1))
+
+        val story = store.stories.getValue(AiTestFixture.STORY_ID)
+        assertEquals(2, story.pendingCount)
+        assertEquals(2, story.articleCount)
+        assertEquals(listOf(AiKeyword.of("NVIDIA"), AiKeyword.of("GPU")), story.keywords)
     }
 
     @Test
@@ -102,7 +120,7 @@ class RecordStoryArticleServiceTest {
         val result = service.record(command(newsId = newsId(2), title = "실적 발표", articleCount = 2))
 
         assertFalse(result.replayed)
-        assertTrue(store.articles.getValue(newsId(2)).repeated)
+        assertEquals(AiStoryArticleStatus.REPEATED, store.articles.getValue(newsId(2)).status)
         val story = store.stories.getValue(AiTestFixture.STORY_ID)
         assertEquals(1, story.pendingCount)
         assertEquals(2, story.articleCount)
@@ -117,7 +135,7 @@ class RecordStoryArticleServiceTest {
             command(newsId = newsId(2), title = "실적 발표", articleCount = 2, keywords = listOf("NVIDIA", "GPU"))
         )
 
-        assertFalse(store.articles.getValue(newsId(2)).repeated)
+        assertEquals(AiStoryArticleStatus.ACTIVE, store.articles.getValue(newsId(2)).status)
         val story = store.stories.getValue(AiTestFixture.STORY_ID)
         assertEquals(2, story.pendingCount)
         assertEquals(listOf(AiKeyword.of("NVIDIA"), AiKeyword.of("GPU")), story.keywords)
@@ -128,14 +146,19 @@ class RecordStoryArticleServiceTest {
     fun acceptRepeatedTitleWithMergedKeyword() = runBlocking {
         service.record(command(newsId = newsId(1), title = "실적 발표"))
         store.stories[AiTestFixture.STORY_ID] = store.stories.getValue(AiTestFixture.STORY_ID)
-            .summarized(1, null, AiTestFixture.NOW)
-            .absorb(0, null, listOf(AiKeyword.of("GPU")), AiTestFixture.NOW)
+            .summarized(1, PendingArticles.NONE, AiTestFixture.SCHEDULE, AiTestFixture.NOW)
+            .absorb(
+                absorbed = AiStory.trackMerged(AiTestFixture.OTHER_STORY_ID, AiTestFixture.STORY_ID, AiTestFixture.NOW),
+                snapshot = AiTestFixture.storySnapshot(2, listOf("NVIDIA", "GPU"), 2),
+                schedule = AiTestFixture.SCHEDULE,
+                now = AiTestFixture.NOW
+            )
 
         service.record(
             command(newsId = newsId(2), title = "실적 발표", articleCount = 2, keywords = listOf("NVIDIA", "GPU"))
         )
 
-        assertFalse(store.articles.getValue(newsId(2)).repeated)
+        assertEquals(AiStoryArticleStatus.ACTIVE, store.articles.getValue(newsId(2)).status)
         assertEquals(1, store.stories.getValue(AiTestFixture.STORY_ID).pendingCount)
     }
 
@@ -162,8 +185,8 @@ class RecordStoryArticleServiceTest {
 
         service(racingPort).record(command(newsId = newsId(3), title = "실적 발표", articleCount = 3))
 
-        assertFalse(store.articles.getValue(newsId(2)).repeated)
-        assertTrue(store.articles.getValue(newsId(3)).repeated)
+        assertEquals(AiStoryArticleStatus.ACTIVE, store.articles.getValue(newsId(2)).status)
+        assertEquals(AiStoryArticleStatus.REPEATED, store.articles.getValue(newsId(3)).status)
         assertEquals(2, store.stories.getValue(AiTestFixture.STORY_ID).pendingCount)
     }
 
@@ -175,8 +198,24 @@ class RecordStoryArticleServiceTest {
 
         service.record(command(storyId = AiTestFixture.OTHER_STORY_ID, newsId = newsId(3), title = "실적 발표"))
 
-        assertFalse(store.articles.getValue(newsId(3)).repeated)
+        assertEquals(AiStoryArticleStatus.ACTIVE, store.articles.getValue(newsId(3)).status)
         assertEquals(2, store.stories.getValue(AiTestFixture.OTHER_STORY_ID).pendingCount)
+    }
+
+    @Test
+    @DisplayName("버전 0으로 온 첫 기사를 기록하고 이어 온 버전 1의 스냅샷을 반영한다")
+    fun recordFromFirstSourceVersion() = runBlocking {
+        service.record(command(storyVersion = 0))
+        service.record(
+            command(newsId = newsId(1), keywords = listOf("NVIDIA", "GPU"), articleCount = 2, storyVersion = 1)
+        )
+
+        val story = store.stories.getValue(AiTestFixture.STORY_ID)
+        assertEquals(1, store.articles.getValue(AiTestFixture.NEWS_ID).seq)
+        assertEquals(2, store.articles.getValue(newsId(1)).seq)
+        assertEquals(1, story.sourceVersion)
+        assertEquals(2, story.articleCount)
+        assertEquals(listOf("NVIDIA", "GPU"), story.keywords.map { it.value })
     }
 
     @Test
@@ -189,11 +228,26 @@ class RecordStoryArticleServiceTest {
             now = AiTestFixture.NOW
         )
 
-        val result = service.record(command(storyId = AiTestFixture.OTHER_STORY_ID, newsId = newsId(1)))
+        val result = service.record(command(storyId = AiTestFixture.OTHER_STORY_ID, newsId = newsId(1), storyVersion = 9))
 
         assertEquals(AiTestFixture.STORY_ID, result.storyId)
         assertEquals(AiTestFixture.STORY_ID, store.articles.getValue(newsId(1)).storyId)
-        assertEquals(2, store.stories.getValue(AiTestFixture.STORY_ID).pendingCount)
+        val story = store.stories.getValue(AiTestFixture.STORY_ID)
+        assertEquals(2, story.pendingCount)
+        assertEquals(2, store.articles.getValue(newsId(1)).seq)
+        assertEquals(1, story.sourceVersion)
+    }
+
+    @Test
+    @DisplayName("흡수 체인의 story 상태가 없으면 예외로 올린다")
+    fun failOnBrokenChain() = runBlocking<Unit> {
+        store.stories[AiTestFixture.OTHER_STORY_ID] = AiStory.trackMerged(
+            storyId = AiTestFixture.OTHER_STORY_ID,
+            mergedInto = AiTestFixture.STORY_ID,
+            now = AiTestFixture.NOW
+        )
+
+        assertFailsWith<IllegalStateException> { service.record(command(storyId = AiTestFixture.OTHER_STORY_ID)) }
     }
 
     @Test

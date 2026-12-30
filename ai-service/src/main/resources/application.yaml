@@ -61,6 +61,11 @@ kachi:
       story-backlog:
         fixed-delay: 30s
         initial-delay: 15s
+    story-summary:
+      min-new-articles: 3
+      min-interval: 30m
+      first-max-wait: 10m
+      max-wait: 60m
     consumer:
       group-id: ai-service
       auto-offset-reset: earliest

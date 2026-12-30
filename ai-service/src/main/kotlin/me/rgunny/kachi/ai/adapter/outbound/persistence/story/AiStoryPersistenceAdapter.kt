@@ -8,9 +8,10 @@ import me.rgunny.kachi.ai.domain.story.AiStory
 import me.rgunny.kachi.ai.domain.story.StoryId
 import org.springframework.data.domain.Sort
 import org.springframework.data.mongodb.core.ReactiveMongoTemplate
+import org.springframework.data.mongodb.core.aggregation.AggregationUpdate
+import org.springframework.data.mongodb.core.aggregation.ArithmeticOperators
 import org.springframework.data.mongodb.core.query.Criteria
 import org.springframework.data.mongodb.core.query.Query
-import org.springframework.data.mongodb.core.query.Update
 import org.springframework.stereotype.Component
 import org.springframework.transaction.reactive.TransactionalOperator
 import org.springframework.transaction.reactive.executeAndAwait
@@ -52,7 +53,7 @@ class AiStoryPersistenceAdapter(
     }
 
     /**
-     * 두 story의 CAS 교체와 미요약 기사의 소속 이동을 한 트랜잭션으로 쓴다.
+     * 두 story의 CAS 교체와 기사의 소속 이동을 한 트랜잭션으로 쓴다.
      *
      * 어느 한쪽의 version이 어긋나면 전부 되돌리고 false를 돌려준다.
      */
@@ -60,7 +61,8 @@ class AiStoryPersistenceAdapter(
         absorbed: AiStory,
         expectedAbsorbedVersion: Long,
         absorbing: AiStory,
-        expectedAbsorbingVersion: Long
+        expectedAbsorbingVersion: Long,
+        seqOffset: Long
     ): Boolean {
         return transactionalOperator.executeAndAwait { transaction ->
             val absorbedReplaced = mongoTemplate.findAndReplace(
@@ -78,8 +80,10 @@ class AiStoryPersistenceAdapter(
             }
 
             mongoTemplate.updateMulti(
-                Query(AiStoryArticleMongoDocument.pendingOf(absorbed.storyId)),
-                Update.update("storyId", absorbing.storyId.value),
+                Query(AiStoryArticleMongoDocument.activeAfter(absorbed.storyId, absorbed.summarizedThroughSeq)),
+                AggregationUpdate.update()
+                    .set("storyId").toValue(absorbing.storyId.value)
+                    .set("seq").toValue(ArithmeticOperators.valueOf("seq").add(seqOffset)),
                 AiStoryArticleMongoDocument::class.java
             ).awaitSingle()
 

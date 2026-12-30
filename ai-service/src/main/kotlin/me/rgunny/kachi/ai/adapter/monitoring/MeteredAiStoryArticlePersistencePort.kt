@@ -4,6 +4,7 @@ import me.rgunny.kachi.ai.application.port.outbound.story.AiStoryArticlePersiste
 import me.rgunny.kachi.ai.application.port.outbound.story.model.RecordStoryArticleOutcome
 import me.rgunny.kachi.ai.domain.story.AiStory
 import me.rgunny.kachi.ai.domain.story.AiStoryArticle
+import me.rgunny.kachi.ai.domain.story.AiStoryArticleStatus
 
 /**
  * 새로 저장한 기사 사본을 세는 [AiStoryArticlePersistencePort] 데코레이터.
@@ -27,7 +28,7 @@ class MeteredAiStoryArticlePersistencePort(
 
     private fun recorded(article: AiStoryArticle, outcome: RecordStoryArticleOutcome): RecordStoryArticleOutcome {
         if (outcome == RecordStoryArticleOutcome.RECORDED) {
-            metrics.recordRecorded(article.repeated)
+            metrics.recordRecorded(repeated = article.status == AiStoryArticleStatus.REPEATED)
         }
 
         return outcome

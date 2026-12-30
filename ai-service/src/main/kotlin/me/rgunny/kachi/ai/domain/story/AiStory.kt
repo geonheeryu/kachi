@@ -1,25 +1,32 @@
 package me.rgunny.kachi.ai.domain.story
 
-import me.rgunny.kachi.ai.domain.keyword.AiKeyword
 import java.time.Instant
+import me.rgunny.kachi.ai.domain.keyword.AiKeyword
 
 /**
  * ai-service가 요약 대상으로 추적하는 story의 상태.
  *
- * 키워드와 기사 수는 이벤트가 실어 온 스냅샷의 합집합·최댓값으로만 자란다.
  * 전이마다 [version]이 1씩 커진다(저장의 CAS 기대값).
  */
 class AiStory private constructor(
     val storyId: StoryId,
     val keywords: List<AiKeyword>,
     val articleCount: Int,
+    /** 반영한 스냅샷의 버전(흡수 사실만 기록한 자리표시는 0). */
+    val sourceVersion: Long,
     /** 마지막으로 만든 요약 버전(요약이 없으면 0). */
     val latestVersion: Long,
     val latestVersionAt: Instant?,
     /** 마지막 버전에 실린 키워드(요약이 없으면 빈 목록). */
     val summarizedKeywords: List<AiKeyword>,
+    /** 이 story의 기사에 매긴 마지막 일련번호(기사가 없으면 0). */
+    val lastSeq: Long,
+    /** 요약이 지나간 마지막 일련번호(요약이 없으면 0). */
+    val summarizedThroughSeq: Long,
     val pendingCount: Int,
     val oldestPendingAt: Instant?,
+    /** 이 story를 요약할 시각(요약할 것이 없으면 null). */
+    val summaryDueAt: Instant?,
     /** 이 story를 흡수한 story(흡수되지 않았으면 null). */
     val mergedInto: StoryId?,
     val version: Long,
@@ -30,46 +37,45 @@ class AiStory private constructor(
     val nextVersion: Long
         get() = latestVersion + 1
 
+    /** 다음 기사가 받을 일련번호. */
+    val nextSeq: Long
+        get() = lastSeq + 1
+
     val merged: Boolean
         get() = mergedInto != null
 
     /**
-     * 기사 스냅샷 하나를 받아 미요약 수를 올린다.
+     * 미요약 기사 하나를 [nextSeq]로 받은 상태를 만드는 함수.
+     *
+     * [snapshot]이 null이면 이 story의 상태가 실려 있지 않은 이벤트(흡수된 story로 온 기사)다.
      */
     fun accept(
-        keywords: List<AiKeyword>,
-        articleCount: Int,
+        snapshot: StorySnapshot?,
         attachedAt: Instant,
+        schedule: SummarySchedulePolicy,
         now: Instant
     ): AiStory {
-        require(!merged) { "흡수된 story는 기사를 받을 수 없습니다: ${storyId.value}" }
+        requireNotMerged()
 
         return copy(
-            keywords = union(this.keywords, keywords),
-            articleCount = maxOf(this.articleCount, articleCount),
+            lastSeq = nextSeq,
             pendingCount = pendingCount + 1,
             oldestPendingAt = minOfNullable(oldestPendingAt, attachedAt),
-            updatedAt = now
-        )
+            now = now
+        ).reflect(snapshot).hasten(summaryDueAt, schedule, now)
     }
 
     /**
-     * 같은 제목이 이미 있는 기사 하나를 받은 상태를 만드는 함수.
+     * 같은 제목이 이미 있는 기사 하나를 [nextSeq]로 받은 상태를 만드는 함수.
      *
-     * 새 키워드가 붙은 기사는 [accept]로 받는다.
+     * 미요약 수와 예정 시각은 바뀌지 않는다.
+     * [keywords]는 그 기사의 이벤트가 실어 온 키워드다.
      */
-    fun acceptRepeated(
-        keywords: List<AiKeyword>,
-        articleCount: Int,
-        now: Instant
-    ): AiStory {
-        require(!merged) { "흡수된 story는 기사를 받을 수 없습니다: ${storyId.value}" }
+    fun acceptRepeated(keywords: List<AiKeyword>, snapshot: StorySnapshot?, now: Instant): AiStory {
+        requireNotMerged()
         require(!addsKeyword(keywords)) { "새 키워드가 붙은 기사는 요약에서 뺄 수 없습니다: ${storyId.value}" }
 
-        return copy(
-            articleCount = maxOf(this.articleCount, articleCount),
-            updatedAt = now
-        )
+        return copy(lastSeq = nextSeq, now = now).reflect(snapshot)
     }
 
     /**
@@ -84,38 +90,36 @@ class AiStory private constructor(
     }
 
     /**
-     * 요약 한 버전이 만들어진 뒤의 상태로 바꾸는 함수.
+     * [throughSeq]까지의 기사로 요약 한 버전을 만든 뒤의 상태로 바꾸는 함수.
      *
-     * [remainingOldestPendingAt]은 이번 버전에 실리지 않고 남은 미요약 기사 중 가장 오래된 attachedAt이다.
-     * 남은 기사가 없으면 null이어야 한다.
+     * [remaining]은 [throughSeq] 뒤에 남은 미요약 기사다.
      */
     fun summarized(
-        summarizedCount: Int,
-        remainingOldestPendingAt: Instant?,
+        throughSeq: Long,
+        remaining: PendingArticles,
+        schedule: SummarySchedulePolicy,
         now: Instant
     ): AiStory {
-        require(summarizedCount in 1..pendingCount) {
-            "요약된 기사 수가 미요약 수를 벗어납니다: summarized=$summarizedCount, pending=$pendingCount"
-        }
-        val remaining = pendingCount - summarizedCount
-        require((remaining == 0) == (remainingOldestPendingAt == null)) {
-            "남은 미요약 기사 수와 기준 시각이 맞지 않습니다: remaining=$remaining"
+        requireNotMerged()
+        require(throughSeq in summarizedThroughSeq + 1..lastSeq) {
+            "요약한 일련번호가 범위를 벗어납니다: through=$throughSeq, watermark=$summarizedThroughSeq, last=$lastSeq"
         }
 
         return copy(
             latestVersion = nextVersion,
             latestVersionAt = now,
             summarizedKeywords = keywords,
-            pendingCount = remaining,
-            oldestPendingAt = remainingOldestPendingAt,
-            updatedAt = now
-        )
+            summarizedThroughSeq = throughSeq,
+            pendingCount = remaining.count,
+            oldestPendingAt = remaining.oldestAttachedAt,
+            now = now
+        ).reschedule(schedule, now)
     }
 
     /**
-     * 이 story가 [target]에 흡수된 것으로 표시한다.
+     * [target]에 흡수된 상태로 바꾸는 함수.
      *
-     * 미요약 기사는 흡수한 쪽으로 옮겨진 뒤여야 한다.
+     * 미요약 기사는 흡수한 쪽이 [absorb]로 받는다.
      */
     fun mergeInto(target: StoryId, now: Instant): AiStory {
         require(!merged) { "이미 흡수된 story입니다: ${storyId.value}" }
@@ -124,81 +128,136 @@ class AiStory private constructor(
         return copy(
             pendingCount = 0,
             oldestPendingAt = null,
+            summaryDueAt = null,
             mergedInto = target,
-            updatedAt = now
+            now = now
         )
     }
 
     /**
-     * 흡수된 story의 미요약 기사와 키워드를 넘겨받는다.
+     * [absorbed]의 워터마크 위 기사를 이어지는 일련번호로 받은 상태를 만드는 함수.
+     *
+     * [snapshot]이 null이면 이 story의 상태가 실려 있지 않은 이벤트(이 story를 흡수 체인으로 찾은 병합)다.
      */
     fun absorb(
-        movedPendingCount: Int,
-        movedOldestPendingAt: Instant?,
-        mergedKeywords: List<AiKeyword>,
+        absorbed: AiStory,
+        snapshot: StorySnapshot?,
+        schedule: SummarySchedulePolicy,
         now: Instant
     ): AiStory {
-        require(!merged) { "흡수된 story는 다른 story를 받을 수 없습니다: ${storyId.value}" }
-        require(movedPendingCount >= 0) { "옮겨 온 미요약 기사 수는 음수일 수 없습니다: $movedPendingCount" }
-        require(movedPendingCount == 0 || movedOldestPendingAt != null) {
-            "옮겨 온 미요약 기사가 있으면 기준 시각이 필요합니다"
+        requireNotMerged()
+
+        return copy(
+            lastSeq = lastSeq + (absorbed.lastSeq - absorbed.summarizedThroughSeq),
+            pendingCount = pendingCount + absorbed.pendingCount,
+            oldestPendingAt = absorbed.oldestPendingAt?.let { minOfNullable(oldestPendingAt, it) } ?: oldestPendingAt,
+            now = now
+        ).reflect(snapshot).hasten(summaryDueAt, schedule, now)
+    }
+
+    /**
+     * [absorbed]에서 옮겨 오는 기사의 일련번호에 더할 값을 구하는 함수.
+     */
+    fun seqOffsetOf(absorbed: AiStory): Long = lastSeq - absorbed.summarizedThroughSeq
+
+    /**
+     * 더 높은 버전의 스냅샷만 키워드와 기사 수에 반영하는 함수.
+     */
+    private fun reflect(snapshot: StorySnapshot?): AiStory {
+        if (snapshot == null || snapshot.sourceVersion <= sourceVersion) {
+            return this
         }
 
         return copy(
-            keywords = union(keywords, mergedKeywords),
-            pendingCount = pendingCount + movedPendingCount,
-            oldestPendingAt = movedOldestPendingAt?.let { minOfNullable(oldestPendingAt, it) } ?: oldestPendingAt,
-            updatedAt = now
+            keywords = snapshot.keywords.distinct(),
+            articleCount = snapshot.articleCount,
+            sourceVersion = snapshot.sourceVersion,
+            version = version,
+            now = updatedAt
         )
+    }
+
+    /**
+     * 예정 시각을 다시 계산하되 [current]보다 늦추지 않는 함수.
+     */
+    private fun hasten(current: Instant?, schedule: SummarySchedulePolicy, now: Instant): AiStory {
+        val due = dueAt(schedule, now)
+        val earliest = if (due != null && current != null) minOf(current, due) else due
+
+        return copy(summaryDueAt = earliest, version = version, now = updatedAt)
+    }
+
+    private fun reschedule(schedule: SummarySchedulePolicy, now: Instant): AiStory {
+        return copy(summaryDueAt = dueAt(schedule, now), version = version, now = updatedAt)
+    }
+
+    private fun dueAt(schedule: SummarySchedulePolicy, now: Instant): Instant? {
+        return schedule.dueAt(
+            pendingCount = pendingCount,
+            oldestPendingAt = oldestPendingAt,
+            latestVersionAt = latestVersionAt,
+            now = now
+        )
+    }
+
+    private fun requireNotMerged() {
+        require(!merged) { "흡수된 story의 상태는 바꿀 수 없습니다: ${storyId.value}" }
     }
 
     private fun copy(
         keywords: List<AiKeyword> = this.keywords,
         articleCount: Int = this.articleCount,
+        sourceVersion: Long = this.sourceVersion,
         latestVersion: Long = this.latestVersion,
         latestVersionAt: Instant? = this.latestVersionAt,
         summarizedKeywords: List<AiKeyword> = this.summarizedKeywords,
+        lastSeq: Long = this.lastSeq,
+        summarizedThroughSeq: Long = this.summarizedThroughSeq,
         pendingCount: Int = this.pendingCount,
         oldestPendingAt: Instant? = this.oldestPendingAt,
+        summaryDueAt: Instant? = this.summaryDueAt,
         mergedInto: StoryId? = this.mergedInto,
-        updatedAt: Instant
+        version: Long = this.version + 1,
+        now: Instant
     ): AiStory {
         return AiStory(
             storyId = storyId,
             keywords = keywords,
             articleCount = articleCount,
+            sourceVersion = sourceVersion,
             latestVersion = latestVersion,
             latestVersionAt = latestVersionAt,
             summarizedKeywords = summarizedKeywords,
+            lastSeq = lastSeq,
+            summarizedThroughSeq = summarizedThroughSeq,
             pendingCount = pendingCount,
             oldestPendingAt = oldestPendingAt,
+            summaryDueAt = summaryDueAt,
             mergedInto = mergedInto,
-            version = version + 1,
-            updatedAt = updatedAt
+            version = version,
+            updatedAt = now
         )
     }
 
     companion object {
 
-        fun open(
-            storyId: StoryId,
-            keywords: List<AiKeyword>,
-            articleCount: Int,
-            attachedAt: Instant,
-            now: Instant
-        ): AiStory {
-            require(keywords.isNotEmpty()) { "story 키워드는 하나 이상이어야 합니다" }
-            require(articleCount >= 1) { "story 기사 수는 1 이상이어야 합니다: $articleCount" }
-
+        /**
+         * 기사가 아직 없는 story를 여는 함수.
+         */
+        fun open(storyId: StoryId, snapshot: StorySnapshot, now: Instant): AiStory {
             return AiStory(
                 storyId = storyId,
-                keywords = keywords.distinct(),
-                articleCount = articleCount,
+                keywords = snapshot.keywords.distinct(),
+                articleCount = snapshot.articleCount,
+                sourceVersion = snapshot.sourceVersion,
                 latestVersion = 0,
                 latestVersionAt = null,
                 summarizedKeywords = emptyList(),
-                pendingCount = 1,
-                oldestPendingAt = attachedAt,
+                lastSeq = 0,
+                summarizedThroughSeq = 0,
+                pendingCount = 0,
+                oldestPendingAt = null,
+                summaryDueAt = null,
                 mergedInto = null,
                 version = 1,
                 updatedAt = now
@@ -221,11 +280,15 @@ class AiStory private constructor(
                 storyId = storyId,
                 keywords = emptyList(),
                 articleCount = 0,
+                sourceVersion = 0,
                 latestVersion = 0,
                 latestVersionAt = null,
                 summarizedKeywords = emptyList(),
+                lastSeq = 0,
+                summarizedThroughSeq = 0,
                 pendingCount = 0,
                 oldestPendingAt = null,
+                summaryDueAt = null,
                 mergedInto = mergedInto,
                 version = 1,
                 updatedAt = now
@@ -236,11 +299,15 @@ class AiStory private constructor(
             storyId: StoryId,
             keywords: List<AiKeyword>,
             articleCount: Int,
+            sourceVersion: Long,
             latestVersion: Long,
             latestVersionAt: Instant?,
             summarizedKeywords: List<AiKeyword>,
+            lastSeq: Long,
+            summarizedThroughSeq: Long,
             pendingCount: Int,
             oldestPendingAt: Instant?,
+            summaryDueAt: Instant?,
             mergedInto: StoryId?,
             version: Long,
             updatedAt: Instant
@@ -249,22 +316,19 @@ class AiStory private constructor(
                 storyId = storyId,
                 keywords = keywords,
                 articleCount = articleCount,
+                sourceVersion = sourceVersion,
                 latestVersion = latestVersion,
                 latestVersionAt = latestVersionAt,
                 summarizedKeywords = summarizedKeywords,
+                lastSeq = lastSeq,
+                summarizedThroughSeq = summarizedThroughSeq,
                 pendingCount = pendingCount,
                 oldestPendingAt = oldestPendingAt,
+                summaryDueAt = summaryDueAt,
                 mergedInto = mergedInto,
                 version = version,
                 updatedAt = updatedAt
             )
-        }
-
-        private fun union(
-            base: List<AiKeyword>,
-            added: List<AiKeyword>
-        ): List<AiKeyword> {
-            return (base + added).distinct()
         }
 
         private fun minOfNullable(current: Instant?, candidate: Instant): Instant {

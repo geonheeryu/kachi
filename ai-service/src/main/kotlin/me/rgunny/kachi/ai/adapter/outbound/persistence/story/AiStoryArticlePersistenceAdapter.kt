@@ -6,6 +6,8 @@ import me.rgunny.kachi.ai.application.port.outbound.story.AiStoryArticlePersiste
 import me.rgunny.kachi.ai.application.port.outbound.story.model.RecordStoryArticleOutcome
 import me.rgunny.kachi.ai.domain.story.AiStory
 import me.rgunny.kachi.ai.domain.story.AiStoryArticle
+import me.rgunny.kachi.ai.domain.story.AiStoryArticleStatus
+import me.rgunny.kachi.ai.domain.story.PendingArticles
 import me.rgunny.kachi.ai.domain.story.StoryId
 import me.rgunny.kachi.ai.domain.story.StoryTitleKey
 import org.springframework.dao.DuplicateKeyException
@@ -70,9 +72,14 @@ class AiStoryArticlePersistenceAdapter(
         }
     }
 
-    override suspend fun findPendingByStory(storyId: StoryId, limit: Int): List<AiStoryArticle> {
-        val query = Query(AiStoryArticleMongoDocument.pendingOf(storyId))
-            .with(Sort.by(Sort.Direction.ASC, "attachedAt"))
+    override suspend fun findActive(
+        storyId: StoryId,
+        afterSeq: Long,
+        throughSeq: Long,
+        limit: Int
+    ): List<AiStoryArticle> {
+        val query = Query(AiStoryArticleMongoDocument.activeAfter(storyId, afterSeq).lte(throughSeq))
+            .with(Sort.by(Sort.Direction.ASC, "seq"))
             .limit(limit)
 
         return mongoTemplate.find(query, AiStoryArticleMongoDocument::class.java)
@@ -81,10 +88,24 @@ class AiStoryArticlePersistenceAdapter(
             .map { it.toDomain() }
     }
 
+    override suspend fun measurePending(storyId: StoryId, afterSeq: Long): PendingArticles {
+        val pending = Query(AiStoryArticleMongoDocument.activeAfter(storyId, afterSeq))
+        val count = mongoTemplate.count(pending, AiStoryArticleMongoDocument::class.java).awaitSingle()
+        val oldest = mongoTemplate.findOne(
+            Query(AiStoryArticleMongoDocument.activeAfter(storyId, afterSeq))
+                .with(Sort.by(Sort.Direction.ASC, "attachedAt"))
+                .limit(1),
+            AiStoryArticleMongoDocument::class.java
+        ).awaitSingleOrNull()
+
+        return PendingArticles(count = count.toInt(), oldestAttachedAt = oldest?.attachedAt)
+    }
+
     override suspend fun existsTitle(storyId: StoryId, titleKey: StoryTitleKey): Boolean {
         val query = Query(
             Criteria.where("storyId").`is`(storyId.value)
                 .and("titleKey").`is`(titleKey.value)
+                .and("status").`is`(AiStoryArticleStatus.ACTIVE.name)
         )
 
         return mongoTemplate.exists(query, AiStoryArticleMongoDocument::class.java).awaitSingle()

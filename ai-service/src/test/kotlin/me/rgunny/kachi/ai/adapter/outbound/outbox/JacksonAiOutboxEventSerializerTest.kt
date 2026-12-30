@@ -3,7 +3,6 @@ package me.rgunny.kachi.ai.adapter.outbound.outbox
 import me.rgunny.kachi.ai.application.port.outbound.outbox.model.StoryQuarantinedEvent
 import me.rgunny.kachi.ai.application.port.outbound.outbox.model.StorySplitRequestedEvent
 import me.rgunny.kachi.ai.application.port.outbound.outbox.model.StorySummaryCreatedEvent
-import me.rgunny.kachi.ai.domain.summary.StoryDevelopmentKind
 import me.rgunny.kachi.ai.fixture.AiTestFixture
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
@@ -53,8 +52,12 @@ class JacksonAiOutboxEventSerializerTest {
     @Test
     @DisplayName("분리 요청 이벤트를 schemaVersion 2 계약대로 직렬화하고 summaryId를 싣지 않는다")
     fun serializeStorySplitRequested() {
-        val summary = AiTestFixture.storySummary(version = 2, developmentKind = StoryDevelopmentKind.NEW_STORY)
-        val event = StorySplitRequestedEvent.from(summary)
+        val event = StorySplitRequestedEvent(
+            storyId = AiTestFixture.STORY_ID.value,
+            firstSeq = 7,
+            newsIds = listOf(AiTestFixture.NEWS_ID),
+            requestedAt = AiTestFixture.NOW
+        )
 
         val payload = parse(serializer.serialize(event))
 
@@ -62,7 +65,7 @@ class JacksonAiOutboxEventSerializerTest {
         assertFalse(payload.containsKey("summaryId"))
         assertEquals(StorySplitRequestedEvent.SCHEMA_VERSION, payload["schemaVersion"])
         assertEquals(event.eventKey, payload["requestId"])
-        assertEquals("split:${AiTestFixture.STORY_ID.value}:2", payload["requestId"])
+        assertEquals("split:${AiTestFixture.STORY_ID.value}:7", payload["requestId"])
         assertEquals(AiTestFixture.STORY_ID.value.toString(), payload["storyId"])
         assertEquals(listOf(AiTestFixture.NEWS_ID.toString()), payload["newsIds"])
         assertEquals("2026-06-03T00:00:00Z", payload["requestedAt"])

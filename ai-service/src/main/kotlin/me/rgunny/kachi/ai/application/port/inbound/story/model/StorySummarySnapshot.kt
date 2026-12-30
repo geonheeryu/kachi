@@ -6,7 +6,6 @@ import me.rgunny.kachi.ai.domain.summary.StoryDevelopmentKind
 import me.rgunny.kachi.ai.domain.summary.StorySummary
 import me.rgunny.kachi.ai.domain.summary.StorySummaryId
 import java.time.Instant
-import java.util.UUID
 
 /**
  * 조회 응답이 쓰는 story 요약 버전 스냅샷.
@@ -16,7 +15,9 @@ data class StorySummarySnapshot(
     val storyId: StoryId,
     val version: Long,
     val keywords: List<String>,
-    val newNewsIds: List<UUID>,
+    val fromSeq: Long,
+    val throughSeq: Long,
+    val newArticleCount: Int,
     val sourceNewsCount: Int,
     val title: String,
     val content: String,
@@ -35,7 +36,9 @@ data class StorySummarySnapshot(
                 storyId = summary.storyId,
                 version = summary.version,
                 keywords = summary.keywords.map { it.value },
-                newNewsIds = summary.newNewsIds,
+                fromSeq = summary.fromSeq,
+                throughSeq = summary.throughSeq,
+                newArticleCount = summary.newArticleCount,
                 sourceNewsCount = summary.sourceNewsCount,
                 title = summary.title,
                 content = summary.content,

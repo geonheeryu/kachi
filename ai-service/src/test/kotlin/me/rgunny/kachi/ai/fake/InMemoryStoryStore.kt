@@ -9,6 +9,8 @@ import me.rgunny.kachi.ai.application.port.outbound.summary.StorySummaryPersiste
 import me.rgunny.kachi.ai.domain.outbox.AiOutbox
 import me.rgunny.kachi.ai.domain.story.AiStory
 import me.rgunny.kachi.ai.domain.story.AiStoryArticle
+import me.rgunny.kachi.ai.domain.story.AiStoryArticleStatus
+import me.rgunny.kachi.ai.domain.story.PendingArticles
 import me.rgunny.kachi.ai.domain.story.StoryId
 import me.rgunny.kachi.ai.domain.story.StoryTitleKey
 import me.rgunny.kachi.ai.domain.summary.StoryDevelopmentKind
@@ -61,7 +63,8 @@ class InMemoryStoryStore :
         absorbed: AiStory,
         expectedAbsorbedVersion: Long,
         absorbing: AiStory,
-        expectedAbsorbingVersion: Long
+        expectedAbsorbingVersion: Long,
+        seqOffset: Long
     ): Boolean {
         mergeResult?.let { return it }
         if (stories[absorbed.storyId]?.version != expectedAbsorbedVersion) {
@@ -74,7 +77,11 @@ class InMemoryStoryStore :
         stories[absorbed.storyId] = absorbed
         stories[absorbing.storyId] = absorbing
         articles.replaceAll { _, article ->
-            if (article.storyId == absorbed.storyId && article.pending) article.reassign(absorbing.storyId) else article
+            if (article.activeIn(absorbed.storyId, absorbed.summarizedThroughSeq)) {
+                article.moved(absorbing.storyId, article.seq + seqOffset)
+            } else {
+                article
+            }
         }
 
         return true
@@ -111,15 +118,26 @@ class InMemoryStoryStore :
         return RecordStoryArticleOutcome.RECORDED
     }
 
-    override suspend fun findPendingByStory(storyId: StoryId, limit: Int): List<AiStoryArticle> {
+    override suspend fun findActive(
+        storyId: StoryId,
+        afterSeq: Long,
+        throughSeq: Long,
+        limit: Int
+    ): List<AiStoryArticle> {
         return articles.values
-            .filter { it.storyId == storyId && it.pending }
-            .sortedBy { it.attachedAt }
+            .filter { it.activeIn(storyId, afterSeq) && it.seq <= throughSeq }
+            .sortedBy { it.seq }
             .take(limit)
     }
 
+    override suspend fun measurePending(storyId: StoryId, afterSeq: Long): PendingArticles {
+        val pending = articles.values.filter { it.activeIn(storyId, afterSeq) }
+
+        return PendingArticles(count = pending.size, oldestAttachedAt = pending.minOfOrNull { it.attachedAt })
+    }
+
     override suspend fun existsTitle(storyId: StoryId, titleKey: StoryTitleKey): Boolean {
-        return articles.values.any { it.storyId == storyId && it.titleKey == titleKey }
+        return articles.values.any { it.activeIn(storyId, afterSeq = 0) && it.titleKey == titleKey }
     }
 
     override suspend fun findLatest(storyId: StoryId): StorySummary? {
@@ -152,18 +170,31 @@ class InMemoryStoryStore :
         if (stories[story.storyId]?.version != expectedStoryVersion) {
             return false
         }
-        val pendingTargets = summary.newNewsIds.filter { articles[it]?.pending == true }
-        if (pendingTargets.size != summary.newNewsIds.size) {
-            return false
-        }
 
-        pendingTargets.forEach { newsId ->
-            articles[newsId] = articles.getValue(newsId).summarizedIn(summary.version)
-        }
         stories[story.storyId] = story
         summaries += summary
         this.outboxes += outboxes
 
         return true
+    }
+
+    private fun AiStoryArticle.activeIn(storyId: StoryId, afterSeq: Long): Boolean {
+        return this.storyId == storyId && status == AiStoryArticleStatus.ACTIVE && seq > afterSeq
+    }
+
+    private fun AiStoryArticle.moved(storyId: StoryId, seq: Long): AiStoryArticle {
+        return AiStoryArticle.restore(
+            newsId = newsId,
+            storyId = storyId,
+            seq = seq,
+            source = source,
+            title = title,
+            excerpt = excerpt,
+            url = url,
+            publishedAt = publishedAt,
+            collectedAt = collectedAt,
+            attachedAt = attachedAt,
+            status = status
+        )
     }
 }

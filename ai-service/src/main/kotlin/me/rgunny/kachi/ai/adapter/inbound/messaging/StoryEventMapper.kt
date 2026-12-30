@@ -5,6 +5,7 @@ import me.rgunny.kachi.ai.application.port.inbound.story.model.ApplyStoryMergeCo
 import me.rgunny.kachi.ai.application.port.inbound.story.model.RecordStoryArticleCommand
 import me.rgunny.kachi.ai.domain.keyword.AiKeyword
 import me.rgunny.kachi.ai.domain.story.StoryId
+import me.rgunny.kachi.ai.domain.story.StorySnapshot
 import me.rgunny.kachi.story.contract.StoryArticleAttachedEvent
 import me.rgunny.kachi.story.contract.StoryArticleSource
 import me.rgunny.kachi.story.contract.StoryMergedEvent
@@ -28,8 +29,7 @@ object StoryEventMapper {
             url = event.url,
             publishedAt = event.publishedAt,
             collectedAt = event.collectedAt,
-            storyKeywords = event.storyKeywords.map(AiKeyword::of),
-            storyArticleCount = event.storyArticleCount,
+            snapshot = snapshotOf(event.storyVersion, event.storyKeywords, event.storyArticleCount),
             attachedAt = event.attachedAt
         )
     }
@@ -42,7 +42,16 @@ object StoryEventMapper {
         return ApplyStoryMergeCommand(
             storyId = StoryId.of(UUID.fromString(event.storyId)),
             mergedStoryId = StoryId.of(UUID.fromString(event.mergedStoryId)),
+            snapshot = snapshotOf(event.storyVersion, event.storyKeywords, event.storyArticleCount),
             mergedAt = event.mergedAt
+        )
+    }
+
+    private fun snapshotOf(version: Long, keywords: List<String>, articleCount: Int): StorySnapshot {
+        return StorySnapshot(
+            sourceVersion = version,
+            keywords = keywords.map(AiKeyword::of),
+            articleCount = articleCount
         )
     }
 

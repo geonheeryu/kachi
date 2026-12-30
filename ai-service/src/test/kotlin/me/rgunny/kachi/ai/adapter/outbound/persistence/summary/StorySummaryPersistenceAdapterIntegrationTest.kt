@@ -13,6 +13,7 @@ import me.rgunny.kachi.ai.adapter.outbound.persistence.story.AiStoryArticlePersi
 import me.rgunny.kachi.ai.adapter.outbound.persistence.story.AiStoryMongoDocument
 import me.rgunny.kachi.ai.adapter.outbound.persistence.story.AiStoryPersistenceAdapter
 import me.rgunny.kachi.ai.domain.story.AiStory
+import me.rgunny.kachi.ai.domain.story.PendingArticles
 import me.rgunny.kachi.ai.domain.summary.StoryDevelopmentKind
 import me.rgunny.kachi.ai.domain.summary.StorySummary
 import me.rgunny.kachi.ai.fixture.AiTestFixture
@@ -65,14 +66,14 @@ class StorySummaryPersistenceAdapterIntegrationTest : PersistenceAdapterIntegrat
     }
 
     @Test
-    @DisplayName("버전·기사 마킹·story 전이·outbox를 한 트랜잭션으로 쓴다")
+    @DisplayName("버전·story 전이·outbox를 한 트랜잭션으로 쓴다")
     fun saveVersionAtomically() = runBlocking {
         val story = seedStoryWithArticle()
         val summary = AiTestFixture.storySummary()
 
         val saved = adapter.saveVersion(
             summary = summary,
-            story = story.summarized(1, null, AiTestFixture.NOW),
+            story = story.summarized(1, PendingArticles.NONE, AiTestFixture.SCHEDULE, AiTestFixture.NOW),
             expectedStoryVersion = story.version,
             outboxes = listOf(AiTestFixture.outbox(eventKey = "${summary.storyId.value}:1"))
         )
@@ -80,7 +81,7 @@ class StorySummaryPersistenceAdapterIntegrationTest : PersistenceAdapterIntegrat
         assertTrue(saved)
         assertEquals(1, adapter.findLatest(AiTestFixture.STORY_ID)?.version)
         assertEquals(0, storyAdapter.findByStoryId(AiTestFixture.STORY_ID)?.pendingCount)
-        assertTrue(articleAdapter.findPendingByStory(AiTestFixture.STORY_ID, 10).isEmpty())
+        assertEquals(1, storyAdapter.findByStoryId(AiTestFixture.STORY_ID)?.summarizedThroughSeq)
         assertEquals(1, outboxes.findAll().size)
     }
 
@@ -90,84 +91,48 @@ class StorySummaryPersistenceAdapterIntegrationTest : PersistenceAdapterIntegrat
         val story = seedStoryWithArticle()
         val first = adapter.saveVersion(
             summary = AiTestFixture.storySummary(),
-            story = story.summarized(1, null, AiTestFixture.NOW),
+            story = story.summarized(1, PendingArticles.NONE, AiTestFixture.SCHEDULE, AiTestFixture.NOW),
             expectedStoryVersion = story.version,
             outboxes = emptyList()
         )
         assertTrue(first)
+        val v1 = storyAdapter.findByStoryId(AiTestFixture.STORY_ID)!!
         articleAdapter.attach(
-            article = AiTestFixture.storyArticle(newsId = UUID.fromString("018f0000-0000-7000-8000-000000000601")),
-            story = storyAdapter.findByStoryId(AiTestFixture.STORY_ID)!!
-                .accept(story.keywords, 2, AiTestFixture.NOW, AiTestFixture.NOW),
-            expectedVersion = storyAdapter.findByStoryId(AiTestFixture.STORY_ID)!!.version
+            article = AiTestFixture.storyArticle(
+                newsId = UUID.fromString("018f0000-0000-7000-8000-000000000601"),
+                seq = v1.nextSeq
+            ),
+            story = v1.accept(null, AiTestFixture.NOW, AiTestFixture.SCHEDULE, AiTestFixture.NOW),
+            expectedVersion = v1.version
         )
         val current = storyAdapter.findByStoryId(AiTestFixture.STORY_ID)!!
 
         val second = adapter.saveVersion(
-            summary = AiTestFixture.storySummary(
-                newNewsIds = listOf(UUID.fromString("018f0000-0000-7000-8000-000000000601"))
-            ),
-            story = current.summarized(1, null, AiTestFixture.NOW),
+            summary = AiTestFixture.storySummary(fromSeq = 2),
+            story = current.summarized(2, PendingArticles.NONE, AiTestFixture.SCHEDULE, AiTestFixture.NOW),
             expectedStoryVersion = current.version,
             outboxes = emptyList()
         )
 
         assertFalse(second)
-        assertEquals(1, articleAdapter.findPendingByStory(AiTestFixture.STORY_ID, 10).size)
+        assertEquals(1, storyAdapter.findByStoryId(AiTestFixture.STORY_ID)?.summarizedThroughSeq)
     }
 
     @Test
-    @DisplayName("story CAS가 어긋나면 요약과 마킹까지 되돌린다")
+    @DisplayName("story CAS가 어긋나면 요약까지 되돌린다")
     fun rollbackOnStoryCasMiss() = runBlocking {
         val story = seedStoryWithArticle()
 
         val saved = adapter.saveVersion(
             summary = AiTestFixture.storySummary(),
-            story = story.summarized(1, null, AiTestFixture.NOW),
+            story = story.summarized(1, PendingArticles.NONE, AiTestFixture.SCHEDULE, AiTestFixture.NOW),
             expectedStoryVersion = story.version + 7,
             outboxes = emptyList()
         )
 
         assertFalse(saved)
         assertTrue(adapter.findByStory(AiTestFixture.STORY_ID, 10).isEmpty())
-        assertEquals(1, articleAdapter.findPendingByStory(AiTestFixture.STORY_ID, 10).size)
-    }
-
-    @Test
-    @DisplayName("이미 마킹된 기사가 섞이면 아무것도 쓰지 않는다")
-    fun rollbackOnMarkingMismatch() = runBlocking {
-        val story = seedStoryWithArticle()
-        val first = adapter.saveVersion(
-            summary = AiTestFixture.storySummary(),
-            story = story.summarized(1, null, AiTestFixture.NOW),
-            expectedStoryVersion = story.version,
-            outboxes = emptyList()
-        )
-        assertTrue(first)
-        val current = storyAdapter.findByStoryId(AiTestFixture.STORY_ID)!!
-
-        // 마킹 수가 어긋나는 v2(같은 기사 NEWS_ID 재수록)
-        val second = adapter.saveVersion(
-            summary = AiTestFixture.storySummary(version = 2, sourceNewsCount = 2),
-            story = AiStory.restore(
-                storyId = current.storyId,
-                keywords = current.keywords,
-                articleCount = current.articleCount,
-                latestVersion = 2,
-                latestVersionAt = AiTestFixture.NOW,
-                summarizedKeywords = current.keywords,
-                pendingCount = 0,
-                oldestPendingAt = null,
-                mergedInto = null,
-                version = current.version + 1,
-                updatedAt = AiTestFixture.NOW
-            ),
-            expectedStoryVersion = current.version,
-            outboxes = emptyList()
-        )
-
-        assertFalse(second)
-        assertEquals(1, adapter.findByStory(AiTestFixture.STORY_ID, 10).size)
+        assertEquals(0, storyAdapter.findByStoryId(AiTestFixture.STORY_ID)?.summarizedThroughSeq)
     }
 
     @Test
@@ -176,17 +141,17 @@ class StorySummaryPersistenceAdapterIntegrationTest : PersistenceAdapterIntegrat
         val story = seedStoryWithArticle()
         adapter.saveVersion(
             summary = AiTestFixture.storySummary(),
-            story = story.summarized(1, null, AiTestFixture.NOW),
+            story = story.summarized(1, PendingArticles.NONE, AiTestFixture.SCHEDULE, AiTestFixture.NOW),
             expectedStoryVersion = story.version,
             outboxes = emptyList()
         )
         val newsId2 = UUID.fromString("018f0000-0000-7000-8000-000000000602")
         val v1 = storyAdapter.findByStoryId(AiTestFixture.STORY_ID)!!
-        val accepted = v1.accept(v1.keywords, 2, AiTestFixture.NOW, AiTestFixture.NOW)
-        articleAdapter.attach(AiTestFixture.storyArticle(newsId = newsId2), accepted, v1.version)
+        val accepted = v1.accept(null, AiTestFixture.NOW, AiTestFixture.SCHEDULE, AiTestFixture.NOW)
+        articleAdapter.attach(AiTestFixture.storyArticle(newsId = newsId2, seq = 2), accepted, v1.version)
         adapter.saveVersion(
-            summary = AiTestFixture.storySummary(version = 2, newNewsIds = listOf(newsId2), sourceNewsCount = 2),
-            story = accepted.summarized(1, null, AiTestFixture.NOW),
+            summary = AiTestFixture.storySummary(version = 2, fromSeq = 2, sourceNewsCount = 2),
+            story = accepted.summarized(2, PendingArticles.NONE, AiTestFixture.SCHEDULE, AiTestFixture.NOW),
             expectedStoryVersion = accepted.version,
             outboxes = emptyList()
         )

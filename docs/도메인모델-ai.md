@@ -59,37 +59,44 @@ ai-service가 요약 대상으로 추적하는 story의 상태다. 요약 시점
 #### 속성(Attributes)
 
 - `storyId`: `StoryId` story-service가 매긴 식별자
-- `keywords`: `List<AiKeyword>` story에 붙은 키워드
-- `articleCount`: story의 기사 수
+- `keywords`: `List<AiKeyword>` / `articleCount`: 반영한 스냅샷의 키워드와 기사 수
+- `sourceVersion`: 반영한 스냅샷의 버전 (자리표시는 0)
 - `latestVersion`: 마지막으로 만든 요약 버전 (요약이 없으면 0) / `latestVersionAt`: 그 시각
 - `summarizedKeywords`: 마지막 버전에 실린 키워드 (요약이 없으면 빈 목록)
+- `lastSeq`: 기사에 매긴 마지막 일련번호 / `summarizedThroughSeq`: 요약이 지나간 마지막 일련번호(워터마크)
 - `pendingCount`: 미요약 기사 수 / `oldestPendingAt`: 가장 오래된 미요약 기사의 `attachedAt`
+- `summaryDueAt`: 이 story를 요약할 시각 (요약할 것이 없으면 null)
 - `mergedInto`: `StoryId?` 이 story를 흡수한 story (흡수되지 않았으면 null)
 - `version`: 저장 CAS의 기대값. 전이마다 1씩 커진다
 - `updatedAt`: 갱신 시각
-- 파생: `nextVersion`(`latestVersion + 1`), `merged`
+- 파생: `nextVersion`(`latestVersion + 1`), `nextSeq`(`lastSeq + 1`), `merged`
 
 #### 행위(Behaviors)
 
-- `static open(storyId, keywords, articleCount, attachedAt, now)`: 첫 기사로 story를 연다. 미요약 수는 1이다
+- `static open(storyId, snapshot, now)`: 기사가 없는 story를 연다
 - `static trackMerged(storyId, mergedInto, now)`: 기사 사본 없이 흡수 사실만 기록하는 자리표시를 만든다
 - `static restore(...)`: 저장소 snapshot을 복원한다
-- `accept(keywords, articleCount, attachedAt, now)`: 기사 스냅샷 하나를 받아 미요약 수를 올린다
-- `acceptRepeated(keywords, articleCount, now)`: 같은 제목이 이미 있는 기사를 받는다. 미요약 수는 그대로다
+- `accept(snapshot, attachedAt, schedule, now)`: 미요약 기사 하나를 `nextSeq`로 받는다
+- `acceptRepeated(keywords, snapshot, now)`: 같은 제목이 이미 있는 기사 하나를 `nextSeq`로 받는다. 미요약 수와 예정 시각은 그대로다
 - `addsKeyword(keywords)`: 만들었거나 만들 요약 버전에 실리지 않는 키워드가 있는지 판정한다
-- `summarized(summarizedCount, remainingOldestPendingAt, now)`: 요약 한 버전이 만들어진 뒤의 상태로 옮긴다
+- `summarized(throughSeq, remaining, schedule, now)`: `throughSeq`까지의 기사로 요약 한 버전을 만든 뒤의 상태로 옮긴다
 - `mergeInto(target, now)`: 이 story가 `target`에 흡수된 것으로 표시한다
-- `absorb(movedPendingCount, movedOldestPendingAt, mergedKeywords, now)`: 흡수된 story의 미요약 기사와 키워드를 넘겨받는다
+- `absorb(absorbed, snapshot, schedule, now)`: 흡수된 story의 워터마크 위 기사를 이어지는 일련번호로 넘겨받는다
+- `seqOffsetOf(absorbed)`: 흡수된 story에서 옮겨 오는 기사의 일련번호에 더할 값을 답한다
 
 #### 규칙(Rules)
 
-- `open`으로 여는 story는 키워드가 하나 이상이고 기사 수가 1 이상이다.
-- 키워드와 기사 수는 이벤트가 실어 온 스냅샷의 합집합과 최댓값으로만 자란다.
+- 기사의 일련번호는 story마다 1부터 1씩 커진다. 저장소 unique index가 같은 번호를 두 번 쓰지 못하게 한다.
+- 미요약 기사는 일련번호가 워터마크보다 크고 상태가 `ACTIVE`인 기사다.
+- 키워드와 기사 수는 스냅샷의 버전이 `sourceVersion`보다 높을 때만 그 스냅샷으로 바뀐다.
+- 흡수된 story로 온 이벤트의 스냅샷은 흡수한 story에 반영하지 않는다.
+- 기사 기록과 병합은 `summaryDueAt`을 앞당기기만 한다. 요약 버전을 만들면 새로 계산한다.
+- 옮긴 기사의 일련번호는 `흡수한 story의 lastSeq + (옛 일련번호 - 흡수된 story의 워터마크)`다.
 - 흡수된 story는 기사를 받지 않고 다른 story를 흡수하지도 않는다.
 - story는 자신에게 흡수될 수 없다.
 - 새 키워드가 붙은 기사는 요약에서 뺄 수 없다.
 - 새 키워드는 story에 없던 키워드와, 병합으로 들어왔으나 아직 이 story의 버전에 실리지 않은 키워드다. 미요약 기사가 있으면 다음 버전이 story의 키워드를 모두 싣는다.
-- 요약된 기사 수는 1 이상 미요약 수 이하여야 한다.
+- 요약은 워터마크를 앞으로만 옮기고 `lastSeq`를 넘지 못한다.
 - 남은 미요약이 0일 때만 `oldestPendingAt`이 null이다.
 - 자리표시는 키워드가 비어 있고 기사 수와 미요약 수가 0이다. `story.merged`가 흡수된 story의 기사보다 먼저 온 경우에 만든다.
 
@@ -106,21 +113,57 @@ story에 붙은 기사의 사본이다.
 - `storyId`: `StoryId` 소속 story
 - `source` / `title` / `excerpt` / `url`: 출처, 제목, 발췌문, URL (제목과 발췌문은 trim 저장)
 - `publishedAt`: 발행 시각 / `collectedAt`: 수집 시각 / `attachedAt`: story에 붙은 시각
-- `summarizedInVersion`: 이 기사가 실린 요약 버전 (실리지 않았으면 null)
-- `repeated`: 같은 story에 같은 제목이 이미 있어 요약하지 않는 기사인지
-- 파생: `pending`(버전에 실리지 않았고 요약에서 빼지도 않음), `titleKey`(`StoryTitleKey`)
+- `seq`: story 안의 일련번호
+- `status`: `AiStoryArticleStatus`
+- 파생: `titleKey`(`StoryTitleKey`)
 
 #### 행위(Behaviors)
 
-- `static create(...)`: 미요약 상태로 만든다 / `static restore(...)`: 저장소 snapshot을 복원한다
-- `markRepeated()`: 같은 제목이 이미 있는 기사로 표시한다
-- `summarizedIn(version)`: 요약 버전에 실린 것으로 표시한다
-- `reassign(storyId)`: 소속 story를 바꾼 사본을 돌려준다. 병합의 기사 이동은 저장소가 한 번의 update로 처리하고 이 메서드를 거치지 않는다
+- `static create(...)`: `ACTIVE`로 만든다 / `static restore(...)`: 저장소 snapshot을 복원한다
+- `markRepeated()`: 같은 제목이 이미 있는 기사(`REPEATED`)로 표시한다
 
 #### 규칙(Rules)
 
 - `source`·`title`·`excerpt`·`url`은 빈 값일 수 없다.
-- 미요약 기사만 버전에 싣고, 요약에서 빼고, 소속을 옮긴다.
+- 일련번호는 1 이상이다.
+- 같은 제목의 기사는 `ACTIVE`인 기사와만 비교한다.
+- 병합은 워터마크 위의 `ACTIVE` 기사만 옮기고, `REPEATED` 기사는 흡수된 story에 남긴다.
+
+### 기사 상태(AiStoryArticleStatus)
+
+_Enum_
+
+- `ACTIVE`: 요약에 싣는 기사다. 워터마크 위면 미요약이고 아래면 요약됐다
+- `REPEATED`: 같은 story에 같은 제목이 이미 있어 저장만 하는 기사다. 일련번호는 받는다
+
+### story 스냅샷(StorySnapshot)
+
+_Value Object_
+
+- `sourceVersion`(0 이상) / `keywords`(하나 이상) / `articleCount`(1 이상): 이벤트가 실어 온 한 시점의 story 상태
+
+### 미요약 기사(PendingArticles)
+
+_Value Object_
+
+- `count` / `oldestAttachedAt`: 미요약 기사 수와 가장 이른 붙은 시각. 수가 0일 때만 시각이 null이다
+
+### 요약 예정 시각 정책(SummarySchedulePolicy)
+
+_Value Object_
+
+- `minNewArticles` / `minInterval` / `maxWait` / `firstMaxWait`: 바로 요약하는 미요약 수, 버전 사이의 최소 간격, 마지막 버전 뒤의 대기 상한, 첫 버전의 대기 상한
+- `dueAt(pendingCount, oldestPendingAt, latestVersionAt, now)`: 요약할 시각을 답한다
+
+| 상태 | 요약할 시각 |
+| --- | --- |
+| 미요약 0건 | null |
+| 버전이 없고 미요약이 `minNewArticles` 이상 | 계산 시각 |
+| 버전이 없고 미요약이 `minNewArticles` 미만 | `oldestPendingAt` + `firstMaxWait` |
+| 버전이 있고 미요약이 `minNewArticles` 이상 | `latestVersionAt` + `minInterval` |
+| 버전이 있고 미요약이 `minNewArticles` 미만 | `latestVersionAt` + `maxWait` |
+
+- `minInterval`은 0보다 크고 `maxWait` 이하다. `firstMaxWait`는 0보다 크다.
 
 ### 제목 비교 값(StoryTitleKey)
 
@@ -147,7 +190,7 @@ story 하나의 요약 버전 하나다. 직전 버전 요약과 새 기사를 L
 - `id`: `StorySummaryId` 요약 식별자
 - `storyId`: `StoryId` / `version`: story마다 1부터 1씩 커지는 버전
 - `keywords`: `List<AiKeyword>` 요약 시점의 story 키워드
-- `newNewsIds`: `List<UUID>` 이 버전에서 새로 반영된 기사 (중복 제거)
+- `fromSeq` / `throughSeq`: 이 버전이 실은 기사의 일련번호 범위 / `newArticleCount`: 그 범위에서 실린 기사 수
 - `sourceNewsCount`: 이 버전까지 반영된 기사 수 누적
 - `title` / `content`: 요약 제목·본문 (trim 저장)
 - `sentiment`: `NewsSummarySentiment` 감성
@@ -160,7 +203,7 @@ story 하나의 요약 버전 하나다. 직전 버전 요약과 새 기사를 L
 
 #### 행위(Behaviors)
 
-- `static create(...)`: 요약 버전을 생성한다. 키워드와 기사 id 중복을 제거하고 제목·본문을 trim한다
+- `static create(...)`: 요약 버전을 생성한다. 키워드 중복을 제거하고 제목·본문을 trim한다
 - `static restore(...)`: 저장소 snapshot을 복원한다
 - `developmentKindOfNext(judged, content, keywords)`: 이 버전(가장 최근 `DEVELOPMENT` 버전)이 새 버전에 대한 LLM의 판정과 새 버전의 본문·키워드를 받아 새 버전의 전개 종류를 답한다. `DEVELOPMENT`가 아닌 버전에서 부르면 `IllegalStateException`이다
 
@@ -168,7 +211,7 @@ story 하나의 요약 버전 하나다. 직전 버전 요약과 새 기사를 L
 
 - `(storyId, version)`이 멱등 키다. 저장소 unique index가 버전 하나당 문서 하나를 보장한다.
 - 버전은 1 이상이고 첫 버전은 `DEVELOPMENT`여야 한다.
-- 키워드와 새 기사는 하나 이상이어야 하고, 누적 기사 수는 새 기사 수 이상이어야 한다.
+- 키워드는 하나 이상이어야 하고 새 기사 수는 1 이상 일련번호 범위의 크기 이하여야 하며, 누적 기사 수는 새 기사 수 이상이어야 한다.
 - 제목·본문·모델·요청 모델은 빈 값일 수 없다.
 - LLM이 `DEVELOPMENT`로 판정한 새 버전의 본문(trim)이 가장 최근 `DEVELOPMENT` 버전의 본문과 글자까지 같고 새 버전의 키워드가 모두 그 버전에 있으면 새 버전은 `NO_CHANGE`다. 제목은 보지 않고, `NEW_STORY`와 `NO_CHANGE` 판정은 그대로 둔다.
 - 키워드는 `AiKeyword` 값이 같으면 같은 키워드다.
@@ -187,7 +230,7 @@ _Enum_
 - `DEVELOPMENT`: 직전 요약에 없던 정보가 더해졌다. 요약 생성 이벤트를 낸다
 - `NO_CHANGE`: 직전 요약 대비 새 정보가 없다. 이벤트를 내지 않는다
 - 값의 뜻은 LLM의 판정 기준이고 이벤트는 저장값을 따른다. 판정과 다르게 저장하는 경우는 story 요약 규칙에 있다.
-- 세 경우 모두 버전을 저장하고 기사를 실린 것으로 표시한다.
+- 세 경우 모두 버전을 저장하고 워터마크를 옮긴다.
 
 ### 감성(NewsSummarySentiment)
 

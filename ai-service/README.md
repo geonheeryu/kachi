@@ -53,10 +53,19 @@ story-service가 발행한 이벤트를 소비해 story와 기사의 사본을 �
 
 ```text
 story.article.attached -> StoryArticleAttachedKafkaListener
-  -> RecordStoryArticleUseCase: 기사 사본 기록, 미요약 수 증가(새 키워드 없이 같은 제목이 이미 있는 기사는 기록만)
+  -> RecordStoryArticleUseCase: 기사 사본을 story별 일련번호로 기록, 요약 예정 시각 계산(새 키워드 없이 같은 제목이 이미 있는 기사는 기록만)
 story.merged -> StoryMergedKafkaListener
-  -> ApplyStoryMergeUseCase: 흡수된 story의 미요약 기사와 키워드를 흡수한 story로 이동
+  -> ApplyStoryMergeUseCase: 흡수된 story의 미요약 기사를 흡수한 story로 이동, 병합 뒤의 스냅샷 반영
 ```
+
+요약 예정 시각은 `kachi.ai.story-summary`로 정한다.
+
+| 키 | 뜻 | 기본값 |
+| --- | --- | --- |
+| `min-new-articles` | 대기 상한을 기다리지 않고 요약하는 미요약 기사 수 | `3` |
+| `min-interval` | 버전 사이의 최소 간격 | `30m` |
+| `first-max-wait` | 첫 버전의 대기 상한 | `10m` |
+| `max-wait` | 다음 버전의 대기 상한 | `60m` |
 
 소비 설정은 `kachi.ai.consumer` 아래에 있다.
 
@@ -268,7 +277,7 @@ GET /api/v1/admin/ai/story-summaries?storyId={storyId}&limit={limit}
 ```
 
 `limit`은 1 이상 100 이하이고 생략하면 20이다.
-응답 항목에는 `version`, `developmentKind`, `newNewsIds`(이 버전에 새로 실린 기사), `sourceNewsCount`(이 버전까지 누적 기사 수)가 들어 있다.
+응답 항목에는 `version`, `developmentKind`, `fromSeq`·`throughSeq`(이 버전이 실은 기사의 일련번호 범위), `newArticleCount`(그 범위에서 실린 기사 수), `sourceNewsCount`(이 버전까지 누적 기사 수)가 들어 있다.
 
 story 격리 조회와 해제:
 
@@ -292,13 +301,13 @@ POST /api/v1/admin/ai/outboxes/{outboxId}/recover
 
 ## 저장소
 
-`ai-service`는 MongoDB를 사용한다. 요약 버전, 기사 표시, story 상태, outbox를 한 트랜잭션으로 쓰므로 replica set 전제다.
+`ai-service`는 MongoDB를 사용한다. 요약 버전, story 상태, outbox를 한 트랜잭션으로 쓰므로 replica set 전제다.
 
 저장 대상:
 
 - `keyword_expansions`: 원본 키워드별 확장 키워드 결과
 - `ai_runs`: 키워드 확장 실행 기록
-- `stories`, `story_articles`: story-service 이벤트로 만든 story와 기사 사본
+- `stories`, `story_articles`: story-service 이벤트로 만든 story와 기사 사본. 기사는 `(storyId, seq)`가 unique다
 - `story_summaries`: story 요약 버전. `(storyId, version)`이 unique다. 가장 최근 `DEVELOPMENT` 버전은 `(storyId, developmentKind, version)` index로 읽는다
 - `ai_story_quarantines`: story별 연속 실패 누적과 격리 상태
 - `ai_outbox`: 발행 대기 이벤트

@@ -3,7 +3,6 @@ package me.rgunny.kachi.ai.adapter.outbound.persistence.summary
 import kotlinx.coroutines.reactor.awaitSingle
 import kotlinx.coroutines.reactor.awaitSingleOrNull
 import me.rgunny.kachi.ai.adapter.outbound.persistence.outbox.AiOutboxMongoDocument
-import me.rgunny.kachi.ai.adapter.outbound.persistence.story.AiStoryArticleMongoDocument
 import me.rgunny.kachi.ai.adapter.outbound.persistence.story.AiStoryMongoDocument
 import me.rgunny.kachi.ai.application.port.outbound.summary.StorySummaryPersistencePort
 import me.rgunny.kachi.ai.domain.outbox.AiOutbox
@@ -16,7 +15,6 @@ import org.springframework.data.domain.Sort
 import org.springframework.data.mongodb.core.ReactiveMongoTemplate
 import org.springframework.data.mongodb.core.query.Criteria
 import org.springframework.data.mongodb.core.query.Query
-import org.springframework.data.mongodb.core.query.Update
 import org.springframework.stereotype.Component
 import org.springframework.transaction.reactive.TransactionalOperator
 import org.springframework.transaction.reactive.executeAndAwait
@@ -24,8 +22,8 @@ import org.springframework.transaction.reactive.executeAndAwait
 /**
  * story 요약 버전 출력 포트의 MongoDB 구현.
  *
- * 버전 저장은 요약 insert, 기사 마킹, story CAS 교체, outbox insert를 한 트랜잭션으로 묶는다.
- * unique 충돌·CAS 실패·마킹 수 불일치 어느 하나라도 나면 전부 되돌린다.
+ * 버전 저장은 요약 insert, story CAS 교체, outbox insert를 한 트랜잭션으로 묶는다.
+ * unique 충돌이나 CAS 실패가 나면 전부 되돌린다.
  */
 @Component
 class StorySummaryPersistenceAdapter(
@@ -64,21 +62,7 @@ class StorySummaryPersistenceAdapter(
             transactionalOperator.executeAndAwait { transaction ->
                 mongoTemplate.insert(StorySummaryMongoDocument.fromDomain(summary)).awaitSingle()
 
-                // 1. 이 버전의 기사를 미요약에서 마킹으로 바꾼다. 수가 어긋나면 되돌린다(다른 실행의 개입).
-                val marked = mongoTemplate.updateMulti(
-                    Query(
-                        AiStoryArticleMongoDocument.pendingOf(summary.storyId)
-                            .and("_id").`in`(summary.newNewsIds)
-                    ),
-                    Update.update("summarizedInVersion", summary.version),
-                    AiStoryArticleMongoDocument::class.java
-                ).awaitSingle().modifiedCount
-                if (marked != summary.newNewsIds.size.toLong()) {
-                    transaction.setRollbackOnly()
-                    return@executeAndAwait false
-                }
-
-                // 2. story 상태는 version이 기대값일 때만 바뀐다.
+                // story 상태는 version이 기대값일 때만 바뀐다.
                 val replaced = mongoTemplate.findAndReplace(
                     Query(
                         Criteria.where("_id").`is`(story.storyId.value)

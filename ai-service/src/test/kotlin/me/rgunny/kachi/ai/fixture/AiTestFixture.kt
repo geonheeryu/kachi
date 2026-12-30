@@ -42,6 +42,8 @@ import me.rgunny.kachi.ai.domain.run.AiRunTargetType
 import me.rgunny.kachi.ai.domain.story.AiStory
 import me.rgunny.kachi.ai.domain.story.AiStoryArticle
 import me.rgunny.kachi.ai.domain.story.StoryId
+import me.rgunny.kachi.ai.domain.story.StorySnapshot
+import me.rgunny.kachi.ai.domain.story.SummarySchedulePolicy
 import me.rgunny.kachi.ai.domain.summary.NewsSummarySentiment
 import me.rgunny.kachi.ai.domain.summary.StoryDevelopmentKind
 import me.rgunny.kachi.ai.domain.summary.StorySummary
@@ -486,6 +488,29 @@ object AiTestFixture {
 
     const val DEFAULT_QUARANTINE_FAILURE_THRESHOLD = 3
 
+    /** 미요약 3건, 최소 간격 30분, 대기 상한 60분, 첫 버전의 대기 상한 10분. */
+    val SCHEDULE: SummarySchedulePolicy = SummarySchedulePolicy(
+        minNewArticles = 3,
+        minInterval = Duration.ofMinutes(30),
+        maxWait = Duration.ofMinutes(60),
+        firstMaxWait = Duration.ofMinutes(10)
+    )
+
+    fun storySnapshot(
+        sourceVersion: Long = 1,
+        keywords: List<String> = listOf("NVIDIA"),
+        articleCount: Int = 1
+    ): StorySnapshot {
+        return StorySnapshot(
+            sourceVersion = sourceVersion,
+            keywords = keywords.map(AiKeyword::of),
+            articleCount = articleCount
+        )
+    }
+
+    /**
+     * 미요약 기사 하나가 붙은 story를 만드는 함수.
+     */
     fun aiStory(
         storyId: StoryId = STORY_ID,
         keywords: List<String> = listOf("NVIDIA"),
@@ -493,18 +518,16 @@ object AiTestFixture {
         attachedAt: Instant = NOW,
         now: Instant = NOW
     ): AiStory {
-        return AiStory.open(
-            storyId = storyId,
-            keywords = keywords.map(AiKeyword::of),
-            articleCount = articleCount,
-            attachedAt = attachedAt,
-            now = now
-        )
+        val snapshot = storySnapshot(keywords = keywords, articleCount = articleCount)
+
+        return AiStory.open(storyId = storyId, snapshot = snapshot, now = now)
+            .accept(snapshot = snapshot, attachedAt = attachedAt, schedule = SCHEDULE, now = now)
     }
 
     fun storyArticle(
         newsId: UUID = NEWS_ID,
         storyId: StoryId = STORY_ID,
+        seq: Long = 1,
         title: String = "NVIDIA news",
         attachedAt: Instant = NOW,
         collectedAt: Instant = attachedAt.minusSeconds(60)
@@ -512,6 +535,7 @@ object AiTestFixture {
         return AiStoryArticle.create(
             newsId = newsId,
             storyId = storyId,
+            seq = seq,
             source = "GOOGLE",
             title = title,
             excerpt = "$title excerpt",
@@ -526,8 +550,10 @@ object AiTestFixture {
         storyId: StoryId = STORY_ID,
         version: Long = 1,
         keywords: List<String> = listOf("NVIDIA"),
-        newNewsIds: List<UUID> = listOf(NEWS_ID),
-        sourceNewsCount: Int = newNewsIds.size,
+        fromSeq: Long = 1,
+        throughSeq: Long = fromSeq,
+        newArticleCount: Int = 1,
+        sourceNewsCount: Int = newArticleCount,
         content: String = "story 요약 본문",
         developmentKind: StoryDevelopmentKind = StoryDevelopmentKind.DEVELOPMENT,
         createdAt: Instant = NOW
@@ -536,7 +562,9 @@ object AiTestFixture {
             storyId = storyId,
             version = version,
             keywords = keywords.map(AiKeyword::of),
-            newNewsIds = newNewsIds,
+            fromSeq = fromSeq,
+            throughSeq = throughSeq,
+            newArticleCount = newArticleCount,
             sourceNewsCount = sourceNewsCount,
             title = "story 요약 v$version",
             content = content,
