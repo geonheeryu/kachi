@@ -4,7 +4,7 @@ import me.rgunny.kachi.ai.contract.AiExcludedStoryArticle
 import me.rgunny.kachi.ai.contract.AiLlmAttempt
 import me.rgunny.kachi.ai.contract.AiStoryArticleExclusionReason
 import me.rgunny.kachi.ai.contract.AiStoryArticlesExcludedEvent
-import me.rgunny.kachi.e2e.support.E2ETestFixture
+import me.rgunny.kachi.e2e.fixture.E2ETestFixture
 import me.rgunny.kachi.e2e.support.KafkaSupport
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test

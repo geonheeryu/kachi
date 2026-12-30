@@ -1,4 +1,4 @@
-package me.rgunny.kachi.e2e.support
+package me.rgunny.kachi.e2e.fixture
 
 import java.time.Instant
 
