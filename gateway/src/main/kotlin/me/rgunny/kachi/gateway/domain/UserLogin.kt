@@ -22,10 +22,8 @@ class UserLogin private constructor(
         /** NIST SP 800-63B-4 2.1.3절이 AAL1에 권하는 가장 긴 기간. */
         private val MAX_DURATION: Duration = Duration.ofDays(30)
 
-        /** [now]에 토큰을 받아 시작한 로그인을 만드는 함수. */
         fun start(tokens: LoginTokens, now: Instant): UserLogin = UserLogin(tokens, loggedInAt = now)
 
-        /** 저장된 로그인을 되돌리는 함수. */
         fun restore(tokens: LoginTokens, loggedInAt: Instant): UserLogin = UserLogin(tokens, loggedInAt)
     }
 }
