@@ -12,7 +12,7 @@ MYSQL_EXPORTER_PASSWORD none
 REDIS_PORT public
 REDIS_PASSWORD none
 REDIS_EXPORTER_PASSWORD none
-GATEWAY_REDIS_PASSWORD none
+GATEWAY_REDIS_PASSWORD gateway
 USER_SERVICE_REDIS_PASSWORD user-service
 NOTIFICATION_SERVICE_REDIS_PASSWORD notification-service
 NOTIFICATION_WORKER_REDIS_PASSWORD notification-worker
@@ -33,8 +33,8 @@ GRAFANA_ALERT_SLACK_WEBHOOK_URL none
 # local이 아닌 프로파일의 접속 정보
 SPRING_DATA_REDIS_HOST public
 SPRING_DATA_REDIS_PORT public
-SPRING_DATA_REDIS_USERNAME shell user-service notification-service notification-worker
-SPRING_DATA_REDIS_PASSWORD shell user-service notification-service notification-worker
+SPRING_DATA_REDIS_USERNAME shell gateway user-service notification-service notification-worker
+SPRING_DATA_REDIS_PASSWORD shell gateway user-service notification-service notification-worker
 SPRING_KAFKA_BOOTSTRAP_SERVERS public
 SPRING_DATASOURCE_URL shell user-service notification-routing
 SPRING_DATASOURCE_USERNAME shell user-service notification-routing
@@ -47,7 +47,7 @@ KACHI_SERVICE_TOKEN_COLLECTOR collector-service
 KACHI_SERVICE_TOKEN_AI ai-service
 KACHI_SERVICE_TOKEN_ROUTING notification-routing
 KACHI_SERVICE_TOKEN_WORKER notification-worker
-KACHI_SERVICE_TOKEN_GATEWAY none
+KACHI_SERVICE_TOKEN_GATEWAY gateway
 KACHI_SERVICE_TOKEN_TELEGRAM_BINDING none
 KACHI_SERVICE_TOKEN_NOTIFICATION_REQUEST none
 KACHI_SERVICE_TOKEN_HASH_COLLECTOR user-service

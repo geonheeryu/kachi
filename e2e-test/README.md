@@ -1,6 +1,6 @@
 # e2e-test
 
-서비스 일곱 개의 bootJar를 컨테이너로 실행해 기사 수집, story 조립, 요약, 라우팅, 발송 사이클을 끝까지 확인하는 모듈이다. 외부 vendor인 Google News RSS, Google OAuth2, LLM, TEI 추론 서버 둘은 테스트 JVM 안의 stub이 받고, 발송 vendor는 worker의 mock sender다. 다른 모듈은 이 모듈에 의존하지 않고, 이 모듈은 각 서비스의 bootJar와 계약 모듈만 사용한다.
+서비스 여덟 개의 bootJar를 컨테이너로 실행해 기사 수집, story 조립, 요약, 라우팅, 발송 사이클을 끝까지 확인하는 모듈이다. 외부 vendor인 Google News RSS, Google OAuth2, LLM, TEI 추론 서버 둘은 테스트 JVM 안의 stub이 받고, 발송 vendor는 worker의 mock sender다. 다른 모듈은 이 모듈에 의존하지 않고, 이 모듈은 각 서비스의 bootJar와 계약 모듈만 사용한다.
 
 ## 실행
 
@@ -19,7 +19,7 @@
 - `StorySplitE2ETest`: 다른 사건으로 판정된 기사의 분리와 거절, 그 뒤의 요약과 발송.
 - `StoryArticleExclusionNotificationE2ETest`: LLM이 받지 않는 기사를 뺀 요약과 관리자 알림.
 - `StoryQuarantineNotificationE2ETest`: story 격리 알림의 관리자 채널 발송.
-- `OAuthLoginE2ETest`: Google 계정의 가입과 재로그인.
+- `OAuthLoginE2ETest`: 브라우저가 gateway로 하는 가입과 로그인, 채널 연결과 키워드 등록, 토큰 재발급, 로그아웃.
 - `ServiceTokenE2ETest`: 서비스 토큰이 없거나 허락되지 않은 호출의 거부.
 - `AdminApiAuthenticationE2ETest`: 관리자 토큰이 없는 운영 API 호출의 거부.
 - `NotificationResendE2ETest`: 도착한 알림의 운영자 재발송과, 이미 다시 보낸 횟수를 보지 못한 요청의 거부.
@@ -28,11 +28,13 @@
 - `support/KachiCluster`, `KachiInfrastructure`, `KachiServiceContainer`: 인프라 컨테이너(MySQL, Redis, MongoDB, Kafka, Qdrant)와 서비스 컨테이너. 클러스터는 JVM 하나에 한 번 뜨고 모든 테스트 클래스가 공유한다.
 - `support/TestGoogleNewsServer`, `TestGoogleOAuthServer`, `TestLlmServer`, `TestTeiServer`, `TestStubServer`: 외부 vendor stub. LLM과 TEI의 실제 호출은 ai-service와 story-service의 `realTest`에서 검증한다.
 - `support/StoryMarker`, `TestKeyword`: 테스트마다 새로 만드는 story 표지와 키워드.
-- `support/NotificationStore`, `PrometheusMetrics`, `UserServiceClient`, `OAuthLoginBrowser`, `KafkaSupport`, `JsonHttp`, `ServiceLogsOnFailure`: 단언과 호출 도우미.
+- `support/NotificationStore`, `PrometheusMetrics`, `UserServiceClient`, `WebBrowser`, `OAuthLoginBrowser`, `BrowserHttp`, `KafkaSupport`, `JsonHttp`, `ServiceLogsOnFailure`: 단언과 호출 도우미.
 
 ## 사용자 가입과 로그인
 
-모든 시나리오의 사용자는 Google OAuth2 stub으로 로그인해 가입하고, user-service가 발급한 access token을 쓴다. `OAuthLoginBrowser`가 gateway의 역할도 해, 브라우저 난수의 해시를 콜백에 싣고 받은 로그인 코드를 토큰으로 바꾼다. 토큰의 서명, claim, 발급 순서가 바뀌어도 테스트가 따로 흉내 낼 것이 없다.
+모든 시나리오의 사용자는 Google OAuth2 stub으로 로그인해 가입한다. `OAuthLoginE2ETest`의 `WebBrowser`는 gateway에 접속해 세션 쿠키와 CSRF token으로 요청한다.
+
+다른 시나리오는 user-service가 발급한 access token을 쓴다. gateway는 토큰을 브라우저에 주지 않고 Telegram 연결을 전달하지 않는다. `OAuthLoginBrowser`가 gateway의 역할도 해, 브라우저 난수의 해시를 콜백에 싣고 받은 로그인 코드를 토큰으로 바꾼다. 토큰의 서명, claim, 발급 순서가 바뀌어도 테스트가 따로 흉내 낼 것이 없다.
 
 - 반려한 안: user-service에 넘긴 키로 테스트가 access token을 만든다. 로그인을 거치지 않아 빠르지만, 토큰의 모양이 바뀔 때마다 테스트도 고쳐야 하고 로그인이 깨져도 드러나지 않는다.
 - 반려한 안: 테스트용 로그인 API를 user-service에 둔다. 토큰을 쉽게 받지만, 인증을 건너뛰는 경로가 배포하는 코드에 들어간다.

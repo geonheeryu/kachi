@@ -13,7 +13,9 @@ abstract class KachiObservabilityE2ETestBase : KachiCycleE2ETestBase() {
 
     @BeforeAll
     fun startObservability() {
-        observability = KachiObservability(cluster.infrastructure.network, cluster.infrastructure.kafkaBootstrapInNetwork, cluster.services())
+        // Prometheus의 수집 대상이 아닌 gateway를 뺀 서비스
+        val scraped = cluster.services() - cluster.gateway
+        observability = KachiObservability(cluster.infrastructure.network, cluster.infrastructure.kafkaBootstrapInNetwork, scraped)
         observability.start()
         assertEquals(emptyList(), awaitUntilNone(METRICS_TIMEOUT) { observability.alertRuleFileUids() - observability.alertRuleUids(http) })
     }

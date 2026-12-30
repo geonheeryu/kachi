@@ -16,7 +16,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 /**
- * 기사 수집부터 발송 완료까지 story 요약 알림 사이클을 서비스 일곱 개 위에서 돈다.
+ * 기사 수집부터 발송 완료까지 story 요약 알림 사이클을 서비스 여덟 개 위에서 돈다.
  *
  * 흐름: user-service에 사용자·바인딩·구독 -> collector가 활성 키워드로 Google stub 수집 -> `collector.news.collected` ->
  * story-service가 TEI stub 임베딩·Qdrant 후보 검색으로 story 조립 -> `story.article.attached` ->

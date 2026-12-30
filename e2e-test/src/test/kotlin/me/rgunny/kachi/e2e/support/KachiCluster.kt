@@ -7,7 +7,7 @@ import java.security.SecureRandom
 import java.util.Base64
 
 /**
- * e2e 전체가 공유하는 실행 환경: 인프라 다섯 개, 테스트 JVM 안의 외부 vendor stub 다섯, 서비스 컨테이너 일곱 개.
+ * e2e 전체가 공유하는 실행 환경: 인프라 다섯 개, 테스트 JVM 안의 외부 vendor stub 다섯, 서비스 컨테이너 여덟 개.
  *
  * stub은 Google News RSS, Google OAuth2, LLM, TEI 임베딩 서버, TEI judge 서버다.
  * 발송 vendor는 worker의 mock sender다.
@@ -15,7 +15,7 @@ import java.util.Base64
  * 서비스는 local 프로파일로 뜨고, 환경변수로 덮는 것은 인프라·stub 주소, 비밀번호와 키, 관리자의 이메일, 주기 작업의 대기 시간, 요약의 간격과 제외 상한,
  * 시나리오 밖에서 stub을 부르는 주기 작업의 스위치, 관리자의 채널 주소다.
  *
- * user-service가 seed 데이터를 심고 뜬 뒤 나머지 여섯이 함께 뜬다.
+ * user-service가 seed 데이터를 심고 뜬 뒤 나머지 일곱이 함께 뜬다.
  * JVM 하나에 한 번 뜬다.
  * [shared]의 첫 호출이 띄우고 JVM 종료 hook이 내린다.
  */
@@ -30,6 +30,8 @@ class KachiCluster private constructor() : AutoCloseable {
     val adminPassword: String = generateSecret()
 
     lateinit var userService: KachiServiceContainer
+        private set
+    lateinit var gateway: KachiServiceContainer
         private set
     lateinit var collector: KachiServiceContainer
         private set
@@ -96,6 +98,18 @@ class KachiCluster private constructor() : AutoCloseable {
         userService.start()
 
         val userServiceUrl = userService.urlInNetwork
+        gateway = service(
+            module = "gateway",
+            port = 8088,
+            environment = commonEnvironment() + mapOf(
+                "GATEWAY_REDIS_PASSWORD" to KachiInfrastructure.GATEWAY_REDIS_PASSWORD,
+                "KACHI_USER_SERVICE_BASE_URL" to userServiceUrl,
+                "KACHI_SERVICE_TOKEN_GATEWAY" to serviceTokens.gateway,
+                // 컨테이너 밖에서 오는 health 확인을 받는 주소
+                "MANAGEMENT_SERVER_ADDRESS" to "0.0.0.0"
+            ),
+            managementPort = 8089
+        )
         collector = service(
             module = "collector-service",
             port = 8082,
@@ -177,11 +191,16 @@ class KachiCluster private constructor() : AutoCloseable {
                 "KACHI_NOTIFICATION_TELEGRAM_BOT_TOKEN" to "e2e-unused"
             )
         )
-        Startables.deepStart(listOf(collector, storyService, aiService, routing, notificationService, worker)).join()
+        Startables.deepStart(listOf(gateway, collector, storyService, aiService, routing, notificationService, worker)).join()
     }
 
-    private fun service(module: String, port: Int, environment: Map<String, String>): KachiServiceContainer {
-        return KachiServiceContainer(module, port, infrastructure.network, environment).also { services += it }
+    private fun service(
+        module: String,
+        port: Int,
+        environment: Map<String, String>,
+        managementPort: Int = port
+    ): KachiServiceContainer {
+        return KachiServiceContainer(module, port, infrastructure.network, environment, managementPort).also { services += it }
     }
 
     private fun commonEnvironment(): Map<String, String> {

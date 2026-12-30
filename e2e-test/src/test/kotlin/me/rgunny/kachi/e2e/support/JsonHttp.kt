@@ -47,7 +47,11 @@ class JsonHttp(
         builder.header("Content-Type", "application/json").timeout(Duration.ofSeconds(10))
         bearer?.let { builder.header("Authorization", "Bearer $it") }
         serviceToken?.let { builder.header("X-Internal-Token", it) }
-        val response = client.send(builder.build(), HttpResponse.BodyHandlers.ofString())
+        return read(client.send(builder.build(), HttpResponse.BodyHandlers.ofString()))
+    }
+
+    /** 응답의 상태 코드와 본문을 읽는 함수. */
+    fun read(response: HttpResponse<String>): JsonHttpResponse {
         val body = response.body()
         val json = if (body.isBlank()) jsonMapper.createObjectNode() else jsonMapper.readTree(body)
         return JsonHttpResponse(response.statusCode(), json, body)

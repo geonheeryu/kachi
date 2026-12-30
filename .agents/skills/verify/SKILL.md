@@ -55,7 +55,7 @@ python3 scripts/harness/preflight.py
 
 바뀐 경로가 속한 모듈로 정한다.
 
-- 서비스 모듈(`user-service`, `collector-service`, `story-service`, `ai-service`, `notification-service`, `notification-worker`, `notification-routing`)이 바뀌었으면 그 서비스다.
+- 서비스 모듈(`user-service`, `gateway`, `collector-service`, `story-service`, `ai-service`, `notification-service`, `notification-worker`, `notification-routing`)이 바뀌었으면 그 서비스다.
 - 계약·core 모듈(`*-contract`, `notification-core`)이 바뀌었으면 그 모듈을 의존하는 서비스다.
   ```sh
   rg -l 'project\(":<모듈>"\)' --glob '*/build.gradle.kts'
@@ -76,6 +76,7 @@ python3 scripts/harness/preflight.py
 | 서비스 | `infra.sh` 대상 | 포트 | 먼저 떠야 하는 것 |
 | --- | --- | --- | --- |
 | user-service | `user` | 8080 | 없음 |
+| gateway | `redis` | 8088(health는 8089) | user-service |
 | collector-service | `collector`, `kafka` | 8082 | user-service |
 | story-service | `story` | 8087 | `./scripts/infra.sh tei start`로 받은 TEI 가중치(`docs/user-intervention.md` 3번) |
 | ai-service | `ai` | 8083 | user-service, Ollama(`docs/전체-사이클-스모크.md` 전제 절) |
