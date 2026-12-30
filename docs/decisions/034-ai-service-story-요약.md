@@ -54,6 +54,8 @@ LLM 호출 하나가 요약 버전 하나이고 버전 하나가 알림 한 통�
 
 ### story와 기사는 사본이다
 
+> ADR 083으로 대체
+
 story의 정본은 story-service이고 기사 사실의 정본은 collector다.
 ai-service는 이벤트가 실어 온 값으로 `AiStory`·`AiStoryArticle` 사본을 만들고, 요약은 이 사본만 읽는다.
 story-service를 조회하지 않으므로 story-service가 내려가 있어도 이미 받은 기사는 요약된다.
@@ -71,6 +73,8 @@ story-service를 조회하지 않으므로 story-service가 내려가 있어도 
 - `AiStory`의 모든 쓰기는 version CAS다(ADR 024). 기사 기록이 문서 전체를 교체하므로 필드 단위 갱신을 섞으면 라운드 상태가 되돌아간다.
 
 ### 요약 예정 시각은 story 문서에 저장한다
+
+> ADR 082로 대체
 
 `AiStory.summaryDueAt`은 워커가 이 story를 집을 시각이다. 상태가 바뀌는 전이마다 계산해 저장하고, 워커는 이 값의 오름차순으로 집는다.
 
@@ -324,6 +328,8 @@ LLM은 초안과 묶음을 받아 요약과 `developmentKind`를 돌려준다.
 > ADR 059로 대체
 
 > ADR 045로 대체
+
+> ADR 083으로 대체
 
 구독자에게 알리지 않는 경우는 `NO_CHANGE` 라운드, 제외된 기사, 격리된 story의 기사, 분리 응답을 기다리는 기사 넷이다.
 제외와 격리는 이벤트로 관리자에게 알리고(ADR 035), 처리되지 않은 건은 지표와 경보로 드러낸다.
