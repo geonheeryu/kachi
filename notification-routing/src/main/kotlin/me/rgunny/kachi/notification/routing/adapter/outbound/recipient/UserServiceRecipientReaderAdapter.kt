@@ -30,7 +30,9 @@ class UserServiceRecipientReaderAdapter(
 ) : RecipientReaderPort {
 
     override suspend fun findSubscribers(keywords: Set<String>, cursor: String?): RecipientPage {
-        require(keywords.isNotEmpty()) { "keywords must not be empty" }
+        require(keywords.size in 1..RecipientReaderPort.MAX_KEYWORDS) {
+            "keywords size must be in 1..${RecipientReaderPort.MAX_KEYWORDS}. size=${keywords.size}"
+        }
         val detail = "keywordCount=${keywords.size}, cursor=$cursor"
 
         val page = fetch(RECIPIENT_PAGE_RESPONSE_TYPE, detail) { client ->

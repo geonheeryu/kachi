@@ -52,8 +52,6 @@ story 하나는 키워드 여럿을 가진다.
 
 ### 수신자는 페이지로 읽고, 페이지마다 진행 커서를 저장한다
 
-> 미구현. 이슈 #62. 지금 동작은 docs/README-notification.md
-
 routing은 user-service `POST /api/v1/internal/subscriptions/recipients/search`(ADR 026)를 페이지 단위로 부른다.
 요청에는 story의 keywords 전체를 싣고, 응답의 수신자 항목마다 그 수신자가 구독한 키워드가 온다.
 
@@ -183,8 +181,6 @@ story 요약 저장과 outbox 행 기록은 항상 한 트랜잭션이다.
   - 응답 크기가 수신자 수에 비례해 WebClient 메모리 상한(262,144바이트)을 넘는다. 도중에 죽으면 진행 위치가 없어 전체를 다시 발행한다.
 
 ## 트레이드오프
-
-> 미구현. 이슈 #62. 지금 동작은 docs/README-notification.md
 
 - 장점:
   - 수신자는 story 한 버전에 채널당 한 통을 받는다. 키워드를 몇 개 구독했든 같다.

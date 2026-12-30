@@ -47,17 +47,14 @@ class AiSummaryCreatedEventMapperTest {
     }
 
     @Test
-    @DisplayName("keywords가 비었거나 100개를 넘으면 거부한다")
+    @DisplayName("keywords가 비면 거부하고 개수의 상한은 두지 않는다")
     fun rejectKeywordCount() {
         assertFailsWith<IllegalArgumentException> {
             AiSummaryCreatedEventMapper.toCommand(RoutingTestFixture.summaryCreatedEvent(keywords = emptyList()))
         }
-        assertFailsWith<IllegalArgumentException> {
-            AiSummaryCreatedEventMapper.toCommand(RoutingTestFixture.summaryCreatedEvent(keywords = (1..101).map { "k$it" }))
-        }
         assertEquals(
-            100,
-            AiSummaryCreatedEventMapper.toCommand(RoutingTestFixture.summaryCreatedEvent(keywords = (1..100).map { "k$it" }))
+            101,
+            AiSummaryCreatedEventMapper.toCommand(RoutingTestFixture.summaryCreatedEvent(keywords = (1..101).map { "k$it" }))
                 .keywords.size,
         )
     }

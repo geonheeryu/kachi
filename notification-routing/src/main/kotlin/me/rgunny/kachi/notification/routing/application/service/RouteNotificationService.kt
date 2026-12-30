@@ -26,8 +26,9 @@ import me.rgunny.kachi.notification.routing.exception.routing.RoutingJobConflict
 /**
  * 이벤트 1건을 수신자 x 채널마다 알림 요청으로 fan-out해 발행한다.
  *
- * 요약은 구독 수신자를 job의 cursor부터 페이지로 읽고, 페이지의 요청을 동시에 발행해 모두 끝난 뒤에 진행을 저장한다.
- * nextCursor가 있으면 advance, 없으면 complete를 조건부로 저장하며, 마지막 페이지는 complete 한 번이다.
+ * 요약은 키워드를 canonicalKey 순으로 [RecipientReaderPort.MAX_KEYWORDS]개씩 묶고, 묶음마다 구독 수신자를 페이지로 읽는다.
+ * 페이지의 요청을 동시에 발행해 모두 끝난 뒤에 다음 위치를 advance로, 마지막 묶음의 마지막 페이지면 complete로 조건부 저장한다.
+ * 두 묶음에 걸린 수신자의 두 번째 요청은 requestId가 같아 접수 쪽이 거른다.
  * 격리는 관리자 x 채널 전체를 한 페이지로 발행하고 complete한다.
  * 예외를 잡지 않는다. 발행 실패와 조건부 저장 실패는 그대로 전파되고 job은 마지막으로 저장된 cursor에 남는다.
  * 같은 이벤트가 다시 오면 그 cursor부터 잇고, 다시 발행된 요청은 접수 쪽 requestId 멱등이 거른다.
@@ -49,22 +50,23 @@ class RouteNotificationService(
         }
 
         // 2. 저장된 cursor부터 페이지마다 발행하고 진행을 저장한다.
-        val keywords = command.keywords.toSet()
+        val keywordBatches = command.keywords.distinct().sorted().chunked(RecipientReaderPort.MAX_KEYWORDS)
         var job = started
         while (true) {
-            val page = recipientReaderPort.findSubscribers(keywords, job.cursor)
+            val cursor = job.cursor?.let(SubscriberCursor::decode) ?: SubscriberCursor.FIRST
+            val page = recipientReaderPort.findSubscribers(keywordBatches[cursor.batch].toSet(), cursor.pageCursor)
             val requests = page.recipients.map { recipient -> summaryRequest(command, recipient) }
             publishAll(requests)
 
-            val nextCursor = page.nextCursor
+            val nextCursor = nextCursor(cursor, page.nextCursor, keywordBatches.size)
                 ?: return result(complete(job, requests.size), RouteNotificationOutcome.ROUTED)
-            check(nextCursor != job.cursor) {
-                "recipient page cursor did not advance. eventKey=$eventKey, cursor=$nextCursor"
+            check(nextCursor != cursor) {
+                "recipient page cursor did not advance. eventKey=$eventKey, cursor=${cursor.encode()}"
             }
             job = routingJobPersistencePort.saveTransition(
                 previous = job,
                 next = job.advance(
-                    cursor = nextCursor,
+                    cursor = nextCursor.encode(),
                     targetDelta = requests.size,
                     publishedDelta = requests.size,
                     now = clock.instant(),
@@ -86,6 +88,19 @@ class RouteNotificationService(
         publishAll(requests)
 
         return result(complete(job, requests.size), RouteNotificationOutcome.ROUTED)
+    }
+
+    /**
+     * 다음에 읽을 위치를 정하는 함수.
+     *
+     * 묶음의 마지막 페이지면 다음 묶음의 첫 페이지이고, 마지막 묶음까지 읽었으면 null이다.
+     */
+    private fun nextCursor(current: SubscriberCursor, nextPageCursor: String?, batchCount: Int): SubscriberCursor? {
+        return when {
+            nextPageCursor != null -> current.copy(pageCursor = nextPageCursor)
+            current.batch + 1 < batchCount -> SubscriberCursor(batch = current.batch + 1, pageCursor = null)
+            else -> null
+        }
     }
 
     private suspend fun findOrStart(eventKey: String, kind: RoutingJobKind, storyId: String): RoutingJob {

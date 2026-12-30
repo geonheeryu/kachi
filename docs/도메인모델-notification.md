@@ -293,7 +293,7 @@ _Aggregate Root_
 - `kind`: `RoutingJobKind`
 - `storyId`: 이벤트의 story
 - `status`: `RoutingJobStatus`
-- `cursor`: 다음에 읽을 수신자 페이지의 커서. `STARTED`에서 null이면 첫 페이지부터다
+- `cursor`: 다음에 읽을 위치. `{키워드 묶음 번호}:{user-service의 커서}` 형식이고 번호는 0부터다. 묶음의 첫 페이지면 콜론 뒤가 비어 있다(예: `1:`). `STARTED`에서 null이면 첫 묶음의 첫 페이지부터다
 - `targetCount`: fan-out한 대상 수 누계 / `publishedCount`: 접수 topic으로 발행한 건수 누계
 - `createdAt` / `updatedAt` / `completedAt`
 
