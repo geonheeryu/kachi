@@ -4,6 +4,7 @@ import java.time.Instant
 import java.util.UUID
 import me.rgunny.kachi.ai.application.port.outbound.story.AiStoryArticlePersistencePort
 import me.rgunny.kachi.ai.application.port.outbound.story.AiStoryPersistencePort
+import me.rgunny.kachi.ai.application.port.outbound.story.model.ExcludedArticleCursor
 import me.rgunny.kachi.ai.application.port.outbound.story.model.RecordStoryArticleOutcome
 import me.rgunny.kachi.ai.application.port.outbound.story.model.StoryArticleChange
 import me.rgunny.kachi.ai.application.port.outbound.story.model.StoryArticleChanges
@@ -24,7 +25,7 @@ import me.rgunny.kachi.ai.domain.summary.StorySummary
 /**
  * story 상태·기사 사본·요약 버전 포트 셋을 한 저장 상태로 구현하는 fake.
  *
- * [beforeWrite]는 워커가 맡은 story를 저장하기 직전에 불린다.
+ * [beforeWrite]는 워커가 맡은 story를 저장하기 직전에, [beforeFindStory]는 story 하나를 읽기 직전에 불린다.
  * [attachOutcomeOverride]·[saveVersionResult]·[mergeResult]가 있으면 저장 상태와 무관하게 그 값을 돌려준다.
  */
 class InMemoryStoryStore :
@@ -38,11 +39,16 @@ class InMemoryStoryStore :
     val outboxes = mutableListOf<AiOutbox>()
     val closedQuarantines = mutableListOf<StoryQuarantine>()
     var beforeWrite: (AiStory) -> Unit = {}
+    var beforeFindStory: () -> Unit = {}
     var attachOutcomeOverride: RecordStoryArticleOutcome? = null
     var saveVersionResult: Boolean? = null
     var mergeResult: Boolean? = null
 
-    override suspend fun findByStoryId(storyId: StoryId): AiStory? = stories[storyId]
+    override suspend fun findByStoryId(storyId: StoryId): AiStory? {
+        beforeFindStory()
+
+        return stories[storyId]
+    }
 
     override suspend fun save(story: AiStory): AiStory {
         check(story.storyId !in stories) { "story가 이미 있습니다: ${story.storyId.value}" }
@@ -172,6 +178,24 @@ class InMemoryStoryStore :
         return articles.values.count { it.activeIn(storyId, afterSeq) && it.seq <= throughSeq }
     }
 
+    override suspend fun findExcluded(
+        acknowledged: Boolean,
+        after: ExcludedArticleCursor?,
+        limit: Int
+    ): List<AiStoryArticle> {
+        val lastRead = after?.let { it.excludedAt to it.newsId }
+
+        return articles.values
+            .filter { it.exclusion != null && (it.exclusion?.acknowledgedAt != null) == acknowledged }
+            .map { checkNotNull(it.exclusion).excludedAt to it }
+            .sortedWith(compareByDescending<Pair<Instant, AiStoryArticle>> { it.first }.thenByDescending { it.second.newsId })
+            .filter { (excludedAt, article) ->
+                lastRead == null || compareValuesBy(excludedAt to article.newsId, lastRead, { it.first }, { it.second }) < 0
+            }
+            .take(limit)
+            .map { it.second }
+    }
+
     override suspend fun existsTitle(storyId: StoryId, titleKey: StoryTitleKey): Boolean {
         return articles.values.any { it.activeIn(storyId, afterSeq = 0) && it.titleKey == titleKey }
     }
@@ -230,6 +254,9 @@ class InMemoryStoryStore :
     private fun matches(change: StoryArticleChange): Boolean {
         val saved = articles[change.before.newsId] ?: return false
 
-        return saved.storyId == change.before.storyId && saved.seq == change.before.seq && saved.status == change.before.status
+        return saved.storyId == change.before.storyId &&
+            saved.seq == change.before.seq &&
+            saved.status == change.before.status &&
+            saved.exclusion?.acknowledgedAt == change.before.exclusion?.acknowledgedAt
     }
 }

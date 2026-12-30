@@ -1,11 +1,11 @@
-package me.rgunny.kachi.ai.adapter.inbound.web
+package me.rgunny.kachi.ai.adapter.inbound.web.quarantine.response
 
-import me.rgunny.kachi.ai.application.port.inbound.quarantine.model.StoryQuarantineSnapshot
 import java.time.Instant
 import java.util.UUID
+import me.rgunny.kachi.ai.application.port.inbound.quarantine.model.StoryQuarantineSnapshot
 
 /**
- * story 격리 기록 조회 응답.
+ * story 격리 기록 한 건의 응답.
  */
 data class StoryQuarantineResponse(
     val id: UUID,

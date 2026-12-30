@@ -12,6 +12,7 @@ import org.slf4j.LoggerFactory
 import org.springframework.http.ResponseEntity
 import org.springframework.web.bind.annotation.ExceptionHandler
 import org.springframework.web.bind.annotation.RestControllerAdvice
+import org.springframework.web.method.annotation.HandlerMethodValidationException
 import org.springframework.web.server.ServerWebInputException
 
 /**
@@ -47,6 +48,14 @@ class AdminApiExceptionHandler {
         return failure(ErrorCode.INVALID_REQUEST, exception.reason)
     }
 
+    /**
+     * 범위를 벗어난 파라미터의 오류를 `ApiResponse` 오류 응답으로 옮기는 함수.
+     */
+    @ExceptionHandler(HandlerMethodValidationException::class)
+    fun handleOutOfRange(exception: HandlerMethodValidationException): ResponseEntity<ApiResponse<Unit>> {
+        return failure(ErrorCode.INVALID_REQUEST, exception.allErrors.firstOrNull()?.defaultMessage)
+    }
+
     private fun failure(errorCode: ErrorCode, message: String?): ResponseEntity<ApiResponse<Unit>> {
         return ResponseEntity.status(errorCode.status)
             .body(ApiResponse.failure(errorCode, message))
@@ -59,6 +68,9 @@ class AdminApiExceptionHandler {
             AiStoryQuarantineErrorCode.STORY_QUARANTINE_NOT_FOUND to ErrorCode.STORY_QUARANTINE_NOT_FOUND,
             AiStoryQuarantineErrorCode.STORY_QUARANTINE_NOT_RELEASABLE to ErrorCode.STORY_QUARANTINE_NOT_RELEASABLE,
             AiStoryErrorCode.STORY_RECORD_CONFLICT_EXHAUSTED to ErrorCode.STORY_CHANGED,
+            AiStoryErrorCode.STORY_ARTICLE_NOT_FOUND to ErrorCode.STORY_ARTICLE_NOT_FOUND,
+            AiStoryErrorCode.STORY_ARTICLE_NOT_EXCLUDED to ErrorCode.STORY_ARTICLE_NOT_EXCLUDED,
+            AiStoryErrorCode.STORY_ARTICLE_NOT_EXCLUDABLE to ErrorCode.STORY_ARTICLE_NOT_EXCLUDABLE,
             AiOutboxErrorCode.OUTBOX_NOT_FOUND to ErrorCode.AI_OUTBOX_NOT_FOUND,
             AiOutboxErrorCode.OUTBOX_NOT_RECOVERABLE to ErrorCode.AI_OUTBOX_NOT_RECOVERABLE,
             AiCommonErrorCode.LLM_PROVIDER_CALL_FAILED to ErrorCode.LLM_CALL_FAILED

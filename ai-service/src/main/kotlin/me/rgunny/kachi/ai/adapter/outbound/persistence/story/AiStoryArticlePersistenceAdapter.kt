@@ -5,6 +5,7 @@ import kotlinx.coroutines.reactor.awaitSingle
 import kotlinx.coroutines.reactor.awaitSingleOrNull
 import me.rgunny.kachi.ai.adapter.outbound.persistence.staleOnWriteConflict
 import me.rgunny.kachi.ai.application.port.outbound.story.AiStoryArticlePersistencePort
+import me.rgunny.kachi.ai.application.port.outbound.story.model.ExcludedArticleCursor
 import me.rgunny.kachi.ai.application.port.outbound.story.model.RecordStoryArticleOutcome
 import me.rgunny.kachi.ai.domain.story.AiStory
 import me.rgunny.kachi.ai.domain.story.AiStoryArticle
@@ -130,6 +131,14 @@ class AiStoryArticlePersistenceAdapter(
             ?: PendingArticles.NONE
     }
 
+    override suspend fun findExcluded(
+        acknowledged: Boolean,
+        after: ExcludedArticleCursor?,
+        limit: Int
+    ): List<AiStoryArticle> {
+        return find(excludedQuery(acknowledged, after, limit))
+    }
+
     override suspend fun existsTitle(storyId: StoryId, titleKey: StoryTitleKey): Boolean {
         val query = Query(
             Criteria.where("storyId").`is`(storyId.value)
@@ -156,4 +165,23 @@ class AiStoryArticlePersistenceAdapter(
 
         return if (exists) RecordStoryArticleOutcome.DUPLICATED else RecordStoryArticleOutcome.STORY_CHANGED
     }
+}
+
+/**
+ * 확인 여부가 [acknowledged]인 제외 기사를 [after] 다음부터 최근에 제외한 순으로 찾는 조회문을 만드는 함수.
+ */
+internal fun excludedQuery(acknowledged: Boolean, after: ExcludedArticleCursor?, limit: Int): Query {
+    val criteria = Criteria.where("status").`is`(AiStoryArticleStatus.EXCLUDED.name)
+        .and("exclusion.acknowledged").`is`(acknowledged)
+    if (after != null) {
+        criteria.and("exclusion.excludedAt").lte(after.excludedAt)
+            .orOperator(
+                Criteria.where("exclusion.excludedAt").lt(after.excludedAt),
+                Criteria.where("_id").lt(after.newsId)
+            )
+    }
+
+    return Query(criteria)
+        .with(Sort.by(Sort.Direction.DESC, "exclusion.excludedAt", "_id"))
+        .limit(limit)
 }

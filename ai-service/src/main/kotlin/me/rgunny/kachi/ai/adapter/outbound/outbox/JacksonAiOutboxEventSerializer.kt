@@ -144,6 +144,7 @@ class JacksonAiOutboxEventSerializer(
         return when (reason) {
             ArticleExclusionReason.INPUT_FAILURE -> AiStoryArticleExclusionReason.INPUT_FAILURE
             ArticleExclusionReason.INVALID_DRAFT -> AiStoryArticleExclusionReason.INVALID_DRAFT
+            ArticleExclusionReason.MANUAL -> error("관리자가 뺀 기사는 알리지 않습니다")
         }
     }
 

@@ -506,6 +506,42 @@ class AiStory private constructor(
     }
 
     /**
+     * 관리자가 미요약 기사 [excluding]을 요약에서 뺀 상태를 만드는 함수.
+     *
+     * 열린 라운드가 이미 읽은 기사면 초안을 버리고 라운드를 닫는다.
+     * [excluding]은 빼기 전의 사본이고 [remaining]은 [excluding]을 뺀 미요약 기사다.
+     */
+    fun excludeManually(
+        excluding: AiStoryArticle,
+        remaining: PendingArticles,
+        schedule: SummarySchedulePolicy,
+        now: Instant
+    ): AiStory {
+        require(isPending(excluding)) { "요약을 기다리는 기사만 뺄 수 있습니다: ${excluding.newsId}" }
+
+        return moveOut(leaving = listOf(excluding), remaining = remaining, snapshot = null, schedule = schedule, now = now)
+    }
+
+    /**
+     * 제외했던 기사 [restored]를 다시 미요약 기사로 받은 상태를 만드는 함수.
+     *
+     * [restored]는 [nextSeq]를 받은 사본이다.
+     */
+    fun restoreArticle(restored: AiStoryArticle, schedule: SummarySchedulePolicy, now: Instant): AiStory {
+        return copy(unnotifiedExclusions = unnotifiedExclusions - restored.newsId, version = version, now = now)
+            .moveIn(arriving = listOf(restored), unnotified = emptyList(), snapshot = null, schedule = schedule, now = now)
+    }
+
+    /**
+     * 기사 [article]이 이 story에서 요약을 기다리는지 판정하는 함수.
+     */
+    fun isPending(article: AiStoryArticle): Boolean {
+        return article.storyId == storyId &&
+            article.status == AiStoryArticleStatus.ACTIVE &&
+            article.seq > summarizedThroughSeq
+    }
+
+    /**
      * 알리지 않은 제외 기사를 비운 상태를 만드는 함수.
      *
      * 이 상태를 저장하는 쪽이 그 기사를 함께 알린다.

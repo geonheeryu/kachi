@@ -16,13 +16,13 @@ import org.springframework.data.mongodb.core.mapping.Document
 /**
  * story 격리 기록의 MongoDB Document.
  *
- * status index는 상태별 조회에, storyId index는 한 story의 가장 최근 격리를 찾는 조회에 쓰인다.
+ * status index는 상태별 목록에, storyId index는 한 story의 가장 최근 격리를 찾는 조회에 쓰인다.
  */
 @Document(collection = "ai_story_quarantines")
 @CompoundIndexes(
     CompoundIndex(
-        name = "ix_ai_story_quarantines_status",
-        def = "{'status': 1}"
+        name = "ix_ai_story_quarantines_status_quarantined_at",
+        def = "{'status': 1, 'quarantinedAt': -1, '_id': -1}"
     ),
     CompoundIndex(
         name = "ix_ai_story_quarantines_story_quarantined_at",

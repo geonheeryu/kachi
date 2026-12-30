@@ -8,5 +8,8 @@ enum class ArticleExclusionReason {
     INPUT_FAILURE,
 
     /** 모델의 응답으로 요약 초안을 만들지 못함. */
-    INVALID_DRAFT
+    INVALID_DRAFT,
+
+    /** 관리자가 직접 뺌. */
+    MANUAL
 }

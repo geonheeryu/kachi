@@ -321,12 +321,35 @@ GET /api/v1/admin/ai/story-summaries?storyId={storyId}&limit={limit}
 story 격리 조회와 해제:
 
 ```http
-GET /api/v1/admin/ai/story-quarantines?status={QUARANTINED|RELEASED|MERGED}
+GET /api/v1/admin/ai/story-quarantines?status={QUARANTINED|RELEASED|MERGED}&size={size}&cursor={cursor}
+GET /api/v1/admin/ai/story-quarantines/{storyId}
 POST /api/v1/admin/ai/story-quarantines/{storyId}/release
 ```
 
-`status`를 생략하면 전체를 돌려준다. story 하나에 격리한 횟수만큼 기록이 있다.
+목록은 최근에 격리한 순이다. `status`는 생략하면 `QUARANTINED`이고, `size`는 1 이상 100 이하이며 생략하면 20이다.
+응답의 `nextCursor`를 `cursor`로 보내면 다음 페이지를 읽는다. 마지막 페이지의 `nextCursor`는 null이다.
+상세는 story의 가장 최근 격리에 모델 후보별 시도, 원인 기사, 격리 전에 제외한 기사, 요약을 기다리는 기사 100건까지를 함께 싣는다. 격리한 적이 없는 story면 `404 STORY_QUARANTINE_NOT_FOUND`다.
+story 하나에 격리한 횟수만큼 기록이 있다.
 해제할 기록이 없으면 `404 STORY_QUARANTINE_NOT_FOUND`, 격리 상태가 아니면 `409 STORY_QUARANTINE_NOT_RELEASABLE`, 해제하는 동안 story가 계속 바뀌었으면 `409 STORY_CHANGED`다. `STORY_CHANGED`는 다시 요청한다.
+
+제외한 기사 조회와 처리:
+
+```http
+GET /api/v1/admin/ai/story-articles?status=EXCLUDED&acknowledged={true|false}&size={size}&cursor={cursor}
+POST /api/v1/admin/ai/story-articles/{newsId}/restore
+POST /api/v1/admin/ai/story-articles/{newsId}/exclude
+POST /api/v1/admin/ai/story-articles/{newsId}/acknowledge
+```
+
+목록은 최근에 제외한 순이고 `status=EXCLUDED`만 받는다. `acknowledged`를 생략하면 확인하지 않은 기사만 돌려준다. `size`와 `cursor`는 격리 목록과 같다.
+
+| 동작 | 결과 | 할 수 없을 때 |
+| --- | --- | --- |
+| `restore` | 제외한 기사를 새 일련번호의 미요약 기사로 되돌린다. | 제외한 기사가 아니면 `409 STORY_ARTICLE_NOT_EXCLUDED` |
+| `exclude` | 요약을 기다리는 기사를 뺀다. | 이미 요약했거나 빠져 있으면 `409 STORY_ARTICLE_NOT_EXCLUDABLE` |
+| `acknowledge` | 제외를 되돌리지 않기로 표시한다. | 제외한 기사가 아니면 `409 STORY_ARTICLE_NOT_EXCLUDED` |
+
+기사가 없으면 `404 STORY_ARTICLE_NOT_FOUND`, 처리하는 동안 story가 계속 바뀌었으면 `409 STORY_CHANGED`다.
 
 outbox 조회와 복구:
 

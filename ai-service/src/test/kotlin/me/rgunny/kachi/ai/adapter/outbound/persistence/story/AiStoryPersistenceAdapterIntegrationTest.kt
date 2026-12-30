@@ -9,19 +9,21 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlinx.coroutines.runBlocking
 import me.rgunny.kachi.ai.adapter.outbound.persistence.PersistenceAdapterIntegrationTest
-import me.rgunny.kachi.ai.application.port.outbound.story.model.RecordStoryArticleOutcome
-import me.rgunny.kachi.ai.domain.keyword.AiKeyword
 import me.rgunny.kachi.ai.adapter.outbound.persistence.outbox.AiOutboxMongoDocument
 import me.rgunny.kachi.ai.adapter.outbound.persistence.quarantine.StoryQuarantineMongoDocument
+import me.rgunny.kachi.ai.application.port.outbound.story.model.ExcludedArticleCursor
+import me.rgunny.kachi.ai.application.port.outbound.story.model.RecordStoryArticleOutcome
 import me.rgunny.kachi.ai.application.port.outbound.story.model.StoryArticleChange
 import me.rgunny.kachi.ai.application.port.outbound.story.model.StoryArticleChanges
 import me.rgunny.kachi.ai.application.port.outbound.story.model.StoryChange
 import me.rgunny.kachi.ai.application.port.outbound.story.model.StoryMerge
+import me.rgunny.kachi.ai.domain.keyword.AiKeyword
 import me.rgunny.kachi.ai.domain.outbox.AiOutbox
 import me.rgunny.kachi.ai.domain.quarantine.StoryQuarantine
 import me.rgunny.kachi.ai.domain.story.AiStory
 import me.rgunny.kachi.ai.domain.story.AiStoryArticle
 import me.rgunny.kachi.ai.domain.story.AiStoryArticleStatus
+import me.rgunny.kachi.ai.domain.story.ArticleExclusion
 import me.rgunny.kachi.ai.domain.story.PendingArticles
 import me.rgunny.kachi.ai.domain.story.StoryId
 import me.rgunny.kachi.ai.domain.story.StoryTitleKey
@@ -455,6 +457,51 @@ class AiStoryPersistenceAdapterIntegrationTest : PersistenceAdapterIntegrationTe
     }
 
     @Nested
+    @DisplayName("findExcluded()")
+    inner class Excluded {
+
+        private fun save(index: Int, exclusion: ArticleExclusion) {
+            val article = AiTestFixture.storyArticle(newsId = newsId(index), seq = index.toLong()).exclude(exclusion)
+            mongoTemplate.insert(AiStoryArticleMongoDocument.fromDomain(article)).block()
+        }
+
+        @Test
+        @DisplayName("확인하지 않은 제외를 최근 순으로 읽고, 제외 시각이 같은 기사도 페이지 사이에서 빠지거나 겹치지 않는다")
+        fun readByPage() = runBlocking {
+            (1..3).forEach { save(it, AiTestFixture.articleExclusion(now)) }
+            save(4, AiTestFixture.articleExclusion(now.minusSeconds(60)))
+            save(5, ArticleExclusion.manual(now))
+
+            val first = articleAdapter.findExcluded(acknowledged = false, after = null, limit = 2)
+            val last = first.last()
+            val second = articleAdapter.findExcluded(acknowledged = false, after = ExcludedArticleCursor(now, last.newsId), limit = 5)
+
+            assertEquals(listOf(newsId(3), newsId(2)), first.map { it.newsId })
+            assertEquals(listOf(newsId(1), newsId(4)), second.map { it.newsId })
+            assertEquals(AiTestFixture.articleExclusion(now), last.exclusion)
+            assertEquals(
+                listOf(ArticleExclusion.manual(now)),
+                articleAdapter.findExcluded(acknowledged = true, after = null, limit = 5).map { it.exclusion }
+            )
+        }
+
+        @Test
+        @DisplayName("첫 페이지도 다음 페이지도 제외 기사의 부분 index로 정렬 없이 읽는다")
+        fun useExcludedIndex() = runBlocking {
+            save(1, AiTestFixture.articleExclusion(now))
+            val indexes = MongoIndexes(mongoTemplate)
+
+            listOf(null, ExcludedArticleCursor(now, newsId(1))).forEach { after ->
+                val query = excludedQuery(acknowledged = false, after = after, limit = 5)
+
+                val names = indexes.chosenFor(AiStoryArticleMongoDocument::class, query)
+                assertEquals(setOf("ix_story_articles_excluded"), names.toSet())
+                assertFalse("SORT" in indexes.stagesFor(AiStoryArticleMongoDocument::class, query))
+            }
+        }
+    }
+
+    @Nested
     @DisplayName("merge()")
     inner class Merge {
 
@@ -611,6 +658,20 @@ class AiStoryPersistenceAdapterIntegrationTest : PersistenceAdapterIntegrationTe
         }
 
         @Test
+        @DisplayName("읽은 뒤에 관리자가 제외를 확인했으면 아무것도 쓰지 않는다")
+        fun writeNothingWhenExclusionAcknowledged() = runBlocking {
+            val excluded = article.exclude(AiTestFixture.articleExclusion())
+            articleAdapter.openStory(source, excluded)
+            val acknowledged = excluded.acknowledgeExclusion(now)
+            saveArticles(acknowledged)
+
+            assertFalse(storyAdapter.saveChanges(changesOf(excluded)))
+
+            assertEquals(acknowledged.exclusion, findArticle(newsId(1))?.exclusion)
+            assertTrue(storyAdapter.saveChanges(changesOf(acknowledged)))
+        }
+
+        @Test
         @DisplayName("새로 열 story가 그사이 생겼으면 아무것도 쓰지 않는다")
         fun writeNothingWhenStoryOpenedMeanwhile() = runBlocking {
             articleAdapter.openStory(source, article)
@@ -634,6 +695,14 @@ class AiStoryPersistenceAdapterIntegrationTest : PersistenceAdapterIntegrationTe
             assertFalse(saved)
             assertNull(storyAdapter.findByStoryId(AiTestFixture.OTHER_STORY_ID))
             assertTrue(storyAdapter.saveChanges(moves()))
+        }
+
+        private fun changesOf(excluded: AiStoryArticle): StoryArticleChanges {
+            return StoryArticleChanges(
+                stories = emptyList(),
+                articles = listOf(StoryArticleChange(before = excluded, after = excluded.restoreTo(excluded.storyId, seq = 2))),
+                outboxes = emptyList()
+            )
         }
 
         private fun moves(): StoryArticleChanges {

@@ -1,6 +1,7 @@
 package me.rgunny.kachi.ai.fake
 
 import me.rgunny.kachi.ai.application.port.outbound.quarantine.StoryQuarantinePersistencePort
+import me.rgunny.kachi.ai.application.port.outbound.quarantine.model.StoryQuarantineCursor
 import me.rgunny.kachi.ai.domain.outbox.AiOutbox
 import me.rgunny.kachi.ai.domain.quarantine.StoryQuarantine
 import me.rgunny.kachi.ai.domain.quarantine.StoryQuarantineId
@@ -21,8 +22,22 @@ class FakeStoryQuarantinePersistencePort(
         return quarantines.values.filter { it.storyId == storyId }.maxByOrNull { it.quarantinedAt }
     }
 
-    override suspend fun findAll(status: StoryQuarantineStatus?): List<StoryQuarantine> {
-        return quarantines.values.filter { status == null || it.status == status }
+    override suspend fun findAll(status: StoryQuarantineStatus): List<StoryQuarantine> {
+        return quarantines.values.filter { it.status == status }
+    }
+
+    override suspend fun findPage(
+        status: StoryQuarantineStatus,
+        after: StoryQuarantineCursor?,
+        limit: Int
+    ): List<StoryQuarantine> {
+        return findAll(status)
+            .sortedWith(compareByDescending<StoryQuarantine> { it.quarantinedAt }.thenByDescending { it.id.value })
+            .filter {
+                after == null || it.quarantinedAt < after.quarantinedAt ||
+                    (it.quarantinedAt == after.quarantinedAt && it.id.value < after.quarantineId.value)
+            }
+            .take(limit)
     }
 
     override suspend fun saveQuarantined(

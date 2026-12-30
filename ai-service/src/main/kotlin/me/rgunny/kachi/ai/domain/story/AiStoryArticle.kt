@@ -40,6 +40,10 @@ class AiStoryArticle private constructor(
     val awaitingSplit: Boolean
         get() = status == AiStoryArticleStatus.SPLIT_PENDING
 
+    /** 요약 도중의 실패로 제외됐는지(관리자가 직접 뺀 기사면 거짓). */
+    val excludedAutomatically: Boolean
+        get() = exclusion != null && exclusion.reason != ArticleExclusionReason.MANUAL
+
     /**
      * 같은 제목이 이미 있는 기사로 표시한 사본을 만드는 함수.
      */
@@ -56,6 +60,24 @@ class AiStoryArticle private constructor(
         requireActive()
 
         return copy(status = AiStoryArticleStatus.EXCLUDED, exclusion = exclusion)
+    }
+
+    /**
+     * 요약에서 제외한 기사를 [storyId]의 요약할 기사로 되돌린 사본을 만드는 함수.
+     */
+    fun restoreTo(storyId: StoryId, seq: Long): AiStoryArticle {
+        requireExcluded()
+
+        return copy(storyId = storyId, seq = seq, status = AiStoryArticleStatus.ACTIVE, exclusion = null)
+    }
+
+    /**
+     * 제외를 되돌리지 않기로 확인한 사본을 만드는 함수.
+     */
+    fun acknowledgeExclusion(now: Instant): AiStoryArticle {
+        requireExcluded()
+
+        return copy(exclusion = exclusion?.acknowledge(now))
     }
 
     /**
@@ -97,6 +119,10 @@ class AiStoryArticle private constructor(
 
     private fun requireActive() {
         check(status == AiStoryArticleStatus.ACTIVE) { "요약에 싣는 기사만 요약에서 뺄 수 있습니다: $newsId ($status)" }
+    }
+
+    private fun requireExcluded() {
+        require(status == AiStoryArticleStatus.EXCLUDED) { "요약에서 제외한 기사가 아닙니다: $newsId ($status)" }
     }
 
     private fun copy(

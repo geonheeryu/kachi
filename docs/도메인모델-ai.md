@@ -100,6 +100,9 @@ ai-service가 요약 대상으로 추적하는 story의 상태다. 요약 시점
 - `finishRound(now)`: 라운드에 더 읽을 기사가 없음을 반영한다
 - `canRestartRound(policy)` / `restartRound(remaining, now)`: 기사 수가 어긋난 라운드를 다시 열 수 있는지 답하고, 초안을 버리고 다시 연다
 - `closeRound(remaining, schedule, now)`: 라운드의 끝으로 워터마크를 옮기고 라운드를 닫는다. 초안이 있으면 버전이 하나 오른다
+- `excludeManually(excluding, remaining, schedule, now)`: 관리자가 뺀 미요약 기사를 반영한다. 라운드가 이미 읽은 기사면 초안을 버린다
+- `restoreArticle(restored, schedule, now)`: 제외했던 기사를 `nextSeq`의 미요약으로 다시 받고 알릴 목록에서 뺀다
+- `isPending(article)`: 기사가 이 story에서 요약을 기다리는지 답한다
 - `quarantine(remaining, now)`: 라운드와 초안을 버리고 요약을 멈춘다. 미요약 수는 저장된 기사로 다시 맞춘다
 - `release(schedule, now)`: 격리를 풀고 예정 시각을 다시 계산한다
 - `mergeInto(target, now)`: 이 story가 `target`에 흡수된 것으로 표시한다
@@ -130,6 +133,7 @@ ai-service가 요약 대상으로 추적하는 story의 상태다. 요약 시점
 - 워터마크는 라운드를 닫을 때만 옮긴다. 초안에 반영한 기사가 없는 라운드는 버전 없이 닫는다.
 - 견줄 초안도 직전 버전도 없는 묶음은 LLM의 판정과 무관하게 `DEVELOPMENT`다.
 - 입력 탓 실패는 묶음을 줄이고, 기사 한 건이 연속으로 실패하면 그 기사를 제외하며, 한 라운드의 제외 상한에 닿은 뒤 또 실패하면 story를 격리한다.
+- 관리자가 뺀 기사는 알릴 목록에 넣지 않는다.
 - 라운드를 닫으면 알릴 목록과 재시작 횟수가 비워진다. 남은 기사가 없어 라운드를 다시 열지 않을 때도 알릴 목록이 비워진다.
 - 알릴 목록을 비운 상태를 저장하는 쪽이 제외 알림을 함께 기록한다. 라운드를 닫은 알림의 번호는 `cutSeq`이고, 라운드 밖에서 낸 알림의 번호는 `lastSeq`다.
 - 흡수되거나 `exclusionsDue`가 된 story는 알릴 다음 라운드가 없으므로 그 전이를 저장할 때 바로 알린다.
@@ -225,6 +229,8 @@ story에 붙은 기사의 사본이다.
 - `static create(...)`: `ACTIVE`로 만든다 / `static restore(...)`: 저장소 snapshot을 복원한다
 - `markRepeated()`: 같은 제목이 이미 있는 기사(`REPEATED`)로 표시한다
 - `exclude(exclusion)`: 요약에서 제외한 기사(`EXCLUDED`)로 표시한다
+- `restoreTo(storyId, seq)`: 제외한 기사를 새 일련번호의 `ACTIVE`로 되돌리고 제외 기록을 지운다
+- `acknowledgeExclusion(now)`: 제외를 되돌리지 않기로 확인한 시각을 남긴다
 - `awaitSplit(requestId, now)`: 분리 요청의 응답을 기다리는 기사(`SPLIT_PENDING`)로 표시한다
 - `moveBySplit(storyId, seq, splitAt)`: 분리로 옮긴다. 기다리던 기사는 `ACTIVE`로 돌아간다
 - `returnFromSplit(seq, reason)`: 분리가 거절된 기사를 새 일련번호의 `ACTIVE`로 되돌린다
@@ -236,7 +242,9 @@ story에 붙은 기사의 사본이다.
 - 일련번호는 1 이상이다.
 - 같은 제목의 기사는 `ACTIVE`인 기사와만 비교한다.
 - 제외 기록은 `EXCLUDED`인 기사에만 있다.
-- `ACTIVE`인 기사만 제외할 수 있고, 되돌리는 전이는 없다.
+- `ACTIVE`인 기사만 제외할 수 있고, 관리자만 되돌릴 수 있다. 앞 일련번호는 워터마크가 지나갔을 수 있어 새 번호를 준다.
+- 흡수된 story에 남은 제외 기사는 흡수 체인 끝의 story로 되돌린다.
+- 워터마크 이하에서 제외된 기사는 그 사건이 분리로 떠났어도 놓인 story로 되돌린다.
 - 원 기사가 제외돼도 그 제목 때문에 `REPEATED`가 된 기사는 요약 대상이 되지 않는다.
 - 병합과 분리는 워터마크 위의 `ACTIVE`·`EXCLUDED` 기사와 모든 `SPLIT_PENDING` 기사를 옮긴다. 워터마크 이하의 기사와 `REPEATED` 기사는 놓인 story에 남긴다.
 - 원 기사가 분리로 떠나고 같은 제목의 `REPEATED` 기사만 남으면 그 기사는 놓인 story에서 요약되지 않는다.
@@ -249,7 +257,7 @@ _Enum_
 
 - `ACTIVE`: 요약에 싣는 기사다. 워터마크 위면 미요약이고 아래면 요약됐다
 - `REPEATED`: 같은 story에 같은 제목이 이미 있어 저장만 하는 기사다. 일련번호는 받는다
-- `EXCLUDED`: 입력 탓 실패가 이어져 요약에서 제외한 기사다
+- `EXCLUDED`: 입력 탓 실패가 이어지거나 관리자가 빼서 요약에서 제외한 기사다
 - `SPLIT_PENDING`: 분리 요청의 응답을 기다리느라 요약에 싣지 않는 기사다. 미요약 수에서 빠지고 워터마크가 지나간다
 
 ### 기사 분리 기록(ArticleSplit) · 거절 사유(SplitRejectionReason)
@@ -268,8 +276,13 @@ _Enum_
 
 ### 기사 제외 기록(ArticleExclusion) · 사유(ArticleExclusionReason)
 
-- `ArticleExclusion`: _Value Object_. `reason`, `excludedAt`, `attempts`(마지막 호출의 모델 후보별 시도)
-- `ArticleExclusionReason`: _Enum_. `INPUT_FAILURE`(모델 후보 전부가 입력 탓으로 실패), `INVALID_DRAFT`(응답으로 초안을 만들지 못함)
+- `ArticleExclusion`: _Value Object_
+  - `reason` / `excludedAt`: 제외한 사유와 시각
+  - `attempts`: 마지막 호출의 모델 후보별 시도 (관리자가 뺐거나 초안을 만들지 못했으면 빈 목록)
+  - `acknowledgedAt`: 관리자가 되돌리지 않기로 확인한 시각 (확인하지 않았으면 null)
+  - `static manual(now)`: 관리자가 뺀 기록을 확인된 상태로 만든다
+  - `acknowledge(now)`: 확인한 시각을 남긴다. 이미 확인했으면 처음 시각을 그대로 둔다
+- `ArticleExclusionReason`: _Enum_. `INPUT_FAILURE`(모델 후보 전부가 입력 탓으로 실패), `INVALID_DRAFT`(응답으로 초안을 만들지 못함), `MANUAL`(관리자가 뺌)
 
 ### story 스냅샷(StorySnapshot)
 
