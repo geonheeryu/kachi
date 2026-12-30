@@ -108,7 +108,7 @@ chmod 600 .env.local
 | `KACHI_SERVICE_TOKEN_AI` | ai-service의 서비스 토큰 | ai-service | 필수 |
 | `KACHI_SERVICE_TOKEN_ROUTING` | notification-routing의 서비스 토큰 | notification-routing | 필수 |
 | `KACHI_SERVICE_TOKEN_WORKER` | notification-worker의 서비스 토큰 | notification-worker | 필수 |
-| `KACHI_SERVICE_TOKEN_GATEWAY` | 로그인 코드 교환, 토큰 재발급, 로그아웃, 관리자 로그인 API의 서비스 토큰 | 이 API들을 부르는 쪽 | 선택 |
+| `KACHI_SERVICE_TOKEN_GATEWAY` | 로그인 코드 교환, 토큰 재발급, 로그아웃, 관리자 로그인 API의 서비스 토큰 | 관리자 토큰을 받는 스크립트 | 선택 |
 | `KACHI_SERVICE_TOKEN_TELEGRAM_BINDING` | Telegram 연결 API의 서비스 토큰 | Telegram 연결 API를 부르는 쪽 | 선택 |
 | `KACHI_SERVICE_TOKEN_NOTIFICATION_REQUEST` | `POST /notifications`의 서비스 토큰 | `POST /notifications`를 부르는 쪽 | 선택 |
 | `KACHI_SERVICE_TOKEN_HASH_COLLECTOR` | `KACHI_SERVICE_TOKEN_COLLECTOR`의 해시 | user-service | 필수 |
