@@ -3,6 +3,7 @@ package me.rgunny.kachi.user.adapter.inbound.web.exception
 import me.rgunny.kachi.user.adapter.inbound.web.response.ApiResponse
 import me.rgunny.kachi.user.adapter.inbound.web.response.ErrorCode
 import me.rgunny.kachi.user.adapter.inbound.web.response.ErrorResponse
+import me.rgunny.kachi.user.application.exception.AdminLoginFailedException
 import me.rgunny.kachi.user.application.exception.ChannelBindingNotActiveException
 import me.rgunny.kachi.user.application.exception.ChannelBindingNotFoundException
 import me.rgunny.kachi.user.application.exception.InactiveUserException
@@ -15,6 +16,7 @@ import me.rgunny.kachi.user.application.exception.SubscriptionAccessDeniedExcept
 import me.rgunny.kachi.user.application.exception.SubscriptionNotFoundException
 import me.rgunny.kachi.user.application.exception.UserNotFoundException
 import org.springframework.http.ResponseEntity
+import org.springframework.http.converter.HttpMessageNotReadableException
 import org.springframework.web.bind.MethodArgumentNotValidException
 import org.springframework.web.bind.annotation.ExceptionHandler
 import org.springframework.web.bind.annotation.RestControllerAdvice
@@ -40,6 +42,11 @@ class GlobalExceptionHandler {
     @ExceptionHandler(InvalidLoginCodeException::class)
     fun handleInvalidLoginCode(exception: InvalidLoginCodeException): ResponseEntity<ApiResponse<Unit>> {
         return error(ErrorCode.INVALID_LOGIN_CODE, exception.message)
+    }
+
+    @ExceptionHandler(AdminLoginFailedException::class)
+    fun handleAdminLoginFailed(exception: AdminLoginFailedException): ResponseEntity<ApiResponse<Unit>> {
+        return error(ErrorCode.ADMIN_LOGIN_FAILED, exception.message)
     }
 
     @ExceptionHandler(DuplicateSubscriptionException::class)
@@ -80,9 +87,19 @@ class GlobalExceptionHandler {
     @ExceptionHandler(MethodArgumentNotValidException::class)
     fun handleValidation(exception: MethodArgumentNotValidException): ResponseEntity<ApiResponse<Unit>> {
         val message = exception.bindingResult.fieldErrors.firstOrNull()?.defaultMessage
-            ?: "요청 값이 올바르지 않습니다"
+            ?: INVALID_REQUEST_MESSAGE
 
         return error(ErrorCode.INVALID_REQUEST, message)
+    }
+
+    /**
+     * 읽을 수 없는 본문을 400으로 답하는 함수.
+     *
+     * 예외 메시지에 본문의 비밀번호나 토큰이 들어 있으므로 로그와 응답에 넣지 않는다.
+     */
+    @ExceptionHandler(HttpMessageNotReadableException::class)
+    fun handleUnreadableBody(): ResponseEntity<ApiResponse<Unit>> {
+        return error(ErrorCode.INVALID_REQUEST, INVALID_REQUEST_MESSAGE)
     }
 
     @ExceptionHandler(IllegalArgumentException::class)
@@ -95,5 +112,9 @@ class GlobalExceptionHandler {
         message: String?
     ): ResponseEntity<ApiResponse<Unit>> {
         return ResponseEntity.status(code.status).body(ApiResponse.failure(ErrorResponse.of(code, message)))
+    }
+
+    private companion object {
+        const val INVALID_REQUEST_MESSAGE = "요청 값이 올바르지 않습니다"
     }
 }
