@@ -13,6 +13,7 @@ import me.rgunny.kachi.story.application.exception.StoryOutboxErrorCode
 import me.rgunny.kachi.story.application.exception.StoryOutboxPublishException
 import me.rgunny.kachi.story.domain.outbox.StoryOutbox
 import me.rgunny.kachi.story.domain.outbox.StoryOutboxClaim
+import me.rgunny.kachi.story.domain.outbox.StoryOutboxEventType
 import me.rgunny.kachi.story.domain.outbox.StoryOutboxStatus
 import me.rgunny.kachi.story.fake.FakeStoryOutboxPersistencePort
 import me.rgunny.kachi.story.fake.FakeStoryOutboxPublisherPort
@@ -217,8 +218,45 @@ class RelayStoryOutboxServiceTest {
 
         relay(policy = policy)
 
-        assertEquals(listOf(StoryTestFixture.NOW to 7), persistencePort.publishableCalls)
+        assertEquals(StoryOutboxEventType.entries.map { Triple(it, StoryTestFixture.NOW, 7) }, persistencePort.publishableCalls)
         assertEquals(listOf(StoryTestFixture.NOW.minusSeconds(30) to 7), persistencePort.staleCalls)
+    }
+
+    @Test
+    @DisplayName("한 종류의 발행이 계속 실패해도 다른 종류는 같은 tick에 발행한다")
+    fun publishOtherTypesWhileOneKeepsFailing() = runBlocking {
+        persistencePort.store(
+            *Array(3) { outboxOf(StoryOutboxEventType.ARTICLE_ATTACHED, order = it) },
+            outboxOf(StoryOutboxEventType.MERGED, order = 9)
+        )
+        publisherPort.failuresByType[StoryOutboxEventType.ARTICLE_ATTACHED] = publishException(retryable = true)
+
+        val result = relay(policy = StoryTestFixture.relayPolicy(batchSize = 3))
+
+        assertEquals(1, result.published)
+        assertEquals(StoryOutboxEventType.MERGED, persistencePort.finalizeCalls.last().first.eventType)
+    }
+
+    @Test
+    @DisplayName("다시 시도할 실패가 나온 종류의 남은 행은 소유권을 잡지 않고 다음 tick에 둔다")
+    fun leaveRestOfFailedTypeToNextTick() = runBlocking {
+        val rows = List(3) { outboxOf(StoryOutboxEventType.ARTICLE_ATTACHED, order = it) }
+        persistencePort.store(*rows.toTypedArray())
+        publisherPort.failure = publishException(retryable = true)
+
+        val result = relay()
+
+        assertEquals(1, result.processed)
+        assertEquals(listOf(rows.first().id), persistencePort.claimCalls.map { it.first })
+    }
+
+    @Test
+    @DisplayName("다시 보내도 결과가 같은 실패는 같은 종류의 다음 행을 막지 않는다")
+    fun continueAfterDeadOutbox() = runBlocking {
+        persistencePort.store(*Array(3) { outboxOf(StoryOutboxEventType.ARTICLE_ATTACHED, order = it) })
+        publisherPort.failure = publishException(retryable = false)
+
+        assertEquals(3, relay().dead)
     }
 
     @Test
@@ -236,7 +274,7 @@ class RelayStoryOutboxServiceTest {
                 FakeStoryOutboxPersistencePort.CALL_CLAIM,
                 FakeStoryOutboxPersistencePort.CALL_FINALIZE
             ),
-            persistencePort.callOrder
+            persistencePort.callOrder.take(5)
         )
     }
 
@@ -291,6 +329,14 @@ class RelayStoryOutboxServiceTest {
             publisherPort = publisherPort,
             policy = policy,
             clock = clock
+        )
+    }
+
+    private fun outboxOf(eventType: StoryOutboxEventType, order: Int): StoryOutbox {
+        return StoryTestFixture.restoredOutbox(
+            eventType = eventType,
+            eventKey = "${eventType.name}-$order",
+            createdAt = StoryTestFixture.NOW.plusSeconds(order.toLong())
         )
     }
 

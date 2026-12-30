@@ -3,6 +3,7 @@ package me.rgunny.kachi.story.application.port.outbound.outbox
 import java.time.Instant
 import me.rgunny.kachi.story.domain.outbox.StoryOutbox
 import me.rgunny.kachi.story.domain.outbox.StoryOutboxClaim
+import me.rgunny.kachi.story.domain.outbox.StoryOutboxEventType
 import me.rgunny.kachi.story.domain.outbox.StoryOutboxId
 import me.rgunny.kachi.story.domain.outbox.StoryOutboxStatus
 
@@ -16,9 +17,9 @@ interface StoryOutboxPersistencePort {
     suspend fun findById(id: StoryOutboxId): StoryOutbox?
 
     /**
-     * 발행할 차례가 된 PENDING 행을 오래된 순으로 읽는다.
+     * 한 종류의 발행할 차례가 된 PENDING 행을 오래된 순으로 읽는 함수.
      */
-    suspend fun findPublishable(now: Instant, batchSize: Int): List<StoryOutbox>
+    suspend fun findPublishable(eventType: StoryOutboxEventType, now: Instant, batchSize: Int): List<StoryOutbox>
 
     /** [threshold]보다 오래 PUBLISHING에 머문 행을 읽는다. */
     suspend fun findStalePublishing(threshold: Instant, batchSize: Int): List<StoryOutbox>

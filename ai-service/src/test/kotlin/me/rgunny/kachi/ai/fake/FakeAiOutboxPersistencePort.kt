@@ -5,6 +5,7 @@ import java.time.temporal.ChronoUnit
 import me.rgunny.kachi.ai.application.port.outbound.outbox.AiOutboxPersistencePort
 import me.rgunny.kachi.ai.domain.outbox.AiOutbox
 import me.rgunny.kachi.ai.domain.outbox.AiOutboxClaim
+import me.rgunny.kachi.ai.domain.outbox.AiOutboxEventType
 import me.rgunny.kachi.ai.domain.outbox.AiOutboxId
 import me.rgunny.kachi.ai.domain.outbox.AiOutboxStatus
 
@@ -17,7 +18,7 @@ import me.rgunny.kachi.ai.domain.outbox.AiOutboxStatus
 class FakeAiOutboxPersistencePort : AiOutboxPersistencePort {
     val outboxes: MutableMap<AiOutboxId, AiOutbox> = linkedMapOf()
 
-    val publishableCalls: MutableList<Pair<Instant, Int>> = mutableListOf()
+    val publishableCalls: MutableList<Triple<AiOutboxEventType, Instant, Int>> = mutableListOf()
     val staleCalls: MutableList<Pair<Instant, Int>> = mutableListOf()
     val statusCalls: MutableList<Pair<AiOutboxStatus, Int>> = mutableListOf()
     val claimCalls: MutableList<Triple<AiOutboxId, String, Instant>> = mutableListOf()
@@ -49,12 +50,12 @@ class FakeAiOutboxPersistencePort : AiOutboxPersistencePort {
         return outboxes[id]
     }
 
-    override suspend fun findPublishable(now: Instant, batchSize: Int): List<AiOutbox> {
-        publishableCalls.add(now to batchSize)
+    override suspend fun findPublishable(eventType: AiOutboxEventType, now: Instant, batchSize: Int): List<AiOutbox> {
+        publishableCalls.add(Triple(eventType, now, batchSize))
         callOrder.add(CALL_PUBLISHABLE)
 
         return outboxes.values
-            .filter { it.status == AiOutboxStatus.PENDING && !it.nextRetryAt.isAfter(now) }
+            .filter { it.status == AiOutboxStatus.PENDING && it.eventType == eventType && !it.nextRetryAt.isAfter(now) }
             .sortedWith(compareBy({ it.nextRetryAt }, { it.createdAt }))
             .take(batchSize)
     }

@@ -117,7 +117,7 @@ class StoryOutboxPersistenceAdapterIntegrationTest : PersistenceAdapterIntegrati
             val earlier = save(eventKey = "earlier", nextRetryAt = now, createdAt = now)
             val first = save(eventKey = "first", nextRetryAt = now.minusSeconds(30), createdAt = now.plusSeconds(20))
 
-            val publishable = adapter.findPublishable(now = now, batchSize = 10)
+            val publishable = adapter.findPublishable(StoryOutboxEventType.ARTICLE_ATTACHED, now, batchSize = 10)
 
             assertEquals(listOf(first.id, earlier.id, later.id), publishable.map { it.id })
         }
@@ -128,7 +128,7 @@ class StoryOutboxPersistenceAdapterIntegrationTest : PersistenceAdapterIntegrati
             save(eventKey = "a", nextRetryAt = now)
             save(eventKey = "b", nextRetryAt = now)
 
-            assertEquals(1, adapter.findPublishable(now = now, batchSize = 1).size)
+            assertEquals(1, adapter.findPublishable(StoryOutboxEventType.ARTICLE_ATTACHED, now, batchSize = 1).size)
         }
 
         @Test
@@ -139,7 +139,31 @@ class StoryOutboxPersistenceAdapterIntegrationTest : PersistenceAdapterIntegrati
             save(eventKey = "published", status = StoryOutboxStatus.PUBLISHED, publishedAt = now)
             save(eventKey = "dead", status = StoryOutboxStatus.DEAD, lastError = "broker down")
 
-            assertTrue(adapter.findPublishable(now = now, batchSize = 10).isEmpty())
+            assertTrue(adapter.findPublishable(StoryOutboxEventType.ARTICLE_ATTACHED, now, batchSize = 10).isEmpty())
+        }
+
+        @Test
+        @DisplayName("요청한 종류의 행만 읽는다")
+        fun findOnlyRequestedType() = runBlocking {
+            save(eventKey = "other", eventType = StoryOutboxEventType.MERGED, nextRetryAt = now.minusSeconds(30))
+            val requested = save(eventKey = "requested")
+
+            val publishable = adapter.findPublishable(StoryOutboxEventType.ARTICLE_ATTACHED, now, batchSize = 1)
+
+            assertEquals(listOf(requested.id), publishable.map { it.id })
+        }
+
+        @Test
+        @DisplayName("index로 찾고 읽은 뒤 정렬하지 않는다")
+        fun useIndex() = runBlocking {
+            val indexes = MongoIndexes(mongoTemplate)
+            val query = publishableQuery(StoryOutboxEventType.ARTICLE_ATTACHED, now, batchSize = 10)
+
+            assertEquals(
+                setOf("ix_story_outboxes_status_event_type_next_retry_at_created_at"),
+                indexes.chosenFor(StoryOutboxMongoDocument::class, query).toSet()
+            )
+            assertFalse("SORT" in indexes.stagesFor(StoryOutboxMongoDocument::class, query))
         }
     }
 
@@ -431,6 +455,7 @@ class StoryOutboxPersistenceAdapterIntegrationTest : PersistenceAdapterIntegrati
                     listOf(
                         "ux_story_outboxes_event_key",
                         "ix_story_outboxes_status_next_retry_at",
+                        "ix_story_outboxes_status_event_type_next_retry_at_created_at",
                         "ix_story_outboxes_status_claimed_at",
                         "ix_story_outboxes_status_created_at"
                     )
@@ -445,6 +470,7 @@ class StoryOutboxPersistenceAdapterIntegrationTest : PersistenceAdapterIntegrati
      */
     private suspend fun save(
         eventKey: String,
+        eventType: StoryOutboxEventType = StoryOutboxEventType.ARTICLE_ATTACHED,
         status: StoryOutboxStatus = StoryOutboxStatus.PENDING,
         nextRetryAt: Instant = now,
         createdAt: Instant = now,
@@ -454,6 +480,7 @@ class StoryOutboxPersistenceAdapterIntegrationTest : PersistenceAdapterIntegrati
     ): StoryOutbox {
         return adapter.save(
             StoryTestFixture.restoredOutbox(
+                eventType = eventType,
                 eventKey = eventKey,
                 status = status,
                 nextRetryAt = nextRetryAt,

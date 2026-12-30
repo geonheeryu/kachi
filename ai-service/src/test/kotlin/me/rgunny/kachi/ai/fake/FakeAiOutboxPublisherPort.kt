@@ -2,6 +2,7 @@ package me.rgunny.kachi.ai.fake
 
 import me.rgunny.kachi.ai.application.port.outbound.outbox.AiOutboxPublisherPort
 import me.rgunny.kachi.ai.domain.outbox.AiOutbox
+import me.rgunny.kachi.ai.domain.outbox.AiOutboxEventType
 
 /**
  * 발행 시도를 기록하고 지정한 예외를 던지는 fake.
@@ -12,9 +13,12 @@ class FakeAiOutboxPublisherPort : AiOutboxPublisherPort {
     val published: MutableList<AiOutbox> = mutableListOf()
     var failure: Throwable? = null
 
+    /** 이 종류의 발행에만 던지는 예외. */
+    val failuresByType: MutableMap<AiOutboxEventType, Throwable> = mutableMapOf()
+
     override suspend fun publish(outbox: AiOutbox) {
         published.add(outbox)
 
-        failure?.let { throw it }
+        (failuresByType[outbox.eventType] ?: failure)?.let { throw it }
     }
 }

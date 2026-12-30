@@ -6,6 +6,7 @@ import me.rgunny.kachi.ai.application.exception.AiOutboxErrorCode
 import me.rgunny.kachi.ai.application.exception.AiOutboxPublishException
 import me.rgunny.kachi.ai.domain.outbox.AiOutbox
 import me.rgunny.kachi.ai.domain.outbox.AiOutboxClaim
+import me.rgunny.kachi.ai.domain.outbox.AiOutboxEventType
 import me.rgunny.kachi.ai.domain.outbox.AiOutboxStatus
 import me.rgunny.kachi.ai.fake.FakeAiOutboxPersistencePort
 import me.rgunny.kachi.ai.fake.FakeAiOutboxPublisherPort
@@ -217,8 +218,45 @@ class RelayAiOutboxServiceTest {
 
         relay(policy = policy)
 
-        assertEquals(listOf(AiTestFixture.NOW to 7), persistencePort.publishableCalls)
+        assertEquals(AiOutboxEventType.entries.map { Triple(it, AiTestFixture.NOW, 7) }, persistencePort.publishableCalls)
         assertEquals(listOf(AiTestFixture.NOW.minusSeconds(30) to 7), persistencePort.staleCalls)
+    }
+
+    @Test
+    @DisplayName("한 종류의 발행이 계속 실패해도 다른 종류는 같은 tick에 발행한다")
+    fun publishOtherTypesWhileOneKeepsFailing() = runBlocking {
+        persistencePort.store(
+            *Array(3) { outboxOf(AiOutboxEventType.SUMMARY_CREATED, order = it) },
+            outboxOf(AiOutboxEventType.STORY_QUARANTINED, order = 9)
+        )
+        publisherPort.failuresByType[AiOutboxEventType.SUMMARY_CREATED] = publishException(retryable = true)
+
+        val result = relay(policy = AiTestFixture.relayPolicy(batchSize = 3))
+
+        assertEquals(1, result.published)
+        assertEquals(AiOutboxEventType.STORY_QUARANTINED, persistencePort.finalizeCalls.last().first.eventType)
+    }
+
+    @Test
+    @DisplayName("다시 시도할 실패가 나온 종류의 남은 행은 소유권을 잡지 않고 다음 tick에 둔다")
+    fun leaveRestOfFailedTypeToNextTick() = runBlocking {
+        val rows = List(3) { outboxOf(AiOutboxEventType.SUMMARY_CREATED, order = it) }
+        persistencePort.store(*rows.toTypedArray())
+        publisherPort.failure = publishException(retryable = true)
+
+        val result = relay()
+
+        assertEquals(1, result.processed)
+        assertEquals(listOf(rows.first().id), persistencePort.claimCalls.map { it.first })
+    }
+
+    @Test
+    @DisplayName("다시 보내도 결과가 같은 실패는 같은 종류의 다음 행을 막지 않는다")
+    fun continueAfterDeadOutbox() = runBlocking {
+        persistencePort.store(*Array(3) { outboxOf(AiOutboxEventType.SUMMARY_CREATED, order = it) })
+        publisherPort.failure = publishException(retryable = false)
+
+        assertEquals(3, relay().dead)
     }
 
     @Test
@@ -236,7 +274,7 @@ class RelayAiOutboxServiceTest {
                 FakeAiOutboxPersistencePort.CALL_CLAIM,
                 FakeAiOutboxPersistencePort.CALL_FINALIZE
             ),
-            persistencePort.callOrder
+            persistencePort.callOrder.take(5)
         )
     }
 
@@ -291,6 +329,14 @@ class RelayAiOutboxServiceTest {
             publisherPort = publisherPort,
             policy = policy,
             clock = clock
+        )
+    }
+
+    private fun outboxOf(eventType: AiOutboxEventType, order: Int): AiOutbox {
+        return AiTestFixture.restoredOutbox(
+            eventType = eventType,
+            eventKey = "${eventType.name}-$order",
+            createdAt = AiTestFixture.NOW.plusSeconds(order.toLong())
         )
     }
 

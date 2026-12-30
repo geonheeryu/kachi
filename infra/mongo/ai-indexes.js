@@ -6,7 +6,7 @@
 // (storyId, seq) unique 인덱스가 한 story에서 같은 일련번호를 두 번 매기지 못하게 한다.
 // 제외한 기사의 목록과 집계가 (exclusion.acknowledged, exclusion.excludedAt, _id) 부분 인덱스를 쓴다.
 // 상태별 격리 목록이 (status, quarantinedAt, _id) 인덱스를, 한 story의 최근 격리 조회가 (storyId, quarantinedAt) 인덱스를 쓴다.
-// 가장 오래된 미발행 outbox 행 조회가 (status, createdAt) 인덱스를 쓴다.
+// 발행할 outbox 행을 종류별로 읽는 조회가 (status, eventType, nextRetryAt, createdAt) 인덱스를, 가장 오래된 미발행 행 조회가 (status, createdAt) 인덱스를 쓴다.
 
 const databaseName = process.env.MONGO_AI_DATABASE
   || "kachi_ai";
@@ -100,6 +100,14 @@ database.ai_story_quarantines.createIndex(
   { storyId: 1, quarantinedAt: -1 },
   {
     name: "ix_ai_story_quarantines_story_quarantined_at",
+    background: true
+  }
+);
+
+database.ai_outbox.createIndex(
+  { status: 1, eventType: 1, nextRetryAt: 1, createdAt: 1 },
+  {
+    name: "ix_ai_outbox_status_event_type_next_retry_at_created_at",
     background: true
   }
 );

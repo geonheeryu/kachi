@@ -29,6 +29,10 @@ import org.springframework.data.mongodb.core.mapping.Document
         def = "{'status': 1, 'nextRetryAt': 1}"
     ),
     CompoundIndex(
+        name = "ix_story_outboxes_status_event_type_next_retry_at_created_at",
+        def = "{'status': 1, 'eventType': 1, 'nextRetryAt': 1, 'createdAt': 1}"
+    ),
+    CompoundIndex(
         name = "ix_story_outboxes_status_claimed_at",
         def = "{'status': 1, 'claimedAt': 1}"
     ),

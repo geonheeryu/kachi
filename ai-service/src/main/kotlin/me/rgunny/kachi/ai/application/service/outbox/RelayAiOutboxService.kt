@@ -10,6 +10,7 @@ import me.rgunny.kachi.ai.application.port.outbound.outbox.AiOutboxPersistencePo
 import me.rgunny.kachi.ai.application.port.outbound.outbox.AiOutboxPublisherPort
 import me.rgunny.kachi.ai.domain.outbox.AiOutbox
 import me.rgunny.kachi.ai.domain.outbox.AiOutboxClaim
+import me.rgunny.kachi.ai.domain.outbox.AiOutboxEventType
 import me.rgunny.kachi.ai.domain.outbox.AiOutboxStatus
 import org.slf4j.LoggerFactory
 
@@ -42,22 +43,14 @@ class RelayAiOutboxService(
             batchSize = policy.batchSize
         ).mapNotNull { recoverStale(it, now) }
 
-        // 3. 발행할 차례가 된 행의 소유권을 잡고 내보낸다.
+        // 3. 이벤트 종류마다 발행할 차례가 된 행의 소유권을 잡고 내보낸다.
         // 소유권을 잡은 행은 확정에 실패하더라도 이번 tick이 다룬 행으로 센다.
-        var claimedCount = 0
-        val finalized = outboxPersistencePort.findPublishable(
-            now = now,
-            batchSize = policy.batchSize
-        ).mapNotNull { outbox ->
-            val claimed = claim(outbox, now) ?: return@mapNotNull null
-            claimedCount += 1
-
-            publish(claimed, now)
-        }
+        val attempts = AiOutboxEventType.entries.flatMap { publishDue(it, now) }
+        val finalized = attempts.filterNotNull()
 
         // 4. 완료 시각은 발행이 모두 끝난 뒤의 시각이다. tick이 오래 걸리면 시작 시각과 크게 벌어진다.
         return RelayAiOutboxResult(
-            processed = claimedCount + recovered.size,
+            processed = attempts.size + recovered.size,
             published = finalized.count { it.status == AiOutboxStatus.PUBLISHED },
             retried = finalized.count { it.status == AiOutboxStatus.PENDING },
             dead = finalized.count { it.status == AiOutboxStatus.DEAD },
@@ -86,6 +79,25 @@ class RelayAiOutboxService(
 
             finalize(next, claim)
         }
+    }
+
+    /**
+     * 한 종류의 차례가 된 행을 내보내고, 소유권을 잡은 행마다 확정한 결과를 모으는 함수(확정하지 못한 행은 null).
+     *
+     * topic은 종류마다 다르고, 다시 시도할 실패는 topic이나 broker의 상태가 원인이다.
+     */
+    private suspend fun publishDue(eventType: AiOutboxEventType, now: Instant): List<AiOutbox?> {
+        val attempts = mutableListOf<AiOutbox?>()
+
+        for (outbox in outboxPersistencePort.findPublishable(eventType, now, policy.batchSize)) {
+            val claimed = claim(outbox, now) ?: continue
+            val finalized = publish(claimed, now)
+            attempts.add(finalized)
+
+            if (finalized?.status == AiOutboxStatus.PENDING) break
+        }
+
+        return attempts
     }
 
     /**

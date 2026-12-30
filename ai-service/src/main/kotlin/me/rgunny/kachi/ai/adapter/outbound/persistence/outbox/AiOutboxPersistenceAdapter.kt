@@ -6,6 +6,7 @@ import kotlinx.coroutines.reactor.awaitSingleOrNull
 import me.rgunny.kachi.ai.application.port.outbound.outbox.AiOutboxPersistencePort
 import me.rgunny.kachi.ai.domain.outbox.AiOutbox
 import me.rgunny.kachi.ai.domain.outbox.AiOutboxClaim
+import me.rgunny.kachi.ai.domain.outbox.AiOutboxEventType
 import me.rgunny.kachi.ai.domain.outbox.AiOutboxId
 import me.rgunny.kachi.ai.domain.outbox.AiOutboxStatus
 import org.springframework.data.domain.Sort
@@ -38,13 +39,8 @@ class AiOutboxPersistenceAdapter(
             ?.toDomain()
     }
 
-    override suspend fun findPublishable(now: Instant, batchSize: Int): List<AiOutbox> {
-        val query = Query.query(
-            Criteria.where(FIELD_STATUS).`is`(AiOutboxStatus.PENDING.name)
-                .and(FIELD_NEXT_RETRY_AT).lte(now)
-        ).with(PUBLISH_ORDER).limit(batchSize)
-
-        return findAll(query)
+    override suspend fun findPublishable(eventType: AiOutboxEventType, now: Instant, batchSize: Int): List<AiOutbox> {
+        return findAll(publishableQuery(eventType, now, batchSize))
     }
 
     override suspend fun findStalePublishing(threshold: Instant, batchSize: Int): List<AiOutbox> {
@@ -154,20 +150,32 @@ class AiOutboxPersistenceAdapter(
     private companion object {
         const val FIELD_ID = "_id"
         const val FIELD_RETRY_COUNT = "retryCount"
-        const val FIELD_NEXT_RETRY_AT = "nextRetryAt"
         const val FIELD_LAST_ERROR = "lastError"
         const val FIELD_PUBLISHED_AT = "publishedAt"
         const val FIELD_CLAIMED_BY = "claimedBy"
         const val FIELD_CLAIMED_AT = "claimedAt"
         const val FIELD_UPDATED_AT = "updatedAt"
-
-        // 오래 기다린 행이 먼저 나간다. 같은 시각이면 먼저 만들어진 행이 앞선다.
-        val PUBLISH_ORDER: Sort = Sort.by(Sort.Direction.ASC, FIELD_NEXT_RETRY_AT, FIELD_CREATED_AT)
     }
 }
 
 private const val FIELD_STATUS = "status"
+private const val FIELD_EVENT_TYPE = "eventType"
+private const val FIELD_NEXT_RETRY_AT = "nextRetryAt"
 private const val FIELD_CREATED_AT = "createdAt"
+
+// 오래 기다린 행이 먼저 나간다. 같은 시각이면 먼저 만들어진 행이 앞선다.
+private val PUBLISH_ORDER: Sort = Sort.by(Sort.Direction.ASC, FIELD_NEXT_RETRY_AT, FIELD_CREATED_AT)
+
+/**
+ * 한 종류의 발행할 차례가 된 행을 고르는 조회문을 만드는 함수.
+ */
+internal fun publishableQuery(eventType: AiOutboxEventType, now: Instant, batchSize: Int): Query {
+    return Query.query(
+        Criteria.where(FIELD_STATUS).`is`(AiOutboxStatus.PENDING.name)
+            .and(FIELD_EVENT_TYPE).`is`(eventType.name)
+            .and(FIELD_NEXT_RETRY_AT).lte(now)
+    ).with(PUBLISH_ORDER).limit(batchSize)
+}
 
 /**
  * 주어진 상태의 행 가운데 가장 먼저 만들어진 하나를 찾는 조회문을 만드는 함수.
