@@ -32,6 +32,7 @@ class AlertRuleE2ETest : KachiObservabilityE2ETestBase() {
         /** 시계열을 내는 서비스를 나타내는 label. */
         const val AI_SERVICE = "job=\"ai-service\",instance=\"ai-service\""
         const val COLLECTOR_SERVICE = "job=\"collector-service\",instance=\"collector-service\""
+        const val GATEWAY = "job=\"gateway\",instance=\"gateway\""
         const val ROUTING = "job=\"notification-routing\",instance=\"notification-routing\""
         const val WORKER = "job=\"notification-worker\",instance=\"notification-worker\""
 
@@ -86,12 +87,18 @@ class AlertRuleE2ETest : KachiObservabilityE2ETestBase() {
         /** 39분에 처음 생긴 counter를 만드는 함수. */
         fun appearedWith(value: Int) = gauge { if (it < 39) null else value }
 
-        fun browserRequest(status: Int) = "http_server_requests_seconds_count{job=\"gateway\",instance=\"gateway\",uri=\"/api/v1/me\",status=\"$status\"}"
+        fun browserRequest(status: Int) = "http_server_requests_seconds_count{$GATEWAY,uri=\"/api/v1/me\",status=\"$status\"}"
 
         /** 20분부터 1분에 하나씩 [failures]번 실패하고 [succeeded]번씩 성공하는 요청을 만드는 함수. */
         fun browserFailures(failures: Int, succeeded: Int) = mapOf(
             browserRequest(500) to counter { if (it in 20 until 20 + failures) 1 else 0 },
             browserRequest(200) to counter { succeeded }
+        )
+
+        /** 2시간 전에 뜬 gateway가 이미 다섯 번 실패했고 [read]인 분에만 지표를 읽은 상황을 만드는 함수. */
+        fun oldBrowserFailures(read: (Int) -> Boolean) = mapOf(
+            browserRequest(502) to gauge { if (read(it)) 5 else null },
+            uptime(GATEWAY) to gauge { if (read(it)) 7200 + it * 60 else null }
         )
 
         fun uptime(service: String) = "process_uptime_seconds{$service}"
@@ -179,7 +186,10 @@ class AlertRuleE2ETest : KachiObservabilityE2ETestBase() {
             AlertRuleCase("kachi-browser-request-failing", "10분 동안 네 번 실패함", browserFailures(failures = 4, succeeded = 1), 26, QUIET),
             AlertRuleCase("kachi-browser-request-failing", "다섯 번 실패했지만 전체의 5%가 안 됨", browserFailures(failures = 5, succeeded = 10), 26, QUIET),
             AlertRuleCase("kachi-browser-request-failing", "실패한 지 10분이 지남", browserFailures(failures = 5, succeeded = 1), 36, QUIET),
-            AlertRuleCase("kachi-browser-request-failing", "처음 생긴 시계열이 이미 다섯 번 실패함", mapOf(browserRequest(502) to appearedWith(5)), 40, ONE_ALERT),
+            AlertRuleCase("kachi-browser-request-failing", "처음 생긴 시계열이 이미 다섯 번 실패함", mapOf(browserRequest(502) to appearedWith(5), uptime(GATEWAY) to aging()), 40, ONE_ALERT),
+            AlertRuleCase("kachi-browser-request-failing", "뜨자마자 다섯 번 실패함", mapOf(browserRequest(502) to appearedWith(5), uptime(GATEWAY) to gauge { if (it < 39) null else (it - 39) * 60 + 30 }), 40, ONE_ALERT),
+            AlertRuleCase("kachi-browser-request-failing", "오래전에 실패했고 지표를 6분 동안 읽지 못함", oldBrowserFailures { it !in 28..33 }, 42, QUIET),
+            AlertRuleCase("kachi-browser-request-failing", "오래전에 실패했고 Prometheus가 지표를 처음 읽음", oldBrowserFailures { it >= 39 }, 41, QUIET),
 
             AlertRuleCase("kachi-dispatch-dead", "DEAD로 끝난 뒤 첫 scrape", mapOf(DISPATCH_DEAD to onceAt(20)), 21, listOf(mapOf("channel" to "SLACK"))),
             AlertRuleCase("kachi-dispatch-dead", "DEAD로 끝난 지 5분 안", mapOf(DISPATCH_DEAD to onceAt(20)), 25, listOf(mapOf("channel" to "SLACK"))),
