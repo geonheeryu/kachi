@@ -1,4 +1,4 @@
-package me.rgunny.kachi.gateway.adapter.inbound.web
+package me.rgunny.kachi.gateway.support
 
 import com.sun.net.httpserver.HttpServer
 import java.net.InetSocketAddress

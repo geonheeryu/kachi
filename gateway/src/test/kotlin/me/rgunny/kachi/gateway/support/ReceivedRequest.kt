@@ -1,4 +1,4 @@
-package me.rgunny.kachi.gateway.adapter.inbound.web
+package me.rgunny.kachi.gateway.support
 
 /**
  * 대역이 받은 요청 하나.

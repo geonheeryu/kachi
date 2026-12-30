@@ -4,10 +4,10 @@ import java.net.URI
 import java.net.http.HttpClient
 import java.net.http.HttpRequest
 import java.net.http.HttpResponse
-import java.util.concurrent.CountDownLatch
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
+import me.rgunny.kachi.gateway.support.FakeUserService
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
@@ -17,10 +17,7 @@ import org.springframework.boot.test.web.server.LocalServerPort
 import org.springframework.test.context.DynamicPropertyRegistry
 import org.springframework.test.context.DynamicPropertySource
 
-@SpringBootTest(
-    webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
-    properties = ["spring.http.clients.read-timeout=500ms"]
-)
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 class UserServiceRoutesTest {
 
     @LocalServerPort
@@ -143,6 +140,7 @@ class UserServiceRoutesTest {
         assertFalse("authorization" in headers)
         assertFalse("x-internal-token" in headers)
         assertFalse("cookie" in headers)
+        assertFalse(headers.keys.any { it.startsWith("x-forwarded") || it == "forwarded" }, "$headers")
         assertFalse(headers.values.flatten().any { "1.2.3.4" in it || "evil" in it }, "$headers")
     }
 
@@ -179,19 +177,6 @@ class UserServiceRoutesTest {
             "oauth2_authorization_request=signed; HttpOnly",
             response.headers().firstValue("Set-Cookie").get()
         )
-    }
-
-    @Test
-    fun `서비스가 제한 시간 안에 답하지 않으면 다시 보내지 않고 504로 답한다`() {
-        val gate = CountDownLatch(1)
-        userService.responseGate = gate
-
-        val response = send("POST", "/api/v1/me/keywords", body = """{"name":"환율"}""")
-        gate.countDown()
-
-        assertEquals(504, response.statusCode())
-        assertEquals(1, userService.received.size)
-        assertTrue("UPSTREAM_UNAVAILABLE" in response.body())
     }
 
     private fun send(

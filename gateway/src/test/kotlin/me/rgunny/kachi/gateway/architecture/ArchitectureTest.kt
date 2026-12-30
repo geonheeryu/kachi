@@ -29,5 +29,11 @@ class ArchitectureTest {
             .that().resideInAPackage("..gateway.adapter..")
             .should().dependOnClassesThat()
             .resideInAPackage("..gateway.config..")
+
+        @ArchTest
+        @JvmField
+        val configuration_properties_only_in_config: ArchRule = classes()
+            .that().areAnnotatedWith("org.springframework.boot.context.properties.ConfigurationProperties")
+            .should().resideInAPackage("..gateway.config..")
     }
 }
