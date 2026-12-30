@@ -285,6 +285,7 @@ kachi:
 
 - `news`: 수집된 뉴스. `urlHash`는 정규화 URL의 SHA-256이고 `(source, urlHash)`가 unique다
 - `collection_runs`: 수집 실행 기록
+- `provider_keyword_cursors`: provider마다 다음 수집 실행에서 처음 부를 키워드
 - `collector_outbox`: 발행 대기 이벤트. `eventKey`(기사 id)가 unique다
 
 MongoDB는 replica set이어야 한다. 기사와 outbox를 한 트랜잭션으로 쓴다.

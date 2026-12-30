@@ -2,6 +2,7 @@ package me.rgunny.kachi.collector.adapter.outbound.persistence
 
 import me.rgunny.kachi.collector.CollectorServiceTestContainersConfig
 import me.rgunny.kachi.collector.adapter.outbound.persistence.collection.CollectionRunPersistenceAdapter
+import me.rgunny.kachi.collector.adapter.outbound.persistence.cursor.ProviderKeywordCursorPersistenceAdapter
 import me.rgunny.kachi.collector.adapter.outbound.persistence.news.NewsPersistenceAdapter
 import me.rgunny.kachi.collector.adapter.outbound.persistence.outbox.CollectorOutboxPersistenceAdapter
 import me.rgunny.kachi.collector.config.CollectorMongoTransactionConfig
@@ -19,6 +20,7 @@ import org.springframework.test.context.ActiveProfiles
     NewsPersistenceAdapter::class,
     CollectionRunPersistenceAdapter::class,
     CollectorOutboxPersistenceAdapter::class,
+    ProviderKeywordCursorPersistenceAdapter::class,
     CollectorMongoTransactionConfig::class,
     CollectorServiceTestContainersConfig::class
 )
