@@ -12,6 +12,7 @@ enum class ErrorCode(
     SERVICE_TOKEN_REQUIRED(HttpStatus.UNAUTHORIZED, "서비스 토큰이 필요합니다"),
     SERVICE_CALLER_NOT_ALLOWED(HttpStatus.FORBIDDEN, "이 API를 부를 수 없는 호출자입니다"),
     INVALID_TOKEN(HttpStatus.UNAUTHORIZED, "유효하지 않은 토큰입니다"),
+    INVALID_LOGIN_CODE(HttpStatus.UNAUTHORIZED, "로그인 코드가 유효하지 않습니다"),
     SUBSCRIPTION_ACCESS_DENIED(HttpStatus.FORBIDDEN, "구독에 접근할 수 없습니다"),
     DUPLICATE_SUBSCRIPTION(HttpStatus.CONFLICT, "이미 구독 중인 키워드입니다"),
     SUBSCRIPTION_NOT_FOUND(HttpStatus.NOT_FOUND, "구독을 찾을 수 없습니다"),

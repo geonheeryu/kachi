@@ -13,6 +13,9 @@ class WebMvcFakeUseCaseConfig {
     fun getUserUseCase(): FakeGetUserUseCase = FakeGetUserUseCase()
 
     @Bean
+    fun exchangeLoginCodeUseCase(): FakeExchangeLoginCodeUseCase = FakeExchangeLoginCodeUseCase()
+
+    @Bean
     fun refreshTokenUseCase(): FakeRefreshTokenUseCase = FakeRefreshTokenUseCase()
 
     @Bean

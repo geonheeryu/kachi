@@ -57,9 +57,9 @@ class ErrorStatusIntegrationTest @Autowired constructor(
     }
 
     @Test
-    @DisplayName("공개 API에 JSON이 아닌 본문을 보내면 400을 받는다")
+    @DisplayName("gateway가 JSON이 아닌 본문을 보내면 400을 받는다")
     fun respondBadRequestForMalformedJson() {
-        val response = send(request("/api/v1/auth/token/refresh").POST(body("{")))
+        val response = send(request("/api/v1/internal/auth/token/refresh").header("X-Internal-Token", "test-gateway-token").POST(body("{")))
 
         assertEquals(400, response.statusCode())
     }

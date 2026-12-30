@@ -1,7 +1,7 @@
 package me.rgunny.kachi.user.config
 
-import me.rgunny.kachi.user.adapter.inbound.web.AuthController
 import me.rgunny.kachi.user.adapter.inbound.web.ChannelBindingController
+import me.rgunny.kachi.user.adapter.inbound.web.InternalAuthController
 import me.rgunny.kachi.user.adapter.inbound.web.InternalChannelBindingController
 import me.rgunny.kachi.user.adapter.inbound.web.InternalKeywordController
 import me.rgunny.kachi.user.adapter.inbound.web.InternalSubscriptionController
@@ -68,10 +68,10 @@ import kotlin.test.assertEquals
 
 @WebMvcTest(
     controllers = [
-        AuthController::class,
         UserController::class,
         SubscriptionController::class,
         ChannelBindingController::class,
+        InternalAuthController::class,
         InternalChannelBindingController::class,
         InternalKeywordController::class,
         InternalSubscriptionController::class,
@@ -103,28 +103,6 @@ class SecurityConfigTest @Autowired constructor(
     @Nested
     @DisplayName("permit all")
     inner class PermitAll {
-
-        @Test
-        @DisplayName("토큰 갱신 API는 인증 없이 접근할 수 있다")
-        fun permitRefreshTokenApi() {
-            mockMvc.post("/api/v1/auth/token/refresh") {
-                contentType = MediaType.APPLICATION_JSON
-                content = refreshTokenBody()
-            }.andExpect {
-                status { isOk() }
-            }
-        }
-
-        @Test
-        @DisplayName("로그아웃 API는 인증 없이 접근할 수 있다")
-        fun permitLogoutApi() {
-            mockMvc.post("/api/v1/auth/logout") {
-                contentType = MediaType.APPLICATION_JSON
-                content = refreshTokenBody()
-            }.andExpect {
-                status { isOk() }
-            }
-        }
 
         @Test
         @DisplayName("OAuth2 인증 시작 endpoint는 인증 없이 provider로 리다이렉트한다")
@@ -545,18 +523,13 @@ class SecurityConfigTest @Autowired constructor(
         """.trimIndent()
     }
 
-    private fun refreshTokenBody(): String {
-        return """
-            {
-              "refreshToken": "refresh-token"
-            }
-        """.trimIndent()
-    }
-
     private companion object {
         const val USERS = "/api/v1/internal/users?role=ADMIN"
         const val RECIPIENTS_SEARCH = "/api/v1/internal/subscriptions/recipients/search"
         const val TELEGRAM_LINK = "/api/v1/internal/channel-bindings/telegram/link"
+        const val LOGIN_CODE_EXCHANGE = "/api/v1/internal/auth/login-codes/exchange"
+        const val TOKEN_REFRESH = "/api/v1/internal/auth/token/refresh"
+        const val LOGOUT = "/api/v1/internal/auth/logout"
 
         /** internal API와 그 API를 부를 수 있는 호출자. */
         val INTERNAL_APIS = mapOf(
@@ -564,11 +537,17 @@ class SecurityConfigTest @Autowired constructor(
             (HttpMethod.POST to RECIPIENTS_SEARCH) to setOf(ServiceCaller.ROUTING),
             (HttpMethod.GET to USERS) to setOf(ServiceCaller.ROUTING),
             (HttpMethod.GET to "/api/v1/internal/users/${UUID.randomUUID()}/channel-bindings/SLACK") to setOf(ServiceCaller.WORKER),
-            (HttpMethod.POST to TELEGRAM_LINK) to setOf(ServiceCaller.TELEGRAM_BINDING)
+            (HttpMethod.POST to TELEGRAM_LINK) to setOf(ServiceCaller.TELEGRAM_BINDING),
+            (HttpMethod.POST to LOGIN_CODE_EXCHANGE) to setOf(ServiceCaller.GATEWAY),
+            (HttpMethod.POST to TOKEN_REFRESH) to setOf(ServiceCaller.GATEWAY),
+            (HttpMethod.POST to LOGOUT) to setOf(ServiceCaller.GATEWAY)
         )
         val INTERNAL_BODIES = mapOf(
             RECIPIENTS_SEARCH to """{"keywords": ["tesla"], "cursor": null}""",
-            TELEGRAM_LINK to """{"token": "token", "chatId": "123456789"}"""
+            TELEGRAM_LINK to """{"token": "token", "chatId": "123456789"}""",
+            LOGIN_CODE_EXCHANGE to """{"code": "login-code", "browserKey": "browser-key"}""",
+            TOKEN_REFRESH to """{"refreshToken": "refresh-token"}""",
+            LOGOUT to """{"refreshToken": "refresh-token"}"""
         )
     }
 
