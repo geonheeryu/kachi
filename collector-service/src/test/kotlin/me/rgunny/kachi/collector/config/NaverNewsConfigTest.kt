@@ -1,5 +1,6 @@
 package me.rgunny.kachi.collector.config
 
+import io.github.resilience4j.ratelimiter.RequestNotPermitted
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.reactor.awaitSingle
@@ -13,16 +14,15 @@ import org.springframework.http.HttpStatus
 import org.springframework.web.reactive.function.client.ClientRequest
 import org.springframework.web.reactive.function.client.ClientResponse
 import org.springframework.web.reactive.function.client.ExchangeFunction
+import org.springframework.web.reactive.function.client.WebClient
 import reactor.core.publisher.Mono
 import java.time.Duration
-import java.util.concurrent.ConcurrentLinkedQueue
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.test.assertEquals
-import kotlin.test.assertTrue
 
 @DisplayName("NaverNewsConfig")
 class NaverNewsConfigTest {
 
-    private val interval = Duration.ofMillis(100)
     private val properties = NaverNewsProperties(
         enabled = true,
         baseUrl = "https://openapi.naver.com",
@@ -32,7 +32,7 @@ class NaverNewsConfigTest {
         display = 100,
         start = 1,
         sort = "date",
-        requestInterval = interval,
+        requestInterval = Duration.ofMillis(100),
         connectTimeout = Duration.ofSeconds(2),
         responseTimeout = Duration.ofSeconds(5),
         readTimeout = Duration.ofSeconds(5),
@@ -46,20 +46,28 @@ class NaverNewsConfigTest {
     inner class NaverNewsWebClient {
 
         @Test
-        @DisplayName("동시에 부른 요청을 간격마다 하나까지만 보낸다")
-        fun limitRequestRate() = runBlocking {
-            val exchange = RecordingExchangeFunction()
-            val webClient = NaverNewsConfig().naverNewsWebClient(properties).mutate()
-                .exchangeFunction(exchange)
-                .build()
+        @DisplayName("한 간격에 둘째 요청은 보내지 않는다")
+        fun limitRequestRate() {
+            val exchange = CountingExchangeFunction()
+            val webClient = webClientOf(exchange, requestInterval = Duration.ofHours(1))
+            webClient.get().uri("/").retrieve().toBodilessEntity().block()
+
+            assertThrows<RequestNotPermitted> {
+                webClient.get().uri("/").retrieve().toBodilessEntity().block()
+            }
+            assertEquals(1, exchange.count.get())
+        }
+
+        @Test
+        @DisplayName("동시에 부른 요청은 차례를 기다려 모두 보낸다")
+        fun waitForTurn() = runBlocking {
+            val exchange = CountingExchangeFunction()
+            val webClient = webClientOf(exchange, requestInterval = properties.requestInterval)
 
             List(REQUESTS) { async { webClient.get().uri("/").retrieve().toBodilessEntity().awaitSingle() } }
                 .awaitAll()
 
-            val sentAt = exchange.sentAt.sorted()
-            assertEquals(REQUESTS, sentAt.size)
-            // 첫 요청과 마지막 요청 사이에 드는 온전한 간격의 수 (첫 간격은 중간에서 시작할 수 있음)
-            assertTrue(Duration.ofNanos(sentAt.last() - sentAt.first()) >= interval.multipliedBy(REQUESTS - 2L))
+            assertEquals(REQUESTS, exchange.count.get())
         }
 
         @Test
@@ -89,15 +97,21 @@ class NaverNewsConfigTest {
         }
     }
 
-    /**
-     * 요청을 보낸 시각을 모으고 200을 돌려주는 ExchangeFunction.
-     */
-    private class RecordingExchangeFunction : ExchangeFunction {
+    private fun webClientOf(exchange: ExchangeFunction, requestInterval: Duration): WebClient {
+        return NaverNewsConfig().naverNewsWebClient(properties.copy(requestInterval = requestInterval)).mutate()
+            .exchangeFunction(exchange)
+            .build()
+    }
 
-        val sentAt = ConcurrentLinkedQueue<Long>()
+    /**
+     * 보낸 요청 수를 세고 200을 돌려주는 ExchangeFunction.
+     */
+    private class CountingExchangeFunction : ExchangeFunction {
+
+        val count = AtomicInteger()
 
         override fun exchange(request: ClientRequest): Mono<ClientResponse> {
-            sentAt += System.nanoTime()
+            count.incrementAndGet()
 
             return Mono.just(ClientResponse.create(HttpStatus.OK).build())
         }
