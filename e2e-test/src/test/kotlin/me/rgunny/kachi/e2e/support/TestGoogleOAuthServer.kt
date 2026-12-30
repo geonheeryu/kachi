@@ -31,8 +31,9 @@ class TestGoogleOAuthServer : AutoCloseable {
     }
 
     private fun authorize(request: TestStubRequest): TestStubResponse {
-        val account = accounts[request.queryParameters["login_hint"]] ?: return error(400, "invalid_request")
         val redirectUri = request.queryParameters["redirect_uri"] ?: return error(400, "invalid_request")
+        val loginHint = request.queryParameters["login_hint"] ?: return accountPage(request)
+        val account = accounts[loginHint] ?: return error(400, "invalid_request")
         val code = UUID.randomUUID().toString()
         accountsByCode[code] = account
 
@@ -41,6 +42,18 @@ class TestGoogleOAuthServer : AutoCloseable {
             addParam("state", request.queryParameters["state"].orEmpty())
         }
         return TestStubResponse(statusCode = 302, body = "", headers = mapOf("Location" to location.toString()))
+    }
+
+    /** 사용자가 로그인할 계정을 고르는 화면을 만드는 함수. */
+    private fun accountPage(request: TestStubRequest): TestStubResponse {
+        val links = accounts.values.joinToString("") { account ->
+            val authorize = QueryStringEncoder(AUTHORIZE_PATH).apply {
+                request.queryParameters.forEach { (name, value) -> addParam(name, value) }
+                addParam("login_hint", account.id)
+            }
+            """<a href="${authorize.toString().replace("&", "&amp;")}">${account.email}</a><br>"""
+        }
+        return TestStubResponse(statusCode = 200, body = "<!doctype html>$links", contentType = "text/html; charset=utf-8")
     }
 
     private fun exchangeCode(request: TestStubRequest): TestStubResponse {

@@ -249,7 +249,7 @@ Claude Code 세션은 채점을 대신 돌리지 않는다. 세션 안에서 부
 - [ ] `web/.nvmrc`에 적힌 버전의 Node.js를 설치한다.
 - [ ] Google Chrome을 설치한다. 브라우저 시험은 설치된 Chrome을 쓰고 따로 내려받지 않는다.
 
-둘 가운데 하나라도 없으면 `./gradlew test`의 `:web:test`가 실패한다. Node.js가 없으면 화면 파일을 담는 gateway의 빌드와 `./scripts/cycle.sh start`도 실패한다. `preflight.py`는 이 둘을 확인하지 않는다.
+둘 가운데 하나라도 없으면 `./gradlew test`의 `:web:test`와 `./gradlew :e2e-test:e2eTest`가 실패한다. Node.js가 없으면 화면 파일을 담는 gateway의 빌드와 `./scripts/cycle.sh start`도 실패한다. `preflight.py`는 이 둘을 확인하지 않는다.
 
 ## 11. Naver 검색 API의 새 조건 적용
 

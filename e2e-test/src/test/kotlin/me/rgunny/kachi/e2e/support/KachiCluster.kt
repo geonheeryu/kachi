@@ -2,6 +2,7 @@ package me.rgunny.kachi.e2e.support
 
 import org.testcontainers.Testcontainers
 import org.testcontainers.lifecycle.Startables
+import java.net.ServerSocket
 import java.security.KeyPairGenerator
 import java.security.SecureRandom
 import java.util.Base64
@@ -57,6 +58,8 @@ class KachiCluster private constructor() : AutoCloseable {
         infrastructure.start()
         Testcontainers.exposeHostPorts(news.port, googleOAuth.port, llm.port, teiEmbedding.port, teiReranker.port)
 
+        // user-service가 소셜 로그인 뒤에 브라우저를 보내는 주소의 포트
+        val gatewayPort = ServerSocket(0).use { it.localPort }
         userService = service(
             module = "user-service",
             port = 8080,
@@ -65,6 +68,7 @@ class KachiCluster private constructor() : AutoCloseable {
                 "SPRING_DATASOURCE_USERNAME" to KachiInfrastructure.MYSQL_USER,
                 "MYSQL_PASSWORD" to KachiInfrastructure.MYSQL_PASSWORD,
                 "USER_SERVICE_REDIS_PASSWORD" to KachiInfrastructure.USER_SERVICE_REDIS_PASSWORD,
+                "KACHI_GATEWAY_PUBLIC_URL" to "http://localhost:$gatewayPort",
                 "KACHI_JWT_PRIVATE_KEY" to generatePrivateKey(),
                 "KACHI_OAUTH2_COOKIE_SECRET" to generateSecret(),
                 // 인가 주소는 브라우저 역할의 테스트 JVM이, 나머지 둘은 컨테이너가 부르는 주소
@@ -166,7 +170,8 @@ class KachiCluster private constructor() : AutoCloseable {
                 // 컨테이너 밖에서 오는 health 확인을 받는 주소
                 "MANAGEMENT_SERVER_ADDRESS" to "0.0.0.0"
             ),
-            managementPort = 8089
+            managementPort = 8089,
+            hostPort = gatewayPort
         )
         worker = service(
             module = "notification-worker",
@@ -189,9 +194,10 @@ class KachiCluster private constructor() : AutoCloseable {
         module: String,
         port: Int,
         environment: Map<String, String>,
-        managementPort: Int = port
+        managementPort: Int = port,
+        hostPort: Int? = null
     ): KachiServiceContainer {
-        return KachiServiceContainer(module, port, infrastructure.network, environment, managementPort).also { services += it }
+        return KachiServiceContainer(module, port, infrastructure.network, environment, managementPort, hostPort).also { services += it }
     }
 
     private fun commonEnvironment(): Map<String, String> {

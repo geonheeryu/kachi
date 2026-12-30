@@ -8,7 +8,7 @@
 ./gradlew :e2e-test:e2eTest
 ```
 
-`./gradlew test`와 `check`에 포함되지 않는다. Docker Desktop과 `DOCKER_HOST`가 필요하며 조건은 `docs/user-intervention.md` 2번에 있다. 테스트 분류와 정책은 `docs/테스트전략.md`에 있다.
+`./gradlew test`와 `check`에 포함되지 않는다. Docker Desktop과 `DOCKER_HOST`가 필요하며 조건은 `docs/user-intervention.md` 2번에 있다. Node.js와 Google Chrome도 필요하다(같은 문서 10번). 테스트 분류와 정책은 `docs/테스트전략.md`에 있다.
 
 통과 여부는 `build/test-results/e2eTest/`의 XML로 본다. 테스트가 실패하면 서비스 컨테이너마다 로그 끝 120줄이 그 테스트의 `system-out`에 남는다.
 
@@ -20,6 +20,7 @@
 - `StoryArticleExclusionNotificationE2ETest`: LLM이 받지 않는 기사를 뺀 요약과 관리자 알림.
 - `StoryQuarantineNotificationE2ETest`: story 격리 알림의 관리자 채널 발송.
 - `OAuthLoginE2ETest`: 브라우저가 gateway로 하는 가입과 로그인, 채널 연결과 키워드 등록, 토큰 재발급, 로그아웃.
+- `BrowserCycleE2ETest`: 설치된 Chrome으로 가입해 채널과 키워드를 등록하고, 그 키워드의 요약을 화면에서 읽는 전체 흐름. 화면을 조작하는 시험 파일은 `web/cycle/`에 있다.
 - `ServiceTokenE2ETest`: 서비스 토큰이 없거나 허락되지 않은 호출의 거부.
 - `AdminApiAuthenticationE2ETest`: 관리자 토큰이 없는 운영 API 호출의 거부.
 - `NotificationResendE2ETest`: 도착한 알림의 운영자 재발송과, 이미 다시 보낸 횟수를 보지 못한 요청의 거부. 여러 건 재발송의 접수와 조작 기록, 같은 수신자에게 띄운 발행 시각.

@@ -63,6 +63,11 @@ tasks.register<Test>("e2eTest") {
     val infra = rootProject.file("infra")
     inputs.dir(infra)
     systemProperty("kachi.e2e.infra", infra.absolutePath)
+    // gateway의 bootJar를 만들 때 npm 패키지가 설치되는 폴더
+    val web = rootProject.file("web")
+    inputs.dir(web.resolve("cycle"))
+    inputs.file(web.resolve("playwright.cycle.config.ts"))
+    systemProperty("kachi.e2e.web", web.absolutePath)
 
     serviceModules.forEach { module ->
         dependsOn(":$module:bootJar")

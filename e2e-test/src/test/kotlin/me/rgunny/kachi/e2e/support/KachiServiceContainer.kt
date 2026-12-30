@@ -18,7 +18,8 @@ class KachiServiceContainer(
     val port: Int,
     network: Network,
     environment: Map<String, String>,
-    val managementPort: Int = port
+    val managementPort: Int = port,
+    hostPort: Int? = null
 ) : GenericContainer<KachiServiceContainer>(BASE_IMAGE) {
 
     init {
@@ -33,6 +34,7 @@ class KachiServiceContainer(
         withNetwork(network)
         withNetworkAliases(module)
         withExposedPorts(*setOf(port, managementPort).toTypedArray())
+        hostPort?.let { addFixedExposedPort(it, port) }
         withLogConsumer(Slf4jLogConsumer(LoggerFactory.getLogger("e2e.$module")).withSeparateOutputStreams())
         waitingFor(
             Wait.forHttp("/actuator/health")
