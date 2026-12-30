@@ -34,20 +34,24 @@
   | `KACHI_USER_BINDING_KEY` | user-service |
 
   - 값이 비면 컨테이너는 로그에, `app.sh`는 화면에 키 이름을 남기고 기동에 실패한다.
-- [ ] 저장소 루트에서 아래 명령을 한 번 실행해 서비스마다의 Redis 비밀번호 넷을 `.env.local`에 붙인다. 값이 비면 그 서비스가 기동하지 않는다. 하나라도 이미 있으면 붙이지 않는다.
+- [ ] 서비스마다의 Redis 비밀번호를 `.env.local`에 넣는다. 값이 비면 그 서비스가 Redis에 접속하지 못한다.
+  1. `./scripts/cycle.sh stop`으로 서비스와 Redis를 내린다.
+  2. 저장소 루트에서 아래 명령을 한 번 실행한다. 비밀번호 넷을 만들어 `.env.local` 끝에 붙이고, 하나라도 이미 있으면 붙이지 않는다.
 
-  ```sh
-  (
-    if grep -Eq '^(GATEWAY|USER_SERVICE|NOTIFICATION_SERVICE|NOTIFICATION_WORKER)_REDIS_PASSWORD=.' .env.local; then
-      echo "서비스의 Redis 비밀번호가 .env.local에 이미 있다" >&2
-      exit 1
-    fi
-    echo
-    for service in GATEWAY USER_SERVICE NOTIFICATION_SERVICE NOTIFICATION_WORKER; do
-      echo "${service}_REDIS_PASSWORD=$(openssl rand -hex 32)"
-    done
-  ) >> .env.local
-  ```
+     ```sh
+     (
+       if grep -Eq '^(GATEWAY|USER_SERVICE|NOTIFICATION_SERVICE|NOTIFICATION_WORKER)_REDIS_PASSWORD=.' .env.local; then
+         echo "서비스의 Redis 비밀번호가 .env.local에 이미 있다" >&2
+         exit 1
+       fi
+       echo
+       for service in GATEWAY USER_SERVICE NOTIFICATION_SERVICE NOTIFICATION_WORKER; do
+         echo "${service}_REDIS_PASSWORD=$(openssl rand -hex 32)"
+       done
+     ) >> .env.local
+     ```
+  3. 서비스가 `REDIS_PASSWORD`로 접속한 적이 있으면 그 값도 새로 만들어 바꾼다. Redis의 모든 명령을 쓰는 계정의 비밀번호다.
+  4. `./scripts/infra.sh redis start`로 Redis를 띄운다. 떠 있는 Redis의 `restart`는 바뀐 비밀번호를 적용하지 않는다.
 - [ ] 위의 키를 바꿨거나, MySQL volume이 이미 있는 머신에서 처음 넣었으면 [비밀번호와 암호화 키 교체](../user-service/README.md#비밀번호와-암호화-키-교체)를 한 번 실행한다.
 - [ ] `.env.local`에 `NOTIFICATION_ROUTING_MYSQL_PASSWORD`를 넣고 `./scripts/infra.sh mysql start`를 실행한다. 이 명령이 라우팅의 DB 계정을 만들고 비밀번호를 맞추며, 값이 비어 있으면 notification-routing이 DB에 접속하지 못해 뜨지 않는다. 비밀번호를 만드는 명령은 `.env.example`에 있다.
   - `kachi_notification_service`와 `kachi_notification_worker` 계정이 이미 있으면 `NOTIFICATION_SERVICE_MYSQL_PASSWORD`와 `NOTIFICATION_WORKER_MYSQL_PASSWORD`도 넣고 실행한다. 두 계정은 이 저장소에 공개된 옛 기본 비밀번호로 만들어졌을 수 있고, 값이 빈 계정의 비밀번호는 바뀌지 않는다.

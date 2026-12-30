@@ -15,7 +15,7 @@ class RedisTestContainersConfig {
 
     @Bean
     fun redisContainer(): GenericContainer<*> {
-        return GenericContainer(DockerImageName.parse("redis:7-alpine"))
+        return GenericContainer(DockerImageName.parse("redis:7.4.12-alpine"))
             // 로컬 compose와 같은 기동 스크립트(서비스마다의 계정)
             .withCopyFileToContainer(MountableFile.forHostPath("../infra/redis/start-with-accounts.sh"), START_SCRIPT)
             .withCreateContainerCmdModifier { it.withEntrypoint("sh", START_SCRIPT) }

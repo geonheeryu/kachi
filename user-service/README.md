@@ -482,7 +482,7 @@ Schema 변경은 Flyway migration으로 관리하고, JPA `ddl-auto`는 `validat
    | --- | --- |
    | `MYSQL_ROOT_PASSWORD`, `MYSQL_PASSWORD` | `./scripts/infra.sh mysql passwd`. 지금의 root 비밀번호를 입력한다(설정한 적이 없으면 `root`) |
    | `KACHI_USER_BINDING_KEY` | 옛 키로 암호화한 수신 주소를 지우는 아래 명령 |
-   | `REDIS_PASSWORD`, `USER_SERVICE_REDIS_PASSWORD` | 없음 |
+   | `REDIS_PASSWORD`, `GATEWAY_REDIS_PASSWORD`, `USER_SERVICE_REDIS_PASSWORD`, `NOTIFICATION_SERVICE_REDIS_PASSWORD`, `NOTIFICATION_WORKER_REDIS_PASSWORD` | 없음 |
 
    ```sh
    ./scripts/infra.sh mysql start

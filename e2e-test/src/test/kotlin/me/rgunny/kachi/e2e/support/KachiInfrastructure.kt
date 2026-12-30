@@ -42,7 +42,7 @@ class KachiInfrastructure : AutoCloseable {
         .withNetworkAliases(MONGO_ALIAS)
         .waitingFor(Wait.forListeningPort())
 
-    val redis: GenericContainer<*> = GenericContainer("redis:7-alpine")
+    val redis: GenericContainer<*> = GenericContainer("redis:7.4.12-alpine")
         // 로컬 compose와 같은 기동 스크립트(서비스마다의 계정)
         .withCopyFileToContainer(MountableFile.forHostPath(infraPath("redis/start-with-accounts.sh")), REDIS_SCRIPT_PATH)
         .withCreateContainerCmdModifier { it.withEntrypoint("sh", REDIS_SCRIPT_PATH) }
@@ -114,6 +114,12 @@ class KachiInfrastructure : AutoCloseable {
     /** 계정이 그 명령을 실행할 수 있는지 Redis에 묻는 함수(실행할 수 있으면 `OK`, 없으면 까닭). */
     fun redisPermission(account: String, vararg command: String): String {
         return redis.execInContainer("redis-cli", "ACL", "DRYRUN", account, *command).stdout.trim()
+    }
+
+    /** 서비스의 계정으로 접속해 명령을 실행한 결과를 읽는 함수. */
+    fun redisReply(account: String, password: String, vararg command: String): String {
+        val result = redis.execInContainer("redis-cli", "--no-auth-warning", "--user", account, "--pass", password, *command)
+        return (result.stdout + result.stderr).trim()
     }
 
     override fun close() {

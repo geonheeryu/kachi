@@ -1,6 +1,7 @@
 services:
   redis:
-    image: redis:7-alpine
+    # 계정의 권한 검사에 필요한 보안 수정이 든 버전
+    image: redis:7.4.12-alpine
     container_name: kachi-redis
     environment:
       REDIS_PASSWORD: ${REDIS_PASSWORD:-}

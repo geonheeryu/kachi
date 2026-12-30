@@ -25,12 +25,14 @@ class RedisAccountE2ETest {
             for (key in keys) {
                 assertAllowed(account, "SET", key, "1", "NX", "PX", "1000")
                 assertAllowed(account, "GET", key)
-                assertAllowed(account, "EXISTS", key)
                 assertAllowed(account, "DEL", key)
             }
         }
+        assertAllowed("user-service", "EXISTS", "refresh_token:u:t")
         assertAllowed("user-service", "GETDEL", "login_code:c")
         assertAllowed("user-service", "EVALSHA", "sha", "2", "refresh_token:u:old", "refresh_token:u:new")
+        assertAllowed("user-service", "EVAL", "return 1", "2", "refresh_token:u:old", "refresh_token:u:new")
+        assertAllowed("gateway", "EXISTS", "gateway:session:sessions:s")
         assertAllowed("gateway", "HGETALL", "gateway:session:sessions:s")
     }
 
@@ -44,6 +46,17 @@ class RedisAccountE2ETest {
                 assertDenied(account, "EXISTS", key)
             }
         }
+    }
+
+    @Test
+    @DisplayName("스크립트 안에서도 다른 서비스의 key를 읽지 못한다")
+    fun scriptsCannotTouchOtherKeys() {
+        val answer = infrastructure.redisReply(
+            "user-service", KachiInfrastructure.USER_SERVICE_REDIS_PASSWORD,
+            "EVAL", "return redis.call('HGETALL', 'gateway:session:sessions:s')", "1", "refresh_token:u:t"
+        )
+
+        assertTrue("no permissions" in answer.lowercase(), answer)
     }
 
     @Test
