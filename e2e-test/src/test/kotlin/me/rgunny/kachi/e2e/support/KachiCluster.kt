@@ -151,7 +151,9 @@ class KachiCluster private constructor() : AutoCloseable {
         notificationService = service(
             module = "notification-service",
             port = 8084,
-            environment = mongoEnvironment(database = NOTIFICATION_DATABASE)
+            environment = mongoEnvironment(database = NOTIFICATION_DATABASE) + mapOf(
+                "KACHI_USER_SERVICE_BASE_URL" to userServiceUrl
+            )
         )
         worker = service(
             module = "notification-worker",

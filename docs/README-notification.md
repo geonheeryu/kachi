@@ -51,7 +51,7 @@ kachi의 notification 컨텍스트를 한곳에서 읽는 문서다. 핵심만 �
 | `notification-contract` | - | Kafka 이벤트 계약 |
 | `notification-core` | - | 도메인, inbound·outbound 포트, 유스케이스. Spring에 의존하지 않는다 |
 | `notification-routing` | 8086 | story 요약 이벤트를 구독 수신자 x 채널 알림 요청으로 fan-out |
-| `notification-service` | 8084 | 접수, outbox relay, 운영 API |
+| `notification-service` | 8084 | 접수, outbox relay, 받은 알림 조회, 운영 API |
 | `notification-worker` | 8085 | dispatch 소비, 채널 발송, 회수, DLT 저장 |
 
 ![notification 모듈 의존](images/notification-modules.svg)
@@ -197,6 +197,7 @@ notification-service만 HTTP API를 갖는다. 경로 앞에 `/api/v1`이 붙는
 | Method | Path | 설명 |
 | --- | --- | --- |
 | POST | `/notifications` | 알림 요청 접수. `requestId`로 멱등, `202`. 같은 요청을 저장하는 중이면 `409` |
+| GET | `/me/notifications` | 로그인한 사용자가 받은 알림. 최근에 접수한 순이고 `size`(기본 20, 100까지)와 `cursor`(앞 응답의 `nextCursor`)로 나눠 읽는다. `Authorization: Bearer <access token>`이 필요하고 없거나 끝났으면 `401` |
 | GET | `/admin/notifications` | 운영자가 확인할 알림(`DEAD`, `OUTCOME_UNKNOWN`) 목록. 다시 보낸 알림은 빠진다 |
 | GET | `/admin/notifications/{notificationId}/histories` | 알림 한 건의 상태 전이 이력 |
 | POST | `/admin/notifications/{notificationId}/resend` | 원래 알림의 상태에 관계없이 같은 내용의 새 알림을 접수, `202`. 화면에서 본 횟수(`seenResendCount`)와 사유(`reason`, 500자까지)가 필수이고, 횟수가 저장된 값과 다르면 `409`와 저장된 횟수 |
