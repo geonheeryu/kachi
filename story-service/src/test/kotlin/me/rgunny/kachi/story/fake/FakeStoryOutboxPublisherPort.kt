@@ -14,8 +14,12 @@ class FakeStoryOutboxPublisherPort : StoryOutboxPublisherPort {
     /** 이 종류의 발행에만 던지는 예외. */
     val failuresByType: MutableMap<StoryOutboxEventType, Throwable> = mutableMapOf()
 
+    /** 발행을 시도할 때마다 부르는 동작. */
+    var onPublish: () -> Unit = {}
+
     override suspend fun publish(outbox: StoryOutbox) {
         published.add(outbox)
+        onPublish()
 
         (failuresByType[outbox.eventType] ?: failure)?.let { throw it }
     }

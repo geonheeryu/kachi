@@ -33,7 +33,7 @@ class RelayStoryOutboxService(
 ) : RelayStoryOutboxUseCase {
 
     override suspend fun relay(): RelayStoryOutboxResult {
-        // 1. 조회 기준과 전이 시각을 한 tick 안에서 일치시키기 위해 시작 시각을 한 번만 읽는다.
+        // 1. 회수와 발행 대상을 고르는 기준은 tick의 시작 시각이다.
         val now = Instant.now(clock)
 
         // 2. 발행 중에 멈춘 인스턴스가 남긴 행을 먼저 회수한다.
@@ -90,8 +90,8 @@ class RelayStoryOutboxService(
         val attempts = mutableListOf<StoryOutbox?>()
 
         for (outbox in outboxPersistencePort.findPublishable(eventType, now, policy.batchSize)) {
-            val claimed = claim(outbox, now) ?: continue
-            val published = publish(claimed, now)
+            val claimed = claim(outbox) ?: continue
+            val published = publish(claimed)
             attempts.add(catchingRow(claimed) { finalize(published, claimOf(claimed)) })
 
             if (published.status == StoryOutboxStatus.PENDING) break
@@ -105,9 +105,9 @@ class RelayStoryOutboxService(
      *
      * null은 다른 인스턴스가 먼저 잡았거나 조회 이후 차례가 바뀌었다는 뜻이며, 이 행은 이번 tick에서 다루지 않는다.
      */
-    private suspend fun claim(outbox: StoryOutbox, now: Instant): StoryOutbox? {
+    private suspend fun claim(outbox: StoryOutbox): StoryOutbox? {
         return catchingRow(outbox) {
-            val claimed = outboxPersistencePort.claimPublishing(outbox.id, policy.publisherId, now)
+            val claimed = outboxPersistencePort.claimPublishing(outbox.id, policy.publisherId, Instant.now(clock))
             if (claimed == null) {
                 log.debug("Skipping outbox already taken by another relay: id={}", outbox.id.value)
             }
@@ -119,7 +119,7 @@ class RelayStoryOutboxService(
     /**
      * 소유권을 잡은 행을 내보내고 그 결과로 전이한 행을 만드는 함수.
      */
-    private suspend fun publish(outbox: StoryOutbox, now: Instant): StoryOutbox {
+    private suspend fun publish(outbox: StoryOutbox): StoryOutbox {
         return try {
             publisherPort.publish(outbox)
             log.info(
@@ -130,15 +130,16 @@ class RelayStoryOutboxService(
                 outbox.retryCount
             )
 
-            outbox.markPublished(now)
+            outbox.markPublished(Instant.now(clock))
         } catch (error: CancellationException) {
             throw error
         } catch (error: Exception) {
-            failed(outbox, error, now)
+            failed(outbox, error)
         }
     }
 
-    private fun failed(outbox: StoryOutbox, error: Exception, now: Instant): StoryOutbox {
+    private fun failed(outbox: StoryOutbox, error: Exception): StoryOutbox {
+        val now = Instant.now(clock)
         val reason = reasonOf(error)
 
         if (error is StoryOutboxPublishException && !error.retryable) {

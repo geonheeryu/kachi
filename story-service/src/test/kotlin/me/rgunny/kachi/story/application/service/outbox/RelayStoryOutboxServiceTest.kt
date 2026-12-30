@@ -18,6 +18,7 @@ import me.rgunny.kachi.story.domain.outbox.StoryOutboxStatus
 import me.rgunny.kachi.story.fake.FakeStoryOutboxPersistencePort
 import me.rgunny.kachi.story.fake.FakeStoryOutboxPublisherPort
 import me.rgunny.kachi.story.fixture.StoryTestFixture
+import me.rgunny.kachi.story.support.MutableClock
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
 
@@ -220,6 +221,38 @@ class RelayStoryOutboxServiceTest {
 
         assertEquals(StoryOutboxEventType.entries.map { Triple(it, StoryTestFixture.NOW, 7) }, persistencePort.publishableCalls)
         assertEquals(listOf(StoryTestFixture.NOW.minusSeconds(30) to 7), persistencePort.staleCalls)
+    }
+
+    @Test
+    @DisplayName("앞 행의 발행이 오래 걸려도 다음 행은 소유권을 잡은 때의 시각으로 점유한다")
+    fun claimEachRowAtItsOwnTime() = runBlocking {
+        val clock = MutableClock()
+        val publishTime = Duration.ofSeconds(61)
+        persistencePort.store(*Array(2) { outboxOf(StoryOutboxEventType.ARTICLE_ATTACHED, order = it) })
+        publisherPort.onPublish = { clock.advance(publishTime) }
+
+        relay(clock = clock)
+
+        val firstDone = StoryTestFixture.NOW.plus(publishTime)
+        assertEquals(listOf(StoryTestFixture.NOW, firstDone), publisherPort.published.map { claimOf(it).claimedAt })
+        assertEquals(firstDone, persistencePort.finalizeCalls.first().first.publishedAt)
+    }
+
+    @Test
+    @DisplayName("다음 차례는 발행이 실패로 끝난 시각부터 센다")
+    fun scheduleRetryFromFailureTime() = runBlocking {
+        val clock = MutableClock()
+        val publishTime = Duration.ofSeconds(15)
+        persistencePort.store(StoryTestFixture.restoredOutbox())
+        publisherPort.onPublish = { clock.advance(publishTime) }
+        publisherPort.failure = publishException(retryable = true)
+
+        relay(clock = clock)
+
+        assertEquals(
+            StoryTestFixture.NOW.plus(publishTime).plusSeconds(1),
+            persistencePort.finalizeCalls.single().first.nextRetryAt
+        )
     }
 
     @Test
