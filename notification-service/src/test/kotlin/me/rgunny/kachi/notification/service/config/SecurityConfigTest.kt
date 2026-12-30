@@ -73,10 +73,24 @@ class SecurityConfigTest {
             assertEquals(HttpStatus.UNAUTHORIZED, call(issuer.token(customize = customize)), name)
         }
         assertEquals(HttpStatus.UNAUTHORIZED, call(issuer.token(signingKey = OTHER_KEY)), "다른 키로 서명한 토큰")
-        assertEquals(HttpStatus.UNAUTHORIZED, call("not-a-jwt"), "JWT가 아닌 값")
-        assertEquals(HttpStatus.UNAUTHORIZED, call("${header("""{"alg":"X"}""")}.e30.AA"), "모르는 알고리즘을 적은 토큰")
-        val encrypted = header("""{"alg":"RSA-OAEP-256","enc":"A256GCM"}""")
-        assertEquals(HttpStatus.UNAUTHORIZED, call("$encrypted.AA.AA.AA.AA"), "암호화한 토큰")
+    }
+
+    @Test
+    @DisplayName("access token의 모양이 아닌 값은 401이다")
+    fun rejectMalformedTokens() {
+        val zeroSignature = Base64.getUrlEncoder().withoutPadding().encodeToString(ByteArray(256))
+        val tokens = mapOf(
+            "JWT가 아닌 값" to "not-a-jwt",
+            "모르는 알고리즘" to "${header("""{"alg":"X"}""")}.e30.AA",
+            "서명하지 않은 토큰" to "${header("""{"alg":"none"}""")}.e30.",
+            "암호화한 토큰" to "${header("""{"alg":"RSA-OAEP-256","enc":"A256GCM"}""")}.AA.AA.AA.AA",
+            "본문을 인코딩하지 않는다는 헤더" to "${header("""{"alg":"RS256","b64":false,"crit":["b64"]}""")}.e30.$zeroSignature",
+            "kid가 없는 토큰" to "${header("""{"alg":"RS256"}""")}.e30.$zeroSignature",
+            "0으로 채운 서명" to "${header("""{"alg":"RS256","kid":"${TestTokenIssuer.KEY_ID}"}""")}.e30.$zeroSignature",
+            "길이가 다른 서명" to "${header("""{"alg":"RS256","kid":"${TestTokenIssuer.KEY_ID}"}""")}.e30.AA"
+        )
+
+        tokens.forEach { (name, token) -> assertEquals(HttpStatus.UNAUTHORIZED, call(token), name) }
     }
 
     @Test
