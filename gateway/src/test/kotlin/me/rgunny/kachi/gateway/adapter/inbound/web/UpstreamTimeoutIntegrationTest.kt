@@ -39,7 +39,7 @@ class UpstreamTimeoutIntegrationTest : GatewayIntegrationTest() {
 
         assertEquals(504, response.statusCode())
         assertTrue("UPSTREAM_UNAVAILABLE" in response.body())
-        assertTrue("route=received-notification, method=GET, status=504" in output.out)
+        assertTrue("route=received-notification, method=GET, status=504, exception=ResourceAccessException" in output.out)
     }
 
     @Test

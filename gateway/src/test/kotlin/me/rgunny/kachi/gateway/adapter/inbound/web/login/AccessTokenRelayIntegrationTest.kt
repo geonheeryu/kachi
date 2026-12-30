@@ -9,8 +9,11 @@ import kotlin.test.assertTrue
 import me.rgunny.kachi.gateway.fixture.UserLoginFixture
 import me.rgunny.kachi.gateway.support.GatewayIntegrationTest
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.extension.ExtendWith
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.CsvSource
+import org.springframework.boot.test.system.CapturedOutput
+import org.springframework.boot.test.system.OutputCaptureExtension
 
 class AccessTokenRelayIntegrationTest : GatewayIntegrationTest() {
 
@@ -85,7 +88,8 @@ class AccessTokenRelayIntegrationTest : GatewayIntegrationTest() {
 
     @ParameterizedTest
     @CsvSource("401, SERVICE_TOKEN_REQUIRED", "403, SERVICE_CALLER_NOT_ALLOWED", "500, X")
-    fun `재발급 API가 거절이 아닌 까닭으로 실패하면 세션을 남기고 502로 답한다`(status: Int, code: String) {
+    @ExtendWith(OutputCaptureExtension::class)
+    fun `재발급 API가 거절이 아닌 까닭으로 실패하면 세션을 남기고 502로 답한다`(status: Int, code: String, output: CapturedOutput) {
         val headers = expiredLogin()
         userService.failAuth(status, code)
 
@@ -94,6 +98,7 @@ class AccessTokenRelayIntegrationTest : GatewayIntegrationTest() {
         assertEquals(502, response.statusCode())
         assertTrue("UPSTREAM_UNAVAILABLE" in response.body())
         assertTrue(userService.received.isEmpty())
+        assertTrue("route=user-api, method=GET, status=502, exception=AuthServiceException" in output.out)
 
         issueNext()
         assertEquals(200, send("GET", "/api/v1/me", headers).statusCode())

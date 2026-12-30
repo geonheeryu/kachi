@@ -25,12 +25,13 @@ object UpstreamFailureResponse {
         }
         val status = if (timedOut) HttpStatus.GATEWAY_TIMEOUT else HttpStatus.BAD_GATEWAY
 
-        // 예외 메시지를 뺀 원인의 종류(소셜 로그인의 code가 든 주소가 로그에 남지 않음)
+        // 예외 메시지를 뺀 예외와 원인의 종류(소셜 로그인의 code가 든 주소가 로그에 남지 않음)
         log.warn(
-            "서비스에서 응답을 받지 못함: route={}, method={}, status={}, cause={}",
+            "서비스에서 응답을 받지 못함: route={}, method={}, status={}, exception={}, cause={}",
             request.attributes()[MvcUtils.GATEWAY_ROUTE_ID_ATTR],
             request.method(),
             status.value(),
+            exception.javaClass.simpleName,
             causes.last().javaClass.simpleName
         )
 
