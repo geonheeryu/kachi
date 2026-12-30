@@ -5,6 +5,7 @@ package me.rgunny.kachi.notification.service.adapter.inbound.web
  */
 object ApiPaths {
     const val NOTIFICATIONS = "/notifications"
+    const val ME_NOTIFICATIONS = "/me/notifications"
     const val ADMIN_NOTIFICATIONS = "/admin/notifications"
     const val ADMIN_NOTIFICATION = "$ADMIN_NOTIFICATIONS/{notificationId}"
     const val ADMIN_NOTIFICATION_HISTORIES = "$ADMIN_NOTIFICATION/histories"
@@ -17,6 +18,8 @@ object ApiPaths {
     const val ADMIN_NOTIFICATION_DLT_MESSAGE_DISCARD = "$ADMIN_NOTIFICATION_DLT_MESSAGE/discard"
 
     const val V1_NOTIFICATIONS = "${ApiVersions.V1_PATH_PREFIX}$NOTIFICATIONS"
+    const val V1_ME_NOTIFICATIONS = "${ApiVersions.V1_PATH_PREFIX}$ME_NOTIFICATIONS"
+    const val V1_ADMIN_ANY = "${ApiVersions.V1_PATH_PREFIX}/admin/**"
     const val V1_ADMIN_NOTIFICATIONS = "${ApiVersions.V1_PATH_PREFIX}$ADMIN_NOTIFICATIONS"
     const val V1_ADMIN_NOTIFICATION = "${ApiVersions.V1_PATH_PREFIX}$ADMIN_NOTIFICATION"
     const val V1_ADMIN_NOTIFICATION_HISTORIES = "${ApiVersions.V1_PATH_PREFIX}$ADMIN_NOTIFICATION_HISTORIES"
