@@ -43,11 +43,17 @@ class KachiInfrastructure : AutoCloseable {
         .waitingFor(Wait.forListeningPort())
 
     val redis: GenericContainer<*> = GenericContainer("redis:7-alpine")
-        .withCommand(
-            "redis-server", "--requirepass", REDIS_PASSWORD,
-            "--user", "exporter", "on", ">$REDIS_EXPORTER_PASSWORD", "resetkeys", "resetchannels", "-@all", "+info", "+ping"
-        )
-        // redisKeys의 redis-cli가 읽는 비밀번호
+        // 로컬 compose와 같은 기동 스크립트(서비스마다의 계정)
+        .withCopyFileToContainer(MountableFile.forHostPath(infraPath("redis/start-with-accounts.sh")), REDIS_SCRIPT_PATH)
+        .withCreateContainerCmdModifier { it.withEntrypoint("sh", REDIS_SCRIPT_PATH) }
+        .withCommand("redis-server")
+        .withEnv("REDIS_PASSWORD", REDIS_PASSWORD)
+        .withEnv("REDIS_EXPORTER_PASSWORD", REDIS_EXPORTER_PASSWORD)
+        .withEnv("GATEWAY_REDIS_PASSWORD", GATEWAY_REDIS_PASSWORD)
+        .withEnv("USER_SERVICE_REDIS_PASSWORD", USER_SERVICE_REDIS_PASSWORD)
+        .withEnv("NOTIFICATION_SERVICE_REDIS_PASSWORD", NOTIFICATION_SERVICE_REDIS_PASSWORD)
+        .withEnv("NOTIFICATION_WORKER_REDIS_PASSWORD", NOTIFICATION_WORKER_REDIS_PASSWORD)
+        // redisKeys와 redisPermission의 redis-cli가 읽는 비밀번호
         .withEnv("REDISCLI_AUTH", REDIS_PASSWORD)
         .withExposedPorts(REDIS_PORT)
         .withNetwork(network)
@@ -105,6 +111,11 @@ class KachiInfrastructure : AutoCloseable {
         return result.stdout.lines().filter { it.isNotBlank() }
     }
 
+    /** 계정이 그 명령을 실행할 수 있는지 Redis에 묻는 함수(실행할 수 있으면 `OK`, 없으면 까닭). */
+    fun redisPermission(account: String, vararg command: String): String {
+        return redis.execInContainer("redis-cli", "ACL", "DRYRUN", account, *command).stdout.trim()
+    }
+
     override fun close() {
         listOf(qdrant, kafka, redis, mongo, mysql).forEach { it.stop() }
         network.close()
@@ -140,6 +151,10 @@ class KachiInfrastructure : AutoCloseable {
         const val REDIS_PORT = 6379
         const val REDIS_PASSWORD = "e2e-redis"
         const val REDIS_EXPORTER_PASSWORD = "e2e-redis-exporter"
+        const val GATEWAY_REDIS_PASSWORD = "e2e-gateway-redis"
+        const val USER_SERVICE_REDIS_PASSWORD = "e2e-user-service-redis"
+        const val NOTIFICATION_SERVICE_REDIS_PASSWORD = "e2e-notification-service-redis"
+        const val NOTIFICATION_WORKER_REDIS_PASSWORD = "e2e-notification-worker-redis"
         const val KAFKA_ALIAS = "kafka"
         const val KAFKA_INTERNAL_PORT = 19092
         const val QDRANT_ALIAS = "qdrant"
@@ -148,5 +163,6 @@ class KachiInfrastructure : AutoCloseable {
 
         private const val DATABASE_SCRIPT_PATH = "/docker-entrypoint-initdb.d/notification-databases.sh"
         private const val EXPORTER_SCRIPT_PATH = "/docker-entrypoint-initdb.d/exporter-account.sh"
+        private const val REDIS_SCRIPT_PATH = "/usr/local/bin/start-with-accounts.sh"
     }
 }

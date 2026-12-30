@@ -6,12 +6,17 @@ services:
       REDIS_PASSWORD: ${REDIS_PASSWORD:-}
       # 컨테이너 안의 redis-cli가 읽는 비밀번호
       REDISCLI_AUTH: ${REDIS_PASSWORD:-}
-      # redis-exporter 계정의 비밀번호(비면 그 계정을 만들지 않음)
+      # 계정마다의 비밀번호(비면 그 계정을 만들지 않음)
       REDIS_EXPORTER_PASSWORD: ${REDIS_EXPORTER_PASSWORD:-}
+      GATEWAY_REDIS_PASSWORD: ${GATEWAY_REDIS_PASSWORD:-}
+      USER_SERVICE_REDIS_PASSWORD: ${USER_SERVICE_REDIS_PASSWORD:-}
+      NOTIFICATION_SERVICE_REDIS_PASSWORD: ${NOTIFICATION_SERVICE_REDIS_PASSWORD:-}
+      NOTIFICATION_WORKER_REDIS_PASSWORD: ${NOTIFICATION_WORKER_REDIS_PASSWORD:-}
     ports:
       - "127.0.0.1:${REDIS_PORT:-6379}:6379"
     volumes:
       - redis-data:/data
+      - ./redis/start-with-accounts.sh:/usr/local/bin/start-with-accounts.sh:ro
     networks:
       - app-network
     healthcheck:
@@ -20,17 +25,5 @@ services:
       interval: 10s
       timeout: 5s
       retries: 5
-    # 기동 전 필수 env 검사(Redis는 빈 비밀번호를 인증 없음으로 처리)
-    entrypoint:
-      - sh
-      - -c
-      - |
-        [ -n "$$REDIS_PASSWORD" ] || { echo "REDIS_PASSWORD is required" >&2; exit 1; }
-        set -- "$$@" --requirepass "$$REDIS_PASSWORD"
-        if [ -n "$$REDIS_EXPORTER_PASSWORD" ]; then
-          hash="$$(printf %s "$$REDIS_EXPORTER_PASSWORD" | sha256sum | cut -d" " -f1)"
-          set -- "$$@" --user exporter on "#$$hash" resetkeys resetchannels -@all +info +ping
-        fi
-        exec docker-entrypoint.sh "$$@"
-      - docker-entrypoint.sh
+    entrypoint: ["sh", "/usr/local/bin/start-with-accounts.sh"]
     command: redis-server --appendonly yes

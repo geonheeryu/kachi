@@ -3,7 +3,8 @@ spring:
     redis:
       host: localhost
       port: 6379
-      password: ${REDIS_PASSWORD}
+      username: notification-worker
+      password: ${NOTIFICATION_WORKER_REDIS_PASSWORD}
   mongodb:
     uri: mongodb://localhost:27017/kachi_notification?replicaSet=rs0
   kafka:

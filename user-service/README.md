@@ -445,7 +445,7 @@ Schema 변경은 Flyway migration으로 관리하고, JPA `ddl-auto`는 `validat
 | --- | --- | --- |
 | `kachi.user.binding.encryption-key` | `KACHI_USER_BINDING_KEY` | 바인딩 주소 암호화 키. base64로 표기한 32바이트 |
 | `spring.datasource.password` | `MYSQL_PASSWORD` | local 프로필의 MySQL 비밀번호 |
-| `spring.data.redis.password` | `REDIS_PASSWORD` | local 프로필의 Redis 비밀번호 |
+| `spring.data.redis.password` | `USER_SERVICE_REDIS_PASSWORD` | local 프로필의 Redis 계정 `user-service`의 비밀번호 |
 | `kachi.user.binding.link-token-ttl` | - | Telegram 연결 링크 만료. 기본 `10m` |
 | `kachi.user.telegram.bot-username` | `KACHI_USER_TELEGRAM_BOT_USERNAME` | 연결 링크 `https://t.me/{bot}?start=`의 봇 계정명 |
 | `kachi.user.kakao-unlink.admin-key` | `KAKAO_ADMIN_KEY` | 카카오 서비스 앱의 어드민 키. 비어 있으면 기동하지 않는다 |
@@ -482,7 +482,7 @@ Schema 변경은 Flyway migration으로 관리하고, JPA `ddl-auto`는 `validat
    | --- | --- |
    | `MYSQL_ROOT_PASSWORD`, `MYSQL_PASSWORD` | `./scripts/infra.sh mysql passwd`. 지금의 root 비밀번호를 입력한다(설정한 적이 없으면 `root`) |
    | `KACHI_USER_BINDING_KEY` | 옛 키로 암호화한 수신 주소를 지우는 아래 명령 |
-   | `REDIS_PASSWORD` | 없음 |
+   | `REDIS_PASSWORD`, `USER_SERVICE_REDIS_PASSWORD` | 없음 |
 
    ```sh
    ./scripts/infra.sh mysql start

@@ -8,11 +8,11 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import me.rgunny.kachi.gateway.config.AuthTokenClientConfig
 import me.rgunny.kachi.gateway.support.GatewayIntegrationTest
+import me.rgunny.kachi.gateway.support.RedisInspector
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.beans.factory.annotation.Value
-import org.springframework.data.redis.core.StringRedisTemplate
 
 class RefreshLockRedisAdapterIntegrationTest : GatewayIntegrationTest() {
 
@@ -20,14 +20,14 @@ class RefreshLockRedisAdapterIntegrationTest : GatewayIntegrationTest() {
     private lateinit var adapter: RefreshLockRedisAdapter
 
     @Autowired
-    private lateinit var redisTemplate: StringRedisTemplate
+    private lateinit var redis: RedisInspector
 
     @Value("\${spring.data.redis.timeout}")
     private lateinit var redisTimeout: Duration
 
     @AfterEach
     fun deleteLock() {
-        redisTemplate.delete(KEY)
+        redis.template.delete(KEY)
     }
 
     @Test
@@ -35,7 +35,7 @@ class RefreshLockRedisAdapterIntegrationTest : GatewayIntegrationTest() {
         assertNotNull(adapter.tryAcquire(SESSION))
 
         assertNull(adapter.tryAcquire(SESSION))
-        val ttl = Duration.ofMillis(redisTemplate.getExpire(KEY, TimeUnit.MILLISECONDS))
+        val ttl = Duration.ofMillis(redis.template.getExpire(KEY, TimeUnit.MILLISECONDS))
         assertTrue(ttl > Duration.ZERO && ttl <= RefreshLockRedisAdapter.LOCK_TTL, "ttl=$ttl")
     }
 
@@ -50,11 +50,11 @@ class RefreshLockRedisAdapterIntegrationTest : GatewayIntegrationTest() {
     @Test
     fun `자기가 얻은 lock만 푼다`() {
         val expired = assertNotNull(adapter.tryAcquire(SESSION))
-        redisTemplate.delete(KEY)
+        redis.template.delete(KEY)
         val owner = assertNotNull(adapter.tryAcquire(SESSION))
 
         adapter.release(SESSION, expired)
-        assertEquals(owner, redisTemplate.opsForValue().get(KEY))
+        assertEquals(owner, redis.template.opsForValue().get(KEY))
 
         adapter.release(SESSION, owner)
         assertNotNull(adapter.tryAcquire(SESSION))

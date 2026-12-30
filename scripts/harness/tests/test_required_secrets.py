@@ -24,7 +24,10 @@ class ComposeSecretTest(unittest.TestCase):
 
     ACCOUNT_SECRETS = {
         "infra/docker-compose.mysql.yml": ("MYSQL_EXPORTER_PASSWORD",),
-        "infra/docker-compose.redis.yml": ("REDIS_EXPORTER_PASSWORD",),
+        "infra/docker-compose.redis.yml": (
+            "REDIS_EXPORTER_PASSWORD", "GATEWAY_REDIS_PASSWORD", "USER_SERVICE_REDIS_PASSWORD",
+            "NOTIFICATION_SERVICE_REDIS_PASSWORD", "NOTIFICATION_WORKER_REDIS_PASSWORD",
+        ),
         "infra/docker-compose.observability.yml": ("MYSQL_EXPORTER_PASSWORD", "REDIS_EXPORTER_PASSWORD"),
     }
 
@@ -36,15 +39,15 @@ class ComposeSecretTest(unittest.TestCase):
                     self.assertEqual({""}, set(re.findall(r"\$\{" + key + r":?-?([^}]*)\}", text)))
 
     def test_entrypoint_names_the_missing_secret(self):
-        for name, keys in self.SECRETS.items():
-            text = (REPO / name).read_text(encoding="utf-8")
-            script = re.search(r"(?ms)^      - \|\n(.*?)^      - docker-entrypoint", text).group(1).replace("$$", "$")
-            for key in keys:
-                with self.subTest(file=name, key=key):
-                    env = {"PATH": os.environ["PATH"], **{k: "value" for k in keys if k != key}}
-                    result = subprocess.run(["sh", "-c", script], env=env, capture_output=True, text=True)
-                    self.assertEqual(1, result.returncode)
-                    self.assertIn(f"{key} is required", result.stderr)
+        name = "infra/docker-compose.mysql.yml"
+        text = (REPO / name).read_text(encoding="utf-8")
+        script = re.search(r"(?ms)^      - \|\n(.*?)^      - docker-entrypoint", text).group(1).replace("$$", "$")
+        for key in self.SECRETS[name]:
+            with self.subTest(key=key):
+                env = {"PATH": os.environ["PATH"], **{k: "value" for k in self.SECRETS[name] if k != key}}
+                result = subprocess.run(["sh", "-c", script], env=env, capture_output=True, text=True)
+                self.assertEqual(1, result.returncode)
+                self.assertIn(f"{key} is required", result.stderr)
 
 
 class AppStartTest(unittest.TestCase):
@@ -67,15 +70,15 @@ class AppStartTest(unittest.TestCase):
         )
 
     def test_missing_and_empty_keys_are_named(self):
-        result = self.start("MYSQL_PASSWORD=value\nREDIS_PASSWORD=\n")
+        result = self.start("MYSQL_PASSWORD=value\nUSER_SERVICE_REDIS_PASSWORD=\n")
 
         self.assertEqual(1, result.returncode)
-        self.assertIn("KACHI_JWT_PRIVATE_KEY KACHI_OAUTH2_COOKIE_SECRET KACHI_USER_BINDING_KEY KAKAO_ADMIN_KEY REDIS_PASSWORD", result.stderr)
+        self.assertIn("KACHI_JWT_PRIVATE_KEY KACHI_OAUTH2_COOKIE_SECRET KACHI_USER_BINDING_KEY KAKAO_ADMIN_KEY USER_SERVICE_REDIS_PASSWORD", result.stderr)
         self.assertNotIn("MYSQL_PASSWORD", result.stderr)
         self.assertFalse((self.root / ".run").exists())
 
     def test_starts_when_every_key_has_a_value(self):
-        result = self.start("MYSQL_PASSWORD=value\nREDIS_PASSWORD=value\nKACHI_USER_BINDING_KEY=value\nKACHI_OAUTH2_COOKIE_SECRET=value\nKAKAO_ADMIN_KEY=value\nKACHI_JWT_PRIVATE_KEY=value\n")
+        result = self.start("MYSQL_PASSWORD=value\nUSER_SERVICE_REDIS_PASSWORD=value\nKACHI_USER_BINDING_KEY=value\nKACHI_OAUTH2_COOKIE_SECRET=value\nKAKAO_ADMIN_KEY=value\nKACHI_JWT_PRIVATE_KEY=value\n")
 
         self.assertEqual(0, result.returncode, result.stderr)
         self.assertTrue((self.root / ".run/user-service.pid").exists())
