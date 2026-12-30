@@ -10,12 +10,14 @@ import me.rgunny.kachi.notification.application.service.runSuspend
 import me.rgunny.kachi.notification.domain.Notification
 import me.rgunny.kachi.notification.domain.NotificationChannel
 import me.rgunny.kachi.notification.domain.NotificationId
+import me.rgunny.kachi.notification.domain.NotificationOperationType
 import me.rgunny.kachi.notification.domain.NotificationStatus
 import me.rgunny.kachi.notification.exception.NotificationNotFoundException
 import me.rgunny.kachi.notification.exception.NotificationResendCountMismatchException
 import me.rgunny.kachi.notification.fake.FakeEventSerializer
 import me.rgunny.kachi.notification.fake.FakeNotificationPersistencePort
 import me.rgunny.kachi.notification.fake.FakeNotificationResendPersistencePort
+import me.rgunny.kachi.notification.fixture.NotificationTestFixture.ADMIN_ID
 import me.rgunny.kachi.notification.fixture.NotificationTestFixture.CLOCK
 import me.rgunny.kachi.notification.fixture.NotificationTestFixture.DEDUPE_TTL
 import me.rgunny.kachi.notification.fixture.NotificationTestFixture.DISPATCH_TOPIC
@@ -126,8 +128,55 @@ class ResendNotificationServiceTest {
         assertEquals(missing, failure.notificationId)
     }
 
-    private fun command(notificationId: NotificationId, seenResendCount: Int = 0): ResendNotificationCommand {
-        return ResendNotificationCommand(notificationId, seenResendCount, reason = "customer request")
+    @Test
+    @DisplayName("재발송하면 조작한 관리자와 사유를 기록으로 남긴다")
+    fun recordOperation() = runSuspend {
+        val original = sentNotification().also(notifications::put)
+
+        val result = service.resend(command(original.id), ADMIN_ID)
+
+        val operation = resendPersistence.operations.single()
+        assertEquals(NotificationOperationType.RESEND, operation.type)
+        assertEquals(original.id.id, operation.targetId)
+        assertEquals(ADMIN_ID, operation.adminId)
+        assertEquals("customer request", operation.reason)
+        assertEquals(result.notificationId, operation.createdNotificationId)
+        assertEquals(NOW, operation.operatedAt)
+        assertEquals(1, resendPersistence.outboxes.size)
+    }
+
+    @Test
+    @DisplayName("재발송의 사유가 비었으면 아무것도 저장하지 않는다")
+    fun rejectBlankReason() = runSuspend {
+        val original = sentNotification().also(notifications::put)
+
+        assertFailsWith<IllegalArgumentException> { service.resend(command(original.id, reason = " "), ADMIN_ID) }
+
+        assertEquals(0, notifications.findById(original.id)?.resendCount)
+        assertEquals(emptyList(), resendPersistence.outboxes)
+        assertEquals(emptyList(), resendPersistence.operations)
+    }
+
+    @Test
+    @DisplayName("저장하지 못한 재발송은 기록을 남기지 않고 거부한다")
+    fun rejectRecordedResendWhenOtherResendWins() = runSuspend {
+        val original = sentNotification().also(notifications::put)
+        resendPersistence.beforeSave = { notifications.put(original.resend(NOW, "other operator").original) }
+
+        val failure = assertFailsWith<NotificationResendCountMismatchException> {
+            service.resend(command(original.id), ADMIN_ID)
+        }
+
+        assertEquals(1, failure.currentResendCount)
+        assertEquals(emptyList(), resendPersistence.operations)
+    }
+
+    private fun command(
+        notificationId: NotificationId,
+        seenResendCount: Int = 0,
+        reason: String = "customer request",
+    ): ResendNotificationCommand {
+        return ResendNotificationCommand(notificationId, seenResendCount, reason)
     }
 
     private fun sentNotification(): Notification {

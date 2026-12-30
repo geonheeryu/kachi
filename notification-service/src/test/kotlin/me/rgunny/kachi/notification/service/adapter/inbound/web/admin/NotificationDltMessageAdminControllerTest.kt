@@ -14,6 +14,7 @@ import me.rgunny.kachi.notification.service.adapter.inbound.web.admin.request.Di
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
 import java.time.Instant
+import java.util.UUID
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 
@@ -144,6 +145,13 @@ class NotificationDltMessageAdminControllerTest {
                 discardedAt = now,
                 discardReason = command.reason,
             )
+        }
+
+        override suspend fun discard(
+            command: DiscardNotificationDltMessageCommand,
+            adminId: UUID,
+        ): DiscardNotificationDltMessageResult {
+            throw UnsupportedOperationException("controller does not record operations")
         }
     }
 }

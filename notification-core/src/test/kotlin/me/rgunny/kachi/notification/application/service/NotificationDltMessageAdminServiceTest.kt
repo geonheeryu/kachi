@@ -5,9 +5,11 @@ import me.rgunny.kachi.notification.application.port.inbound.dlt.model.Notificat
 import me.rgunny.kachi.notification.domain.NotificationDltMessage
 import me.rgunny.kachi.notification.domain.NotificationDltMessageId
 import me.rgunny.kachi.notification.domain.NotificationDltMessageStatus
+import me.rgunny.kachi.notification.domain.NotificationOperationType
 import me.rgunny.kachi.notification.exception.InvalidNotificationDltMessageStateException
 import me.rgunny.kachi.notification.exception.NotificationDltMessageNotFoundException
 import me.rgunny.kachi.notification.fake.FakeNotificationDltMessageAdminPersistencePort
+import me.rgunny.kachi.notification.fixture.NotificationTestFixture.ADMIN_ID
 import me.rgunny.kachi.notification.fixture.NotificationTestFixture.CLOCK
 import me.rgunny.kachi.notification.fixture.NotificationTestFixture.NOW
 import org.junit.jupiter.api.DisplayName
@@ -118,6 +120,57 @@ class NotificationDltMessageAdminServiceTest {
         }
 
         assertEquals(NotificationDltMessageStatus.DISCARDED, exception.currentStatus)
+    }
+
+    @Test
+    @DisplayName("DLT 메시지를 폐기하면 조작한 관리자와 사유를 기록으로 남긴다")
+    fun recordOperation() = runSuspend {
+        val message = message()
+        val persistence = FakeNotificationDltMessageAdminPersistencePort(listOf(message))
+        val service = NotificationDltMessageAdminService(persistence, CLOCK)
+
+        service.discard(DiscardNotificationDltMessageCommand(message.id, "operator discard"), ADMIN_ID)
+
+        val operation = persistence.operations.single()
+        assertEquals(NotificationOperationType.DLT_DISCARD, operation.type)
+        assertEquals(message.id.id, operation.targetId)
+        assertEquals(ADMIN_ID, operation.adminId)
+        assertEquals("operator discard", operation.reason)
+        assertEquals("PENDING", operation.fromStatus)
+        assertEquals("DISCARDED", operation.toStatus)
+        assertEquals(NOW, operation.operatedAt)
+    }
+
+    @Test
+    @DisplayName("DLT 폐기의 사유가 비었으면 아무것도 저장하지 않는다")
+    fun rejectBlankReason() {
+        val message = message()
+        val persistence = FakeNotificationDltMessageAdminPersistencePort(listOf(message))
+        val service = NotificationDltMessageAdminService(persistence, CLOCK)
+
+        assertFailsWith<IllegalArgumentException> {
+            runSuspend { service.discard(DiscardNotificationDltMessageCommand(message.id, " "), ADMIN_ID) }
+        }
+
+        assertEquals(emptyList(), persistence.operations)
+    }
+
+    @Test
+    @DisplayName("저장하지 못한 DLT 폐기는 기록을 남기지 않고 거부한다")
+    fun rejectRecordedDiscardOnMismatch() {
+        val message = message()
+        val persistence = FakeNotificationDltMessageAdminPersistencePort(listOf(message)).also {
+            it.forceDiscardMismatch = true
+        }
+        val service = NotificationDltMessageAdminService(persistence, CLOCK)
+
+        assertFailsWith<InvalidNotificationDltMessageStateException> {
+            runSuspend {
+                service.discard(DiscardNotificationDltMessageCommand(message.id, "operator discard"), ADMIN_ID)
+            }
+        }
+
+        assertEquals(emptyList(), persistence.operations)
     }
 
     private fun message(): NotificationDltMessage {

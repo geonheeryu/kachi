@@ -13,6 +13,7 @@ import me.rgunny.kachi.notification.domain.NotificationOutboxStatus
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
 import java.time.Instant
+import java.util.UUID
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 
@@ -73,6 +74,14 @@ class NotificationOutboxAdminControllerTest {
                 outbox = summary(NotificationOutboxStatus.PENDING),
                 recoveredAt = now,
             )
+        }
+
+        override suspend fun recover(
+            command: RecoverNotificationOutboxCommand,
+            adminId: UUID,
+            reason: String,
+        ): RecoverNotificationOutboxResult {
+            throw UnsupportedOperationException("controller does not record operations")
         }
 
         private fun summary(status: NotificationOutboxStatus): NotificationOutboxSummary {
