@@ -1,6 +1,9 @@
 from __future__ import annotations
 
+import contextlib
+import io
 import unittest
+from unittest import mock
 
 import helpers  # noqa: F401  스크립트 디렉터리를 import 경로에 넣는다
 
@@ -289,6 +292,31 @@ class ParentIssueTests(unittest.TestCase):
     def test_single_stage_fails(self):
         body = self.PARENT.replace(self.LAST_STAGE + "\n", "")
         self.assertEqual(run(body, ["kind:parent"])[1], ["단계: 1줄로 하한 2줄보다 적다. 단계가 하나면 kind:change나 kind:defect로 쓴다"])
+
+
+class MilestoneTests(unittest.TestCase):
+    MISSING = {"state": "open", "milestone": None}
+
+    def test_open_issue_without_milestone_fails(self):
+        for kind in ("kind:change", "kind:defect", "kind:parent"):
+            with self.subTest(kind=kind):
+                self.assertIn("마일스톤:", issue_check.milestone_errors(self.MISSING, kind, RULES)[0])
+
+    def test_open_issue_with_milestone_passes(self):
+        issue = {"state": "open", "milestone": {"number": 1}}
+        self.assertEqual(issue_check.milestone_errors(issue, "kind:change", RULES), [])
+
+    def test_closed_issue_and_signal_are_not_checked(self):
+        self.assertEqual(issue_check.milestone_errors({"state": "closed", "milestone": None}, "kind:change", RULES), [])
+        self.assertEqual(issue_check.milestone_errors(self.MISSING, "kind:signal", RULES), [])
+        self.assertEqual(issue_check.milestone_errors(self.MISSING, None, RULES), [])
+
+    def test_command_reports_missing_milestone(self):
+        issue = {"title": "ADR 목록 검사가 대체 줄 누락을 잡는다", "body": CHANGE_BODY, "labels": [{"name": "kind:change"}], "author_association": "OWNER", "user": {"login": "someone"}}
+        for milestone, code in ((None, 1), ({"number": 1}, 0)):
+            with self.subTest(milestone=milestone), mock.patch.object(issue_check, "fetch_issue", return_value={**issue, "state": "open", "milestone": milestone}), contextlib.redirect_stdout(io.StringIO()) as out:
+                self.assertEqual(issue_check.main(["--repo", "o/r", "--issue", "7"]), code)
+                self.assertEqual("마일스톤:" in out.getvalue(), code == 1)
 
 
 class OutputTests(unittest.TestCase):

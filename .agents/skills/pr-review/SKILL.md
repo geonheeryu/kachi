@@ -427,6 +427,10 @@ PR을 옮긴다는 것은 그 PR의 커밋만 새 base 위로 rebase한다는 �
 
 묶음에 든 PR을 닫으면 그 위의 PR이 병합되지 않는다. `gh api -X POST 'repos/{owner}/{repo}/stacks/<묶음 번호>/unstack'`으로 묶음을 풀고 남은 PR을 다시 등록한다.
 
+### 병합 뒤 이슈 확인
+
+PR이 병합될 때마다 `prompts/issue-create.md` 4절의 "마일스톤"대로 열린 이슈를 확인한다.
+
 ### ADR 이관
 
 아래 PR이 병합될 때마다 그 ADR에 `> 미구현` 표시와 `adr:<번호>` 레이블의 열린 이슈(`gh issue list --label adr:<번호> --state open`)가 남았는지 본다. 둘 다 없으면 사용자의 지시를 기다리지 않고 이관 PR을 연다.
