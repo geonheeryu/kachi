@@ -58,8 +58,6 @@ kachi의 notification 컨텍스트를 한곳에서 읽는 문서다. 핵심만 �
 
 service와 worker는 core와 contract에, routing은 contract에 의존하고, core는 다른 모듈에 의존하지 않는다. service와 worker는 adapter와 조립만 갖고, 유스케이스는 저장·발행·선점·발송을 포트로만 본다. 의존 방향과 배치 규칙은 모듈별 ArchUnit 테스트가 검사한다.
 
-notification-service와 notification-worker는 DB `kachi_notification`을 함께 쓰고, notification-routing은 자기 DB를 쓴다. 저장 형식을 바꾸면 두 모듈의 document와 mapper를 함께 바꾼다.
-
 상세문서: [아키텍처](아키텍처.md)
 
 ---
@@ -153,15 +151,13 @@ story 키워드는 1~100개만 받는다. user-service의 구독 수신자 조�
 
 주소가 없으면 발송 시도 없이 `SUPPRESSED`로 끝내고 시도 횟수를 올리지 않는다. 조회 자체가 실패하면 발송 실패와 같은 재시도 분류를 탄다. 404 응답은 오류 코드가 `CHANNEL_BINDING_NOT_FOUND`일 때만 주소가 없는 것으로 처리하고, 그 밖의 404는 조회 실패로 처리한다.
 
-채널 바인딩의 변경은 최대 5분 뒤에 발송에 반영된다. Redis를 읽거나 쓰지 못하면 user-service로 우회하지 않고 조회 실패로 처리한다.
+채널 바인딩의 변경은 최대 5분 뒤에 발송에 반영된다.
 
 ### 채널은 sender 포트 하나로
 
 core에는 `NotificationSender` 포트(`supports(channel)`, `send`)만 둔다. vendor마다 sender, 전용 HTTP client, 요청·응답 DTO를 따로 두고, 응답을 공통 실패 분류로 바꾸는 일까지가 adapter의 책임이다. 채널을 추가할 때 고치는 곳은 새 sender adapter와 설정뿐이다.
 
 실제 sender는 `kachi.notification.sender.<vendor>.enabled`가 `true`일 때 등록된다. mock sender는 실제 sender가 켜진 채널을 빼고 나머지 설정된 채널만 맡는다.
-
-sender의 `WebClient`는 connector를 `RequestNotSentMarkingConnector`로 감싸 요청 쓰기를 시작했는지 기록한다. HTTP/1.1로 직접 연결하고 proxy와 redirect를 쓰지 않는다.
 
 ### 지표와 장애 알람
 

@@ -263,8 +263,6 @@ enabled 구독의 채널 중 그 사용자의 `ACTIVE` 바인딩이 있는 채�
 - `cursor`가 UUID 형식이 아니다.
 - 정규화하면 빈 값이 되거나 100자를 넘는 키워드가 있다.
 
-`keywords`, `limit`, 채널 수의 상한을 올릴 때는 가장 큰 응답이 notification-routing의 `max-in-memory-size`(262,144바이트) 안인지 확인한다.
-
 역할별 수신자 조회 — notification-routing이 키워드 격리 이벤트의 수신자를 물을 때 호출한다:
 
 ```http
@@ -331,7 +329,6 @@ GET /oauth2/authorization/{registrationId}
 - `naver`
 
 provider가 확인하지 않은 이메일로는 새로 가입할 수 없다. Naver는 확인 여부를 알려 주지 않아 `@naver.com` 이메일만 받는다.
-provider가 닉네임을 주지 않으면 이메일의 `@` 앞부분을 닉네임으로 쓴다. 이메일이나 사용자 식별자를 주지 않으면 `login_failed`로 끝난다.
 
 OAuth2 authorization request는 서버 세션 대신 서명된 쿠키에 저장한다.
 성공 후 token은 redirect URI fragment로 전달한다.

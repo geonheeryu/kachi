@@ -53,7 +53,6 @@ Kafka ai.story.split-requested (split-request.enabled가 true일 때)
 
 소비 실패 중 기사 결함(payload 불량, 모르는 schemaVersion, TEI INPUT 귀속)만 DLT(`story.assembly.dlt`)로 가고,
 나머지는 같은 offset을 backoff로 다시 처리한다. TEI·Qdrant 장애 동안 소비는 멈추고 lag로 쌓이며 유실은 없다.
-색인은 MongoDB 저장이 끝난 뒤 쓴다. 색인 쓰기가 실패한 기사는 다시 처리할 때 저장된 임베딩으로 색인만 다시 쓴다.
 
 ## 분리 요청 소비
 
