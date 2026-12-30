@@ -3,7 +3,7 @@ package me.rgunny.kachi.user.application.service
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertSame
-import me.rgunny.kachi.user.application.port.inbound.auth.model.SyncAdminAccountCommand
+import me.rgunny.kachi.user.application.port.inbound.admin.model.SyncAdminAccountCommand
 import me.rgunny.kachi.user.domain.Admin
 import me.rgunny.kachi.user.domain.AdminLoginId
 import me.rgunny.kachi.user.domain.AdminPassword
