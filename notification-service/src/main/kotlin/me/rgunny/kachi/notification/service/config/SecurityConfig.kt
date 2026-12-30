@@ -20,6 +20,8 @@ import reactor.netty.http.client.HttpClient
 
 /**
  * HTTP API의 인증 설정.
+ *
+ * 받아 둔 공개 키는 모르는 키로 서명한 토큰이 올 때까지 쓰므로, 토큰을 서명하는 개인 키가 새면 이 서비스를 다시 띄워야 한다.
  */
 @Configuration
 @EnableConfigurationProperties(JwkSetProperties::class)
@@ -57,17 +59,13 @@ class SecurityConfig {
             .build()
     }
 
-    /** 종류가 access token인 토큰만 통과시키는 검증기를 만드는 함수. */
+    /** 종류가 access token인 토큰만 통과시키는 validator를 만드는 함수. */
     @Bean
     fun accessTokenTypeValidator(): OAuth2TokenValidator<Jwt> {
         return JwtClaimValidator<String>(TYPE_CLAIM) { it == ACCESS_TYPE }
     }
 
-    /**
-     * 공개 키를 받는 요청에 제한 시간을 거는 customizer를 만드는 함수.
-     *
-     * 받아 둔 공개 키는 모르는 키로 서명한 토큰이 올 때까지 쓰므로, 개인 키가 새면 이 서비스를 다시 띄워야 한다.
-     */
+    /** 공개 키를 받는 요청에 제한 시간을 거는 customizer를 만드는 함수. */
     @Bean
     fun jwkSetTimeoutCustomizer(properties: JwkSetProperties): JwkSetUriReactiveJwtDecoderBuilderCustomizer {
         val httpClient = HttpClient.create()
