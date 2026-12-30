@@ -145,7 +145,7 @@ class StorySummaryNotificationE2ETest : KachiCycleE2ETestBase() {
         val requestId = summaryRequestId(readSummary(summaryRecord), user.userId, SLACK)
         notifications.awaitStatus(requestId, NotificationStore.STATUS_SENT)
 
-        // 같은 레코드를 다시 넣는다. routing의 RoutingJob(eventKey = storyId:version)이 두 번째 fan-out을 막는다.
+        // 같은 레코드의 재전달(두 번째 fan-out을 막는 것은 eventKey가 storyId:version인 RoutingJob)
         kafka.send(KafkaSupport.TOPIC_SUMMARY_CREATED, summaryRecord.key(), summaryRecord.value())
 
         val requested = kafka.recordsOf(KafkaSupport.TOPIC_NOTIFICATION_REQUESTED, expected = 2, timeout = Duration.ofSeconds(10)) {

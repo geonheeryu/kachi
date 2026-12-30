@@ -43,7 +43,7 @@ class StoryArticleExclusionNotificationE2ETest : KachiCycleE2ETestBase() {
         val eventKey = "exc:$storyId:${event.cutSeq}"
         assertDeliveredToEveryAdmin(eventKey)
 
-        // 같은 레코드를 다시 넣는다. routing의 RoutingJob이 두 번째 fan-out을 막는다.
+        // 같은 레코드의 재전달(두 번째 fan-out을 막는 것은 routing의 RoutingJob)
         val deliveredCount = notifications.countByRequestIdPrefix("$eventKey:").toInt()
         kafka.send(KafkaSupport.TOPIC_STORY_ARTICLES_EXCLUDED, record.key(), record.value())
         val requested = kafka.recordsOf(KafkaSupport.TOPIC_NOTIFICATION_REQUESTED, expected = deliveredCount + 1, timeout = Duration.ofSeconds(10)) {

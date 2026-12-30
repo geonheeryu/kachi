@@ -211,7 +211,7 @@ class KachiCluster private constructor() : AutoCloseable {
         const val TELEGRAM_BOT_USERNAME = "kachi_e2e_bot"
         const val ADMIN_LOGIN_ID = "kachi-ops"
 
-        /** 한 라운드의 제외 상한(기본 3). 라운드를 여는 기사 셋으로 격리까지 가는 값이다. */
+        /** 라운드를 여는 기사 셋으로 격리까지 가는 한 라운드의 제외 상한(기본 3). */
         const val MAX_EXCLUSIONS_PER_ROUND = 1
         private const val ADMIN_TELEGRAM_CHAT_ID = "900000001"
         // outbox relay의 initial-delay·fixed-delay(기본 15s·5s)
