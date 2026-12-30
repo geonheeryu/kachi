@@ -9,7 +9,8 @@ import java.util.UUID
 class UserServiceClient(
     private val baseUrl: String,
     private val http: JsonHttp,
-    private val googleOAuth: TestGoogleOAuthServer
+    private val googleOAuth: TestGoogleOAuthServer,
+    private val serviceTokens: ServiceTokens
 ) {
     private val browser = OAuthLoginBrowser(baseUrl)
 
@@ -54,7 +55,8 @@ class UserServiceClient(
         check(token.isNotBlank()) { "telegram link token이 없다: ${link.rawBody}" }
         http.post(
             "$baseUrl/api/v1/internal/channel-bindings/telegram/link",
-            mapOf("token" to token, "chatId" to chatId)
+            mapOf("token" to token, "chatId" to chatId),
+            serviceToken = serviceTokens.telegramBinding
         ).expect(204)
     }
 
@@ -68,7 +70,7 @@ class UserServiceClient(
 
     /** 관리자와 그들이 바인딩한 채널. routing이 격리 알림 수신자를 고를 때 부르는 것과 같은 API다. */
     fun admins(): Map<String, List<String>> {
-        val response = http.get("$baseUrl/api/v1/internal/users?role=ADMIN").expect(200)
+        val response = http.get("$baseUrl/api/v1/internal/users?role=ADMIN", serviceToken = serviceTokens.routing).expect(200)
         return response.data.associate { node ->
             val channelsNode = node.path("channels")
             val channels: List<String> = (0 until channelsNode.size()).map { channelsNode.get(it).asText() }

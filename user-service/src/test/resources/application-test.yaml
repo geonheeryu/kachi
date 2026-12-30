@@ -4,6 +4,12 @@ kachi:
   admin:
     login-id: kachi-ops
     password: test-admin-password
+  service-token-hashes:
+    collector: abb8131bbc73101049ae7bed814a9591c5e75c397c9f7f052d1ba328ab59fac8
+    ai: 5747e91b5a10f4aa60c8b3df2eb0ab79e7c31a8dbced730f69106842f72e3e79
+    routing: b027fd7920fa609841c5ea6ebeefce31fc081bbff0ef5402aaaddf926c945922
+    worker: 2596c127370052a31bb932a6017f71c20aeb46b8967d76674a395e87b29a6b5d
+    telegram-binding: d9115da10ab447273f1f3a39a9c1d5a1ec28cec57f2430e409f6e72fd615519f
   oauth2:
     success-redirect-uri: http://localhost:5173/oauth2/callback
     cookie-secret: dGVzdC1jb29raWUtc2VjcmV0LXRlc3QtY29va2llLXNlY3JldA==

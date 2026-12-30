@@ -21,7 +21,6 @@ import java.util.UUID
 /**
  * 채널 바인딩 internal API.
  *
- * 인증 없이 열려 있다.
  * 발송자가 수신자와 채널로 주소를 풀 때, 봇 수신기가 `/start <token>`을 받았을 때 호출한다.
  */
 @RestController

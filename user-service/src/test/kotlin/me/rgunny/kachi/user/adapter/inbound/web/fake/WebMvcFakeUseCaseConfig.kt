@@ -53,4 +53,7 @@ class WebMvcFakeUseCaseConfig {
 
     @Bean
     fun findAdminChannelsUseCase(): FakeFindAdminChannelsUseCase = FakeFindAdminChannelsUseCase()
+
+    @Bean
+    fun listActiveKeywordsUseCase(): FakeListActiveKeywordsUseCase = FakeListActiveKeywordsUseCase()
 }
