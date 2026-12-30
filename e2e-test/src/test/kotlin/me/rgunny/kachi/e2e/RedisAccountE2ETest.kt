@@ -53,10 +53,10 @@ class RedisAccountE2ETest {
     fun scriptsCannotTouchOtherKeys() {
         val answer = infrastructure.redisReply(
             "user-service", KachiInfrastructure.USER_SERVICE_REDIS_PASSWORD,
-            "EVAL", "return redis.call('HGETALL', 'gateway:session:sessions:s')", "1", "refresh_token:u:t"
+            "EVAL", "return redis.call('GET', 'gateway:session:sessions:s')", "1", "refresh_token:u:t"
         )
 
-        assertTrue("no permissions" in answer.lowercase(), answer)
+        assertTrue("No permissions to access a key" in answer, answer)
     }
 
     @Test

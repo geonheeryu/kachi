@@ -50,7 +50,7 @@
        done
      ) >> .env.local
      ```
-  3. 서비스가 `REDIS_PASSWORD`로 접속한 적이 있으면 그 값도 새로 만들어 바꾼다. Redis의 모든 명령을 쓰는 계정의 비밀번호다.
+  3. 서비스가 `REDIS_PASSWORD`로 접속한 적이 있으면, Redis의 모든 명령을 쓰는 계정의 비밀번호인 그 값도 새로 만들어 바꾼다.
   4. `./scripts/infra.sh redis start`로 Redis를 띄운다. 떠 있는 Redis의 `restart`는 바뀐 비밀번호를 적용하지 않는다.
 - [ ] 위의 키를 바꿨거나, MySQL volume이 이미 있는 머신에서 처음 넣었으면 [비밀번호와 암호화 키 교체](../user-service/README.md#비밀번호와-암호화-키-교체)를 한 번 실행한다.
 - [ ] `.env.local`에 `NOTIFICATION_ROUTING_MYSQL_PASSWORD`를 넣고 `./scripts/infra.sh mysql start`를 실행한다. 이 명령이 라우팅의 DB 계정을 만들고 비밀번호를 맞추며, 값이 비어 있으면 notification-routing이 DB에 접속하지 못해 뜨지 않는다. 비밀번호를 만드는 명령은 `.env.example`에 있다.
