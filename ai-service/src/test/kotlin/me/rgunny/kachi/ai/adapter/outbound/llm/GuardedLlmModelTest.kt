@@ -60,14 +60,14 @@ class GuardedLlmModelTest {
         "LLM_NETWORK_ERROR",
         "LLM_UNKNOWN_ERROR"
     ])
-    @DisplayName("rate limit·서버 오류·네트워크·미분류 실패도 서킷을 여는 근거로 기록한다")
+    @DisplayName("rate limit·서버 오류·네트워크·미분류 실패도 서킷 브레이커를 여는 근거로 기록한다")
     fun recordEveryRetryableFailure(code: LlmFailureCode) = runBlocking {
         val circuitBreaker = circuitBreaker()
         val provider = guarded(circuitBreaker = circuitBreaker)
         repeat(2) { delegate.failures += AiTestFixture.llmProviderException(code) }
 
         assertFailsWith<LlmProviderException> { provider.summarizeStory(KEYWORDS, null, ARTICLES) }
-        // cooldown 경과(rate limit은 쉬는 동안 서킷에 닿지 않음)
+        // cooldown 경과(rate limit은 쉬는 동안 서킷 브레이커에 닿지 않음)
         clock.advance(DEFAULT_COOLDOWN)
         assertFailsWith<LlmProviderException> { provider.summarizeStory(KEYWORDS, null, ARTICLES) }
 
@@ -75,7 +75,7 @@ class GuardedLlmModelTest {
     }
 
     @Test
-    @DisplayName("응답 계약 위반이 연속돼도 서킷이 열리지 않는다")
+    @DisplayName("응답 계약 위반이 연속돼도 서킷 브레이커가 열리지 않는다")
     fun keepClosedOnInvalidResponse() = runBlocking {
         val circuitBreaker = circuitBreaker()
         val provider = guarded(circuitBreaker = circuitBreaker)
@@ -96,7 +96,7 @@ class GuardedLlmModelTest {
         "LLM_PAYMENT_REQUIRED",
         "LLM_FORBIDDEN"
     ])
-    @DisplayName("요청 거부와 한 건으로 확정되는 실패는 서킷을 열지 않는다")
+    @DisplayName("요청 거부와 한 건으로 확정되는 실패는 서킷 브레이커를 열지 않는다")
     fun keepClosedOnNonTransientFailure(code: LlmFailureCode) = runBlocking {
         val circuitBreaker = circuitBreaker()
         val provider = guarded(circuitBreaker = circuitBreaker)
@@ -160,7 +160,7 @@ class GuardedLlmModelTest {
     @DisplayName("계정 실패는 같은 제공자의 다른 모델까지 재탐색 시각까지 막고 다른 제공자는 막지 않는다")
     fun holdProviderOnAccountFailure(code: LlmFailureCode) = runBlocking {
         val provider = guarded(circuitBreaker = wideCircuitBreaker())
-        // 같은 제공자의 다른 가드(같은 모델 상수, 위임 대상과 서킷만 별도)
+        // 같은 제공자의 다른 가드(같은 모델 상수, 위임 대상과 서킷 브레이커만 별도)
         val siblingDelegate = NamedLlmProviderPort("${MODEL.qualifiedCode}#sibling", MODEL.provider)
         val sibling = guarded(delegate = siblingDelegate, circuitBreaker = wideCircuitBreaker())
         val otherDelegate = NamedLlmProviderPort(OTHER_PROVIDER_MODEL.qualifiedCode, OTHER_PROVIDER_MODEL.provider)
@@ -198,7 +198,7 @@ class GuardedLlmModelTest {
     }
 
     @Test
-    @DisplayName("보류 중 차단은 서킷 집계에 들어가지 않는다")
+    @DisplayName("보류 중 차단은 서킷 브레이커 집계에 들어가지 않는다")
     fun holdBlockIsNotRecorded() = runBlocking {
         val circuitBreaker = circuitBreaker()
         val provider = guarded(circuitBreaker = circuitBreaker)
@@ -287,7 +287,7 @@ class GuardedLlmModelTest {
     }
 
     @Test
-    @DisplayName("차단된 호출은 서킷 집계에 들어가지 않는다")
+    @DisplayName("차단된 호출은 서킷 브레이커 집계에 들어가지 않는다")
     fun blockedCallsAreNotCounted() = runBlocking {
         val circuitBreaker = circuitBreaker()
         val provider = guarded(circuitBreaker = circuitBreaker)
@@ -343,7 +343,7 @@ class GuardedLlmModelTest {
     }
 
     @Test
-    @DisplayName("half-open 호출이 성공하면 서킷이 닫힌다")
+    @DisplayName("half-open 호출이 성공하면 서킷 브레이커가 닫힌다")
     fun closeAfterSuccessfulProbe() = runBlocking {
         val circuitBreaker = circuitBreaker()
         val provider = guarded(circuitBreaker = circuitBreaker)
@@ -356,7 +356,7 @@ class GuardedLlmModelTest {
     }
 
     @Test
-    @DisplayName("half-open 호출이 재시도 가능한 실패면 서킷이 다시 열린다")
+    @DisplayName("half-open 호출이 재시도 가능한 실패면 서킷 브레이커가 다시 열린다")
     fun reopenAfterFailedProbe() = runBlocking {
         val circuitBreaker = circuitBreaker()
         val provider = guarded(circuitBreaker = circuitBreaker)
@@ -433,7 +433,7 @@ class GuardedLlmModelTest {
     }
 
     @Test
-    @DisplayName("cooldown 차단은 서킷 집계에 들어가지 않는다")
+    @DisplayName("cooldown 차단은 서킷 브레이커 집계에 들어가지 않는다")
     fun cooldownBlockIsNotRecorded() = runBlocking {
         val circuitBreaker = circuitBreaker()
         val provider = guarded(circuitBreaker = circuitBreaker)
@@ -500,13 +500,13 @@ class GuardedLlmModelTest {
     }
 
     @Test
-    @DisplayName("서킷이 닫혀 있고 쉬는 중이 아니면 호출 가능하다고 본다")
+    @DisplayName("서킷 브레이커가 닫혀 있고 쉬는 중이 아니면 호출 가능하다고 본다")
     fun availableWhenClosed() {
         assertTrue(guarded().isLikelyAvailable(clock.instant()))
     }
 
     @Test
-    @DisplayName("서킷이 열려 있으면 호출 가능하지 않다고 본다")
+    @DisplayName("서킷 브레이커가 열려 있으면 호출 가능하지 않다고 본다")
     fun unavailableWhenOpen() = runBlocking {
         val provider = guarded()
         openCircuit(provider)
@@ -579,7 +579,7 @@ class GuardedLlmModelTest {
     }
 
     @Test
-    @DisplayName("coroutine 취소는 서킷 집계에 들어가지 않는다")
+    @DisplayName("coroutine 취소는 서킷 브레이커 집계에 들어가지 않는다")
     fun cancellationIsNotCounted() = runBlocking {
         val circuitBreaker = circuitBreaker()
         val provider = guarded(circuitBreaker = circuitBreaker)
@@ -604,7 +604,7 @@ class GuardedLlmModelTest {
     }
 
     @Test
-    @DisplayName("서킷이 열려 있어도 요약 준비는 실패하지 않는다")
+    @DisplayName("서킷 브레이커가 열려 있어도 요약 준비는 실패하지 않는다")
     fun prepareDoesNotThrowWhenOpen() = runBlocking {
         val provider = guarded()
         openCircuit(provider)
@@ -638,7 +638,7 @@ class GuardedLlmModelTest {
     }
 
     @Test
-    @DisplayName("강제로 열어 둔 서킷도 호출을 차단하고 사유를 남긴다")
+    @DisplayName("강제로 열어 둔 서킷 브레이커도 호출을 차단하고 사유를 남긴다")
     fun blockWhenCircuitIsForcedOpen() = runBlocking {
         val circuitBreaker = circuitBreaker()
         val provider = guarded(circuitBreaker = circuitBreaker)
@@ -653,7 +653,7 @@ class GuardedLlmModelTest {
     }
 
     @Test
-    @DisplayName("서킷 상태 전이에 listener가 등록돼 있다")
+    @DisplayName("서킷 브레이커 상태 전이에 listener가 등록돼 있다")
     fun registerStateTransitionListener() = runBlocking {
         val circuitBreaker = circuitBreaker()
         val provider = guarded(circuitBreaker = circuitBreaker)
@@ -689,7 +689,7 @@ class GuardedLlmModelTest {
     }
 
     @Test
-    @DisplayName("막는 장치가 없으면 차단 이유가 비어 있고, 열린 서킷은 CIRCUIT_OPEN이다")
+    @DisplayName("막는 장치가 없으면 차단 이유가 비어 있고, 열린 서킷 브레이커는 CIRCUIT_OPEN이다")
     fun blockReasonOfOpenCircuit() = runBlocking {
         val circuitBreaker = circuitBreaker()
         val provider = guarded(circuitBreaker = circuitBreaker)
@@ -728,7 +728,7 @@ class GuardedLlmModelTest {
     }
 
     @Test
-    @DisplayName("느린 호출 비율이 임계치를 넘으면 서킷을 연다")
+    @DisplayName("느린 호출 비율이 임계치를 넘으면 서킷 브레이커를 연다")
     fun openOnSlowCallRate() = runBlocking {
         val circuitBreaker = circuitBreaker(
             slowCallDurationThreshold = Duration.ofMillis(10),
@@ -777,7 +777,7 @@ class GuardedLlmModelTest {
     }
 
     @Test
-    @DisplayName("상태 스냅샷은 서킷 상태와 쉬는 시각, 집계를 함께 담는다")
+    @DisplayName("상태 스냅샷은 서킷 브레이커 상태와 쉬는 시각, 집계를 함께 담는다")
     fun statusSnapshot() = runBlocking {
         val provider = guarded(circuitBreaker = wideCircuitBreaker())
         provider.summarizeStory(KEYWORDS, null, ARTICLES)
@@ -807,11 +807,11 @@ class GuardedLlmModelTest {
     }
 
     @Test
-    @DisplayName("되돌리면 열린 서킷이 닫히고 쉬는 시각도 지워져 호출이 다시 나간다")
+    @DisplayName("되돌리면 열린 서킷 브레이커가 닫히고 쉬는 시각도 지워져 호출이 다시 나간다")
     fun resetClearsCircuitAndCooldown() = runBlocking {
         val circuitBreaker = circuitBreaker()
         val provider = guarded(circuitBreaker = circuitBreaker)
-        // 서킷 open과 cooldown이 동시에 걸리는 실패 순서(마지막이 rate limit)
+        // 서킷 브레이커 open과 cooldown이 동시에 걸리는 실패 순서(마지막이 rate limit)
         delegate.failures += AiTestFixture.llmProviderException(LlmFailureCode.LLM_TIMEOUT)
         delegate.failures += AiTestFixture.rateLimitedException(retryAfterMillis = 30_000)
         repeat(2) { assertFailsWith<LlmProviderException> { provider.summarizeStory(KEYWORDS, null, ARTICLES) } }
@@ -827,7 +827,7 @@ class GuardedLlmModelTest {
     }
 
     @Test
-    @DisplayName("이미 닫혀 있는 서킷을 되돌려도 실패하지 않고 쉬는 시각만 지운다")
+    @DisplayName("이미 닫혀 있는 서킷 브레이커를 되돌려도 실패하지 않고 쉬는 시각만 지운다")
     fun resetClosedCircuit() = runBlocking {
         val circuitBreaker = wideCircuitBreaker()
         val provider = guarded(circuitBreaker = circuitBreaker)
@@ -848,7 +848,7 @@ class GuardedLlmModelTest {
         repeat(2) { assertFailsWith<LlmProviderException> { provider.summarizeStory(KEYWORDS, null, ARTICLES) } }
     }
 
-    /** 실패율로는 열리지 않는 서킷을 만드는 함수. */
+    /** 실패율로는 열리지 않는 서킷 브레이커를 만드는 함수. */
     private fun wideCircuitBreaker(model: LlmModel = MODEL): CircuitBreaker =
         circuitBreaker(slidingWindowSize = 8, minimumNumberOfCalls = 8, model = model)
 

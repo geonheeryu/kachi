@@ -27,10 +27,10 @@ class LlmCircuitBreakerConfig {
     }
 
     /**
-     * 실제 호출에서 나온 일시 실패만 서킷을 여는 근거로 삼는다.
+     * 실제 호출에서 나온 일시 실패만 실패로 세는 서킷 브레이커 설정을 만드는 함수.
      *
      * 응답 계약 위반은 모델이 살아 있다는 증거이고, 404나 402는 한 건으로 확정이라 비율이 아니라 hold로 다룬다.
-     * 집계 기준은 시간이 아니라 호출 횟수다. 호출량이 적어 시간 window는 비율이 흔들린다.
+     * 호출량이 적어 시간 window에서는 비율이 흔들린다.
      */
     fun circuitBreakerConfig(
         properties: LlmCircuitBreakerProperties,

@@ -91,7 +91,7 @@ enum class LlmFailureCode(
         transient = false
     ),
 
-    /** 서킷·cooldown·hold가 호출 전에 막은 실패. */
+    /** 서킷 브레이커·cooldown·hold가 호출 전에 막은 실패. */
     LLM_NOT_PERMITTED(
         code = "LLM_NOT_PERMITTED",
         defaultMessage = "llm call not permitted",
