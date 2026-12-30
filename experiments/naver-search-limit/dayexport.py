@@ -61,7 +61,8 @@ for key, time in published.items():
 columns = ['전체', '없음', '오늘', '어제', 'google', '없음+google', '오늘+google']
 write('day-date.csv', ['keyword', 'published', 'date', 'sim', 'sim_today', 'sim_yesterday', 'google', 'sim_or_google', 'sim_today_or_google'], table(groups, columns))
 total = lambda c, q=None: sum(c in found for key, rows in groups.items() if q in (None, key[0]) for found in rows)
-print('날짜: 회차 %d,' % len(day), {c: total(c) for c in columns}, 'TRUMP', {c: total(c, 'TRUMP') for c in columns})
+answers = [c['status'] for _, r in day for c in r['naver']]
+print('날짜: 회차 %d, Naver 요청 %d 가운데 200이 %d,' % (len(day), len(answers), answers.count(200)), {c: total(c) for c in columns}, 'TRUMP', {c: total(c, 'TRUMP') for c in columns})
 
 # 2. Google의 검색 기간: 제목으로 한 번만 센다
 start, end = hour[0][0], hour[-1][0]
@@ -85,6 +86,7 @@ for key, time in published.items():
         groups[(label(time), title)].append(found)
 columns = ['google48', 'google1', 'now+48', 'sim+48', 'sim+1']
 write('day-hour.csv', ['published', 'title', 'google48', 'google1', 'date_or_google48', 'sim_or_google48', 'sim_or_google1'], table(groups, columns))
+print('기간: 기준 기사 %d' % sum(map(len, groups.values())))
 for wanted in ((0, 1), (1,)):
     print('기간: 제목에 키워드', wanted, {c: sum(c in found for key, rows in groups.items() if key[1] in wanted for found in rows) for c in columns})
 
@@ -102,4 +104,8 @@ for window, rounds in ((48, [(at, r['google48']) for at, r in day]), (1, [(at, r
         row[2] += len(fresh); most[window].append(len(fresh))
     rows = [v for k, v in counts.items() if k[0] == window]
     print('when:%dh 요청 %d, 429 %d, 새 제목 %d(%.1f시간), 한 회차 최대 %d, 22건 넘은 회차 %d' % (window, *(sum(r[i] for r in rows) for i in range(3)), (rounds[-1][0] - rounds[0][0]) / HOUR, max(most[window]), sum(m > 22 for m in most[window])))
+failed = [{c['q'] for c in r['google1'] if c['status'] != 200} for _, r in hour]
+empty = [c['status'] == 200 and not c['items'] for _, r in hour for c in r['google1'] if c['q'] in ('이란', '쿠바', '국제유가')]
+print('when:1h 회차 %d, 모두 200인 회차 %d, 거절된 뒤 다음 회차에도 거절 %d/%d, 이란·쿠바·국제유가가 200으로 0건 %d/%d' % (
+    len(hour), failed.count(set()), sum(len(a & b) for a, b in zip(failed, failed[1:])), sum(map(len, failed[:-1])), sum(empty), len(empty)))
 write('day-requests.csv', ['window_hours', 'requested', 'requests', 'rejected', 'new_titles'], [[*key, *counts[key]] for key in sorted(counts)])
