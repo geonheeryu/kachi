@@ -133,12 +133,19 @@ class SecurityConfigTest {
             "서명하지 않은 토큰" to "${header("""{"alg":"none"}""")}.e30.",
             "암호화한 토큰" to "${header("""{"alg":"RSA-OAEP-256","enc":"A256GCM"}""")}.AA.AA.AA.AA",
             "본문을 인코딩하지 않는다는 헤더" to "${header("""{"alg":"RS256","b64":false,"crit":["b64"]}""")}.e30.$zeroSignature",
-            "kid가 없는 토큰" to "${header("""{"alg":"RS256"}""")}.e30.$zeroSignature",
+            "kid가 없고 서명이 틀린 토큰" to "${header("""{"alg":"RS256"}""")}.e30.$zeroSignature",
             "0으로 채운 서명" to "${header("""{"alg":"RS256","kid":"${TestTokenIssuer.KEY_ID}"}""")}.e30.$zeroSignature",
             "길이가 다른 서명" to "${header("""{"alg":"RS256","kid":"${TestTokenIssuer.KEY_ID}"}""")}.e30.AA"
         )
 
         tokens.forEach { (name, token) -> assertEquals(HttpStatus.UNAUTHORIZED, call(token), name) }
+    }
+
+    @Test
+    @DisplayName("kid가 없어도 user-service의 키로 서명한 토큰이면 통과한다")
+    fun permitTokenWithoutKeyId() {
+        assertEquals(HttpStatus.OK, call(issuer.token(keyId = null)))
+        assertEquals(HttpStatus.UNAUTHORIZED, call(issuer.token(signingKey = OTHER_KEY, keyId = null)))
     }
 
     @Test
