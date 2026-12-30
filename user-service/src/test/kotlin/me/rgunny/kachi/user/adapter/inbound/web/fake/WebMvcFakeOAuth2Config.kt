@@ -2,6 +2,7 @@ package me.rgunny.kachi.user.adapter.inbound.web.fake
 
 import me.rgunny.kachi.user.adapter.inbound.web.oauth.CookieOAuth2AuthorizationRequestRepository
 import me.rgunny.kachi.user.adapter.inbound.web.oauth.CustomOAuth2UserService
+import me.rgunny.kachi.user.adapter.inbound.web.oauth.OAuth2AuthenticationFailureHandler
 import me.rgunny.kachi.user.adapter.inbound.web.oauth.OAuth2AuthenticationSuccessHandler
 import me.rgunny.kachi.user.adapter.inbound.web.oauth.OAuth2UserResolver
 import me.rgunny.kachi.user.application.port.inbound.auth.model.IssueAuthTokensCommand
@@ -36,6 +37,11 @@ class WebMvcFakeOAuth2Config {
             issueAuthTokensUseCase = FakeIssueAuthTokensUseCase(),
             successRedirectUri = "http://localhost:5173/oauth2/callback"
         )
+    }
+
+    @Bean
+    fun oAuth2AuthenticationFailureHandler(): OAuth2AuthenticationFailureHandler {
+        return OAuth2AuthenticationFailureHandler(redirectUri = "http://localhost:5173/oauth2/callback")
     }
 
     @Bean

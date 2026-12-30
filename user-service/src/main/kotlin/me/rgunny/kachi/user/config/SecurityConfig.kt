@@ -3,6 +3,7 @@ package me.rgunny.kachi.user.config
 import jakarta.servlet.DispatcherType
 import me.rgunny.kachi.user.adapter.inbound.web.ApiPaths
 import me.rgunny.kachi.user.adapter.inbound.web.oauth.CustomOAuth2UserService
+import me.rgunny.kachi.user.adapter.inbound.web.oauth.OAuth2AuthenticationFailureHandler
 import me.rgunny.kachi.user.adapter.inbound.web.oauth.OAuth2AuthenticationSuccessHandler
 import me.rgunny.kachi.user.adapter.inbound.web.security.JwtAuthenticationFilter
 import me.rgunny.kachi.user.adapter.inbound.web.security.UnauthenticatedEntryPoint
@@ -27,6 +28,7 @@ class SecurityConfig {
         unauthenticatedEntryPoint: UnauthenticatedEntryPoint,
         customOAuth2UserService: CustomOAuth2UserService,
         oAuth2AuthenticationSuccessHandler: OAuth2AuthenticationSuccessHandler,
+        oAuth2AuthenticationFailureHandler: OAuth2AuthenticationFailureHandler,
         oAuth2AuthorizationRequestRepository: AuthorizationRequestRepository<OAuth2AuthorizationRequest>
     ): SecurityFilterChain {
         http
@@ -72,6 +74,7 @@ class SecurityConfig {
                     }
                     // OAuth2 인증 성공 후 일반 로그인과 동일하게 JWT access/refresh token을 발급한다.
                     .successHandler(oAuth2AuthenticationSuccessHandler)
+                    .failureHandler(oAuth2AuthenticationFailureHandler)
             }
             .addFilterBefore(
                 // Bearer token을 SecurityContext 인증 정보로 변환한다.

@@ -42,6 +42,8 @@ import org.springframework.test.web.servlet.get
 import org.springframework.test.web.servlet.patch
 import org.springframework.test.web.servlet.post
 import org.springframework.test.web.servlet.put
+import org.springframework.web.util.UriComponentsBuilder
+import org.springframework.web.util.UriUtils
 import java.time.Clock
 import java.time.Duration
 import java.util.UUID
@@ -406,6 +408,40 @@ class SecurityConfigTest @Autowired constructor(
         fun requireAuthenticationForEnvEndpoint() {
             mockMvc.get("/actuator/env").andExpect {
                 status { isUnauthorized() }
+            }
+        }
+    }
+
+    @Nested
+    @DisplayName("소셜 로그인 실패")
+    inner class OAuth2LoginFailure {
+
+        @Test
+        @DisplayName("provider의 화면에서 취소하면 취소 사유와 함께 화면으로 돌아간다")
+        fun redirectWhenCancelled() {
+            val authorization = mockMvc.get("/oauth2/authorization/google").andReturn().response
+            val state = UriComponentsBuilder.fromUriString(authorization.redirectedUrl!!)
+                .build(true)
+                .queryParams
+                .getFirst("state")!!
+
+            mockMvc.get("/login/oauth2/code/google") {
+                cookie(*authorization.cookies)
+                param("error", "access_denied")
+                param("state", UriUtils.decode(state, Charsets.UTF_8))
+            }.andExpect {
+                redirectedUrl("http://localhost:5173/oauth2/callback?error=cancelled")
+            }
+        }
+
+        @Test
+        @DisplayName("로그인을 시작한 쿠키가 없으면 실패 사유와 함께 화면으로 돌아간다")
+        fun redirectWithoutAuthorizationRequest() {
+            mockMvc.get("/login/oauth2/code/google") {
+                param("code", "code")
+                param("state", "state")
+            }.andExpect {
+                redirectedUrl("http://localhost:5173/oauth2/callback?error=login_failed")
             }
         }
     }

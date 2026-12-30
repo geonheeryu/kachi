@@ -1,6 +1,7 @@
 package me.rgunny.kachi.user.config
 
 import me.rgunny.kachi.user.adapter.inbound.web.oauth.CookieOAuth2AuthorizationRequestRepository
+import me.rgunny.kachi.user.adapter.inbound.web.oauth.OAuth2AuthenticationFailureHandler
 import me.rgunny.kachi.user.adapter.inbound.web.oauth.OAuth2AuthenticationSuccessHandler
 import me.rgunny.kachi.user.application.port.inbound.auth.IssueAuthTokensUseCase
 import org.springframework.boot.context.properties.EnableConfigurationProperties
@@ -10,7 +11,7 @@ import org.springframework.security.oauth2.client.web.AuthorizationRequestReposi
 import org.springframework.security.oauth2.core.endpoint.OAuth2AuthorizationRequest
 
 /**
- * OAuth2 브라우저 로그인 성공 처리와 stateless authorization request 저장소를 구성한다.
+ * OAuth2 브라우저 로그인의 성공·실패 처리와 stateless authorization request 저장소의 설정.
  */
 @Configuration
 @EnableConfigurationProperties(OAuth2Properties::class)
@@ -25,6 +26,11 @@ class OAuth2Config {
             issueAuthTokensUseCase = issueAuthTokensUseCase,
             successRedirectUri = oAuth2Properties.successRedirectUri
         )
+    }
+
+    @Bean
+    fun oAuth2AuthenticationFailureHandler(oAuth2Properties: OAuth2Properties): OAuth2AuthenticationFailureHandler {
+        return OAuth2AuthenticationFailureHandler(redirectUri = oAuth2Properties.successRedirectUri)
     }
 
     @Bean
