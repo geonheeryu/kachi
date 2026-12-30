@@ -39,7 +39,9 @@ class RecordStoryArticleService(
             val story = resolveTarget(command.storyId)
             val targetStoryId = story?.storyId ?: command.storyId
 
-            val replayed = when (recordArticle(command, story, targetStoryId, now)) {
+            val article = articleOf(command, story, targetStoryId)
+
+            val replayed = when (recordArticle(command, article, story, now)) {
                 RecordStoryArticleOutcome.RECORDED -> false
                 RecordStoryArticleOutcome.DUPLICATED -> true
                 RecordStoryArticleOutcome.STORY_CHANGED -> return@repeat
@@ -48,7 +50,8 @@ class RecordStoryArticleService(
             return RecordStoryArticleResult(
                 storyId = targetStoryId,
                 replayed = replayed,
-                summary = summarizeIfTriggered(targetStoryId)
+                // 저장된 값과 다를 수 있는 재전달 기사의 repeated(저장된 자신의 제목과 같음)
+                summary = if (article.repeated && !replayed) null else summarizeIfTriggered(targetStoryId)
             )
         }
 
@@ -72,16 +75,14 @@ class RecordStoryArticleService(
 
     private suspend fun recordArticle(
         command: RecordStoryArticleCommand,
+        article: AiStoryArticle,
         story: AiStory?,
-        targetStoryId: StoryId,
         now: Instant
     ): RecordStoryArticleOutcome {
-        val article = article(command, targetStoryId)
-
         return if (story == null) {
             aiStoryArticlePersistencePort.openStory(
                 story = AiStory.open(
-                    storyId = targetStoryId,
+                    storyId = article.storyId,
                     keywords = command.storyKeywords,
                     articleCount = command.storyArticleCount,
                     attachedAt = command.attachedAt,
@@ -92,25 +93,42 @@ class RecordStoryArticleService(
         } else {
             aiStoryArticlePersistencePort.attach(
                 article = article,
-                story = story.accept(
-                    keywords = command.storyKeywords,
-                    articleCount = command.storyArticleCount,
-                    attachedAt = command.attachedAt,
-                    now = now
-                ),
+                story = accepted(command, article, story, now),
                 expectedVersion = story.version
             )
         }
     }
 
+    private fun accepted(
+        command: RecordStoryArticleCommand,
+        article: AiStoryArticle,
+        story: AiStory,
+        now: Instant
+    ): AiStory {
+        return if (article.repeated) {
+            story.acceptRepeated(
+                keywords = command.storyKeywords,
+                articleCount = command.storyArticleCount,
+                now = now
+            )
+        } else {
+            story.accept(
+                keywords = command.storyKeywords,
+                articleCount = command.storyArticleCount,
+                attachedAt = command.attachedAt,
+                now = now
+            )
+        }
+    }
+
     /**
-     * 기록 후 상태를 다시 읽어 즉시 트리거를 충족하면 그 자리에서 요약한다.
+     * 기록 후 상태를 다시 읽어 즉시 트리거를 충족하면 그 자리에서 요약하는 함수.
      *
      * 트리거를 충족하지 않으면 null을 돌려준다.
      */
     private suspend fun summarizeIfTriggered(storyId: StoryId): SummarizeStoryResult? {
         val story = aiStoryPersistencePort.findByStoryId(storyId) ?: return null
-        if (!policy.requiresImmediateSummary(story)) {
+        if (!policy.requiresImmediateSummary(story, Instant.now(clock))) {
             return null
         }
 
@@ -123,11 +141,12 @@ class RecordStoryArticleService(
         return summarizeStoryUseCase.summarize(SummarizeStoryCommand(storyId = story.storyId))
     }
 
-    private fun article(
+    private suspend fun articleOf(
         command: RecordStoryArticleCommand,
+        story: AiStory?,
         targetStoryId: StoryId
     ): AiStoryArticle {
-        return AiStoryArticle.create(
+        val article = AiStoryArticle.create(
             newsId = command.newsId,
             storyId = targetStoryId,
             source = command.source,
@@ -138,6 +157,11 @@ class RecordStoryArticleService(
             collectedAt = command.collectedAt,
             attachedAt = command.attachedAt
         )
+        val titleRepeated = story != null &&
+            !story.addsKeyword(command.storyKeywords) &&
+            aiStoryArticlePersistencePort.existsTitle(targetStoryId, article.titleKey)
+
+        return if (titleRepeated) article.markRepeated() else article
     }
 
     private companion object {

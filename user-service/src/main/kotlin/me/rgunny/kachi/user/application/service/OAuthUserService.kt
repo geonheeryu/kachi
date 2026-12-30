@@ -1,6 +1,7 @@
 package me.rgunny.kachi.user.application.service
 
 import me.rgunny.kachi.user.application.exception.DuplicateEmailException
+import me.rgunny.kachi.user.application.exception.UnverifiedEmailException
 import me.rgunny.kachi.user.application.port.inbound.auth.model.ResolveOAuthUserCommand
 import me.rgunny.kachi.user.application.port.inbound.auth.model.ResolveOAuthUserResult
 import me.rgunny.kachi.user.application.port.inbound.auth.ResolveOAuthUserUseCase
@@ -40,13 +41,18 @@ class OAuthUserService(
             return ResolveOAuthUserResult(existingUser.id)
         }
 
-        // 3. 신규 등록 전 email 중복 정책을 확인한다.
+        // 3. 다른 사람의 이메일로 가입하지 못하게, provider가 확인하지 않은 이메일을 거부한다.
+        if (!command.emailVerified) {
+            throw UnverifiedEmailException(command.authProvider)
+        }
+
+        // 4. 신규 등록 전 email 중복 정책을 확인한다.
         val email = Email.of(command.email)
         if (userPersistencePort.existsByEmail(email)) {
             throw DuplicateEmailException(email)
         }
 
-        // 4. provider 사용자 정보를 내부 User로 등록한다.
+        // 5. provider 사용자 정보를 내부 User로 등록한다.
         val user = User.register(
             email = email,
             nickname = Nickname.of(command.nickname),

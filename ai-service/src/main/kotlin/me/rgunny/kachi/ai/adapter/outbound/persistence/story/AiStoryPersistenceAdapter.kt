@@ -6,6 +6,7 @@ import kotlinx.coroutines.reactor.awaitSingle
 import kotlinx.coroutines.reactor.awaitSingleOrNull
 import me.rgunny.kachi.ai.adapter.outbound.persistence.quarantine.StoryQuarantineMongoDocument
 import me.rgunny.kachi.ai.application.port.outbound.story.AiStoryPersistencePort
+import me.rgunny.kachi.ai.application.port.outbound.story.model.SummaryDueCondition
 import me.rgunny.kachi.ai.domain.quarantine.StoryQuarantineStatus
 import me.rgunny.kachi.ai.domain.story.AiStory
 import me.rgunny.kachi.ai.domain.story.StoryId
@@ -48,16 +49,16 @@ class AiStoryPersistenceAdapter(
         ).awaitSingleOrNull() != null
     }
 
-    override suspend fun findSummaryDue(threshold: Instant, limit: Int): List<AiStory> {
+    override suspend fun findSummaryDue(condition: SummaryDueCondition, limit: Int): List<AiStory> {
         val criteria = Criteria.where("pendingCount").gte(1)
             .and("mergedInto").isNull()
             .and("_id").nin(findQuarantinedStoryIds())
             .orOperator(
-                Criteria.where("latestVersionAt").lte(threshold),
-                Criteria().andOperator(
-                    Criteria.where("latestVersionAt").isNull(),
-                    Criteria.where("oldestPendingAt").lte(threshold)
-                )
+                Criteria.where("latestVersionAt").isNull()
+                    .and("oldestPendingAt").lte(condition.firstWaitedSince),
+                Criteria.where("latestVersionAt").lte(condition.waitedSince),
+                Criteria.where("latestVersionAt").lte(condition.fullSince)
+                    .and("pendingCount").gte(condition.minNewArticles)
             )
         val query = Query(criteria)
             .with(Sort.by(Sort.Direction.ASC, "oldestPendingAt"))
@@ -102,10 +103,7 @@ class AiStoryPersistenceAdapter(
             }
 
             mongoTemplate.updateMulti(
-                Query(
-                    Criteria.where("storyId").`is`(absorbed.storyId.value)
-                        .and("summarizedInVersion").isNull()
-                ),
+                Query(AiStoryArticleMongoDocument.pendingOf(absorbed.storyId)),
                 Update.update("storyId", absorbing.storyId.value),
                 AiStoryArticleMongoDocument::class.java
             ).awaitSingle()

@@ -9,11 +9,11 @@ import me.rgunny.kachi.notification.domain.retry.FailureCategory
 import me.rgunny.kachi.notification.domain.retry.FailureSource
 import me.rgunny.kachi.notification.domain.retry.RetryFailure
 import me.rgunny.kachi.notification.domain.retry.RetryFailureCode
-import me.rgunny.kachi.notification.worker.adapter.outbound.sender.VendorHttpExceptionClassifier
+import me.rgunny.kachi.notification.worker.adapter.outbound.sender.VendorRequestFailureClassifier
+import me.rgunny.kachi.notification.worker.adapter.outbound.sender.WebhookUriParser
 import me.rgunny.kachi.notification.worker.adapter.outbound.sender.discord.dto.DiscordWebhookResult
 import org.slf4j.LoggerFactory
 import org.springframework.http.HttpStatusCode
-import org.springframework.web.reactive.function.client.WebClientRequestException
 
 /**
  * Discord incoming webhook 기반 NotificationSender adapter.
@@ -34,40 +34,33 @@ class DiscordNotificationSender internal constructor(
         require(command.channel == NotificationChannel.DISCORD) {
             "DiscordNotificationSender only supports DISCORD channel"
         }
-        require(command.message.isNotBlank()) { "message must not be blank" }
+        if (command.message.isBlank()) {
+            return SendNotificationResult.PermanentFailure(
+                RetryFailure.external(
+                    code = "DISCORD_BLANK_MESSAGE",
+                    message = "discord webhook message must not be blank",
+                    source = FailureSource.VENDOR,
+                    category = FailureCategory.VALIDATION_ERROR,
+                )
+            )
+        }
+
+        val uri = WebhookUriParser.parseOrNull(command.address)
+            ?: return SendNotificationResult.PermanentFailure(
+                RetryFailure.of(
+                    code = RetryFailureCode.INVALID_RECIPIENT,
+                    message = "discord webhook address is not a valid http url",
+                )
+            )
 
         return try {
-            val response = client.send(webhookUrl = command.address, content = command.message)
+            val response = client.send(webhookUri = uri, content = command.message)
 
             classify(response)
         } catch (exception: CancellationException) {
             throw exception
-        } catch (exception: WebClientRequestException) {
-            if (VendorHttpExceptionClassifier.isTimeout(exception)) {
-                return SendNotificationResult.TransientFailure(
-                    RetryFailure.of(RetryFailureCode.VENDOR_TIMEOUT, "discord webhook timeout"),
-                )
-            }
-
-            SendNotificationResult.TransientFailure(
-                RetryFailure.external(
-                    code = "DISCORD_WEBHOOK_REQUEST_FAILED",
-                    message = "discord webhook request failed. exception=${VendorHttpExceptionClassifier.exceptionNames(exception)}",
-                    source = FailureSource.NETWORK,
-                    category = FailureCategory.TRANSIENT_ERROR,
-                )
-            )
         } catch (exception: Exception) {
-            val exceptionNames = VendorHttpExceptionClassifier.exceptionNames(exception)
-            log.warn("discord webhook send failed by unexpected exception. exception={}", exceptionNames)
-            SendNotificationResult.TransientFailure(
-                RetryFailure.external(
-                    code = "DISCORD_WEBHOOK_UNKNOWN_ERROR",
-                    message = "discord webhook unknown error. exception=$exceptionNames",
-                    source = FailureSource.VENDOR,
-                    category = FailureCategory.UNKNOWN,
-                )
-            )
+            classifyRequestFailure(exception)
         }
     }
 
@@ -82,6 +75,13 @@ class DiscordNotificationSender internal constructor(
                     message = "discord webhook rate limited",
                     statusCode = response.statusCode,
                     retryAfterMillis = response.retryAfterMillis,
+                )
+            )
+            VendorRequestFailureClassifier.isOutcomeUnknownStatus(response.statusCode) -> SendNotificationResult.OutcomeUnknown(
+                RetryFailure.of(
+                    code = RetryFailureCode.VENDOR_OUTCOME_UNKNOWN,
+                    message = "discord webhook outcome unknown. status=${response.statusCode}",
+                    statusCode = response.statusCode,
                 )
             )
             status.is5xxServerError -> SendNotificationResult.TransientFailure(
@@ -101,6 +101,15 @@ class DiscordNotificationSender internal constructor(
                 )
             )
         }
+    }
+
+    private fun classifyRequestFailure(exception: Exception): SendNotificationResult {
+        return VendorRequestFailureClassifier.classify(
+            exception = exception,
+            operation = "discord webhook",
+            requestFailedCode = "DISCORD_WEBHOOK_REQUEST_FAILED",
+            log = log,
+        )
     }
 
     private fun permanentFailureCategory(statusCode: Int): FailureCategory {

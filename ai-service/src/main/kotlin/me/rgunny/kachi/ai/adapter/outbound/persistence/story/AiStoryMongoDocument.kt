@@ -13,7 +13,7 @@ import org.springframework.data.mongodb.core.mapping.Document
 /**
  * story 상태 사본의 MongoDB Document.
  *
- * _id는 storyId이며 story 하나당 문서 하나다.
+ * _id는 storyId이며 story 하나당 document 하나다.
  * pending index는 tick의 요약 대상 조회(미요약 있음 + 기준 시각 경과)에 쓰인다.
  * oldestPendingAt 단독 index는 요약을 가장 오래 기다린 story 하나의 조회에 쓰인다.
  */
@@ -39,6 +39,7 @@ data class AiStoryMongoDocument(
     val articleCount: Int,
     val latestVersion: Long,
     val latestVersionAt: Instant?,
+    val summarizedKeywords: List<String>,
     val pendingCount: Int,
     val oldestPendingAt: Instant?,
     val mergedInto: UUID?,
@@ -53,6 +54,7 @@ data class AiStoryMongoDocument(
             articleCount = articleCount,
             latestVersion = latestVersion,
             latestVersionAt = latestVersionAt,
+            summarizedKeywords = summarizedKeywords.map(AiKeyword::of),
             pendingCount = pendingCount,
             oldestPendingAt = oldestPendingAt,
             mergedInto = mergedInto?.let(StoryId::of),
@@ -69,6 +71,7 @@ data class AiStoryMongoDocument(
                 articleCount = story.articleCount,
                 latestVersion = story.latestVersion,
                 latestVersionAt = story.latestVersionAt,
+                summarizedKeywords = story.summarizedKeywords.map { it.value },
                 pendingCount = story.pendingCount,
                 oldestPendingAt = story.oldestPendingAt,
                 mergedInto = story.mergedInto?.value,

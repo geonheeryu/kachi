@@ -73,7 +73,7 @@ class MeasureNotificationOutboxBacklogServiceTest {
     fun countOnlyRecoverableDeadRow(notificationStatus: NotificationStatus) = runSuspend {
         store(NotificationOutboxStatus.DEAD, NOW, notificationStatus = notificationStatus)
 
-        val recoverable = setOf(NotificationStatus.REQUESTED, NotificationStatus.RETRY_WAIT, NotificationStatus.DEAD)
+        val recoverable = setOf(NotificationStatus.REQUESTED, NotificationStatus.RETRY_WAIT)
         assertEquals(if (notificationStatus in recoverable) 1 else 0, service.measure().deadCount)
     }
 

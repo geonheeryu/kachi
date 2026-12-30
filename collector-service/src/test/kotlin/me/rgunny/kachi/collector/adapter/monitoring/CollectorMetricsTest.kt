@@ -22,14 +22,14 @@ class CollectorMetricsTest {
     private val metrics = CollectorMetrics(registry)
 
     @Test
-    @DisplayName("끝난 실행의 결과와 provider별 조회·저장·중복 수를 기록한다")
+    @DisplayName("끝난 실행의 결과와 provider별 조회·저장·중복·기한 초과 수를 기록한다")
     fun recordCompletedRun() {
         val result = CollectorTestFixture.collectionRunResult(
             status = CollectionRunStatus.PARTIALLY_FAILED,
             providerResults = listOf(
                 CollectorTestFixture.providerRunResult(
                     source = NewsSource.NAVER,
-                    fetchedCount = 5,
+                    fetchedCount = 9,
                     savedCount = 3,
                     duplicateCount = 2
                 ),
@@ -41,9 +41,10 @@ class CollectorMetricsTest {
 
         assertCounter(CollectorMetricContract.RUN, 1.0, "result", "partially_failed")
         assertTimerCount(CollectorMetricContract.RUN_DURATION, 1, "result", "partially_failed")
-        assertCounter(CollectorMetricContract.ARTICLES, 5.0, "provider", "NAVER", "result", "fetched")
+        assertCounter(CollectorMetricContract.ARTICLES, 9.0, "provider", "NAVER", "result", "fetched")
         assertCounter(CollectorMetricContract.ARTICLES, 3.0, "provider", "NAVER", "result", "saved")
         assertCounter(CollectorMetricContract.ARTICLES, 2.0, "provider", "NAVER", "result", "duplicated")
+        assertCounter(CollectorMetricContract.ARTICLES, 4.0, "provider", "NAVER", "result", "expired")
         assertCounter(CollectorMetricContract.ARTICLES, 0.0, "provider", "GOOGLE", "result", "fetched")
     }
 
@@ -110,13 +111,15 @@ class CollectorMetricsTest {
     }
 
     @Test
-    @DisplayName("adapter가 버린 item 수를 더한다")
+    @DisplayName("adapter가 버린 item 수를 이유별로 더한다")
     fun recordDroppedItems() {
         metrics.recordIncompleteItemsDropped(NewsSource.NAVER, 2)
         metrics.recordIncompleteItemsDropped(NewsSource.NAVER, 0)
         metrics.recordIncompleteItemsDropped(NewsSource.NAVER, 1)
+        metrics.recordExcludedPressItemsDropped(NewsSource.NAVER, 5)
 
         assertCounter(CollectorMetricContract.PROVIDER_ITEMS_DROPPED, 3.0, "provider", "NAVER", "reason", "incomplete")
+        assertCounter(CollectorMetricContract.PROVIDER_ITEMS_DROPPED, 5.0, "provider", "NAVER", "reason", "excluded_press")
     }
 
     @Test
@@ -173,14 +176,15 @@ class CollectorMetricsTest {
 
         CollectorMetrics(prometheusRegistry).registerProviderSeries(NewsSource.GOOGLE)
 
-        val articles = listOf("fetched", "saved", "duplicated")
+        val articles = listOf("fetched", "saved", "duplicated", "expired")
             .map { "kachi_collector_articles_total{provider=\"GOOGLE\",result=\"$it\"} 0.0" }
         val failedCalls = ProviderFailureReason.entries.map {
             "kachi_collector_provider_call_total{failure_reason=\"$it\",provider=\"GOOGLE\",result=\"failed\"} 0.0"
         }
         val others = listOf(
             "kachi_collector_provider_call_total{failure_reason=\"NONE\",provider=\"GOOGLE\",result=\"success\"} 0.0",
-            "kachi_collector_provider_items_dropped_total{provider=\"GOOGLE\",reason=\"incomplete\"} 0.0"
+            "kachi_collector_provider_items_dropped_total{provider=\"GOOGLE\",reason=\"incomplete\"} 0.0",
+            "kachi_collector_provider_items_dropped_total{provider=\"GOOGLE\",reason=\"excluded_press\"} 0.0"
         )
         assertEquals(
             (articles + failedCalls + others).sorted(),
@@ -220,6 +224,7 @@ class CollectorMetricsTest {
             target.recordProviderCallSucceeded(source, elapsed)
             ProviderFailureReason.entries.forEach { reason -> target.recordProviderCallFailed(source, reason, elapsed) }
             target.recordIncompleteItemsDropped(source, 1)
+            target.recordExcludedPressItemsDropped(source, 1)
         }
         target.recordRunAlreadyRunning(elapsed)
         target.recordRunLockUnavailable(elapsed)

@@ -30,6 +30,7 @@ interface AdminPersistencePort {
      * 관리자를 새로 저장하거나 바꾸는 함수.
      *
      * 식별자가 다른 관리자가 이미 있으면 저장소 제약 위반으로 실패하고, 커밋할 때 드러날 수도 있다.
+     * 다른 트랜잭션과 함께 새로 저장하면 deadlock으로 실패할 수도 있다.
      */
     fun save(admin: Admin)
 }

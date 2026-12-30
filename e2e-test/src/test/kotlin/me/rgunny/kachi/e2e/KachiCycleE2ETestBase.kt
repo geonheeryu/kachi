@@ -2,7 +2,6 @@ package me.rgunny.kachi.e2e
 
 import me.rgunny.kachi.ai.contract.AiSummaryCreatedEvent
 import me.rgunny.kachi.e2e.support.JsonHttp
-import me.rgunny.kachi.e2e.support.JwtSupport
 import me.rgunny.kachi.e2e.support.KachiCluster
 import me.rgunny.kachi.e2e.support.KafkaSupport
 import me.rgunny.kachi.e2e.support.NotificationStore
@@ -41,7 +40,7 @@ abstract class KachiCycleE2ETestBase {
     @BeforeAll
     fun connectCluster() {
         cluster = KachiCluster.shared()
-        users = UserServiceClient(cluster.userService.baseUrl, http, JwtSupport(cluster.jwtKeyPair))
+        users = UserServiceClient(cluster.userService.baseUrl, http, cluster.googleOAuth)
         kafka = KafkaSupport(cluster.infrastructure.kafka.bootstrapServers)
         notifications = NotificationStore(
             cluster.infrastructure.mongoUriFromHost(KachiCluster.NOTIFICATION_DATABASE),

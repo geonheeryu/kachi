@@ -34,11 +34,11 @@ class GoogleNewsRssProvider(
             .uri { uriBuilder ->
                 uriBuilder
                     .path(settings.rssSearchPath)
-                    .queryParam("q", keyword.value)
+                    .queryParam("q", "{query}")
                     .queryParam("hl", settings.languageCode)
                     .queryParam("gl", settings.countryCode)
                     .queryParam("ceid", "${settings.countryCode}:${settings.languageCode}")
-                    .build()
+                    .build(searchQuery(keyword))
             }
             .retrieve()
             .bodyToMono(String::class.java)
@@ -53,6 +53,13 @@ class GoogleNewsRssProvider(
         // 4. parseRss와 변환에서 뺀 item 수를 센다.
         metrics.recordIncompleteItemsDropped(source, feed.itemCount - articles.size)
         return articles
+    }
+
+    private fun searchQuery(keyword: CollectedKeyword): String {
+        // 시간 단위 올림(기간을 넘긴 기사는 수집 정책이 거름)
+        val hours = settings.searchPeriod.plusHours(1).minusNanos(1).toHours()
+
+        return "${keyword.value} when:${hours}h"
     }
 
     private fun parseRss(xml: String): GoogleRssFeed {

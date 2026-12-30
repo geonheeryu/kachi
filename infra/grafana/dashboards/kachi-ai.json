@@ -266,7 +266,7 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
-      "description": "격리되지 않은 story의 요약되지 않은 기사 가운데 가장 먼저 붙은 것이 기다린 시간. 기사가 3건 모이거나 60분이 지나면 요약한다. story가 합쳐지면 두 시간까지 갈 수 있고, 130분을 넘으면 밀린 것이다.",
+      "description": "격리되지 않은 story의 요약되지 않은 기사 가운데 가장 먼저 붙은 것이 기다린 시간. 첫 요약은 기사가 3건 모이거나 10분이 지나면, 다음 요약은 앞 요약에서 30분이 지나고 3건이 모이거나 60분이 지나면 만든다. story가 합쳐지면 두 시간까지 갈 수 있고, 130분을 넘으면 밀린 것이다.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -709,7 +709,7 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
-      "description": "최근 1시간에 실패하거나 건너뛴 시도를 이유로 나눈 수. NO_PENDING은 새 기사가 없는 것, QUARANTINED는 격리된 것, SUPERSEDED는 다른 실행이 같은 버전을 먼저 저장한 것이다. 하나도 없으면 합계만 0으로 나온다.",
+      "description": "최근 1시간에 실패하거나 건너뛴 시도를 이유로 나눈 수. NO_PENDING은 새 기사가 없는 것, QUARANTINED는 격리된 것, SUPERSEDED는 요약을 저장하는 사이 다른 실행이 그 story를 바꾼 것이다. 하나도 없으면 합계만 0으로 나온다.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -901,7 +901,7 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
-      "description": "요약에 실린 가장 이른 기사가 story에 붙은 때부터 버전을 저장한 때까지. 기사가 적으면 60분까지 기다리는 것이 정상이다. bucket 경계 사이를 어림한 값이고 6시간보다 긴 것은 6시간으로 보인다.",
+      "description": "요약에 실린 가장 이른 기사가 story에 붙은 때부터 버전을 저장한 때까지. 첫 요약은 10분, 다음 요약은 60분까지 기다리는 것이 정상이다. bucket 경계 사이를 어림한 값이고 6시간보다 긴 것은 6시간으로 보인다.",
       "fieldConfig": {
         "defaults": {
           "color": {

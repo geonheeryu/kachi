@@ -3,6 +3,10 @@ package me.rgunny.kachi.user.adapter.inbound.web.oauth
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Nested
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.Arguments
+import org.junit.jupiter.params.provider.CsvSource
+import org.junit.jupiter.params.provider.MethodSource
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
@@ -42,6 +46,13 @@ class OAuth2UserInfoTest {
 
             assertEquals("rgunny", userInfo.nickname)
         }
+
+        @ParameterizedTest
+        @MethodSource("me.rgunny.kachi.user.adapter.inbound.web.oauth.OAuth2UserInfoTest#googleVerifications")
+        @DisplayName("Google이 확인했다고 답한 이메일만 확인된 것으로 읽는다")
+        fun readGoogleEmailVerified(attributes: Map<String, Any>, expected: Boolean) {
+            assertEquals(expected, GoogleOAuth2UserInfo(attributes).emailVerified)
+        }
     }
 
     @Nested
@@ -77,6 +88,13 @@ class OAuth2UserInfoTest {
             )
 
             assertEquals("rgunny", userInfo.nickname)
+        }
+
+        @ParameterizedTest
+        @MethodSource("me.rgunny.kachi.user.adapter.inbound.web.oauth.OAuth2UserInfoTest#kakaoVerifications")
+        @DisplayName("Kakao가 인증됐고 유효하다고 답한 이메일만 확인된 것으로 읽는다")
+        fun readKakaoEmailVerified(account: Map<String, Any>, expected: Boolean) {
+            assertEquals(expected, KakaoOAuth2UserInfo(mapOf("kakao_account" to account)).emailVerified)
         }
     }
 
@@ -132,6 +150,13 @@ class OAuth2UserInfoTest {
 
             assertEquals("rgunny", userInfo.nickname)
         }
+
+        @ParameterizedTest
+        @CsvSource("rgunny@naver.com, true", "rgunny@NAVER.com, true", "rgunny@kachi.com, false", "rgunny@naver.com.kachi.com, false")
+        @DisplayName("Naver가 준 주소만 확인된 것으로 읽는다")
+        fun readNaverEmailVerified(email: String, expected: Boolean) {
+            assertEquals(expected, NaverOAuth2UserInfo(mapOf("response" to mapOf("email" to email))).emailVerified)
+        }
     }
 
     @Nested
@@ -180,6 +205,25 @@ class OAuth2UserInfoTest {
                 "email" to "rgunny@kachi.com",
                 "nickname" to "rgunny"
             )
+        )
+    }
+
+    companion object {
+
+        @JvmStatic
+        fun googleVerifications(): List<Arguments> = listOf(
+            Arguments.of(mapOf("email_verified" to true), true),
+            Arguments.of(mapOf("email_verified" to "true"), true),
+            Arguments.of(mapOf("email_verified" to false), false),
+            Arguments.of(emptyMap<String, Any>(), false)
+        )
+
+        @JvmStatic
+        fun kakaoVerifications(): List<Arguments> = listOf(
+            Arguments.of(mapOf("is_email_verified" to true, "is_email_valid" to true), true),
+            Arguments.of(mapOf("is_email_verified" to false, "is_email_valid" to true), false),
+            Arguments.of(mapOf("is_email_verified" to true, "is_email_valid" to false), false),
+            Arguments.of(emptyMap<String, Any>(), false)
         )
     }
 }

@@ -6,6 +6,7 @@ import me.rgunny.kachi.notification.exception.NotificationDltMessageNotFoundExce
 import me.rgunny.kachi.notification.exception.NotificationNotFoundException
 import me.rgunny.kachi.notification.exception.NotificationOutboxNotFoundException
 import me.rgunny.kachi.notification.exception.NotificationRequestInProgressException
+import me.rgunny.kachi.notification.exception.NotificationResendCountMismatchException
 import me.rgunny.kachi.notification.service.adapter.inbound.web.response.ApiResponse
 import me.rgunny.kachi.notification.service.adapter.inbound.web.response.ErrorCode
 import me.rgunny.kachi.notification.service.adapter.inbound.web.response.ErrorResponse
@@ -101,6 +102,22 @@ class GlobalExceptionHandler {
         return error(ErrorCode.DOMAIN_INVARIANT, exception.message)
     }
 
+    @ExceptionHandler(NotificationResendCountMismatchException::class)
+    fun handleNotificationResendCountMismatch(
+        exception: NotificationResendCountMismatchException
+    ): ResponseEntity<ApiResponse<Unit>> {
+        log.debug(
+            "notification resend count mismatch. notificationId={}, currentResendCount={}",
+            exception.notificationId.id,
+            exception.currentResendCount,
+        )
+        return error(
+            code = ErrorCode.RESEND_COUNT_MISMATCH,
+            message = ErrorCode.RESEND_COUNT_MISMATCH.message,
+            details = mapOf("currentResendCount" to exception.currentResendCount),
+        )
+    }
+
     @ExceptionHandler(InvalidNotificationDltMessageStateException::class)
     fun handleInvalidNotificationDltMessageState(
         exception: InvalidNotificationDltMessageStateException
@@ -137,9 +154,10 @@ class GlobalExceptionHandler {
         code: ErrorCode,
         message: String?,
         errors: List<FieldError> = emptyList(),
+        details: Map<String, Any> = emptyMap(),
     ): ResponseEntity<ApiResponse<Unit>> {
         return ResponseEntity.status(code.status)
-            .body(ApiResponse.failure(ErrorResponse.of(code, message, errors)))
+            .body(ApiResponse.failure(ErrorResponse.of(code, message, errors, details)))
     }
 
     private fun BindingResult.toFieldErrors(): List<FieldError> {

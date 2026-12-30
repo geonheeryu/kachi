@@ -36,6 +36,7 @@ class AlertRuleE2ETest : KachiObservabilityE2ETestBase() {
         const val WORKER = "job=\"notification-worker\",instance=\"notification-worker\""
 
         const val DISPATCH_DEAD = "kachi_notification_dispatch_total{result=\"dead\",channel=\"SLACK\",$WORKER}"
+        const val DISPATCH_OUTCOME_UNKNOWN = "kachi_notification_dispatch_total{result=\"outcome_unknown\",channel=\"SLACK\",$WORKER}"
         const val RECOVERY_DEAD = "kachi_notification_processing_recovery_total{result=\"dead\",$WORKER}"
         const val DLT_PERSISTED = "kachi_notification_dlt_persist_total{result=\"persisted\",$WORKER}"
         const val ROUTING_DLT = "kachi_notification_routing_dlt_total{$ROUTING}"
@@ -155,6 +156,12 @@ class AlertRuleE2ETest : KachiObservabilityE2ETestBase() {
             AlertRuleCase("kachi-dispatch-dead", "DEAD로 끝난 지 5분이 지남", mapOf(DISPATCH_DEAD to onceAt(20)), 26, QUIET),
             AlertRuleCase("kachi-dispatch-dead", "기동 5분 안, 첫 scrape 전의 DEAD", raisedBeforeFirstScrape(DISPATCH_DEAD), 43, listOf(mapOf("channel" to "SLACK"))),
             AlertRuleCase("kachi-dispatch-dead", "기동 5분 뒤, 첫 scrape 전의 DEAD", raisedBeforeFirstScrape(DISPATCH_DEAD), 44, QUIET),
+
+            AlertRuleCase("kachi-dispatch-outcome-unknown", "결과 불명으로 끝난 뒤 첫 scrape", mapOf(DISPATCH_OUTCOME_UNKNOWN to onceAt(20)), 21, listOf(mapOf("channel" to "SLACK"))),
+            AlertRuleCase("kachi-dispatch-outcome-unknown", "결과 불명으로 끝난 지 5분 안", mapOf(DISPATCH_OUTCOME_UNKNOWN to onceAt(20)), 25, listOf(mapOf("channel" to "SLACK"))),
+            AlertRuleCase("kachi-dispatch-outcome-unknown", "결과 불명으로 끝난 지 5분이 지남", mapOf(DISPATCH_OUTCOME_UNKNOWN to onceAt(20)), 26, QUIET),
+            AlertRuleCase("kachi-dispatch-outcome-unknown", "기동 5분 안, 첫 scrape 전의 결과 불명", raisedBeforeFirstScrape(DISPATCH_OUTCOME_UNKNOWN), 43, listOf(mapOf("channel" to "SLACK"))),
+            AlertRuleCase("kachi-dispatch-outcome-unknown", "기동 5분 뒤, 첫 scrape 전의 결과 불명", raisedBeforeFirstScrape(DISPATCH_OUTCOME_UNKNOWN), 44, QUIET),
 
             AlertRuleCase("kachi-recovery-dead", "회수가 DEAD로 끝난 뒤 첫 scrape", mapOf(RECOVERY_DEAD to onceAt(20)), 21, ONE_ALERT),
             AlertRuleCase("kachi-recovery-dead", "회수가 DEAD로 끝난 지 5분 안", mapOf(RECOVERY_DEAD to onceAt(20)), 25, ONE_ALERT),

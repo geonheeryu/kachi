@@ -2,8 +2,8 @@ package me.rgunny.kachi.user.config
 
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
-import me.rgunny.kachi.user.application.port.inbound.auth.SyncAdminAccountUseCase
-import me.rgunny.kachi.user.application.port.inbound.auth.model.SyncAdminAccountCommand
+import me.rgunny.kachi.user.application.port.inbound.admin.SyncAdminAccountUseCase
+import me.rgunny.kachi.user.application.port.inbound.admin.model.SyncAdminAccountCommand
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
@@ -18,6 +18,7 @@ import org.springframework.boot.env.YamlPropertySourceLoader
 import org.springframework.core.env.MapPropertySource
 import org.springframework.core.env.MutablePropertySources
 import org.springframework.core.io.ClassPathResource
+import org.springframework.dao.CannotAcquireLockException
 import org.springframework.dao.DataIntegrityViolationException
 
 @DisplayName("AdminConfig")
@@ -44,14 +45,30 @@ class AdminConfigTest {
     }
 
     @Test
-    @DisplayName("다른 인스턴스가 관리자를 먼저 만들면 한 번 더 맞춘다")
+    @DisplayName("다른 인스턴스와 함께 관리자를 만들다가 deadlock과 중복 키로 차례로 실패해도 다시 맞춘다")
     fun retryWhenAnotherInstanceCreatedAdmin() {
-        val useCase = ConflictingSyncAdminAccountUseCase()
+        val useCase = ConflictingSyncAdminAccountUseCase(
+            CannotAcquireLockException("deadlock"),
+            DataIntegrityViolationException("uk_admins_singleton")
+        )
 
         AdminConfig().adminAccountInitializer(AdminProperties("kachi-ops", "correct-password"), useCase)
             .run(DefaultApplicationArguments())
 
-        assertEquals(2, useCase.calls)
+        assertEquals(3, useCase.calls)
+    }
+
+    @Test
+    @DisplayName("동시에 만들어 생긴 실패가 아니면 다시 맞추지 않고 기동에 실패한다")
+    fun failWithoutRetry() {
+        val useCase = ConflictingSyncAdminAccountUseCase(IllegalStateException("관리자는 삭제되지 않습니다"))
+
+        assertFailsWith<IllegalStateException> {
+            AdminConfig().adminAccountInitializer(AdminProperties("kachi-ops", "correct-password"), useCase)
+                .run(DefaultApplicationArguments())
+        }
+
+        assertEquals(1, useCase.calls)
     }
 
     /** [variables]를 유일한 환경변수 출처로 두고 `application.yaml`의 `kachi.admin`을 바인딩하는 함수. */
@@ -66,16 +83,13 @@ class AdminConfigTest {
             .get()
     }
 
-    /** 첫 호출만 저장소 제약에 걸리는 가짜 유스케이스. */
-    private class ConflictingSyncAdminAccountUseCase : SyncAdminAccountUseCase {
+    /** 호출마다 [failures]를 차례로 던지고, 다 던진 뒤에는 성공하는 가짜 유스케이스. */
+    private class ConflictingSyncAdminAccountUseCase(private vararg val failures: Exception) : SyncAdminAccountUseCase {
 
         var calls = 0
 
         override fun sync(command: SyncAdminAccountCommand) {
-            calls++
-            if (calls == 1) {
-                throw DataIntegrityViolationException("uk_admins_singleton")
-            }
+            failures.getOrNull(calls++)?.let { throw it }
         }
     }
 }

@@ -26,11 +26,7 @@ class MeasureNotificationOutboxBacklogService(
         // 재시도할 때를 기다리는 PENDING과 claim한 채 멈춘 PUBLISHING을 포함한 미발행 상태
         val UNPUBLISHED_STATUSES = setOf(NotificationOutboxStatus.PENDING, NotificationOutboxStatus.PUBLISHING)
 
-        // 재발행이나 운영자 복구로 다시 발행할 수 있는 알림 상태(발송이 끝난 알림의 DEAD 행은 복구 대상이 아님)
-        val RECOVERABLE_NOTIFICATION_STATUSES = setOf(
-            NotificationStatus.REQUESTED,
-            NotificationStatus.RETRY_WAIT,
-            NotificationStatus.DEAD,
-        )
+        // 재발행이나 outbox 복구로 다시 발행할 수 있는 알림 상태(끝난 알림은 재발송이 새 outbox를 만듦)
+        val RECOVERABLE_NOTIFICATION_STATUSES = setOf(NotificationStatus.REQUESTED, NotificationStatus.RETRY_WAIT)
     }
 }

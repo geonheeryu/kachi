@@ -6,16 +6,12 @@ import me.rgunny.kachi.notification.application.port.inbound.admin.model.Notific
 import me.rgunny.kachi.notification.application.port.inbound.admin.model.NotificationHistoryResult
 import me.rgunny.kachi.notification.application.port.inbound.admin.model.NotificationHistorySummary
 import me.rgunny.kachi.notification.application.port.inbound.admin.model.NotificationSummary
-import me.rgunny.kachi.notification.application.port.inbound.admin.model.RecoverDeadNotificationCommand
-import me.rgunny.kachi.notification.application.port.inbound.admin.model.RecoverDeadNotificationResult
 import me.rgunny.kachi.notification.application.port.inbound.admin.model.UnresolvedNotificationQuery
 import me.rgunny.kachi.notification.application.port.inbound.admin.NotificationAdminUseCase
 import me.rgunny.kachi.notification.domain.NotificationChannel
 import me.rgunny.kachi.notification.domain.NotificationHistoryId
 import me.rgunny.kachi.notification.domain.NotificationId
-import me.rgunny.kachi.notification.domain.NotificationOutboxId
 import me.rgunny.kachi.notification.domain.NotificationStatus
-import me.rgunny.kachi.notification.service.adapter.inbound.web.admin.request.RecoverDeadNotificationRequest
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
 import java.time.Instant
@@ -39,6 +35,7 @@ class NotificationAdminControllerTest {
         assertEquals(true, body.success)
         assertEquals(1, data.notifications.size)
         assertEquals(NotificationStatus.DEAD.name, data.notifications.single().status)
+        assertEquals(2, data.notifications.single().resendCount)
     }
 
     @Test
@@ -55,29 +52,12 @@ class NotificationAdminControllerTest {
         assertEquals(NotificationStatus.DEAD.name, data.histories.single().toStatus)
     }
 
-    @Test
-    @DisplayName("DEAD notification 복구 요청을 use case로 전달한다")
-    fun recoverDead() = runBlocking {
-        val response = controller.recoverDead(
-            notificationId = useCase.notificationId.id,
-            request = RecoverDeadNotificationRequest("operator retry"),
-        )
-
-        assertEquals(useCase.notificationId, useCase.lastRecoverCommand?.notificationId)
-        assertEquals("operator retry", useCase.lastRecoverCommand?.reason)
-        val body = assertNotNull(response.body)
-        val data = assertNotNull(body.data)
-        assertEquals(NotificationStatus.REQUESTED.name, data.status)
-    }
-
     private class CapturingNotificationAdminUseCase : NotificationAdminUseCase {
         val now: Instant = Instant.parse("2026-07-13T00:00:00Z")
         val notificationId: NotificationId = NotificationId.newId()
         var lastUnresolvedQuery: UnresolvedNotificationQuery? = null
             private set
         var lastHistoryQuery: NotificationHistoryQuery? = null
-            private set
-        var lastRecoverCommand: RecoverDeadNotificationCommand? = null
             private set
 
         override suspend fun findUnresolved(query: UnresolvedNotificationQuery): NotificationAdminResult {
@@ -101,16 +81,6 @@ class NotificationAdminControllerTest {
             )
         }
 
-        override suspend fun recoverDead(command: RecoverDeadNotificationCommand): RecoverDeadNotificationResult {
-            lastRecoverCommand = command
-            return RecoverDeadNotificationResult(
-                notificationId = notificationId,
-                status = NotificationStatus.REQUESTED,
-                outboxId = NotificationOutboxId.newId(),
-                recoveredAt = now,
-            )
-        }
-
         private fun notificationSummary(status: NotificationStatus): NotificationSummary {
             return NotificationSummary(
                 notificationId = notificationId,
@@ -121,6 +91,7 @@ class NotificationAdminControllerTest {
                 status = status,
                 failureReason = "invalid recipient",
                 dispatchAttempts = 3,
+                resendCount = 2,
                 requestedAt = now.minusSeconds(300),
                 updatedAt = now,
                 lastTransitionAt = now,

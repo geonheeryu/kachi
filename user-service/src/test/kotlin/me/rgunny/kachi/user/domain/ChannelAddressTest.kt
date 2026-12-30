@@ -21,6 +21,7 @@ class ChannelAddressTest {
             "SLACK, https://hooks.slack.com/services/T000/B000/XXXX",
             "DISCORD, https://discord.com/api/webhooks/1234/abcd",
             "DISCORD, https://discordapp.com/api/webhooks/1234/abcd",
+            "DISCORD, https://discord.com/api/webhooks/1234/ab-c_d?thread_id=5678",
             "TELEGRAM, 123456789",
             "TELEGRAM, -1001234567890"
         )
@@ -37,6 +38,11 @@ class ChannelAddressTest {
             "SLACK, https://example.com/hooks.slack.com/x",
             "SLACK, http://hooks.slack.com/services/x",
             "SLACK, https://hooks.slack.com/",
+            "SLACK, https://hooks.slack.com/services/{x}",
+            "SLACK, https://hooks.slack.com/services/T000 B000",
+            "SLACK, https://hooks.slack.com/services/%2e%2e/x",
+            "SLACK, https://hooks.slack.com/services/x#y",
+            "DISCORD, https://discord.com/api/webhooks/1234/../x",
             "DISCORD, https://hooks.slack.com/services/x",
             "TELEGRAM, abc",
             "TELEGRAM, 12 34",
@@ -46,6 +52,19 @@ class ChannelAddressTest {
         fun rejectInvalidAddress(channel: SubscriptionChannel, raw: String) {
             assertFalse(ChannelAddress.isValid(channel, raw))
             assertFailsWith<IllegalArgumentException> { ChannelAddress.of(channel, raw) }
+        }
+
+        @ParameterizedTest
+        @CsvSource("SLACK, https://hooks.slack.com/", "DISCORD, https://discord.com/api/webhooks/")
+        @DisplayName("거부할 때 시작 부분과 쓸 수 있는 글자를 알려 준다")
+        fun explainRejectedWebhook(channel: SubscriptionChannel, prefix: String) {
+            val message = assertFailsWith<IllegalArgumentException> { ChannelAddress.of(channel, "${prefix}{x}") }.message
+
+            assertEquals(
+                "${if (channel == SubscriptionChannel.SLACK) "Slack" else "Discord"} 주소는 $prefix 로 시작하고 " +
+                    "그 뒤가 영문, 숫자, / _ - ? = & 로만 된 webhook URL이어야 합니다",
+                message
+            )
         }
 
         @Test

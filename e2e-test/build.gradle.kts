@@ -37,9 +37,6 @@ dependencies {
     testImplementation("org.apache.kafka:kafka-clients")
     testImplementation("io.projectreactor.netty:reactor-netty-http")
     testImplementation("org.mongodb:mongodb-driver-sync")
-    testImplementation("io.jsonwebtoken:jjwt-api:0.12.6")
-    testRuntimeOnly("io.jsonwebtoken:jjwt-impl:0.12.6")
-    testRuntimeOnly("io.jsonwebtoken:jjwt-gson:0.12.6")
 
     testImplementation("org.testcontainers:testcontainers")
     testImplementation("org.testcontainers:testcontainers-kafka")

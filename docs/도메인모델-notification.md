@@ -20,20 +20,21 @@ _Aggregate Root_
 #### 속성(Attributes)
 
 - `id`: `NotificationId` 알림 식별자
-- `requestId`: upstream 요청 멱등 키
+- `requestId`: upstream 요청 멱등 키. 재발송으로 생긴 알림은 `resend:{원래 notificationId}:{몇 번째 재발송인지}`다
 - `requester`: 요청 주체
 - `channel`: `NotificationChannel` 발송 채널
 - `recipientId`: 수신자 식별자(user-service 사용자 id). 주소(`address`)가 아니며 알림에는 주소가 남지 않는다
 - `message`: 발송 메시지 (null 허용, 빈 문자열 불가)
-- `origin`: `NotificationOrigin` 출처(summaryId, storyId, version, keywords, userId, earliestCollectedAt). 요청 계약에 실려 온 알림만 값을 가진다
+- `origin`: `NotificationOrigin` 출처(summaryId, storyId, version, keywords, userId, earliestCollectedAt). 요청 계약에 실려 온 알림과 그 알림의 재발송만 값을 가진다
   - keywords는 story의 키워드 중 그 수신자가 구독한 canonicalKey다
-  - earliestCollectedAt은 그 요약 버전에 새로 들어간 기사 가운데 가장 이른 수집 시각이다. 격리 알림처럼 요약에서 나오지 않은 알림은 null이다
+  - earliestCollectedAt은 그 요약 버전에 새로 들어간 기사 가운데 가장 이른 수집 시각이다. 격리 알림처럼 요약에서 나오지 않은 알림과 재발송으로 생긴 알림은 null이다
 - `requestedAt`: 최초 접수 시각
 - `status`: `NotificationStatus` 알림 상태
 - `failureReason`: 마지막 실패 사유
 - `updatedAt`: 마지막 변경 시각 / `lastTransitionAt`: 마지막 상태 전이 시각
 - `dispatchAttempts`: vendor 발송 시도 횟수 (sender 결과 확정 시 증가)
-- `resendCount`: 운영자가 이 알림을 다시 보낸 횟수 (계획, 미구현)
+- `resendCount`: 운영자가 이 알림을 다시 보낸 횟수
+- `resend`: `NotificationResend` 재발송 정보(원래 알림의 식별자, 운영자의 사유). 재발송으로 생긴 알림만 값을 가진다
 - `claimedAt` / `claimedBy`: worker claim 정보 (`PROCESSING`일 때만 존재)
 - `uncommittedHistories`: 아직 저장되지 않은 상태 전이 이력
 
@@ -48,8 +49,7 @@ _Aggregate Root_
 - `markDead(now, reason)`: 자동 재시도 종료. `FAILED -> DEAD` (멱등)
 - `markSuppressed(now, reason)`: 발송하지 않고 종료(스킵). `PROCESSING -> SUPPRESSED`, 시도 횟수는 그대로, claim 해제. 사유는 `recipient unavailable: {reason}`(바인딩 없음·PENDING·REVOKED·주소 없음·채널 불일치)과 `already sent`(발송 직전 중복 가드) 두 종류
 - `markOutcomeUnknown(now, reason)`: 결과 불명으로 종료. `PROCESSING -> OUTCOME_UNKNOWN`, 시도 횟수 증가, claim 해제
-- `recoverDeadToRequested(now, reason)`: 운영자 수동 복구. `DEAD -> REQUESTED`
-  - 원래 알림의 내용으로 새 알림을 만드는 재발송으로 바꾼다 (계획, 미구현)
+- `resend(now, reason)`: 운영자 재발송. 같은 내용의 새 알림을 `REQUESTED`로 만들고 이 알림의 `resendCount`를 올린다. 상태로 거부하지 않는다
 - `republishToRequested(now, reason)`: 멈춘 알림의 재발행과 운영자의 outbox 복구. `REQUESTED | RETRY_WAIT -> REQUESTED`, 시도 횟수 유지. `failureReason`을 비우고 사유는 이력에 남긴다
 - `expireToDead(now, reason)`: 재발행 기한을 넘긴 알림의 종료. `REQUESTED | RETRY_WAIT -> DEAD`. 사유를 `failureReason`에 남긴다
 - `canRepublish()`: `REQUESTED`나 `RETRY_WAIT`인지 판단한다
@@ -66,13 +66,11 @@ _Aggregate Root_
 - 모든 상태 전이는 `uncommittedHistories`에 `NotificationHistory`로 쌓이고, 
   현재 상태 변경과 같은 MongoDB 트랜잭션에서 원자적으로 저장된다.
 - claim 정보는 `PROCESSING`일 때만 존재한다. `claimedAt`/`claimedBy`는 함께 있거나 함께 없다.
-- 수동 복구는 이전 실패 사유를 history에 남기고 현재 snapshot의 `failureReason`,
-  `dispatchAttempts`, claim 정보를 초기화한다. `DEAD` outbox가 있으면 되살리고, 없을 때만 새로 만든다.
-- `PENDING`이나 `PUBLISHING` outbox가 있는 `DEAD` 알림의 복구는 거부한다. 그 발행이 끝난 뒤에 복구한다.
-- 재발행 횟수는 마지막 `DEAD` 복구 뒤에 `REQUESTED`로 돌아간 전이를 모두 센다. 운영자의 outbox 복구도 든다.
+- 재발송은 원래 알림의 상태와 이력을 바꾸지 않는다.
+- 재발행 횟수는 `REQUESTED`로 돌아간 전이의 수다. 운영자의 outbox 복구도 센다.
 - `PENDING`이나 `PUBLISHING` outbox가 있는 알림은 재발행하지 않고 기한 초과로도 끝내지 않는다.
 - 재발행 간격은 마지막 상태 전이와 마지막 발행 가운데 늦은 때부터 센다. 첫 간격이 지나기 전에는 기한 초과로도 끝내지 않는다.
-- 재발행, 기한 초과의 종료, 운영자의 두 복구는 알림의 조건부 갱신과 outbox 변경을 같은 트랜잭션에 저장한다.
+- 재발행, 기한 초과의 종료, 운영자의 outbox 복구는 알림의 조건부 갱신과 outbox 변경을 같은 트랜잭션에 저장한다.
 - adapter는 상태를 직접 조작하지 않고 core use case를 통해 변경한다.
 
 ### 알림 상태(NotificationStatus)
@@ -88,7 +86,7 @@ _Enum_
                          ├─▶ SUPPRESSED
                          ├─▶ OUTCOME_UNKNOWN
                          └─▶ FAILED ─┬─▶ RETRY_WAIT ─▶ PROCESSING ...
-                                     └─▶ DEAD ─▶ (운영자 수동 복구) REQUESTED
+                                     └─▶ DEAD
 
 운영자의 outbox 복구 (service):
   REQUESTED | RETRY_WAIT ─▶ REQUESTED
@@ -104,7 +102,7 @@ _Enum_
 - `RETRY_WAIT`: 재시도 가능한 실패 뒤 다음 시도를 기다리는 상태
 - `SENT`: 외부 채널 발송 성공
 - `SUPPRESSED`: 스킵. 수신 주소가 없거나 이미 보낸 알림이라 vendor를 부르지 않고 종료
-- `DEAD`: 자동 재시도 종료, 운영자 수동 재처리 대상
+- `DEAD`: 자동 재시도 종료. 다시 보내려면 운영자가 재발송한다
 - `OUTCOME_UNKNOWN`: 채널에 나갔는지 모르는 채 자동 처리 종료. `PROCESSING`에서만 간다
 
 ### 알림 채널(NotificationChannel)
@@ -381,6 +379,8 @@ notification-core가 정의한 표준 실패 코드다. 각 상수가 code/defau
 | `DISPATCH_PROCESSING_TIMEOUT` | APPLICATION | TIMEOUT |
 | `RECIPIENT_RESOLVE_FAILED` | APPLICATION | TRANSIENT_ERROR |
 | `RECIPIENT_RESOLVE_TIMEOUT` | APPLICATION | TIMEOUT |
+
+`VENDOR_TIMEOUT`은 요청을 쓰기 전의 연결 timeout이다. 요청을 쓴 뒤의 응답 timeout은 `VENDOR_OUTCOME_UNKNOWN`이다.
 
 ### 실패 원천(FailureSource)
 

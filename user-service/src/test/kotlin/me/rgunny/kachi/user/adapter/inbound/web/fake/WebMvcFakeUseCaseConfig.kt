@@ -7,9 +7,6 @@ import org.springframework.context.annotation.Bean
 class WebMvcFakeUseCaseConfig {
 
     @Bean
-    fun registerUserUseCase(): FakeRegisterUserUseCase = FakeRegisterUserUseCase()
-
-    @Bean
     fun deactivateUserUseCase(): FakeDeactivateUserUseCase = FakeDeactivateUserUseCase()
 
     @Bean
@@ -26,6 +23,9 @@ class WebMvcFakeUseCaseConfig {
 
     @Bean
     fun updateSubscriptionUseCase(): FakeUpdateSubscriptionUseCase = FakeUpdateSubscriptionUseCase()
+
+    @Bean
+    fun deleteSubscriptionUseCase(): FakeDeleteSubscriptionUseCase = FakeDeleteSubscriptionUseCase()
 
     @Bean
     fun listSubscriptionsUseCase(): FakeListSubscriptionsUseCase = FakeListSubscriptionsUseCase()

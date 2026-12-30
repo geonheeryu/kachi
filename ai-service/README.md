@@ -48,7 +48,7 @@ LLM 호출은 외부 I/O가 많고 timeout, retry, rate limit 대응이 필요�
 | 키워드 확장 | `kachi.ai.scheduler.keyword-expansion` | 24h | `false` |
 | story 요약 | `kachi.ai.scheduler.story-summary` | 5m | `true` |
 
-story 요약 scheduler는 대기 상한(`max-wait`)을 넘긴 story만 한 tick에 `max-stories-per-tick`(기본 20)개까지 요약한다.
+story 요약 scheduler는 요약할 때가 된 story만 한 tick에 `max-stories-per-tick`(기본 20)개까지 요약한다.
 
 local 프로필은 둘 다 켠다. story 요약은 기본값 그대로이고 키워드 확장은 local에서만 켠다.
 test 프로필은 둘 다 끈다.
@@ -61,21 +61,23 @@ story-service가 발행한 이벤트를 소비해 story와 기사의 사본을 �
 
 ```text
 story.article.attached -> StoryArticleAttachedKafkaListener
-  -> RecordStoryArticleUseCase: 기사 사본 기록, 미요약 수 증가
-      -> SummarizeStoryUseCase: 미요약 수가 min-new-articles 이상이면 그 자리에서 요약
+  -> RecordStoryArticleUseCase: 기사 사본 기록, 미요약 수 증가(새 키워드 없이 같은 제목이 이미 있는 기사는 기록만)
+      -> SummarizeStoryUseCase: 미요약 수가 min-new-articles 이상이고 앞 버전에서 min-interval이 지났으면 그 자리에서 요약
 story.merged -> StoryMergedKafkaListener
   -> ApplyStoryMergeUseCase: 흡수된 story의 미요약 기사와 키워드를 흡수한 story로 이동
-      -> SummarizeStoryUseCase: 옮긴 뒤 미요약 수가 min-new-articles 이상이면 그 자리에서 요약
+      -> SummarizeStoryUseCase: 옮긴 뒤 같은 조건이면 그 자리에서 요약
 AiStorySummaryScheduler
-  -> SummarizeDueStoriesUseCase: max-wait를 넘긴 story 요약
+  -> SummarizeDueStoriesUseCase: 대기 상한을 넘겼거나, 간격을 기다리는 동안 기사가 모인 story 요약
 ```
 
 요약 시점을 정하는 값은 `kachi.ai.story-summary` 아래에 있다.
 
 | 키 | 뜻 | 기본값 |
 | --- | --- | --- |
-| `min-new-articles` | 미요약 기사가 이 수에 닿으면 소비 스레드에서 바로 요약한다 | `3` |
-| `max-wait` | 미요약 기사가 있는 story를 tick이 요약하기까지 기다리는 상한 | `60m` |
+| `min-new-articles` | 미요약 기사가 이 수에 닿으면 대기 상한을 기다리지 않고 요약한다 | `3` |
+| `min-interval` | 한 story의 마지막 버전 뒤 다음 버전을 만들기까지의 최소 간격 | `30m` |
+| `first-max-wait` | 요약이 없는 story가 첫 미요약 기사부터 기다리는 상한 | `10m` |
+| `max-wait` | 요약이 있는 story가 마지막 버전부터 기다리는 상한 | `60m` |
 | `max-articles-per-version` | 한 버전에 싣는 새 기사 수 상한. 오래된 순으로 싣는다 | `50` |
 
 소비 설정은 `kachi.ai.consumer` 아래에 있다.
@@ -285,7 +287,7 @@ story 요약 tick 수동 실행:
 POST /api/v1/internal/ai/story-summaries/run
 ```
 
-scheduler와 같은 설정으로 대기 상한을 넘긴 story를 요약하고 `due`, `created`, `skipped`, `failed`, `aborted`를 돌려준다.
+scheduler와 같은 설정으로 요약할 때가 된 story를 요약하고 `due`, `created`, `skipped`, `failed`, `aborted`를 돌려준다.
 tick이 이미 돌고 있으면 `409 CONFLICT`, 실행 lock을 확인할 수 없으면 `503 SERVICE_UNAVAILABLE`이다.
 
 story 격리 조회와 해제:

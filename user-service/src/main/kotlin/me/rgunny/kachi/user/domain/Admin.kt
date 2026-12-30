@@ -10,7 +10,7 @@ class Admin private constructor(
     val id: UserId,
     val loginId: AdminLoginId,
     val passwordHash: PasswordHash,
-    /** 마지막 성공이나 거부 뒤에 비밀번호를 확인한 횟수. */
+    /** 마지막 성공이나 거부 뒤에 로그인을 시도한 횟수. */
     val attemptCount: Int,
     /** 로그인 거부가 끝나는 시각(시도 횟수를 다 쓰지 않았으면 null). */
     val lockedUntil: Instant?

@@ -6,6 +6,7 @@ import me.rgunny.kachi.notification.domain.NotificationChannel
 import me.rgunny.kachi.notification.domain.NotificationHistory
 import me.rgunny.kachi.notification.domain.NotificationId
 import me.rgunny.kachi.notification.domain.NotificationOrigin
+import me.rgunny.kachi.notification.domain.NotificationResend
 import me.rgunny.kachi.notification.domain.NotificationStatus
 import me.rgunny.kachi.notification.worker.adapter.outbound.persistence.notification.NotificationDocument
 import me.rgunny.kachi.notification.worker.adapter.outbound.persistence.notification.NotificationHistoryDocument
@@ -37,6 +38,9 @@ class NotificationDocumentMapper {
             updatedAt = notification.updatedAt,
             lastTransitionAt = notification.lastTransitionAt,
             dispatchAttempts = notification.dispatchAttempts,
+            resendCount = notification.resendCount,
+            resendOriginalId = notification.resend?.originalId?.id?.toString(),
+            resendReason = notification.resend?.reason,
             claimedAt = notification.claimedAt,
             claimedBy = notification.claimedBy,
         )
@@ -64,6 +68,13 @@ class NotificationDocumentMapper {
             updatedAt = document.updatedAt,
             lastTransitionAt = document.lastTransitionAt,
             dispatchAttempts = document.dispatchAttempts,
+            resendCount = document.resendCount,
+            resend = document.resendOriginalId?.let {
+                NotificationResend(
+                    originalId = NotificationId.of(UUID.fromString(it)),
+                    reason = requireNotNull(document.resendReason) { "resendReason is missing. notificationId=${document.id}" },
+                )
+            },
             claimedAt = document.claimedAt,
             claimedBy = document.claimedBy,
         )

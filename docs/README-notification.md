@@ -93,7 +93,7 @@ DB 저장과 Kafka 발행은 한 트랜잭션으로 묶이지 않는다. 알림(
 
 ![Notification 상태 전이](images/notification-states.svg)
 
-파란 선은 조건부 update(CAS)로 지키는 전이, 점선은 운영자 조작이다. 종착 상태는 `SENT`, `SUPPRESSED`, `DEAD`, `OUTCOME_UNKNOWN`이다. `OUTCOME_UNKNOWN`은 채널에 나갔는지 모르는 채 끝난 알림이고 자동으로 다시 보내지 않는다. `FAILED`는 이력만 남기고 같은 저장에서 `RETRY_WAIT`나 `DEAD`로 넘어간다.
+파란 선은 조건부 update(CAS)로 지키는 전이다. 종착 상태는 `SENT`, `SUPPRESSED`, `DEAD`, `OUTCOME_UNKNOWN`이다. `OUTCOME_UNKNOWN`은 채널에 나갔는지 모르는 채 끝난 알림이고 자동으로 다시 보내지 않는다. 운영자의 재발송은 이 상태를 바꾸지 않고 새 알림을 접수한다. `FAILED`는 이력만 남기고 같은 저장에서 `RETRY_WAIT`나 `DEAD`로 넘어간다.
 
 **Outbox** (4 states)
 
@@ -114,7 +114,17 @@ aggregate는 불변이고 전이 메서드가 새 인스턴스를 돌려준다. 
 
 ### 실패 분류와 재시도
 
-sender는 vendor 응답을 `RetryFailure(source, category)`로 바꿔 돌려준다. 429는 rate limit, 5xx와 timeout은 일시 실패, 401·403과 그 밖의 4xx는 영구 실패다. 재시도할지는 core의 `RetryPolicy`가 정하고, listener는 분류 결과만 보고 ack 여부를 정한다. 그래서 알림 상태와 Kafka 재시도 시점이 어긋나지 않는다.
+sender는 호출 결과를 다음 가운데 하나로 나누고, 실패는 `RetryFailure(source, category)`로 돌려준다.
+
+| 결과 | 조건 | 처리 |
+| --- | --- | --- |
+| 성공 | 2xx | `SENT` |
+| rate limit | 429 | 재시도 |
+| 일시 실패 | 504와 524를 뺀 5xx, 요청을 쓰기 전의 실패(DNS 조회, 연결, TLS handshake) | 재시도 |
+| 영구 실패 | 429를 뺀 4xx, http 주소가 아닌 webhook 주소, 빈 본문 | `DEAD` |
+| 결과 불명 | 504와 524, 요청을 쓰기 시작한 뒤의 실패(응답 timeout, connection reset), 성공했는지 확인하지 못한 2xx | `OUTCOME_UNKNOWN` |
+
+재시도할지는 core의 `RetryPolicy`가 정하고, listener는 분류 결과만 보고 ack 여부를 정한다. 그래서 알림 상태와 Kafka 재시도 시점이 어긋나지 않는다. 결과 불명은 채널이 이미 받았을 수 있어 `RetryPolicy`를 거치지 않고 끝낸다.
 
 한도를 다 쓴 알림은 `DEAD`로 저장하고 ack한다. DLT는 깨진 payload나 채널을 부르기 전의 예상 밖 예외처럼 처리 자체가 불가능한 메시지를 받는 곳이다. DLT 메시지는 원본 위치(topic·partition·offset)를 unique 키로 저장한다.
 
@@ -187,14 +197,16 @@ notification-service만 HTTP API를 갖는다. 경로 앞에 `/api/v1`이 붙는
 | Method | Path | 설명 |
 | --- | --- | --- |
 | POST | `/notifications` | 알림 요청 접수. `requestId`로 멱등, `202`. 같은 요청을 저장하는 중이면 `409` |
-| GET | `/admin/notifications` | 운영자가 확인할 알림(`DEAD`, `OUTCOME_UNKNOWN`) 목록 |
+| GET | `/admin/notifications` | 운영자가 확인할 알림(`DEAD`, `OUTCOME_UNKNOWN`) 목록. 다시 보낸 알림은 빠진다 |
 | GET | `/admin/notifications/{notificationId}/histories` | 알림 한 건의 상태 전이 이력 |
-| POST | `/admin/notifications/{notificationId}/recover` | DEAD 알림을 `REQUESTED`로 복구. 발행을 기다리거나 발행 중인 outbox가 있으면 `409` |
+| POST | `/admin/notifications/{notificationId}/resend` | 원래 알림의 상태에 관계없이 같은 내용의 새 알림을 접수, `202`. 화면에서 본 횟수(`seenResendCount`)와 사유(`reason`, 500자까지)가 필수이고, 횟수가 저장된 값과 다르면 `409`와 저장된 횟수 |
 | GET | `/admin/notification-outboxes` | DEAD outbox 목록 |
 | POST | `/admin/notification-outboxes/{outboxId}/recover` | DEAD outbox와 그 알림을 다시 발행하도록 복구. 알림이 발송 중이거나 끝났으면 `409` |
 | GET | `/admin/notification-dlt-messages` | DLT 메시지 목록 |
 | GET | `/admin/notification-dlt-messages/{messageId}` | DLT 메시지 상세 |
 | POST | `/admin/notification-dlt-messages/{messageId}/discard` | DLT 메시지 폐기 |
+
+재발송이 `500`으로 끝나면 접수됐을 수도 있다. 같은 본문으로 다시 요청하면 되고, 이미 접수됐으면 `409`가 온다.
 
 ---
 
@@ -205,7 +217,6 @@ notification-service만 HTTP API를 갖는다. 경로 앞에 `/api/v1`이 붙는
 | 우선 | 항목 | 상태 | 개선 방향 |
 | --- | --- | --- | --- |
 | P1 | 회수 전 재전달 시 `RETRY_WAIT` 잔류 가능성 | worker가 claim 뒤 죽고 회수 전에 같은 메시지가 재전달되면 소비 선점이 남아 중복으로 ack된다 | 재현 테스트를 먼저 쓰고, `RETRY_WAIT`를 다시 투입하는 경로를 둔다 |
-| P1 | timeout 뒤 재시도의 중복 | webhook 채널에서 vendor는 받았는데 응답이 timeout이면 재시도가 다시 나간다 | timeout을 "결과 불명"으로 따로 분류해 sent 가드를 유지한다 |
 | P2 | 발송 재시도 간격 | 고정 1초 간격 3회, 같은 토픽에서 제자리 재시도 | 재시도 전용 토픽 분리, `Retry-After`와 jitter 반영 |
 | P2 | 복구 순간의 트래픽 제어 | 원칙만 ADR 018에 있다 | vendor별 서킷 브레이커와 동시 호출 제한부터 적용한다 |
 | P2 | 목록 조회 페이징 | `limit`만 받고 조건도 상태 하나뿐이다 | 아래 |
@@ -215,7 +226,9 @@ notification-service만 HTTP API를 갖는다. 경로 앞에 `/api/v1`이 붙는
 
 ### 목록 조회 페이징
 
-offset이 아니라 커서로 넘긴다. 정렬 키(`updatedAt`)와 `_id`를 묶은 커서를 쓰면 뒤쪽 구간에서도 읽는 양이 일정하고, 조회 도중 새 알림이 들어와도 건너뛰거나 겹치지 않는다. 수신자·채널·기간 조건과 그에 맞는 복합 index를 추가한다.
+운영 목록에 할 일이다.
+
+offset이 아니라 커서로 넘긴다. 정렬 키(`updatedAt`)와 `_id`를 묶은 커서를 쓰면 뒤쪽 구간에서도 읽는 양이 일정하고, 조회 도중 새 알림이 들어와도 건너뛰거나 겹치지 않는다. 운영 목록에 수신자·채널·기간 조건과 그에 맞는 복합 index를 추가한다.
 
 ### DB 읽기·쓰기 분리
 

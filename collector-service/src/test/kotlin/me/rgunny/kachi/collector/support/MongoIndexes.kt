@@ -5,6 +5,7 @@ import kotlinx.coroutines.reactor.awaitSingle
 import org.bson.Document
 import org.springframework.data.mongodb.core.ReactiveMongoTemplate
 import org.springframework.data.mongodb.core.index.IndexResolver
+import org.springframework.data.mongodb.core.mapping.Document as MongoDocument
 import org.springframework.data.mongodb.core.query.Query
 import reactor.core.publisher.Mono
 
@@ -16,14 +17,21 @@ class MongoIndexes(
 ) {
 
     /**
-     * [documentType]에 선언한 index를 만들고 끝날 때까지 기다리는 함수.
+     * 모듈의 모든 document에 선언한 index를 만들고 끝날 때까지 기다리는 함수.
      *
      * reactive 자동 index 생성은 비동기라 끝난 시점을 알 수 없다.
      */
-    fun createDeclared(documentType: KClass<*>) {
-        IndexResolver.create(mongoTemplate.converter.mappingContext)
-            .resolveIndexFor(documentType.java)
-            .forEach { index -> mongoTemplate.indexOps(documentType.java).createIndex(index).block() }
+    fun createDeclared() {
+        val mappingContext = mongoTemplate.converter.mappingContext
+        val resolver = IndexResolver.create(mappingContext)
+
+        mappingContext.persistentEntities
+            .filter { it.isAnnotationPresent(MongoDocument::class.java) }
+            .map { it.type }
+            .forEach { type ->
+                resolver.resolveIndexFor(type)
+                    .forEach { index -> mongoTemplate.indexOps(type).createIndex(index).block() }
+            }
     }
 
     /**

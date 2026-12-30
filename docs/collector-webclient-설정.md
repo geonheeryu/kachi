@@ -43,6 +43,7 @@ provider bean에는 `@Qualifier`로 주입 대상을 명시한다.
 fun googleNewsRssProvider(
     @Qualifier("googleNewsWebClient") googleNewsWebClient: WebClient,
     properties: GoogleNewsProperties,
+    newsCollectionProperties: NewsCollectionProperties,
     metrics: CollectorMetrics,
 ): NewsProviderPort = MeteredNewsProvider(
     delegate = GoogleNewsRssProvider(
@@ -50,7 +51,8 @@ fun googleNewsRssProvider(
         settings = GoogleNewsSettings(
             rssSearchPath = properties.rssSearchPath,
             languageCode = properties.languageCode,
-            countryCode = properties.countryCode
+            countryCode = properties.countryCode,
+            searchPeriod = newsCollectionProperties.maxAge
         ),
         metrics = metrics
     ),
@@ -99,6 +101,7 @@ kachi:
         display: 100
         start: 1
         sort: date
+        excluded-press-codes: ["077", "091"]
       finnhub:
         enabled: false
         base-url: https://finnhub.io
@@ -137,6 +140,12 @@ kachi:
 | `write-timeout` | `5s` | 공통 기본값을 따른다. GET 요청이라 영향은 작다. |
 | `max-in-memory-size` | `524288` | RSS XML body를 문자열로 받으므로 512KB 상한을 둔다. |
 
+검색어 끝에 `kachi.collector.news.max-age`의 기간 조건을 붙인다.
+
+```text
+q={키워드} when:48h
+```
+
 Google RSS 요청에서는 지역/언어 설정을 다음 query parameter로 사용한다.
 
 ```text
@@ -173,6 +182,7 @@ ceid={country-code}:{language-code}
 | `display` | `100` | Naver Search API의 최대 page size를 사용한다. |
 | `start` | `1` | 첫 페이지부터 수집한다. |
 | `sort` | `date` | 최신 뉴스 수집을 우선한다. |
+| `excluded-press-codes` | `["077", "091"]` | 수집하지 않는 언론사 코드다. 사진 설명을 기사로 내는 언론사를 넣는다. |
 | `max-in-memory-size` | `524288` | JSON body 역직렬화에 512KB 상한을 둔다. |
 
 Naver 응답 변환 기준:
@@ -180,6 +190,9 @@ Naver 응답 변환 기준:
 - `title`은 HTML entity unescape 후 HTML tag를 제거한다.
 - URL은 `originallink`를 우선 사용하고, 없으면 `link`를 사용한다.
 - `pubDate`는 RFC 1123 형식으로 파싱하고, 실패하면 그 item을 제외한다.
+- `link`의 언론사 코드가 `excluded-press-codes`에 있는 item을 제외한다.
+  - 언론사 코드는 `n.news.naver.com/mnews/article/{oid}/{aid}`의 `oid`다.
+  - `link`가 없거나 형식이 다른 item은 언론사로 거르지 않는다.
 
 ## Finnhub Company News
 
@@ -228,4 +241,4 @@ Finnhub 응답 변환 기준:
 | RSS XML 평균/최대 크기 | `max-in-memory-size` |
 | 수집 실행 1회 전체 소요 시간 | provider timeout, 병렬도 |
 
-provider adapter는 timeout, 429, 5xx, XML 파싱 실패를 `ProviderFailureReason`으로 분류해 던진다. 분류 기준은 ADR 009에 있다.
+provider adapter는 timeout, 429, 5xx, XML 파싱 실패를 `ProviderFailureReason`으로 분류해 던진다.

@@ -326,7 +326,6 @@ class AiOutboxPersistenceAdapterIntegrationTest : PersistenceAdapterIntegrationT
         fun useStatusCreatedAtIndex() = runBlocking {
             AiOutboxStatus.entries.forEach { saveWith(it) }
             val indexes = MongoIndexes(mongoTemplate)
-            indexes.createDeclared(AiOutboxMongoDocument::class)
 
             val query = oldestCreatedQuery(UNPUBLISHED)
 
@@ -356,7 +355,6 @@ class AiOutboxPersistenceAdapterIntegrationTest : PersistenceAdapterIntegrationT
         fun useStatusIndex() = runBlocking {
             AiOutboxStatus.entries.forEach { saveWith(it) }
             val indexes = MongoIndexes(mongoTemplate)
-            indexes.createDeclared(AiOutboxMongoDocument::class)
 
             val chosen = indexes.chosenFor(AiOutboxMongoDocument::class, statusQuery(AiOutboxStatus.DEAD))
 

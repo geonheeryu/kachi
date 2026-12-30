@@ -152,6 +152,8 @@ class NotificationOutboxAdminServiceTest {
             updatedAt = NOW.minusSeconds(30),
             lastTransitionAt = NOW.minusSeconds(30),
             dispatchAttempts = 0,
+            resendCount = 0,
+            resend = null,
             claimedAt = if (processing) NOW.minusSeconds(30) else null,
             claimedBy = if (processing) "worker-1" else null,
         )

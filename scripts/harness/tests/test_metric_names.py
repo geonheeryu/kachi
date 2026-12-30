@@ -20,6 +20,7 @@ UNIT_SECONDS = {"s": 1, "m": 60, "h": 3600, "d": 86400}
 # 지표마다 결과 값을 정하는 계약의 상수(`_`로 끝나면 상수의 앞부분, 아니면 object의 이름)
 RESULT_CONSTANTS = {
     "kachi.ai.llm.call": "CALL_",
+    "kachi.ai.story.articles": "ARTICLES_",
     "kachi.ai.story.summary": "SUMMARY_",
     "kachi.ai.story.summary.run": "RUN_",
     "kachi.collector.articles": "ARTICLES_",

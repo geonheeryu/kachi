@@ -14,9 +14,9 @@ database.notifications.createIndex(
 );
 
 database.notifications.createIndex(
-  { status: 1, updatedAt: 1 },
+  { status: 1, resendCount: 1, updatedAt: 1 },
   {
-    name: "idx_notifications_status_updated_at",
+    name: "idx_notifications_status_resend_count_updated_at",
     background: true
   }
 );
@@ -33,6 +33,15 @@ database.notifications.createIndex(
   { status: 1, lastTransitionAt: 1, _id: 1 },
   {
     name: "idx_notifications_stalled",
+    background: true
+  }
+);
+
+// 수신자가 받은 알림을 최근 순으로 읽는 조회의 인덱스
+database.notifications.createIndex(
+  { recipientId: 1, status: 1, requestedAt: -1, _id: -1 },
+  {
+    name: "idx_notifications_received",
     background: true
   }
 );

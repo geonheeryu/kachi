@@ -13,8 +13,8 @@ import org.springframework.data.mongodb.core.mapping.Document
 @Document("notifications")
 @CompoundIndexes(
     CompoundIndex(
-        name = "idx_notifications_status_updated_at",
-        def = "{'status': 1, 'updatedAt': 1}"
+        name = "idx_notifications_status_resend_count_updated_at",
+        def = "{'status': 1, 'resendCount': 1, 'updatedAt': 1}"
     ),
     CompoundIndex(
         name = "idx_notifications_stuck_processing",
@@ -23,6 +23,10 @@ import org.springframework.data.mongodb.core.mapping.Document
     CompoundIndex(
         name = "idx_notifications_stalled",
         def = "{'status': 1, 'lastTransitionAt': 1, '_id': 1}"
+    ),
+    CompoundIndex(
+        name = "idx_notifications_received",
+        def = "{'recipientId': 1, 'status': 1, 'requestedAt': -1, '_id': -1}"
     )
 )
 data class NotificationDocument(
@@ -46,6 +50,9 @@ data class NotificationDocument(
     val updatedAt: Instant,
     val lastTransitionAt: Instant,
     val dispatchAttempts: Int,
+    val resendCount: Int,
+    val resendOriginalId: String?,
+    val resendReason: String?,
     val claimedAt: Instant?,
     val claimedBy: String?,
 )

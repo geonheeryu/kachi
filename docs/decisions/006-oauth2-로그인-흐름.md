@@ -12,6 +12,8 @@ Google은 `sub`, `email`, `name`을 평면 구조로 주지만, Kakao는 `kakao_
 
 ## 결정
 
+> ADR 079로 대체
+
 OAuth2 로그인은 Spring Security OAuth2 Client 흐름을 사용한다.
 provider별 사용자 정보 응답은 `OAuth2UserInfo` 인터페이스와 provider별 adapter로 정규화한다.
 
@@ -81,6 +83,8 @@ email에는 별도 unique 제약을 유지한다.
 
 ### token 발급 책임 분리
 
+> ADR 079로 대체
+
 OAuth2 성공 handler가 직접 JWT를 만들고 Redis에 refresh token을 저장하면 인증 adapter에 token 정책이 섞인다.
 
 token 발급과 refresh token 저장은 이미 application 계층의 `IssueAuthTokensUseCase`가 담당한다.
@@ -108,6 +112,8 @@ callback 요청에서 쿠키를 읽을 때는 서명이 일치하는 경우에�
 OAuth2 provider 이동과 callback 사이에서만 필요한 임시 값이고, 오래 유지할수록 탈취된 쿠키가 사용될 수 있는 시간이 길어진다.
 
 ### 성공 후 토큰 전달 방식
+
+> ADR 079로 대체
 
 OAuth2 성공 후에는 프론트 콜백 URI로 redirect한다.
 현재는 access token과 refresh token을 URI fragment로 전달한다.
@@ -165,6 +171,8 @@ OAuth2UserInfo(providerId, email, nickname)
 즉, provider별 adapter는 서로 다른 응답 구조를 같은 내부 데이터 형태로 맞추는 역할만 가진다.
 
 ## 결과
+
+> ADR 079로 대체
 
 - OAuth2 provider 응답 구조는 web inbound adapter에 격리된다.
 - application 계층은 provider별 JSON 구조를 알지 않는다.

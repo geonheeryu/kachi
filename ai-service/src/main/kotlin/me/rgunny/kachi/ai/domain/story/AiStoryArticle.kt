@@ -7,7 +7,9 @@ import java.util.UUID
  * story에 붙은 기사의 사본.
  *
  * source·title·excerpt·url은 non-blank만 요구한다.
- * [summarizedInVersion]이 null이면 아직 어느 요약 버전에도 실리지 않은 기사다.
+ *
+ * @property summarizedInVersion 이 기사가 실린 요약 버전
+ * @property repeated 같은 story에 같은 제목이 이미 있어 요약하지 않는 기사
  */
 class AiStoryArticle private constructor(
     val newsId: UUID,
@@ -19,36 +21,46 @@ class AiStoryArticle private constructor(
     val publishedAt: Instant,
     val collectedAt: Instant,
     val attachedAt: Instant,
-    val summarizedInVersion: Long?
+    val summarizedInVersion: Long?,
+    val repeated: Boolean
 ) {
 
     val pending: Boolean
-        get() = summarizedInVersion == null
+        get() = summarizedInVersion == null && !repeated
+
+    val titleKey: StoryTitleKey
+        get() = StoryTitleKey.of(source, title)
+
+    /**
+     * 같은 제목이 이미 있는 기사로 표시한 사본을 만드는 함수.
+     */
+    fun markRepeated(): AiStoryArticle {
+        require(pending) { "미요약 기사만 요약에서 뺄 수 있습니다: $newsId" }
+
+        return copy(repeated = true)
+    }
 
     fun summarizedIn(version: Long): AiStoryArticle {
-        require(pending) { "이미 요약된 기사입니다: $newsId (version=$summarizedInVersion)" }
+        require(pending) { "미요약 기사가 아닙니다: $newsId (version=$summarizedInVersion, repeated=$repeated)" }
         require(version >= 1) { "요약 버전은 1 이상이어야 합니다: $version" }
 
-        return AiStoryArticle(
-            newsId = newsId,
-            storyId = storyId,
-            source = source,
-            title = title,
-            excerpt = excerpt,
-            url = url,
-            publishedAt = publishedAt,
-            collectedAt = collectedAt,
-            attachedAt = attachedAt,
-            summarizedInVersion = version
-        )
+        return copy(summarizedInVersion = version)
     }
 
     /**
-     * 흡수된 story의 미요약 기사를 흡수한 story 소속으로 옮긴다.
+     * 흡수된 story의 미요약 기사를 흡수한 story 소속으로 옮긴 사본을 만드는 함수.
      */
     fun reassign(storyId: StoryId): AiStoryArticle {
-        require(pending) { "요약된 기사는 소속을 옮기지 않습니다: $newsId" }
+        require(pending) { "미요약 기사만 소속을 옮깁니다: $newsId" }
 
+        return copy(storyId = storyId)
+    }
+
+    private fun copy(
+        storyId: StoryId = this.storyId,
+        summarizedInVersion: Long? = this.summarizedInVersion,
+        repeated: Boolean = this.repeated
+    ): AiStoryArticle {
         return AiStoryArticle(
             newsId = newsId,
             storyId = storyId,
@@ -59,7 +71,8 @@ class AiStoryArticle private constructor(
             publishedAt = publishedAt,
             collectedAt = collectedAt,
             attachedAt = attachedAt,
-            summarizedInVersion = null
+            summarizedInVersion = summarizedInVersion,
+            repeated = repeated
         )
     }
 
@@ -91,7 +104,8 @@ class AiStoryArticle private constructor(
                 publishedAt = publishedAt,
                 collectedAt = collectedAt,
                 attachedAt = attachedAt,
-                summarizedInVersion = null
+                summarizedInVersion = null,
+                repeated = false
             )
         }
 
@@ -105,7 +119,8 @@ class AiStoryArticle private constructor(
             publishedAt: Instant,
             collectedAt: Instant,
             attachedAt: Instant,
-            summarizedInVersion: Long?
+            summarizedInVersion: Long?,
+            repeated: Boolean
         ): AiStoryArticle {
             return AiStoryArticle(
                 newsId = newsId,
@@ -117,7 +132,8 @@ class AiStoryArticle private constructor(
                 publishedAt = publishedAt,
                 collectedAt = collectedAt,
                 attachedAt = attachedAt,
-                summarizedInVersion = summarizedInVersion
+                summarizedInVersion = summarizedInVersion,
+                repeated = repeated
             )
         }
     }

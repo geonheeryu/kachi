@@ -23,8 +23,6 @@ import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.data.mongodb.core.ReactiveMongoTemplate
-import org.springframework.data.mongodb.core.index.MongoPersistentEntityIndexResolver
-import org.springframework.data.mongodb.core.mapping.MongoMappingContext
 import org.springframework.data.mongodb.core.query.Query
 import reactor.core.publisher.Mono
 
@@ -43,9 +41,6 @@ class StorySummaryPersistenceAdapterIntegrationTest : PersistenceAdapterIntegrat
     @Autowired
     private lateinit var mongoTemplate: ReactiveMongoTemplate
 
-    @Autowired
-    private lateinit var mappingContext: MongoMappingContext
-
     private val outboxes: AiOutboxCollection by lazy { AiOutboxCollection(mongoTemplate) }
 
     @BeforeEach
@@ -54,10 +49,6 @@ class StorySummaryPersistenceAdapterIntegrationTest : PersistenceAdapterIntegrat
         mongoTemplate.remove(Query(), AiStoryMongoDocument::class.java).block()
         mongoTemplate.remove(Query(), AiStoryArticleMongoDocument::class.java).block()
         outboxes.clear()
-        // 문서에 선언한 index 직접 생성(reactive 자동 index 생성은 비동기)
-        MongoPersistentEntityIndexResolver(mappingContext)
-            .resolveIndexFor(StorySummaryMongoDocument::class.java)
-            .forEach { index -> mongoTemplate.indexOps(StorySummaryMongoDocument::class.java).createIndex(index).block() }
     }
 
     private fun seedStoryWithArticle(): AiStory = runBlocking {
@@ -164,6 +155,7 @@ class StorySummaryPersistenceAdapterIntegrationTest : PersistenceAdapterIntegrat
                 articleCount = current.articleCount,
                 latestVersion = 2,
                 latestVersionAt = AiTestFixture.NOW,
+                summarizedKeywords = current.keywords,
                 pendingCount = 0,
                 oldestPendingAt = null,
                 mergedInto = null,

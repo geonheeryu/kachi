@@ -1,19 +1,20 @@
 package me.rgunny.kachi.user.config
 
+import jakarta.servlet.DispatcherType
 import me.rgunny.kachi.user.adapter.inbound.web.ApiPaths
 import me.rgunny.kachi.user.adapter.inbound.web.oauth.CustomOAuth2UserService
+import me.rgunny.kachi.user.adapter.inbound.web.oauth.OAuth2AuthenticationFailureHandler
 import me.rgunny.kachi.user.adapter.inbound.web.oauth.OAuth2AuthenticationSuccessHandler
 import me.rgunny.kachi.user.adapter.inbound.web.security.JwtAuthenticationFilter
+import me.rgunny.kachi.user.adapter.inbound.web.security.UnauthenticatedEntryPoint
 import me.rgunny.kachi.user.application.port.inbound.auth.AuthenticateAccessTokenUseCase
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
-import org.springframework.http.HttpStatus
 import org.springframework.http.HttpMethod
 import org.springframework.security.config.annotation.web.builders.HttpSecurity
 import org.springframework.security.config.http.SessionCreationPolicy
 import org.springframework.security.oauth2.client.web.AuthorizationRequestRepository
 import org.springframework.security.oauth2.core.endpoint.OAuth2AuthorizationRequest
-import org.springframework.security.web.authentication.HttpStatusEntryPoint
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter
 import org.springframework.security.web.SecurityFilterChain
 
@@ -24,8 +25,10 @@ class SecurityConfig {
     fun securityFilterChain(
         http: HttpSecurity,
         authenticateAccessTokenUseCase: AuthenticateAccessTokenUseCase,
+        unauthenticatedEntryPoint: UnauthenticatedEntryPoint,
         customOAuth2UserService: CustomOAuth2UserService,
         oAuth2AuthenticationSuccessHandler: OAuth2AuthenticationSuccessHandler,
+        oAuth2AuthenticationFailureHandler: OAuth2AuthenticationFailureHandler,
         oAuth2AuthorizationRequestRepository: AuthorizationRequestRepository<OAuth2AuthorizationRequest>
     ): SecurityFilterChain {
         http
@@ -37,10 +40,12 @@ class SecurityConfig {
             .httpBasic { it.disable() }
             .exceptionHandling { exceptions ->
                 // OAuth2 Login 기본 entry point가 API 미인증 요청을 redirect로 바꾸지 않게 한다.
-                exceptions.authenticationEntryPoint(HttpStatusEntryPoint(HttpStatus.FORBIDDEN))
+                exceptions.authenticationEntryPoint(unauthenticatedEntryPoint)
             }
             .authorizeHttpRequests { requests ->
                 requests
+                    // 400, 404, 405, 500을 401로 덮지 않게 여는 오류 dispatch (토큰 필터를 다시 거치지 않음)
+                    .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
                     // Actuator 헬스체크 endpoint는 인증 없이 접근할 수 있게 한다.
                     .requestMatchers("/actuator/health", "/actuator/health/**").permitAll()
                     // 토큰 없는 Prometheus scrape 경로 (외부 공개를 배포 네트워크가 막는다는 전제, ADR 052)
@@ -49,10 +54,9 @@ class SecurityConfig {
                     .requestMatchers(HttpMethod.GET, ApiPaths.JWKS).permitAll()
                     // OAuth2 provider 이동과 callback endpoint는 Spring Security OAuth2 filter가 처리한다.
                     .requestMatchers("/oauth2/**", "/login/oauth2/**").permitAll()
-                    // 사용자 등록과 refresh token 기반 인증 API만 공개한다.
+                    // access token 없이 부르는 refresh token API
                     .requestMatchers(HttpMethod.POST, ApiPaths.V1_AUTH_TOKEN_REFRESH).permitAll()
                     .requestMatchers(HttpMethod.POST, ApiPaths.V1_AUTH_LOGOUT).permitAll()
-                    .requestMatchers(HttpMethod.POST, ApiPaths.V1_USERS).permitAll()
                     // internal API는 같은 호스트의 서비스끼리만 호출하므로 인증 없이 연다 (ADR 026).
                     .requestMatchers(ApiPaths.V1_INTERNAL_ANY).permitAll()
                     // 그 외 API는 access token 인증을 요구한다.
@@ -70,6 +74,7 @@ class SecurityConfig {
                     }
                     // OAuth2 인증 성공 후 일반 로그인과 동일하게 JWT access/refresh token을 발급한다.
                     .successHandler(oAuth2AuthenticationSuccessHandler)
+                    .failureHandler(oAuth2AuthenticationFailureHandler)
             }
             .addFilterBefore(
                 // Bearer token을 SecurityContext 인증 정보로 변환한다.

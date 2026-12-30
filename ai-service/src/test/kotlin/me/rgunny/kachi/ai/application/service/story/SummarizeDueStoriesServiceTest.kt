@@ -10,6 +10,7 @@ import me.rgunny.kachi.ai.application.port.inbound.story.model.FailedStorySummar
 import me.rgunny.kachi.ai.application.port.inbound.story.model.SkippedStorySummaryResult
 import me.rgunny.kachi.ai.application.port.inbound.story.model.StorySummarySkipReason
 import me.rgunny.kachi.ai.application.port.inbound.story.model.SummarizeDueStoriesCommand
+import me.rgunny.kachi.ai.domain.keyword.AiKeyword
 import me.rgunny.kachi.ai.domain.run.AiFailureReason
 import me.rgunny.kachi.ai.domain.story.StoryId
 import me.rgunny.kachi.ai.domain.llm.LlmFailureCode
@@ -27,7 +28,7 @@ class SummarizeDueStoriesServiceTest {
     private val service = SummarizeDueStoriesService(
         aiStoryPersistencePort = store,
         summarizeStoryUseCase = summarizer,
-        policy = AiTestFixture.storySummaryPolicy(maxWait = Duration.ofMinutes(60)),
+        policy = AiTestFixture.storySummaryPolicy(firstMaxWait = Duration.ofMinutes(10)),
         clock = AiTestFixture.CLOCK
     )
 
@@ -37,7 +38,7 @@ class SummarizeDueStoriesServiceTest {
     private fun seedDueStory(index: Int) {
         store.stories[storyId(index)] = AiTestFixture.aiStory(
             storyId = storyId(index),
-            attachedAt = AiTestFixture.NOW.minus(Duration.ofMinutes(61)).plusSeconds(index.toLong())
+            attachedAt = AiTestFixture.NOW.minus(Duration.ofMinutes(11)).plusSeconds(index.toLong())
         )
     }
 
@@ -46,7 +47,7 @@ class SummarizeDueStoriesServiceTest {
     }
 
     @Test
-    @DisplayName("maxWait를 넘긴 story만 오래된 순으로 요약한다")
+    @DisplayName("요약할 때가 된 story만 오래된 순으로 요약한다")
     fun summarizeOnlyDueStories() {
         seedDueStory(1)
         seedDueStory(2)
@@ -72,6 +73,24 @@ class SummarizeDueStoriesServiceTest {
         assertEquals(1, result.skipped)
         assertEquals(0, result.failed)
         assertFalse(result.aborted)
+    }
+
+    @Test
+    @DisplayName("앞 story를 요약하는 동안 다른 실행이 요약한 story는 새 기사가 있어도 건너뛴다")
+    fun skipStorySummarizedMeanwhile() {
+        (1..2).forEach(::seedDueStory)
+        summarizer.result = AiTestFixture.createdResult()
+        summarizer.onSummarize = {
+            store.stories[storyId(2)] = store.stories.getValue(storyId(2))
+                .summarized(1, null, AiTestFixture.NOW)
+                .accept(listOf(AiKeyword.of("NVIDIA")), 2, AiTestFixture.NOW, AiTestFixture.NOW)
+        }
+
+        val result = summarizeDue()
+
+        assertEquals(listOf(storyId(1)), summarizer.commands.map { it.storyId })
+        assertEquals(1, result.created)
+        assertEquals(1, result.skipped)
     }
 
     @Test

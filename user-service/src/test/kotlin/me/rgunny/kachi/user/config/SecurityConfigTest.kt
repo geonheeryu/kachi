@@ -10,6 +10,7 @@ import me.rgunny.kachi.user.adapter.inbound.web.SubscriptionController
 import me.rgunny.kachi.user.adapter.inbound.web.UserController
 import me.rgunny.kachi.user.adapter.inbound.web.fake.WebMvcFakeOAuth2Config
 import me.rgunny.kachi.user.adapter.inbound.web.fake.WebMvcFakeUseCaseConfig
+import me.rgunny.kachi.user.adapter.inbound.web.security.UnauthenticatedEntryPoint
 import me.rgunny.kachi.user.adapter.outbound.auth.JwtKeySet
 import me.rgunny.kachi.user.adapter.outbound.auth.JwtTokenProvider
 import me.rgunny.kachi.user.adapter.outbound.auth.TokenPublicKeyJwtAdapter
@@ -34,7 +35,6 @@ import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest
 import org.springframework.boot.test.context.TestConfiguration
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Import
-import org.springframework.http.HttpStatus
 import org.springframework.http.MediaType
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.delete
@@ -42,10 +42,11 @@ import org.springframework.test.web.servlet.get
 import org.springframework.test.web.servlet.patch
 import org.springframework.test.web.servlet.post
 import org.springframework.test.web.servlet.put
+import org.springframework.web.util.UriComponentsBuilder
+import org.springframework.web.util.UriUtils
 import java.time.Clock
 import java.time.Duration
 import java.util.UUID
-import kotlin.test.assertNotEquals
 
 @WebMvcTest(
     controllers = [
@@ -68,6 +69,7 @@ import kotlin.test.assertNotEquals
 @Import(
     ApiVersionConfig::class,
     SecurityConfig::class,
+    UnauthenticatedEntryPoint::class,
     SecurityConfigTest.JwtTestConfig::class,
     WebMvcFakeOAuth2Config::class,
     WebMvcFakeUseCaseConfig::class
@@ -81,17 +83,6 @@ class SecurityConfigTest @Autowired constructor(
     @Nested
     @DisplayName("permit all")
     inner class PermitAll {
-
-        @Test
-        @DisplayName("사용자 등록 API는 인증 없이 접근할 수 있다")
-        fun permitRegisterUserApi() {
-            mockMvc.post("/api/v1/users") {
-                contentType = MediaType.APPLICATION_JSON
-                content = registerUserBody()
-            }.andExpect {
-                status { isCreated() }
-            }
-        }
 
         @Test
         @DisplayName("토큰 갱신 API는 인증 없이 접근할 수 있다")
@@ -181,10 +172,10 @@ class SecurityConfigTest @Autowired constructor(
         @Test
         @DisplayName("Prometheus scrape endpoint는 security chain이 인증 없이 통과시킨다")
         fun permitPrometheusEndpoint() {
-            val result = mockMvc.get("/actuator/prometheus").andReturn()
-
-            // slice에 actuator endpoint가 없어 404 (security chain 통과 여부만 검증)
-            assertNotEquals(HttpStatus.FORBIDDEN.value(), result.response.status)
+            // slice에 actuator endpoint가 없어 404 (security chain이 막으면 401)
+            mockMvc.get("/actuator/prometheus").andExpect {
+                status { isNotFound() }
+            }
         }
 
     }
@@ -199,7 +190,9 @@ class SecurityConfigTest @Autowired constructor(
             mockMvc.get("/api/v1/me") {
                 accept = MediaType.APPLICATION_JSON
             }.andExpect {
-                status { isForbidden() }
+                status { isUnauthorized() }
+                header { string("WWW-Authenticate", "Bearer") }
+                content { string("""{"success":false,"data":null,"error":{"code":"ACCESS_TOKEN_REQUIRED","message":"로그인이 필요합니다"}}""") }
             }
         }
 
@@ -225,7 +218,7 @@ class SecurityConfigTest @Autowired constructor(
                 header("Authorization", "Bearer ${token.value}")
                 accept = MediaType.APPLICATION_JSON
             }.andExpect {
-                status { isForbidden() }
+                status { isUnauthorized() }
             }
         }
 
@@ -235,7 +228,7 @@ class SecurityConfigTest @Autowired constructor(
             mockMvc.delete("/api/v1/me") {
                 accept = MediaType.APPLICATION_JSON
             }.andExpect {
-                status { isForbidden() }
+                status { isUnauthorized() }
             }
         }
 
@@ -259,7 +252,7 @@ class SecurityConfigTest @Autowired constructor(
                 contentType = MediaType.APPLICATION_JSON
                 content = registerSubscriptionBody()
             }.andExpect {
-                status { isForbidden() }
+                status { isUnauthorized() }
             }
         }
 
@@ -283,7 +276,7 @@ class SecurityConfigTest @Autowired constructor(
             mockMvc.get("/api/v1/me/keywords") {
                 accept = MediaType.APPLICATION_JSON
             }.andExpect {
-                status { isForbidden() }
+                status { isUnauthorized() }
             }
         }
 
@@ -307,7 +300,7 @@ class SecurityConfigTest @Autowired constructor(
                 contentType = MediaType.APPLICATION_JSON
                 content = updateSubscriptionBody()
             }.andExpect {
-                status { isForbidden() }
+                status { isUnauthorized() }
             }
         }
 
@@ -326,12 +319,32 @@ class SecurityConfigTest @Autowired constructor(
         }
 
         @Test
+        @DisplayName("관심 키워드 삭제 API는 인증을 요구한다")
+        fun requireAuthenticationForDeleteKeywordApi() {
+            mockMvc.delete("/api/v1/me/keywords/${SubscriptionId.newId().value}").andExpect {
+                status { isUnauthorized() }
+            }
+        }
+
+        @Test
+        @DisplayName("관심 키워드 삭제 API는 access token으로 접근할 수 있다")
+        fun permitDeleteKeywordApiWithAccessToken() {
+            val token = jwtTokenProvider.createAccessToken(UserId.newId(), UserRole.USER)
+
+            mockMvc.delete("/api/v1/me/keywords/${SubscriptionId.newId().value}") {
+                header("Authorization", "Bearer ${token.value}")
+            }.andExpect {
+                status { isNoContent() }
+            }
+        }
+
+        @Test
         @DisplayName("채널 바인딩 목록 API는 인증을 요구한다")
         fun requireAuthenticationForListChannelBindingsApi() {
             mockMvc.get("/api/v1/me/channel-bindings") {
                 accept = MediaType.APPLICATION_JSON
             }.andExpect {
-                status { isForbidden() }
+                status { isUnauthorized() }
             }
         }
 
@@ -342,7 +355,7 @@ class SecurityConfigTest @Autowired constructor(
                 contentType = MediaType.APPLICATION_JSON
                 content = webhookBindingBody()
             }.andExpect {
-                status { isForbidden() }
+                status { isUnauthorized() }
             }
         }
 
@@ -376,7 +389,7 @@ class SecurityConfigTest @Autowired constructor(
         @DisplayName("채널 바인딩 해지 API는 인증을 요구한다")
         fun requireAuthenticationForRevokeChannelBindingApi() {
             mockMvc.delete("/api/v1/me/channel-bindings/SLACK").andExpect {
-                status { isForbidden() }
+                status { isUnauthorized() }
             }
         }
 
@@ -386,7 +399,7 @@ class SecurityConfigTest @Autowired constructor(
             mockMvc.get("/api/v1/unknown") {
                 accept = MediaType.APPLICATION_JSON
             }.andExpect {
-                status { isForbidden() }
+                status { isUnauthorized() }
             }
         }
 
@@ -394,19 +407,43 @@ class SecurityConfigTest @Autowired constructor(
         @DisplayName("공개하지 않은 actuator endpoint는 인증을 요구한다")
         fun requireAuthenticationForEnvEndpoint() {
             mockMvc.get("/actuator/env").andExpect {
-                status { isForbidden() }
+                status { isUnauthorized() }
             }
         }
     }
 
-    private fun registerUserBody(): String {
-        return """
-            {
-              "email": "rgunny@kachi.com",
-              "nickname": "rgunny",
-              "authProvider": "GOOGLE"
+    @Nested
+    @DisplayName("소셜 로그인 실패")
+    inner class OAuth2LoginFailure {
+
+        @Test
+        @DisplayName("provider의 화면에서 취소하면 취소 사유와 함께 화면으로 돌아간다")
+        fun redirectWhenCancelled() {
+            val authorization = mockMvc.get("/oauth2/authorization/google").andReturn().response
+            val state = UriComponentsBuilder.fromUriString(authorization.redirectedUrl!!)
+                .build(true)
+                .queryParams
+                .getFirst("state")!!
+
+            mockMvc.get("/login/oauth2/code/google") {
+                cookie(*authorization.cookies)
+                param("error", "access_denied")
+                param("state", UriUtils.decode(state, Charsets.UTF_8))
+            }.andExpect {
+                redirectedUrl("http://localhost:5173/oauth2/callback?error=cancelled")
             }
-        """.trimIndent()
+        }
+
+        @Test
+        @DisplayName("로그인을 시작한 쿠키가 없으면 실패 사유와 함께 화면으로 돌아간다")
+        fun redirectWithoutAuthorizationRequest() {
+            mockMvc.get("/login/oauth2/code/google") {
+                param("code", "code")
+                param("state", "state")
+            }.andExpect {
+                redirectedUrl("http://localhost:5173/oauth2/callback?error=login_failed")
+            }
+        }
     }
 
     private fun registerSubscriptionBody(): String {

@@ -35,13 +35,14 @@ _Aggregate Root_
 #### 규칙(Rules)
 
 - 이메일은 중복될 수 없다 (저장소 unique 제약으로 방어한다).
+- OAuth 사용자는 provider가 확인한 이메일로만 등록한다 (application 계층에서 강제한다).
 - `LOCAL` 사용자는 provider user id를 가질 수 없고, OAuth 사용자는 반드시 가져야 한다.
 - `ADMIN`은 `LOCAL` 사용자만 될 수 있다.
 - 관리자는 탈퇴할 수 없다 (계획, 미구현).
 - 탈퇴(`DELETED`)한 사용자는 활성화할 수 없다.
 - 이미 탈퇴한 사용자는 다시 탈퇴할 수 없다.
 - 활성(`ACTIVE`) 사용자만 로그인 시각을 기록할 수 있다.
-- 활성 사용자만 구독과 채널 바인딩을 등록·수정할 수 있다 (application 계층에서 강제한다).
+- 활성 사용자만 구독을 등록·수정·삭제하고 채널 바인딩을 등록·수정할 수 있다 (application 계층에서 강제한다).
 - 탈퇴하면 그 사용자의 구독과 채널 바인딩도 한 트랜잭션에서 삭제한다.
 
 ### 탈퇴한 사용자(WithdrawnUser)
@@ -147,10 +148,10 @@ _Aggregate Root_
 
 #### 속성(Attributes)
 
-- `id`: `UserId` 관리자 식별자. 채널 바인딩과 알림의 수신자에 쓴다. 토큰의 subject에도 쓴다 (계획, 미구현)
+- `id`: `UserId` 관리자 식별자. 채널 바인딩, 알림의 수신자, 토큰의 subject에 쓴다
 - `loginId`: `AdminLoginId` 로그인 아이디 - Natural ID
 - `passwordHash`: `PasswordHash` 비밀번호의 해시
-- `attemptCount`: 마지막 성공이나 거부 뒤에 비밀번호를 확인한 횟수
+- `attemptCount`: 마지막 성공이나 거부 뒤에 로그인을 시도한 횟수. 길이가 범위를 벗어나 비밀번호를 비교하지 않은 시도도 센다
 - `lockedUntil`: 로그인 거부가 끝나는 시각. `attemptCount`가 10일 때만 있다
 
 #### 행위(Behaviors)
@@ -392,6 +393,7 @@ _Value Object_
 - `of(channel, raw)`: trim 후 채널별로 검증한다. 빈 값 불가, 512자 이하.
   - `SLACK`: `https://hooks.slack.com/` 로 시작하는 webhook URL
   - `DISCORD`: `https://discord.com/api/webhooks/` 또는 `https://discordapp.com/api/webhooks/` 로 시작하는 webhook URL
+  - 두 webhook URL의 나머지 부분: 영문, 숫자, `/`, `_`, `-`, `?`, `=`, `&`
   - `TELEGRAM`: 숫자 chat id (음수 허용)
 - `masked()`: URL은 host까지, 그 외는 끝 두 글자만 남긴다.
 - `toString()`: 마스킹한 값. 로그에 원문이 남지 않는다.

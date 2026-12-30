@@ -2,6 +2,7 @@ package me.rgunny.kachi.user.adapter.inbound.web
 
 import me.rgunny.kachi.user.adapter.inbound.web.dto.RegisterSubscriptionRequest
 import me.rgunny.kachi.user.adapter.inbound.web.dto.UpdateSubscriptionRequest
+import me.rgunny.kachi.user.adapter.inbound.web.fake.FakeDeleteSubscriptionUseCase
 import me.rgunny.kachi.user.adapter.inbound.web.fake.FakeListSubscriptionsUseCase
 import me.rgunny.kachi.user.adapter.inbound.web.fake.FakeRegisterSubscriptionUseCase
 import me.rgunny.kachi.user.adapter.inbound.web.fake.FakeUpdateSubscriptionUseCase
@@ -24,7 +25,8 @@ class SubscriptionControllerTest {
     private val registerUseCase = FakeRegisterSubscriptionUseCase()
     private val updateUseCase = FakeUpdateSubscriptionUseCase()
     private val listUseCase = FakeListSubscriptionsUseCase()
-    private val controller = SubscriptionController(registerUseCase, updateUseCase, listUseCase)
+    private val deleteUseCase = FakeDeleteSubscriptionUseCase()
+    private val controller = SubscriptionController(registerUseCase, updateUseCase, listUseCase, deleteUseCase)
 
     @Nested
     @DisplayName("listMySubscriptions()")
@@ -85,6 +87,23 @@ class SubscriptionControllerTest {
             assertEquals(setOf(SubscriptionChannel.DISCORD), updateUseCase.command.channels)
             assertEquals(false, updateUseCase.command.enabled)
             assertEquals(FakeUpdateSubscriptionUseCase.DISABLED_AT, response.body?.data?.disabledAt)
+        }
+    }
+
+    @Nested
+    @DisplayName("deleteMySubscription()")
+    inner class DeleteMySubscription {
+
+        @Test
+        @DisplayName("구독 삭제 요청을 커맨드로 옮기고 204를 돌려준다")
+        fun deleteMySubscription() {
+            val subscriptionId = UUID.randomUUID()
+
+            val response = controller.deleteMySubscription(authenticatedUser, subscriptionId)
+
+            assertEquals(HttpStatus.NO_CONTENT, response.statusCode)
+            assertEquals(SubscriptionId.of(subscriptionId), deleteUseCase.command.subscriptionId)
+            assertEquals(userId, deleteUseCase.command.userId)
         }
     }
 }

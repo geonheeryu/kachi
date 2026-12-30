@@ -2,6 +2,7 @@ package me.rgunny.kachi.ai.domain.story
 
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import me.rgunny.kachi.ai.fixture.AiTestFixture
@@ -48,6 +49,22 @@ class AiStoryArticleTest {
         assertEquals(1L, summarized.summarizedInVersion)
         assertEquals(article.collectedAt, summarized.collectedAt)
         assertFailsWith<IllegalArgumentException> { summarized.summarizedIn(2) }
+    }
+
+    @Test
+    @DisplayName("같은 제목이 이미 있는 기사는 미요약이 아니고 버전에 실리거나 소속을 옮기지 않는다")
+    fun markRepeatedPendingArticle() {
+        val article = AiTestFixture.storyArticle()
+
+        val repeated = article.markRepeated()
+
+        assertTrue(repeated.repeated)
+        assertFalse(article.repeated)
+        assertFalse(repeated.pending)
+        assertNull(repeated.summarizedInVersion)
+        assertFailsWith<IllegalArgumentException> { repeated.summarizedIn(1) }
+        assertFailsWith<IllegalArgumentException> { repeated.reassign(AiTestFixture.OTHER_STORY_ID) }
+        assertFailsWith<IllegalArgumentException> { AiTestFixture.storyArticle().summarizedIn(1).markRepeated() }
     }
 
     @Test

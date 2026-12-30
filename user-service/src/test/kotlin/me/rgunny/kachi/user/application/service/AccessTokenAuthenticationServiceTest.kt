@@ -31,15 +31,13 @@ class AccessTokenAuthenticationServiceTest {
     }
 
     @Test
-    @DisplayName("유효하지 않은 token이면 null이고 token을 파싱하지 않는다")
+    @DisplayName("유효하지 않은 token이면 null이다")
     fun rejectInvalidToken() {
-        val tokenPort = FakeTokenPort(valid = false, tokenType = TokenType.ACCESS, role = UserRole.USER)
-        val service = AccessTokenAuthenticationService(tokenPort)
+        val service = AccessTokenAuthenticationService(
+            FakeTokenPort(valid = false, tokenType = TokenType.ACCESS, role = UserRole.USER)
+        )
 
-        val authentication = service.authenticate("invalid-token")
-
-        assertNull(authentication)
-        assertNull(tokenPort.parsedToken)
+        assertNull(service.authenticate("invalid-token"))
     }
 
     @Test
@@ -68,7 +66,6 @@ class AccessTokenAuthenticationServiceTest {
         private val tokenType: TokenType,
         private val role: UserRole?
     ) : TokenPort {
-        var parsedToken: String? = null
 
         override fun issueAccessToken(userId: UserId, role: UserRole): IssuedToken {
             throw UnsupportedOperationException("인증 판정은 token을 발급하지 않는다")
@@ -78,8 +75,10 @@ class AccessTokenAuthenticationServiceTest {
             throw UnsupportedOperationException("인증 판정은 token을 발급하지 않는다")
         }
 
-        override fun parseToken(token: String): ParsedToken {
-            parsedToken = token
+        override fun parseToken(token: String): ParsedToken? {
+            if (!valid) {
+                return null
+            }
 
             return ParsedToken(
                 id = "token-id",
@@ -87,10 +86,6 @@ class AccessTokenAuthenticationServiceTest {
                 type = tokenType,
                 role = role
             )
-        }
-
-        override fun isValid(token: String): Boolean {
-            return valid
         }
     }
 }

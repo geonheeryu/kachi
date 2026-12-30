@@ -231,6 +231,31 @@ class NotificationWorkerDispatchIntegrationTest {
     }
 
     @Test
+    @DisplayName("응답하지 않는 vendor로 보낸 발송은 OUTCOME_UNKNOWN으로 끝나고 ack되며 sent 마커가 남고 vendor가 받은 요청은 1건이다")
+    fun endAsOutcomeUnknownWhenVendorDoesNotRespond() {
+        TestVendorServer(unresponsivePaths = setOf(UNRESPONSIVE_SLACK_PATH)).use { vendorServer ->
+            val fixture = NotificationWorkerDispatchFixture(vendorServer, clock, senderResponseTimeout = Duration.ofMillis(500))
+            val notification = fixture.requestedNotification(NotificationChannel.SLACK)
+            val address = "${vendorServer.baseUrl}$UNRESPONSIVE_SLACK_PATH"
+            fixture.binding(notification.recipientId, NotificationChannel.SLACK, "ACTIVE", address)
+            val acknowledgment = FakeAcknowledgment()
+
+            fixture.listener.consume(fixture.payload(notification), acknowledgment)
+
+            assertTrue(acknowledgment.acked)
+            val saved = fixture.persistence.require(notification.id)
+            assertEquals(NotificationStatus.OUTCOME_UNKNOWN, saved.status)
+            assertEquals(1, saved.dispatchAttempts)
+            val failureReason = saved.failureReason!!
+            assertTrue(failureReason.startsWith("slack webhook outcome unknown. exception=WebClientRequestException<-"))
+            assertFalse(failureReason.contains(address))
+            assertTrue(fixture.deduplication.isHeld("notification:sent:${notification.requestId}"))
+            assertTrue(fixture.deduplication.releasedKeys.isEmpty())
+            assertEquals(1, vendorServer.paths.count { it == UNRESPONSIVE_SLACK_PATH })
+        }
+    }
+
+    @Test
     @DisplayName("real sender가 non-retryable 실패를 반환하면 listener는 ack하고 DEAD로 완료한다")
     fun ackWhenRealSenderReturnsNonRetryableFailure() {
         TestVendorServer(
@@ -343,5 +368,9 @@ class NotificationWorkerDispatchIntegrationTest {
         listOf(notification.recipientId, notification.requestId, address).forEach { hidden ->
             assertFalse(hidden in warning)
         }
+    }
+
+    private companion object {
+        const val UNRESPONSIVE_SLACK_PATH = "/slack-unresponsive"
     }
 }

@@ -5,11 +5,13 @@ import java.util.UUID
 import me.rgunny.kachi.ai.application.port.outbound.story.AiStoryArticlePersistencePort
 import me.rgunny.kachi.ai.application.port.outbound.story.AiStoryPersistencePort
 import me.rgunny.kachi.ai.application.port.outbound.story.model.RecordStoryArticleOutcome
+import me.rgunny.kachi.ai.application.port.outbound.story.model.SummaryDueCondition
 import me.rgunny.kachi.ai.application.port.outbound.summary.StorySummaryPersistencePort
 import me.rgunny.kachi.ai.domain.outbox.AiOutbox
 import me.rgunny.kachi.ai.domain.story.AiStory
 import me.rgunny.kachi.ai.domain.story.AiStoryArticle
 import me.rgunny.kachi.ai.domain.story.StoryId
+import me.rgunny.kachi.ai.domain.story.StoryTitleKey
 import me.rgunny.kachi.ai.domain.summary.StoryDevelopmentKind
 import me.rgunny.kachi.ai.domain.summary.StorySummary
 
@@ -50,10 +52,10 @@ class InMemoryStoryStore :
         return true
     }
 
-    override suspend fun findSummaryDue(threshold: Instant, limit: Int): List<AiStory> {
+    override suspend fun findSummaryDue(condition: SummaryDueCondition, limit: Int): List<AiStory> {
         return stories.values
             .filter { !it.merged && it.pendingCount >= 1 }
-            .filter { story -> story.summaryWaitBaseline?.let { !it.isAfter(threshold) } == true }
+            .filter { story -> isDue(story, condition) }
             .sortedBy { it.oldestPendingAt }
             .take(limit)
     }
@@ -126,6 +128,10 @@ class InMemoryStoryStore :
             .take(limit)
     }
 
+    override suspend fun existsTitle(storyId: StoryId, titleKey: StoryTitleKey): Boolean {
+        return articles.values.any { it.storyId == storyId && it.titleKey == titleKey }
+    }
+
     override suspend fun findLatest(storyId: StoryId): StorySummary? {
         return findByStory(storyId, limit = 1).firstOrNull()
     }
@@ -169,5 +175,13 @@ class InMemoryStoryStore :
         this.outboxes += outboxes
 
         return true
+    }
+
+    private fun isDue(story: AiStory, condition: SummaryDueCondition): Boolean {
+        val latestVersionAt = story.latestVersionAt
+            ?: return story.oldestPendingAt?.let { it <= condition.firstWaitedSince } == true
+
+        return latestVersionAt <= condition.waitedSince ||
+            (latestVersionAt <= condition.fullSince && story.pendingCount >= condition.minNewArticles)
     }
 }

@@ -6,5 +6,6 @@ data class ResolveOAuthUserCommand(
     val authProvider: AuthProvider,
     val providerUserId: String,
     val email: String,
+    val emailVerified: Boolean,
     val nickname: String
 )
