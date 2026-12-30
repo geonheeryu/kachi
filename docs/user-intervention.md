@@ -151,7 +151,7 @@ story-service의 `realTest`와 전체 사이클 스모크가 이 컨테이너를
 `realTest`는 `check`에 포함되지 않는 JVM Test Suite이고, 과금 계정은 클래스 단위로 opt-in한다(`docs/테스트전략.md`). 과금 여부는 사람이 결정한다.
 
 - [ ] `./gradlew :ai-service:realTest -Pkachi.llm.profile=default`로 기본 프로파일의 요약 후보 `GROQ_QWEN3_27B`와 `MISTRAL_SMALL_2603`이 `max-input-tokens`를 채운 입력을 받는지 확인한다. `GROQ_API_KEY`와 `MISTRAL_API_KEY`가 있어야 한다.
-  - 실패하면 `application.yaml`에서 그 모델의 값을 고치거나 요약 후보에서 뺀다. 두 모델의 지금 값은 `OLLAMA_QWEN3_9B`로 잰 것이고 두 모델에서는 확인하지 않았다.
+  - 실패하면 `application.yaml`에서 그 모델의 값을 고치거나 요약 후보에서 뺀다. 두 모델의 값은 `OLLAMA_QWEN3_9B`의 측정값이다.
 
 ## 5. 전체 사이클 스모크의 수신 확인
 

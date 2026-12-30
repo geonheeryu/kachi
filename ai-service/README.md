@@ -134,7 +134,7 @@ yaml은 `kachi.ai.llm` 아래에 있다.
 env로 덮을 때는 Spring relaxed binding 이름을 쓴다. Ollama가 다른 머신에 있으면 `KACHI_AI_LLM_PROVIDERS_OLLAMA_BASEURL`이다.
 `max-input-tokens`에 출력 1,024 token과 채팅 형식의 token을 더한 크기가 서버의 컨텍스트를 넘지 않아야 한다. OpenAI 호환 API로는 컨텍스트를 지정하지 못하므로 Ollama는 `OLLAMA_CONTEXT_LENGTH=32768`로 띄운다([docs/user-intervention.md](../docs/user-intervention.md) 12번).
 요약 후보의 `max-input-tokens`에 가장 긴 직전 요약과 기사 한 건이 들어가지 않으면 기동에 실패한다.
-세 값은 `OLLAMA_QWEN3_9B`로 쟀다([입력 token 예산 측정](../experiments/summary-token-budget/README.md)). `GROQ_QWEN3_27B`와 `MISTRAL_SMALL_2603`에도 같은 값을 두었고 실호출로 확인하지 않았다([docs/user-intervention.md](../docs/user-intervention.md) 4번).
+세 값의 근거는 `OLLAMA_QWEN3_9B`의 [입력 token 예산 측정](../experiments/summary-token-budget/README.md)이다. `GROQ_QWEN3_27B`와 `MISTRAL_SMALL_2603`은 [docs/user-intervention.md](../docs/user-intervention.md) 4번으로 확인한다.
 
 api-key 검증은 후보에 오른 제공자에만 건다. 정의만 있는 클라우드 제공자 때문에 local이 뜨지 못하면 안 되기 때문이다.
 

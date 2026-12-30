@@ -37,9 +37,9 @@ kachi:
       providers:
         OLLAMA:
           base-url: http://llm-test
-      # stub이 보고하는 적은 입력 token 수를 잘린 입력으로 보지 않게 한다.
       models:
         OLLAMA_QWEN3_9B:
+          # stub이 보고하는 적은 입력 token 수보다 낮은 하한
           tokens-per-char-min: 0.001
       uses:
         STORY_SUMMARY:
