@@ -154,7 +154,10 @@ gl={country-code}
 ceid={country-code}:{language-code}
 ```
 
-원문 URL 추출, 제목 정규화, 응답 크기 제한 조정은 실제 RSS 데이터를 확인한 뒤 추가한다.
+Google 응답 변환 기준:
+
+- 제목 끝의 ` - 매체 이름`은 `source`의 매체 이름과 같을 때 뗀다.
+- URL은 Google의 기사 주소를 그대로 저장한다.
 
 ## Naver News Search
 

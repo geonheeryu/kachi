@@ -131,6 +131,46 @@ class GoogleNewsRssProviderTest {
         }
 
         @Test
+        @DisplayName("제목 끝의 매체 이름을 떼고, 매체 이름과 다른 끝은 남긴다")
+        fun removePublisherFromTitle() = runBlocking {
+            val provider = providerOf(
+                """
+                <rss>
+                  <channel>
+                    <item>
+                      <title>NVIDIA 실적 발표 - Kachi News</title>
+                      <link>https://kachi.com/news/1</link>
+                      <description>설명</description>
+                      <pubDate>Wed, 27 May 2026 10:00:00 GMT</pubDate>
+                      <source>Kachi News</source>
+                    </item>
+                    <item>
+                      <title>NVIDIA 실적 발표 - 매출 최대</title>
+                      <link>https://kachi.com/news/2</link>
+                      <description>설명</description>
+                      <pubDate>Wed, 27 May 2026 10:00:00 GMT</pubDate>
+                      <source>Kachi News</source>
+                    </item>
+                    <item>
+                      <title>NVIDIA 신제품 공개 - Kachi News</title>
+                      <link>https://kachi.com/news/3</link>
+                      <description>설명</description>
+                      <pubDate>Wed, 27 May 2026 10:00:00 GMT</pubDate>
+                    </item>
+                  </channel>
+                </rss>
+                """.trimIndent()
+            )
+
+            val articles = provider.collect(keyword)
+
+            assertEquals(
+                listOf("NVIDIA 실적 발표", "NVIDIA 실적 발표 - 매출 최대", "NVIDIA 신제품 공개 - Kachi News"),
+                articles.map { it.title }
+            )
+        }
+
+        @Test
         @DisplayName("title, link, description 중 하나라도 비어 있는 RSS item은 제외한다")
         fun skipItemsWithoutRequiredFields() = runBlocking {
             val provider = providerOf(
