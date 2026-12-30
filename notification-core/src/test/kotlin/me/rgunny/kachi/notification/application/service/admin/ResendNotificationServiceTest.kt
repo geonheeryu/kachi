@@ -49,7 +49,7 @@ class ResendNotificationServiceTest {
     fun resendSent() = runSuspend {
         val original = sentNotification().also(notifications::put)
 
-        val result = service.resend(command(original.id))
+        val result = service.resend(command(original.id), ADMIN_ID)
 
         val created = assertNotNull(notifications.findById(result.notificationId))
         assertEquals(NotificationStatus.REQUESTED, created.status)
@@ -67,7 +67,7 @@ class ResendNotificationServiceTest {
     fun createOutboxForNewNotification() = runSuspend {
         val original = sentNotification().also(notifications::put)
 
-        val result = service.resend(command(original.id))
+        val result = service.resend(command(original.id), ADMIN_ID)
 
         val created = assertNotNull(notifications.findById(result.notificationId))
         assertEquals(listOf(NotificationDispatchMessage.from(created)), serializer.messages)
@@ -82,10 +82,10 @@ class ResendNotificationServiceTest {
     @DisplayName("저장된 횟수가 운영자가 본 횟수와 다르면 저장된 횟수를 알리고 거부한다")
     fun rejectSeenCountMismatch() = runSuspend {
         val original = sentNotification().also(notifications::put)
-        service.resend(command(original.id))
+        service.resend(command(original.id), ADMIN_ID)
 
         val failure = assertFailsWith<NotificationResendCountMismatchException> {
-            service.resend(command(original.id))
+            service.resend(command(original.id), ADMIN_ID)
         }
 
         assertEquals(1, failure.currentResendCount)
@@ -93,26 +93,27 @@ class ResendNotificationServiceTest {
     }
 
     @Test
-    @DisplayName("저장하기 전에 다른 재발송이 먼저 저장되면 새로 저장된 횟수를 알리고 거부한다")
+    @DisplayName("저장하지 못한 재발송은 기록을 남기지 않고 거부한다. 새로 저장된 횟수를 알린다")
     fun rejectWhenOtherResendWins() = runSuspend {
         val original = sentNotification().also(notifications::put)
         resendPersistence.beforeSave = { notifications.put(original.resend(NOW, "other operator").original) }
 
         val failure = assertFailsWith<NotificationResendCountMismatchException> {
-            service.resend(command(original.id))
+            service.resend(command(original.id), ADMIN_ID)
         }
 
         assertEquals(1, failure.currentResendCount)
         assertEquals(emptyList(), resendPersistence.outboxes)
+        assertEquals(emptyList(), resendPersistence.operations)
     }
 
     @Test
     @DisplayName("다시 보낸 횟수를 보고 한 번 더 보낼 수 있다")
     fun resendAgain() = runSuspend {
         val original = sentNotification().also(notifications::put)
-        service.resend(command(original.id))
+        service.resend(command(original.id), ADMIN_ID)
 
-        val result = service.resend(command(original.id, seenResendCount = 1))
+        val result = service.resend(command(original.id, seenResendCount = 1), ADMIN_ID)
 
         assertEquals(2, result.resendCount)
         assertEquals(2, resendPersistence.outboxes.size)
@@ -123,7 +124,7 @@ class ResendNotificationServiceTest {
     fun rejectUnknownNotification() = runSuspend {
         val missing = NotificationId.newId()
 
-        val failure = assertFailsWith<NotificationNotFoundException> { service.resend(command(missing)) }
+        val failure = assertFailsWith<NotificationNotFoundException> { service.resend(command(missing), ADMIN_ID) }
 
         assertEquals(missing, failure.notificationId)
     }
@@ -154,20 +155,6 @@ class ResendNotificationServiceTest {
 
         assertEquals(0, notifications.findById(original.id)?.resendCount)
         assertEquals(emptyList(), resendPersistence.outboxes)
-        assertEquals(emptyList(), resendPersistence.operations)
-    }
-
-    @Test
-    @DisplayName("저장하지 못한 재발송은 기록을 남기지 않고 거부한다")
-    fun rejectRecordedResendWhenOtherResendWins() = runSuspend {
-        val original = sentNotification().also(notifications::put)
-        resendPersistence.beforeSave = { notifications.put(original.resend(NOW, "other operator").original) }
-
-        val failure = assertFailsWith<NotificationResendCountMismatchException> {
-            service.resend(command(original.id), ADMIN_ID)
-        }
-
-        assertEquals(1, failure.currentResendCount)
         assertEquals(emptyList(), resendPersistence.operations)
     }
 

@@ -30,25 +30,13 @@ class NotificationMongoResendPersistenceAdapter(
     private val transactionalOperator: TransactionalOperator,
 ) : NotificationResendPersistencePort {
 
-    override suspend fun saveResent(resent: ResentNotification, outbox: NotificationOutbox): Boolean {
-        return save(resent, outbox) {}
-    }
-
     override suspend fun saveResent(
         resent: ResentNotification,
         outbox: NotificationOutbox,
         operation: NotificationOperation,
     ): Boolean {
-        return save(resent, outbox) { insertOperation(operation) }
-    }
-
-    private suspend fun save(
-        resent: ResentNotification,
-        outbox: NotificationOutbox,
-        insertRecord: suspend () -> Unit,
-    ): Boolean {
         return try {
-            retryOnWriteConflict { saveInTransaction(resent, outbox, insertRecord) }
+            retryOnWriteConflict { saveInTransaction(resent, outbox, operation) }
         } catch (_: DuplicateKeyException) {
             // 같은 순번의 requestId를 먼저 저장한 다른 재발송
             false
@@ -58,12 +46,12 @@ class NotificationMongoResendPersistenceAdapter(
     private suspend fun saveInTransaction(
         resent: ResentNotification,
         outbox: NotificationOutbox,
-        insertRecord: suspend () -> Unit,
+        operation: NotificationOperation,
     ): Boolean {
         return transactionalOperator.executeAndAwait { transaction ->
             mongoTemplate.insert(notificationMapper.toDocument(resent.created)).awaitSingle()
             mongoTemplate.insert(outboxMapper.toDocument(outbox)).awaitSingle()
-            insertRecord()
+            insertOperation(operation)
 
             // worker의 저장과 겹치는 시간을 줄이기 위한 마지막 저장
             val counted = updateResendCount(resent.original)

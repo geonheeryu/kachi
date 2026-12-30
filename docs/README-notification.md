@@ -203,10 +203,11 @@ notification-service만 HTTP API를 갖는다. 경로 앞에 `/api/v1`이 붙는
 | GET | `/admin/notifications/{notificationId}/histories` | 알림 한 건의 상태 전이 이력 |
 | POST | `/admin/notifications/{notificationId}/resend` | 원래 알림의 상태에 관계없이 같은 내용의 새 알림을 접수, `202`. 화면에서 본 횟수(`seenResendCount`)와 사유(`reason`, 500자까지)가 필수이고, 횟수가 저장된 값과 다르면 `409`와 저장된 횟수 |
 | GET | `/admin/notification-outboxes` | DEAD outbox 목록 |
-| POST | `/admin/notification-outboxes/{outboxId}/recover` | DEAD outbox와 그 알림을 다시 발행하도록 복구. 알림이 발송 중이거나 끝났으면 `409` |
+| POST | `/admin/notification-outboxes/{outboxId}/recover` | DEAD outbox와 그 알림을 다시 발행하도록 복구. 사유(`reason`, 500자까지)가 필수이고, 알림이 발송 중이거나 끝났으면 `409` |
 | GET | `/admin/notification-dlt-messages` | DLT 메시지 목록 |
 | GET | `/admin/notification-dlt-messages/{messageId}` | DLT 메시지 상세 |
-| POST | `/admin/notification-dlt-messages/{messageId}/discard` | DLT 메시지 폐기 |
+| POST | `/admin/notification-dlt-messages/{messageId}/discard` | DLT 메시지 폐기. 사유(`reason`, 500자까지)가 필수이고, 이미 처리한 메시지면 `409` |
+| GET | `/admin/notification-operations` | 재발송, outbox 복구, DLT 폐기의 기록. 최근 순이고 기간(`from` 포함, `until` 제외)이 필수다. 종류(`type`)로 거르고 `size`(기본 20, 100까지)와 `cursor`(앞 응답의 `nextCursor`)로 나눠 읽는다 |
 
 재발송이 `500`으로 끝나면 접수됐을 수도 있다. 같은 본문으로 다시 요청하면 되고, 이미 접수됐으면 `409`가 온다.
 

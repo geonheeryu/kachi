@@ -83,7 +83,7 @@ class NotificationMongoResendPersistenceAdapterIntegrationTest : PersistenceAdap
         val resent = original.resend(NOW, "customer request")
         val outbox = outboxOf(resent.created)
 
-        assertTrue(adapter.saveResent(resent, outbox))
+        assertTrue(adapter.saveResent(resent, outbox, NotificationOperation.resend(resent, ADMIN_ID)))
 
         val created = assertNotNull(notificationPersistenceAdapter.findById(resent.created.id))
         assertEquals(NotificationStatus.REQUESTED, created.status)
@@ -107,9 +107,9 @@ class NotificationMongoResendPersistenceAdapterIntegrationTest : PersistenceAdap
         // 저장하지 않은 두 번째 재발송 위에서 만든 세 번째 재발송
         val stale = first.original.resend(NOW, "second").original.resend(NOW, "third")
         val outbox = outboxOf(stale.created)
-        adapter.saveResent(first, outboxOf(first.created))
+        adapter.saveResent(first, outboxOf(first.created), NotificationOperation.resend(first, ADMIN_ID))
 
-        assertFalse(adapter.saveResent(stale, outbox))
+        assertFalse(adapter.saveResent(stale, outbox, NotificationOperation.resend(stale, ADMIN_ID)))
 
         assertNull(notificationPersistenceAdapter.findById(stale.created.id))
         assertNull(outboxPersistenceAdapter.findById(outbox.id))
@@ -124,7 +124,7 @@ class NotificationMongoResendPersistenceAdapterIntegrationTest : PersistenceAdap
         val saved = List(CONCURRENT_RESENDS) {
             async(Dispatchers.IO) {
                 val resent = original.resend(NOW, "customer request")
-                adapter.saveResent(resent, outboxOf(resent.created))
+                adapter.saveResent(resent, outboxOf(resent.created), NotificationOperation.resend(resent, ADMIN_ID))
             }
         }.awaitAll()
 
@@ -132,6 +132,7 @@ class NotificationMongoResendPersistenceAdapterIntegrationTest : PersistenceAdap
         assertEquals(1, notificationPersistenceAdapter.findById(original.id)?.resendCount)
         assertEquals(1, mongoTemplate.count(Query(), NotificationOutboxDocument::class.java).awaitSingle())
         assertEquals(2, mongoTemplate.count(Query(), NotificationDocument::class.java).awaitSingle())
+        assertEquals(1, operationIds().size)
     }
 
     @Test
@@ -154,7 +155,7 @@ class NotificationMongoResendPersistenceAdapterIntegrationTest : PersistenceAdap
         withTimeout(TIMEOUT.toMillis()) { workerWrote.await() }
         val resent = original.resend(NOW, "customer request")
 
-        val saved = adapterSignallingRetry(retried).saveResent(resent, outboxOf(resent.created))
+        val saved = adapterSignallingRetry(retried).saveResent(resent, outboxOf(resent.created), NotificationOperation.resend(resent, ADMIN_ID))
         worker.join()
 
         assertTrue(saved)
@@ -174,7 +175,9 @@ class NotificationMongoResendPersistenceAdapterIntegrationTest : PersistenceAdap
             }
         })
 
-        assertFailsWith<IllegalStateException> { failingAdapter.saveResent(resent, outboxOf(resent.created)) }
+        assertFailsWith<IllegalStateException> {
+            failingAdapter.saveResent(resent, outboxOf(resent.created), NotificationOperation.resend(resent, ADMIN_ID))
+        }
 
         assertNull(notificationPersistenceAdapter.findById(resent.created.id))
         assertEquals(0, notificationPersistenceAdapter.findById(original.id)?.resendCount)
@@ -218,13 +221,14 @@ class NotificationMongoResendPersistenceAdapterIntegrationTest : PersistenceAdap
         val original = notificationPersistenceAdapter.save(processingNotification())
         val first = original.resend(NOW, "first")
         val stale = first.original.resend(NOW, "second").original.resend(NOW, "third")
-        adapter.saveResent(first, outboxOf(first.created))
+        val firstOperation = NotificationOperation.resend(first, ADMIN_ID)
+        adapter.saveResent(first, outboxOf(first.created), firstOperation)
 
         val saved = adapter.saveResent(stale, outboxOf(stale.created), NotificationOperation.resend(stale, ADMIN_ID))
 
         assertFalse(saved)
         assertNull(notificationPersistenceAdapter.findById(stale.created.id))
-        assertEquals(emptyList(), operationIds())
+        assertEquals(listOf(firstOperation.id.id.toString()), operationIds())
     }
 
     @Test

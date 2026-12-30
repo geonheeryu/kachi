@@ -80,7 +80,8 @@ class NotificationDltMessageAdminServiceTest {
         )
 
         val result = service.discard(
-            DiscardNotificationDltMessageCommand(message.id, "operator discard")
+            DiscardNotificationDltMessageCommand(message.id, "operator discard"),
+            ADMIN_ID,
         )
 
         assertEquals(NotificationDltMessageStatus.DISCARDED, result.status)
@@ -89,7 +90,7 @@ class NotificationDltMessageAdminServiceTest {
     }
 
     @Test
-    @DisplayName("저장 시점에 PENDING 조건이 불일치하면 폐기 실패한다")
+    @DisplayName("저장하지 못한 DLT 폐기는 기록을 남기지 않고 거부한다")
     fun discardMismatch() {
         val message = message()
         val persistence = FakeNotificationDltMessageAdminPersistencePort(listOf(message)).also {
@@ -99,9 +100,10 @@ class NotificationDltMessageAdminServiceTest {
 
         assertFailsWith<InvalidNotificationDltMessageStateException> {
             runSuspend {
-                service.discard(DiscardNotificationDltMessageCommand(message.id, "operator discard"))
+                service.discard(DiscardNotificationDltMessageCommand(message.id, "operator discard"), ADMIN_ID)
             }
         }
+        assertEquals(emptyList(), persistence.operations)
     }
 
     @Test
@@ -115,7 +117,7 @@ class NotificationDltMessageAdminServiceTest {
 
         val exception = assertFailsWith<InvalidNotificationDltMessageStateException> {
             runSuspend {
-                service.discard(DiscardNotificationDltMessageCommand(message.id, "operator discard"))
+                service.discard(DiscardNotificationDltMessageCommand(message.id, "operator discard"), ADMIN_ID)
             }
         }
 
@@ -150,24 +152,6 @@ class NotificationDltMessageAdminServiceTest {
 
         assertFailsWith<IllegalArgumentException> {
             runSuspend { service.discard(DiscardNotificationDltMessageCommand(message.id, " "), ADMIN_ID) }
-        }
-
-        assertEquals(emptyList(), persistence.operations)
-    }
-
-    @Test
-    @DisplayName("저장하지 못한 DLT 폐기는 기록을 남기지 않고 거부한다")
-    fun rejectRecordedDiscardOnMismatch() {
-        val message = message()
-        val persistence = FakeNotificationDltMessageAdminPersistencePort(listOf(message)).also {
-            it.forceDiscardMismatch = true
-        }
-        val service = NotificationDltMessageAdminService(persistence, CLOCK)
-
-        assertFailsWith<InvalidNotificationDltMessageStateException> {
-            runSuspend {
-                service.discard(DiscardNotificationDltMessageCommand(message.id, "operator discard"), ADMIN_ID)
-            }
         }
 
         assertEquals(emptyList(), persistence.operations)

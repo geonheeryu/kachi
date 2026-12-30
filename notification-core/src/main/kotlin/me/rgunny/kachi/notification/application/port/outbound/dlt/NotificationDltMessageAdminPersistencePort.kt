@@ -24,11 +24,6 @@ interface NotificationDltMessageAdminPersistencePort {
     suspend fun findById(messageId: NotificationDltMessageId): NotificationDltMessage?
 
     /**
-     * PENDING 상태일 때만 DISCARDED로 조건부 갱신한다.
-     */
-    suspend fun discardIfPending(message: NotificationDltMessage): NotificationDltMessage?
-
-    /**
      * 폐기와 그 기록을 한 트랜잭션에 저장하는 함수.
      *
      * 저장된 메시지가 PENDING이 아니면 null이고 [operation]도 남지 않는다.

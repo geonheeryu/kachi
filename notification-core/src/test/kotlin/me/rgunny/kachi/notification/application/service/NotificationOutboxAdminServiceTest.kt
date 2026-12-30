@@ -8,6 +8,7 @@ import me.rgunny.kachi.notification.domain.NotificationChannel
 import me.rgunny.kachi.notification.domain.NotificationId
 import me.rgunny.kachi.notification.domain.NotificationOperationType
 import me.rgunny.kachi.notification.domain.NotificationOutbox
+import me.rgunny.kachi.notification.domain.NotificationOutboxId
 import me.rgunny.kachi.notification.domain.NotificationOutboxStatus
 import me.rgunny.kachi.notification.domain.NotificationStatus
 import me.rgunny.kachi.notification.exception.InvalidNotificationStateException
@@ -58,7 +59,7 @@ class NotificationOutboxAdminServiceTest {
         val republishPersistence = republishPersistence(notification, deadOutbox)
         val service = service(FakeOutboxPersistencePort(dead = listOf(deadOutbox)), notification, republishPersistence)
 
-        val result = service.recover(RecoverNotificationOutboxCommand(deadOutbox.id))
+        val result = service.recover(command(deadOutbox.id), ADMIN_ID)
 
         assertEquals(NOW, result.recoveredAt)
         assertEquals(NotificationOutboxStatus.PENDING, result.outbox.status)
@@ -80,7 +81,7 @@ class NotificationOutboxAdminServiceTest {
         val service = service(FakeOutboxPersistencePort(dead = listOf(deadOutbox)), notification, republishPersistence)
 
         val failure = assertFailsWith<InvalidNotificationStateException> {
-            runSuspend { service.recover(RecoverNotificationOutboxCommand(deadOutbox.id)) }
+            runSuspend { service.recover(command(deadOutbox.id), ADMIN_ID) }
         }
 
         assertEquals(status, failure.currentStatus)
@@ -88,7 +89,7 @@ class NotificationOutboxAdminServiceTest {
     }
 
     @Test
-    @DisplayName("조회한 뒤 알림이나 outbox가 바뀌었으면 실패한다")
+    @DisplayName("저장하지 못한 outbox 복구는 기록을 남기지 않고 거부한다")
     fun rejectConflict() {
         val notification = notification(NotificationStatus.REQUESTED)
         val deadOutbox = deadOutbox(notification.id)
@@ -98,8 +99,9 @@ class NotificationOutboxAdminServiceTest {
         val service = service(FakeOutboxPersistencePort(dead = listOf(deadOutbox)), notification, republishPersistence)
 
         assertFailsWith<InvalidNotificationStateException> {
-            runSuspend { service.recover(RecoverNotificationOutboxCommand(deadOutbox.id)) }
+            runSuspend { service.recover(command(deadOutbox.id), ADMIN_ID) }
         }
+        assertEquals(emptyList(), republishPersistence.operations)
     }
 
     @Test
@@ -110,7 +112,7 @@ class NotificationOutboxAdminServiceTest {
         val republishPersistence = republishPersistence(notification, deadOutbox)
         val service = service(FakeOutboxPersistencePort(dead = listOf(deadOutbox)), notification, republishPersistence)
 
-        service.recover(RecoverNotificationOutboxCommand(deadOutbox.id), ADMIN_ID, "broker restored")
+        service.recover(command(deadOutbox.id, "broker restored"), ADMIN_ID)
 
         val operation = republishPersistence.operations.single()
         assertEquals(NotificationOperationType.OUTBOX_RECOVERY, operation.type)
@@ -130,7 +132,7 @@ class NotificationOutboxAdminServiceTest {
         val republishPersistence = republishPersistence(notification, deadOutbox)
         val service = service(FakeOutboxPersistencePort(dead = listOf(deadOutbox)), notification, republishPersistence)
 
-        service.recover(RecoverNotificationOutboxCommand(deadOutbox.id), ADMIN_ID, "broker restored")
+        service.recover(command(deadOutbox.id, "broker restored"), ADMIN_ID)
 
         val history = republishPersistence.requested.single().uncommittedHistories.single()
         assertEquals("broker restored", history.reason)
@@ -145,27 +147,10 @@ class NotificationOutboxAdminServiceTest {
         val service = service(FakeOutboxPersistencePort(dead = listOf(deadOutbox)), notification, republishPersistence)
 
         assertFailsWith<IllegalArgumentException> {
-            runSuspend { service.recover(RecoverNotificationOutboxCommand(deadOutbox.id), ADMIN_ID, " ") }
+            runSuspend { service.recover(command(deadOutbox.id, " "), ADMIN_ID) }
         }
 
         assertEquals(emptyList(), republishPersistence.requested)
-        assertEquals(emptyList(), republishPersistence.operations)
-    }
-
-    @Test
-    @DisplayName("저장하지 못한 outbox 복구는 기록을 남기지 않고 거부한다")
-    fun rejectRecordedRecoveryOnConflict() {
-        val notification = notification(NotificationStatus.REQUESTED)
-        val deadOutbox = deadOutbox(notification.id)
-        val republishPersistence = republishPersistence(notification, deadOutbox).also {
-            it.conflicting += notification.id
-        }
-        val service = service(FakeOutboxPersistencePort(dead = listOf(deadOutbox)), notification, republishPersistence)
-
-        assertFailsWith<InvalidNotificationStateException> {
-            runSuspend { service.recover(RecoverNotificationOutboxCommand(deadOutbox.id), ADMIN_ID, "broker restored") }
-        }
-
         assertEquals(emptyList(), republishPersistence.operations)
     }
 
@@ -175,9 +160,13 @@ class NotificationOutboxAdminServiceTest {
         val service = service(FakeOutboxPersistencePort())
 
         assertFailsWith<NotificationOutboxNotFoundException> {
-            service.recover(RecoverNotificationOutboxCommand(deadOutbox().id))
+            service.recover(command(deadOutbox().id), ADMIN_ID)
         }
         Unit
+    }
+
+    private fun command(outboxId: NotificationOutboxId, reason: String = "broker restored"): RecoverNotificationOutboxCommand {
+        return RecoverNotificationOutboxCommand(outboxId, reason)
     }
 
     private fun service(

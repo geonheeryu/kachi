@@ -10,16 +10,14 @@ import me.rgunny.kachi.notification.application.port.inbound.admin.model.ResendN
  */
 class RecordingResendNotificationUseCase : ResendNotificationUseCase {
     val commands = mutableListOf<ResendNotificationCommand>()
+    val adminIds = mutableListOf<UUID>()
     var result: ResendNotificationResult? = null
     var failure: RuntimeException? = null
 
-    override suspend fun resend(command: ResendNotificationCommand): ResendNotificationResult {
+    override suspend fun resend(command: ResendNotificationCommand, adminId: UUID): ResendNotificationResult {
         commands += command
+        adminIds += adminId
         failure?.let { throw it }
         return requireNotNull(result)
-    }
-
-    override suspend fun resend(command: ResendNotificationCommand, adminId: UUID): ResendNotificationResult {
-        throw UnsupportedOperationException("controller does not record operations")
     }
 }
