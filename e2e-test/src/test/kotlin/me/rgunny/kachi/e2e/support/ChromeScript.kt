@@ -29,10 +29,11 @@ class ChromeScript(private val input: Map<String, String>) {
             }
             .start()
 
-        val finished = process.waitFor(TIMEOUT.toSeconds(), TimeUnit.SECONDS)
-        if (!finished) {
-            process.descendants().forEach(ProcessHandle::destroy)
-            process.destroy()
+        val finished = try {
+            process.waitFor(TIMEOUT.toSeconds(), TimeUnit.SECONDS)
+        } finally {
+            // 제한 시간을 넘겼거나 대기가 중단됐을 때 남는 Playwright와 Chrome
+            (process.descendants().toList() + process.toHandle()).forEach(ProcessHandle::destroyForcibly)
         }
         check(finished && process.exitValue() == 0) { "$name 시험이 실패했다.\n${Files.readString(output)}" }
     }
