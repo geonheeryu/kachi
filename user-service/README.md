@@ -257,6 +257,12 @@ X-Internal-Token: {서비스 토큰}
 - 아이디나 비밀번호가 맞지 않으면 `401 ADMIN_LOGIN_FAILED`다.
 - 이어서 실패해 [로그인이 거부된 동안](../docs/도메인모델-user.md)에는 맞는 비밀번호에도 같은 401로 답한다.
 
+로컬에서는 스크립트로 관리자의 access token을 받는다(`jq` 필요). `KACHI_ADMIN_LOGIN_ID`, `KACHI_ADMIN_PASSWORD`, `KACHI_SERVICE_TOKEN_GATEWAY`를 셸, `.env.local`, `.env` 순서로 찾는다.
+
+```sh
+TOKEN="$(./scripts/admin-token.sh)"
+```
+
 활성 키워드 조회 — collector-service·ai-service가 호출한다:
 
 ```http
