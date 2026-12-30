@@ -287,6 +287,7 @@ enabled 구독의 채널 중 그 사용자의 `ACTIVE` 바인딩이 있는 채�
 
 `limit`은 사용자 수이고 한 사용자의 항목은 모두 한 페이지에 들어간다.
 `cursor`에는 앞 페이지의 `nextCursor`를 보내고, `nextCursor`가 `null`이면 마지막 페이지다.
+페이지를 나눠 읽는 동안 `cursor` 앞쪽의 사용자가 새로 구독하면 그 조회에는 나오지 않는다.
 페이지의 사용자가 모두 `ACTIVE` 바인딩이 없으면 `recipients`가 비어 있어도 `nextCursor`가 있다.
 `userId` 순서는 UUID 16바이트의 부호 없는 바이트 순이다.
 
@@ -520,6 +521,8 @@ printf %s "$token" | openssl dgst -sha256 -r | cut -d ' ' -f 1
 ./scripts/app.sh user-service start
 ```
 
+종료 신호를 받으면 새 요청을 받지 않고, 처리 중인 요청이 끝나기를 30초까지 기다린다.
+
 Health check:
 
 ```sh
@@ -531,7 +534,3 @@ curl "http://localhost:8080/actuator/health"
 ```sh
 ./gradlew :user-service:test
 ```
-
-## 관련 문서
-
-- [user-service 운영 기본 설정](../docs/decisions/007-user-service-운영성-기본설정.md)

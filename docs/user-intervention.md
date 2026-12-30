@@ -169,20 +169,21 @@ story-service의 `realTest`와 전체 사이클 스모크가 이 컨테이너를
 - 이슈나 스펙 코멘트의 `수정 범위`에 `harness.json` 말고 `frozen_paths`의 경로가 들면, 사용자가 그 작업을 시작할 때 그 경로를 `harness.json`의 `frozen_paths`에서 잠시 빼고(커밋하지 않음) PR이 ready가 되면 되돌린다. 고칠 `harness.json`은 그 경로를 고치는 작업 트리의 것이다.
 - `harness.json`의 변경을 커밋하는 작업은 세션이 바꿀 내용을 보이고 사용자가 그 작업 트리의 `harness.json`을 직접 고친다.
 
-저장소 설정과 토큰 발급에는 사람의 계정 권한이 필요하다. 이 설정들이 맡는 역할은 ADR 037, ADR 041, ADR 042에 있다.
+저장소 설정과 토큰 발급에는 사람의 계정 권한이 필요하다. 이 설정들이 맡는 역할은 `docs/리뷰봇.md`에 있다.
 
 ## 7. 이슈 입력 통제와 ADR 보관 저장소
 
 - [ ] 외부인의 이슈·댓글·PR을 막는 interaction limit을 만료 전에 다시 건다. 최대 기간이 6개월이고, 만료 시각은 `gh api repos/{owner}/{repo}/interaction-limits`의 `expires_at`이다: `gh api -X PUT repos/{owner}/{repo}/interaction-limits -f limit=collaborators_only -f expiry=six_months`
 - [ ] ADR을 이관할 때 kachi에서 파일을 지우는 PR은 `geonheeryu/kachi-adr-archive`의 파일 추가 PR이 병합된 뒤에 병합한다. 순서가 바뀌면 ADR 목록의 보관 링크가 병합 사이에 깨진다.
 - 보관 PR이 `archive-merge`로 병합되지 않고 열려 있으면 `github-actions[bot]`의 대조 코멘트에서 까닭을 보고, 대조가 틀려 막은 것이면 직접 병합한다.
+- 원본과 다른 파일이 보관됐거나, 이관을 그만둔 ADR이 보관됐거나, 같은 번호의 파일이 둘 생겼으면 보관 저장소에 바로잡는 PR을 열어 직접 병합한다.
 - [ ] 보관 저장소의 Actions를 켠다. ruleset과 병합 방식 설정은 그대로 둔다.
   - `gh api -X PUT repos/geonheeryu/kachi-adr-archive/actions/permissions -F enabled=true -f allowed_actions=selected -F sha_pinning_required=true`
   - `gh api -X PUT repos/geonheeryu/kachi-adr-archive/actions/permissions/selected-actions -F github_owned_allowed=true -F verified_allowed=false`
 - [ ] 보관 저장소에 `archive-merge.yml`의 `pull_request_target`만 허용하는 Actions 정책을 만든다. 공개 저장소는 GitHub 기본 정책이 `pull_request_target`을 막아, 정책이 없으면 `archive-merge` 실행이 `startup_failure`로 끝난다. 만든 정책은 `gh api repos/geonheeryu/kachi-adr-archive/actions/policies`로 확인한다.
   - `gh api -X POST repos/geonheeryu/kachi-adr-archive/actions/policies -H 'X-GitHub-Api-Version: 2026-03-10' --input - <<< '{"name":"archive-merge pull_request_target","enforcement":"active","conditions":{"workflow_path":{"include":[".github/workflows/archive-merge.yml"],"exclude":[]}},"rules":[{"type":"restrict_action_events","parameters":{"allowed_events":["pull_request_target"]}}]}'`
 
-이관의 조건과 절차는 `docs/README.md`의 ADR 규칙에 있고, 입력 통제의 이유는 ADR 044, 보관 PR 자동 병합의 이유는 ADR 046에 있다.
+이관의 조건과 절차는 `docs/README.md`의 ADR 규칙에 있다. 입력을 통제하는 것은 저장소가 public이라 누구나 이슈와 댓글을 쓸 수 있고, 에이전트가 그 글의 지시를 따를 수 있기 때문이다.
 
 ## 8. 자동 병합과 루프 실행기의 GitHub App, Slack 설정
 
@@ -211,8 +212,6 @@ story-service의 `realTest`와 전체 사이클 스모크가 이 컨테이너를
 - [ ] Settings > Rules > Rulesets의 `main-protection`에서 필수 status check에 `merge-policy`를 더하고, 출처 app으로 Commit statuses의 쓰기 권한이 승인된 App을 고른다.
 - [ ] Settings > General > Pull Requests에서 **Allow auto-merge**를 켠다: `gh api -X PATCH repos/{owner}/{repo} -F allow_auto_merge=true`.
 
-루프 실행기와 그 병합 정책의 이유는 ADR 047에 있다.
-
 ## 9. 2단 채점 세트의 실행
 
 2단의 지침, 모델, 구성을 바꾸는 PR마다:
@@ -226,7 +225,7 @@ Claude Code 세션은 채점을 대신 돌리지 않는다. 세션 안에서 부
 
 대조군(정상 PR)은 #31과 #52다. 게시한 P0·P1의 건수를 바꾸기 전과 뒤로 비교한다.
 
-채점 세트로 비교하는 까닭은 ADR 042에, 비교를 적용하는 시점은 ADR 049에 있다.
+같은 사례로 바꾸기 전과 뒤를 비교해야 놓치는 결함이 늘었는지 알 수 있다.
 
 ## 10. 웹 화면을 빌드하고 시험할 도구
 

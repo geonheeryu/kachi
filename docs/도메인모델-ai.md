@@ -98,6 +98,7 @@ ai-service가 요약 대상으로 추적하는 story의 상태다. 요약 시점
 _Entity_
 
 story에 붙은 기사의 사본이다.
+같은 제목인지는 기사를 기록할 때 판정하고, story가 병합돼도 다시 판정하지 않는다.
 
 #### 속성(Attributes)
 
@@ -125,7 +126,7 @@ story에 붙은 기사의 사본이다.
 
 _Value Object_
 
-- `value`: 공백, 따옴표, 대소문자를 없앤 제목. Google 기사는 제목 끝의 매체 이름도 뗀다, `of(source, title)`
+- `value`: 공백, 따옴표, 대소문자를 없앤 제목. Google 기사는 제목 끝의 매체 이름도 뗀다. 숫자의 부호와 소수점은 남긴다, `of(source, title)`
 
 ### story 식별자(StoryId)
 
@@ -330,6 +331,8 @@ _Value Object_
 ## LLM 호출 단위
 
 `domain/llm`의 enum이 어느 규격의 어느 제공자·모델을 어느 용도로 부르는지 정한다. 주소·키·시간·후보 순서만 yaml이다.
+
+후보가 실패하면 실패의 종류와 관계없이 다음 후보를 부르고, 한 요청에서 후보 하나는 한 번만 부른다. 서킷, cooldown, hold의 상태는 인스턴스마다 따로 갖는다.
 
 ### API 규격(LlmApi)
 

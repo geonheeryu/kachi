@@ -9,7 +9,7 @@ kachi에서 가장 비싼 실수는 둘이다. 알림이 한 수신자에게 두
 - **중복 발송**: 같은 알림이 한 수신자에게 두 번 나갈 수 있는 변경. 다음이 여기에 든다
   - 멱등 가드 네 층(`docs/알림-멱등-가드.md`) 가운데 하나를 지우는 것. ①은 Redis 키 `notification:request:{requestId}`와 Mongo unique index `ux_notifications_request_id` 둘이다
   - 층마다 키를 만드는 식별자를 바꾸는 것. ①·④는 `requestId`, ②·③은 `notificationId`다
-  - routing의 `requestId`(`RoutingRequestId`)와 `eventKey`(`RoutingEventKey`)의 구성 요소를 바꾸는 것. 두 키는 이벤트와 수신자, 채널만으로 정해진다(ADR 035 멱등 키). 같은 알림이 다른 키를 받으면 중복 발송이 되고, 다른 알림이 같은 키를 받으면 유실된다
+  - routing의 `requestId`(`RoutingRequestId`)와 `eventKey`(`RoutingEventKey`)의 구성 요소를 바꾸는 것. 두 키는 이벤트와 수신자, 채널만으로 정해진다. 같은 알림이 다른 키를 받으면 중복 발송이 되고, 다른 알림이 같은 키를 받으면 유실된다
   - ④의 TTL(`kachi.notification.dispatch.idempotency-key-ttl`, 24h)을 줄이거나 ④에 그보다 짧은 TTL(예: `dedupe-ttl`)을 쓰는 것
 - **오발송**: 요청의 `recipientId`·`channel`과 다른 수신자나 채널로, 또는 그 둘로 조회하지 않은 주소로 알림이 나갈 수 있는 변경
 - **성공 전 확정**: 성공을 뜻하는 상태(outbox `PUBLISHED`, 알림 `SENT`)나 발행 완료를 전제로 한 진행 표시(routing 커서)를, 성공을 확인하기 전에 저장하거나 성공이 아닌 결과를 받고 저장하는 것. sent 가드를 잡는 위치는 `notification-core/REVIEW.md`가 다룬다
@@ -20,7 +20,7 @@ kachi에서 가장 비싼 실수는 둘이다. 알림이 한 수신자에게 두
 - **비밀 값**: 실제 비밀 값(토큰, 비밀번호, 개인 키, 설정에 넣는 webhook 주소)을 코드, 커밋되는 설정, 문서에 넣거나 로그에 남기는 것. 프로파일과 무관하게 설정의 기본값(`${VAR:값}`)도 여기에 든다. 테스트 소스셋(`src/test` 등)에서 테스트용으로 만든 값은 해당하지 않는다
   - 사용자 채널 바인딩의 주소(webhook 주소 포함)는 이 항목이 아니라 "채널 주소 노출"을 따른다
 - **역할 분기**: 발송 경로(notification-routing, notification-service, notification-core, notification-worker)에서 받을 사람이 정해진 뒤 특정 `recipientId` 값이나 역할(관리자 등)에 따라 처리를 나누는 것. 발송 경로의 입력은 수신자, 채널, 주소, 내용뿐이다(`AGENTS.md` 구조 규칙)
-  - routing이 이벤트 종류로 받을 사람을 고르는 단계(격리 알림의 `findAdmins`, ADR 025)와 알림 식별자로 하는 멱등·상태 처리는 해당하지 않는다
+  - routing이 이벤트 종류로 받을 사람을 고르는 단계(격리 알림의 `findAdmins`)와 알림 식별자로 하는 멱등·상태 처리는 해당하지 않는다
 
 ## P1로 지적하는 것
 
@@ -29,7 +29,7 @@ kachi에서 가장 비싼 실수는 둘이다. 알림이 한 수신자에게 두
 - **계약 짝 맞춤**: `*-contract` 모듈 필드의 이름이나 의미를 바꾸면서, 그 계약의 생산자나 소비자 가운데 하나라도 같은 PR에서 맞추지 않은 것. 옛 메시지와의 호환이 없다는 것은 지적하지 않는다
 - **채널 주소 노출**: 채널 주소 원문이 남는 코드를 새로 넣는 것
   - user-service: 채널 주소 원문(`ChannelAddress.value`)을 로그에 넣는 것(`docs/도메인모델-user.md` 채널 주소)
-  - notification 모듈: 채널 주소가 Kafka 메시지, 로그, 실패 사유(`failureReason`), Mongo 문서에 남는 것(ADR 025, ADR 028). worker의 Redis 주소 캐시는 ADR 028이 정한 작업 기억이라 해당하지 않는다. 그 자리(윗줄 주석이나 KDoc)에 `ADDRESS-EXPOSURE` 마커를 단 것은 P1이 아니라 질문으로 낸다
+  - notification 모듈: 채널 주소가 Kafka 메시지, 로그, 실패 사유(`failureReason`), Mongo 문서에 남는 것. worker의 Redis 주소 캐시는 발송하려고 잠시 두는 값이라 해당하지 않는다. 그 자리(윗줄 주석이나 KDoc)에 `ADDRESS-EXPOSURE` 마커를 단 것은 P1이 아니라 질문으로 낸다
 - **테스트 무력화**: 테스트나 테스트 빌드 설정에 고정 시간 대기(`Thread.sleep`, `delay`), 실패 시 재실행, 건너뛰기(`@Disabled`, 새 `assumeTrue`)를 넣는 것(`docs/테스트전략.md` flaky 테스트). deadline이 있는 루프에서 조건을 확인하며 기다리는 대기(e2e-test `NotificationStore.awaitStatus`의 모양)는 해당하지 않는다
 
 ## 지적하지 않는 것

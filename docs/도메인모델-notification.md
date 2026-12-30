@@ -16,6 +16,8 @@ notification-routing(fan-out)은 자기 도메인과 유스케이스를 갖는 �
 _Aggregate Root_
 
 알림 요청 한 건의 접수와 worker 발송 상태를 표현한다.
+수집 시각은 발송 메시지에 싣지 않고, worker가 저장된 알림에서 읽는다.
+재발송은 새 알림, 그 outbox, 원래 알림의 `resendCount`를 한 트랜잭션에 저장한다.
 
 #### 속성(Attributes)
 
@@ -110,7 +112,7 @@ _Enum_
 _Enum_
 
 - `SLACK`, `DISCORD`, `TELEGRAM`: 실발송 채널
-- `SMS`, `KAKAO`, `EMAIL`: 실발송 없이 더미 서버와 연동하는 채널
+- `SMS`, `KAKAO`, `EMAIL`: 실제로 보내지 않고 worker 안의 mock sender가 처리하는 채널
 
 ### 알림 식별자(NotificationId)
 
@@ -126,6 +128,7 @@ _Aggregate Root_
 
 요청 접수와 worker용 dispatch message 발행 사이의 유실을 막는 발행 보장 대기열이다.
 같은 트랜잭션에서 notification과 outbox를 함께 commit한 뒤, 폴링이 broker로 발행한다.
+발행 예외는 종류로 나누지 않고 모두 재시도 한도까지 다시 시도한다.
 
 #### 속성(Attributes)
 
