@@ -38,7 +38,7 @@ management:
         include: health,prometheus
   metrics:
     enable:
-      # HTTP client 지표를 켜지 않는 규칙(docs/모니터링.md의 "지표 추가 규칙")
+      # 끄는 근거(호출한 경로가 지표의 tag에 실림)
       "[http.client.requests]": false
 
 kachi:

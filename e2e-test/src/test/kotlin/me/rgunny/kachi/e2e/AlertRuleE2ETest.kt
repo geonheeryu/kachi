@@ -5,6 +5,7 @@ import me.rgunny.kachi.e2e.support.aging
 import me.rgunny.kachi.e2e.support.constant
 import me.rgunny.kachi.e2e.support.counter
 import me.rgunny.kachi.e2e.support.gauge
+import me.rgunny.kachi.e2e.support.gaugeAcrossOutage
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
 import kotlin.test.assertEquals
@@ -107,6 +108,19 @@ class AlertRuleE2ETest : KachiObservabilityE2ETestBase() {
             uptime(GATEWAY) to gauge { if (it < 26) 7200 + it * 60 else if (it == 26) null else (it - 27) * 60 + 30 }
         )
 
+        /** gateway가 25분 45초에 다시 뜨고, 부팅 중의 수집이 한 번 실패한 뒤 앞과 같은 횟수([failures])만큼 실패한 상황을 만드는 함수. */
+        fun browserFailuresAroundQuickRestart(failures: Int) = mapOf(
+            browserRequest(502) to gauge { if (it < 24 || it == 26) null else failures },
+            uptime(GATEWAY) to gauge { if (it < 26) 7200 + it * 60 else if (it == 26) null else (it - 27) * 60 + 75 }
+        )
+
+        /** 천 번 성공한 gateway가 Prometheus와 함께 20분에 멈췄다가 23분에 다시 떠 [failures]번 실패한 상황을 만드는 함수. */
+        fun browserFailuresAfterOutage(failures: Int) = mapOf(
+            browserRequest(200) to gaugeAcrossOutage { if (it <= 20) 1000 else if (it < 23) null else 1 },
+            browserRequest(502) to gaugeAcrossOutage { if (it < 23) null else failures },
+            uptime(GATEWAY) to gaugeAcrossOutage { if (it <= 20) 7200 + it * 60 else if (it < 23) null else (it - 23) * 60 + 30 }
+        )
+
         fun uptime(service: String) = "process_uptime_seconds{$service}"
 
         fun providerFailure(provider: String) = "kachi_collector_provider_call_total{result=\"failed\",provider=\"$provider\"}"
@@ -198,6 +212,10 @@ class AlertRuleE2ETest : KachiObservabilityE2ETestBase() {
             AlertRuleCase("kachi-browser-request-failing", "다섯 번 실패하고 다시 뜸", browserFailuresAroundRestart(before = 5, after = 0), 33, ONE_ALERT),
             AlertRuleCase("kachi-browser-request-failing", "다시 뜨기 전에 세 번, 뒤에 두 번 실패함", browserFailuresAroundRestart(before = 3, after = 2), 33, ONE_ALERT),
             AlertRuleCase("kachi-browser-request-failing", "다시 뜨기 전에 두 번, 뒤에 두 번 실패함", browserFailuresAroundRestart(before = 2, after = 2), 33, QUIET),
+            AlertRuleCase("kachi-browser-request-failing", "빨리 다시 떠 앞뒤로 세 번씩 실패함", browserFailuresAroundQuickRestart(failures = 3), 33, ONE_ALERT),
+            AlertRuleCase("kachi-browser-request-failing", "빨리 다시 떠 앞뒤로 두 번씩 실패함", browserFailuresAroundQuickRestart(failures = 2), 33, QUIET),
+            AlertRuleCase("kachi-browser-request-failing", "Prometheus와 함께 다시 떠 스무 번 실패함", browserFailuresAfterOutage(failures = 20), 26, ONE_ALERT),
+            AlertRuleCase("kachi-browser-request-failing", "Prometheus와 함께 다시 떠 네 번 실패함", browserFailuresAfterOutage(failures = 4), 26, QUIET),
             AlertRuleCase("kachi-browser-request-failing", "오래전에 실패했고 Prometheus가 지표를 처음 읽음", oldBrowserFailures { it >= 39 }, 41, QUIET),
 
             AlertRuleCase("kachi-dispatch-dead", "DEAD로 끝난 뒤 첫 scrape", mapOf(DISPATCH_DEAD to onceAt(20)), 21, listOf(mapOf("channel" to "SLACK"))),

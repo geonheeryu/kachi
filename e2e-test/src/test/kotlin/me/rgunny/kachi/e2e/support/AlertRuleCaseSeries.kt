@@ -15,6 +15,9 @@ fun gauge(valueAt: (Int) -> Number?): String {
     }
 }
 
+/** Prometheus가 멈춘 동안(null)의 값이 없고, 다시 떠도 끊겼다는 표시를 쓰지 않은 시계열을 만드는 함수. */
+fun gaugeAcrossOutage(valueAt: (Int) -> Number?): String = gauge(valueAt).replace("stale", "_")
+
 /** 분마다 늘어나는 양을 쌓아 counter의 값으로 바꾸는 함수. */
 fun counter(increaseAt: (Int) -> Int): String {
     val values = (0 until MINUTES).runningFold(0) { total, minute -> total + increaseAt(minute) }
