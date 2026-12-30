@@ -1,7 +1,7 @@
 package me.rgunny.kachi.gateway.config
 
 import me.rgunny.kachi.gateway.adapter.inbound.web.security.CsrfDeniedHandler
-import me.rgunny.kachi.gateway.adapter.inbound.web.security.RevokeTokenLogoutHandler
+import me.rgunny.kachi.gateway.adapter.inbound.web.security.EndLoginSessionLogoutHandler
 import me.rgunny.kachi.gateway.adapter.inbound.web.session.SessionCsrfTokenRepository
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
@@ -18,7 +18,7 @@ import org.springframework.security.web.authentication.logout.HttpStatusReturnin
 @Configuration
 class SecurityConfig(
     private val csrfDeniedHandler: CsrfDeniedHandler,
-    private val revokeTokenLogoutHandler: RevokeTokenLogoutHandler
+    private val endLoginSessionLogoutHandler: EndLoginSessionLogoutHandler
 ) {
 
     @Bean
@@ -30,7 +30,7 @@ class SecurityConfig(
             csrf { csrfTokenRepository = SessionCsrfTokenRepository() }
             logout {
                 logoutUrl = "/logout"
-                addLogoutHandler(revokeTokenLogoutHandler)
+                addLogoutHandler(endLoginSessionLogoutHandler)
                 logoutSuccessHandler = HttpStatusReturningLogoutSuccessHandler(HttpStatus.NO_CONTENT)
             }
             exceptionHandling { accessDeniedHandler = csrfDeniedHandler }

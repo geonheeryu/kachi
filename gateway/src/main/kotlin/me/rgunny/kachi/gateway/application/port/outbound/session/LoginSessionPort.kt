@@ -5,7 +5,8 @@ import me.rgunny.kachi.gateway.domain.LoginTokens
 /**
  * 세션에 보관한 토큰을 읽고 바꾸는 출력 포트.
  *
- * 다른 요청이 바꾼 값을 읽도록 부를 때마다 저장소에 접근하고, 함수마다 한 번에 끝나 다른 요청이 끼어들지 못한다.
+ * 다른 요청이 바꾼 값을 읽도록 부를 때마다 저장소에 접근한다.
+ * 함수 하나가 저장소를 읽고 쓰는 사이에 다른 요청이 끼어들지 못한다.
  */
 interface LoginSessionPort {
 

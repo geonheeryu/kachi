@@ -33,18 +33,18 @@ class AccessTokenRelayIntegrationTest : GatewayIntegrationTest() {
         issueNext()
         val gate = holdAuthResponse()
 
-        // 1. 한 요청의 재발급이 답을 기다리는 동안 나머지 요청이 lock을 얻지 못하고 기다리게 한다.
+        // 1. 한 요청의 재발급이 답을 기다리는 동안 나머지 요청이 lock을 시도하게 한다.
         val first = CompletableFuture.supplyAsync { send("GET", "/api/v1/me", headers) }
         assertTrue(userService.awaitAuthReceived())
         clock.clearReads()
-        val others = List(9) { CompletableFuture.supplyAsync { send("GET", "/api/v1/me", headers) } }
+        val others = List(WAITING_REQUESTS) { CompletableFuture.supplyAsync { send("GET", "/api/v1/me", headers) } }
         assertTrue(clock.awaitReads(READS_UNTIL_WAITING))
 
         // 2. 재발급이 끝나면 모두 그 토큰으로 전달한다.
         gate.countDown()
         val statuses = (others + first).map { it.get(10, TimeUnit.SECONDS).statusCode() }
 
-        assertEquals(List(10) { 200 }, statuses)
+        assertEquals(List(WAITING_REQUESTS + 1) { 200 }, statuses)
         val refresh = userService.authReceived.single()
         assertEquals("/api/v1/internal/auth/token/refresh", refresh.uri)
         assertEquals("""{"refreshToken":"refresh-1"}""", refresh.body)
@@ -155,7 +155,13 @@ class AccessTokenRelayIntegrationTest : GatewayIntegrationTest() {
 
     private companion object {
 
-        /** 요청 하나가 lock을 얻지 못하고 기다리기 시작할 때까지 시계를 읽는 횟수(기한, 만료 확인, 제한 시간 확인). */
-        const val READS_UNTIL_WAITING = 3
+        const val WAITING_REQUESTS = 9
+
+        /**
+         * 적어도 한 요청이 lock을 얻지 못하고 기다리기 시작했음을 보이는 시계 읽기 횟수.
+         *
+         * 요청은 lock을 시도하기 전에 시계를 두 번(기한, 만료 확인) 읽는다.
+         */
+        const val READS_UNTIL_WAITING = WAITING_REQUESTS * 2 + 1
     }
 }

@@ -12,7 +12,7 @@ import org.springframework.stereotype.Component
  * 로그아웃한 브라우저의 로그인 세션을 끝내는 handler.
  */
 @Component
-class RevokeTokenLogoutHandler(
+class EndLoginSessionLogoutHandler(
     private val logoutUseCase: LogoutUseCase
 ) : LogoutHandler {
 
