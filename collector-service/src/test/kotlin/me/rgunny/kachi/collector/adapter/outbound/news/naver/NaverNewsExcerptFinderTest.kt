@@ -23,8 +23,8 @@ import reactor.core.publisher.Mono
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
 
-@DisplayName("NaverNewsExcerptAdapter")
-class NaverNewsExcerptAdapterTest {
+@DisplayName("NaverNewsExcerptFinder")
+class NaverNewsExcerptFinderTest {
 
     private val registry = SimpleMeterRegistry()
     private val title = NewsTitle.of("이란, 호르무즈 봉쇄 경고")
@@ -129,7 +129,7 @@ class NaverNewsExcerptAdapterTest {
             clientSecret = "client-secret"
         )
 
-        return NaverNewsConfig().naverNewsExcerptAdapter(
+        return NaverNewsConfig().naverNewsExcerptFinder(
             naverNewsSearchClient = client,
             properties = CollectorTestFixture.naverNewsProperties(),
             metrics = CollectorMetrics(registry)

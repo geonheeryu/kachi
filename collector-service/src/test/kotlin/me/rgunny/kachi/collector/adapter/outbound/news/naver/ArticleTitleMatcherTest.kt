@@ -22,6 +22,8 @@ class ArticleTitleMatcherTest {
                 "\"NVIDIA\" 실적 발표 | “nvidia” 실적발표",
                 "코스피 1,500 돌파 | 코스피 1500 돌파",
                 "유가 2.5% 상승 | 유가 2.5% 상승…",
+                "코스피 - 코스닥 동반 상승 | 코스피–코스닥 동반 상승",
+                "금리 −3% | 금리 -3%",
                 "트럼프 대통령이 이란과 다시 협상할 수 있다고 말했다 | 트럼프 대통령이 이란과 다시 협상할 수..."
             ]
         )
@@ -36,12 +38,16 @@ class ArticleTitleMatcherTest {
             value = [
                 "유가 2.5% 상승 | 유가 25% 상승",
                 "금리 +3% | 금리 -3%",
+                "금리 −3% | 금리 3%",
+                "코스피 ▲3% | 코스피 ▼3%",
+                "코스피 1%↑ 마감 | 코스피 1%↓ 마감",
+                "신용등급 A+ | 신용등급 A-",
                 "이란, 호르무즈 봉쇄 경고 | 이란, 호르무즈 봉쇄 경고 철회",
                 "이란 협상 재개 | 이란...",
                 "?! | ..."
             ]
         )
-        @DisplayName("숫자의 부호와 소수점, 뒤에 이어지는 말이 다르거나 줄인 제목이 짧으면 다른 제목이다")
+        @DisplayName("부호와 화살표와 소수점, 뒤에 이어지는 말이 다르거나 줄인 제목이 짧으면 다른 제목이다")
         fun rejectDifferentTitle(title: String, naverTitle: String) {
             assertFalse(ArticleTitleMatcher.matches(title, naverTitle))
         }

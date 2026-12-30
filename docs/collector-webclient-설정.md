@@ -186,7 +186,7 @@ Google 응답 변환 기준:
 | `start` | `1` | 첫 페이지부터 수집한다. |
 | `sort` | `date` | 최신 뉴스 수집을 우선한다. |
 | `request-interval` | `100ms` | 이 간격마다 요청을 하나까지 보낸다. 2027-01-25부터 초당 20건을 넘는 요청이 거절되고, 31건을 0.1초 간격으로 보낸 측정에서는 거절이 없었다. |
-| `excluded-press-codes` | `["077", "091"]` | 수집하지 않는 언론사 코드다. 사진 설명을 기사로 내는 언론사를 넣는다. |
+| `excluded-press-codes` | `["077", "091"]` | 기사도 발췌문도 받지 않는 언론사 코드다. 사진 설명을 기사로 내는 언론사를 넣는다. |
 | `max-in-memory-size` | `524288` | JSON body 역직렬화에 512KB 상한을 둔다. |
 
 Naver 응답 변환 기준:
@@ -195,6 +195,7 @@ Naver 응답 변환 기준:
 - URL은 `originallink`를 우선 사용하고, 없으면 `link`를 사용한다.
 - `pubDate`는 RFC 1123 형식으로 파싱하고, 실패하면 그 item을 제외한다.
 - `link`의 언론사 코드가 `excluded-press-codes`에 있는 item을 제외한다.
+  - 제목으로 발췌문을 찾을 때도 그 언론사의 기사는 쓰지 않는다.
   - 언론사 코드는 `n.news.naver.com/mnews/article/{oid}/{aid}`의 `oid`다.
   - `link`가 없거나 형식이 다른 item은 언론사로 거르지 않는다.
 

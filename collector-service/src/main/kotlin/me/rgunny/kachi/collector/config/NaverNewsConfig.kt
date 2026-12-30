@@ -4,9 +4,9 @@ import io.netty.channel.ChannelOption
 import io.netty.handler.timeout.ReadTimeoutHandler
 import io.netty.handler.timeout.WriteTimeoutHandler
 import me.rgunny.kachi.collector.adapter.monitoring.CollectorMetrics
-import me.rgunny.kachi.collector.adapter.outbound.news.MeteredNewsExcerptAdapter
+import me.rgunny.kachi.collector.adapter.outbound.news.MeteredNewsExcerptFinder
 import me.rgunny.kachi.collector.adapter.outbound.news.MeteredNewsProvider
-import me.rgunny.kachi.collector.adapter.outbound.news.naver.NaverNewsExcerptAdapter
+import me.rgunny.kachi.collector.adapter.outbound.news.naver.NaverNewsExcerptFinder
 import me.rgunny.kachi.collector.adapter.outbound.news.naver.NaverNewsSearchClient
 import me.rgunny.kachi.collector.adapter.outbound.news.naver.NaverNewsSearchProvider
 import me.rgunny.kachi.collector.adapter.outbound.news.naver.NaverNewsSettings
@@ -83,15 +83,15 @@ class NaverNewsConfig {
         name = ["enabled"],
         havingValue = "true"
     )
-    fun naverNewsExcerptAdapter(
+    fun naverNewsExcerptFinder(
         naverNewsSearchClient: NaverNewsSearchClient,
         properties: NaverNewsProperties,
         metrics: CollectorMetrics
     ): NewsExcerptPort {
-        return MeteredNewsExcerptAdapter(
-            delegate = NaverNewsExcerptAdapter(
+        return MeteredNewsExcerptFinder(
+            delegate = NaverNewsExcerptFinder(
                 client = naverNewsSearchClient,
-                pressFilter = NaverPressFilter(properties.excludedPressCodes.toSet())
+                pressFilter = pressFilter(properties)
             ),
             metrics = metrics
         )
@@ -119,11 +119,15 @@ class NaverNewsConfig {
                     start = properties.start,
                     sort = properties.sort
                 ),
-                pressFilter = NaverPressFilter(properties.excludedPressCodes.toSet()),
+                pressFilter = pressFilter(properties),
                 metrics = metrics
             ),
             metrics = metrics
         )
+    }
+
+    private fun pressFilter(properties: NaverNewsProperties): NaverPressFilter {
+        return NaverPressFilter(properties.excludedPressCodes.toSet())
     }
 
     /**

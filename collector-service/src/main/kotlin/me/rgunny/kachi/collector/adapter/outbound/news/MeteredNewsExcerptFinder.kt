@@ -11,7 +11,7 @@ import me.rgunny.kachi.collector.domain.NewsTitle
 /**
  * 발췌문 조회의 결과를 [CollectorMetrics]로 세는 [NewsExcerptPort] Decorator.
  */
-class MeteredNewsExcerptAdapter(
+class MeteredNewsExcerptFinder(
     private val delegate: NewsExcerptPort,
     private val metrics: CollectorMetrics
 ) : NewsExcerptPort {

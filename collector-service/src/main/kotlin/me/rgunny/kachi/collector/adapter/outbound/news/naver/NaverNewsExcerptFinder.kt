@@ -10,7 +10,7 @@ import me.rgunny.kachi.collector.domain.NewsTitle
 /**
  * 제목으로 Naver 뉴스를 검색해 발췌문을 찾는 출력 포트 구현.
  */
-class NaverNewsExcerptAdapter(
+class NaverNewsExcerptFinder(
     private val client: NaverNewsSearchClient,
     private val pressFilter: NaverPressFilter
 ) : NewsExcerptPort {
