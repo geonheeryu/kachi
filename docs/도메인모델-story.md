@@ -163,13 +163,13 @@ _Value Object_
 3. 요청 가운데 그 story의 기사가 아닌 것은 `NOT_IN_STORY`다. 남은 요청 기사로 아래를 본다.
 4. `autoSplitDisabled`면 `AUTO_SPLIT_DISABLED`다.
 5. 남은 요청 기사가 story의 기사 전부면 `ALL_ARTICLES`다.
-6. 요청 기사들의 centroid와 남는 기사들의 centroid의 코사인이 θ_high 이상이면 `TOO_SIMILAR`이고, 미만이면 옮긴다.
+6. 요청 기사들과 남는 기사들의 기사 쌍 평균 코사인이 θ_high 이상이면 `TOO_SIMILAR`이고, 미만이면 옮긴다.
 
 ### 분리 거절 사유(SplitRejectionReason)
 
 _Enum_
 
-- `TOO_SIMILAR`: 두 centroid의 코사인이 θ_high 이상이다
+- `TOO_SIMILAR`: 요청 기사들과 남는 기사들의 기사 쌍 평균 코사인이 θ_high 이상이다
 - `ALL_ARTICLES`: 요청이 story의 기사 전부다
 - `AUTO_SPLIT_DISABLED`: 운영자가 병합한 story다
 - `STORY_CLOSED`: story가 닫혔다
@@ -184,6 +184,7 @@ _Value Object_
 
 - `model`: `EmbeddingModel`, `values`: 벡터. 차원은 모델이 정한다
 - `cosine(other)`: 코사인 유사도. 같은 모델끼리만. 부동소수 오차로 범위를 벗어난 값은 -1과 1로 자른다
+- `meanPairCosine(other)`: 두 묶음 사이 벡터 쌍 코사인의 산술 평균. 두 평균 임베딩의 내적으로 계산하고, 묶음의 벡터는 단위 벡터여야 한다
 - `meanWith(other, weight, otherWeight)`: 가중 평균. centroid 증분 갱신과 병합에 쓴다
 - `static meanOf(embeddings)`: 산술 평균. 분리 뒤 centroid와 분리 판정이 함께 쓴다. 빈 목록은 실패한다
 - 벡터와 모델이 한 타입에 있어, 다른 모델의 벡터를 평균하는 실수를 타입이 막는다
