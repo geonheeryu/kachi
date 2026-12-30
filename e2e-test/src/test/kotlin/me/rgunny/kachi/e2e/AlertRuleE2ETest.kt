@@ -101,6 +101,12 @@ class AlertRuleE2ETest : KachiObservabilityE2ETestBase() {
             uptime(GATEWAY) to gauge { if (read(it)) 7200 + it * 60 else null }
         )
 
+        /** 24분에 [before]번 실패한 gateway가 26분에 꺼지고 27분에 다시 떠 28분에 [after]번 실패한 상황을 만드는 함수. */
+        fun browserFailuresAroundRestart(before: Int, after: Int) = mapOf(
+            browserRequest(502) to gauge { if (it in 24..25) before else if (it >= 28 && after > 0) after else null },
+            uptime(GATEWAY) to gauge { if (it < 26) 7200 + it * 60 else if (it == 26) null else (it - 27) * 60 + 30 }
+        )
+
         fun uptime(service: String) = "process_uptime_seconds{$service}"
 
         fun providerFailure(provider: String) = "kachi_collector_provider_call_total{result=\"failed\",provider=\"$provider\"}"
@@ -189,6 +195,9 @@ class AlertRuleE2ETest : KachiObservabilityE2ETestBase() {
             AlertRuleCase("kachi-browser-request-failing", "처음 생긴 시계열이 이미 다섯 번 실패함", mapOf(browserRequest(502) to appearedWith(5), uptime(GATEWAY) to aging()), 40, ONE_ALERT),
             AlertRuleCase("kachi-browser-request-failing", "뜨자마자 다섯 번 실패함", mapOf(browserRequest(502) to appearedWith(5), uptime(GATEWAY) to gauge { if (it < 39) null else (it - 39) * 60 + 30 }), 40, ONE_ALERT),
             AlertRuleCase("kachi-browser-request-failing", "오래전에 실패했고 지표를 6분 동안 읽지 못함", oldBrowserFailures { it !in 28..33 }, 42, QUIET),
+            AlertRuleCase("kachi-browser-request-failing", "다섯 번 실패하고 다시 뜸", browserFailuresAroundRestart(before = 5, after = 0), 33, ONE_ALERT),
+            AlertRuleCase("kachi-browser-request-failing", "다시 뜨기 전에 세 번, 뒤에 두 번 실패함", browserFailuresAroundRestart(before = 3, after = 2), 33, ONE_ALERT),
+            AlertRuleCase("kachi-browser-request-failing", "다시 뜨기 전에 두 번, 뒤에 두 번 실패함", browserFailuresAroundRestart(before = 2, after = 2), 33, QUIET),
             AlertRuleCase("kachi-browser-request-failing", "오래전에 실패했고 Prometheus가 지표를 처음 읽음", oldBrowserFailures { it >= 39 }, 41, QUIET),
 
             AlertRuleCase("kachi-dispatch-dead", "DEAD로 끝난 뒤 첫 scrape", mapOf(DISPATCH_DEAD to onceAt(20)), 21, listOf(mapOf("channel" to "SLACK"))),
