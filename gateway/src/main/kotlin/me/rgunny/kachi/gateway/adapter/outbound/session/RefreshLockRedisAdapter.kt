@@ -33,7 +33,7 @@ class RefreshLockRedisAdapter(
         /**
          * lock을 쥔 gateway가 멈췄을 때 풀리는 시간.
          *
-         * lock을 쥔 요청이 하는 일(토큰 읽기, 재발급, 토큰 저장)의 제한 시간을 더한 9초보다 짧으면 두 요청이 같은 refresh token을 써서 로그인이 풀린다.
+         * lock을 쥔 요청이 하는 일(토큰 읽기, 재발급, 토큰 저장)의 제한 시간을 더한 값보다 짧으면 두 요청이 같은 refresh token을 써서 로그인이 풀린다.
          */
         internal val LOCK_TTL: Duration = Duration.ofSeconds(20)
 

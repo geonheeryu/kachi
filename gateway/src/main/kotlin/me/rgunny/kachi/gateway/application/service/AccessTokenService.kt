@@ -95,7 +95,11 @@ class AccessTokenService(
 
     companion object {
 
-        /** lock을 쥔 요청이 응답을 기다리는 시간(인증 API의 제한 시간 5초)보다 긴 값. */
+        /**
+         * 다른 요청의 재발급을 기다리는 시간.
+         *
+         * 인증 API의 연결과 응답 제한 시간(AuthTokenClientConfig)을 더한 값보다 짧으면 끝날 재발급을 기다리지 않고 504로 답한다.
+         */
         internal val WAIT_LIMIT: Duration = Duration.ofSeconds(6)
         private val POLL_INTERVAL: Duration = Duration.ofMillis(50)
         private val log = LoggerFactory.getLogger(AccessTokenService::class.java)
