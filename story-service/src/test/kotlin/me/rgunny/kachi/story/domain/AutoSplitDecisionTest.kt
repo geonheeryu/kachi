@@ -11,6 +11,7 @@ import me.rgunny.kachi.story.fixture.StoryTestFixture.article
 import me.rgunny.kachi.story.fixture.StoryTestFixture.embedding
 import me.rgunny.kachi.story.fixture.StoryTestFixture.newsId
 import me.rgunny.kachi.story.fixture.StoryTestFixture.restoredStory
+import me.rgunny.kachi.story.fixture.StoryTestFixture.unitEmbedding
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Nested
 import org.junit.jupiter.api.Test
@@ -86,7 +87,7 @@ class AutoSplitDecisionTest {
         }
 
         @Test
-        @DisplayName("두 centroid의 코사인이 임계값 이상이면 TOO_SIMILAR다")
+        @DisplayName("기사 쌍 평균 코사인이 임계값 이상이면 TOO_SIMILAR다")
         fun rejectTooSimilar() {
             val requested = setOf(kept2.newsId)
 
@@ -96,7 +97,7 @@ class AutoSplitDecisionTest {
         }
 
         @Test
-        @DisplayName("두 centroid의 코사인이 임계값 미만이면 옮긴다")
+        @DisplayName("기사 쌍 평균 코사인이 임계값 미만이면 옮긴다")
         fun moveWhenFarEnough() {
             val requested = setOf(far1.newsId, far2.newsId)
 
@@ -108,15 +109,39 @@ class AutoSplitDecisionTest {
         }
 
         @Test
-        @DisplayName("기사 하나씩이 아니라 요청 기사들의 평균과 남는 기사들의 평균을 비교한다")
-        fun compareCentroids() {
+        @DisplayName("기사 하나씩이 아니라 요청 기사들과 남는 기사들의 기사 쌍 평균을 비교한다")
+        fun compareMeanOfPairs() {
             val sameAsKept = article(newsId = newsId(5), embedding = embedding(1f, 0f))
-            val opposite = article(newsId = newsId(6), embedding = embedding(-1f, 1f))
+            val opposite = article(newsId = newsId(6), embedding = unitEmbedding(-0.6f, 0.8f))
             val requested = setOf(sameAsKept.newsId, opposite.newsId)
 
             val decision = AutoSplitDecision.decide(story, listOf(kept1, sameAsKept, opposite), requested, thetaHigh)
 
             assertEquals(requested, decision.movedNewsIds)
+        }
+
+        @Test
+        @DisplayName("centroid 코사인이 임계값 이상이어도 기사 쌍 평균 코사인이 임계값 미만이면 옮긴다")
+        fun moveScatteredGroupsWithCloseCentroids() {
+            val movingUp = article(newsId = newsId(11), embedding = unitEmbedding(0.6f, 0.8f, 0f))
+            val movingDown = article(newsId = newsId(12), embedding = unitEmbedding(0.6f, -0.8f, 0f))
+            val remainingFront = article(newsId = newsId(13), embedding = unitEmbedding(0.6f, 0f, 0.8f))
+            val remainingBack = article(newsId = newsId(14), embedding = unitEmbedding(0.6f, 0f, -0.8f))
+            val moving = Embedding.meanOf(listOf(movingUp.embedding, movingDown.embedding))
+            val remaining = Embedding.meanOf(listOf(remainingFront.embedding, remainingBack.embedding))
+            assertTrue(moving.cosine(remaining) >= thetaHigh)
+            assertTrue(moving.meanPairCosine(remaining) < thetaHigh)
+            val requested = setOf(movingUp.newsId, movingDown.newsId)
+
+            val decision = AutoSplitDecision.decide(
+                story,
+                listOf(movingUp, remainingFront, movingDown, remainingBack),
+                requested,
+                thetaHigh
+            )
+
+            assertEquals(requested, decision.movedNewsIds)
+            assertEquals(emptyMap(), decision.rejectedNewsIds)
         }
 
         @Test
@@ -169,15 +194,17 @@ class AutoSplitDecisionTest {
         }
 
         @Test
-        @DisplayName("코사인이 정확히 임계값이면 거절하고 바로 아래면 옮긴다")
+        @DisplayName("기사 쌍 평균 코사인이 정확히 임계값이면 거절하고 바로 아래면 옮긴다")
         fun boundary() {
-            val diagonal = article(newsId = newsId(7), embedding = embedding(1f, 1f))
-            val pair = listOf(kept1, diagonal)
-            val requested = setOf(diagonal.newsId)
-            val cosine = diagonal.embedding.cosine(kept1.embedding)
+            val diagonal = article(newsId = newsId(7), embedding = unitEmbedding(1f, 1f))
+            val antiDiagonal = article(newsId = newsId(8), embedding = unitEmbedding(1f, -1f))
+            val group = listOf(kept1, diagonal, antiDiagonal)
+            val requested = setOf(diagonal.newsId, antiDiagonal.newsId)
+            val similarity = Embedding.meanOf(listOf(diagonal.embedding, antiDiagonal.embedding))
+                .meanPairCosine(Embedding.meanOf(listOf(kept1.embedding)))
 
-            val atThreshold = AutoSplitDecision.decide(story, pair, requested, thetaHigh = cosine)
-            val justBelow = AutoSplitDecision.decide(story, pair, requested, thetaHigh = Math.nextUp(cosine))
+            val atThreshold = AutoSplitDecision.decide(story, group, requested, thetaHigh = similarity)
+            val justBelow = AutoSplitDecision.decide(story, group, requested, thetaHigh = Math.nextUp(similarity))
 
             assertRejected(atThreshold, mapOf(SplitRejectionReason.TOO_SIMILAR to requested))
             assertEquals(requested, justBelow.movedNewsIds)

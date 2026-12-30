@@ -34,13 +34,13 @@ class TeiHttpClientTest {
     @Test
     @DisplayName("임베딩 요청을 /embed로 보내고 순서대로 벡터를 돌려준다")
     fun embed() = runBlocking {
-        stub.respond(TeiHttpClient.EMBED_PATH, ok("[[0.1, 0.2], [0.3, 0.4]]"))
+        stub.respond(TeiHttpClient.EMBED_PATH, ok("[[0.6, 0.8], [0.8, 0.6]]"))
 
         val vectors = client(dimension = 2).embed(listOf("a", "b"))
 
         assertEquals(2, vectors.size)
-        assertContentEquals(floatArrayOf(0.1f, 0.2f), vectors[0])
-        assertContentEquals(floatArrayOf(0.3f, 0.4f), vectors[1])
+        assertContentEquals(floatArrayOf(0.6f, 0.8f), vectors[0])
+        assertContentEquals(floatArrayOf(0.8f, 0.6f), vectors[1])
         val body = JSON.readTree(stub.bodies.getValue(TeiHttpClient.EMBED_PATH).single())
         val inputs: List<String> = body.path("inputs").values().map { it.asString() }
         assertEquals(listOf("a", "b"), inputs)
@@ -118,7 +118,7 @@ class TeiHttpClientTest {
     @Test
     @DisplayName("응답 timeout을 넘기면 TIMEOUT으로 분류한다")
     fun classifyTimeout() = runBlocking {
-        stub.respond(TeiHttpClient.EMBED_PATH, ok("[[0.1, 0.2]]", delay = Duration.ofSeconds(2)))
+        stub.respond(TeiHttpClient.EMBED_PATH, ok("[[0.6, 0.8]]", delay = Duration.ofSeconds(2)))
 
         val exception = assertFailsWith<InferenceException> { client(timeout = Duration.ofMillis(300)).embed(listOf("a")) }
 
@@ -147,6 +147,35 @@ class TeiHttpClientTest {
         assertEquals(InferenceFailureCode.INFERENCE_INVALID_RESPONSE, exception.failure.code)
         assertEquals(InferenceFailureAttribution.MODEL, exception.failure.attribution)
         assertTrue(!exception.failure.transient)
+    }
+
+    @ParameterizedTest
+    @CsvSource(
+        "0.8015, 1.0012",
+        "0.7985, 0.9988"
+    )
+    @DisplayName("벡터 norm이 1에서 1e-3 넘게 벗어나면 MODEL 귀속의 INVALID_RESPONSE다")
+    fun classifyNonUnitNorm(component: String, normPrefix: String) = runBlocking {
+        stub.respond(TeiHttpClient.EMBED_PATH, ok("[[0.6, 0.8], [0.6, $component]]"))
+
+        val exception = assertFailsWith<InferenceException> { client(dimension = 2).embed(listOf("a", "b")) }
+
+        assertEquals(InferenceFailureCode.INFERENCE_INVALID_RESPONSE, exception.failure.code)
+        assertEquals(InferenceFailureAttribution.MODEL, exception.failure.attribution)
+        assertTrue(exception.failure.message.contains("at 1"), exception.failure.message)
+        assertTrue(exception.failure.message.contains("norm=$normPrefix"), exception.failure.message)
+        assertTrue(!exception.failure.message.contains(component), exception.failure.message)
+    }
+
+    @ParameterizedTest
+    @CsvSource("0.8007", "0.7993")
+    @DisplayName("벡터 norm이 1에서 1e-3 안이면 그대로 돌려준다")
+    fun acceptNearUnitNorm(component: Float) = runBlocking {
+        stub.respond(TeiHttpClient.EMBED_PATH, ok("[[0.6, $component]]"))
+
+        val vectors = client(dimension = 2).embed(listOf("a"))
+
+        assertContentEquals(floatArrayOf(0.6f, component), vectors.single())
     }
 
     @Test

@@ -6,6 +6,7 @@ import kotlin.test.assertNotEquals
 import kotlin.test.assertTrue
 import kotlin.random.Random
 import me.rgunny.kachi.story.fixture.StoryTestFixture.embedding
+import me.rgunny.kachi.story.fixture.StoryTestFixture.unitEmbedding
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Nested
 import org.junit.jupiter.api.Test
@@ -76,6 +77,30 @@ class EmbeddingTest {
                 assertTrue(similarity <= 1.0, "자기 유사도가 1을 넘었습니다: $similarity")
                 assertEquals(1.0, similarity, 1e-9)
             }
+        }
+    }
+
+    @Nested
+    @DisplayName("meanPairCosine()")
+    inner class MeanPairCosine {
+
+        @Test
+        @DisplayName("단위 벡터 묶음 둘의 평균끼리면 두 묶음 사이 벡터 쌍 코사인의 산술 평균이다")
+        fun meanOfPairCosines() {
+            val left = listOf(unitEmbedding(1f, 2f, 0f), unitEmbedding(0f, 1f, 1f), unitEmbedding(3f, 0f, 4f))
+            val right = listOf(unitEmbedding(1f, 1f, 1f), unitEmbedding(-1f, 0f, 2f))
+            val pairCosines = left.flatMap { l -> right.map { r -> l.cosine(r) } }
+
+            val similarity = Embedding.meanOf(left).meanPairCosine(Embedding.meanOf(right))
+
+            assertEquals(6, pairCosines.size)
+            assertEquals(pairCosines.average(), similarity, 1e-6)
+        }
+
+        @Test
+        @DisplayName("내적을 자르거나 정규화하지 않는다")
+        fun rawDotProduct() {
+            assertEquals(6.0, embedding(2f, 0f).meanPairCosine(embedding(3f, 0f)), 1e-9)
         }
     }
 

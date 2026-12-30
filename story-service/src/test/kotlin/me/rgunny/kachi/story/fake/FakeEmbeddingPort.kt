@@ -1,7 +1,5 @@
 package me.rgunny.kachi.story.fake
 
-import kotlin.math.sqrt
-import kotlin.random.Random
 import me.rgunny.kachi.story.application.port.outbound.embedding.EmbeddingPort
 import me.rgunny.kachi.story.domain.Embedding
 import me.rgunny.kachi.story.domain.EmbeddingModel
@@ -29,10 +27,6 @@ class FakeEmbeddingPort(
     }
 
     private fun deterministic(text: EmbeddingText): Embedding {
-        val random = Random(text.value.hashCode())
-        val values = FloatArray(model.dimension) { random.nextFloat() * 2 - 1 }
-        val norm = sqrt(values.sumOf { it.toDouble() * it }).toFloat()
-
-        return Embedding.of(model, FloatArray(values.size) { values[it] / norm })
+        return Embedding.of(model, deterministicUnitVector(text.value, model.dimension))
     }
 }

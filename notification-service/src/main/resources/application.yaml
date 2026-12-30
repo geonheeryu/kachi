@@ -8,6 +8,17 @@ spring:
       pool:
         # @Scheduled 작업 수(outbox 발행, outbox 발행 대기 측정, 알림 대기 현황 측정)
         size: 3
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          jwk-set-uri: ${kachi.notification.jwk-set.user-service-base-url}/.well-known/jwks.json
+          # user-service가 access token의 iss에 넣는 값
+          issuer-uri: kachi-user-service
+          # user-service가 access token의 aud에 넣는 값
+          audiences: kachi-api
+          authorities-claim-name: role
+          authority-prefix: ROLE_
   mongodb:
     representation:
       uuid: standard
@@ -34,6 +45,9 @@ management:
 
 kachi:
   notification:
+    jwk-set:
+      user-service-base-url: ${KACHI_USER_SERVICE_BASE_URL:}
+      timeout: 3s
     request:
       topic: notification.requested
       group-id: notification-service

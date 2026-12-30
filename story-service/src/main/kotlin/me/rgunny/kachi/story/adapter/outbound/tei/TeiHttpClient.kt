@@ -1,5 +1,7 @@
 package me.rgunny.kachi.story.adapter.outbound.tei
 
+import kotlin.math.abs
+import kotlin.math.sqrt
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.reactor.awaitSingle
 import me.rgunny.kachi.story.adapter.outbound.tei.dto.TeiEmbedRequest
@@ -45,6 +47,10 @@ class TeiHttpClient(
             }
             if (vector.any { !it.isFinite() }) {
                 throw invalidResponse("embedding at $index contains a non-finite value")
+            }
+            val norm = sqrt(vector.sumOf { it.toDouble() * it })
+            if (abs(norm - 1.0) > UNIT_NORM_TOLERANCE) {
+                throw invalidResponse("embedding at $index is not a unit vector: norm=$norm")
             }
         }
 
@@ -216,5 +222,6 @@ class TeiHttpClient(
         private const val HTTP_SERVICE_UNAVAILABLE = 503
         private val HTTP_SERVER_ERROR_RANGE = 500..599
         private const val MAX_ERROR_BODY_LENGTH = 500
+        private const val UNIT_NORM_TOLERANCE = 1e-3
     }
 }
