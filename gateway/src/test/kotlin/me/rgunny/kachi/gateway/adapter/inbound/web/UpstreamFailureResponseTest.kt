@@ -24,7 +24,7 @@ class UpstreamFailureResponseTest {
     }
 
     @Test
-    fun `응답이 제한 시간을 넘기면 504다`() {
+    fun `응답이나 다른 요청의 재발급이 제한 시간을 넘기면 504다`() {
         val exception = ResourceAccessException("I/O error", HttpTimeoutException("request timed out"))
 
         assertEquals(HttpStatus.GATEWAY_TIMEOUT, UpstreamFailureResponse.of(exception, request).statusCode())

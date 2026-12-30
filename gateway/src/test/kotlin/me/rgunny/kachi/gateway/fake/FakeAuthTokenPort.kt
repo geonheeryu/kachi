@@ -13,8 +13,7 @@ import me.rgunny.kachi.gateway.domain.LoginTokens
  * refresh token을 한 번만 받아 주는 [AuthTokenPort]의 대역.
  */
 class FakeAuthTokenPort(
-    private val clock: Clock,
-    private val delay: Duration = Duration.ZERO
+    private val clock: Clock
 ) : AuthTokenPort {
 
     val revoked = CopyOnWriteArrayList<String>()
@@ -32,7 +31,6 @@ class FakeAuthTokenPort(
             throw LoginRejectedException()
         }
         validRefreshToken = "refresh-$count"
-        Thread.sleep(delay)
         beforeRefreshResponse()
 
         return LoginTokens("access-$count", Instant.now(clock) + Duration.ofMinutes(15), "refresh-$count")

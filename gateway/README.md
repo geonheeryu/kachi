@@ -39,7 +39,7 @@
 
 ## 토큰 재발급
 
-access token이 끝나기 30초 전부터 요청이 오면 refresh token으로 새 토큰을 받아 세션에 저장한다. 한 세션의 요청이 겹치면 하나만 재발급하고 나머지는 그 결과를 기다린다. user-service가 refresh token을 거절하면 세션을 지우고 401 `LOGIN_REQUIRED`로 답한다. 다른 브라우저에서 탈퇴한 사용자의 세션도 이때 지워진다.
+access token이 끝나기 전에 refresh token으로 새 토큰을 받아 세션에 저장한다. user-service가 refresh token을 거절하면 세션을 지우고 401 `LOGIN_REQUIRED`로 답한다. 다른 브라우저에서 탈퇴한 사용자의 세션도 이때 지워진다.
 
 ## gateway의 오류 응답
 
@@ -48,8 +48,8 @@ access token이 끝나기 30초 전부터 요청이 오면 refresh token으로 �
 | 세션이 없거나 끝남 | 401 | `LOGIN_REQUIRED` |
 | CSRF token이 없거나 다름 | 403 | `INVALID_CSRF_TOKEN` |
 | Redis에서 세션을 읽거나 저장하지 못함 | 503 | `SESSION_UNAVAILABLE` |
-| 서비스에 연결하지 못함 | 502 | `UPSTREAM_UNAVAILABLE` |
-| 서비스가 제한 시간 안에 답하지 않음 | 504 | `UPSTREAM_UNAVAILABLE` |
+| 서비스에 연결하지 못했거나, 거절이 아닌 까닭으로 토큰을 재발급하지 못함 | 502 | `UPSTREAM_UNAVAILABLE` |
+| 서비스의 응답이나 토큰 재발급이 제한 시간 안에 끝나지 않음 | 504 | `UPSTREAM_UNAVAILABLE` |
 
 ## 설정
 

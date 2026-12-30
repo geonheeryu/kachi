@@ -17,7 +17,5 @@ class FakeLoginSessionPort : LoginSessionPort {
         return sessions.computeIfPresent(sessionId) { _, _ -> tokens } != null
     }
 
-    override fun delete(sessionId: String) {
-        sessions.remove(sessionId)
-    }
+    override fun remove(sessionId: String): LoginTokens? = sessions.remove(sessionId)
 }

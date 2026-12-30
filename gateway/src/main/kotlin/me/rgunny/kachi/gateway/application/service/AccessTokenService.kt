@@ -68,7 +68,7 @@ class AccessTokenService(
         val refreshed = try {
             authTokenPort.refresh(tokens.refreshToken)
         } catch (exception: LoginRejectedException) {
-            loginSessionPort.delete(sessionId)
+            loginSessionPort.remove(sessionId)
             throw LoginExpiredException(exception)
         }
 

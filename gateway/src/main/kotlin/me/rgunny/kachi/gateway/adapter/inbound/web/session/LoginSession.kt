@@ -19,16 +19,14 @@ object LoginSession {
         SessionCsrfTokenRepository.issue(session)
     }
 
-    /** 세션의 refresh token을 폐기하고 세션을 지우는 함수. */
+    /** 로그인을 끝내고 브라우저의 세션 쿠키를 지우는 함수. */
     fun end(request: HttpServletRequest, logoutUseCase: LogoutUseCase) {
-        tokens(request)?.let(logoutUseCase::logout)
-        request.getSession(false)?.invalidate()
+        val session = request.getSession(false) ?: return
+        logoutUseCase.logout(session.id)
+        session.invalidate()
     }
 
-    /** 세션에 보관한 토큰을 읽는 함수(로그인하지 않은 요청은 null). */
-    fun tokens(request: HttpServletRequest): LoginTokens? {
-        return (request.getSession(false)?.getAttribute(LoginTokensCodec.ATTRIBUTE) as? String)?.let(LoginTokensCodec::decode)
+    fun exists(request: HttpServletRequest): Boolean {
+        return request.getSession(false)?.getAttribute(LoginTokensCodec.ATTRIBUTE) != null
     }
-
-    fun exists(request: HttpServletRequest): Boolean = tokens(request) != null
 }

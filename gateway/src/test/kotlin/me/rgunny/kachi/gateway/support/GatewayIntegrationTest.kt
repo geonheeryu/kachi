@@ -6,7 +6,6 @@ import java.net.http.HttpRequest
 import java.net.http.HttpResponse
 import java.time.Clock
 import kotlin.test.assertEquals
-import me.rgunny.kachi.gateway.fake.MutableClock
 import me.rgunny.kachi.gateway.fixture.LoginTokensFixture
 import org.junit.jupiter.api.BeforeEach
 import org.springframework.beans.factory.annotation.Autowired

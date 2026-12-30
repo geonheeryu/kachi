@@ -1,8 +1,9 @@
 package me.rgunny.kachi.gateway.adapter.inbound.web.login
 
 import java.time.Duration
-import java.util.concurrent.Callable
-import java.util.concurrent.Executors
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import me.rgunny.kachi.gateway.fixture.LoginTokensFixture
@@ -29,11 +30,19 @@ class AccessTokenRelayIntegrationTest : GatewayIntegrationTest() {
     @Test
     fun `access token이 끝난 세션에서 요청이 겹쳐도 한 번만 재발급한다`() {
         val headers = expiredLogin()
-        userService.issueNext("access-2", LoginTokensFixture.EXPIRES_AT + Duration.ofMinutes(15), "refresh-2")
+        issueNext()
+        val gate = holdAuthResponse()
 
-        val statuses = Executors.newVirtualThreadPerTaskExecutor().use { executor ->
-            executor.invokeAll(List(10) { Callable { send("GET", "/api/v1/me", headers).statusCode() } }).map { it.get() }
-        }
+        // 1. 한 요청의 재발급이 답을 기다리는 동안 나머지 요청이 lock을 얻지 못하고 기다리게 한다.
+        val first = CompletableFuture.supplyAsync { send("GET", "/api/v1/me", headers) }
+        assertTrue(userService.awaitAuthReceived())
+        clock.clearReads()
+        val others = List(9) { CompletableFuture.supplyAsync { send("GET", "/api/v1/me", headers) } }
+        assertTrue(clock.awaitReads(READS_UNTIL_WAITING))
+
+        // 2. 재발급이 끝나면 모두 그 토큰으로 전달한다.
+        gate.countDown()
+        val statuses = (others + first).map { it.get(10, TimeUnit.SECONDS).statusCode() }
 
         assertEquals(List(10) { 200 }, statuses)
         val refresh = userService.authReceived.single()
@@ -71,7 +80,7 @@ class AccessTokenRelayIntegrationTest : GatewayIntegrationTest() {
         assertTrue("UPSTREAM_UNAVAILABLE" in response.body())
         assertTrue(userService.received.isEmpty())
 
-        userService.issueNext("access-2", LoginTokensFixture.EXPIRES_AT + Duration.ofMinutes(15), "refresh-2")
+        issueNext()
         assertEquals(200, send("GET", "/api/v1/me", headers).statusCode())
     }
 
@@ -89,11 +98,64 @@ class AccessTokenRelayIntegrationTest : GatewayIntegrationTest() {
         assertEquals(401, send("GET", "/api/v1/me", headers).statusCode())
     }
 
+    @Test
+    fun `재발급하는 사이에 로그아웃하면 401이고 새 refresh token까지 폐기한다`() {
+        val headers = expiredLogin()
+        issueNext()
+        val gate = holdAuthResponse()
+
+        // 1. 재발급이 답을 기다리는 동안 로그아웃이 세션을 지우고 옛 토큰의 폐기를 부르게 한다.
+        val request = CompletableFuture.supplyAsync { send("GET", "/api/v1/me", headers) }
+        assertTrue(userService.awaitAuthReceived())
+        val logout = CompletableFuture.supplyAsync { send("POST", "/logout", headers) }
+        assertTrue(userService.awaitAuthReceived())
+
+        // 2. 늦게 온 재발급의 결과로 세션이 되살아나지 않는다.
+        gate.countDown()
+
+        assertEquals(204, logout.get(10, TimeUnit.SECONDS).statusCode())
+        assertEquals(401, request.get(10, TimeUnit.SECONDS).statusCode())
+        assertEquals(listOf("refresh-1", "refresh-2"), revokedTokens())
+        assertTrue(userService.received.isEmpty())
+        assertEquals(401, send("GET", "/api/v1/me", headers).statusCode())
+    }
+
+    @Test
+    fun `탈퇴 요청이 토큰을 재발급했으면 새 refresh token을 폐기한다`() {
+        val headers = expiredLogin()
+        issueNext()
+
+        assertEquals(200, send("DELETE", "/api/v1/me", headers).statusCode())
+
+        assertEquals(listOf("refresh-2"), revokedTokens())
+        assertEquals(401, send("GET", "/api/v1/me", headers).statusCode())
+    }
+
     private fun expiredLogin(): Map<String, String> {
-        val headers = mapOf("Cookie" to login())
+        val headers = loggedInHeaders()
         clock.now = LoginTokensFixture.EXPIRES_AT
-        userService.authReceived.clear()
+        userService.clearAuthReceived()
 
         return headers
+    }
+
+    private fun issueNext() {
+        userService.issueNext("access-2", LoginTokensFixture.EXPIRES_AT + Duration.ofMinutes(15), "refresh-2")
+    }
+
+    private fun holdAuthResponse(): CountDownLatch {
+        return CountDownLatch(1).also { userService.authResponseGate = it }
+    }
+
+    private fun revokedTokens(): List<String> {
+        return userService.authReceived
+            .filter { it.uri == "/api/v1/internal/auth/logout" }
+            .map { it.body.substringAfter(""""refreshToken":"""").substringBefore('"') }
+    }
+
+    private companion object {
+
+        /** 요청 하나가 lock을 얻지 못하고 기다리기 시작할 때까지 시계를 읽는 횟수(기한, 만료 확인, 제한 시간 확인). */
+        const val READS_UNTIL_WAITING = 3
     }
 }

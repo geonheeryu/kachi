@@ -4,6 +4,7 @@ import me.rgunny.kachi.gateway.application.exception.GatewayException
 import me.rgunny.kachi.gateway.application.port.inbound.session.ExchangeLoginCodeUseCase
 import me.rgunny.kachi.gateway.application.port.inbound.session.LogoutUseCase
 import me.rgunny.kachi.gateway.application.port.outbound.auth.AuthTokenPort
+import me.rgunny.kachi.gateway.application.port.outbound.session.LoginSessionPort
 import me.rgunny.kachi.gateway.domain.LoginTokens
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
@@ -13,14 +14,18 @@ import org.springframework.stereotype.Service
  */
 @Service
 class LoginService(
-    private val authTokenPort: AuthTokenPort
+    private val authTokenPort: AuthTokenPort,
+    private val loginSessionPort: LoginSessionPort
 ) : ExchangeLoginCodeUseCase, LogoutUseCase {
 
     override fun exchange(code: String, browserKey: String): LoginTokens {
         return authTokenPort.exchange(code, browserKey)
     }
 
-    override fun logout(tokens: LoginTokens) {
+    override fun logout(sessionId: String) {
+        // 세션을 먼저 지워, 재발급 중인 요청이 저장하지 못하고 새 토큰을 스스로 폐기하게 함
+        val tokens = loginSessionPort.remove(sessionId) ?: return
+
         try {
             authTokenPort.revoke(tokens.refreshToken)
         } catch (exception: GatewayException) {

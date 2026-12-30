@@ -30,7 +30,11 @@ class RefreshLockRedisAdapter(
 
     private companion object {
 
-        /** lock을 쥔 gateway가 멈췄을 때 풀리는 시간. 재발급의 제한 시간(5초)보다 길어야 한다. */
+        /**
+         * lock을 쥔 gateway가 멈췄을 때 풀리는 시간.
+         *
+         * 재발급의 제한 시간(5초)보다 길어야 한다.
+         */
         val LOCK_TTL: Duration = Duration.ofSeconds(10)
 
         val RELEASE_SCRIPT = DefaultRedisScript(
