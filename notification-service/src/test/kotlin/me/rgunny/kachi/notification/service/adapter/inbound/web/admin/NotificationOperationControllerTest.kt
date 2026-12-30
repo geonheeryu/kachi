@@ -68,15 +68,23 @@ class NotificationOperationControllerTest : AdminApiTestBase() {
     @DisplayName("nextCursor를 이어 넣으면 다음 기록부터 돌려준다")
     fun listNextPage() {
         val next = NotificationOperationCursor(NOW, NotificationOperationId.newId())
-        val discard = resendSummary().copy(type = NotificationOperationType.DLT_DISCARD, createdNotificationId = null)
-        useCase.page = NotificationOperationPage(listOf(discard), next)
-        val data = list(HttpStatus.OK, "from" to FROM, "until" to UNTIL).get("data")
-        val nextCursor = data.get("nextCursor").asString()
+        useCase.page = NotificationOperationPage(operations = emptyList(), next = next)
+        val nextCursor = list(HttpStatus.OK, "from" to FROM, "until" to UNTIL).get("data").get("nextCursor").asString()
 
         list(HttpStatus.OK, "from" to FROM, "until" to UNTIL, "size" to "1", "cursor" to nextCursor)
 
-        assertTrue(data.get("operations").single().get("createdNotificationId").isNull)
         assertEquals(query(type = null, after = next, size = 1), useCase.queries.last())
+    }
+
+    @Test
+    @DisplayName("재발송이 아닌 기록의 새 알림은 null로 돌려준다")
+    fun listOperationWithoutCreatedNotification() {
+        val discard = resendSummary().copy(type = NotificationOperationType.DLT_DISCARD, createdNotificationId = null)
+        useCase.page = NotificationOperationPage(listOf(discard), next = null)
+
+        val data = list(HttpStatus.OK, "from" to FROM, "until" to UNTIL).get("data")
+
+        assertTrue(data.get("operations").single().get("createdNotificationId").isNull)
     }
 
     @ParameterizedTest

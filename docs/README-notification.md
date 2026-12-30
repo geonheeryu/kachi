@@ -207,7 +207,7 @@ notification-service만 HTTP API를 갖는다. 경로 앞에 `/api/v1`이 붙는
 | GET | `/admin/notification-dlt-messages` | DLT 메시지 목록 |
 | GET | `/admin/notification-dlt-messages/{messageId}` | DLT 메시지 상세 |
 | POST | `/admin/notification-dlt-messages/{messageId}/discard` | DLT 메시지 폐기. 사유(`reason`, 500자까지)가 필수이고, 이미 처리한 메시지면 `409` |
-| GET | `/admin/notification-operations` | 재발송, outbox 복구, DLT 폐기의 기록. 최근 순이고, 필수인 기간(`from` 포함, `until` 제외)과 종류(`type`)로 거르며 `size`(기본 20, 100까지)와 `cursor`(앞 응답의 `nextCursor`)로 나눠 읽는다 |
+| GET | `/admin/notification-operations` | 재발송, outbox 복구, DLT 폐기의 기록. 최근 순이고, 기간(`from` 포함, `until` 제외)은 필수, 종류(`type`)는 선택이며 `size`(기본 20, 100까지)와 `cursor`(앞 응답의 `nextCursor`)로 나눠 읽는다 |
 
 재발송이 `500`으로 끝나면 접수됐을 수도 있다. 같은 본문으로 다시 요청하면 되고, 이미 접수됐으면 `409`가 온다.
 
