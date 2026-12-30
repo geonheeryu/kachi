@@ -91,8 +91,8 @@ class SecurityConfigTest @Autowired constructor(private val webTestClient: WebTe
     }
 
     @Test
-    @DisplayName("access token의 모양이 아닌 값은 401이다")
-    fun rejectMalformedTokens() {
+    @DisplayName("형식이 잘못됐거나 서명이 틀린 토큰은 401이다")
+    fun rejectUnverifiableTokens() {
         val zeroSignature = Base64.getUrlEncoder().withoutPadding().encodeToString(ByteArray(256))
         val tokens = mapOf(
             "JWT가 아닌 값" to "not-a-jwt",
@@ -100,7 +100,7 @@ class SecurityConfigTest @Autowired constructor(private val webTestClient: WebTe
             "서명하지 않은 토큰" to "${header("""{"alg":"none"}""")}.e30.",
             "암호화한 토큰" to "${header("""{"alg":"RSA-OAEP-256","enc":"A256GCM"}""")}.AA.AA.AA.AA",
             "본문을 인코딩하지 않는다는 헤더" to "${header("""{"alg":"RS256","b64":false,"crit":["b64"]}""")}.e30.$zeroSignature",
-            "kid가 없는 토큰" to "${header("""{"alg":"RS256"}""")}.e30.$zeroSignature",
+            "kid가 없고 서명이 틀린 토큰" to "${header("""{"alg":"RS256"}""")}.e30.$zeroSignature",
             "0으로 채운 서명" to "${header("""{"alg":"RS256","kid":"${TestTokenIssuer.KEY_ID}"}""")}.e30.$zeroSignature",
             "길이가 다른 서명" to "${header("""{"alg":"RS256","kid":"${TestTokenIssuer.KEY_ID}"}""")}.e30.AA"
         )

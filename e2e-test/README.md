@@ -19,6 +19,7 @@
 - `StoryQuarantineNotificationE2ETest`: story 격리 알림의 관리자 채널 발송.
 - `OAuthLoginE2ETest`: Google 계정의 가입과 재로그인.
 - `ServiceTokenE2ETest`: 서비스 토큰이 없거나 허락되지 않은 호출의 거부.
+- `AdminApiAuthenticationE2ETest`: 관리자 토큰이 없는 운영 API 호출의 거부.
 - `NotificationResendE2ETest`: 도착한 알림의 운영자 재발송과, 이미 다시 보낸 횟수를 보지 못한 요청의 거부.
 - `NotificationDatabaseE2ETest`: 알림용 MySQL 데이터베이스 둘과 서비스 계정 셋의 권한.
 - `support/KachiCluster`, `KachiInfrastructure`, `KachiServiceContainer`: 인프라 컨테이너(MySQL, Redis, MongoDB, Kafka, Qdrant)와 서비스 컨테이너. 클러스터는 JVM 하나에 한 번 뜨고 모든 테스트 클래스가 공유한다.
