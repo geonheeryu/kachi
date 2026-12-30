@@ -1,6 +1,7 @@
 package me.rgunny.kachi.user.application.service
 
 import me.rgunny.kachi.user.application.exception.DuplicateEmailException
+import me.rgunny.kachi.user.application.exception.UnverifiedEmailException
 import me.rgunny.kachi.user.application.port.inbound.auth.model.ResolveOAuthUserCommand
 import me.rgunny.kachi.user.application.port.outbound.user.UserPersistencePort
 import me.rgunny.kachi.user.domain.AuthProvider
@@ -75,6 +76,43 @@ class OAuthUserServiceTest {
         }
 
         @Test
+        @DisplayName("provider가 확인하지 않은 이메일로는 가입하지 못한다")
+        fun rejectUnverifiedEmail() {
+            val userPersistencePort = FakeUserPersistencePort()
+            val service = OAuthUserService(userPersistencePort, clock)
+
+            assertFailsWith<UnverifiedEmailException> {
+                service.resolve(command(emailVerified = false))
+            }
+
+            assertFalse(userPersistencePort.saveCalled)
+        }
+
+        @Test
+        @DisplayName("확인하지 않은 이메일이 이미 쓰는 이메일이어도 중복을 알리지 않는다")
+        fun hideDuplicateOfUnverifiedEmail() {
+            val userPersistencePort = FakeUserPersistencePort(
+                existingEmails = setOf(Email.of("rgunny@kachi.com"))
+            )
+            val service = OAuthUserService(userPersistencePort, clock)
+
+            assertFailsWith<UnverifiedEmailException> {
+                service.resolve(command(emailVerified = false))
+            }
+        }
+
+        @Test
+        @DisplayName("이미 가입한 사용자는 provider가 이메일을 확인하지 않아도 로그인한다")
+        fun resolveExistingUserWithUnverifiedEmail() {
+            val existingUser = user()
+            val service = OAuthUserService(FakeUserPersistencePort(existingUsers = listOf(existingUser)), clock)
+
+            val result = service.resolve(command(emailVerified = false))
+
+            assertEquals(existingUser.id, result.userId)
+        }
+
+        @Test
         @DisplayName("LOCAL provider는 OAuth 로그인에 사용할 수 없다")
         fun rejectLocalProvider() {
             val userPersistencePort = FakeUserPersistencePort()
@@ -88,11 +126,15 @@ class OAuthUserServiceTest {
         }
     }
 
-    private fun command(authProvider: AuthProvider = AuthProvider.GOOGLE): ResolveOAuthUserCommand {
+    private fun command(
+        authProvider: AuthProvider = AuthProvider.GOOGLE,
+        emailVerified: Boolean = true
+    ): ResolveOAuthUserCommand {
         return ResolveOAuthUserCommand(
             authProvider = authProvider,
             providerUserId = "google-123",
             email = "rgunny@kachi.com",
+            emailVerified = emailVerified,
             nickname = "rgunny"
         )
     }

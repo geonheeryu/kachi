@@ -327,6 +327,8 @@ GET /oauth2/authorization/{registrationId}
 - `kakao`
 - `naver`
 
+provider가 확인하지 않은 이메일로는 새로 가입할 수 없다. Naver는 확인 여부를 알려 주지 않아 `@naver.com` 이메일만 받는다.
+
 OAuth2 authorization request는 서버 세션 대신 서명된 쿠키에 저장한다.
 성공 후 token은 redirect URI fragment로 전달한다.
 token을 발급하기 전에 실패하면 같은 redirect URI에 `error` 파라미터로 사유를 전달한다.
@@ -335,6 +337,7 @@ token을 발급하기 전에 실패하면 같은 redirect URI에 `error` 파라�
 | --- | --- |
 | `cancelled` | provider의 화면에서 로그인이나 동의를 취소함 |
 | `email_in_use` | 다른 방법으로 가입한 사용자가 이미 쓰는 이메일 |
+| `email_unverified` | provider가 확인하지 않은 이메일 |
 | `login_failed` | 그 밖의 실패 |
 
 ## 인증 정책
