@@ -109,7 +109,8 @@ class GoogleNewsRssProvider(
     /**
      * Google RSS item을 application 계층이 사용하는 수집 기사 DTO로 변환하는 함수.
      *
-     * 발췌문은 RSS description의 평문이다. 기사 하나면 제목과 매체 이름, 묶인 기사면 관련 제목 목록이 들어 있다.
+     * 발췌문은 RSS description의 평문이다.
+     * 기사 하나면 제목과 매체 이름, 묶인 기사면 관련 제목 목록이 들어 있다.
      * 언어는 요청에 보낸 `hl` 값이다.
      */
     private fun toCollectedArticleOrNull(item: GoogleRssItem): CollectedArticle? {
