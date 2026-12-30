@@ -13,7 +13,7 @@ import org.springframework.security.web.SecurityFilterChain
 import org.springframework.security.web.authentication.logout.HttpStatusReturningLogoutSuccessHandler
 
 /**
- * 브라우저의 쓰기 요청에 CSRF token을 요구하고 로그아웃을 받는 설정.
+ * 브라우저가 보내는 요청과 받는 응답의 보안 설정.
  */
 @Configuration
 class SecurityConfig(
