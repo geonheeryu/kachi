@@ -142,7 +142,7 @@ class AccessTokenServiceTest {
     }
 
     private fun login(expiresIn: Duration, refreshToken: String = "refresh-0", loggedInAt: Instant = NOW) {
-        sessions.sessions[SESSION] = UserLogin(LoginTokens("access-0", NOW + expiresIn, refreshToken), loggedInAt)
+        sessions.sessions[SESSION] = UserLogin.restore(LoginTokens("access-0", NOW + expiresIn, refreshToken), loggedInAt)
     }
 
     private companion object {

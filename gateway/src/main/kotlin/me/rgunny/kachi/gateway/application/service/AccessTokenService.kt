@@ -33,7 +33,7 @@ class AccessTokenService(
         while (true) {
             // 1. 다른 요청이 재발급했을 수 있어 매번 저장된 토큰을 다시 읽는다.
             val now = Instant.now(clock)
-            val tokens = find(sessionId, now).tokens
+            val tokens = findActive(sessionId, now).tokens
             if (!tokens.needsRefresh(now)) {
                 return tokens.accessToken
             }
@@ -56,7 +56,7 @@ class AccessTokenService(
         try {
             // 토큰을 읽은 뒤 lock을 얻기 전에 끝난 재발급의 결과
             val now = Instant.now(clock)
-            val latest = find(sessionId, now)
+            val latest = findActive(sessionId, now)
             if (!latest.tokens.needsRefresh(now)) {
                 return latest.tokens.accessToken
             }
@@ -84,9 +84,9 @@ class AccessTokenService(
         return refreshed.accessToken
     }
 
-    private fun find(sessionId: String, now: Instant): UserLogin {
+    private fun findActive(sessionId: String, now: Instant): UserLogin {
         val login = loginSessionPort.find(sessionId) ?: throw LoginExpiredException()
-        if (login.isOver(now)) {
+        if (login.isExpired(now)) {
             loginSessionPort.remove(sessionId)?.let { revoke(it.tokens) }
             throw LoginExpiredException()
         }

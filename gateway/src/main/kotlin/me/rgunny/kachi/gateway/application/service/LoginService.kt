@@ -22,7 +22,7 @@ class LoginService(
 ) : ExchangeLoginCodeUseCase, LogoutUseCase {
 
     override fun exchange(code: String, browserKey: String): UserLogin {
-        return UserLogin(authTokenPort.exchange(code, browserKey), loggedInAt = Instant.now(clock))
+        return UserLogin.start(authTokenPort.exchange(code, browserKey), now = Instant.now(clock))
     }
 
     override fun logout(sessionId: String) {

@@ -23,7 +23,7 @@ object UserLoginCodec {
     fun decode(value: String): UserLogin {
         val (accessToken, accessTokenExpiresAt, refreshToken, loggedInAt) = value.split("\n")
 
-        return UserLogin(
+        return UserLogin.restore(
             tokens = LoginTokens(accessToken, Instant.parse(accessTokenExpiresAt), refreshToken),
             loggedInAt = Instant.parse(loggedInAt)
         )

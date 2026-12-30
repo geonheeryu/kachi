@@ -69,7 +69,7 @@ class AccessTokenRelayIntegrationTest : GatewayIntegrationTest() {
     }
 
     @Test
-    fun `로그인한 지 30일이 지난 세션은 지우고 401로 답한다`() {
+    fun `로그인한 지 30일이 된 세션은 지우고 401로 답한다`() {
         val headers = loggedInHeaders()
         userService.clearAuthReceived()
         clock.now = UserLoginFixture.NOW + Duration.ofDays(30)
