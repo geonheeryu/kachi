@@ -8,6 +8,8 @@
 
 ## 결정
 
+> ADR 085로 대체
+
 > ADR 089로 대체
 
 - 브라우저의 요청은 새 모듈 `gateway`가 받아 서비스로 전달한다.
@@ -16,8 +18,7 @@
 - 세션은 Redis에 저장해 모든 gateway 인스턴스가 함께 쓴다.
 - Redis 계정은 서비스마다 나누고, 세션은 gateway의 계정만 읽을 수 있게 한다. 다른 서비스의 Redis 비밀번호가 새도 토큰이 나가지 않는다.
 - Redis에 저장하는 토큰은 암호화하지 않는다. 세션 식별자도 원문으로 저장돼, 토큰만 암호화하면 세션을 훔쳐 쓰는 것은 막지 못한다.
-- 사용자의 세션은 14일 동안 쓰지 않으면 refresh token과 함께 끝나고, 쓰고 있어도 로그인한 지 30일이 되면 끝난다. 훔친 세션 쿠키로 접속할 수 있는 기간이 30일을 넘지 않는다. NIST의 인증 지침은 가장 낮은 등급에도 이 제한을 요구하고 30일 이하를 권한다("A definite reauthentication overall timeout SHALL be established, which SHOULD be no more than 30 days at AAL1.", [SP 800-63B-4 2.1.3](https://pages.nist.gov/800-63-4/sp800-63b.html)).
-- refresh token을 더 쓸 수 없으면 gateway가 세션을 지운다. refresh token이 없는 관리자의 세션(ADR 070)은 access token과 함께 끝난다.
+- 사용자의 세션은 refresh token과 수명이 같다. 14일 동안 쓰지 않으면 끝나고, refresh token을 더 쓸 수 없으면 gateway가 세션을 지운다. refresh token이 없는 관리자의 세션(ADR 070)은 access token과 함께 끝난다.
 - 한 세션에서 겹친 재발급은 한 번만 하고 결과를 함께 쓴다. refresh token은 한 번만 쓸 수 있어(ADR 004), 요청마다 재발급하면 하나만 성공하고 나머지는 로그인이 풀린다.
 - 세션 쿠키에는 `Secure`, `HttpOnly`, `SameSite=Strict`를 모두 켠다.
 - gateway가 만드는 쿠키의 이름은 `__Host-Http-`로 시작한다. 브라우저는 이 이름의 쿠키를 같은 host의 서버가 `Secure`와 `HttpOnly`를 붙여 보낸 응답에서만 받는다. 같은 사이트의 다른 host나 스크립트가 공격자의 쿠키를 심어, 사용자를 공격자의 계정으로 로그인시키는 것을 막는다.
