@@ -1,7 +1,6 @@
 package me.rgunny.kachi.gateway.adapter.session
 
 import kotlin.test.assertEquals
-import kotlin.test.assertFalse
 import me.rgunny.kachi.gateway.fixture.UserLoginFixture
 import org.junit.jupiter.api.Test
 
@@ -17,12 +16,5 @@ class UserLoginCodecTest {
         assertEquals(login.tokens.accessTokenExpiresAt, decoded.tokens.accessTokenExpiresAt)
         assertEquals(login.tokens.refreshToken, decoded.tokens.refreshToken)
         assertEquals(login.loggedInAt, decoded.loggedInAt)
-    }
-
-    @Test
-    fun `토큰은 toString에 드러나지 않는다`() {
-        val login = UserLoginFixture.login()
-
-        assertFalse(Regex("access-1|refresh-1").containsMatchIn("$login ${login.tokens}"))
     }
 }

@@ -31,4 +31,9 @@ class UserLoginTest {
         assertEquals(NOW, refreshed.loggedInAt)
         assertEquals(original, login.tokens)
     }
+
+    @Test
+    fun `토큰은 toString에 드러나지 않는다`() {
+        assertFalse(Regex("access-1|refresh-1").containsMatchIn(UserLoginFixture.login().toString()))
+    }
 }
