@@ -60,12 +60,11 @@ story.merged -> StoryMergedKafkaListener
 
 소비 설정은 `kachi.ai.consumer` 아래에 있다.
 
-| 키 | 기본값 | local |
-| --- | --- | --- |
-| `group-id` | `ai-service` | 같음 |
-| `auto-offset-reset` | `earliest` | 같음 |
-| `max-poll-records` | `10` | 같음 |
-| `max.poll.interval.ms` (`spring.kafka.consumer.properties`) | Kafka 기본값 | `600000` |
+| 키 | 기본값 |
+| --- | --- |
+| `group-id` | `ai-service` |
+| `auto-offset-reset` | `earliest` |
+| `max-poll-records` | `10` |
 
 읽을 수 없는 메시지는 `ai.story.dlt`로 보낸다.
 그 밖의 실패는 같은 offset을 backoff(1s에서 2배씩 30s까지)로 다시 처리한다.
