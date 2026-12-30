@@ -52,6 +52,13 @@ class UserServiceRoutesIntegrationTest : GatewayIntegrationTest() {
             "POST /api/v1/admin/auth/login",
             "GET /admin/notifications",
             "POST /notifications",
+            "POST /api/v1/notifications",
+            "GET /api/v1/admin/notifications",
+            "POST /api/v1/admin/notifications/$ID/resend",
+            "POST /api/v1/me/notifications",
+            "GET /api/v1/me/notifications/$ID",
+            "GET /api/1/me/notifications",
+            "GET /api/v1.0/me/notifications",
             "GET /actuator/health",
             "GET /actuator/prometheus",
             "GET /api/v1.0/me",
@@ -72,6 +79,7 @@ class UserServiceRoutesIntegrationTest : GatewayIntegrationTest() {
 
         assertEquals(404, response.statusCode())
         assertEquals(emptyList(), userService.received)
+        assertEquals(emptyList(), notificationService.received)
     }
 
     @Test
@@ -89,7 +97,9 @@ class UserServiceRoutesIntegrationTest : GatewayIntegrationTest() {
             "GET /API/v1/me",
             "GET /api/v1/me/../internal/keywords/active",
             "PATCH /api/v1/me/keywords/..%2F..%2Finternal",
-            "PATCH /api/v1/me/keywords/%2e%2e"
+            "PATCH /api/v1/me/keywords/%2e%2e",
+            "GET /api/v1/me/notifications/../../admin/notifications",
+            "GET /api/v1/me/notifications/"
         ]
     )
     fun `정한 경로를 다르게 적은 요청은 어디로도 전달하지 않는다`(request: String) {
@@ -100,6 +110,7 @@ class UserServiceRoutesIntegrationTest : GatewayIntegrationTest() {
 
         assertTrue(response.statusCode() in 400..499, "status=${response.statusCode()}")
         assertEquals(emptyList(), userService.received)
+        assertEquals(emptyList(), notificationService.received)
     }
 
     @Test

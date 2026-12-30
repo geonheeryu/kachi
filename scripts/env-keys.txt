@@ -43,6 +43,7 @@ SPRING_MONGODB_URI shell collector-service story-service ai-service notification
 
 # 서비스 간 호출
 KACHI_USER_SERVICE_BASE_URL public
+KACHI_NOTIFICATION_SERVICE_BASE_URL public
 KACHI_SERVICE_TOKEN_COLLECTOR collector-service
 KACHI_SERVICE_TOKEN_AI ai-service
 KACHI_SERVICE_TOKEN_ROUTING notification-routing

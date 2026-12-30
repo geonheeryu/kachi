@@ -44,4 +44,5 @@ management:
 kachi:
   gateway:
     user-service-url: ${KACHI_USER_SERVICE_BASE_URL:}
+    notification-service-url: ${KACHI_NOTIFICATION_SERVICE_BASE_URL:}
     service-token: ${KACHI_SERVICE_TOKEN_GATEWAY:}

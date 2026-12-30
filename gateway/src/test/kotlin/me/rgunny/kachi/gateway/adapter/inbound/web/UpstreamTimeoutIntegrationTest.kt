@@ -8,7 +8,7 @@ import org.junit.jupiter.api.Test
 import org.springframework.test.context.TestPropertySource
 
 @TestPropertySource(properties = ["spring.http.clients.read-timeout=3s"])
-class UserServiceTimeoutIntegrationTest : GatewayIntegrationTest() {
+class UpstreamTimeoutIntegrationTest : GatewayIntegrationTest() {
 
     @Test
     fun `서비스가 제한 시간 안에 답하지 않으면 다시 보내지 않고 504로 답한다`() {
@@ -21,6 +21,19 @@ class UserServiceTimeoutIntegrationTest : GatewayIntegrationTest() {
 
         assertEquals(504, response.statusCode())
         assertEquals(1, userService.received.size)
+        assertTrue("UPSTREAM_UNAVAILABLE" in response.body())
+    }
+
+    @Test
+    fun `받은 알림 조회가 제한 시간 안에 답하지 않아도 504로 답한다`() {
+        val headers = loggedInHeaders()
+        val gate = CountDownLatch(1)
+        notificationService.responseGate = gate
+
+        val response = send("GET", "/api/v1/me/notifications", headers)
+        gate.countDown()
+
+        assertEquals(504, response.statusCode())
         assertTrue("UPSTREAM_UNAVAILABLE" in response.body())
     }
 

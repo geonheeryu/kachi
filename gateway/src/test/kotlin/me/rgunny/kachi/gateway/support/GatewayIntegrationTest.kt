@@ -15,7 +15,7 @@ import org.springframework.test.context.DynamicPropertyRegistry
 import org.springframework.test.context.DynamicPropertySource
 
 /**
- * user-service의 대역과 Redis 컨테이너로 gateway를 띄우는 시험의 바탕.
+ * 서비스의 대역과 Redis 컨테이너로 gateway를 띄우는 시험의 바탕.
  */
 @SpringBootTest(
     webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
@@ -31,10 +31,12 @@ abstract class GatewayIntegrationTest {
     protected lateinit var clock: MutableClock
 
     protected val userService: FakeUserService = Companion.userService
+    protected val notificationService: FakeNotificationService = Companion.notificationService
 
     @BeforeEach
     fun reset() {
         userService.reset()
+        notificationService.reset()
         clock.now = UserLoginFixture.NOW
     }
 
@@ -88,11 +90,13 @@ abstract class GatewayIntegrationTest {
 
         private val client = HttpClient.newHttpClient()
         private val userService = FakeUserService()
+        private val notificationService = FakeNotificationService()
 
         @JvmStatic
         @DynamicPropertySource
         fun properties(registry: DynamicPropertyRegistry) {
             registry.add("kachi.gateway.user-service-url", userService::url)
+            registry.add("kachi.gateway.notification-service-url", notificationService::url)
         }
     }
 }
