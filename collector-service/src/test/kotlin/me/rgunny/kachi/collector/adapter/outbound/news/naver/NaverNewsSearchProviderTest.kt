@@ -37,6 +37,7 @@ class NaverNewsSearchProviderTest {
         display = 100,
         start = 1,
         sort = "date",
+        requestInterval = java.time.Duration.ofMillis(100),
         connectTimeout = java.time.Duration.ofSeconds(2),
         responseTimeout = java.time.Duration.ofSeconds(5),
         readTimeout = java.time.Duration.ofSeconds(5),

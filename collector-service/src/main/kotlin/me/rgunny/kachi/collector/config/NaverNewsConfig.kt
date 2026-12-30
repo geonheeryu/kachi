@@ -7,6 +7,7 @@ import me.rgunny.kachi.collector.adapter.monitoring.CollectorMetrics
 import me.rgunny.kachi.collector.adapter.outbound.news.MeteredNewsProvider
 import me.rgunny.kachi.collector.adapter.outbound.news.naver.NaverNewsSearchProvider
 import me.rgunny.kachi.collector.adapter.outbound.news.naver.NaverNewsSettings
+import me.rgunny.kachi.collector.adapter.outbound.news.naver.NaverRequestRateFilter
 import me.rgunny.kachi.collector.application.port.outbound.news.NewsProviderPort
 import org.springframework.beans.factory.annotation.Qualifier
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
@@ -23,7 +24,7 @@ import java.util.concurrent.TimeUnit
 class NaverNewsConfig {
 
     /**
-     * Naver Search API 호출 전용 WebClient를 구성한다.
+     * Naver Search API 호출 전용 WebClient를 만드는 함수.
      */
     @Bean
     @ConditionalOnProperty(
@@ -42,6 +43,7 @@ class NaverNewsConfig {
             .clientConnector(ReactorClientHttpConnector(naverNewsHttpClient(properties)))
             // JSON body를 DTO로 역직렬화하므로 provider별 메모리 버퍼 상한을 둔다.
             .codecs { it.defaultCodecs().maxInMemorySize(properties.maxInMemorySize) }
+            .filter(NaverRequestRateFilter(properties.requestInterval))
             .build()
     }
 
@@ -79,7 +81,9 @@ class NaverNewsConfig {
     }
 
     /**
-     * Naver Search API는 credential이 없으면 모든 호출이 실패하므로 bean 생성 시점에 설정 오류를 드러낸다.
+     * Naver 설정이 잘못되면 기동을 실패시키는 함수.
+     *
+     * credential이 없으면 모든 호출이 실패한다.
      */
     private fun validateProperties(properties: NaverNewsProperties) {
         require(properties.clientId.isNotBlank()) { "Naver News provider clientId is required" }
@@ -89,6 +93,9 @@ class NaverNewsConfig {
         require(properties.display in 1..100) { "Naver News provider display must be between 1 and 100" }
         require(properties.start in 1..1000) { "Naver News provider start must be between 1 and 1000" }
         require(properties.sort in setOf("sim", "date")) { "Naver News provider sort must be sim or date" }
+        require(!properties.requestInterval.isNegative && !properties.requestInterval.isZero) {
+            "Naver News provider requestInterval must be positive"
+        }
         require(!properties.connectTimeout.isNegative && !properties.connectTimeout.isZero) {
             "Naver News provider connectTimeout must be positive"
         }

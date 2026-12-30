@@ -13,6 +13,7 @@ data class NaverNewsProperties(
     val display: Int,
     val start: Int,
     val sort: String,
+    val requestInterval: Duration,
     val connectTimeout: Duration,
     val responseTimeout: Duration,
     val readTimeout: Duration,
