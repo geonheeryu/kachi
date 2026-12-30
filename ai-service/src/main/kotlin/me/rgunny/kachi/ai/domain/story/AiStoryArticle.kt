@@ -29,7 +29,7 @@ class AiStoryArticle private constructor(
         get() = summarizedInVersion == null && !repeated
 
     val titleKey: StoryTitleKey
-        get() = StoryTitleKey.of(source, title)
+        get() = StoryTitleKey.of(title)
 
     /**
      * 같은 제목이 이미 있는 기사로 표시한 사본을 만드는 함수.

@@ -154,12 +154,12 @@ class AiStoryPersistenceAdapterIntegrationTest : PersistenceAdapterIntegrationTe
         @Test
         @DisplayName("표기만 다른 제목은 같은 story 안에서만 찾는다")
         fun findSameTitleInStory() = runBlocking {
-            articleAdapter.openStory(AiTestFixture.aiStory(), AiTestFixture.storyArticle(title = "\"NVIDIA\" 신제품 - 연합뉴스"))
-            val sameTitle = StoryTitleKey.of("NAVER", "nvidia 신제품")
+            articleAdapter.openStory(AiTestFixture.aiStory(), AiTestFixture.storyArticle(title = "\"NVIDIA\" 신제품"))
+            val sameTitle = StoryTitleKey.of("nvidia 신제품")
 
             assertTrue(articleAdapter.existsTitle(AiTestFixture.STORY_ID, sameTitle))
             assertFalse(articleAdapter.existsTitle(AiTestFixture.OTHER_STORY_ID, sameTitle))
-            assertFalse(articleAdapter.existsTitle(AiTestFixture.STORY_ID, StoryTitleKey.of("NAVER", "nvidia 실적")))
+            assertFalse(articleAdapter.existsTitle(AiTestFixture.STORY_ID, StoryTitleKey.of("nvidia 실적")))
         }
     }
 

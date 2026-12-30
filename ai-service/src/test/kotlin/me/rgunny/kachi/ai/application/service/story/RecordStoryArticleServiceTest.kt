@@ -121,9 +121,9 @@ class RecordStoryArticleServiceTest {
     @Test
     @DisplayName("같은 제목의 기사는 기록만 하고 미요약에 세지 않는다")
     fun recordRepeatedTitleOnly() = runBlocking {
-        service.record(command(newsId = newsId(1), title = "실적 발표 - A일보"))
+        service.record(command(newsId = newsId(1), title = "\"실적\" 발표"))
 
-        val result = service.record(command(newsId = newsId(2), title = "실적 발표 - B일보", articleCount = 2))
+        val result = service.record(command(newsId = newsId(2), title = "실적 발표", articleCount = 2))
 
         assertFalse(result.replayed)
         assertTrue(store.articles.getValue(newsId(2)).repeated)

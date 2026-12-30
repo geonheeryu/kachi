@@ -126,7 +126,7 @@ story에 붙은 기사의 사본이다.
 
 _Value Object_
 
-- `value`: 공백, 따옴표, 대소문자를 없앤 제목. Google 기사는 제목 끝의 매체 이름도 뗀다. 숫자의 부호와 소수점은 남긴다, `of(source, title)`
+- `value`: 공백, 따옴표, 대소문자를 없앤 제목. 숫자의 부호와 소수점은 남긴다, `of(title)`
 
 ### story 식별자(StoryId)
 
