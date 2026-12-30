@@ -23,6 +23,8 @@ class FinnhubNewsProvider(
 
     override val providesExcerpt: Boolean = true
 
+    override val maxRequestsPerRun: Int? = null
+
     override suspend fun collect(keyword: CollectedKeyword): List<CollectedArticle> {
         return NewsProviderFailureClassifier.classifying(source) { fetchArticles(keyword) }
     }

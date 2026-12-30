@@ -26,6 +26,8 @@ class GoogleNewsRssProvider(
 
     override val providesExcerpt: Boolean = false
 
+    override val maxRequestsPerRun: Int? = null
+
     override suspend fun collect(keyword: CollectedKeyword): List<CollectedArticle> {
         return NewsProviderFailureClassifier.classifying(source) { fetchArticles(keyword) }
     }

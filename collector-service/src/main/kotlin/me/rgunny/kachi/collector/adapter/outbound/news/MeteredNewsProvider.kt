@@ -22,6 +22,8 @@ class MeteredNewsProvider(
 
     override val providesExcerpt: Boolean = delegate.providesExcerpt
 
+    override val maxRequestsPerRun: Int? = delegate.maxRequestsPerRun
+
     init {
         metrics.registerProviderSeries(source)
     }

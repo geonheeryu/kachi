@@ -18,5 +18,10 @@ interface NewsProviderPort {
      */
     val providesExcerpt: Boolean
 
+    /**
+     * 수집 실행 한 번에 이 provider로 보낼 수 있는 요청 수(제한이 없으면 null).
+     */
+    val maxRequestsPerRun: Int?
+
     suspend fun collect(keyword: CollectedKeyword): List<CollectedArticle>
 }

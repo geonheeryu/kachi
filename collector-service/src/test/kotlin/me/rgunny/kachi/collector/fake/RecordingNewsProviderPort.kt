@@ -14,6 +14,7 @@ class RecordingNewsProviderPort(
     override val source: NewsSource
 ) : NewsProviderPort {
     override val providesExcerpt: Boolean = true
+    override val maxRequestsPerRun: Int? = null
     var lastKeyword: CollectedKeyword? = null
     var articles: List<CollectedArticle> = emptyList()
     var failure: Exception? = null

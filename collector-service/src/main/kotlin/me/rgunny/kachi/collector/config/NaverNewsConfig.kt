@@ -117,7 +117,8 @@ class NaverNewsConfig {
                 settings = NaverNewsSettings(
                     display = properties.display,
                     start = properties.start,
-                    sort = properties.sort
+                    sort = properties.sort,
+                    maxRequestsPerRun = properties.maxRequestsPerRun
                 ),
                 pressFilter = pressFilter(properties),
                 metrics = metrics
@@ -146,6 +147,7 @@ class NaverNewsConfig {
         require(!properties.requestInterval.isNegative && !properties.requestInterval.isZero) {
             "Naver News provider requestInterval must be positive"
         }
+        require(properties.maxRequestsPerRun > 0) { "Naver News provider maxRequestsPerRun must be positive" }
         require(!properties.connectTimeout.isNegative && !properties.connectTimeout.isZero) {
             "Naver News provider connectTimeout must be positive"
         }
