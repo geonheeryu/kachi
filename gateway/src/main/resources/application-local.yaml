@@ -7,4 +7,4 @@ management:
 
 kachi:
   gateway:
-    user-service-url: http://localhost:8080
+    user-service-url: ${KACHI_USER_SERVICE_BASE_URL:http://localhost:8080}

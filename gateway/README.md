@@ -14,6 +14,8 @@
 | `/oauth2/authorization/{google, kakao, naver}` | GET | user-service |
 | `/login/oauth2/code/{google, kakao, naver}` | GET | user-service |
 
+소셜 로그인의 redirect 주소는 user-service의 주소다. gateway의 주소로 바꾸기 전까지 로그인 결과는 gateway로 돌아오지 않는다(계획, 미구현).
+
 ## 서비스가 답하지 않을 때
 
 | 상황 | 상태 | `error.code` |
@@ -25,7 +27,7 @@
 
 | 키 | 뜻 |
 | --- | --- |
-| `kachi.gateway.user-service-url` | user-service의 주소. local 프로파일은 `http://localhost:8080` |
+| `kachi.gateway.user-service-url` | 경로가 없는 user-service의 주소. `KACHI_USER_SERVICE_BASE_URL`로 넣고, local 프로파일의 기본값은 `http://localhost:8080` |
 | `spring.http.clients.connect-timeout` | 서비스에 연결하는 제한 시간 |
 | `spring.http.clients.read-timeout` | 서비스의 응답을 기다리는 제한 시간 |
 

@@ -16,8 +16,8 @@ class GatewayPropertiesTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = ["", "localhost:8080", "/users", "ftp://localhost", "http:8080"])
-    fun `http나 https로 시작하지 않거나 host가 없는 주소는 거부한다`(value: String) {
+    @ValueSource(strings = ["", "localhost:8080", "/users", "ftp://localhost", "http:8080", "http://localhost:8080/users"])
+    fun `http나 https로 시작하지 않거나, host가 없거나, 경로가 있는 주소는 거부한다`(value: String) {
         val exception = assertFailsWith<IllegalArgumentException> { GatewayProperties(URI.create(value)) }
 
         assertEquals(GatewayProperties.INVALID_URL_MESSAGE, exception.message)

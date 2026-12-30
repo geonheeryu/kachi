@@ -12,11 +12,12 @@ data class GatewayProperties(
 ) {
 
     init {
-        require(userServiceUrl.scheme in SCHEMES && userServiceUrl.host != null) { INVALID_URL_MESSAGE }
+        require(userServiceUrl.scheme in SCHEMES && userServiceUrl.host != null && userServiceUrl.path in ROOT_PATHS) { INVALID_URL_MESSAGE }
     }
 
     companion object {
-        const val INVALID_URL_MESSAGE = "`kachi.gateway.user-service-url`은 `http://`나 `https://`로 시작하는 주소여야 합니다"
+        const val INVALID_URL_MESSAGE = "`kachi.gateway.user-service-url`은 `http://`나 `https://`로 시작하고 경로가 없는 주소여야 합니다"
         private val SCHEMES = setOf("http", "https")
+        private val ROOT_PATHS = setOf("", "/")
     }
 }

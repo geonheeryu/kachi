@@ -15,7 +15,7 @@ object UpstreamFailureResponse {
 
     private val log = LoggerFactory.getLogger(javaClass)
 
-    /** 연결한 서비스가 제한 시간 안에 답하지 않으면 504, 연결하지 못하면 502로 답하는 함수. */
+    /** 응답을 받지 못한 원인에 맞는 응답을 만드는 함수. */
     fun of(exception: Throwable, request: ServerRequest): ServerResponse {
         val causes = generateSequence(exception) { it.cause }.toList()
         val timedOut = causes.any { it is HttpTimeoutException && it !is HttpConnectTimeoutException }

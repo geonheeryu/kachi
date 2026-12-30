@@ -6,7 +6,6 @@ import org.springframework.web.servlet.function.ServerRequest
 /**
  * 서비스로 넘기는 요청 header의 목록.
  *
- * 목록에 없는 header는 버린다.
  * 브라우저가 `Authorization`이나 서비스 토큰의 header를 직접 넣어도 서비스에 닿지 않는다.
  */
 object ForwardedHeaders {
