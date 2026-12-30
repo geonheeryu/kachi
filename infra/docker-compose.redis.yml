@@ -7,7 +7,7 @@ services:
       REDIS_PASSWORD: ${REDIS_PASSWORD:-}
       # 컨테이너 안의 redis-cli가 읽는 비밀번호
       REDISCLI_AUTH: ${REDIS_PASSWORD:-}
-      # 계정마다의 비밀번호(비면 그 계정을 만들지 않음)
+      # exporter 계정의 비밀번호(비면 그 계정을 만들지 않음)
       REDIS_EXPORTER_PASSWORD: ${REDIS_EXPORTER_PASSWORD:-}
       GATEWAY_REDIS_PASSWORD: ${GATEWAY_REDIS_PASSWORD:-}
       USER_SERVICE_REDIS_PASSWORD: ${USER_SERVICE_REDIS_PASSWORD:-}

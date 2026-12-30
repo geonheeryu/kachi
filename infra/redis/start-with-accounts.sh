@@ -1,7 +1,7 @@
 #!/bin/sh
 #
 # 서비스마다 계정을 만들어 Redis를 띄우는 스크립트. Redis 컨테이너의 entrypoint이고, 인자로 받은 기동 명령에 계정을 더해 실행한다.
-# 계정은 자기 key만 읽고 쓴다. key의 이름에 세션 식별자와 로그인 코드가 있어 이름을 훑는 명령(SCAN, KEYS, MONITOR)도 허용하지 않는다.
+# 계정은 자기 key만 읽고 쓴다. key의 이름에 세션 식별자와 로그인 코드가 있어 이름을 훑는 명령(SCAN, KEYS)과 다른 연결의 명령을 보는 MONITOR를 허용하지 않는다.
 # 비밀번호가 빈 계정은 만들지 않는다. 고친 권한은 `./scripts/infra.sh redis restart`로, 바꾼 비밀번호는 `./scripts/infra.sh redis start`로 적용한다.
 
 set -eu
