@@ -104,13 +104,13 @@ class RecordStoryArticleService(
     }
 
     /**
-     * 기록 후 상태를 다시 읽어 즉시 트리거를 충족하면 그 자리에서 요약한다.
+     * 기록 후 상태를 다시 읽어 즉시 트리거를 충족하면 그 자리에서 요약하는 함수.
      *
      * 트리거를 충족하지 않으면 null을 돌려준다.
      */
     private suspend fun summarizeIfTriggered(storyId: StoryId): SummarizeStoryResult? {
         val story = aiStoryPersistencePort.findByStoryId(storyId) ?: return null
-        if (!policy.requiresImmediateSummary(story)) {
+        if (!policy.requiresImmediateSummary(story, Instant.now(clock))) {
             return null
         }
 

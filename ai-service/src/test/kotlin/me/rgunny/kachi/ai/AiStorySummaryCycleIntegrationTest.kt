@@ -62,6 +62,8 @@ import tools.jackson.databind.json.JsonMapper
     properties = [
         "kachi.ai.events.enabled=true",
         "kachi.ai.story-summary.min-new-articles=3",
+        // v1 바로 뒤의 기사로 v2를 만드는 테스트
+        "kachi.ai.story-summary.min-interval=1ms",
         "kachi.ai.outbox.relay.enabled=true",
         "kachi.ai.outbox.relay.initial-delay=1h",
         "kachi.ai.story-quarantine.failure-threshold=2"

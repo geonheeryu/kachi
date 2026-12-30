@@ -1,7 +1,7 @@
 package me.rgunny.kachi.ai.application.port.inbound.story.model
 
 /**
- * maxWait를 넘긴 story들을 요약하라는 명령.
+ * 요약할 때가 된 story들을 요약하라는 명령.
  *
  * [maxStories]는 tick 하나가 요약하는 story 수 상한이다.
  */

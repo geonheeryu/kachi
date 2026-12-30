@@ -11,6 +11,8 @@ import org.springframework.boot.context.properties.ConfigurationProperties
 @ConfigurationProperties(prefix = StorySummaryProperties.PREFIX)
 data class StorySummaryProperties(
     val minNewArticles: Int,
+    val minInterval: Duration,
+    val firstMaxWait: Duration,
     val maxWait: Duration,
     val maxArticlesPerVersion: Int
 ) {

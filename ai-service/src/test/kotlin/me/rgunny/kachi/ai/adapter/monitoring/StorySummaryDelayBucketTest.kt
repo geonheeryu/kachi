@@ -11,7 +11,7 @@ import org.junit.jupiter.api.Test
 class StorySummaryDelayBucketTest {
 
     @Test
-    @DisplayName("1분부터 6시간까지이고 요약 주기 5분과 최대 대기 60분에 경계가 있다")
+    @DisplayName("1분부터 6시간까지이고 요약 주기 5분, 첫 대기 10분, 버전 간격 30분, 최대 대기 60분에 경계가 있다")
     fun exposeBuckets() {
         val registry = PrometheusMeterRegistry(PrometheusConfig.DEFAULT)
         registry.config().meterFilter(YamlMeterFilter.of("application.yaml"))

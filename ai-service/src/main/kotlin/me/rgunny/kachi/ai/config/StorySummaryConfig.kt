@@ -19,6 +19,8 @@ class StorySummaryConfig {
     fun storySummaryPolicy(properties: StorySummaryProperties): StorySummaryPolicy {
         return StorySummaryPolicy(
             minNewArticles = properties.minNewArticles,
+            minInterval = properties.minInterval,
+            firstMaxWait = properties.firstMaxWait,
             maxWait = properties.maxWait,
             maxArticlesPerVersion = properties.maxArticlesPerVersion
         )

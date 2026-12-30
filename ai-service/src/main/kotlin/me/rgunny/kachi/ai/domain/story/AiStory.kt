@@ -32,14 +32,6 @@ class AiStory private constructor(
         get() = mergedInto != null
 
     /**
-     * maxWait 판정의 기준 시각.
-     *
-     * 요약이 있으면 마지막 버전 시각, 없으면 첫 미요약 기사의 attachedAt이다.
-     */
-    val summaryWaitBaseline: Instant?
-        get() = latestVersionAt ?: oldestPendingAt
-
-    /**
      * 기사 스냅샷 하나를 받아 미요약 수를 올린다.
      */
     fun accept(

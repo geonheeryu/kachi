@@ -478,11 +478,15 @@ object AiTestFixture {
 
     fun storySummaryPolicy(
         minNewArticles: Int = 3,
+        minInterval: Duration = Duration.ofMinutes(30),
+        firstMaxWait: Duration = Duration.ofMinutes(10),
         maxWait: Duration = Duration.ofMinutes(60),
         maxArticlesPerVersion: Int = 50
     ): StorySummaryPolicy {
         return StorySummaryPolicy(
             minNewArticles = minNewArticles,
+            minInterval = minInterval,
+            firstMaxWait = firstMaxWait,
             maxWait = maxWait,
             maxArticlesPerVersion = maxArticlesPerVersion
         )
@@ -490,11 +494,15 @@ object AiTestFixture {
 
     fun storySummaryProperties(
         minNewArticles: Int = 3,
+        minInterval: Duration = Duration.ofMinutes(30),
+        firstMaxWait: Duration = Duration.ofMinutes(10),
         maxWait: Duration = Duration.ofMinutes(60),
         maxArticlesPerVersion: Int = 50
     ): StorySummaryProperties {
         return StorySummaryProperties(
             minNewArticles = minNewArticles,
+            minInterval = minInterval,
+            firstMaxWait = firstMaxWait,
             maxWait = maxWait,
             maxArticlesPerVersion = maxArticlesPerVersion
         )

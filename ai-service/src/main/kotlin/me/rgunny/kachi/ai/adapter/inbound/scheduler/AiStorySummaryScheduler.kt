@@ -10,7 +10,7 @@ import org.springframework.scheduling.annotation.Scheduled
 import org.springframework.stereotype.Component
 
 /**
- * 설정된 주기마다 maxWait를 넘긴 story 요약을 실행하는 scheduler.
+ * 설정된 주기마다 요약할 때가 된 story 요약을 실행하는 scheduler.
  *
  * 중복 실행 방지와 유스케이스 호출은 [AiStorySummaryExecutor]에 위임한다.
  */

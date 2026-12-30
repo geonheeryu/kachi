@@ -10,6 +10,6 @@ enum class StorySummarySkipReason {
     /** 격리 상태인 story. */
     QUARANTINED,
 
-    /** 같은 버전을 다른 실행이 먼저 저장한 저장 경합 패배. */
+    /** 다른 실행이 먼저 요약했거나 다른 story에 합쳐진 story. */
     SUPERSEDED
 }
