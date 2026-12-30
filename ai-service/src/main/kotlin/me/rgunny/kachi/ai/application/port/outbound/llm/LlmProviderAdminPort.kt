@@ -15,7 +15,8 @@ interface LlmProviderAdminPort {
     fun statuses(): List<LlmModelStatus>
 
     /**
-     * 회로를 닫고 cooldown과 보류를 지운다. 그 모델의 제공자 보류도 함께 푼다.
+     * 서킷 브레이커를 닫고 cooldown, 모델 보류, 그 모델의 제공자 보류를 푸는 함수.
+     *
      * false는 후보에 없는 모델이다.
      */
     fun reset(model: LlmModel): Boolean
