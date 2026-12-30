@@ -35,6 +35,15 @@ val bundle by tasks.registering(Exec::class) {
     commandLine("npm", "run", "build")
 }
 
+// gateway가 받아 가는 화면 파일
+val webFiles by configurations.creating {
+    isCanBeResolved = false
+}
+
+artifacts {
+    add(webFiles.name, file("dist")) { builtBy(bundle) }
+}
+
 val typeCheck by tasks.registering(Exec::class) {
     description = "TypeScript의 타입을 검사한다."
     group = "verification"

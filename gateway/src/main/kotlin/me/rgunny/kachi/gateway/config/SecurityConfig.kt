@@ -28,6 +28,7 @@ class SecurityConfig(
             // 로그인 세션은 callback만 만들고 Spring Security는 세션에 저장하지 않음
             sessionManagement { sessionCreationPolicy = SessionCreationPolicy.STATELESS }
             csrf { csrfTokenRepository = SessionCsrfTokenRepository() }
+            headers { contentSecurityPolicy { policyDirectives = CONTENT_SECURITY_POLICY } }
             logout {
                 logoutUrl = "/logout"
                 addLogoutHandler(endLoginSessionLogoutHandler)
@@ -37,5 +38,17 @@ class SecurityConfig(
         }
 
         return http.build()
+    }
+
+    private companion object {
+
+        /**
+         * 화면이 같은 출처의 파일과 API만 쓰게 하는 정책.
+         *
+         * 화면에 다른 출처를 더하면 여기에도 더해야 한다.
+         */
+        const val CONTENT_SECURITY_POLICY =
+            "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; " +
+                "base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
     }
 }

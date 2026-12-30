@@ -1,6 +1,6 @@
 # gateway
 
-브라우저의 로그인 세션을 맡고, 정해 둔 경로와 method만 서비스로 전달한다. 토큰은 Redis의 세션에만 두고 브라우저에는 세션 쿠키만 준다.
+화면 파일을 주고, 브라우저의 로그인 세션을 맡고, 정해 둔 경로와 method만 서비스로 전달한다. 토큰은 Redis의 세션에만 두고 브라우저에는 세션 쿠키만 준다.
 
 ## 로그인 흐름
 
@@ -17,6 +17,8 @@
 
 | 경로 | 하는 일 |
 | --- | --- |
+| `GET /`, `/login`, `/channels`, `/me` | [web](../web/README.md)의 화면을 줌 |
+| `GET /assets/**`, `/favicon.svg` | 화면이 쓰는 파일을 줌 |
 | `GET /login/callback` | 로그인 코드를 토큰으로 바꾸고 세션을 만듦 |
 | `GET /csrf` | 쓰기 요청에 넣을 CSRF token의 header 이름과 값을 줌 |
 | `POST /logout` | refresh token을 폐기하고 세션을 지움. 응답은 204 |
@@ -67,7 +69,7 @@ access token이 끝나기 전에 refresh token으로 새 토큰을 받아 세션
 
 ## 실행
 
-`.env.local`에 `KACHI_SERVICE_TOKEN_GATEWAY`와 `GATEWAY_REDIS_PASSWORD`가 있어야 한다. 넣는 명령은 [user-intervention.md](../docs/user-intervention.md) 1번에 있다.
+`.env.local`에 `KACHI_SERVICE_TOKEN_GATEWAY`와 `GATEWAY_REDIS_PASSWORD`가 있어야 한다. 넣는 명령은 [user-intervention.md](../docs/user-intervention.md) 1번에 있다. 빌드할 때 화면도 만들어 Node.js가 필요하다.
 
 ```bash
 ./scripts/infra.sh redis start
