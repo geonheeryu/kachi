@@ -66,6 +66,7 @@ ai-service가 요약 대상으로 추적하는 story의 상태다. 요약 시점
 - `lastSeq`: 기사에 매긴 마지막 일련번호 / `summarizedThroughSeq`: 요약이 지나간 마지막 일련번호(워터마크)
 - `pendingCount`: 미요약 기사 수 / `oldestPendingAt`: 가장 오래된 미요약 기사의 `attachedAt`
 - `summaryDueAt`: 이 story를 요약할 시각 (요약할 것이 없으면 null)
+- `round`: `SummaryRound?` 진행 중인 요약 라운드 (없으면 null)
 - `mergedInto`: `StoryId?` 이 story를 흡수한 story (흡수되지 않았으면 null)
 - `version`: 저장 CAS의 기대값. 전이마다 1씩 커진다
 - `updatedAt`: 갱신 시각
@@ -79,7 +80,11 @@ ai-service가 요약 대상으로 추적하는 story의 상태다. 요약 시점
 - `accept(snapshot, attachedAt, schedule, now)`: 미요약 기사 하나를 `nextSeq`로 받는다
 - `acceptRepeated(keywords, snapshot, now)`: 같은 제목이 이미 있는 기사 하나를 `nextSeq`로 받는다. 미요약 수와 예정 시각은 그대로다
 - `addsKeyword(keywords)`: 만들었거나 만들 요약 버전에 실리지 않는 키워드가 있는지 판정한다
-- `summarized(throughSeq, remaining, schedule, now)`: `throughSeq`까지의 기사로 요약 한 버전을 만든 뒤의 상태로 옮긴다
+- `openRound(stepSize, now)`: 지금까지 붙은 미요약 기사를 다루는 라운드를 연다. 예정 시각은 연 시각이 된다
+- `stepKindOf(judged)`: LLM의 판정을 묶음의 전개 종류로 바꾼다
+- `applyStep(step, now)`: 열린 라운드에 묶음 하나를 반영한다
+- `finishRound(now)`: 라운드에 더 읽을 기사가 없음을 반영한다
+- `closeRound(remaining, schedule, now)`: 라운드의 끝으로 워터마크를 옮기고 라운드를 닫는다. 초안이 있으면 버전이 하나 오른다
 - `mergeInto(target, now)`: 이 story가 `target`에 흡수된 것으로 표시한다
 - `absorb(absorbed, snapshot, schedule, now)`: 흡수된 story의 워터마크 위 기사를 이어지는 일련번호로 넘겨받는다
 - `seqOffsetOf(absorbed)`: 흡수된 story에서 옮겨 오는 기사의 일련번호에 더할 값을 답한다
@@ -90,15 +95,52 @@ ai-service가 요약 대상으로 추적하는 story의 상태다. 요약 시점
 - 미요약 기사는 일련번호가 워터마크보다 크고 상태가 `ACTIVE`인 기사다.
 - 키워드와 기사 수는 스냅샷의 버전이 `sourceVersion`보다 높을 때만 그 스냅샷으로 바뀐다.
 - 흡수된 story로 온 이벤트의 스냅샷은 흡수한 story에 반영하지 않는다.
-- 기사 기록과 병합은 `summaryDueAt`을 앞당기기만 한다. 요약 버전을 만들면 새로 계산한다.
+- 기사 기록과 병합은 `summaryDueAt`을 앞당기기만 하고, 라운드가 열려 있으면 바꾸지 않는다. 요약 버전을 만들면 새로 계산한다.
 - 옮긴 기사의 일련번호는 `흡수한 story의 lastSeq + (옛 일련번호 - 흡수된 story의 워터마크)`다.
 - 흡수된 story는 기사를 받지 않고 다른 story를 흡수하지도 않는다.
 - story는 자신에게 흡수될 수 없다.
 - 새 키워드가 붙은 기사는 요약에서 뺄 수 없다.
 - 새 키워드는 story에 없던 키워드와, 병합으로 들어왔으나 아직 이 story의 버전에 실리지 않은 키워드다. 미요약 기사가 있으면 다음 버전이 story의 키워드를 모두 싣는다.
-- 요약은 워터마크를 앞으로만 옮기고 `lastSeq`를 넘지 못한다.
+- 라운드는 story마다 하나이고 미요약 기사가 있을 때만 연다.
+- 라운드는 `cursorSeq`가 `cutSeq`에 닿았을 때만 닫는다. 라운드의 끝이 요약에서 뺀 기사이거나 병합이 비운 번호이면 `finishRound`로 끝에 닿는다.
+- 워터마크는 라운드를 닫을 때만 옮긴다. 초안에 반영한 기사가 없는 라운드는 버전 없이 닫는다.
+- 견줄 초안도 직전 버전도 없는 묶음은 LLM의 판정과 무관하게 `DEVELOPMENT`다.
+- 흡수된 story의 라운드는 버리고, 흡수한 story의 라운드는 그대로 둔다. 옮겨 온 기사의 번호는 라운드의 끝보다 크다.
 - 남은 미요약이 0일 때만 `oldestPendingAt`이 null이다.
 - 자리표시는 키워드가 비어 있고 기사 수와 미요약 수가 0이다. `story.merged`가 흡수된 story의 기사보다 먼저 온 경우에 만든다.
+
+### 요약 라운드(SummaryRound)
+
+_Value Object_
+
+story의 미요약 기사를 묶음으로 나눠 요약 버전 하나를 만드는 작업의 진행 상태다. story document 안에 저장해, 도중에 멈춰도 읽은 자리부터 잇는다.
+
+- `openedAt`: 연 시각
+- `cutSeq` / `cursorSeq`: 이 라운드가 다루는 마지막 일련번호와 읽기를 마친 마지막 일련번호
+- `stepSize`: 다음 묶음에 넣을 기사 수의 상한
+- `draft`: `SummaryDraft?` 반영한 묶음까지의 요약 / `coveredCount`: 초안에 반영한 기사 수
+- `developed`: 반영한 묶음 가운데 `DEVELOPMENT`가 있는지. 하나라도 있으면 라운드의 전개 종류(`kind`)가 `DEVELOPMENT`다
+- `earliestCollectedAt`: 초안에 반영한 기사의 가장 이른 수집 시각
+- `tokenUsage`: 초안에 반영한 호출들이 쓴 token의 합
+- `static open(afterSeq, cutSeq, stepSize, now)`: 라운드를 연다
+- 파생: `kind`, `finished`(`cursorSeq`가 `cutSeq`와 같은지)
+- `apply(step)`: 초안을 묶음의 결과로 바꾸고 읽은 자리를 옮긴다. 묶음이 시작한 자리가 지금 `cursorSeq`와 다르면 거부한다
+- `finish()`: 초안을 그대로 두고 읽은 자리를 끝으로 옮긴다
+
+범위는 여는 시점에 정해진다. 그 뒤에 붙은 기사는 다음 라운드가 싣는다.
+
+### 묶음의 결과(SummaryStep) · 초안(SummaryDraft)
+
+_Value Object_
+
+- `SummaryStep`: LLM 호출 한 번이 낸 결과. 묶음을 읽을 때의 `cursorSeq`(`afterSeq`)와 묶음의 마지막 일련번호, 기사 수, 가장 이른 수집 시각, 전개 종류, 초안, 사용 token 수를 갖는다. `NEW_STORY`는 초안에 반영하지 않으므로 만들 수 없다
+- `SummaryDraft`: 버전으로 확정하기 전의 제목, 본문, 감성과 그것을 만든 모델
+
+### 라운드 정책(SummaryRoundPolicy)
+
+_Value Object_
+
+- `maxArticlesPerStep`: LLM 호출 한 번에 넣는 기사 수의 상한 (1 이상)
 
 ### story 기사 사본(AiStoryArticle)
 
@@ -153,10 +195,11 @@ _Value Object_
 _Value Object_
 
 - `minNewArticles` / `minInterval` / `maxWait` / `firstMaxWait`: 바로 요약하는 미요약 수, 버전 사이의 최소 간격, 마지막 버전 뒤의 대기 상한, 첫 버전의 대기 상한
-- `dueAt(pendingCount, oldestPendingAt, latestVersionAt, now)`: 요약할 시각을 답한다
+- `dueAt(pendingCount, oldestPendingAt, latestVersionAt, now)`: 라운드가 없는 story를 요약할 시각을 답한다
 
 | 상태 | 요약할 시각 |
 | --- | --- |
+| 라운드가 열려 있음 | 라운드를 연 시각 |
 | 미요약 0건 | null |
 | 버전이 없고 미요약이 `minNewArticles` 이상 | 계산 시각 |
 | 버전이 없고 미요약이 `minNewArticles` 미만 | `oldestPendingAt` + `firstMaxWait` |
@@ -183,7 +226,7 @@ _Value Object_
 
 _Aggregate Root_
 
-story 하나의 요약 버전 하나다. 직전 버전 요약과 새 기사를 LLM에 함께 넣어 만든다.
+story 하나의 요약 버전 하나다. 라운드의 마지막 초안을 확정해 만든다.
 
 #### 속성(Attributes)
 
@@ -198,22 +241,23 @@ story 하나의 요약 버전 하나다. 직전 버전 요약과 새 기사를 L
 - `provider`: `LlmProvider` 응답한 제공자
 - `requestedModel`: 요청에 실은 모델 wire id / `model`: 응답이 보고한 모델 (보고가 없으면 요청 모델)
 - `promptVersion`: `PromptVersion`
-- `tokenUsage`: `TokenUsage` 사용 token 수
+- `tokenUsage`: `TokenUsage` 이 버전을 만든 호출들의 token 합
 - `createdAt`: 생성 시각
 
 #### 행위(Behaviors)
 
+- `static ofRound(story, latest, latestDevelopment, createdAt)`: 열린 라운드의 초안을 다음 버전으로 확정한다
 - `static create(...)`: 요약 버전을 생성한다. 키워드 중복을 제거하고 제목·본문을 trim한다
 - `static restore(...)`: 저장소 snapshot을 복원한다
-- `developmentKindOfNext(judged, content, keywords)`: 이 버전(가장 최근 `DEVELOPMENT` 버전)이 새 버전에 대한 LLM의 판정과 새 버전의 본문·키워드를 받아 새 버전의 전개 종류를 답한다. `DEVELOPMENT`가 아닌 버전에서 부르면 `IllegalStateException`이다
+- `developmentKindOfNext(judged, content, keywords)`: 이 버전(가장 최근 `DEVELOPMENT` 버전)이 라운드의 전개 종류와 새 버전의 본문·키워드를 받아 새 버전의 전개 종류를 답한다. `DEVELOPMENT`가 아닌 버전에서 부르면 `IllegalStateException`이다
 
 #### 규칙(Rules)
 
 - `(storyId, version)`이 멱등 키다. 저장소 unique index가 버전 하나당 문서 하나를 보장한다.
-- 버전은 1 이상이고 첫 버전은 `DEVELOPMENT`여야 한다.
+- 버전은 1 이상이고 첫 버전은 `DEVELOPMENT`여야 한다. `NEW_STORY`인 버전은 없다.
 - 키워드는 하나 이상이어야 하고 새 기사 수는 1 이상 일련번호 범위의 크기 이하여야 하며, 누적 기사 수는 새 기사 수 이상이어야 한다.
 - 제목·본문·모델·요청 모델은 빈 값일 수 없다.
-- LLM이 `DEVELOPMENT`로 판정한 새 버전의 본문(trim)이 가장 최근 `DEVELOPMENT` 버전의 본문과 글자까지 같고 새 버전의 키워드가 모두 그 버전에 있으면 새 버전은 `NO_CHANGE`다. 제목은 보지 않고, `NEW_STORY`와 `NO_CHANGE` 판정은 그대로 둔다.
+- 전개 종류가 `DEVELOPMENT`인 라운드의 본문(trim)이 가장 최근 `DEVELOPMENT` 버전의 본문과 글자까지 같고 새 버전의 키워드가 모두 그 버전에 있으면 새 버전은 `NO_CHANGE`다. 제목은 보지 않고, 라운드의 `NO_CHANGE`는 그대로 둔다.
 - 키워드는 `AiKeyword` 값이 같으면 같은 키워드다.
 
 ### story 요약 식별자(StorySummaryId)
@@ -226,11 +270,10 @@ _Value Object_
 
 _Enum_
 
-- `NEW_STORY`: 새 기사 전부가 이 story와 다른 사건이다. 분리 요청을 낸다
+- `NEW_STORY`: 묶음의 기사 전부가 이 story와 다른 사건이다. 묶음의 판정에만 있고 버전에는 없다
 - `DEVELOPMENT`: 직전 요약에 없던 정보가 더해졌다. 요약 생성 이벤트를 낸다
 - `NO_CHANGE`: 직전 요약 대비 새 정보가 없다. 이벤트를 내지 않는다
-- 값의 뜻은 LLM의 판정 기준이고 이벤트는 저장값을 따른다. 판정과 다르게 저장하는 경우는 story 요약 규칙에 있다.
-- 세 경우 모두 버전을 저장하고 워터마크를 옮긴다.
+- LLM은 묶음마다 이 값으로 답하고, 이벤트는 버전에 저장된 값을 따른다. 둘이 다른 경우는 story 요약 규칙에 있다.
 
 ### 감성(NewsSummarySentiment)
 

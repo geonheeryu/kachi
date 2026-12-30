@@ -4,6 +4,7 @@ import me.rgunny.kachi.ai.domain.keyword.AiKeyword
 import me.rgunny.kachi.ai.domain.llm.LlmProvider
 import me.rgunny.kachi.ai.domain.llm.PromptVersion
 import me.rgunny.kachi.ai.domain.llm.TokenUsage
+import me.rgunny.kachi.ai.domain.story.AiStory
 import me.rgunny.kachi.ai.domain.story.StoryId
 import java.time.Instant
 
@@ -57,6 +58,50 @@ class StorySummary private constructor(
 
     companion object {
 
+        /**
+         * [story]의 열린 라운드가 만든 초안을 다음 버전으로 확정하는 함수.
+         *
+         * [latest]는 최신 버전, [latestDevelopment]는 가장 최근 `DEVELOPMENT` 버전이다(없으면 null).
+         */
+        fun ofRound(
+            story: AiStory,
+            latest: StorySummary?,
+            latestDevelopment: StorySummary?,
+            createdAt: Instant
+        ): StorySummary {
+            val round = requireNotNull(story.round) { "열린 라운드가 없습니다: ${story.storyId.value}" }
+            val draft = requireNotNull(round.draft) { "초안이 없는 라운드는 버전이 될 수 없습니다: ${story.storyId.value}" }
+            require(round.finished) {
+                "범위를 모두 읽지 않은 라운드는 버전이 될 수 없습니다: cursor=${round.cursorSeq}, cut=${round.cutSeq}"
+            }
+            require((latest?.version ?: 0) == story.latestVersion) {
+                "최신 버전이 story와 다릅니다: latest=${latest?.version}, story=${story.latestVersion}"
+            }
+            require((latest == null) == (latestDevelopment == null)) { "버전이 있는 story에는 DEVELOPMENT 버전이 있어야 합니다" }
+
+            return create(
+                storyId = story.storyId,
+                version = story.nextVersion,
+                keywords = story.keywords,
+                fromSeq = story.summarizedThroughSeq + 1,
+                throughSeq = round.cutSeq,
+                newArticleCount = round.coveredCount,
+                sourceNewsCount = (latest?.sourceNewsCount ?: 0) + round.coveredCount,
+                title = draft.title,
+                content = draft.content,
+                sentiment = draft.sentiment,
+                developmentKind = latestDevelopment
+                    ?.developmentKindOfNext(round.kind, draft.content, story.keywords)
+                    ?: round.kind,
+                provider = draft.provider,
+                model = draft.model,
+                requestedModel = draft.requestedModel,
+                promptVersion = draft.promptVersion,
+                tokenUsage = round.tokenUsage,
+                createdAt = createdAt
+            )
+        }
+
         fun create(
             storyId: StoryId,
             version: Long,
@@ -80,6 +125,7 @@ class StorySummary private constructor(
             require(version > 1 || developmentKind == StoryDevelopmentKind.DEVELOPMENT) {
                 "첫 버전은 비교할 직전 요약이 없으므로 DEVELOPMENT여야 합니다: $developmentKind"
             }
+            require(developmentKind != StoryDevelopmentKind.NEW_STORY) { "다른 사건으로 판정된 기사는 버전에 실을 수 없습니다" }
             require(keywords.isNotEmpty()) { "요약 키워드는 하나 이상이어야 합니다" }
             require(fromSeq in 1..throughSeq) { "요약 범위가 맞지 않습니다: from=$fromSeq, through=$throughSeq" }
             require(newArticleCount in 1..throughSeq - fromSeq + 1) {

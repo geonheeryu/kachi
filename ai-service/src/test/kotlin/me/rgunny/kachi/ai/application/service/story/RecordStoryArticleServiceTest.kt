@@ -15,7 +15,6 @@ import me.rgunny.kachi.ai.domain.keyword.AiKeyword
 import me.rgunny.kachi.ai.domain.story.AiStory
 import me.rgunny.kachi.ai.domain.story.AiStoryArticle
 import me.rgunny.kachi.ai.domain.story.AiStoryArticleStatus
-import me.rgunny.kachi.ai.domain.story.PendingArticles
 import me.rgunny.kachi.ai.domain.story.StoryId
 import me.rgunny.kachi.ai.fake.InMemoryStoryStore
 import me.rgunny.kachi.ai.fixture.AiTestFixture
@@ -145,8 +144,7 @@ class RecordStoryArticleServiceTest {
     @DisplayName("병합으로 들어온 키워드가 아직 버전에 없으면 제목이 같아도 미요약으로 센다")
     fun acceptRepeatedTitleWithMergedKeyword() = runBlocking {
         service.record(command(newsId = newsId(1), title = "실적 발표"))
-        store.stories[AiTestFixture.STORY_ID] = store.stories.getValue(AiTestFixture.STORY_ID)
-            .summarized(1, PendingArticles.NONE, AiTestFixture.SCHEDULE, AiTestFixture.NOW)
+        store.stories[AiTestFixture.STORY_ID] = AiTestFixture.summarized(store.stories.getValue(AiTestFixture.STORY_ID))
             .absorb(
                 absorbed = AiStory.trackMerged(AiTestFixture.OTHER_STORY_ID, AiTestFixture.STORY_ID, AiTestFixture.NOW),
                 snapshot = AiTestFixture.storySnapshot(2, listOf("NVIDIA", "GPU"), 2),

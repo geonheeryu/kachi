@@ -3,8 +3,10 @@ package me.rgunny.kachi.ai.domain.summary
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import me.rgunny.kachi.ai.domain.keyword.AiKeyword
+import me.rgunny.kachi.ai.domain.story.AiStory
 import me.rgunny.kachi.ai.fixture.AiTestFixture
 import org.junit.jupiter.api.DisplayName
+import org.junit.jupiter.api.Nested
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.EnumSource
@@ -33,9 +35,9 @@ class StorySummaryTest {
     }
 
     @ParameterizedTest
-    @EnumSource(StoryDevelopmentKind::class)
-    @DisplayName("둘째 버전부터는 어느 전개든 허용한다")
-    fun laterVersionsAllowAnyKind(kind: StoryDevelopmentKind) {
+    @EnumSource(value = StoryDevelopmentKind::class, mode = EnumSource.Mode.EXCLUDE, names = ["NEW_STORY"])
+    @DisplayName("둘째 버전부터는 새 정보가 없는 버전도 허용한다")
+    fun laterVersionsAllowNoChange(kind: StoryDevelopmentKind) {
         assertEquals(kind, AiTestFixture.storySummary(version = 2, developmentKind = kind).developmentKind)
     }
 
@@ -58,11 +60,18 @@ class StorySummaryTest {
         }
     }
 
-    @ParameterizedTest
-    @EnumSource(value = StoryDevelopmentKind::class, mode = EnumSource.Mode.EXCLUDE, names = ["DEVELOPMENT"])
+    @Test
+    @DisplayName("다른 사건으로 판정된 기사는 버전이 될 수 없다")
+    fun rejectNewStoryVersion() {
+        assertFailsWith<IllegalArgumentException> {
+            AiTestFixture.storySummary(version = 2, developmentKind = StoryDevelopmentKind.NEW_STORY)
+        }
+    }
+
+    @Test
     @DisplayName("DEVELOPMENT가 아닌 버전은 다음 버전의 전개 종류를 답하지 않는다")
-    fun nonDevelopmentReceiverRejected(kind: StoryDevelopmentKind) {
-        val summary = AiTestFixture.storySummary(version = 2, developmentKind = kind)
+    fun nonDevelopmentReceiverRejected() {
+        val summary = AiTestFixture.storySummary(version = 2, developmentKind = StoryDevelopmentKind.NO_CHANGE)
 
         assertFailsWith<IllegalStateException> {
             summary.developmentKindOfNext(StoryDevelopmentKind.DEVELOPMENT, summary.content, summary.keywords)
@@ -238,21 +247,6 @@ class StorySummaryTest {
     }
 
     @Test
-    @DisplayName("NEW_STORY 판정은 본문이 가장 최근 DEVELOPMENT 버전과 같아도 그대로다")
-    fun newStoryKeptForSameContent() {
-        val latestDevelopment = AiTestFixture.storySummary(version = 2)
-
-        assertEquals(
-            StoryDevelopmentKind.NEW_STORY,
-            latestDevelopment.developmentKindOfNext(
-                StoryDevelopmentKind.NEW_STORY,
-                latestDevelopment.content,
-                latestDevelopment.keywords
-            )
-        )
-    }
-
-    @Test
     @DisplayName("NO_CHANGE 판정은 본문이 가장 최근 DEVELOPMENT 버전과 달라도 DEVELOPMENT로 올리지 않는다")
     fun noChangeKeptForDifferentContent() {
         val latestDevelopment = AiTestFixture.storySummary(version = 2)
@@ -265,5 +259,99 @@ class StorySummaryTest {
                 latestDevelopment.keywords
             )
         )
+    }
+
+    @Nested
+    @DisplayName("ofRound()")
+    inner class OfRound {
+
+        private fun secondRound(kind: StoryDevelopmentKind, content: String): AiStory {
+            val now = AiTestFixture.NOW
+
+            return AiTestFixture.summarized(AiTestFixture.aiStory())
+                .accept(null, now, AiTestFixture.SCHEDULE, now)
+                .accept(null, now, AiTestFixture.SCHEDULE, now)
+                .openRound(stepSize = 1, now = now)
+                .applyStep(AiTestFixture.summaryStep(2, kind = kind, draft = AiTestFixture.summaryDraft("중간")), now)
+                .applyStep(
+                    AiTestFixture.summaryStep(
+                        throughSeq = 3,
+                        kind = StoryDevelopmentKind.NO_CHANGE,
+                        draft = AiTestFixture.summaryDraft(content)
+                    ),
+                    now
+                )
+        }
+
+        @Test
+        @DisplayName("마지막 초안을 라운드의 범위와 누적 수, 호출들의 token 합으로 확정한다")
+        fun confirmDraft() {
+            val latest = AiTestFixture.storySummary()
+            val story = secondRound(StoryDevelopmentKind.DEVELOPMENT, "후속 본문")
+
+            val summary = StorySummary.ofRound(story, latest, latest, AiTestFixture.NOW)
+
+            assertEquals(2, summary.version)
+            assertEquals(2L..3L, summary.fromSeq..summary.throughSeq)
+            assertEquals(2, summary.newArticleCount)
+            assertEquals(3, summary.sourceNewsCount)
+            assertEquals("후속 본문", summary.content)
+            assertEquals(StoryDevelopmentKind.DEVELOPMENT, summary.developmentKind)
+            assertEquals(AiTestFixture.TOKEN_USAGE + AiTestFixture.TOKEN_USAGE, summary.tokenUsage)
+        }
+
+        @Test
+        @DisplayName("반영한 묶음이 모두 NO_CHANGE면 버전도 NO_CHANGE다")
+        fun noChangeRound() {
+            val latest = AiTestFixture.storySummary()
+            val story = secondRound(StoryDevelopmentKind.NO_CHANGE, "다른 본문")
+
+            assertEquals(
+                StoryDevelopmentKind.NO_CHANGE,
+                StorySummary.ofRound(story, latest, latest, AiTestFixture.NOW).developmentKind
+            )
+        }
+
+        @Test
+        @DisplayName("새 전개가 있는 라운드도 본문이 가장 최근 DEVELOPMENT 버전과 같으면 NO_CHANGE다")
+        fun sameContentRound() {
+            val latest = AiTestFixture.storySummary()
+            val story = secondRound(StoryDevelopmentKind.DEVELOPMENT, latest.content)
+
+            assertEquals(
+                StoryDevelopmentKind.NO_CHANGE,
+                StorySummary.ofRound(story, latest, latest, AiTestFixture.NOW).developmentKind
+            )
+        }
+
+        @Test
+        @DisplayName("범위를 모두 읽지 않은 라운드는 버전이 될 수 없다")
+        fun rejectUnfinishedRound() {
+            val now = AiTestFixture.NOW
+            val story = AiTestFixture.aiStory()
+                .accept(null, now, AiTestFixture.SCHEDULE, now)
+                .openRound(stepSize = 1, now = now)
+                .applyStep(AiTestFixture.summaryStep(1), now)
+
+            assertFailsWith<IllegalArgumentException> { StorySummary.ofRound(story, null, null, now) }
+        }
+
+        @Test
+        @DisplayName("story의 최신 버전이 아닌 버전을 직전 버전으로 받으면 거부한다")
+        fun rejectOtherLatest() {
+            val story = secondRound(StoryDevelopmentKind.DEVELOPMENT, "후속 본문")
+
+            assertFailsWith<IllegalArgumentException> { StorySummary.ofRound(story, null, null, AiTestFixture.NOW) }
+        }
+
+        @Test
+        @DisplayName("초안이 없는 라운드는 버전이 될 수 없다")
+        fun rejectWithoutDraft() {
+            val story = AiTestFixture.aiStory().openRound(stepSize = 1, now = AiTestFixture.NOW)
+
+            assertFailsWith<IllegalArgumentException> {
+                StorySummary.ofRound(story, null, null, AiTestFixture.NOW)
+            }
+        }
     }
 }

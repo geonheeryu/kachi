@@ -1,5 +1,7 @@
 package me.rgunny.kachi.ai.config
 
+import me.rgunny.kachi.ai.domain.llm.StorySummaryPrompt
+import me.rgunny.kachi.ai.domain.story.SummaryRoundPolicy
 import me.rgunny.kachi.ai.domain.story.SummarySchedulePolicy
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
@@ -18,5 +20,15 @@ class StorySummaryConfig {
             maxWait = properties.maxWait,
             firstMaxWait = properties.firstMaxWait
         )
+    }
+
+    @Bean
+    fun summaryRoundPolicy(properties: StorySummaryProperties): SummaryRoundPolicy {
+        require(properties.maxArticlesPerLlmCall <= StorySummaryPrompt.MAX_ARTICLES) {
+            "${StorySummaryProperties.PREFIX}.max-articles-per-llm-call은 프롬프트의 상한 " +
+                "${StorySummaryPrompt.MAX_ARTICLES} 이하여야 합니다: ${properties.maxArticlesPerLlmCall}"
+        }
+
+        return SummaryRoundPolicy(maxArticlesPerStep = properties.maxArticlesPerLlmCall)
     }
 }

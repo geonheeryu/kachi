@@ -249,11 +249,24 @@ class AiStoryPersistenceAdapterIntegrationTest : PersistenceAdapterIntegrationTe
     inner class Update {
 
         @Test
+        @DisplayName("진행 중인 라운드와 초안을 저장한 그대로 읽는다")
+        fun roundTripRound() = runBlocking {
+            val story = AiTestFixture.aiStory()
+                .accept(null, now, schedule, now)
+                .openRound(stepSize = 1, now = now)
+                .applyStep(AiTestFixture.summaryStep(1), now)
+
+            storyAdapter.save(story)
+
+            assertEquals(story.round, storyAdapter.findByStoryId(story.storyId)?.round)
+        }
+
+        @Test
         @DisplayName("version이 기대값일 때만 갱신한다")
         fun casUpdate() = runBlocking {
             val story = AiTestFixture.aiStory()
             storyAdapter.save(story)
-            val summarized = story.summarized(1, PendingArticles.NONE, schedule, now)
+            val summarized = AiTestFixture.summarized(story)
 
             assertTrue(storyAdapter.update(summarized, expectedVersion = story.version))
             assertFalse(storyAdapter.update(summarized, expectedVersion = story.version))
@@ -294,7 +307,7 @@ class AiStoryPersistenceAdapterIntegrationTest : PersistenceAdapterIntegrationTe
         @Test
         @DisplayName("요약이 끝난 story와 흡수된 story만 있으면 null이다")
         fun returnNullWithoutPending() = runBlocking {
-            storyAdapter.save(AiTestFixture.aiStory().summarized(1, PendingArticles.NONE, schedule, now))
+            storyAdapter.save(AiTestFixture.summarized(AiTestFixture.aiStory()))
             storyAdapter.save(AiStory.trackMerged(AiTestFixture.OTHER_STORY_ID, AiTestFixture.STORY_ID, now))
 
             assertNull(storyAdapter.findOldestPendingAt(excluded = emptySet()))
@@ -325,7 +338,7 @@ class AiStoryPersistenceAdapterIntegrationTest : PersistenceAdapterIntegrationTe
         fun mergeMovesArticles() = runBlocking {
             val opened = AiTestFixture.aiStory(storyId = AiTestFixture.OTHER_STORY_ID)
             articleAdapter.openStory(opened, AiTestFixture.storyArticle(newsId = newsId(1), storyId = AiTestFixture.OTHER_STORY_ID))
-            val summarized = opened.summarized(1, PendingArticles.NONE, schedule, now)
+            val summarized = AiTestFixture.summarized(opened)
             storyAdapter.update(summarized, expectedVersion = opened.version)
             val absorbed = attachNext(attachNext(summarized, newsId(2)), newsId(3))
             val absorbing = AiTestFixture.aiStory()

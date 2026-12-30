@@ -2,6 +2,7 @@ package me.rgunny.kachi.ai.domain.story
 
 import java.time.Instant
 import me.rgunny.kachi.ai.domain.keyword.AiKeyword
+import me.rgunny.kachi.ai.domain.summary.StoryDevelopmentKind
 
 /**
  * ai-service가 요약 대상으로 추적하는 story의 상태.
@@ -27,6 +28,8 @@ class AiStory private constructor(
     val oldestPendingAt: Instant?,
     /** 이 story를 요약할 시각(요약할 것이 없으면 null). */
     val summaryDueAt: Instant?,
+    /** 진행 중인 요약 라운드(없으면 null). */
+    val round: SummaryRound?,
     /** 이 story를 흡수한 story(흡수되지 않았으면 null). */
     val mergedInto: StoryId?,
     val version: Long,
@@ -90,28 +93,80 @@ class AiStory private constructor(
     }
 
     /**
-     * [throughSeq]까지의 기사로 요약 한 버전을 만든 뒤의 상태로 바꾸는 함수.
+     * 지금까지 붙은 미요약 기사를 다루는 라운드를 연 상태를 만드는 함수.
      *
-     * [remaining]은 [throughSeq] 뒤에 남은 미요약 기사다.
+     * 예정 시각은 라운드를 연 시각이 된다.
+     * [stepSize]는 한 묶음에 넣을 기사 수의 상한이다.
      */
-    fun summarized(
-        throughSeq: Long,
+    fun openRound(stepSize: Int, now: Instant): AiStory {
+        requireNotMerged()
+        check(round == null) { "이미 라운드가 열려 있습니다: ${storyId.value}" }
+        require(pendingCount > 0) { "미요약 기사가 없는 story는 라운드를 열 수 없습니다: ${storyId.value}" }
+
+        return copy(
+            summaryDueAt = now,
+            round = SummaryRound.open(
+                afterSeq = summarizedThroughSeq,
+                cutSeq = lastSeq,
+                stepSize = stepSize,
+                now = now
+            ),
+            now = now
+        )
+    }
+
+    /**
+     * 묶음 하나에 대한 LLM의 판정을 이 story에 쓸 종류로 바꾸는 함수.
+     *
+     * 견줄 초안도 직전 버전도 없으면 판정과 무관하게 새 전개다.
+     */
+    fun stepKindOf(judged: StoryDevelopmentKind): StoryDevelopmentKind {
+        val comparable = openedRound().draft != null || latestVersion > 0
+
+        return if (comparable) judged else StoryDevelopmentKind.DEVELOPMENT
+    }
+
+    /**
+     * 열린 라운드에 묶음 하나를 반영한 상태를 만드는 함수.
+     */
+    fun applyStep(step: SummaryStep, now: Instant): AiStory {
+        require(step.kind == stepKindOf(step.kind)) { "견줄 요약이 없는 첫 묶음은 새 전개여야 합니다: ${step.kind}" }
+
+        return copy(round = openedRound().apply(step), now = now)
+    }
+
+    /**
+     * 열린 라운드에 더 읽을 기사가 없음을 반영한 상태를 만드는 함수.
+     *
+     * 라운드의 끝이 요약에서 뺀 기사이거나 병합이 비운 번호이면 묶음만으로는 끝에 닿지 못한다.
+     */
+    fun finishRound(now: Instant): AiStory = copy(round = openedRound().finish(), now = now)
+
+    /**
+     * 열린 라운드의 끝으로 워터마크를 옮기고 라운드를 닫은 상태를 만드는 함수.
+     *
+     * 초안에 반영한 기사가 없으면 버전은 그대로다.
+     * [remaining]은 라운드의 끝 뒤에 남은 미요약 기사다.
+     */
+    fun closeRound(
         remaining: PendingArticles,
         schedule: SummarySchedulePolicy,
         now: Instant
     ): AiStory {
-        requireNotMerged()
-        require(throughSeq in summarizedThroughSeq + 1..lastSeq) {
-            "요약한 일련번호가 범위를 벗어납니다: through=$throughSeq, watermark=$summarizedThroughSeq, last=$lastSeq"
+        val closing = openedRound()
+        check(closing.finished) {
+            "범위를 모두 읽지 않은 라운드는 닫을 수 없습니다: cursor=${closing.cursorSeq}, cut=${closing.cutSeq}"
         }
+        val versioned = closing.draft != null
 
         return copy(
-            latestVersion = nextVersion,
-            latestVersionAt = now,
-            summarizedKeywords = keywords,
-            summarizedThroughSeq = throughSeq,
+            latestVersion = if (versioned) nextVersion else latestVersion,
+            latestVersionAt = if (versioned) now else latestVersionAt,
+            summarizedKeywords = if (versioned) keywords else summarizedKeywords,
+            summarizedThroughSeq = closing.cutSeq,
             pendingCount = remaining.count,
             oldestPendingAt = remaining.oldestAttachedAt,
+            round = null,
             now = now
         ).reschedule(schedule, now)
     }
@@ -119,7 +174,7 @@ class AiStory private constructor(
     /**
      * [target]에 흡수된 상태로 바꾸는 함수.
      *
-     * 미요약 기사는 흡수한 쪽이 [absorb]로 받는다.
+     * 미요약 기사는 흡수한 쪽이 [absorb]로 받고, 진행 중인 라운드는 버린다.
      */
     fun mergeInto(target: StoryId, now: Instant): AiStory {
         check(!merged) { "이미 흡수된 story입니다: ${storyId.value}" }
@@ -129,6 +184,7 @@ class AiStory private constructor(
             pendingCount = 0,
             oldestPendingAt = null,
             summaryDueAt = null,
+            round = null,
             mergedInto = target,
             now = now
         )
@@ -179,8 +235,13 @@ class AiStory private constructor(
 
     /**
      * 예정 시각을 다시 계산하되 [current]보다 늦추지 않는 함수.
+     *
+     * 라운드가 열려 있는 동안은 [current]를 그대로 둔다.
      */
     private fun hasten(current: Instant?, schedule: SummarySchedulePolicy, now: Instant): AiStory {
+        if (round != null) {
+            return this
+        }
         val due = dueAt(schedule, now)
         val earliest = if (due != null && current != null) minOf(current, due) else due
 
@@ -200,6 +261,10 @@ class AiStory private constructor(
         )
     }
 
+    private fun openedRound(): SummaryRound {
+        return checkNotNull(round) { "열린 라운드가 없습니다: ${storyId.value}" }
+    }
+
     private fun requireNotMerged() {
         check(!merged) { "흡수된 story의 상태는 바꿀 수 없습니다: ${storyId.value}" }
     }
@@ -216,6 +281,7 @@ class AiStory private constructor(
         pendingCount: Int = this.pendingCount,
         oldestPendingAt: Instant? = this.oldestPendingAt,
         summaryDueAt: Instant? = this.summaryDueAt,
+        round: SummaryRound? = this.round,
         mergedInto: StoryId? = this.mergedInto,
         version: Long = this.version + 1,
         now: Instant
@@ -233,6 +299,7 @@ class AiStory private constructor(
             pendingCount = pendingCount,
             oldestPendingAt = oldestPendingAt,
             summaryDueAt = summaryDueAt,
+            round = round,
             mergedInto = mergedInto,
             version = version,
             updatedAt = now
@@ -258,6 +325,7 @@ class AiStory private constructor(
                 pendingCount = 0,
                 oldestPendingAt = null,
                 summaryDueAt = null,
+                round = null,
                 mergedInto = null,
                 version = 1,
                 updatedAt = now
@@ -289,6 +357,7 @@ class AiStory private constructor(
                 pendingCount = 0,
                 oldestPendingAt = null,
                 summaryDueAt = null,
+                round = null,
                 mergedInto = mergedInto,
                 version = 1,
                 updatedAt = now
@@ -308,6 +377,7 @@ class AiStory private constructor(
             pendingCount: Int,
             oldestPendingAt: Instant?,
             summaryDueAt: Instant?,
+            round: SummaryRound?,
             mergedInto: StoryId?,
             version: Long,
             updatedAt: Instant
@@ -325,6 +395,7 @@ class AiStory private constructor(
                 pendingCount = pendingCount,
                 oldestPendingAt = oldestPendingAt,
                 summaryDueAt = summaryDueAt,
+                round = round,
                 mergedInto = mergedInto,
                 version = version,
                 updatedAt = updatedAt
