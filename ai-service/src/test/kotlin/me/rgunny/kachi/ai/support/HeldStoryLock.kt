@@ -14,7 +14,7 @@ import org.springframework.transaction.reactive.TransactionalOperator
 import org.springframework.transaction.reactive.executeAndAwait
 
 /**
- * 커밋하지 않은 트랜잭션이 story 문서를 바꾸고 있는 상태에서 다른 저장을 부르는 헬퍼.
+ * 커밋하지 않은 트랜잭션이 story document를 바꾸고 있는 상태에서 다른 저장을 부르는 헬퍼.
  */
 class HeldStoryLock(
     private val mongoTemplate: ReactiveMongoTemplate,

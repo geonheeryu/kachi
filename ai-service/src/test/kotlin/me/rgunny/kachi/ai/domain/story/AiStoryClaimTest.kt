@@ -29,11 +29,13 @@ class AiStoryClaimTest {
         val other = AiTestFixture.summaryClaim(token = AiTestFixture.NEWS_ID, expiresAt = claim.expiresAt.plusSeconds(60))
 
         assertFailsWith<IllegalStateException> { AiTestFixture.aiStory().claimBy(claim, now) }
-        val claimed = dueStory().claimBy(claim, now)
+        val due = dueStory()
+        val claimed = due.claimBy(claim, now)
         assertFailsWith<IllegalStateException> { claimed.claimBy(other, claim.expiresAt.minusMillis(1)) }
 
+        assertNull(due.claim)
         assertEquals(other, claimed.claimBy(other, claim.expiresAt).claim)
-        assertEquals(dueStory().version + 1, claimed.version)
+        assertEquals(due.version + 1, claimed.version)
     }
 
     @Test
@@ -47,10 +49,13 @@ class AiStoryClaimTest {
     @Test
     @DisplayName("일시 실패가 이어질 때마다 다음 시도를 늦추고, 그사이 붙은 기사가 이를 앞당기지 않는다")
     fun postponeWithGrowingDelay() {
-        val first = dueStory().claimBy(claim, now).postpone(retry, now)
+        val claimed = dueStory().claimBy(claim, now)
+        val first = claimed.postpone(retry, now)
         val later = now.plus(Duration.ofMinutes(1))
         val second = first.claimBy(AiTestFixture.summaryClaim(expiresAt = later.plusSeconds(1)), later).postpone(retry, later)
 
+        assertEquals(claim, claimed.claim)
+        assertEquals(0, claimed.retryAttempts)
         assertNull(first.claim)
         assertEquals(later, first.summaryDueAt)
         assertEquals(later, first.accept(null, now, schedule, now).summaryDueAt)
@@ -67,6 +72,8 @@ class AiStoryClaimTest {
 
         val extended = retried.extendClaim(later.plusSeconds(300))
 
+        assertEquals(later.plusSeconds(1), retried.claim?.expiresAt)
+        assertEquals(1, retried.retryAttempts)
         assertEquals(later.plusSeconds(300), extended.claim?.expiresAt)
         assertEquals(claim.token, extended.claim?.token)
         assertEquals(0, extended.retryAttempts)
@@ -83,6 +90,7 @@ class AiStoryClaimTest {
 
         val yielded = progressed.yieldClaim(later)
 
+        assertEquals(claim, progressed.claim)
         assertNull(yielded.claim)
         assertEquals(later, yielded.summaryDueAt)
         assertEquals(progressed.round, yielded.round)
@@ -115,6 +123,8 @@ class AiStoryClaimTest {
 
         val waiting = opened.awaitSplit(listOf(awaiting), PendingArticles(count = 2, oldestAttachedAt = now), now)
 
+        assertEquals(1, opened.round?.cursorSeq)
+        assertEquals(3, opened.pendingCount)
         assertEquals(2, waiting.round?.cursorSeq)
         assertEquals(opened.round?.draft, waiting.round?.draft)
         assertEquals(1, waiting.round?.coveredCount)

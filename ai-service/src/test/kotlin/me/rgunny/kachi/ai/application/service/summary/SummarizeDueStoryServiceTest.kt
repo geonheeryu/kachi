@@ -8,7 +8,6 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import me.rgunny.kachi.ai.application.port.inbound.summary.model.StorySummaryOutcome
@@ -374,7 +373,7 @@ class SummarizeDueStoryServiceTest {
     }
 
     @Test
-    @DisplayName("다시 저장하는 간격보다 자주 기사가 붙어도 첫 재시도에서 저장한다")
+    @DisplayName("저장을 쉬는 사이에 붙은 기사까지 읽어 첫 재시도에서 저장한다")
     fun saveWhileArticlesKeepComing() = runBlocking {
         givenStory()
         var attached = 0
@@ -387,20 +386,17 @@ class SummarizeDueStoryServiceTest {
         store.beforeWrite = { writing ->
             if (writing.latestVersion == 1L) {
                 saves += 1
-                if (saves == 1) attach()
-            }
-        }
-        val attaching = launch {
-            repeat(50) {
-                delay(1)
-                attach()
+                if (saves == 1) {
+                    attach()
+                    // 다음 중단 지점(다시 저장하기 전의 대기)에서 붙는 기사
+                    launch { attach() }
+                }
             }
         }
 
         assertEquals(StorySummaryOutcome.VERSION_CREATED, service.summarizeNext()?.outcome)
-        attaching.cancel()
 
-        assertTrue(attached > 1)
+        assertEquals(2, attached)
         assertEquals(2, saves)
         assertEquals(1, llm.summarizeStoryCallCount)
         assertEquals(3, store.summaries.single().newArticleCount)
