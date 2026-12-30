@@ -110,7 +110,7 @@ class AiStoryTest {
         fun rejectMergedStory() {
             val merged = AiTestFixture.aiStory().mergeInto(AiTestFixture.OTHER_STORY_ID, now)
 
-            assertFailsWith<IllegalArgumentException> { merged.accept(null, now, schedule, now) }
+            assertFailsWith<IllegalStateException> { merged.accept(null, now, schedule, now) }
         }
     }
 
@@ -129,6 +129,7 @@ class AiStoryTest {
                 now = now.plusSeconds(10)
             )
 
+            assertEquals(1, story.lastSeq)
             assertEquals(2, accepted.lastSeq)
             assertEquals(2, accepted.articleCount)
             assertEquals(1, accepted.pendingCount)
@@ -143,7 +144,7 @@ class AiStoryTest {
         fun rejectMerged() {
             val merged = AiTestFixture.aiStory().mergeInto(AiTestFixture.OTHER_STORY_ID, now)
 
-            assertFailsWith<IllegalArgumentException> { merged.acceptRepeated(merged.keywords, null, now) }
+            assertFailsWith<IllegalStateException> { merged.acceptRepeated(merged.keywords, null, now) }
         }
 
         @Test
@@ -162,9 +163,17 @@ class AiStoryTest {
         @Test
         @DisplayName("끝까지 요약하면 워터마크가 마지막 일련번호가 되고 예정 시각이 비워진다")
         fun summarizeAll() {
-            val summarized = AiTestFixture.aiStory()
-                .summarized(throughSeq = 1, remaining = PendingArticles.NONE, schedule = schedule, now = now.plusSeconds(10))
+            val story = AiTestFixture.aiStory()
 
+            val summarized = story.summarized(
+                throughSeq = 1,
+                remaining = PendingArticles.NONE,
+                schedule = schedule,
+                now = now.plusSeconds(10)
+            )
+
+            assertEquals(0, story.latestVersion)
+            assertEquals(1, story.pendingCount)
             assertEquals(1, summarized.latestVersion)
             assertEquals(now.plusSeconds(10), summarized.latestVersionAt)
             assertEquals(1, summarized.summarizedThroughSeq)
@@ -244,10 +253,13 @@ class AiStoryTest {
                 now = now.plusSeconds(90)
             )
 
+            assertFalse(absorbed.merged)
+            assertEquals(2, absorbed.pendingCount)
             assertTrue(closed.merged)
             assertEquals(0, closed.pendingCount)
             assertNull(closed.oldestPendingAt)
             assertNull(closed.summaryDueAt)
+            assertEquals(1, absorbing.lastSeq)
             assertEquals(3, merged.lastSeq)
             assertEquals(3, merged.pendingCount)
             assertEquals(now, merged.oldestPendingAt)

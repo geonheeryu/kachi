@@ -488,7 +488,7 @@ object AiTestFixture {
 
     const val DEFAULT_QUARANTINE_FAILURE_THRESHOLD = 3
 
-    /** 미요약 3건, 최소 간격 30분, 대기 상한 60분, 첫 버전의 대기 상한 10분. */
+    /** 요약 예정 시각을 정하는 정책. */
     val SCHEDULE: SummarySchedulePolicy = SummarySchedulePolicy(
         minNewArticles = 3,
         minInterval = Duration.ofMinutes(30),

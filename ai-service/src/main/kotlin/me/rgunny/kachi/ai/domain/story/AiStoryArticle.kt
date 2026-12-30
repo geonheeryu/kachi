@@ -31,7 +31,7 @@ class AiStoryArticle private constructor(
      * 같은 제목이 이미 있는 기사로 표시한 사본을 만드는 함수.
      */
     fun markRepeated(): AiStoryArticle {
-        require(status == AiStoryArticleStatus.ACTIVE) { "요약에 싣는 기사만 요약에서 뺄 수 있습니다: $newsId ($status)" }
+        check(status == AiStoryArticleStatus.ACTIVE) { "요약에 싣는 기사만 요약에서 뺄 수 있습니다: $newsId ($status)" }
 
         return AiStoryArticle(
             newsId = newsId,

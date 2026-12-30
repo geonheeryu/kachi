@@ -48,6 +48,6 @@ class AiStoryArticleTest {
         assertEquals(AiStoryArticleStatus.REPEATED, repeated.status)
         assertEquals(3, repeated.seq)
         assertEquals(AiStoryArticleStatus.ACTIVE, article.status)
-        assertFailsWith<IllegalArgumentException> { repeated.markRepeated() }
+        assertFailsWith<IllegalStateException> { repeated.markRepeated() }
     }
 }

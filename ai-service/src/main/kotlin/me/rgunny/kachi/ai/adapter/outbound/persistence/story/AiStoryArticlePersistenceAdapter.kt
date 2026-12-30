@@ -13,6 +13,7 @@ import me.rgunny.kachi.ai.domain.story.StoryTitleKey
 import org.springframework.dao.DuplicateKeyException
 import org.springframework.data.domain.Sort
 import org.springframework.data.mongodb.core.ReactiveMongoTemplate
+import org.springframework.data.mongodb.core.aggregation.Aggregation
 import org.springframework.data.mongodb.core.query.Criteria
 import org.springframework.data.mongodb.core.query.Query
 import org.springframework.stereotype.Component
@@ -89,16 +90,21 @@ class AiStoryArticlePersistenceAdapter(
     }
 
     override suspend fun measurePending(storyId: StoryId, afterSeq: Long): PendingArticles {
-        val pending = Query(AiStoryArticleMongoDocument.activeAfter(storyId, afterSeq))
-        val count = mongoTemplate.count(pending, AiStoryArticleMongoDocument::class.java).awaitSingle()
-        val oldest = mongoTemplate.findOne(
-            Query(AiStoryArticleMongoDocument.activeAfter(storyId, afterSeq))
-                .with(Sort.by(Sort.Direction.ASC, "attachedAt"))
-                .limit(1),
-            AiStoryArticleMongoDocument::class.java
-        ).awaitSingleOrNull()
+        // 수와 시각이 같은 기사들에서 나오게 하는 한 번의 조회(두 번으로 나누면 그 사이에 붙거나 떠난 기사로 어긋남)
+        val aggregation = Aggregation.newAggregation(
+            Aggregation.match(AiStoryArticleMongoDocument.activeAfter(storyId, afterSeq)),
+            Aggregation.group().count().`as`("count").min("attachedAt").`as`("oldestAttachedAt")
+        )
 
-        return PendingArticles(count = count.toInt(), oldestAttachedAt = oldest?.attachedAt)
+        return mongoTemplate.aggregate(
+            aggregation,
+            AiStoryArticleMongoDocument::class.java,
+            PendingArticlesDocument::class.java
+        )
+            .next()
+            .awaitSingleOrNull()
+            ?.let { PendingArticles(count = it.count, oldestAttachedAt = it.oldestAttachedAt) }
+            ?: PendingArticles.NONE
     }
 
     override suspend fun existsTitle(storyId: StoryId, titleKey: StoryTitleKey): Boolean {

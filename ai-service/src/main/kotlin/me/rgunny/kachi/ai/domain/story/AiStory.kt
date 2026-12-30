@@ -122,7 +122,7 @@ class AiStory private constructor(
      * 미요약 기사는 흡수한 쪽이 [absorb]로 받는다.
      */
     fun mergeInto(target: StoryId, now: Instant): AiStory {
-        require(!merged) { "이미 흡수된 story입니다: ${storyId.value}" }
+        check(!merged) { "이미 흡수된 story입니다: ${storyId.value}" }
         require(target != storyId) { "story는 자신에게 흡수될 수 없습니다: ${storyId.value}" }
 
         return copy(
@@ -201,7 +201,7 @@ class AiStory private constructor(
     }
 
     private fun requireNotMerged() {
-        require(!merged) { "흡수된 story의 상태는 바꿀 수 없습니다: ${storyId.value}" }
+        check(!merged) { "흡수된 story의 상태는 바꿀 수 없습니다: ${storyId.value}" }
     }
 
     private fun copy(
@@ -242,7 +242,7 @@ class AiStory private constructor(
     companion object {
 
         /**
-         * 기사가 아직 없는 story를 여는 함수.
+         * 기사가 없는 story를 여는 함수.
          */
         fun open(storyId: StoryId, snapshot: StorySnapshot, now: Instant): AiStory {
             return AiStory(
