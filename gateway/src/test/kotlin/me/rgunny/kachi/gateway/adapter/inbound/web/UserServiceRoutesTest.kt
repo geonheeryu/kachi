@@ -132,7 +132,7 @@ class UserServiceRoutesTest {
                 "X-Forwarded-For" to "1.2.3.4",
                 "X-Forwarded-Host" to "evil.example",
                 "Forwarded" to "host=evil.example",
-                "Cookie" to "session=s; oauth2_authorization_request=r"
+                "Cookie" to "session=s; __Host-Http-oauth2-request=r"
             )
         )
 
@@ -149,11 +149,11 @@ class UserServiceRoutesTest {
         send(
             "GET",
             "/login/oauth2/code/google",
-            headers = mapOf("Cookie" to "session=s; oauth2_authorization_request=signed.value")
+            headers = mapOf("Cookie" to "session=s; __Host-Http-oauth2-request=signed.value")
         )
 
         assertEquals(
-            listOf("oauth2_authorization_request=signed.value"),
+            listOf("__Host-Http-oauth2-request=signed.value"),
             userService.received.single().headers["cookie"]
         )
     }
@@ -163,7 +163,7 @@ class UserServiceRoutesTest {
         userService.status = 302
         userService.responseHeaders = mapOf(
             "Location" to "https://accounts.google.com/o/oauth2/v2/auth?state=s",
-            "Set-Cookie" to "oauth2_authorization_request=signed; HttpOnly"
+            "Set-Cookie" to "__Host-Http-oauth2-request=signed; HttpOnly"
         )
 
         val response = send("GET", "/oauth2/authorization/google")
@@ -174,7 +174,7 @@ class UserServiceRoutesTest {
             response.headers().firstValue("Location").get()
         )
         assertEquals(
-            "oauth2_authorization_request=signed; HttpOnly",
+            "__Host-Http-oauth2-request=signed; HttpOnly",
             response.headers().firstValue("Set-Cookie").get()
         )
     }

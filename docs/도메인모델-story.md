@@ -243,4 +243,5 @@ _Value Object_
 ### 후보 색인 실패(CandidateIndexFailure)
 
 - `code`: `CandidateIndexFailureCode`(gRPC status code에서 매핑, 귀속·transient 내장)
+- 색인은 MongoDB 저장이 끝난 뒤 쓴다. 쓰기가 실패한 기사는 다시 처리할 때 저장된 임베딩으로 색인만 다시 쓴다
 - 색인 실패는 전부 재시도 대상이다. 색인은 파생 캐시라 유실돼도 재구축으로 돌아온다

@@ -28,7 +28,7 @@ kachi의 notification 컨텍스트를 한곳에서 읽는 문서다. 핵심만 �
 | `notification.dispatch` | service relay | `recipientId` | `notification-worker` | 수동 ack. 1초 간격 3회 뒤 `notification.dispatch.dlt` |
 | `notification.dispatch.dlt` | worker | 원본 키 | `notification-worker-dlt` | MongoDB 저장이 성공한 뒤에만 ack |
 
-상세문서: [ADR 012](decisions/012-notification-service-초기-모듈-설계.md) · [ADR 027](decisions/027-알림-라우팅.md)
+`notification.dispatch`는 수신자가 파티션 키라 한 수신자의 메시지는 발행된 순서대로 소비된다. 발행에 실패해 다시 시도한 알림은 뒤에 접수한 알림보다 늦게 발행될 수 있고, 수신자가 다른 알림 사이의 순서는 보장하지 않는다.
 
 ---
 
@@ -56,9 +56,9 @@ kachi의 notification 컨텍스트를 한곳에서 읽는 문서다. 핵심만 �
 
 ![notification 모듈 의존](images/notification-modules.svg)
 
-의존 방향은 `service -> core -> contract`, `worker -> core -> contract`, `routing -> contract`다. service와 worker는 adapter와 조립만 갖고, 유스케이스는 저장·발행·선점·발송을 포트로만 본다. 의존 방향과 배치 규칙은 모듈별 ArchUnit 테스트가 검사한다.
+service와 worker는 core와 contract에, routing은 contract에 의존하고, core는 다른 모듈에 의존하지 않는다. service와 worker는 adapter와 조립만 갖고, 유스케이스는 저장·발행·선점·발송을 포트로만 본다. 의존 방향과 배치 규칙은 모듈별 ArchUnit 테스트가 검사한다.
 
-상세문서: [ADR 012](decisions/012-notification-service-초기-모듈-설계.md) · [아키텍처](아키텍처.md)
+상세문서: [아키텍처](아키텍처.md)
 
 ---
 
@@ -67,8 +67,6 @@ kachi의 notification 컨텍스트를 한곳에서 읽는 문서다. 핵심만 �
 ### Transactional Outbox
 
 DB 저장과 Kafka 발행은 한 트랜잭션으로 묶이지 않는다. 알림(`REQUESTED`)과 outbox(`PENDING`)를 한 MongoDB 트랜잭션에 기록하고, relay가 행마다 claim해 발행한 뒤 broker ack를 받고 claim이 그대로일 때만 결과를 확정한다. relay는 결과를 outbox에만 확정하고 알림은 건드리지 않으며, worker는 `REQUESTED`에서 claim한다. 실패는 지수 backoff(1초~1분)로 3회까지 시도하고, 그 뒤는 `DEAD`로 두어 운영 API로 복구한다. 회수가 만들 수 있는 중복 발행은 worker 쪽 멱등 가드가 흡수한다.
-
-상세문서: [ADR 013](decisions/013-notification-request-service-outbox-dispatch-flow.md) · [ADR 015](decisions/015-notification-outbox-publish-runtime.md) · [ADR 017](decisions/017-mongodb-replica-set-전환과-트랜잭션-전제.md)
 
 ### 네 층 멱등 가드
 
@@ -85,7 +83,7 @@ DB 저장과 Kafka 발행은 한 트랜잭션으로 묶이지 않는다. 알림(
 
 ④는 중복보다 누락을 택한 결정이다. 같은 알림을 두 번 받는 것은 사용자가 바로 알아채지만, 빠진 한 건은 다음 요약에서 이어진다.
 
-상세문서: [알림 멱등 가드](알림-멱등-가드.md) · [ADR 028](decisions/028-발송-직전-주소-조회와-스킵.md)
+상세문서: [알림 멱등 가드](알림-멱등-가드.md)
 
 ### 상태 전이와 처리권
 
@@ -110,7 +108,7 @@ DB 저장과 Kafka 발행은 한 트랜잭션으로 묶이지 않는다. 알림(
 
 aggregate는 불변이고 전이 메서드가 새 인스턴스를 돌려준다. 전이 전 인스턴스가 들고 있는 claim 값이 확정의 기대값이다. 회수가 행을 가져가면 두 값이 바뀌므로, 별도 version 필드 없이 claim이 fencing token 역할을 한다. `PUBLISHING`과 `PROCESSING`에 30초 넘게 머문 행은 scheduler가 회수한다.
 
-상세문서: [ADR 015](decisions/015-notification-outbox-publish-runtime.md) · [ADR 024](decisions/024-상태-전이-aggregate-불변화와-finalize-cas.md) · [도메인 모델](도메인모델-notification.md)
+상세문서: [도메인 모델](도메인모델-notification.md)
 
 ### 실패 분류와 재시도
 
@@ -127,8 +125,6 @@ sender는 호출 결과를 다음 가운데 하나로 나누고, 실패는 `Retr
 재시도할지는 core의 `RetryPolicy`가 정하고, listener는 분류 결과만 보고 ack 여부를 정한다. 그래서 알림 상태와 Kafka 재시도 시점이 어긋나지 않는다. 결과 불명은 채널이 이미 받았을 수 있어 `RetryPolicy`를 거치지 않고 끝낸다.
 
 한도를 다 쓴 알림은 `DEAD`로 저장하고 ack한다. DLT는 깨진 payload나 채널을 부르기 전의 예상 밖 예외처럼 처리 자체가 불가능한 메시지를 받는 곳이다. DLT 메시지는 원본 위치(topic·partition·offset)를 unique 키로 저장한다.
-
-상세문서: [ADR 014](decisions/014-notification-dispatch-retry-classification.md) · [ADR 018](decisions/018-재시도-폭주-방지와-복구-트래픽-제어.md)
 
 ### fan-out과 결정적 requestId
 
@@ -149,27 +145,23 @@ routing은 계약 모듈에만 의존하는 독립 프로세스다. fan-out이 �
 story 키워드는 1~100개만 받는다. user-service의 구독 수신자 조회가 한 요청에 키워드 100개까지 받기 때문이다.
 키워드가 없거나 100개를 넘는 요약 이벤트는 재시도 없이 `notification.routing.dlt`로 간다.
 
-상세문서: [ADR 025](decisions/025-키워드-구독과-알림-라우팅.md) · [ADR 027](decisions/027-알림-라우팅.md) · [ADR 035](decisions/035-notification-routing-story-요약-소비와-storyId-멱등.md)
-
 ### 발송 직전 주소 조회와 스킵
 
 수신 주소는 이벤트에 싣지 않는다. worker가 claim한 뒤 `(recipientId, channel)`로 user-service에서 조회하고, 결과는 "없음"까지 포함해 Redis에 5분 캐시한다. 발송 경로의 입력은 수신자, 채널, 주소, 내용 넷뿐이다.
 
 주소가 없으면 발송 시도 없이 `SUPPRESSED`로 끝내고 시도 횟수를 올리지 않는다. 조회 자체가 실패하면 발송 실패와 같은 재시도 분류를 탄다. 404 응답은 오류 코드가 `CHANNEL_BINDING_NOT_FOUND`일 때만 주소가 없는 것으로 처리하고, 그 밖의 404는 조회 실패로 처리한다.
 
-상세문서: [ADR 026](decisions/026-키워드-identity와-구독-채널-바인딩.md) · [ADR 028](decisions/028-발송-직전-주소-조회와-스킵.md)
+채널 바인딩의 변경은 최대 5분 뒤에 발송에 반영된다.
 
 ### 채널은 sender 포트 하나로
 
 core에는 `NotificationSender` 포트(`supports(channel)`, `send`)만 둔다. vendor마다 sender, 전용 HTTP client, 요청·응답 DTO를 따로 두고, 응답을 공통 실패 분류로 바꾸는 일까지가 adapter의 책임이다. 채널을 추가할 때 고치는 곳은 새 sender adapter와 설정뿐이다.
 
-상세문서: [ADR 016](decisions/016-notification-worker-vendor-sender-구조.md)
+실제 sender는 `kachi.notification.sender.<vendor>.enabled`가 `true`일 때 등록된다. mock sender는 실제 sender가 켜진 채널을 빼고 나머지 설정된 채널만 맡는다.
 
 ### 지표와 장애 알람
 
 서비스가 멈추거나 알림이 발송되지 못하고 남으면 Grafana가 Slack으로 알린다. 지표와 장애 알람의 목록은 [모니터링](모니터링.md)에 있다.
-
-상세문서: ADR 019
 
 ---
 
@@ -186,7 +178,7 @@ core에는 `NotificationSender` 포트(`supports(channel)`, `send`)만 둔다. v
 
 인프라가 없으면 건너뛰지 않고 실패한다. 통합 테스트도 운영과 같은 unique index를 만든다.
 
-상세문서: [ADR 029](decisions/029-전체-사이클-검증과-e2e-test-모듈.md) · [테스트 전략](테스트전략.md)
+상세문서: [테스트 전략](테스트전략.md)
 
 ---
 
@@ -219,7 +211,7 @@ notification-service만 HTTP API를 갖는다. 경로 앞에 `/api/v1`이 붙는
 | --- | --- | --- | --- |
 | P1 | 회수 전 재전달 시 `RETRY_WAIT` 잔류 가능성 | worker가 claim 뒤 죽고 회수 전에 같은 메시지가 재전달되면 소비 선점이 남아 중복으로 ack된다 | 재현 테스트를 먼저 쓰고, `RETRY_WAIT`를 다시 투입하는 경로를 둔다 |
 | P2 | 발송 재시도 간격 | 고정 1초 간격 3회, 같은 토픽에서 제자리 재시도 | 재시도 전용 토픽 분리, `Retry-After`와 jitter 반영 |
-| P2 | 복구 순간의 트래픽 제어 | 원칙만 ADR 018에 있다 | vendor별 서킷 브레이커와 동시 호출 제한부터 적용한다 |
+| P2 | 복구 순간의 트래픽 제어 | vendor별 호출 차단, 동시 호출 제한, 재시도 총량 제한이 없다 | vendor별 서킷 브레이커와 동시 호출 제한부터 적용한다 |
 | P2 | 목록 조회 페이징 | `limit`만 받고 조건도 상태 하나뿐이다 | 아래 |
 | P2 | 조회 캐싱 | 모든 조회가 매번 MongoDB를 읽는다 | 아래 |
 | P2 | DB 읽기·쓰기 분리 | 모든 읽기와 쓰기가 primary 하나로 간다 | 아래 |
@@ -263,8 +255,6 @@ kachi:
 
 조회 포트 앞에 Redis decorator를 두고, 무효화는 TTL만 쓴다. 복구 조작은 조건부 update라 낡은 목록을 보고 실행해도 중복되지 않는다.
 
-상세문서: [ADR 017](decisions/017-mongodb-replica-set-전환과-트랜잭션-전제.md) · [ADR 018](decisions/018-재시도-폭주-방지와-복구-트래픽-제어.md) · [ADR 028](decisions/028-발송-직전-주소-조회와-스킵.md)
-
 ---
 
 ## 8. 실행
@@ -291,13 +281,4 @@ env 파일과 프로파일은 [루트 README](../README.md), 실제 채널로 �
 | --- | --- |
 | [도메인 모델](도메인모델-notification.md) | 알림·outbox·이력·DLT의 속성, 행위, 상태 전이 규칙 |
 | [알림 멱등 가드](알림-멱등-가드.md) | 네 층의 가드와 각 층이 막는 상황 |
-| [ADR 012](decisions/012-notification-service-초기-모듈-설계.md) | contract·core·service·worker로 나누고 core는 Spring 없이 |
-| [ADR 013](decisions/013-notification-request-service-outbox-dispatch-flow.md) · [015](decisions/015-notification-outbox-publish-runtime.md) · [017](decisions/017-mongodb-replica-set-전환과-트랜잭션-전제.md) | 접수와 dispatch 흐름, outbox 발행 보장, replica set 전환 |
-| [ADR 014](decisions/014-notification-dispatch-retry-classification.md) · [018](decisions/018-재시도-폭주-방지와-복구-트래픽-제어.md) | 실패 분류와 재시도 연결, 재시도 폭주 방지 원칙 |
-| [ADR 016](decisions/016-notification-worker-vendor-sender-구조.md) | vendor마다 sender와 client 분리 |
-| [ADR 019](decisions/019-notification-운영-모니터링-및-observability-설계.md) | 단계별 counter와 timer, Prometheus, Grafana |
-| [ADR 024](decisions/024-상태-전이-aggregate-불변화와-finalize-cas.md) | 전이는 새 인스턴스, 확정은 전이 전 claim을 기대값으로 CAS |
-| [ADR 025](decisions/025-키워드-구독과-알림-라우팅.md) · [026](decisions/026-키워드-identity와-구독-채널-바인딩.md) · [027](decisions/027-알림-라우팅.md) | 구독과 라우팅, 채널 바인딩, 라우팅 서비스 분리 |
-| [ADR 035](decisions/035-notification-routing-story-요약-소비와-storyId-멱등.md) | story 요약 소비, storyId 멱등, 구독 수신자 페이지와 진행 커서 |
-| [ADR 028](decisions/028-발송-직전-주소-조회와-스킵.md) | 주소 없으면 `SUPPRESSED`, 발송 직전 sent 가드 |
-| [ADR 029](decisions/029-전체-사이클-검증과-e2e-test-모듈.md) · [테스트 전략](테스트전략.md) | 계약 통합 테스트와 e2e 모듈 |
+| [테스트 전략](테스트전략.md) | 계약 통합 테스트와 e2e 모듈 |

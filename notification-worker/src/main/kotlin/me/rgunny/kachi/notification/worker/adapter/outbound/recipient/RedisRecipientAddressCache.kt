@@ -10,7 +10,7 @@ import java.time.Duration
 /**
  * 수신 주소 조회 결과의 Redis 캐시. 키는 `notification:recipient:{recipientId}:{CHANNEL}`이다.
  *
- * ADDRESS-EXPOSURE: 수신 주소가 TTL 동안 Redis에 남는다. 경계는 ADR 028에 있다.
+ * ADDRESS-EXPOSURE: 수신 주소가 TTL 동안 Redis에 남는다.
  */
 class RedisRecipientAddressCache(
     private val redisTemplate: ReactiveStringRedisTemplate,

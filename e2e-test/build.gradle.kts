@@ -6,7 +6,7 @@ plugins {
     id("io.spring.dependency-management")
 }
 
-description = "서비스 일곱 개를 컨테이너로 띄워 수집 -> story 조립 -> 요약 -> 라우팅 -> 발송 사이클을 끝까지 확인하는 e2e 테스트 (ADR 029)"
+description = "서비스 일곱 개를 컨테이너로 띄워 수집 -> story 조립 -> 요약 -> 라우팅 -> 발송 사이클을 끝까지 확인하는 e2e 테스트"
 
 java {
     toolchain {
@@ -49,7 +49,7 @@ dependencies {
 tasks.bootJar { enabled = false }
 tasks.jar { enabled = false }
 
-// 평소의 `./gradlew test`에는 끼지 않는다. 컨테이너를 띄우는 데 몇 분이 걸려 커밋마다 도는 루프와 맞지 않는다(ADR 029).
+// 평소의 `./gradlew test`에는 끼지 않는다. 컨테이너를 띄우는 데 몇 분이 걸려 커밋마다 도는 루프와 맞지 않는다.
 tasks.test { enabled = false }
 
 tasks.register<Test>("e2eTest") {

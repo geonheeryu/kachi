@@ -8,13 +8,12 @@ import org.springframework.security.core.AuthenticationException
 import org.springframework.security.oauth2.core.OAuth2AuthenticationException
 import org.springframework.security.oauth2.core.OAuth2ErrorCodes
 import org.springframework.security.web.authentication.AuthenticationFailureHandler
-import org.springframework.web.util.UriComponentsBuilder
 
 /**
- * 소셜 로그인에 실패한 사용자를 사유와 함께 프론트 콜백으로 이동시키는 핸들러.
+ * 소셜 로그인에 실패한 브라우저를 사유와 함께 gateway로 돌려보내는 핸들러.
  */
 class OAuth2AuthenticationFailureHandler(
-    private val redirectUri: String
+    private val loginResultUrl: LoginResultUrl
 ) : AuthenticationFailureHandler {
 
     override fun onAuthenticationFailure(
@@ -22,12 +21,7 @@ class OAuth2AuthenticationFailureHandler(
         response: HttpServletResponse,
         exception: AuthenticationException
     ) {
-        response.sendRedirect(
-            UriComponentsBuilder.fromUriString(redirectUri)
-                .queryParam("error", reasonOf(exception).code)
-                .build()
-                .toUriString()
-        )
+        response.sendRedirect(loginResultUrl.failed(reasonOf(exception)))
     }
 
     private fun reasonOf(exception: AuthenticationException): OAuth2LoginFailureReason {

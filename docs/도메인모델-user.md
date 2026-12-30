@@ -36,6 +36,8 @@ _Aggregate Root_
 
 - 이메일은 중복될 수 없다 (저장소 unique 제약으로 방어한다).
 - OAuth 사용자는 provider가 확인한 이메일로만 등록한다 (application 계층에서 강제한다).
+- provider가 닉네임을 주지 않으면 이메일의 `@` 앞부분을 닉네임으로 쓴다. 이메일이나 사용자 식별자를 주지 않으면 등록하지 않고 로그인 실패로 끝낸다 (web 어댑터에서 처리한다).
+- OAuth 사용자는 `authProvider`와 `providerUserId`의 조합으로 찾는다. 같은 조합의 사용자는 하나만 저장한다.
 - `LOCAL` 사용자는 provider user id를 가질 수 없고, OAuth 사용자는 반드시 가져야 한다.
 - `ADMIN`은 `LOCAL` 사용자만 될 수 있다.
 - 관리자는 탈퇴할 수 없다 (계획, 미구현).

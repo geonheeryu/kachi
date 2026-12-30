@@ -52,6 +52,28 @@ class ProseTests(unittest.TestCase):
         self.assertEqual(check_docs.prose_line_errors("d.md", text), [])
 
 
+class AdrReferenceTests(unittest.TestCase):
+    def errors(self, rel, text):
+        return check_docs.adr_reference_errors([rel], lambda _: text)
+
+    def test_number_and_path_in_current_doc_fail(self):
+        text = "첫 줄\n근거는 ADR 012에 있다.\n[결정](decisions/012-x.md)\nADR-034\n"
+        errors = self.errors("docs/guide.md", text)
+        self.assertEqual([e.split(" ")[0] for e in errors], ["docs/guide.md:2", "docs/guide.md:3", "docs/guide.md:4"])
+
+    def test_archive_url_and_number_after_korean_fail(self):
+        text = "[배경](https://github.com/geonheeryu/kachi-adr-archive/blob/main/043-x.md)\n결정은ADR 012\n_ADR 012_\n"
+        self.assertEqual(len(self.errors("docs/guide.md", text)), 3)
+
+    def test_ledger_link_and_word_without_number_pass(self):
+        text = "[ADR 목록](decisions/README.md)\nADR 규칙\n`adr:NNN`\n"
+        self.assertEqual(self.errors("docs/README.md", text), [])
+
+    def test_decision_and_experiment_records_are_ignored(self):
+        self.assertEqual(self.errors("docs/decisions/012-x.md", "ADR 011을 대체한다.\n"), [])
+        self.assertEqual(self.errors("experiments/x/README.md", "ADR 011의 실험\n"), [])
+
+
 class EmDashTests(unittest.TestCase):
     DASH = check_docs.EM_DASH
 
@@ -278,6 +300,13 @@ class CliTests(unittest.TestCase):
         result = self.repo.run_script("check_docs.py", "--staged")
         self.assertEqual(result.returncode, 1)
         self.assertIn("docs/guide.md:3 표 셀", result.stderr)
+
+    def test_staged_adr_reference_fails(self):
+        self.repo.write("docs/guide.md", "근거는 ADR 012에 있다.\n")
+        git("add", "docs/guide.md", cwd=self.repo.root)
+        result = self.repo.run_script("check_docs.py", "--staged")
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("docs/guide.md:1 현행 문서가 ADR을 가리킵니다", result.stderr)
 
     def test_staged_em_dash_fails_only_on_added_line(self):
         self.repo.write("docs/guide.md", f"옛 줄 {check_docs.EM_DASH} 설명\n")

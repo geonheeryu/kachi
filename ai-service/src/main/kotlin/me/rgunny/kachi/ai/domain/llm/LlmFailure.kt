@@ -7,8 +7,6 @@ package me.rgunny.kachi.ai.domain.llm
  * 소비처가 내리는 판단마다 프로퍼티 하나가 있다. 서킷에 기록할 것인가([recordsInCircuit]),
  * 모델을 보류할 것인가([holdsModel]), 제공자를 보류할 것인가([holdsProvider]).
  * 격리는 실패 하나가 아니라 시도한 후보 전부의 책임 소재로 정하므로 여기 없다.
- *
- * 자세한 결정 배경은 docs/decisions/030-ai-service-llm-호출-단위와-실패-분류와-실호출-검증.md 를 참고한다.
  */
 data class LlmFailure                           (
     val code: LlmFailureCode,

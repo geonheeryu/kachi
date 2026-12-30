@@ -19,7 +19,7 @@ object ForwardedHeaders {
     ).map(String::lowercase)
 
     /** user-service가 소셜 로그인을 시작한 브라우저를 알아보는 쿠키의 이름. */
-    private const val AUTHORIZATION_REQUEST_COOKIE = "oauth2_authorization_request"
+    private const val AUTHORIZATION_REQUEST_COOKIE = "__Host-Http-oauth2-request"
 
     fun keepForApi(request: ServerRequest): ServerRequest {
         return ServerRequest.from(request)

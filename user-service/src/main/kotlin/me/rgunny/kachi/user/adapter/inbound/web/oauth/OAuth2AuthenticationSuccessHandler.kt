@@ -2,18 +2,23 @@ package me.rgunny.kachi.user.adapter.inbound.web.oauth
 
 import jakarta.servlet.http.HttpServletRequest
 import jakarta.servlet.http.HttpServletResponse
-import me.rgunny.kachi.user.application.port.inbound.auth.model.IssueAuthTokensCommand
-import me.rgunny.kachi.user.application.port.inbound.auth.IssueAuthTokensUseCase
+import me.rgunny.kachi.user.adapter.inbound.web.exception.OAuth2LoginRejectedException
+import me.rgunny.kachi.user.application.exception.InactiveUserException
+import me.rgunny.kachi.user.application.port.inbound.auth.IssueLoginCodeUseCase
+import me.rgunny.kachi.user.application.port.inbound.auth.model.IssueLoginCodeCommand
+import me.rgunny.kachi.user.application.token.BrowserKeyHash
+import me.rgunny.kachi.user.application.token.LoginCode
+import me.rgunny.kachi.user.domain.UserId
+import org.springframework.security.authentication.InternalAuthenticationServiceException
 import org.springframework.security.core.Authentication
 import org.springframework.security.web.authentication.AuthenticationSuccessHandler
-import org.springframework.web.util.UriComponentsBuilder
 
 /**
- * OAuth2 로그인 성공 사용자를 JWT 기반 API 인증 토큰으로 전환하고 프론트 콜백으로 이동시킨다.
+ * 소셜 로그인에 성공한 브라우저를 로그인 코드와 함께 gateway로 돌려보내는 핸들러.
  */
 class OAuth2AuthenticationSuccessHandler(
-    private val issueAuthTokensUseCase: IssueAuthTokensUseCase,
-    private val successRedirectUri: String
+    private val issueLoginCodeUseCase: IssueLoginCodeUseCase,
+    private val loginResultUrl: LoginResultUrl
 ) : AuthenticationSuccessHandler {
 
     override fun onAuthenticationSuccess(
@@ -21,26 +26,30 @@ class OAuth2AuthenticationSuccessHandler(
         response: HttpServletResponse,
         authentication: Authentication
     ) {
-        // 1. Spring Security 인증 결과에서 내부 사용자 식별자를 꺼낸다.
-        val authenticatedUser = authentication.principal as OAuth2AuthenticatedUser
+        val user = authentication.principal as OAuth2AuthenticatedUser
 
-        // 2. 일반 로그인과 동일한 유스케이스로 access/refresh token을 발급한다.
-        val tokens = issueAuthTokensUseCase.issue(IssueAuthTokensCommand(authenticatedUser.userId))
-
-        // 3. 프론트 OAuth2 콜백 주소로 토큰을 전달한다.
-        response.sendRedirect(
-            UriComponentsBuilder.fromUriString(successRedirectUri)
-                .fragment(tokenFragment(tokens.accessToken, tokens.refreshToken))
-                .build()
-                .toUriString()
-        )
+        response.sendRedirect(loginResultUrl.succeeded(issueCode(user.userId, request)))
     }
 
-    private fun tokenFragment(accessToken: String, refreshToken: String): String {
-        return UriComponentsBuilder.newInstance()
-            .queryParam("accessToken", accessToken)
-            .queryParam("refreshToken", refreshToken)
-            .build()
-            .query.orEmpty()
+    /**
+     * [userId]의 로그인 코드를 요청에 실린 난수의 해시에 묶어 발급하는 함수.
+     *
+     * Spring Security의 로그인 필터는 AuthenticationException만 실패 처리로 넘긴다.
+     */
+    private fun issueCode(userId: UserId, request: HttpServletRequest): LoginCode {
+        return try {
+            val browserKeyHash = BrowserKeyHash.of(request.getHeader(BROWSER_KEY_HASH_HEADER).orEmpty())
+
+            issueLoginCodeUseCase.issue(IssueLoginCodeCommand(userId, browserKeyHash)).code
+        } catch (exception: InactiveUserException) {
+            throw OAuth2LoginRejectedException(OAuth2LoginFailureReason.FAILED, exception)
+        } catch (exception: RuntimeException) {
+            throw InternalAuthenticationServiceException("로그인 코드를 발급하지 못했습니다", exception)
+        }
+    }
+
+    private companion object {
+        /** gateway가 브라우저의 쿠키에 넣은 난수의 해시를 싣는 header. */
+        const val BROWSER_KEY_HASH_HEADER = "X-Login-Browser-Key-Hash"
     }
 }

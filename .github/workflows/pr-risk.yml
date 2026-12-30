@@ -2,7 +2,7 @@
 # 이 워크플로는 PR의 파일을 checkout하지 않는다. main의 스크립트와 규칙으로 PR의 파일 목록(API)과 바뀐 파일의 내용(git)을 읽는다. secret을 쓰지 않는다.
 # 워크플로 파일은 PR의 병합 커밋의 것이 돈다. 이 파일을 고친 PR은 자기 등급 계산을 바꿀 수 있다.
 # risk: 레이블을 누가 바꾸면 labeled·unlabeled 이벤트가 다시 계산해 되돌린다. 워크플로 토큰이 만든 이벤트는 워크플로를 띄우지 않는다.
-# 이렇게 짠 이유는 docs/decisions/041-pr-위험-등급과-레이블.md에 있다.
+# 등급의 뜻은 docs/리뷰봇.md의 "위험 등급" 절에 있다.
 name: pr-risk
 on:
   pull_request:

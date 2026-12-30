@@ -75,7 +75,7 @@ _Value Object_
 _Value Object_
 
 - `value`: 뉴스 원문 URL. provider가 준 그대로다
-- `canonical`: 같은 페이지의 URL 변형을 하나로 모은 값. scheme·host 소문자화, 기본 포트·fragment 제거, 추적 파라미터(`utm_*`, `fbclid`, `gclid` 등) 제거, 남은 파라미터 정렬, 끝 슬래시 제거, AMP 경로·`amp.` 서브도메인 원본화
+- `canonical`: 같은 페이지의 URL 변형을 하나로 모은 값. scheme·host 소문자화, 기본 포트·fragment 제거, 추적 파라미터(`utm_*`, `fbclid`, `gclid` 등) 제거, 남은 파라미터 정렬, 끝 슬래시 제거, AMP 경로·`amp.` 서브도메인 원본화. `www.`과 모바일 서브도메인은 바꾸지 않는다
 - `hash`: `canonical`의 SHA-256 파생 프로퍼티
 - `of()`: trim 정규화. 빈 값 불가. 파싱할 수 없는 URL은 원문을 그대로 `canonical`로 쓴다
 
@@ -207,7 +207,7 @@ provider 수집 실패 사유 분류다.
 - `CLIENT_ERROR`: 잘못된 요청, 인증 실패 같은 4xx 계열 오류
 - `SERVER_ERROR`: provider 5xx 계열 오류
 - `NETWORK_ERROR`: 연결 실패, DNS 오류 같은 네트워크 오류
-- `INVALID_RESPONSE`: 응답 파싱 실패 또는 필수 필드 누락
+- `INVALID_RESPONSE`: 응답 파싱 실패
 - `UNKNOWN`: 분류하지 못한 오류
 
 ## outbox 애그리거트

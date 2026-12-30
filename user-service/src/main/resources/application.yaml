@@ -19,19 +19,20 @@ spring:
           google:
             client-id: ${GOOGLE_CLIENT_ID}
             client-secret: ${GOOGLE_CLIENT_SECRET}
+            redirect-uri: "${kachi.oauth2.gateway-url}/login/oauth2/code/{registrationId}"
             scope: email, profile
           kakao:
             client-id: ${KAKAO_CLIENT_ID}
             client-secret: ${KAKAO_CLIENT_SECRET}
             client-authentication-method: client_secret_post
             authorization-grant-type: authorization_code
-            redirect-uri: "{baseUrl}/login/oauth2/code/{registrationId}"
+            redirect-uri: "${kachi.oauth2.gateway-url}/login/oauth2/code/{registrationId}"
             scope: profile_nickname, account_email
           naver:
             client-id: ${NAVER_CLIENT_ID}
             client-secret: ${NAVER_CLIENT_SECRET}
             authorization-grant-type: authorization_code
-            redirect-uri: "{baseUrl}/login/oauth2/code/{registrationId}"
+            redirect-uri: "${kachi.oauth2.gateway-url}/login/oauth2/code/{registrationId}"
             scope: name, email, nickname
             client-name: Naver
         provider:
@@ -74,7 +75,7 @@ kachi:
     gateway: ${KACHI_SERVICE_TOKEN_HASH_GATEWAY:}
     telegram-binding: ${KACHI_SERVICE_TOKEN_HASH_TELEGRAM_BINDING:}
   oauth2:
-    success-redirect-uri: ${KACHI_OAUTH2_SUCCESS_REDIRECT_URI}
+    gateway-url: ${KACHI_GATEWAY_PUBLIC_URL:}
     cookie-secret: ${KACHI_OAUTH2_COOKIE_SECRET}
   user:
     binding:
