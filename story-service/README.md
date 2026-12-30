@@ -79,7 +79,7 @@ ai-service는 요약 중 LLM이 다른 사건으로 판정한 기사들의 분�
 
 ## API
 
-모두 관리자가 부르는 운영 API다. `Authorization: Bearer <access token>`에 관리자로 로그인해 받은 토큰을 넣는다. 응답은 `ApiResponse`(`success`·`data`·`error`)로 감싼다.
+모두 관리자가 부르는 운영 API다. `Authorization: Bearer <access token>`에 관리자로 로그인해 받은 토큰을 넣는다.
 
 | 요청 | 응답 |
 | --- | --- |
@@ -90,6 +90,8 @@ ai-service는 요약 중 LLM이 다른 사건으로 판정한 기사들의 분�
 `403`에는 본문이 없다.
 
 상태 확인(`/actuator/health`)과 지표(`/actuator/prometheus`)는 토큰 없이 부른다.
+
+아래 API의 응답은 `ApiResponse`(`success`·`data`·`error`)로 감싼다.
 
 | 메서드·경로 | 동작 |
 | --- | --- |
