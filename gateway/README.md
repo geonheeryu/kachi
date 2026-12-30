@@ -14,7 +14,7 @@
 | `/oauth2/authorization/{google, kakao, naver}` | GET | user-service |
 | `/login/oauth2/code/{google, kakao, naver}` | GET | user-service |
 
-소셜 로그인의 redirect 주소는 user-service의 주소다. gateway의 주소로 바꾸기 전까지 로그인 결과는 gateway로 돌아오지 않는다(계획, 미구현).
+소셜 로그인의 redirect 주소는 user-service의 주소라, 로그인 결과는 gateway로 돌아오지 않는다.
 
 ## 서비스가 답하지 않을 때
 
