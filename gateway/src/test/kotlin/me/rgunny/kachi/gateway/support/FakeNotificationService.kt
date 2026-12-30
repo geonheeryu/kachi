@@ -19,15 +19,9 @@ class FakeNotificationService {
     private val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
         executor = Executors.newVirtualThreadPerTaskExecutor()
         createContext("/") { exchange ->
-            received += ReceivedRequest(
-                method = exchange.requestMethod,
-                uri = exchange.requestURI.toString(),
-                headers = exchange.requestHeaders.mapKeys { it.key.lowercase() },
-                body = exchange.requestBody.readAllBytes().decodeToString()
-            )
+            received += exchange.readRequest()
             responseGate.await()
-            exchange.sendResponseHeaders(200, 0)
-            exchange.responseBody.use { it.write(BODY.toByteArray()) }
+            exchange.respond(200, BODY)
         }
         start()
     }

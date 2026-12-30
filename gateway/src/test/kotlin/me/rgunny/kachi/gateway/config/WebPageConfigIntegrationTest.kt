@@ -21,7 +21,7 @@ class WebPageConfigIntegrationTest : GatewayIntegrationTest() {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = ["/", "/login", "/channels", "/me"])
+    @ValueSource(strings = ["/", "/login", "/channels", "/received", "/me"])
     fun `화면의 주소는 HEAD 요청에도 200으로 답한다`(path: String) {
         assertEquals(200, send("HEAD", path).statusCode())
     }
