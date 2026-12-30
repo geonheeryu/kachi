@@ -44,7 +44,6 @@ class TestGoogleOAuthServer : AutoCloseable {
         return TestStubResponse(statusCode = 302, body = "", headers = mapOf("Location" to location.toString()))
     }
 
-    /** 사용자가 로그인할 계정을 고르는 화면을 만드는 함수. */
     private fun accountPage(request: TestStubRequest): TestStubResponse {
         val links = accounts.values.joinToString("") { account ->
             val authorize = QueryStringEncoder(AUTHORIZE_PATH).apply {
