@@ -48,6 +48,7 @@ data class AiStoryArticleMongoDocument(
     val collectedAt: Instant,
     val attachedAt: Instant,
     val status: AiStoryArticleStatus,
+    val exclusion: ArticleExclusionMongoDocument?,
     val titleKey: String
 ) {
 
@@ -63,7 +64,8 @@ data class AiStoryArticleMongoDocument(
             publishedAt = publishedAt,
             collectedAt = collectedAt,
             attachedAt = attachedAt,
-            status = status
+            status = status,
+            exclusion = exclusion?.toDomain()
         )
     }
 
@@ -81,6 +83,7 @@ data class AiStoryArticleMongoDocument(
                 collectedAt = article.collectedAt,
                 attachedAt = article.attachedAt,
                 status = article.status,
+                exclusion = article.exclusion?.let(ArticleExclusionMongoDocument::fromDomain),
                 titleKey = article.titleKey.value
             )
         }

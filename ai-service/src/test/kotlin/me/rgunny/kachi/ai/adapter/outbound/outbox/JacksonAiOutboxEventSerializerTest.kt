@@ -1,8 +1,10 @@
 package me.rgunny.kachi.ai.adapter.outbound.outbox
 
+import java.util.UUID
 import me.rgunny.kachi.ai.application.port.outbound.outbox.model.StoryQuarantinedEvent
 import me.rgunny.kachi.ai.application.port.outbound.outbox.model.StorySplitRequestedEvent
 import me.rgunny.kachi.ai.application.port.outbound.outbox.model.StorySummaryCreatedEvent
+import me.rgunny.kachi.ai.domain.quarantine.StoryQuarantine
 import me.rgunny.kachi.ai.fixture.AiTestFixture
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
@@ -74,12 +76,15 @@ class JacksonAiOutboxEventSerializerTest {
     @Test
     @DisplayName("story 격리 이벤트를 schemaVersion 2 계약대로 직렬화한다")
     fun serializeStoryQuarantined() {
-        val quarantine = AiTestFixture.storyQuarantine(consecutiveFailures = 3)
+        val article = AiTestFixture.storyArticle()
+        val excluded = AiTestFixture.storyArticle(newsId = UUID.randomUUID()).exclude(AiTestFixture.articleExclusion())
+        val quarantine = AiTestFixture.storyQuarantine(excludedNewsIds = listOf(excluded.newsId))
         val story = AiTestFixture.aiStory(keywords = listOf("NVIDIA", "GPU"), attachedAt = AiTestFixture.NOW.minusSeconds(60))
-        val event = StoryQuarantinedEvent.from(quarantine, story)
+        val event = StoryQuarantinedEvent.from(quarantine, story, article, listOf(excluded))
 
         val payload = parse(serializer.serialize(event))
 
+        val attempt = mapOf("model" to "ollama/qwen3.5:9b", "failureCode" to "LLM_INVALID_RESPONSE", "httpStatus" to 200)
         assertEquals(setOf("schemaVersion", "quarantineId", "storyId", "reason", "keywords", "article",
             "pendingArticleCount", "oldestPendingAt", "excludedArticles", "quarantinedAt"), payload.keys)
         assertEquals(StoryQuarantinedEvent.SCHEMA_VERSION, payload["schemaVersion"])
@@ -87,11 +92,34 @@ class JacksonAiOutboxEventSerializerTest {
         assertEquals(AiTestFixture.STORY_ID.value.toString(), payload["storyId"])
         assertEquals("REPEATED_INPUT_FAILURE", payload["reason"])
         assertEquals(listOf("NVIDIA", "GPU"), payload["keywords"])
-        assertNull(payload["article"])
+        assertEquals(
+            mapOf("newsId" to article.newsId.toString(), "title" to article.title, "source" to article.source,
+                "url" to article.url, "attempts" to listOf(attempt)),
+            payload["article"]
+        )
         assertEquals(1, payload["pendingArticleCount"])
         assertEquals("2026-06-02T23:59:00Z", payload["oldestPendingAt"])
-        assertEquals(emptyList<Any>(), payload["excludedArticles"])
+        assertEquals(
+            listOf(
+                mapOf("newsId" to excluded.newsId.toString(), "title" to excluded.title, "source" to excluded.source,
+                    "url" to excluded.url, "reason" to "INPUT_FAILURE", "excludedAt" to "2026-06-03T00:00:00Z",
+                    "attempts" to listOf(attempt))
+            ),
+            payload["excludedArticles"]
+        )
         assertEquals("2026-06-03T00:00:00Z", payload["quarantinedAt"])
+    }
+
+    @Test
+    @DisplayName("기사 수가 어긋난 격리는 그 사유로 싣고 원인 기사가 없다")
+    fun serializeInconsistentRound() {
+        val quarantine = StoryQuarantine.ofInconsistentRound(AiTestFixture.STORY_ID, emptyList(), AiTestFixture.NOW)
+        val event = StoryQuarantinedEvent.from(quarantine, AiTestFixture.aiStory(), null, emptyList())
+
+        val payload = parse(serializer.serialize(event))
+
+        assertEquals("ROUND_INCONSISTENT", payload["reason"])
+        assertNull(payload["article"])
     }
 
     private fun parse(json: String): Map<*, *> {

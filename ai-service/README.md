@@ -67,6 +67,9 @@ story.merged -> StoryMergedKafkaListener
 | `first-max-wait` | 첫 버전의 대기 상한 | `10m` |
 | `max-wait` | 다음 버전의 대기 상한 | `60m` |
 | `max-articles-per-llm-call` | LLM 호출 한 번에 넣는 기사 수의 상한 | `20` |
+| `exclusion.single-failure-threshold` | 기사 한 건만 넣은 호출이 연속으로 입력 탓 실패를 하면 그 기사를 제외하는 횟수 | `3` |
+| `exclusion.max-per-round` | 한 라운드가 제외할 수 있는 기사 수. 상한에 닿은 뒤 또 실패하면 story를 격리한다 | `3` |
+| `max-consecutive-restarts` | 기사 수가 어긋난 라운드가 연속으로 나오면 story를 격리하는 횟수 | `3` |
 
 소비 설정은 `kachi.ai.consumer` 아래에 있다.
 
@@ -149,7 +152,7 @@ env로 덮을 때는 Spring relaxed binding 이름을 쓴다. Ollama가 다른 �
 api-key 검증은 후보에 오른 제공자에만 건다. 정의만 있는 클라우드 제공자 때문에 local이 뜨지 못하면 안 되기 때문이다.
 
 실패는 책임(입력 탓·입력의 양 탓·모델 탓·제공자 탓)과 지속(transient 여부) 두 축으로 가른다. 모델 탓은 그 모델을, 제공자 탓은 그 제공자의 모델 전부를 후보에서 빼고 다음 후보로 간다.
-모델 상태는 아래 [API](#api)의 모델 상태 조회로 본다.
+후보 전부가 입력 탓으로 실패할 때만 묶음을 줄이거나 기사를 제외한다. 모델 상태는 아래 [API](#api)의 모델 상태 조회로 본다.
 
 ## 제외 범위
 
@@ -283,12 +286,12 @@ GET /api/v1/admin/ai/story-summaries?storyId={storyId}&limit={limit}
 story 격리 조회와 해제:
 
 ```http
-GET /api/v1/admin/ai/story-quarantines?status={TRACKING|QUARANTINED|RELEASED}
+GET /api/v1/admin/ai/story-quarantines?status={QUARANTINED|RELEASED}
 POST /api/v1/admin/ai/story-quarantines/{storyId}/release
 ```
 
-`status`를 생략하면 전체를 돌려준다.
-해제할 기록이 없으면 `404 STORY_QUARANTINE_NOT_FOUND`, 격리 상태가 아니면 `409 STORY_QUARANTINE_NOT_RELEASABLE`이다.
+`status`를 생략하면 전체를 돌려준다. story 하나에 격리한 횟수만큼 기록이 있다.
+해제할 기록이 없으면 `404 STORY_QUARANTINE_NOT_FOUND`, 격리 상태가 아니면 `409 STORY_QUARANTINE_NOT_RELEASABLE`, 해제하는 동안 story가 계속 바뀌었으면 `409 STORY_CHANGED`다. `STORY_CHANGED`는 다시 요청한다.
 
 outbox 조회와 복구:
 
@@ -310,7 +313,7 @@ POST /api/v1/admin/ai/outboxes/{outboxId}/recover
 - `ai_runs`: 키워드 확장 실행 기록
 - `stories`, `story_articles`: story-service 이벤트로 만든 story와 기사 사본. 기사는 `(storyId, seq)`가 unique다
 - `story_summaries`: story 요약 버전. `(storyId, version)`이 unique다. 가장 최근 `DEVELOPMENT` 버전은 `(storyId, developmentKind, version)` index로 읽는다
-- `ai_story_quarantines`: story별 연속 실패 누적과 격리 상태
+- `ai_story_quarantines`: story를 격리한 기록. 격리할 때마다 하나다
 - `ai_outbox`: 발행 대기 이벤트
 
 MongoDB 문서에는 LLM provider, model, prompt version, token usage, 생성 시각을 남긴다.

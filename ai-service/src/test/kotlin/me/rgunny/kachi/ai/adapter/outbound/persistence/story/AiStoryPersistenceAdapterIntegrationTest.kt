@@ -262,6 +262,28 @@ class AiStoryPersistenceAdapterIntegrationTest : PersistenceAdapterIntegrationTe
         }
 
         @Test
+        @DisplayName("라운드의 실패 횟수와 제외한 기사, 재시작 횟수, 격리 시각을 저장한 그대로 읽는다")
+        fun roundTripFailures() = runBlocking {
+            val excluded = AiTestFixture.storyArticle().exclude(AiTestFixture.articleExclusion())
+            val story = AiTestFixture.aiStory()
+                .accept(null, now, schedule, now)
+                .openRound(stepSize = 4, now = now)
+                .restartRound(PendingArticles(count = 2, oldestAttachedAt = now), now)
+                .excludeArticle(excluded, PendingArticles(count = 1, oldestAttachedAt = now), now)
+                .countSingleFailure(seq = 2, now = now)
+            storyAdapter.save(story)
+
+            val found = storyAdapter.findByStoryId(story.storyId)
+
+            assertEquals(story.round, found?.round)
+            assertEquals(1, found?.roundRestarts)
+            assertEquals(listOf(excluded.newsId), found?.unnotifiedExclusions)
+
+            assertTrue(storyAdapter.update(AiTestFixture.quarantined(story, now), expectedVersion = story.version))
+            assertEquals(now, storyAdapter.findByStoryId(story.storyId)?.quarantinedAt)
+        }
+
+        @Test
         @DisplayName("version이 기대값일 때만 갱신한다")
         fun casUpdate() = runBlocking {
             val story = AiTestFixture.aiStory()
@@ -288,18 +310,21 @@ class AiStoryPersistenceAdapterIntegrationTest : PersistenceAdapterIntegrationTe
                 AiTestFixture.aiStory(storyId = AiTestFixture.OTHER_STORY_ID, attachedAt = now.minus(Duration.ofMinutes(90)))
             )
 
-            assertEquals(now.minus(Duration.ofMinutes(90)), storyAdapter.findOldestPendingAt(excluded = emptySet()))
+            assertEquals(now.minus(Duration.ofMinutes(90)), storyAdapter.findOldestPendingAt())
         }
 
         @Test
-        @DisplayName("제외한 story는 가장 오래 기다렸어도 보지 않는다")
-        fun skipExcludedStory() = runBlocking {
+        @DisplayName("격리된 story는 가장 오래 기다렸어도 보지 않는다")
+        fun skipQuarantinedStory() = runBlocking {
             storyAdapter.save(AiTestFixture.aiStory(attachedAt = now.minus(Duration.ofMinutes(30))))
             storyAdapter.save(
-                AiTestFixture.aiStory(storyId = AiTestFixture.OTHER_STORY_ID, attachedAt = now.minus(Duration.ofMinutes(90)))
+                AiTestFixture.quarantined(
+                    AiTestFixture.aiStory(storyId = AiTestFixture.OTHER_STORY_ID, attachedAt = now.minus(Duration.ofMinutes(90))),
+                    now
+                )
             )
 
-            val oldest = storyAdapter.findOldestPendingAt(excluded = setOf(AiTestFixture.OTHER_STORY_ID))
+            val oldest = storyAdapter.findOldestPendingAt()
 
             assertEquals(now.minus(Duration.ofMinutes(30)), oldest)
         }
@@ -310,7 +335,7 @@ class AiStoryPersistenceAdapterIntegrationTest : PersistenceAdapterIntegrationTe
             storyAdapter.save(AiTestFixture.summarized(AiTestFixture.aiStory()))
             storyAdapter.save(AiStory.trackMerged(AiTestFixture.OTHER_STORY_ID, AiTestFixture.STORY_ID, now))
 
-            assertNull(storyAdapter.findOldestPendingAt(excluded = emptySet()))
+            assertNull(storyAdapter.findOldestPendingAt())
         }
 
         @Test
@@ -320,10 +345,7 @@ class AiStoryPersistenceAdapterIntegrationTest : PersistenceAdapterIntegrationTe
 
             val indexes = MongoIndexes(mongoTemplate)
 
-            val chosen = indexes.chosenFor(
-                AiStoryMongoDocument::class,
-                oldestPendingQuery(excluded = setOf(AiTestFixture.OTHER_STORY_ID))
-            )
+            val chosen = indexes.chosenFor(AiStoryMongoDocument::class, oldestPendingQuery())
 
             assertEquals(listOf("ix_stories_oldest_pending_at"), chosen)
         }

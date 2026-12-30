@@ -10,12 +10,11 @@ import java.util.UUID
 data class StoryQuarantineResponse(
     val id: UUID,
     val storyId: UUID,
-    val consecutiveFailures: Int,
-    val lastFailureReason: String?,
+    val reason: String,
+    val articleNewsId: UUID?,
     val status: String,
-    val quarantinedAt: Instant?,
-    val releasedAt: Instant?,
-    val updatedAt: Instant
+    val quarantinedAt: Instant,
+    val closedAt: Instant?
 ) {
     companion object {
 
@@ -23,12 +22,11 @@ data class StoryQuarantineResponse(
             return StoryQuarantineResponse(
                 id = snapshot.id.value,
                 storyId = snapshot.storyId.value,
-                consecutiveFailures = snapshot.consecutiveFailures,
-                lastFailureReason = snapshot.lastFailureReason?.name,
+                reason = snapshot.reason.name,
+                articleNewsId = snapshot.articleNewsId,
                 status = snapshot.status.name,
                 quarantinedAt = snapshot.quarantinedAt,
-                releasedAt = snapshot.releasedAt,
-                updatedAt = snapshot.updatedAt
+                closedAt = snapshot.closedAt
             )
         }
     }

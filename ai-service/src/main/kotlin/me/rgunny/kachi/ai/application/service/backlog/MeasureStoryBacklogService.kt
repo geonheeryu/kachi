@@ -10,7 +10,7 @@ import me.rgunny.kachi.ai.domain.quarantine.StoryQuarantineStatus
 import org.springframework.stereotype.Service
 
 /**
- * 격리된 story를 먼저 읽고 그 story를 뺀 나머지에서 요약 대기를 측정하는 유스케이스.
+ * 격리된 story를 뺀 나머지의 요약 대기와 격리된 story를 측정하는 유스케이스.
  */
 @Service
 class MeasureStoryBacklogService(
@@ -22,15 +22,13 @@ class MeasureStoryBacklogService(
     override suspend fun measure(): StoryBacklog {
         val now = Instant.now(clock)
         val quarantined = storyQuarantinePersistencePort.findAll(StoryQuarantineStatus.QUARANTINED)
-        val oldestPendingAt = aiStoryPersistencePort.findOldestPendingAt(
-            excluded = quarantined.map { it.storyId }.toSet()
-        )
+        val oldestPendingAt = aiStoryPersistencePort.findOldestPendingAt()
 
         return StoryBacklog(
             measuredAt = now,
             oldestPendingAt = oldestPendingAt,
             quarantinedCount = quarantined.size,
-            oldestQuarantinedAt = quarantined.mapNotNull { it.quarantinedAt }.minOrNull()
+            oldestQuarantinedAt = quarantined.minOfOrNull { it.quarantinedAt }
         )
     }
 }

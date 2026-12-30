@@ -9,6 +9,7 @@ import java.util.UUID
  * source·title·excerpt·url은 non-blank만 요구한다.
  *
  * @property seq story 안에서 기사에 매긴 일련번호
+ * @property exclusion 요약에서 제외한 기록(제외된 기사가 아니면 null)
  */
 class AiStoryArticle private constructor(
     val newsId: UUID,
@@ -21,8 +22,14 @@ class AiStoryArticle private constructor(
     val publishedAt: Instant,
     val collectedAt: Instant,
     val attachedAt: Instant,
-    val status: AiStoryArticleStatus
+    val status: AiStoryArticleStatus,
+    val exclusion: ArticleExclusion?
 ) {
+    init {
+        require((status == AiStoryArticleStatus.EXCLUDED) == (exclusion != null)) {
+            "제외 상태와 제외 기록이 맞지 않습니다: $newsId ($status)"
+        }
+    }
 
     val titleKey: StoryTitleKey
         get() = StoryTitleKey.of(title)
@@ -31,8 +38,25 @@ class AiStoryArticle private constructor(
      * 같은 제목이 이미 있는 기사로 표시한 사본을 만드는 함수.
      */
     fun markRepeated(): AiStoryArticle {
-        check(status == AiStoryArticleStatus.ACTIVE) { "요약에 싣는 기사만 요약에서 뺄 수 있습니다: $newsId ($status)" }
+        requireActive()
 
+        return copy(status = AiStoryArticleStatus.REPEATED, exclusion = null)
+    }
+
+    /**
+     * 요약에서 제외한 사본을 만드는 함수.
+     */
+    fun exclude(exclusion: ArticleExclusion): AiStoryArticle {
+        requireActive()
+
+        return copy(status = AiStoryArticleStatus.EXCLUDED, exclusion = exclusion)
+    }
+
+    private fun requireActive() {
+        check(status == AiStoryArticleStatus.ACTIVE) { "요약에 싣는 기사만 요약에서 뺄 수 있습니다: $newsId ($status)" }
+    }
+
+    private fun copy(status: AiStoryArticleStatus, exclusion: ArticleExclusion?): AiStoryArticle {
         return AiStoryArticle(
             newsId = newsId,
             storyId = storyId,
@@ -44,7 +68,8 @@ class AiStoryArticle private constructor(
             publishedAt = publishedAt,
             collectedAt = collectedAt,
             attachedAt = attachedAt,
-            status = AiStoryArticleStatus.REPEATED
+            status = status,
+            exclusion = exclusion
         )
     }
 
@@ -79,7 +104,8 @@ class AiStoryArticle private constructor(
                 publishedAt = publishedAt,
                 collectedAt = collectedAt,
                 attachedAt = attachedAt,
-                status = AiStoryArticleStatus.ACTIVE
+                status = AiStoryArticleStatus.ACTIVE,
+                exclusion = null
             )
         }
 
@@ -94,7 +120,8 @@ class AiStoryArticle private constructor(
             publishedAt: Instant,
             collectedAt: Instant,
             attachedAt: Instant,
-            status: AiStoryArticleStatus
+            status: AiStoryArticleStatus,
+            exclusion: ArticleExclusion?
         ): AiStoryArticle {
             return AiStoryArticle(
                 newsId = newsId,
@@ -107,7 +134,8 @@ class AiStoryArticle private constructor(
                 publishedAt = publishedAt,
                 collectedAt = collectedAt,
                 attachedAt = attachedAt,
-                status = status
+                status = status,
+                exclusion = exclusion
             )
         }
     }

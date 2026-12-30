@@ -52,9 +52,9 @@ class InMemoryStoryStore :
         return true
     }
 
-    override suspend fun findOldestPendingAt(excluded: Set<StoryId>): Instant? {
+    override suspend fun findOldestPendingAt(): Instant? {
         return stories.values
-            .filter { it.storyId !in excluded }
+            .filter { !it.quarantined }
             .mapNotNull { it.oldestPendingAt }
             .minOrNull()
     }
@@ -194,7 +194,8 @@ class InMemoryStoryStore :
             publishedAt = publishedAt,
             collectedAt = collectedAt,
             attachedAt = attachedAt,
-            status = status
+            status = status,
+            exclusion = exclusion
         )
     }
 }

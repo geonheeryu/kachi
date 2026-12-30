@@ -67,6 +67,10 @@ kachi:
       first-max-wait: 10m
       max-wait: 60m
       max-articles-per-llm-call: 20
+      exclusion:
+        single-failure-threshold: 3
+        max-per-round: 3
+      max-consecutive-restarts: 3
     consumer:
       group-id: ai-service
       auto-offset-reset: earliest

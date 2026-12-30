@@ -3,35 +3,60 @@ package me.rgunny.kachi.ai.fake
 import me.rgunny.kachi.ai.application.port.outbound.quarantine.StoryQuarantinePersistencePort
 import me.rgunny.kachi.ai.domain.outbox.AiOutbox
 import me.rgunny.kachi.ai.domain.quarantine.StoryQuarantine
+import me.rgunny.kachi.ai.domain.quarantine.StoryQuarantineId
 import me.rgunny.kachi.ai.domain.quarantine.StoryQuarantineStatus
+import me.rgunny.kachi.ai.domain.story.AiStory
 import me.rgunny.kachi.ai.domain.story.StoryId
 
 /**
- * story 격리 기록을 메모리에 두는 fake.
- *
- * [quarantinedOutboxes]는 격리 전이와 함께 남긴 발행 대기 이벤트의 기록이다.
+ * 격리 기록은 메모리에 두고 story의 전이는 [store]에 쓰는 fake.
  */
-class FakeStoryQuarantinePersistencePort : StoryQuarantinePersistencePort {
+class FakeStoryQuarantinePersistencePort(
+    private val store: InMemoryStoryStore
+) : StoryQuarantinePersistencePort {
 
-    val quarantines = mutableMapOf<StoryId, StoryQuarantine>()
-    val quarantinedOutboxes = mutableListOf<AiOutbox>()
+    val quarantines = mutableMapOf<StoryQuarantineId, StoryQuarantine>()
 
-    override suspend fun findByStoryId(storyId: StoryId): StoryQuarantine? = quarantines[storyId]
+    override suspend fun findLatest(storyId: StoryId): StoryQuarantine? {
+        return quarantines.values.filter { it.storyId == storyId }.maxByOrNull { it.quarantinedAt }
+    }
 
     override suspend fun findAll(status: StoryQuarantineStatus?): List<StoryQuarantine> {
         return quarantines.values.filter { status == null || it.status == status }
     }
 
-    override suspend fun save(quarantine: StoryQuarantine): StoryQuarantine {
-        quarantines[quarantine.storyId] = quarantine
+    override suspend fun saveQuarantined(
+        quarantine: StoryQuarantine,
+        story: AiStory,
+        expectedStoryVersion: Long,
+        outbox: AiOutbox
+    ): Boolean {
+        if (!store.update(story, expectedStoryVersion)) {
+            return false
+        }
+        quarantines[quarantine.id] = quarantine
+        store.outboxes += outbox
 
-        return quarantine
+        return true
     }
 
-    override suspend fun saveQuarantined(quarantine: StoryQuarantine, outbox: AiOutbox): StoryQuarantine {
-        quarantines[quarantine.storyId] = quarantine
-        quarantinedOutboxes += outbox
+    override suspend fun saveClosed(
+        quarantine: StoryQuarantine,
+        story: AiStory,
+        expectedStoryVersion: Long
+    ): Boolean {
+        if (!store.update(story, expectedStoryVersion)) {
+            return false
+        }
+        quarantines[quarantine.id] = quarantine
 
-        return quarantine
+        return true
+    }
+
+    /**
+     * 저장된 기록을 미리 채워 두는 함수.
+     */
+    fun put(quarantine: StoryQuarantine) {
+        quarantines[quarantine.id] = quarantine
     }
 }

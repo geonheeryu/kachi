@@ -29,6 +29,11 @@ class StorySummaryConfig {
                 "${StorySummaryPrompt.MAX_ARTICLES} 이하여야 합니다: ${properties.maxArticlesPerLlmCall}"
         }
 
-        return SummaryRoundPolicy(maxArticlesPerStep = properties.maxArticlesPerLlmCall)
+        return SummaryRoundPolicy(
+            maxArticlesPerStep = properties.maxArticlesPerLlmCall,
+            singleFailureThreshold = properties.exclusion.singleFailureThreshold,
+            maxExclusionsPerRound = properties.exclusion.maxPerRound,
+            maxConsecutiveRestarts = properties.maxConsecutiveRestarts
+        )
     }
 }

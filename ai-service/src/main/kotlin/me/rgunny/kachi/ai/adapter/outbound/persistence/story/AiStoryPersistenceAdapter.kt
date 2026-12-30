@@ -41,13 +41,13 @@ class AiStoryPersistenceAdapter(
 
     override suspend fun update(story: AiStory, expectedVersion: Long): Boolean {
         return mongoTemplate.findAndReplace(
-            casQuery(story.storyId, expectedVersion),
+            AiStoryMongoDocument.casQuery(story.storyId, expectedVersion),
             AiStoryMongoDocument.fromDomain(story)
         ).awaitSingleOrNull() != null
     }
 
-    override suspend fun findOldestPendingAt(excluded: Set<StoryId>): Instant? {
-        return mongoTemplate.findOne(oldestPendingQuery(excluded), AiStoryMongoDocument::class.java)
+    override suspend fun findOldestPendingAt(): Instant? {
+        return mongoTemplate.findOne(oldestPendingQuery(), AiStoryMongoDocument::class.java)
             .awaitSingleOrNull()
             ?.oldestPendingAt
     }
@@ -66,11 +66,11 @@ class AiStoryPersistenceAdapter(
     ): Boolean {
         return transactionalOperator.executeAndAwait { transaction ->
             val absorbedReplaced = mongoTemplate.findAndReplace(
-                casQuery(absorbed.storyId, expectedAbsorbedVersion),
+                AiStoryMongoDocument.casQuery(absorbed.storyId, expectedAbsorbedVersion),
                 AiStoryMongoDocument.fromDomain(absorbed)
             ).awaitSingleOrNull()
             val absorbingReplaced = mongoTemplate.findAndReplace(
-                casQuery(absorbing.storyId, expectedAbsorbingVersion),
+                AiStoryMongoDocument.casQuery(absorbing.storyId, expectedAbsorbingVersion),
                 AiStoryMongoDocument.fromDomain(absorbing)
             ).awaitSingleOrNull()
 
@@ -90,24 +90,17 @@ class AiStoryPersistenceAdapter(
             true
         }
     }
-
-    private fun casQuery(storyId: StoryId, expectedVersion: Long): Query {
-        return Query(
-            Criteria.where("_id").`is`(storyId.value)
-                .and("version").`is`(expectedVersion)
-        )
-    }
 }
 
 /**
- * 가장 오래 기다린 미요약 기사를 가진 story 하나를 찾는 조회문을 만드는 함수.
+ * 격리되지 않은 story 가운데 가장 오래 기다린 미요약 기사를 가진 하나를 찾는 조회문을 만드는 함수.
  *
  * 미요약 기사가 없거나 흡수된 story의 oldestPendingAt은 null이다.
  */
-internal fun oldestPendingQuery(excluded: Set<StoryId>): Query {
+internal fun oldestPendingQuery(): Query {
     return Query(
         Criteria.where("oldestPendingAt").ne(null)
-            .and("_id").nin(excluded.map { it.value })
+            .and("quarantinedAt").`is`(null)
     )
         .with(Sort.by(Sort.Direction.ASC, "oldestPendingAt"))
         .limit(1)

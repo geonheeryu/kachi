@@ -1,145 +1,131 @@
 package me.rgunny.kachi.ai.domain.quarantine
 
-import me.rgunny.kachi.ai.domain.run.AiFailureReason
-import me.rgunny.kachi.ai.domain.story.StoryId
 import java.time.Instant
+import java.util.UUID
+import me.rgunny.kachi.ai.domain.llm.LlmAttempt
+import me.rgunny.kachi.ai.domain.story.StoryId
 
 /**
- * story별 연속 실패 누적과 격리 상태.
+ * story를 한 번 격리한 기록.
  *
- * [status]가 QUARANTINED이면 실패·성공 기록은 상태를 바꾸지 않는다.
- * [quarantinedAt]과 [releasedAt]은 마지막 격리·해제 시각이다.
+ * 다시 격리하면 새 기록을 만든다.
  */
 class StoryQuarantine private constructor(
     val id: StoryQuarantineId,
     val storyId: StoryId,
-    val consecutiveFailures: Int,
-    val lastFailureReason: AiFailureReason?,
+    val reason: StoryQuarantineReason,
+    /** 격리를 일으킨 기사(기사 한 건으로 좁혀지지 않은 격리면 null). */
+    val articleNewsId: UUID?,
+    /** 격리를 일으킨 호출의 모델 후보별 시도(초안을 만들지 못한 실패거나 호출의 실패가 아니면 빈 목록). */
+    val attempts: List<LlmAttempt>,
+    /** 격리 전에 요약에서 제외했고 알리지 않은 기사. */
+    val excludedNewsIds: List<UUID>,
     val status: StoryQuarantineStatus,
-    val quarantinedAt: Instant?,
-    val releasedAt: Instant?,
-    val updatedAt: Instant
+    val quarantinedAt: Instant,
+    /** 격리가 끝난 시각(격리 중이면 null). */
+    val closedAt: Instant?
 ) {
     val isQuarantined: Boolean
         get() = status == StoryQuarantineStatus.QUARANTINED
 
-    /**
-     * 실패를 누적하고, 임계치에 도달하면 격리한다.
-     */
-    fun recordFailure(
-        reason: AiFailureReason,
-        failureThreshold: Int,
-        updatedAt: Instant
-    ): StoryQuarantine {
-        require(failureThreshold >= 1) { "격리 임계치는 1 이상이어야 합니다" }
-
-        // 격리 후 실패 기록 무시(격리 시각 유지)
-        if (isQuarantined) {
-            return this
-        }
-
-        val failures = consecutiveFailures + 1
-        val quarantined = failures >= failureThreshold
+    fun release(now: Instant): StoryQuarantine {
+        require(isQuarantined) { "격리된 story만 해제할 수 있습니다: ${storyId.value}" }
 
         return StoryQuarantine(
             id = id,
             storyId = storyId,
-            consecutiveFailures = failures,
-            lastFailureReason = reason,
-            status = if (quarantined) StoryQuarantineStatus.QUARANTINED else StoryQuarantineStatus.TRACKING,
-            // 마지막 격리 시각(현재 상태는 status)
-            quarantinedAt = if (quarantined) updatedAt else quarantinedAt,
-            releasedAt = releasedAt,
-            updatedAt = updatedAt
-        )
-    }
-
-    /**
-     * 연속 실패 누적을 0으로 되돌린다.
-     *
-     * 격리 상태면 아무것도 바꾸지 않는다.
-     */
-    fun recordSuccess(updatedAt: Instant): StoryQuarantine {
-        if (isQuarantined) {
-            return this
-        }
-
-        return StoryQuarantine(
-            id = id,
-            storyId = storyId,
-            consecutiveFailures = 0,
-            lastFailureReason = null,
-            status = StoryQuarantineStatus.TRACKING,
-            quarantinedAt = quarantinedAt,
-            releasedAt = releasedAt,
-            updatedAt = updatedAt
-        )
-    }
-
-    /**
-     * 격리를 해제한다.
-     *
-     * 격리 상태가 아니면 [IllegalArgumentException]을 던진다.
-     */
-    fun release(updatedAt: Instant): StoryQuarantine {
-        require(isQuarantined) { "격리된 story만 해제할 수 있습니다" }
-
-        return StoryQuarantine(
-            id = id,
-            storyId = storyId,
-            consecutiveFailures = 0,
-            lastFailureReason = lastFailureReason,
+            reason = reason,
+            articleNewsId = articleNewsId,
+            attempts = attempts,
+            excludedNewsIds = excludedNewsIds,
             status = StoryQuarantineStatus.RELEASED,
             quarantinedAt = quarantinedAt,
-            releasedAt = updatedAt,
-            updatedAt = updatedAt
+            closedAt = now
         )
-    }
-
-    /**
-     * 되돌릴 실패 누적이나 TRACKING이 아닌 상태가 남아 있는지 돌려준다.
-     */
-    fun needsReset(): Boolean {
-        return consecutiveFailures > 0 || status != StoryQuarantineStatus.TRACKING
     }
 
     companion object {
 
-        fun track(
+        /**
+         * 기사 [articleNewsId]의 입력 탓 실패로 격리한 기록을 만드는 함수.
+         */
+        fun ofInputFailure(
             storyId: StoryId,
-            updatedAt: Instant
+            articleNewsId: UUID,
+            attempts: List<LlmAttempt>,
+            excludedNewsIds: List<UUID>,
+            quarantinedAt: Instant
         ): StoryQuarantine {
-            return StoryQuarantine(
-                id = StoryQuarantineId.newId(),
+            return open(
                 storyId = storyId,
-                consecutiveFailures = 0,
-                lastFailureReason = null,
-                status = StoryQuarantineStatus.TRACKING,
-                quarantinedAt = null,
-                releasedAt = null,
-                updatedAt = updatedAt
+                reason = StoryQuarantineReason.REPEATED_INPUT_FAILURE,
+                articleNewsId = articleNewsId,
+                attempts = attempts,
+                excludedNewsIds = excludedNewsIds,
+                quarantinedAt = quarantinedAt
+            )
+        }
+
+        /**
+         * 라운드의 기사 수가 거듭 어긋나 격리한 기록을 만드는 함수.
+         */
+        fun ofInconsistentRound(
+            storyId: StoryId,
+            excludedNewsIds: List<UUID>,
+            quarantinedAt: Instant
+        ): StoryQuarantine {
+            return open(
+                storyId = storyId,
+                reason = StoryQuarantineReason.ROUND_INCONSISTENT,
+                articleNewsId = null,
+                attempts = emptyList(),
+                excludedNewsIds = excludedNewsIds,
+                quarantinedAt = quarantinedAt
             )
         }
 
         fun restore(
             id: StoryQuarantineId,
             storyId: StoryId,
-            consecutiveFailures: Int,
-            lastFailureReason: AiFailureReason?,
+            reason: StoryQuarantineReason,
+            articleNewsId: UUID?,
+            attempts: List<LlmAttempt>,
+            excludedNewsIds: List<UUID>,
             status: StoryQuarantineStatus,
-            quarantinedAt: Instant?,
-            releasedAt: Instant?,
-            updatedAt: Instant
+            quarantinedAt: Instant,
+            closedAt: Instant?
         ): StoryQuarantine {
             return StoryQuarantine(
                 id = id,
                 storyId = storyId,
-                consecutiveFailures = consecutiveFailures,
-                lastFailureReason = lastFailureReason,
+                reason = reason,
+                articleNewsId = articleNewsId,
+                attempts = attempts,
+                excludedNewsIds = excludedNewsIds,
                 status = status,
                 quarantinedAt = quarantinedAt,
-                releasedAt = releasedAt,
-                updatedAt = updatedAt
+                closedAt = closedAt
+            )
+        }
+
+        private fun open(
+            storyId: StoryId,
+            reason: StoryQuarantineReason,
+            articleNewsId: UUID?,
+            attempts: List<LlmAttempt>,
+            excludedNewsIds: List<UUID>,
+            quarantinedAt: Instant
+        ): StoryQuarantine {
+            return StoryQuarantine(
+                id = StoryQuarantineId.newId(),
+                storyId = storyId,
+                reason = reason,
+                articleNewsId = articleNewsId,
+                attempts = attempts,
+                excludedNewsIds = excludedNewsIds,
+                status = StoryQuarantineStatus.QUARANTINED,
+                quarantinedAt = quarantinedAt,
+                closedAt = null
             )
         }
     }

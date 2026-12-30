@@ -1,7 +1,7 @@
 # AI 컨텍스트 도메인 모델
 
 ai-service의 도메인 모델이다. story-service의 이벤트를 받아 story 사본을 기록하고, 키워드를 확장한다.
-story마다 쌓인 요약 버전과 격리 상태를 갖는다.
+요약할 수 없는 기사는 제외하고, 한 라운드에서 거듭 실패하는 story는 격리해 요약을 멈춘다.
 공통 관례는 [도메인모델.md](도메인모델.md)를 따른다.
 
 ## 격리
@@ -10,40 +10,39 @@ story마다 쌓인 요약 버전과 격리 상태를 갖는다.
 
 _Aggregate Root_
 
-story별 연속 실패 누적과 격리 상태다. 격리된 story는 요약 대상에서 빠진다.
+story를 한 번 격리한 기록이다. 요약 대상에서 빠졌는지는 [story 사본](#story-사본aistory)의 `quarantinedAt`이 갖는다.
 
 #### 속성(Attributes)
 
 - `id`: `StoryQuarantineId` 격리 기록 식별자
-- `storyId`: `StoryId` 추적 단위
-- `consecutiveFailures`: 연속 실패 횟수
-- `lastFailureReason`: `AiFailureReason?` 마지막 실패 사유
+- `storyId`: `StoryId` 격리한 story
+- `reason`: `StoryQuarantineReason` 격리한 사유
+- `articleNewsId`: 격리를 일으킨 기사 (기사 한 건으로 좁혀지지 않으면 null)
+- `attempts`: `List<LlmAttempt>` 격리를 일으킨 호출의 모델 후보별 시도
+- `excludedNewsIds`: 격리 전에 제외했고 알리지 않은 기사
 - `status`: `StoryQuarantineStatus`
-- `quarantinedAt` / `releasedAt`: 마지막 격리/해제 시각 (현재 상태는 `status`가 갖는다)
-- `updatedAt`: 갱신 시각
+- `quarantinedAt` / `closedAt`: 격리한 시각과 격리가 끝난 시각 (격리 중이면 null)
 
 #### 행위(Behaviors)
 
-- `static track(storyId, updatedAt)`: `TRACKING` 상태로 추적을 시작한다
+- `static ofInputFailure(...)`: 기사 하나의 입력 탓 실패로 격리한 기록을 만든다
+- `static ofInconsistentRound(...)`: 라운드의 기사 수가 거듭 어긋나 격리한 기록을 만든다
 - `static restore(...)`: 저장소 snapshot을 복원한다
-- `recordFailure(reason, failureThreshold, updatedAt)`: 실패를 누적하고 임계치 도달 시 격리한다
-- `recordSuccess(updatedAt)`: 연속 실패 누적을 0으로 되돌린다
-- `release(updatedAt)`: 운영자가 격리를 해제한다
-- `needsReset()`: 되돌릴 실패 누적이나 `TRACKING`이 아닌 상태가 남아 있는지 판단한다
+- `release(now)`: 관리자의 해제로 기록을 닫는다
 
 #### 규칙(Rules)
 
-- 격리 임계치는 1 이상이어야 하고, 연속 실패가 임계치에 도달하면 `QUARANTINED`로 전이한다.
-- 격리 상태에서 들어온 실패/성공 기록은 무시한다.
-- 격리된 story만 해제할 수 있다. 자동 해제는 두지 않는다.
-- story 탓 실패만 연속 실패로 센다.
-  LLM 실패는 시도한 후보 전부가 입력 탓으로 끝났을 때(`LlmProviderException.allInput`), LLM 호출 단계의 불변식 위반은 항상이다.
-  요약 버전을 만들고 저장하는 단계의 위반은 세지 않고 예외로 올린다.
+- 격리할 때마다 새 기록을 만든다. 닫힌 기록은 다시 열지 않는다.
+- 격리와 해제는 기록과 story를 한 트랜잭션에서 바꾼다. 격리는 `STORY_QUARANTINED` 이벤트도 함께 기록한다.
+- 격리된 기록만 해제할 수 있다. 자동 해제는 두지 않는다.
 
-### story 격리 기록 식별자(StoryQuarantineId) · 상태(StoryQuarantineStatus)
+### story 격리 기록 식별자(StoryQuarantineId) · 상태(StoryQuarantineStatus) · 사유(StoryQuarantineReason)
 
 - `StoryQuarantineId`: _Value Object_. 격리 기록 식별 UUID, `newId()` / `of()`
-- `StoryQuarantineStatus`: _Enum_. `TRACKING`(임계치 미만으로 연속 실패 누적 중), `QUARANTINED`(임계치에 도달해 요약 대상에서 제외), `RELEASED`(운영자가 해제)
+- `StoryQuarantineStatus`: _Enum_. `QUARANTINED`(격리 중), `RELEASED`(관리자가 해제)
+- `StoryQuarantineReason`: _Enum_
+  - `REPEATED_INPUT_FAILURE`: 한 라운드의 제외 상한에 닿은 뒤 입력 탓 실패가 또 나왔다
+  - `ROUND_INCONSISTENT`: 초안에 반영한 기사 수와 저장된 기사 수가 연속으로 어긋났다
 
 ## story 사본 애그리거트
 
@@ -67,10 +66,13 @@ ai-service가 요약 대상으로 추적하는 story의 상태다. 요약 시점
 - `pendingCount`: 미요약 기사 수 / `oldestPendingAt`: 가장 오래된 미요약 기사의 `attachedAt`
 - `summaryDueAt`: 이 story를 요약할 시각 (요약할 것이 없으면 null)
 - `round`: `SummaryRound?` 진행 중인 요약 라운드 (없으면 null)
+- `roundRestarts`: 기사 수가 어긋나 라운드를 다시 연 연속 횟수
+- `unnotifiedExclusions`: 제외했고 아직 알리지 않은 기사의 `newsId`
+- `quarantinedAt`: 격리된 시각 (격리 중이 아니면 null)
 - `mergedInto`: `StoryId?` 이 story를 흡수한 story (흡수되지 않았으면 null)
 - `version`: 저장 CAS의 기대값. 전이마다 1씩 커진다
 - `updatedAt`: 갱신 시각
-- 파생: `nextVersion`(`latestVersion + 1`), `nextSeq`(`lastSeq + 1`), `merged`
+- 파생: `nextVersion`(`latestVersion + 1`), `nextSeq`(`lastSeq + 1`), `merged`, `quarantined`
 
 #### 행위(Behaviors)
 
@@ -83,8 +85,14 @@ ai-service가 요약 대상으로 추적하는 story의 상태다. 요약 시점
 - `openRound(stepSize, now)`: 지금까지 붙은 미요약 기사를 다루는 라운드를 연다. 예정 시각은 연 시각이 된다
 - `stepKindOf(judged)`: LLM의 판정을 묶음의 전개 종류로 바꾼다
 - `applyStep(step, now)`: 열린 라운드에 묶음 하나를 반영한다
+- `shrinkStep(articleCount, now)`: 실패한 묶음의 절반으로 다음 묶음을 줄인다
+- `countSingleFailure(seq, now)`: 기사 한 건만 넣은 호출의 입력 탓 실패를 그 기사의 것으로 센다
+- `excludeArticle(article, remaining, now)`: 라운드의 다음 기사를 요약에서 제외하고 알릴 목록에 더한다
 - `finishRound(now)`: 라운드에 더 읽을 기사가 없음을 반영한다
+- `canRestartRound(policy)` / `restartRound(remaining, now)`: 기사 수가 어긋난 라운드를 다시 열 수 있는지 답하고, 초안을 버리고 다시 연다
 - `closeRound(remaining, schedule, now)`: 라운드의 끝으로 워터마크를 옮기고 라운드를 닫는다. 초안이 있으면 버전이 하나 오른다
+- `quarantine(remaining, now)`: 라운드와 초안을 버리고 요약을 멈춘다. 미요약 수는 저장된 기사로 다시 맞춘다
+- `release(schedule, now)`: 격리를 풀고 예정 시각을 다시 계산한다
 - `mergeInto(target, now)`: 이 story가 `target`에 흡수된 것으로 표시한다
 - `absorb(absorbed, snapshot, schedule, now)`: 흡수된 story의 워터마크 위 기사를 이어지는 일련번호로 넘겨받는다
 - `seqOffsetOf(absorbed)`: 흡수된 story에서 옮겨 오는 기사의 일련번호에 더할 값을 답한다
@@ -105,6 +113,10 @@ ai-service가 요약 대상으로 추적하는 story의 상태다. 요약 시점
 - 라운드는 `cursorSeq`가 `cutSeq`에 닿았을 때만 닫는다. 라운드의 끝이 요약에서 뺀 기사이거나 병합이 비운 번호이면 `finishRound`로 끝에 닿는다.
 - 워터마크는 라운드를 닫을 때만 옮긴다. 초안에 반영한 기사가 없는 라운드는 버전 없이 닫는다.
 - 견줄 초안도 직전 버전도 없는 묶음은 LLM의 판정과 무관하게 `DEVELOPMENT`다.
+- 입력 탓 실패는 묶음을 줄이고, 기사 한 건이 연속으로 실패하면 그 기사를 제외하며, 한 라운드의 제외 상한에 닿은 뒤 또 실패하면 story를 격리한다.
+- 라운드를 닫으면 알릴 목록과 재시작 횟수가 비워진다. 남은 기사가 없어 라운드를 다시 열지 않을 때도 알릴 목록이 비워진다.
+- 알릴 목록을 비운 상태를 저장하는 쪽이 제외 알림을 함께 기록한다. 라운드를 닫은 알림의 번호는 `cutSeq`이고, 다시 열지 않은 알림의 번호는 `lastSeq`다.
+- 격리된 story도 기사를 받지만 예정 시각이 없고 라운드를 열 수 없다.
 - 흡수된 story의 라운드는 버리고, 흡수한 story의 라운드는 그대로 둔다. 옮겨 온 기사의 번호는 라운드의 끝보다 크다.
 - 남은 미요약이 0일 때만 `oldestPendingAt`이 null이다.
 - 자리표시는 키워드가 비어 있고 기사 수와 미요약 수가 0이다. `story.merged`가 흡수된 story의 기사보다 먼저 온 경우에 만든다.
@@ -117,14 +129,20 @@ story의 미요약 기사를 묶음으로 나눠 요약 버전 하나를 만드�
 
 - `openedAt`: 연 시각
 - `cutSeq` / `cursorSeq`: 이 라운드가 다루는 마지막 일련번호와 읽기를 마친 마지막 일련번호
-- `stepSize`: 다음 묶음에 넣을 기사 수의 상한
+- `maxStepSize` / `stepSize`: 묶음에 넣을 기사 수의 처음 상한과 다음 묶음의 상한
 - `draft`: `SummaryDraft?` 반영한 묶음까지의 요약 / `coveredCount`: 초안에 반영한 기사 수
 - `developed`: 반영한 묶음 가운데 `DEVELOPMENT`가 있는지. 하나라도 있으면 라운드의 전개 종류(`kind`)가 `DEVELOPMENT`다
 - `earliestCollectedAt`: 초안에 반영한 기사의 가장 이른 수집 시각
 - `tokenUsage`: 초안에 반영한 호출들이 쓴 token의 합
+- `failingSeq` / `singleFailures`: 기사 한 건만 넣은 호출이 입력 탓으로 실패한 기사의 일련번호와 그 기사의 연속 실패 횟수 (실패가 없으면 null과 0)
+- `excludedCount`: 이 라운드가 제외한 기사 수
 - `static open(afterSeq, cutSeq, stepSize, now)`: 라운드를 연다
 - 파생: `kind`, `finished`(`cursorSeq`가 `cutSeq`와 같은지)
-- `apply(step)`: 초안을 묶음의 결과로 바꾸고 읽은 자리를 옮긴다. 묶음이 지금 `cursorSeq`에서 시작하지 않거나, `cutSeq`를 넘거나, 기사가 `stepSize`보다 많으면 거부한다
+- `apply(step)`: 초안을 묶음의 결과로 바꾸고 읽은 자리를 옮긴다. 묶음이 지금 `cursorSeq`에서 시작하지 않거나, `cutSeq`를 넘거나, 기사가 `stepSize`보다 많으면 거부한다. 줄어 있던 상한은 처음 값으로 돌아간다
+- `reactionToInputFailure(throughSeq, articleCount, policy)`: 입력 탓 실패에 할 일을 `InputFailureReaction`으로 답한다
+- `shrink(articleCount)`: 다음 묶음의 상한을 실패한 묶음 기사 수의 절반으로 줄인다
+- `countSingleFailure(seq)`: 기사 한 건만 넣은 호출의 실패를 센다. 앞서 실패한 기사와 다른 기사면 1부터 다시 센다
+- `skipExcluded(seq)`: 제외한 기사를 지나간다. 다음 묶음의 상한은 1이다
 - `finish()`: 초안을 그대로 두고 읽은 자리를 끝으로 옮긴다
 
 범위는 여는 시점에 정해진다. 그 뒤에 붙은 기사는 다음 라운드가 싣는다.
@@ -141,6 +159,22 @@ _Value Object_
 _Value Object_
 
 - `maxArticlesPerStep`: LLM 호출 한 번에 넣는 기사 수의 상한 (1 이상)
+- `singleFailureThreshold`: 기사 한 건이 연속으로 몇 번 실패하면 제외하는지 (1 이상)
+- `maxExclusionsPerRound`: 한 라운드가 제외할 수 있는 기사 수
+- `maxConsecutiveRestarts`: 기사 수가 어긋난 라운드가 연속으로 몇 번 나오면 격리하는지 (1 이상)
+
+### 입력 탓 실패에 할 일(InputFailureReaction)
+
+_Enum_
+
+| 값 | 조건 | 할 일 |
+| --- | --- | --- |
+| `SHRINK` | 묶음이 두 건 이상 | 묶음을 줄여 다시 부른다 |
+| `RETRY` | 한 건이고 연속 실패가 `singleFailureThreshold` 미만 | 같은 기사로 다시 부른다 |
+| `EXCLUDE` | 연속 실패가 기준에 닿고 제외한 수가 `maxExclusionsPerRound` 미만 | 그 기사를 제외한다 |
+| `QUARANTINE` | 연속 실패가 기준에 닿고 제외한 수가 상한에 닿음 | story를 격리한다 |
+
+입력 탓 실패는 시도한 모델 후보 전부가 입력 탓으로 끝난 실패(`LlmProviderException.allInput`)와, 응답으로 초안을 만들지 못한 실패다.
 
 ### story 기사 사본(AiStoryArticle)
 
@@ -157,18 +191,23 @@ story에 붙은 기사의 사본이다.
 - `publishedAt`: 발행 시각 / `collectedAt`: 수집 시각 / `attachedAt`: story에 붙은 시각
 - `seq`: story 안의 일련번호
 - `status`: `AiStoryArticleStatus`
+- `exclusion`: `ArticleExclusion?` 요약에서 제외한 기록 (제외하지 않았으면 null)
 - 파생: `titleKey`(`StoryTitleKey`)
 
 #### 행위(Behaviors)
 
 - `static create(...)`: `ACTIVE`로 만든다 / `static restore(...)`: 저장소 snapshot을 복원한다
 - `markRepeated()`: 같은 제목이 이미 있는 기사(`REPEATED`)로 표시한다
+- `exclude(exclusion)`: 요약에서 제외한 기사(`EXCLUDED`)로 표시한다
 
 #### 규칙(Rules)
 
 - `source`·`title`·`excerpt`·`url`은 빈 값일 수 없다.
 - 일련번호는 1 이상이다.
 - 같은 제목의 기사는 `ACTIVE`인 기사와만 비교한다.
+- 제외 기록은 `EXCLUDED`인 기사에만 있다.
+- `ACTIVE`인 기사만 제외할 수 있고, 되돌리는 전이는 없다.
+- 원 기사가 제외돼도 그 제목 때문에 `REPEATED`가 된 기사는 요약 대상이 되지 않는다.
 - 병합은 워터마크 위의 `ACTIVE` 기사만 옮기고, `REPEATED` 기사는 흡수된 story에 남긴다.
 
 ### 기사 상태(AiStoryArticleStatus)
@@ -177,6 +216,12 @@ _Enum_
 
 - `ACTIVE`: 요약에 싣는 기사다. 워터마크 위면 미요약이고 아래면 요약됐다
 - `REPEATED`: 같은 story에 같은 제목이 이미 있어 저장만 하는 기사다. 일련번호는 받는다
+- `EXCLUDED`: 입력 탓 실패가 이어져 요약에서 제외한 기사다
+
+### 기사 제외 기록(ArticleExclusion) · 사유(ArticleExclusionReason)
+
+- `ArticleExclusion`: _Value Object_. `reason`, `excludedAt`, `attempts`(마지막 호출의 모델 후보별 시도)
+- `ArticleExclusionReason`: _Enum_. `INPUT_FAILURE`(모델 후보 전부가 입력 탓으로 실패), `INVALID_DRAFT`(응답으로 초안을 만들지 못함)
 
 ### story 스냅샷(StorySnapshot)
 
@@ -199,6 +244,7 @@ _Value Object_
 
 | 상태 | 요약할 시각 |
 | --- | --- |
+| 격리됨 | null |
 | 라운드가 열려 있음 | 라운드를 연 시각 |
 | 미요약 0건 | null |
 | 버전이 없고 미요약이 `minNewArticles` 이상 | 계산 시각 |
@@ -340,7 +386,7 @@ _Enum_
 
 _Enum_
 
-AI 처리 실패 사유 분류다. 실행 기록과 격리 기록에 남고, 요약 결과 지표의 이유로도 쓰인다.
+AI 처리 실패 사유 분류다. 실행 기록에 남고, 요약 결과 지표의 이유로도 쓰인다.
 
 - `TIMEOUT`, `RATE_LIMITED`, `CLIENT_ERROR`, `SERVER_ERROR`, `NETWORK_ERROR`,
   `INVALID_RESPONSE`, `UNKNOWN`
@@ -536,8 +582,18 @@ LLM 호출 실패 하나를 표준 코드와 함께 보존하는 값이다.
 - 두 축은 `code`에서 파생한다. 코드와 어긋난 축을 가진 실패를 만들 수 없다.
 - 응답 계약 위반은 모델이 살아 있다는 증거이고, 404·402는 한 건으로 확정이라 서킷의 표본이 아니다.
 - 입력의 양이 넘친 실패는 입력을 줄이면 풀리므로 모델을 보류하지 않는다. 기사 한 건이나 키워드 확장처럼 더 줄일 수 없는 입력도 넘치면 가드가 그 모델을 보류한다.
-- story 격리 판단은 여기 없다. 실패 하나가 아니라 시도한 후보 전부의 책임으로 정하므로 `LlmProviderException.allInput`이 맡는다. 시도한 후보 가운데 하나라도 입력의 양이 넘쳤는지는 `LlmProviderException.inputTooLarge`가 알려 준다.
+- 기사 제외와 story 격리의 판단은 여기 없다. 실패 하나가 아니라 시도한 후보 전부의 책임으로 정하므로 `LlmProviderException.allInput`이 맡는다. 시도한 후보 가운데 하나라도 입력의 양이 넘쳤는지는 `LlmProviderException.inputTooLarge`가 알려 준다.
 - provider 원문 실패 코드는 우리 분류 체계와 섞지 않는다. 보존이 필요해지면 별도 필드로 추가한다.
+
+### 모델 후보의 시도(LlmAttempt)
+
+_Value Object_
+
+모델 후보 하나를 불러 실패한 기록이다. 기사 제외 기록과 격리 기록이 갖는다.
+
+- `model`: `provider.code/code` 꼴의 모델 이름 / `failureCode`: `LlmFailureCode` / `httpStatus`: 응답의 상태 (없으면 null)
+- `responseExcerpt`: 실패한 응답의 앞부분. 기사의 글이 섞일 수 있어 이벤트와 로그에 싣지 않는다
+- `static of(failure)`: 모델을 실제로 부른 실패를 옮긴다
 
 ### LLM 실패 코드(LlmFailureCode)
 
