@@ -4,10 +4,15 @@ import io.netty.channel.ChannelOption
 import io.netty.handler.timeout.ReadTimeoutHandler
 import io.netty.handler.timeout.WriteTimeoutHandler
 import me.rgunny.kachi.collector.adapter.monitoring.CollectorMetrics
+import me.rgunny.kachi.collector.adapter.outbound.news.MeteredNewsExcerptFinder
 import me.rgunny.kachi.collector.adapter.outbound.news.MeteredNewsProvider
+import me.rgunny.kachi.collector.adapter.outbound.news.naver.NaverNewsExcerptFinder
+import me.rgunny.kachi.collector.adapter.outbound.news.naver.NaverNewsSearchClient
 import me.rgunny.kachi.collector.adapter.outbound.news.naver.NaverNewsSearchProvider
 import me.rgunny.kachi.collector.adapter.outbound.news.naver.NaverNewsSettings
+import me.rgunny.kachi.collector.adapter.outbound.news.naver.NaverPressFilter
 import me.rgunny.kachi.collector.adapter.outbound.news.naver.NaverRequestRateFilter
+import me.rgunny.kachi.collector.application.port.outbound.news.NewsExcerptPort
 import me.rgunny.kachi.collector.application.port.outbound.news.NewsProviderPort
 import org.springframework.beans.factory.annotation.Qualifier
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
@@ -48,6 +53,51 @@ class NaverNewsConfig {
     }
 
     /**
+     * 키워드 검색과 제목 검색이 함께 쓰는 Naver 뉴스 검색 client를 만드는 함수.
+     */
+    @Bean
+    @ConditionalOnProperty(
+        prefix = "kachi.collector.providers.naver",
+        name = ["enabled"],
+        havingValue = "true"
+    )
+    fun naverNewsSearchClient(
+        @Qualifier("naverNewsWebClient")
+        naverNewsWebClient: WebClient,
+        properties: NaverNewsProperties
+    ): NaverNewsSearchClient {
+        return NaverNewsSearchClient(
+            webClient = naverNewsWebClient,
+            newsSearchPath = properties.newsSearchPath,
+            clientId = properties.clientId,
+            clientSecret = properties.clientSecret
+        )
+    }
+
+    /**
+     * 조회 결과를 지표로 세는 Naver 발췌문 조회 구현을 만드는 함수.
+     */
+    @Bean
+    @ConditionalOnProperty(
+        prefix = "kachi.collector.providers.naver",
+        name = ["enabled"],
+        havingValue = "true"
+    )
+    fun naverNewsExcerptFinder(
+        naverNewsSearchClient: NaverNewsSearchClient,
+        properties: NaverNewsProperties,
+        metrics: CollectorMetrics
+    ): NewsExcerptPort {
+        return MeteredNewsExcerptFinder(
+            delegate = NaverNewsExcerptFinder(
+                client = naverNewsSearchClient,
+                pressFilter = pressFilter(properties)
+            ),
+            metrics = metrics
+        )
+    }
+
+    /**
      * 호출 결과를 지표로 기록하는 Naver News Search provider를 만드는 함수.
      */
     @Bean
@@ -57,27 +107,27 @@ class NaverNewsConfig {
         havingValue = "true"
     )
     fun naverNewsSearchProvider(
-        @Qualifier("naverNewsWebClient")
-        naverNewsWebClient: WebClient,
+        naverNewsSearchClient: NaverNewsSearchClient,
         properties: NaverNewsProperties,
         metrics: CollectorMetrics
     ): NewsProviderPort {
         return MeteredNewsProvider(
             delegate = NaverNewsSearchProvider(
-                webClient = naverNewsWebClient,
+                client = naverNewsSearchClient,
                 settings = NaverNewsSettings(
-                    newsSearchPath = properties.newsSearchPath,
-                    clientId = properties.clientId,
-                    clientSecret = properties.clientSecret,
                     display = properties.display,
                     start = properties.start,
-                    sort = properties.sort,
-                    excludedPressCodes = properties.excludedPressCodes.toSet()
+                    sort = properties.sort
                 ),
+                pressFilter = pressFilter(properties),
                 metrics = metrics
             ),
             metrics = metrics
         )
+    }
+
+    private fun pressFilter(properties: NaverNewsProperties): NaverPressFilter {
+        return NaverPressFilter(properties.excludedPressCodes.toSet())
     }
 
     /**

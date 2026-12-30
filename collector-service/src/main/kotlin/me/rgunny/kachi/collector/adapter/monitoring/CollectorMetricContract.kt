@@ -11,6 +11,7 @@ object CollectorMetricContract {
     const val PROVIDER_CALL = "kachi.collector.provider.call"
     const val PROVIDER_CALL_DURATION = "kachi.collector.provider.call.duration"
     const val PROVIDER_ITEMS_DROPPED = "kachi.collector.provider.items.dropped"
+    const val EXCERPT_LOOKUP = "kachi.collector.excerpt.lookup"
     const val OUTBOX_PENDING_OLDEST_AGE = "kachi.collector.outbox.pending.oldest.age"
     const val OUTBOX_DEAD_COUNT = "kachi.collector.outbox.dead.count"
     const val OUTBOX_BACKLOG_LAST_SUCCESS_TIMESTAMP = "kachi.collector.outbox.backlog.last.success.timestamp"
@@ -38,4 +39,8 @@ object CollectorMetricContract {
 
     const val DROP_INCOMPLETE = "incomplete"
     const val DROP_EXCLUDED_PRESS = "excluded_press"
+
+    const val EXCERPT_FOUND = "found"
+    const val EXCERPT_NOT_FOUND = "not_found"
+    const val EXCERPT_FAILED = "failed"
 }

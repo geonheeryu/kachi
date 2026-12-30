@@ -1,22 +1,20 @@
 package me.rgunny.kachi.collector.adapter.outbound.news.naver
 
-import kotlinx.coroutines.reactor.awaitSingle
 import me.rgunny.kachi.collector.adapter.monitoring.CollectorMetrics
 import me.rgunny.kachi.collector.application.port.outbound.news.model.CollectedArticle
 import me.rgunny.kachi.collector.application.port.outbound.news.NewsProviderPort
 import me.rgunny.kachi.collector.domain.CollectedKeyword
 import me.rgunny.kachi.collector.domain.NewsSource
-import org.springframework.web.reactive.function.client.WebClient
 import me.rgunny.kachi.collector.adapter.outbound.news.HtmlText
 import me.rgunny.kachi.collector.adapter.outbound.news.NewsProviderFailureClassifier
-import java.net.URI
 import java.time.Instant
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
 
 class NaverNewsSearchProvider(
-    private val webClient: WebClient,
+    private val client: NaverNewsSearchClient,
     private val settings: NaverNewsSettings,
+    private val pressFilter: NaverPressFilter,
     private val metrics: CollectorMetrics
 ) : NewsProviderPort {
 
@@ -28,25 +26,15 @@ class NaverNewsSearchProvider(
 
     private suspend fun fetchArticles(keyword: CollectedKeyword): List<CollectedArticle> {
         // 1. Naver Search API 뉴스 검색 endpoint를 JSON으로 호출한다.
-        val response = webClient.get()
-            .uri { uriBuilder ->
-                uriBuilder
-                    .path(settings.newsSearchPath)
-                    .queryParam("query", "{keyword}")
-                    .queryParam("display", settings.display)
-                    .queryParam("start", settings.start)
-                    .queryParam("sort", settings.sort)
-                    .build(keyword.value)
-            }
-            .header(NAVER_CLIENT_ID_HEADER, settings.clientId)
-            .header(NAVER_CLIENT_SECRET_HEADER, settings.clientSecret)
-            .retrieve()
-            .bodyToMono(NaverNewsSearchResponse::class.java)
-            .awaitSingle()
+        val receivedItems = client.search(
+            query = keyword.value,
+            display = settings.display,
+            start = settings.start,
+            sort = settings.sort
+        )
 
         // 2. 제외 목록에 있는 언론사의 item을 뺀다.
-        val receivedItems = response.items.orEmpty()
-        val items = receivedItems.filterNot { isExcludedPress(it) }
+        val items = receivedItems.filterNot { pressFilter.excludes(it) }
 
         // 3. 제목·URL·발췌문·발행 시각 중 하나라도 없는 item은 adapter 안에서 제외한다. 도메인 News는 넷을 모두 요구한다.
         val articles = items.mapNotNull { toCollectedArticleOrNull(it) }
@@ -55,23 +43,6 @@ class NaverNewsSearchProvider(
         metrics.recordExcludedPressItemsDropped(source, receivedItems.size - items.size)
         metrics.recordIncompleteItemsDropped(source, items.size - articles.size)
         return articles
-    }
-
-    private fun isExcludedPress(item: NaverNewsItem): Boolean {
-        val pressCode = pressCodeOf(item.link.orEmpty()) ?: return false
-        return pressCode in settings.excludedPressCodes
-    }
-
-    /**
-     * Naver 뉴스 link에서 언론사 코드(oid)를 읽는 함수.
-     *
-     * link의 형식이 바뀌면 null이 되어 제외 목록이 적용되지 않는다.
-     */
-    private fun pressCodeOf(link: String): String? {
-        val uri = runCatching { URI(link.trim()) }.getOrNull() ?: return null
-        if (!NAVER_NEWS_HOST.equals(uri.host, ignoreCase = true)) return null
-
-        return ARTICLE_PATH.matchEntire(uri.rawPath.orEmpty())?.groupValues?.get(1)
     }
 
     private fun toCollectedArticleOrNull(item: NaverNewsItem): CollectedArticle? {
@@ -109,13 +80,5 @@ class NaverNewsSearchProvider(
     private companion object {
         // Naver 뉴스 검색은 한국어 기사만 준다.
         private const val LANGUAGE = "ko"
-        private const val NAVER_CLIENT_ID_HEADER = "X-Naver-Client-Id"
-        private const val NAVER_CLIENT_SECRET_HEADER = "X-Naver-Client-Secret"
-
-        // 언론사 코드를 path에 싣는 Naver 뉴스 host
-        private const val NAVER_NEWS_HOST = "n.news.naver.com"
-
-        // 언론사 코드(oid)와 기사 번호(aid)로 이루어진 기사 path
-        private val ARTICLE_PATH = Regex("""^/mnews/article/(\d+)/(\d+)$""")
     }
 }

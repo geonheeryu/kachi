@@ -11,6 +11,7 @@ import me.rgunny.kachi.collector.application.service.outbox.CollectorOutboxRelay
 import me.rgunny.kachi.collector.config.CollectorEventsProperties
 import me.rgunny.kachi.collector.config.CollectorOutboxRelayProperties
 import me.rgunny.kachi.collector.config.CollectorOutboxRetryProperties
+import me.rgunny.kachi.collector.config.NaverNewsProperties
 import me.rgunny.kachi.collector.domain.CollectedKeyword
 import me.rgunny.kachi.collector.domain.CollectionRunId
 import me.rgunny.kachi.collector.domain.CollectionRunStatus
@@ -53,6 +54,26 @@ object CollectorTestFixture {
     const val OUTBOX_PAYLOAD: String = """{"schemaVersion":1,"newsId":"018f0000-0000-7000-8000-000000000009"}"""
     const val RELAY_PUBLISHER_ID: String = "relay-test"
     const val EVENT_TOPIC_NEWS_COLLECTED: String = "collector.news.collected"
+
+    fun naverNewsProperties(): NaverNewsProperties {
+        return NaverNewsProperties(
+            enabled = true,
+            baseUrl = "https://openapi.naver.com",
+            newsSearchPath = "/v1/search/news.json",
+            clientId = "client-id",
+            clientSecret = "client-secret",
+            display = 100,
+            start = 1,
+            sort = "date",
+            requestInterval = Duration.ofMillis(100),
+            connectTimeout = Duration.ofSeconds(2),
+            responseTimeout = Duration.ofSeconds(5),
+            readTimeout = Duration.ofSeconds(5),
+            writeTimeout = Duration.ofSeconds(5),
+            maxInMemorySize = 512 * 1024,
+            excludedPressCodes = listOf("077", "091")
+        )
+    }
 
     fun news(
         source: NewsSource = NewsSource.NAVER,
