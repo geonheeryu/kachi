@@ -1,21 +1,15 @@
 package me.rgunny.kachi.notification.service.config
 
-import com.nimbusds.jose.jwk.source.CachingJWKSetSource
-import com.nimbusds.jose.jwk.source.JWKSetSource
-import com.nimbusds.jose.jwk.source.URLBasedJWKSetSource
-import com.nimbusds.jose.proc.SecurityContext
-import com.nimbusds.jose.util.DefaultResourceRetriever
-import java.net.URI
-import java.net.URL
+import io.netty.channel.ChannelOption
 import java.time.Clock
 import me.rgunny.kachi.notification.service.adapter.inbound.web.ApiPaths
-import me.rgunny.kachi.notification.service.adapter.inbound.web.security.JwkSetKeySource
 import me.rgunny.kachi.notification.service.adapter.inbound.web.security.UnauthenticatedEntryPoint
 import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.boot.security.oauth2.server.resource.autoconfigure.OAuth2ResourceServerProperties
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
 import org.springframework.http.HttpMethod
+import org.springframework.http.client.reactive.ReactorClientHttpConnector
 import org.springframework.security.config.web.server.ServerHttpSecurity
 import org.springframework.security.oauth2.core.OAuth2TokenValidator
 import org.springframework.security.oauth2.jwt.Jwt
@@ -27,6 +21,8 @@ import org.springframework.security.oauth2.jwt.JwtValidators
 import org.springframework.security.oauth2.jwt.NimbusReactiveJwtDecoder
 import org.springframework.security.oauth2.jwt.ReactiveJwtDecoder
 import org.springframework.security.web.server.SecurityWebFilterChain
+import org.springframework.web.reactive.function.client.WebClient
+import reactor.netty.http.client.HttpClient
 
 /**
  * HTTP API의 인증 설정.
@@ -65,7 +61,11 @@ class SecurityConfig {
             .build()
     }
 
-    /** user-service가 발급한 사용자의 access token만 통과시키는 decoder를 만드는 함수. */
+    /**
+     * user-service가 발급한 사용자의 access token만 통과시키는 decoder를 만드는 함수.
+     *
+     * 받아 둔 공개 키는 모르는 키로 서명한 토큰이 올 때까지 쓰므로, 개인 키가 새면 이 서비스를 다시 띄워야 한다.
+     */
     @Bean
     fun accessTokenDecoder(
         jwkSetProperties: JwkSetProperties,
@@ -73,7 +73,10 @@ class SecurityConfig {
         clock: Clock
     ): ReactiveJwtDecoder {
         val jwt = resourceServerProperties.jwt
-        val keySource = JwkSetKeySource(jwkSetProperties.cachedSource(URI(jwt.jwkSetUri!!).toURL()), clock)
+        val httpClient = HttpClient.create()
+            .option(ChannelOption.CONNECT_TIMEOUT_MILLIS, jwkSetProperties.timeout.toMillis().toInt())
+            .responseTimeout(jwkSetProperties.timeout)
+        val webClient = WebClient.builder().clientConnector(ReactorClientHttpConnector(httpClient)).build()
         val validators = listOf<OAuth2TokenValidator<Jwt>>(
             JwtTimestampValidator().apply { setClock(clock) },
             JwtIssuerValidator(jwt.issuerUri!!),
@@ -81,28 +84,14 @@ class SecurityConfig {
             JwtClaimValidator<String>(TYPE_CLAIM) { it == ACCESS_TYPE }
         )
 
-        return NimbusReactiveJwtDecoder.withJwkSource(keySource::keysFor).build().apply {
+        return NimbusReactiveJwtDecoder.withJwkSetUri(jwt.jwkSetUri!!).webClient(webClient).build().apply {
             setJwtValidator(JwtValidators.createDefaultWithValidators(validators))
         }
-    }
-
-    private fun JwkSetProperties.cachedSource(url: URL): JWKSetSource<SecurityContext> {
-        val timeoutMillis = timeout.toMillis().toInt()
-        val retriever = DefaultResourceRetriever(timeoutMillis, timeoutMillis, MAX_JWK_SET_BYTES)
-
-        return CachingJWKSetSource(
-            URLBasedJWKSetSource(url, retriever),
-            cacheTtl.toMillis(),
-            // 먼저 받기 시작한 요청이 연결과 응답을 모두 기다리는 시간
-            timeout.multipliedBy(2).toMillis(),
-            null
-        )
     }
 
     private companion object {
         const val USER_ROLE = "USER"
         const val TYPE_CLAIM = "type"
         const val ACCESS_TYPE = "ACCESS"
-        const val MAX_JWK_SET_BYTES = 51_200
     }
 }

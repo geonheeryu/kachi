@@ -42,18 +42,6 @@ class TestTokenIssuer(private val clock: Clock) : AutoCloseable {
         publicKeys.add(newKey.toPublicJWK())
     }
 
-    /** 첫 키의 제공을 멈추는 함수. */
-    fun withdrawFirstKey() {
-        publicKeys.removeIf { it.keyID == KEY_ID }
-    }
-
-    /** 처음처럼 첫 키만 제공하는 함수. */
-    fun reset() {
-        available = true
-        publicKeys.clear()
-        publicKeys.add(key.toPublicJWK())
-    }
-
     /** 사용자의 access token에서 [customize]로 고친 토큰을 만드는 함수. */
     fun token(signingKey: RSAKey = key, customize: JWTClaimsSet.Builder.() -> Unit = {}): String {
         val claims = JWTClaimsSet.Builder()

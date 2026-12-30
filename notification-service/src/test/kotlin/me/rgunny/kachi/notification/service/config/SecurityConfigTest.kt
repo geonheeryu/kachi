@@ -2,7 +2,6 @@ package me.rgunny.kachi.notification.service.config
 
 import com.nimbusds.jwt.JWTClaimsSet
 import java.time.Clock
-import java.time.Duration
 import java.util.Date
 import kotlin.test.assertEquals
 import me.rgunny.kachi.notification.service.adapter.inbound.web.ApiPaths
@@ -45,11 +44,9 @@ class SecurityConfigTest {
     @Autowired
     private lateinit var webTestClient: WebTestClient
 
-    /** 앞 테스트가 받아 둔 공개 키를 버리는 함수. */
     @BeforeEach
-    fun discardKeys() {
-        issuer.reset()
-        clock.advance(KEY_CACHE_TTL)
+    fun resetIssuer() {
+        issuer.available = true
     }
 
     @Test
@@ -93,20 +90,7 @@ class SecurityConfigTest {
     fun failWhenKeysAreUnavailable() {
         issuer.available = false
 
-        assertEquals(HttpStatus.INTERNAL_SERVER_ERROR, call(issuer.token()))
-    }
-
-    @Test
-    @DisplayName("user-service가 제공을 멈춘 키로 서명한 토큰은 받아 둔 지 5분이 지나면 401이다")
-    fun rejectTokenSignedWithWithdrawnKey() {
-        assertEquals(HttpStatus.OK, call(issuer.token()))
-        issuer.publish(TestTokenIssuer.newKey("new-key"))
-        issuer.withdrawFirstKey()
-
-        clock.advance(KEY_CACHE_TTL.minusMillis(1))
-        assertEquals(HttpStatus.OK, call(issuer.token()))
-        clock.advance(Duration.ofMillis(1))
-        assertEquals(HttpStatus.UNAUTHORIZED, call(issuer.token()))
+        assertEquals(HttpStatus.INTERNAL_SERVER_ERROR, call(issuer.token(signingKey = TestTokenIssuer.newKey("unknown-key"))))
     }
 
     @ParameterizedTest
@@ -157,7 +141,6 @@ class SecurityConfigTest {
     }
 
     private companion object {
-        val KEY_CACHE_TTL: Duration = Duration.ofMinutes(5)
         val clock = MutableClock(NOW)
         val issuer = TestTokenIssuer(clock)
         val OTHER_KEY = TestTokenIssuer.newKey(TestTokenIssuer.KEY_ID)

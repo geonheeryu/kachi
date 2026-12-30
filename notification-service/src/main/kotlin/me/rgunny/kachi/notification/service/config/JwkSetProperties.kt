@@ -10,9 +10,7 @@ import org.springframework.boot.context.properties.ConfigurationProperties
 data class JwkSetProperties(
     val userServiceBaseUrl: String,
     /** 연결과 응답을 저마다 기다리는 시간. */
-    val timeout: Duration,
-    /** 받은 공개 키를 다시 받지 않고 쓰는 시간(user-service가 제공을 멈춘 키로 서명한 토큰을 받는 최대 시간). */
-    val cacheTtl: Duration
+    val timeout: Duration
 ) {
     init {
         require(userServiceBaseUrl.isNotBlank()) { "jwk-set user-service-base-url must not be blank" }
