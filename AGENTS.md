@@ -28,7 +28,7 @@
 - 변경의 스펙은 GitHub 이슈와 부모 이슈의 스펙 코멘트에 적는다(규격은 `prompts/issue-create.md`).
 - 실험은 `experiments/<이름>/`에 README(전제, 방법, 판정), 다시 돌리는 데 필요한 소스와 입력, README가 판정 근거로 가리키는 집계 결과만 커밋한다. 실험의 스크립트가 입력으로 읽는 원본 출력은 입력에 든다.
 - 실험의 원본 출력 가운데 커밋하지 않는 것은 저장소 밖 `$HOME/.local/state/experiments/<이름>/`에만 쓴다. 저장소 안의 gitignore된 경로에도 쓰지 않는다.
-- `main` 병합은 사용자만 한다. `main`에 직접 push하지 않는다.
+- 세션은 `main`에 병합하거나 직접 push하지 않는다. 병합은 사용자가 하고, `docs/자동병합.md`가 정한 PR만 워크플로가 한다.
 - 기능 브랜치의 커밋, push, draft PR 생성, ready 전환과 draft로 되돌림, PR 코멘트, PR 본문 갱신, PR의 base 변경, 쌓은 PR의 묶음 등록과 해제, rebase한 기능 브랜치의 강제 push(훅이 허용하는 한 경우), `pr-review` 워크플로 재실행은 `pr-review` 스킬의 흐름 안에서 승인 없이 한다. 그 밖의 커밋과 push는 사용자가 허락한 뒤에 한다.
 
 ## 하네스
