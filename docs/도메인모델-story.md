@@ -140,7 +140,7 @@ _Sealed_
 기사 한 건을 어느 story에 붙일지 정한 판정의 기록이다. `merged`·`candidateStoryId`·`similarity`가 공통 계약이다.
 경우마다 데이터가 달라 enum이 아니라 sealed 타입이다.
 
-- `AutoMergedLinkDecision(storyId, similarity)`: 유사도가 θ_high 이상이라 judge 없이 붙였다
+- `AutoMergedLinkDecision(storyId, similarity)`: 그 story의 최근 기사 5건, 검색이 돌려준 기사와의 최대 코사인이 θ_high 이상이라 judge 없이 붙였다
 - `JudgedLinkDecision(candidateStoryId, similarity, judge, judgeScore, merged)`: 회색 구간에서 judge가 정했다. 거부(merged=false)면 새 story에 남는다
 - `NewStoryLinkDecision(candidateStoryId?, similarity?)`: 새 story를 열었다. 최고 후보와 점수를 남겨 미탐 분석에 쓴다
 
