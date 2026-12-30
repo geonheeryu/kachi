@@ -1,5 +1,6 @@
 rootProject.name = "kachi"
 
+include("gateway")
 include("user-service")
 include("collector-service")
 include("collector-contract")

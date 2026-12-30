@@ -1,0 +1,31 @@
+spring:
+  application:
+    name: gateway
+  threads:
+    virtual:
+      # 느린 서비스를 기다리는 요청이 Tomcat의 스레드를 모두 차지하지 않게 하는 값
+      enabled: true
+  http:
+    clients:
+      connect-timeout: 1s
+      # user-service의 가장 느린 요청(소셜 로그인 callback, provider 호출 두 번)보다 긴 값
+      read-timeout: 15s
+      # 소셜 로그인의 redirect를 gateway가 따라가지 않고 브라우저로 넘기는 값
+      redirects: dont-follow
+
+server:
+  port: 8088
+  shutdown: graceful
+
+management:
+  server:
+    # 브라우저가 접속하는 포트에 /actuator를 열지 않게 나눈 포트
+    port: 8089
+  endpoints:
+    web:
+      exposure:
+        include: health,prometheus
+
+kachi:
+  gateway:
+    user-service-url: ${KACHI_USER_SERVICE_BASE_URL:}
