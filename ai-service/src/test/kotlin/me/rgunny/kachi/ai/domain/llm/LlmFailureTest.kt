@@ -7,6 +7,7 @@ import org.junit.jupiter.params.provider.EnumSource
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /**
@@ -29,7 +30,8 @@ class LlmFailureTest {
         "LLM_SERVER_ERROR",
         "LLM_TIMEOUT",
         "LLM_NETWORK_ERROR",
-        "LLM_UNKNOWN_ERROR"
+        "LLM_UNKNOWN_ERROR",
+        "LLM_OUTPUT_TRUNCATED"
     ])
     @DisplayName("실제 호출에서 나온 일시 실패는 서킷에 기록한다")
     fun recordsInCircuitCodes(code: LlmFailureCode) {
@@ -43,7 +45,8 @@ class LlmFailureTest {
         "LLM_SERVER_ERROR",
         "LLM_TIMEOUT",
         "LLM_NETWORK_ERROR",
-        "LLM_UNKNOWN_ERROR"
+        "LLM_UNKNOWN_ERROR",
+        "LLM_OUTPUT_TRUNCATED"
     ])
     @DisplayName("입력 탓, 한 건 확정, 차단 실패는 서킷에 기록하지 않는다")
     fun notRecordedInCircuitCodes(code: LlmFailureCode) {
@@ -96,10 +99,10 @@ class LlmFailureTest {
     @Test
     @DisplayName("호출이 나가지 않은 실패의 provider code는 none이다")
     fun providerCodeOfUncalledFailure() {
-        val failure = LlmFailure(code = LlmFailureCode.LLM_NOT_PERMITTED, provider = null)
+        val failure = LlmFailure(code = LlmFailureCode.LLM_NOT_PERMITTED, model = null)
 
         assertEquals(LlmFailure.NO_PROVIDER, failure.providerCode)
-        assertEquals(PROVIDER.code, failure(LlmFailureCode.LLM_TIMEOUT).providerCode)
+        assertEquals(MODEL.provider.code, failure(LlmFailureCode.LLM_TIMEOUT).providerCode)
     }
 
     @Test
@@ -108,7 +111,7 @@ class LlmFailureTest {
         assertFailsWith<IllegalArgumentException> {
             LlmFailure(
                 code = LlmFailureCode.LLM_TIMEOUT,
-                provider = PROVIDER,
+                model = MODEL,
                 message = " "
             )
         }
@@ -120,8 +123,48 @@ class LlmFailureTest {
         assertFailsWith<IllegalArgumentException> {
             LlmFailure(
                 code = LlmFailureCode.LLM_RATE_LIMITED,
-                provider = PROVIDER,
+                model = MODEL,
                 retryAfterMillis = -1
+            )
+        }
+    }
+
+    @Test
+    @DisplayName("입력의 양이 넘친 실패는 서킷에도 보류에도 반영하지 않는다")
+    fun inputTooLargeClassification() {
+        val failure = failure(LlmFailureCode.LLM_INPUT_TOO_LARGE)
+
+        assertTrue(failure.fromActualCall)
+        assertFalse(failure.recordsInCircuit)
+        assertFalse(failure.holdsModel)
+        assertFalse(failure.holdsProvider)
+    }
+
+    @Test
+    @DisplayName("응답 앞부분은 상한까지 자르고 빈 응답은 null이다")
+    fun cutResponseExcerpt() {
+        val response = "가".repeat(LlmFailure.MAX_RESPONSE_EXCERPT_LENGTH + 1)
+
+        assertEquals(LlmFailure.MAX_RESPONSE_EXCERPT_LENGTH, LlmFailure.excerptOf(response)?.length)
+        assertNull(LlmFailure.excerptOf(" "))
+    }
+
+    @Test
+    @DisplayName("문자열로 바꾼 실패에 응답 앞부분이 나오지 않는다")
+    fun hideResponseExcerptFromString() {
+        val failure = LlmFailure(code = LlmFailureCode.LLM_INVALID_RESPONSE, model = MODEL, responseExcerpt = "기사의 글")
+
+        assertFalse(failure.toString().contains("기사의 글"))
+    }
+
+    @Test
+    @DisplayName("상한보다 긴 응답 앞부분으로 만들 수 없다")
+    fun rejectTooLongResponseExcerpt() {
+        assertFailsWith<IllegalArgumentException> {
+            LlmFailure(
+                code = LlmFailureCode.LLM_INVALID_RESPONSE,
+                model = MODEL,
+                responseExcerpt = "a".repeat(LlmFailure.MAX_RESPONSE_EXCERPT_LENGTH + 1)
             )
         }
     }
@@ -129,16 +172,16 @@ class LlmFailureTest {
     @Test
     @DisplayName("메시지 기본값은 코드의 기본 메시지다")
     fun defaultMessageComesFromCode() {
-        val failure = LlmFailure(code = LlmFailureCode.LLM_TIMEOUT, provider = PROVIDER)
+        val failure = LlmFailure(code = LlmFailureCode.LLM_TIMEOUT, model = MODEL)
 
         assertEquals(LlmFailureCode.LLM_TIMEOUT.defaultMessage, failure.message)
     }
 
     private fun failure(code: LlmFailureCode): LlmFailure {
-        return LlmFailure(code = code, provider = PROVIDER)
+        return LlmFailure(code = code, model = MODEL)
     }
 
     private companion object {
-        val PROVIDER: LlmProvider = LlmProvider.GROQ
+        val MODEL: LlmModel = LlmModel.GROQ_QWEN3_27B
     }
 }

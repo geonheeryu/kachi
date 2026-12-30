@@ -24,7 +24,7 @@ import reactor.core.publisher.Mono
 /**
  * OpenAI chat completions 규격으로 모델 하나를 부르는 client.
  *
- * 요청을 system·user 메시지로 옮기고, 응답에서 content·모델 이름·token 사용량을 꺼내고, HTTP status를 [LlmFailureCode]로 옮긴다.
+ * 요청을 system·user 메시지로 옮기고, 응답에서 content·모델 이름·token 사용량·끊김 여부를 꺼내고, HTTP status를 [LlmFailureCode]로 옮긴다.
  * 어느 제공자의 어느 모델을 부르는지는 [model]이, 주소·인증·timeout은 [webClient]가 정한다.
  * JSON 모드(`response_format`)는 항상 켠다.
  * 호출 실패는 전부 [LlmProviderException]이며 재시도는 하지 않는다.
@@ -78,6 +78,7 @@ class OpenAiChatClient(
      * 응답을 [LlmCompletion]으로 옮기고 응답이 주지 않은 값을 채운다.
      */
     private fun completionOf(response: OpenAiChatResponse): LlmCompletion {
+        val choice = response.choices.firstOrNull()
         val promptTokens = response.usage?.prompt_tokens
         val completionTokens = response.usage?.completion_tokens
         val inputTokens = promptTokens ?: 0
@@ -93,10 +94,11 @@ class OpenAiChatClient(
         }
 
         return LlmCompletion(
-            text = response.choices.firstOrNull()?.message?.content.orEmpty(),
+            text = choice?.message?.content.orEmpty(),
             servedModel = response.model?.takeIf { it.isNotBlank() } ?: model.code,
             usage = TokenUsage(inputTokens = inputTokens, outputTokens = outputTokens),
-            usageReported = promptTokens != null && completionTokens != null
+            usageReported = promptTokens != null && completionTokens != null,
+            outputTruncated = choice?.finish_reason == FINISH_REASON_LENGTH
         )
     }
 
@@ -119,10 +121,10 @@ class OpenAiChatClient(
         retryAfterMillis: Long?,
         body: String
     ): LlmProviderException {
-        val detail = "status=$statusCode, body=${body.take(MAX_ERROR_BODY_LENGTH)}"
-        // 요청 본문(400·413·422), 모델(404), 계정(401·402·403)
+        // 요청 본문(400·422), 입력의 양(413), 모델(404), 계정(401·402·403)
         val code = when (statusCode) {
-            HTTP_BAD_REQUEST, HTTP_PAYLOAD_TOO_LARGE, HTTP_UNPROCESSABLE_CONTENT -> LlmFailureCode.LLM_REQUEST_REJECTED
+            HTTP_BAD_REQUEST, HTTP_UNPROCESSABLE_CONTENT -> LlmFailureCode.LLM_REQUEST_REJECTED
+            HTTP_PAYLOAD_TOO_LARGE -> LlmFailureCode.LLM_INPUT_TOO_LARGE
             HTTP_UNAUTHORIZED -> LlmFailureCode.LLM_UNAUTHORIZED
             HTTP_PAYMENT_REQUIRED -> LlmFailureCode.LLM_PAYMENT_REQUIRED
             HTTP_FORBIDDEN -> LlmFailureCode.LLM_FORBIDDEN
@@ -135,9 +137,10 @@ class OpenAiChatClient(
         return LlmProviderException(
             failure(
                 code = code,
-                message = "${code.defaultMessage}. $detail",
+                message = "${code.defaultMessage}. status=$statusCode",
                 statusCode = statusCode,
-                retryAfterMillis = retryAfterMillis.takeIf { code == LlmFailureCode.LLM_RATE_LIMITED }
+                retryAfterMillis = retryAfterMillis.takeIf { code == LlmFailureCode.LLM_RATE_LIMITED },
+                responseExcerpt = LlmFailure.excerptOf(body)
             )
         )
     }
@@ -175,14 +178,16 @@ class OpenAiChatClient(
         code: LlmFailureCode,
         message: String = code.defaultMessage,
         statusCode: Int? = null,
-        retryAfterMillis: Long? = null
+        retryAfterMillis: Long? = null,
+        responseExcerpt: String? = null
     ): LlmFailure {
         return LlmFailure(
             code = code,
-            provider = model.provider,
+            model = model,
             message = message,
             statusCode = statusCode,
-            retryAfterMillis = retryAfterMillis
+            retryAfterMillis = retryAfterMillis,
+            responseExcerpt = responseExcerpt
         )
     }
 
@@ -199,7 +204,9 @@ class OpenAiChatClient(
         private const val HTTP_UNPROCESSABLE_CONTENT = 422
         private const val HTTP_TOO_MANY_REQUESTS = 429
         private val HTTP_SERVER_ERROR_RANGE = 500..599
-        private const val MAX_ERROR_BODY_LENGTH = 500
+
+        /** 출력이 `max_tokens`에서 끊겼을 때의 `finish_reason`. */
+        private const val FINISH_REASON_LENGTH = "length"
         private const val MILLIS_PER_SECOND = 1_000L
     }
 }

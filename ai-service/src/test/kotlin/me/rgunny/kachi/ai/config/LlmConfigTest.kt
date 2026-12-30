@@ -8,6 +8,7 @@ import kotlin.test.assertTrue
 import kotlinx.coroutines.runBlocking
 import me.rgunny.kachi.ai.adapter.monitoring.AiMetricContract
 import me.rgunny.kachi.ai.adapter.monitoring.LlmMetrics
+import me.rgunny.kachi.ai.adapter.outbound.llm.GuardedLlmModel
 import me.rgunny.kachi.ai.application.exception.LlmProviderException
 import me.rgunny.kachi.ai.domain.llm.LlmBilling
 import me.rgunny.kachi.ai.domain.llm.LlmFailureCode
@@ -77,12 +78,26 @@ class LlmConfigTest {
     fun recordCallThroughPort() = runBlocking {
         llm.enqueueStorySummary()
 
-        port.prepareStorySummary().summarize(listOf(AiTestFixture.keyword()), null, listOf(AiTestFixture.storySummaryArticle()))
+        port.summarizeStory(listOf(AiTestFixture.keyword()), null, listOf(AiTestFixture.storySummaryArticle()))
 
         assertEquals(1.0, calls(LlmUse.STORY_SUMMARY, "success", "NONE"))
         assertEquals(10.0, tokens(LlmUse.STORY_SUMMARY, "input"))
         assertEquals(20.0, tokens(LlmUse.STORY_SUMMARY, "output"))
         assertEquals(0.0, tokens(LlmUse.KEYWORD_EXPANSION, "input"))
+    }
+
+    @Test
+    @DisplayName("요약 후보의 입력 예산이 가장 긴 직전 요약과 기사 한 건보다 작으면 조립에 실패한다")
+    fun failWhenBudgetCannotHoldOneArticle() {
+        val error = assertFailsWith<IllegalArgumentException> { guardsOf(summaryModelBudget = 2_000) }
+
+        assertTrue(error.message.orEmpty().contains(MODEL.name))
+    }
+
+    @Test
+    @DisplayName("요약 후보가 아닌 모델의 작은 입력 예산은 조립을 막지 않는다")
+    fun ignoreBudgetOfNonSummaryCandidate() {
+        assertEquals(2, guardsOf(expansionModelBudget = 2_000).size)
     }
 
     @Test
@@ -116,6 +131,29 @@ class LlmConfigTest {
         assertTrue(registry.get(AiMetricContract.LLM_CALL).counters().all { it.count() == 0.0 })
     }
 
+    /** 요약과 키워드 확장의 후보 모델이 다른 설정으로 가드를 조립하는 함수. */
+    private fun guardsOf(summaryModelBudget: Int = 8_192, expansionModelBudget: Int = 8_192): List<GuardedLlmModel> {
+        val split = AiTestFixture.llmProperties(
+            models = mapOf(
+                MODEL to AiTestFixture.modelProperties(inputBudget = AiTestFixture.inputBudget(summaryModelBudget)),
+                EXPANSION_MODEL to AiTestFixture.modelProperties(inputBudget = AiTestFixture.inputBudget(expansionModelBudget))
+            ),
+            uses = mapOf(
+                LlmUse.STORY_SUMMARY to LlmProperties.UseProperties(listOf(MODEL)),
+                LlmUse.KEYWORD_EXPANSION to LlmProperties.UseProperties(listOf(EXPANSION_MODEL))
+            )
+        )
+
+        return config.guardedLlmModels(
+            properties = split,
+            circuitBreakerRegistry = LlmCircuitBreakerConfig().llmCircuitBreakerRegistry(split),
+            providerHoldRegistry = config.providerHoldRegistry(),
+            jsonMapper = JsonMapper.builder().build(),
+            metrics = LlmMetrics(SimpleMeterRegistry()),
+            clock = clock
+        )
+    }
+
     private fun calls(use: LlmUse, result: String, failureCode: String): Double {
         return registry.get(AiMetricContract.LLM_CALL)
             .tags("model", MODEL.name, "use", use.name, "result", result, "failure_code", failureCode)
@@ -137,5 +175,6 @@ class LlmConfigTest {
 
     private companion object {
         val MODEL = LlmModel.OLLAMA_QWEN3_9B
+        val EXPANSION_MODEL = LlmModel.MISTRAL_SMALL_2603
     }
 }

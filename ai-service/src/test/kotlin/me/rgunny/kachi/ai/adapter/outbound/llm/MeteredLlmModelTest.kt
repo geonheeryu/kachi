@@ -46,14 +46,12 @@ class MeteredLlmModelTest {
     }
 
     @Test
-    @DisplayName("요약 준비는 위임 대상의 plan을 주고 그 실행 단위의 호출도 기록한다")
-    fun recordPreparedSummary() = runBlocking {
-        val prepared = metered.prepareStorySummary()
+    @DisplayName("들어가는 기사 수는 위임 대상의 것이고 호출로 기록하지 않는다")
+    fun delegateFittingArticleCount() {
+        delegate.fittingArticles = 1
 
-        prepared.summarize(KEYWORDS, null, ARTICLES)
-
-        assertEquals(delegate.prepareStorySummary().plan, prepared.plan)
-        assertEquals(1.0, calls("STORY_SUMMARY", "success", "NONE"))
+        assertEquals(1, metered.fittingArticleCount(KEYWORDS, null, ARTICLES + ARTICLES))
+        assertTrue(registry.meters.isEmpty())
     }
 
     @Test

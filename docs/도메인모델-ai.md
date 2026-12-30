@@ -397,7 +397,17 @@ _Value Object_
 - system이 입력 값을 인용 데이터로 선언해 기사 제목·키워드 속 지시문이 명령으로 읽히지 않게 한다.
 - story 요약 입력은 story 키워드, 직전 버전 요약(`StorySummaryPrompt.PreviousSummary`, 첫 버전은 null), 새 기사(`StorySummaryPrompt.Article`: source·title·excerpt·publishedAt)다.
 - story 요약 응답에는 `developmentKind`가 더해진다.
-- story 요약 입력은 키워드 20개, 기사 50건까지 싣고 기사의 제목·발췌문·출처를 문자 수 상한에서 자른다.
+- story 요약 입력은 키워드 20개까지 싣고 키워드와 기사의 제목·발췌문·출처를 문자 수 상한에서 자른다. 기사가 20건을 넘는 요청은 받지 않는다.
+- `developmentKind`가 `NEW_STORY`여도 제목과 본문은 직전 요약에 새 기사를 더한 요약으로 받는다.
+
+### 입력 token 예산(LlmInputBudget)
+
+_Value Object_
+
+- `maxInputTokens`: 한 번에 보낼 수 있는 입력 token 수. system prompt, 직전 요약, 기사를 합한 크기이며 1 이상
+- `tokensPerCharMin`, `tokensPerCharMax`: 글자 하나가 차지하는 token 수의 하한과 상한. 하한은 0보다 크고 상한 이하
+- 보낼 token 수는 상한으로 어림한다. `LlmProviderPort.fittingArticleCount`는 어림한 수가 예산 이하인 가장 큰 기사 수를 돌려주고, 후보가 여럿이면 가장 작은 수를 쓴다. 기사가 있으면 1 이상이다.
+- 응답이 보고한 입력 token 수가 하한으로 어림한 수보다 적으면 서버가 입력을 자른 것으로 본다. token 수를 보고하지 않은 응답은 판정하지 않는다.
 
 ### 프롬프트 버전(PromptVersion)
 
@@ -419,10 +429,12 @@ LLM 호출 실패 하나를 표준 코드와 함께 보존하는 값이다.
 #### 속성(Attributes)
 
 - `code`: `LlmFailureCode` 표준 실패 코드
-- `provider`: `LlmProvider?` 실패를 낸 제공자. 호출 전에 차단된 실패는 null
+- `model`: `LlmModel?` 실패를 낸 모델. 후보를 하나도 부르지 못한 실패는 null
+- `provider`: `LlmProvider?` `model`의 제공자 (파생)
 - `message`: 실패 메시지 (기본값 `code.defaultMessage`, 빈 값 불가)
 - `statusCode`: 외부 HTTP status code
 - `retryAfterMillis`: 429의 Retry-After (음수 불가)
+- `responseExcerpt`: 실패한 응답의 앞 500자. 응답을 받지 못했으면 null. 기사의 글이 섞일 수 있어 로그, 지표, 이벤트에 싣지 않는다
 - `attribution`: `LlmFailureAttribution` — `code`에서 파생
 - `transient`: 다음 tick이나 다음 후보에서 저절로 풀리는가 — `code`에서 파생
 
@@ -437,7 +449,8 @@ LLM 호출 실패 하나를 표준 코드와 함께 보존하는 값이다.
 
 - 두 축은 `code`에서 파생한다. 코드와 어긋난 축을 가진 실패를 만들 수 없다.
 - 응답 계약 위반은 모델이 살아 있다는 증거이고, 404·402는 한 건으로 확정이라 서킷의 표본이 아니다.
-- story 격리 판단은 여기 없다. 실패 하나가 아니라 시도한 후보 전부의 책임으로 정하므로 `LlmProviderException.allInput`이 맡는다.
+- 입력의 양이 넘친 실패는 입력을 줄이면 풀리므로 모델을 보류하지 않는다. 기사 한 건이나 키워드 확장처럼 더 줄일 수 없는 입력도 넘치면 가드가 그 모델을 보류한다.
+- story 격리 판단은 여기 없다. 실패 하나가 아니라 시도한 후보 전부의 책임으로 정하므로 `LlmProviderException.allInput`이 맡는다. 시도한 후보 가운데 하나라도 입력의 양이 넘쳤는지는 `LlmProviderException.inputTooLarge`가 알려 준다.
 - provider 원문 실패 코드는 우리 분류 체계와 섞지 않는다. 보존이 필요해지면 별도 필드로 추가한다.
 
 ### LLM 실패 코드(LlmFailureCode)
@@ -449,7 +462,8 @@ ai-service가 정의한 표준 LLM 실패 코드다. 각 상수가 `code`, `defa
 | 코드 | 상황 | attribution | transient |
 | --- | --- | --- | --- |
 | `LLM_MODEL_NOT_FOUND` | 404 | MODEL | false |
-| `LLM_REQUEST_REJECTED` | 400·413·422 | INPUT | false |
+| `LLM_REQUEST_REJECTED` | 400·422 | INPUT | false |
+| `LLM_INPUT_TOO_LARGE` | 413, 200이지만 서버가 입력을 자른 것으로 보임 | BUDGET | false |
 | `LLM_UNAUTHORIZED` | 401 | PROVIDER | false |
 | `LLM_PAYMENT_REQUIRED` | 402 | PROVIDER | false |
 | `LLM_FORBIDDEN` | 403 | PROVIDER | false |
@@ -458,6 +472,7 @@ ai-service가 정의한 표준 LLM 실패 코드다. 각 상수가 `code`, `defa
 | `LLM_TIMEOUT` | timeout | PROVIDER | true |
 | `LLM_NETWORK_ERROR` | 연결·I/O | PROVIDER | true |
 | `LLM_INVALID_RESPONSE` | 200이지만 JSON 계약 위반, 빈 content, 범위를 벗어난 응답 값(음수 token 수) | INPUT | false |
+| `LLM_OUTPUT_TRUNCATED` | 200이지만 출력이 `max_tokens`에서 끊김(`finish_reason`이 `length`) | MODEL | true |
 | `LLM_NOT_PERMITTED` | 서킷·cooldown·hold가 호출 전에 막음 | NONE | true |
 | `LLM_UNKNOWN_ERROR` | 그 외 | PROVIDER | true |
 
@@ -468,6 +483,7 @@ _Enum_
 LLM 실패의 책임이 어디 있는가다. 같은 실패라도 책임에 따라 다음 판단이 갈린다.
 
 - `INPUT`: 이 요약·확장 대상(story나 키워드)의 요청이나 응답. 다른 모델도 같은 결과를 줄 수 있다.
+- `BUDGET`: 한 번에 보낸 입력의 양. 입력을 줄이면 같은 모델을 다시 부를 수 있다.
 - `MODEL`: 모델 하나. 그 모델만 빼면 된다.
 - `PROVIDER`: 계정과 endpoint. 그 제공자의 모든 모델이 같다.
 - `NONE`: 우리 가드가 호출 전에 막았다. 어느 쪽 상태도 말해 주지 않는다.

@@ -8,6 +8,7 @@ import me.rgunny.kachi.ai.domain.llm.LlmBilling
 import me.rgunny.kachi.ai.domain.llm.LlmModel
 import me.rgunny.kachi.ai.domain.llm.LlmProvider
 import me.rgunny.kachi.ai.domain.llm.LlmUse
+import me.rgunny.kachi.ai.domain.llm.StorySummaryPrompt
 import me.rgunny.kachi.ai.fixture.AiTestFixture
 import me.rgunny.kachi.ai.support.LlmProfileCandidates
 import me.rgunny.kachi.ai.support.OllamaTags
@@ -26,6 +27,7 @@ import kotlin.time.measureTimedValue
  * 프로파일의 후보 모델을 실제 제공자에 불러 확인하는 테스트 본문.
  *
  * 모델마다 제공자의 모델 목록에 code가 있는지(토큰 0), 후보로 오른 용도마다 생성 1회가 계약대로 돌아오는지 본다.
+ * 요약 후보는 입력 token 예산을 채운 요약도 1회 본다.
  * Ollama 모델은 digest도 남긴다(tag는 이동 alias).
  * 서버나 secret이 없으면 skip하지 않고 실패한다.
  * 프로파일은 시스템 프로퍼티 `kachi.llm.profile`이고 없으면 local이다.
@@ -45,6 +47,10 @@ abstract class LlmVerification(
         return candidates.useCandidates
             .filter { (_, model) -> includes(billingOf(model)) }
             .map { (use, model) -> Arguments.of(use, model) }
+    }
+
+    fun summaryModels(): List<LlmModel> {
+        return candidates.properties.candidates(LlmUse.STORY_SUMMARY).filter { includes(billingOf(it)) }
     }
 
     @ParameterizedTest(name = "{0}", allowZeroInvocations = true)
@@ -97,6 +103,43 @@ abstract class LlmVerification(
             "use=$use served=${metadata.model} latency=${latency.inWholeMilliseconds}ms " +
                 "tokens=${metadata.tokenUsage.inputTokens}/${metadata.tokenUsage.outputTokens} ${generated.outcome}"
         )
+    }
+
+    @ParameterizedTest(name = "{0}", allowZeroInvocations = true)
+    @MethodSource("summaryModels")
+    @DisplayName("요약 후보마다 입력 token 예산을 채운 입력을 자르지 않고 읽는다")
+    fun readsInputUpToBudget(model: LlmModel) {
+        val guarded = candidates.model(model)
+        val count = guarded.fittingArticleCount(listOf(AiTestFixture.keyword()), PREVIOUS_STORY_SUMMARY, LONG_STORY_ARTICLES)
+        assertTrue(count > 2, "예산에 기사가 ${count}건만 들어가 비교할 짧은 입력이 없습니다")
+
+        // 길이가 같은 기사라 한 건과 두 건의 차이로 전체의 token 수를 어림할 수 있음
+        val one = inputTokensOf(guarded, articleCount = 1)
+        val perArticle = inputTokensOf(guarded, articleCount = 2) - one
+        val expected = one + perArticle * (count - 1)
+        val (inputTokens, latency) = measureTimedValue { inputTokensOf(guarded, articleCount = count) }
+
+        val maxInputTokens = candidates.properties.modelOf(model).maxInputTokens
+        assertTrue(inputTokens <= maxInputTokens, "입력 token이 예산을 넘었습니다: $inputTokens / $maxInputTokens")
+        assertTrue(inputTokens >= expected * MIN_READ_RATIO, "서버가 입력을 자른 것으로 보입니다: $inputTokens / $expected")
+
+        report(
+            "budget",
+            model,
+            "articles=$count latency=${latency.inWholeMilliseconds}ms inputTokens=$inputTokens expected=$expected max=$maxInputTokens"
+        )
+    }
+
+    private fun inputTokensOf(guarded: GuardedLlmModel, articleCount: Int): Int {
+        val result = runBlocking {
+            guarded.summarizeStory(
+                keywords = listOf(AiTestFixture.keyword()),
+                previousSummary = PREVIOUS_STORY_SUMMARY,
+                articles = LONG_STORY_ARTICLES.take(articleCount)
+            )
+        }
+
+        return result.metadata.tokenUsage.inputTokens
     }
 
     private suspend fun summarizeStory(guarded: GuardedLlmModel): Generated {
@@ -169,6 +212,9 @@ abstract class LlmVerification(
         const val OLLAMA_TAGS_PATH = "/api/tags"
         const val MAX_EXPANSIONS = 3
 
+        /** 어림한 입력 token 수에 견줘 서버가 읽었어야 하는 비율. */
+        const val MIN_READ_RATIO = 0.9
+
         /** 직전 요약이 있는 사건에 후속 기사 하나가 붙은 story 요약 입력의 직전 요약. */
         val PREVIOUS_STORY_SUMMARY = PreviousStorySummary(
             title = "NVIDIA, 데이터센터 매출 신기록",
@@ -182,5 +228,16 @@ abstract class LlmVerification(
                 publishedAt = AiTestFixture.NOW
             )
         )
+
+        /** 제목과 발췌문이 프롬프트의 문자 수 상한을 채우는 기사들. */
+        val LONG_STORY_ARTICLES = List(StorySummaryPrompt.MAX_ARTICLES) { index ->
+            val sentence = "NVIDIA의 데이터센터 매출이 ${index + 1}분기 연속 늘었고 회사는 연간 전망을 다시 올렸다. "
+            StorySummaryArticle(
+                source = "GOOGLE",
+                title = sentence.repeat(10).take(StorySummaryPrompt.MAX_TITLE_LENGTH),
+                excerpt = sentence.repeat(20).take(StorySummaryPrompt.MAX_EXCERPT_LENGTH),
+                publishedAt = AiTestFixture.NOW
+            )
+        }
     }
 }

@@ -2,6 +2,7 @@ package me.rgunny.kachi.ai.config
 
 import me.rgunny.kachi.ai.adapter.outbound.llm.LlmHoldSettings
 import me.rgunny.kachi.ai.domain.llm.LlmBilling
+import me.rgunny.kachi.ai.domain.llm.LlmInputBudget
 import me.rgunny.kachi.ai.domain.llm.LlmModel
 import me.rgunny.kachi.ai.domain.llm.LlmProvider
 import me.rgunny.kachi.ai.domain.llm.LlmUse
@@ -11,6 +12,7 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.EnumSource
 import org.springframework.beans.factory.config.YamlPropertiesFactoryBean
+import org.springframework.boot.context.properties.bind.BindException
 import org.springframework.boot.context.properties.bind.Binder
 import org.springframework.boot.context.properties.source.MapConfigurationPropertySource
 import org.springframework.core.io.ClassPathResource
@@ -49,7 +51,7 @@ class LlmPropertiesTest {
     }
 
     @Test
-    @DisplayName("후보 모델의 시간 설정이 없으면 실패한다")
+    @DisplayName("후보 모델의 설정이 없으면 실패한다")
     fun failWhenCandidateModelHasNoSettings() {
         val error = assertFailsWith<IllegalArgumentException> {
             AiTestFixture.llmProperties(models = mapOf(LlmModel.GROQ_QWEN3_27B to AiTestFixture.modelProperties()))
@@ -131,6 +133,16 @@ class LlmPropertiesTest {
     }
 
     @Test
+    @DisplayName("후보 모델의 max-input-tokens가 없는 설정은 바인딩에 실패한다")
+    fun requireMaxInputTokens() {
+        assertFailsWith<BindException> {
+            productionYamlBinder { key -> !key.endsWith(".max-input-tokens") }
+                .bind(LlmProperties.PREFIX, LlmProperties::class.java)
+                .get()
+        }
+    }
+
+    @Test
     @DisplayName("hold의 reprobe-after는 양수여야 한다")
     fun rejectNonPositiveReprobeAfter() {
         assertFailsWith<IllegalArgumentException> { LlmHoldSettings(reprobeAfter = Duration.ZERO) }
@@ -163,6 +175,7 @@ class LlmPropertiesTest {
         val ollama = properties.models.getValue(LlmModel.OLLAMA_QWEN3_9B)
         assertEquals(Duration.ofSeconds(150), ollama.timeout)
         assertEquals(Duration.ofSeconds(120), ollama.slowAfter)
+        assertEquals(LlmInputBudget(maxInputTokens = 16_384, tokensPerCharMin = 0.178, tokensPerCharMax = 0.632), ollama.inputBudget)
 
         assertEquals(
             listOf(LlmModel.GROQ_QWEN3_27B, LlmModel.MISTRAL_SMALL_2603),
@@ -181,13 +194,13 @@ class LlmPropertiesTest {
         assertEquals(Duration.ofHours(1), properties.guard.hold.reprobeAfter)
     }
 
-    private fun productionYamlBinder(): Binder {
+    private fun productionYamlBinder(includes: (String) -> Boolean = { true }): Binder {
         val factory = YamlPropertiesFactoryBean()
         factory.setResources(ClassPathResource("application.yaml"))
         val yaml = requireNotNull(factory.getObject()) { "application.yaml을 읽지 못했습니다" }
         val source = MapConfigurationPropertySource(
             // ${ENV:} 자리표시 치환값(Binder는 자리표시를 풀지 않음)
-            yaml.entries.associate { (key, value) -> key.toString() to value.toString().replace(Regex("\\$\\{[^}]*}"), "placeholder") }
+            yaml.entries.filter { includes(it.key.toString()) }.associate { (key, value) -> key.toString() to value.toString().replace(Regex("\\$\\{[^}]*}"), "placeholder") }
         )
 
         return Binder(source)

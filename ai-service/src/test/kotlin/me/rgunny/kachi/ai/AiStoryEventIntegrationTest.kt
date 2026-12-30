@@ -112,7 +112,7 @@ class AiStoryEventIntegrationTest {
     fun exposeNoHttpClientMetrics() = runBlocking {
         llm.enqueueStorySummary()
 
-        llmProviderPort.prepareStorySummary().summarize(
+        llmProviderPort.summarizeStory(
             keywords = listOf(AiTestFixture.keyword()),
             previousSummary = null,
             articles = listOf(AiTestFixture.storySummaryArticle())

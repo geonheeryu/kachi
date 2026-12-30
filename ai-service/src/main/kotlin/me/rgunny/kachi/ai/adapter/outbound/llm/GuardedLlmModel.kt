@@ -9,7 +9,6 @@ import me.rgunny.kachi.ai.application.port.outbound.llm.model.LlmHold
 import me.rgunny.kachi.ai.application.port.outbound.llm.model.LlmKeywordExpansionResult
 import me.rgunny.kachi.ai.application.port.outbound.llm.model.LlmModelStatus
 import me.rgunny.kachi.ai.application.port.outbound.llm.model.LlmStorySummaryResult
-import me.rgunny.kachi.ai.application.port.outbound.llm.model.PreparedLlmStorySummary
 import me.rgunny.kachi.ai.application.port.outbound.llm.model.PreviousStorySummary
 import me.rgunny.kachi.ai.application.port.outbound.llm.model.StorySummaryArticle
 import me.rgunny.kachi.ai.domain.keyword.AiKeyword
@@ -26,7 +25,7 @@ import java.util.concurrent.atomic.AtomicReference
 /**
  * 모델 하나의 차단 상태를 두고 [LlmProviderPort] 위임 호출을 거르는 데코레이터.
  *
- * 차단 장치는 서킷 브레이커, rate limit cooldown, 모델 hold(404), 제공자 hold(401·402·403) 넷이다.
+ * 차단 장치는 서킷 브레이커, rate limit cooldown, 모델 hold(404, 더 줄일 수 없는 입력의 한도 초과), 제공자 hold(401·402·403) 넷이다.
  * 제공자 hold는 같은 제공자의 가드들이 [providerHolds]로 공유한다.
  * 하나라도 걸려 있으면 위임 대상을 호출하지 않고 [LlmFailureCode.LLM_NOT_PERMITTED]로 실패한다.
  * hold는 한 건으로 걸리고 대기 시각이 지나면 호출 한 번이 통과한다.
@@ -64,18 +63,17 @@ class GuardedLlmModel(
         }
     }
 
-    /**
-     * 위임 대상의 plan을 들고 호출은 이 가드를 거치는 실행 단위를 돌려준다.
-     */
-    override fun prepareStorySummary(): PreparedLlmStorySummary {
-        return GuardedPreparedStorySummary(plan = delegate.prepareStorySummary().plan, model = this)
-    }
+    override fun fittingArticleCount(
+        keywords: List<AiKeyword>,
+        previousSummary: PreviousStorySummary?,
+        articles: List<StorySummaryArticle>
+    ): Int = delegate.fittingArticleCount(keywords, previousSummary, articles)
 
     override suspend fun expandKeyword(
         keyword: AiKeyword,
         maxExpansions: Int
     ): LlmKeywordExpansionResult {
-        return guarded { delegate.expandKeyword(keyword, maxExpansions) }
+        return guarded(smallestInput = true) { delegate.expandKeyword(keyword, maxExpansions) }
     }
 
     override suspend fun summarizeStory(
@@ -83,7 +81,9 @@ class GuardedLlmModel(
         previousSummary: PreviousStorySummary?,
         articles: List<StorySummaryArticle>
     ): LlmStorySummaryResult {
-        return guarded { delegate.summarizeStory(keywords, previousSummary, articles) }
+        return guarded(smallestInput = articles.size == 1) {
+            delegate.summarizeStory(keywords, previousSummary, articles)
+        }
     }
 
     /**
@@ -170,8 +170,9 @@ class GuardedLlmModel(
      * 호출을 hold·cooldown 판정과 서킷 브레이커 집계로 감싼다.
      *
      * 취소는 집계에서 빼고 permission을 돌려준다(Resilience4j wrapper는 취소를 성공으로 셈).
+     * [smallestInput]은 더 줄일 수 없는 입력이라는 뜻이다.
      */
-    private suspend fun <T : Any> guarded(call: suspend () -> T): T {
+    private suspend fun <T : Any> guarded(smallestInput: Boolean, call: suspend () -> T): T {
         val now = Instant.now(clock)
 
         // 1. hold와 cooldown은 서킷 브레이커에 닿기 전에 막는다. 이 차단은 집계에 넣지 않는다.
@@ -198,7 +199,7 @@ class GuardedLlmModel(
         } catch (failure: LlmProviderException) {
             circuitBreaker.onError(circuitBreaker.currentTimestamp - start, timestampUnit, failure)
             holdIfRateLimited(failure.failure)
-            holdIfBroken(failure.failure)
+            holdIfBroken(failure.failure, smallestInput)
             throw failure
         } catch (error: Throwable) {
             circuitBreaker.onError(circuitBreaker.currentTimestamp - start, timestampUnit, error)
@@ -249,11 +250,12 @@ class GuardedLlmModel(
      * 한 건으로 확정되는 구성상 장애는 재탐색 시각까지 후보에서 뺀다.
      *
      * 모델 탓이면 이 모델만, 제공자 탓이면 그 제공자의 모든 모델을 뺀다. 갱신은 더 늦은 시각만 반영한다.
+     * 더 줄일 수 없는 입력도 넘치면 예산이나 서버의 컨텍스트 설정이 틀린 것이라 모델 탓으로 다룬다.
      */
-    private fun holdIfBroken(failure: LlmFailure) {
+    private fun holdIfBroken(failure: LlmFailure, smallestInput: Boolean) {
         val until = Instant.now(clock).plus(hold.reprobeAfter)
 
-        if (failure.holdsModel) {
+        if (failure.holdsModel || (smallestInput && failure.code == LlmFailureCode.LLM_INPUT_TOO_LARGE)) {
             val applied = modelHold.updateAndGet { current ->
                 if (current == null || until.isAfter(current.until)) LlmHold(failure.code, until) else current
             }
@@ -275,7 +277,7 @@ class GuardedLlmModel(
         return LlmProviderException(
             LlmFailure(
                 code = LlmFailureCode.LLM_NOT_PERMITTED,
-                provider = model.provider,
+                model = model,
                 message = "${LlmFailureCode.LLM_NOT_PERMITTED.defaultMessage}: $reason"
             )
         )

@@ -122,10 +122,27 @@ kachi:
           billing: self-hosted
           connect-timeout: 2s
       # slow-after는 timeout보다 짧아야 한다.
+      # max-input-tokens는 한 번에 보낼 입력 token 수다. 출력 token과 채팅 형식의 token을 더한 값이 서버의 컨텍스트 이하여야 한다.
+      # tokens-per-char-max로 보낼 token 수를 어림하고, 보고된 token 수가 tokens-per-char-min으로 어림한 수보다 적으면 입력이 잘린 것으로 본다.
       models:
-        GROQ_QWEN3_27B: { timeout: 10s, slow-after: 8s }
-        MISTRAL_SMALL_2603: { timeout: 10s, slow-after: 8s }
-        OLLAMA_QWEN3_9B: { timeout: 150s, slow-after: 120s }
+        GROQ_QWEN3_27B:
+          timeout: 10s
+          slow-after: 8s
+          max-input-tokens: 16384
+          tokens-per-char-min: 0.178
+          tokens-per-char-max: 0.632
+        MISTRAL_SMALL_2603:
+          timeout: 10s
+          slow-after: 8s
+          max-input-tokens: 16384
+          tokens-per-char-min: 0.178
+          tokens-per-char-max: 0.632
+        OLLAMA_QWEN3_9B:
+          timeout: 150s
+          slow-after: 120s
+          max-input-tokens: 16384
+          tokens-per-char-min: 0.178
+          tokens-per-char-max: 0.632
       # 용도마다 시도할 모델의 순서. 여기 없는 모델은 클라이언트도 서킷도 만들지 않는다.
       uses:
         STORY_SUMMARY:

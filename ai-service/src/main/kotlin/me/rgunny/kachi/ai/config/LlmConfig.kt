@@ -71,16 +71,24 @@ class LlmConfig {
         // 통과하면 delegate에 그대로 넘긴다. 감싸인 쪽은 그 사실을 모르고, 라우터는 감싼 것을 같은 포트로 본다.
         // 그래서 차단 장치를 더하거나 빼도 PromptingLlmModel과 라우터는 바뀌지 않는다.
         val guardedModels = properties.candidateModels.map { model ->
-            GuardedLlmModel(
-                delegate = PromptingLlmModel(
-                    client = MeteredLlmCompletionClient(
-                        delegate = clientSources.getValue(model.provider)(model, properties.modelOf(model).timeout),
-                        model = model,
-                        metrics = metrics
-                    ),
-                    jsonMapper = jsonMapper,
-                    model = model
+            val modelProperties = properties.modelOf(model)
+            val prompting = PromptingLlmModel(
+                client = MeteredLlmCompletionClient(
+                    delegate = clientSources.getValue(model.provider)(model, modelProperties.timeout),
+                    model = model,
+                    inputBudget = modelProperties.inputBudget,
+                    metrics = metrics
                 ),
+                jsonMapper = jsonMapper,
+                model = model,
+                inputBudget = modelProperties.inputBudget
+            )
+            if (model in properties.candidates(LlmUse.STORY_SUMMARY)) {
+                prompting.requireStorySummaryFits()
+            }
+
+            GuardedLlmModel(
+                delegate = prompting,
                 model = model,
                 billing = properties.providerOf(model).billing,
                 circuitBreaker = circuitBreakerRegistry.circuitBreaker(model.qualifiedCode, model.qualifiedCode),

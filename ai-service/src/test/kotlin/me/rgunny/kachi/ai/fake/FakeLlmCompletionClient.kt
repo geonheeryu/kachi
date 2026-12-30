@@ -27,14 +27,16 @@ class FakeLlmCompletionClient(
         fun completionOf(
             text: String,
             servedModel: String = "test-model",
-            usage: TokenUsage = TokenUsage(inputTokens = 0, outputTokens = 0),
-            usageReported: Boolean = true
+            usage: TokenUsage = TokenUsage(inputTokens = 10, outputTokens = 10),
+            usageReported: Boolean = true,
+            outputTruncated: Boolean = false
         ): LlmCompletion {
             return LlmCompletion(
                 text = text,
                 servedModel = servedModel,
                 usage = usage,
-                usageReported = usageReported
+                usageReported = usageReported,
+                outputTruncated = outputTruncated
             )
         }
     }

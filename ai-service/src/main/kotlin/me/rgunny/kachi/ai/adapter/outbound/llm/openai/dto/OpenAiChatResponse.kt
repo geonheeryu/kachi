@@ -7,7 +7,8 @@ data class OpenAiChatResponse(
 )
 
 data class OpenAiChoice(
-    val message: OpenAiChoiceMessage?
+    val message: OpenAiChoiceMessage?,
+    val finish_reason: String? = null
 )
 
 data class OpenAiChoiceMessage(

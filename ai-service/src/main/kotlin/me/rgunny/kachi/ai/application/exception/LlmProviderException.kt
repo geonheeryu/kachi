@@ -31,4 +31,12 @@ class LlmProviderException(
      */
     val allInput: Boolean
         get() = attempts.all { it.attribution == LlmFailureAttribution.INPUT }
+
+    /**
+     * 시도한 후보 가운데 하나라도 입력의 양이 한도를 넘어 실패했는지.
+     *
+     * 나머지 후보의 실패가 무엇이든 그 후보는 입력을 줄이면 부를 수 있다.
+     */
+    val inputTooLarge: Boolean
+        get() = attempts.any { it.attribution == LlmFailureAttribution.BUDGET }
 }

@@ -68,13 +68,14 @@ class LlmMetricsTest {
     }
 
     @Test
-    @DisplayName("후보를 등록하면 token과 사용량 모름의 counter가 0으로 있다")
+    @DisplayName("후보를 등록하면 token, 사용량 모름, 입력 잘림의 counter가 0으로 있다")
     fun registerUsageAtZero() {
         metrics.registerUsage(MODEL, LlmUse.STORY_SUMMARY)
 
         assertEquals(0.0, tokens("input"))
         assertEquals(0.0, tokens("output"))
         assertEquals(0.0, usageUnknown())
+        assertEquals(0.0, registry.get(AiMetricContract.LLM_INPUT_TRUNCATED).tags("model", MODEL.name).counter().count())
     }
 
     @Test

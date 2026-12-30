@@ -7,7 +7,6 @@ import me.rgunny.kachi.ai.adapter.monitoring.LlmMetrics
 import me.rgunny.kachi.ai.application.exception.LlmProviderException
 import me.rgunny.kachi.ai.application.port.outbound.llm.model.LlmKeywordExpansionResult
 import me.rgunny.kachi.ai.application.port.outbound.llm.model.LlmStorySummaryResult
-import me.rgunny.kachi.ai.application.port.outbound.llm.model.PreparedLlmStorySummary
 import me.rgunny.kachi.ai.application.port.outbound.llm.model.PreviousStorySummary
 import me.rgunny.kachi.ai.application.port.outbound.llm.model.StorySummaryArticle
 import me.rgunny.kachi.ai.domain.keyword.AiKeyword
@@ -27,9 +26,11 @@ class MeteredLlmModel(
 
     override val model: LlmModel = delegate.model
 
-    override fun prepareStorySummary(): PreparedLlmStorySummary {
-        return MeteredPreparedStorySummary(plan = delegate.prepareStorySummary().plan, model = this)
-    }
+    override fun fittingArticleCount(
+        keywords: List<AiKeyword>,
+        previousSummary: PreviousStorySummary?,
+        articles: List<StorySummaryArticle>
+    ): Int = delegate.fittingArticleCount(keywords, previousSummary, articles)
 
     override suspend fun expandKeyword(
         keyword: AiKeyword,

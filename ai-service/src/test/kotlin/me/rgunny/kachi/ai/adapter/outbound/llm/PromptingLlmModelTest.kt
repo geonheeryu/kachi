@@ -10,6 +10,7 @@ import me.rgunny.kachi.ai.domain.llm.KeywordExpansionPrompt
 import me.rgunny.kachi.ai.domain.llm.LlmFailure
 import me.rgunny.kachi.ai.domain.llm.LlmFailureAttribution
 import me.rgunny.kachi.ai.domain.llm.LlmFailureCode
+import me.rgunny.kachi.ai.domain.llm.LlmInputBudget
 import me.rgunny.kachi.ai.domain.llm.LlmModel
 import me.rgunny.kachi.ai.domain.llm.LlmProvider
 import me.rgunny.kachi.ai.domain.llm.LlmUse
@@ -266,26 +267,103 @@ class PromptingLlmModelTest {
     }
 
     @Test
-    @DisplayName("요약 plan의 제공자는 모델의 제공자다")
-    fun planProviderIsModelProvider() {
-        val model = modelOf(FakeLlmCompletionClient())
+    @DisplayName("기사 수가 상한을 넘으면 부르지 않고 실패한다")
+    fun rejectTooManyArticles() = runBlocking {
+        val client = FakeLlmCompletionClient(completionOf(storySummaryText()))
 
-        assertEquals(LlmProvider.GROQ, model.prepareStorySummary().plan.provider)
+        assertFailsWith<IllegalArgumentException> {
+            modelOf(client).summarizeStory(KEYWORDS, null, List(StorySummaryPrompt.MAX_ARTICLES + 1) { storySummaryArticle() })
+        }
+
+        assertTrue(client.requests.isEmpty())
     }
 
     @Test
-    @DisplayName("요약 plan으로 요약하면 같은 모델의 client를 부른다")
-    fun preparedSummaryCallsSameClient() = runBlocking {
-        val client = FakeLlmCompletionClient(completionOf(storySummaryText()))
+    @DisplayName("들어가는 기사 수는 보낼 글자 수로 어림한 token이 예산 안에 드는 가장 큰 수다")
+    fun countArticlesWithinBudget() = runBlocking {
+        val articles = List(5) { storySummaryArticle() }
+        val charsOfThree = sentChars(articles.take(3))
 
-        val result = modelOf(client).prepareStorySummary().summarize(
-            keywords = listOf(AiKeyword.of("NVIDIA")),
-            previousSummary = null,
-            articles = listOf(storySummaryArticle())
+        assertEquals(3, fittingCount(articles, maxInputTokens = charsOfThree))
+        assertEquals(2, fittingCount(articles, maxInputTokens = charsOfThree - 1))
+        assertEquals(5, fittingCount(articles, maxInputTokens = sentChars(articles)))
+    }
+
+    @Test
+    @DisplayName("직전 요약이 길면 들어가는 기사 수가 준다")
+    fun countPreviousSummaryInBudget() = runBlocking {
+        val articles = List(3) { storySummaryArticle() }
+        val budget = AiTestFixture.inputBudget(maxInputTokens = sentChars(articles))
+        val previous = PreviousStorySummary(title = "이전 제목", content = "가".repeat(300))
+
+        assertTrue(modelOf(FakeLlmCompletionClient(), budget).fittingArticleCount(KEYWORDS, previous, articles) < 3)
+    }
+
+    @Test
+    @DisplayName("한 건도 예산에 들지 않아도 1건이고, 기사가 없으면 0건이며, 상한을 넘지 않는다")
+    fun boundArticleCount() {
+        assertEquals(1, fittingCount(List(3) { storySummaryArticle() }, maxInputTokens = 1))
+        assertEquals(0, fittingCount(emptyList(), maxInputTokens = 1))
+        assertEquals(
+            StorySummaryPrompt.MAX_ARTICLES,
+            fittingCount(List(StorySummaryPrompt.MAX_ARTICLES + 5) { storySummaryArticle() }, maxInputTokens = 1_000_000)
+        )
+    }
+
+    @Test
+    @DisplayName("보고된 입력 token이 글자 수로 어림한 하한보다 적으면 INPUT_TOO_LARGE로 분류하고 응답을 쓰지 않는다")
+    fun classifyTruncatedInput() = runBlocking {
+        val completion = completionOf(storySummaryText(), usage = TokenUsage(inputTokens = 10, outputTokens = 5))
+        val budget = AiTestFixture.inputBudget(tokensPerCharMin = 0.5)
+
+        val exception = assertFailsWith<LlmProviderException> {
+            summarizeStory(modelOf(FakeLlmCompletionClient(completion), budget))
+        }
+
+        assertEquals(LlmFailureCode.LLM_INPUT_TOO_LARGE, exception.failure.code)
+        assertTrue(exception.inputTooLarge)
+        assertEquals(storySummaryText(), exception.failure.responseExcerpt)
+        assertFalse(exception.failure.message.contains("본문"))
+    }
+
+    @Test
+    @DisplayName("사용량을 보고하지 않은 응답은 입력의 잘림을 판정하지 않고 결과를 쓴다")
+    fun acceptResponseWithoutUsage() = runBlocking {
+        val completion = completionOf(
+            storySummaryText(),
+            usage = TokenUsage(inputTokens = 0, outputTokens = 0),
+            usageReported = false
+        )
+
+        val result = summarizeStory(
+            modelOf(FakeLlmCompletionClient(completion), AiTestFixture.inputBudget(tokensPerCharMin = 0.5))
         )
 
         assertEquals("story 요약", result.title)
-        assertEquals(1, client.requests.size)
+    }
+
+    @Test
+    @DisplayName("출력이 상한에서 끊긴 응답은 해석하지 않고 OUTPUT_TRUNCATED로 분류한다")
+    fun classifyTruncatedOutput() = runBlocking {
+        val truncated = """{"title":"story 요약","content":"본"""
+
+        val exception = assertFailsWith<LlmProviderException> {
+            summarizeStory(modelOf(FakeLlmCompletionClient(completionOf(truncated, outputTruncated = true))))
+        }
+
+        assertEquals(LlmFailureCode.LLM_OUTPUT_TRUNCATED, exception.failure.code)
+        assertTrue(exception.failure.transient)
+        assertEquals(MODEL, exception.failure.model)
+        assertEquals(truncated, exception.failure.responseExcerpt)
+    }
+
+    @Test
+    @DisplayName("가장 긴 직전 요약과 기사 한 건이 예산에 들지 않으면 예산 확인에 실패한다")
+    fun requireBudgetForLongestInput() {
+        assertFailsWith<IllegalArgumentException> {
+            modelOf(FakeLlmCompletionClient(), AiTestFixture.inputBudget(maxInputTokens = 2_000)).requireStorySummaryFits()
+        }
+        modelOf(FakeLlmCompletionClient(), AiTestFixture.inputBudget(maxInputTokens = 8_192)).requireStorySummaryFits()
     }
 
     @Test
@@ -351,7 +429,7 @@ class PromptingLlmModelTest {
         val failure = LlmProviderException(
             LlmFailure(
                 code = LlmFailureCode.LLM_RATE_LIMITED,
-                provider = LlmProvider.GROQ,
+                model = MODEL,
                 message = "rate limited",
                 statusCode = 429,
                 retryAfterMillis = 30_000L
@@ -365,8 +443,11 @@ class PromptingLlmModelTest {
         assertSame(failure, exception)
     }
 
-    private fun modelOf(client: FakeLlmCompletionClient): PromptingLlmModel {
-        return PromptingLlmModel(client = client, jsonMapper = JSON, model = MODEL)
+    private fun modelOf(
+        client: FakeLlmCompletionClient,
+        inputBudget: LlmInputBudget = AiTestFixture.inputBudget()
+    ): PromptingLlmModel {
+        return PromptingLlmModel(client = client, jsonMapper = JSON, model = MODEL, inputBudget = inputBudget)
     }
 
     private fun storySummaryText(
@@ -375,6 +456,19 @@ class PromptingLlmModelTest {
         developmentKind: String = "DEVELOPMENT"
     ): String {
         return """{"title":"$title","content":"$content","sentiment":"NEUTRAL","developmentKind":"$developmentKind"}"""
+    }
+
+    private fun fittingCount(articles: List<StorySummaryArticle>, maxInputTokens: Int): Int {
+        return modelOf(FakeLlmCompletionClient(), AiTestFixture.inputBudget(maxInputTokens = maxInputTokens))
+            .fittingArticleCount(KEYWORDS, null, articles)
+    }
+
+    /** 기사들을 요약시켰을 때 보내는 메시지의 글자 수를 세는 함수. */
+    private suspend fun sentChars(articles: List<StorySummaryArticle>): Int {
+        val client = FakeLlmCompletionClient(completionOf(storySummaryText()))
+        modelOf(client).summarizeStory(KEYWORDS, null, articles)
+
+        return client.requests.single().inputChars
     }
 
     private fun storySummaryArticle(): StorySummaryArticle {
@@ -398,6 +492,7 @@ class PromptingLlmModelTest {
     }
 
     private companion object {
+        val KEYWORDS = listOf(AiKeyword.of("NVIDIA"))
         val MODEL: LlmModel = LlmModel.GROQ_QWEN3_27B
         val JSON: JsonMapper = JsonMapper.builder().build()
     }

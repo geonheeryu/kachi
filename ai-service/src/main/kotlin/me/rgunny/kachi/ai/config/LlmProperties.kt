@@ -3,6 +3,7 @@ package me.rgunny.kachi.ai.config
 import me.rgunny.kachi.ai.adapter.outbound.llm.LlmCooldownSettings
 import me.rgunny.kachi.ai.adapter.outbound.llm.LlmHoldSettings
 import me.rgunny.kachi.ai.domain.llm.LlmBilling
+import me.rgunny.kachi.ai.domain.llm.LlmInputBudget
 import me.rgunny.kachi.ai.domain.llm.LlmModel
 import me.rgunny.kachi.ai.domain.llm.LlmProvider
 import me.rgunny.kachi.ai.domain.llm.LlmUse
@@ -33,7 +34,7 @@ data class LlmProperties(
     val candidateModels: Set<LlmModel> = uses.values.flatMap { it.candidates }.toSet()
 
     /**
-     * 모든 용도에 후보가 있고, 후보 모델마다 시간 설정이, 그 제공자마다 환경 값과(self-hosted가 아니면) 키가 있어야 한다.
+     * 모든 용도에 후보가 있고, 후보 모델마다 시간과 입력 한도 설정이, 그 제공자마다 환경 값과(self-hosted가 아니면) 키가 있어야 한다.
      * 빠진 것은 기동에서 실패시킨다. 첫 호출에서 알게 되면 그 사이의 tick은 조용히 실패한다.
      * 후보가 아닌 제공자는 보지 않는다. 정의만 있고 쓰지 않는 제공자의 키를 요구하면 로컬이 뜨지 않는다.
      */
@@ -76,14 +77,24 @@ data class LlmProperties(
     }
 
     /**
-     * 모델 하나의 시간 특성. 같은 모델도 호스팅에 따라 수십 배 다르므로 코드가 아니라 설정이다.
+     * 모델 하나의 시간 특성과 입력의 한도. 같은 모델도 호스팅에 따라 다르므로 코드가 아니라 설정이다.
      *
      * [slowAfter]는 서킷 브레이커의 slow call duration threshold이고 [timeout] 전에 걸려야 의미가 있다.
+     * [maxInputTokens]는 서버의 컨텍스트에서 출력의 몫과 채팅 형식이 더하는 token을 뺀 값 이하여야 하고, 어긋나면 서버가 입력을 자른다.
      */
     data class ModelProperties(
         val timeout: Duration,
-        val slowAfter: Duration
+        val slowAfter: Duration,
+        val maxInputTokens: Int,
+        val tokensPerCharMin: Double,
+        val tokensPerCharMax: Double
     ) {
+        val inputBudget: LlmInputBudget = LlmInputBudget(
+            maxInputTokens = maxInputTokens,
+            tokensPerCharMin = tokensPerCharMin,
+            tokensPerCharMax = tokensPerCharMax
+        )
+
         init {
             require(!slowAfter.isNegative && !slowAfter.isZero) { "LLM model slow-after는 양수여야 합니다" }
             require(slowAfter < timeout) { "LLM model slow-after는 timeout보다 짧아야 합니다" }

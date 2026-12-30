@@ -21,11 +21,19 @@ enum class LlmFailureCode(
         transient = false
     ),
 
-    /** 요청 본문이 거부된 400·413·422. */
+    /** 요청 본문이 거부된 400·422. */
     LLM_REQUEST_REJECTED(
         code = "LLM_REQUEST_REJECTED",
         defaultMessage = "llm provider rejected the request",
         attribution = LlmFailureAttribution.INPUT,
+        transient = false
+    ),
+
+    /** 모델의 한도를 넘긴 입력의 413과, 서버가 입력을 자른 것으로 보이는 200. */
+    LLM_INPUT_TOO_LARGE(
+        code = "LLM_INPUT_TOO_LARGE",
+        defaultMessage = "llm input exceeds the model limit",
+        attribution = LlmFailureAttribution.BUDGET,
         transient = false
     ),
 
@@ -89,6 +97,14 @@ enum class LlmFailureCode(
         defaultMessage = "llm provider response does not match the expected contract",
         attribution = LlmFailureAttribution.INPUT,
         transient = false
+    ),
+
+    /** 출력 상한에서 끊긴 200. */
+    LLM_OUTPUT_TRUNCATED(
+        code = "LLM_OUTPUT_TRUNCATED",
+        defaultMessage = "llm output was truncated at the token limit",
+        attribution = LlmFailureAttribution.MODEL,
+        transient = true
     ),
 
     /** 서킷 브레이커·cooldown·hold가 호출 전에 막은 실패. */

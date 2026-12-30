@@ -9,7 +9,7 @@ enum class AiFailureReason {
     TIMEOUT,
     RATE_LIMITED,
 
-    /** 요청 본문 거부. */
+    /** 요청 본문 거부나 입력 한도 초과. */
     CLIENT_ERROR,
     SERVER_ERROR,
     NETWORK_ERROR,
@@ -32,10 +32,15 @@ enum class AiFailureReason {
             return when (code) {
                 LlmFailureCode.LLM_TIMEOUT -> TIMEOUT
                 LlmFailureCode.LLM_RATE_LIMITED -> RATE_LIMITED
-                LlmFailureCode.LLM_REQUEST_REJECTED -> CLIENT_ERROR
+                LlmFailureCode.LLM_REQUEST_REJECTED,
+                LlmFailureCode.LLM_INPUT_TOO_LARGE -> CLIENT_ERROR
+
                 LlmFailureCode.LLM_SERVER_ERROR -> SERVER_ERROR
                 LlmFailureCode.LLM_NETWORK_ERROR -> NETWORK_ERROR
-                LlmFailureCode.LLM_INVALID_RESPONSE -> INVALID_RESPONSE
+
+                LlmFailureCode.LLM_INVALID_RESPONSE,
+                LlmFailureCode.LLM_OUTPUT_TRUNCATED -> INVALID_RESPONSE
+
                 LlmFailureCode.LLM_NOT_PERMITTED -> PROVIDER_UNAVAILABLE
                 LlmFailureCode.LLM_MODEL_NOT_FOUND -> MODEL_NOT_FOUND
 
