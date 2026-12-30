@@ -1,6 +1,7 @@
 package me.rgunny.kachi.notification.service.adapter.outbound.persistence.notification
 
 import java.time.Duration
+import java.util.UUID
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
@@ -17,11 +18,15 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import me.rgunny.kachi.notification.domain.Notification
 import me.rgunny.kachi.notification.domain.NotificationChannel
+import me.rgunny.kachi.notification.domain.NotificationOperation
 import me.rgunny.kachi.notification.domain.NotificationOrigin
 import me.rgunny.kachi.notification.domain.NotificationOutbox
 import me.rgunny.kachi.notification.domain.NotificationOutboxStatus
 import me.rgunny.kachi.notification.domain.NotificationStatus
+import me.rgunny.kachi.notification.domain.ResentNotification
 import me.rgunny.kachi.notification.service.adapter.outbound.persistence.PersistenceAdapterIntegrationTest
+import me.rgunny.kachi.notification.service.adapter.outbound.persistence.operation.NotificationOperationDocument
+import me.rgunny.kachi.notification.service.adapter.outbound.persistence.operation.NotificationOperationDocumentMapper
 import me.rgunny.kachi.notification.service.adapter.outbound.persistence.outbox.NotificationMongoOutboxPersistenceAdapter
 import me.rgunny.kachi.notification.service.adapter.outbound.persistence.outbox.NotificationOutboxDocument
 import me.rgunny.kachi.notification.service.adapter.outbound.persistence.outbox.NotificationOutboxDocumentMapper
@@ -54,6 +59,9 @@ class NotificationMongoResendPersistenceAdapterIntegrationTest : PersistenceAdap
     private lateinit var outboxMapper: NotificationOutboxDocumentMapper
 
     @Autowired
+    private lateinit var operationMapper: NotificationOperationDocumentMapper
+
+    @Autowired
     private lateinit var transactionalOperator: TransactionalOperator
 
     @Autowired
@@ -64,6 +72,7 @@ class NotificationMongoResendPersistenceAdapterIntegrationTest : PersistenceAdap
         mongoTemplate.remove(Query(), NotificationOutboxDocument::class.java).block()
         mongoTemplate.remove(Query(), NotificationHistoryDocument::class.java).block()
         mongoTemplate.remove(Query(), NotificationDocument::class.java).block()
+        mongoTemplate.remove(Query(), NotificationOperationDocument::class.java).block()
         MongoIndexes(mongoTemplate).createDeclared(NotificationDocument::class)
     }
 
@@ -171,6 +180,80 @@ class NotificationMongoResendPersistenceAdapterIntegrationTest : PersistenceAdap
         assertEquals(0, notificationPersistenceAdapter.findById(original.id)?.resendCount)
     }
 
+    @Test
+    @DisplayName("재발송과 그 기록을 함께 저장한다")
+    fun saveResentWithOperation() = runBlocking {
+        val original = notificationPersistenceAdapter.save(processingNotification())
+        val resent = original.resend(NOW, "customer request")
+        val operation = NotificationOperation.resend(resent, ADMIN_ID)
+
+        assertTrue(adapter.saveResent(resent, outboxOf(resent.created), operation))
+
+        assertNotNull(notificationPersistenceAdapter.findById(resent.created.id))
+        assertEquals(1, notificationPersistenceAdapter.findById(original.id)?.resendCount)
+        assertEquals(listOf(operation.id.id.toString()), operationIds())
+    }
+
+    @Test
+    @DisplayName("재발송의 기록을 저장하지 못하면 재발송도 저장하지 않는다")
+    fun rollbackWhenOperationSaveFails() = runBlocking {
+        val original = notificationPersistenceAdapter.save(processingNotification())
+        val resent = original.resend(NOW, "customer request")
+        val failingAdapter = adapterWith(operationMapper = object : NotificationOperationDocumentMapper() {
+            override fun toDocument(operation: NotificationOperation): NotificationOperationDocument {
+                throw IllegalStateException("operation save failure")
+            }
+        })
+
+        assertFailsWith<IllegalStateException> {
+            failingAdapter.saveResent(resent, outboxOf(resent.created), NotificationOperation.resend(resent, ADMIN_ID))
+        }
+
+        assertNotResent(original, resent)
+    }
+
+    @Test
+    @DisplayName("재발송의 조건이 어긋나면 기록도 남기지 않는다")
+    fun leaveNoOperationWhenResendCountMoved() = runBlocking {
+        val original = notificationPersistenceAdapter.save(processingNotification())
+        val first = original.resend(NOW, "first")
+        val stale = first.original.resend(NOW, "second").original.resend(NOW, "third")
+        adapter.saveResent(first, outboxOf(first.created))
+
+        val saved = adapter.saveResent(stale, outboxOf(stale.created), NotificationOperation.resend(stale, ADMIN_ID))
+
+        assertFalse(saved)
+        assertNull(notificationPersistenceAdapter.findById(stale.created.id))
+        assertEquals(emptyList(), operationIds())
+    }
+
+    @Test
+    @DisplayName("재발송 기록의 key가 겹치면 예외를 던지고 아무것도 저장하지 않는다")
+    fun failWhenOperationKeyIsTaken() = runBlocking {
+        val original = notificationPersistenceAdapter.save(processingNotification())
+        val resent = original.resend(NOW, "customer request")
+        val operation = NotificationOperation.resend(resent, ADMIN_ID)
+        mongoTemplate.insert(operationMapper.toDocument(operation)).awaitSingle()
+
+        assertFailsWith<IllegalStateException> {
+            adapter.saveResent(resent, outboxOf(resent.created), operation)
+        }
+
+        assertNull(notificationPersistenceAdapter.findById(resent.created.id))
+        assertEquals(0, notificationPersistenceAdapter.findById(original.id)?.resendCount)
+    }
+
+    private suspend fun assertNotResent(original: Notification, resent: ResentNotification) {
+        assertNull(notificationPersistenceAdapter.findById(resent.created.id))
+        assertEquals(0, notificationPersistenceAdapter.findById(original.id)?.resendCount)
+        assertEquals(0, mongoTemplate.count(Query(), NotificationOutboxDocument::class.java).awaitSingle())
+        assertEquals(emptyList(), operationIds())
+    }
+
+    private suspend fun operationIds(): List<String> {
+        return mongoTemplate.findAll(NotificationOperationDocument::class.java).map { it.id }.collectList().awaitSingle()
+    }
+
     private fun adapterSignallingRetry(retried: CompletableDeferred<Unit>): NotificationMongoResendPersistenceAdapter {
         var attempts = 0
         return adapterWith(notificationMapper = object : NotificationDocumentMapper() {
@@ -187,11 +270,13 @@ class NotificationMongoResendPersistenceAdapterIntegrationTest : PersistenceAdap
     private fun adapterWith(
         notificationMapper: NotificationDocumentMapper = NotificationDocumentMapper(),
         outboxMapper: NotificationOutboxDocumentMapper = this.outboxMapper,
+        operationMapper: NotificationOperationDocumentMapper = this.operationMapper,
     ): NotificationMongoResendPersistenceAdapter {
         return NotificationMongoResendPersistenceAdapter(
             mongoTemplate = mongoTemplate,
             notificationMapper = notificationMapper,
             outboxMapper = outboxMapper,
+            operationMapper = operationMapper,
             transactionalOperator = transactionalOperator,
         )
     }
@@ -220,6 +305,7 @@ class NotificationMongoResendPersistenceAdapterIntegrationTest : PersistenceAdap
     }
 
     private companion object {
+        val ADMIN_ID: UUID = UUID.fromString("00000000-0000-0000-0000-000000000001")
         const val CONCURRENT_RESENDS = 4
         val TIMEOUT: Duration = Duration.ofSeconds(10)
     }

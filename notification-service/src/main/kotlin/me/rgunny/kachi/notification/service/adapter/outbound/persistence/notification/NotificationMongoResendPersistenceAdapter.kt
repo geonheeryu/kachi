@@ -3,8 +3,10 @@ package me.rgunny.kachi.notification.service.adapter.outbound.persistence.notifi
 import kotlinx.coroutines.reactor.awaitSingle
 import me.rgunny.kachi.notification.application.port.outbound.notification.NotificationResendPersistencePort
 import me.rgunny.kachi.notification.domain.Notification
+import me.rgunny.kachi.notification.domain.NotificationOperation
 import me.rgunny.kachi.notification.domain.NotificationOutbox
 import me.rgunny.kachi.notification.domain.ResentNotification
+import me.rgunny.kachi.notification.service.adapter.outbound.persistence.operation.NotificationOperationDocumentMapper
 import me.rgunny.kachi.notification.service.adapter.outbound.persistence.outbox.NotificationOutboxDocumentMapper
 import me.rgunny.kachi.notification.service.adapter.outbound.persistence.retryOnWriteConflict
 import org.springframework.dao.DuplicateKeyException
@@ -24,22 +26,44 @@ class NotificationMongoResendPersistenceAdapter(
     private val mongoTemplate: ReactiveMongoTemplate,
     private val notificationMapper: NotificationDocumentMapper,
     private val outboxMapper: NotificationOutboxDocumentMapper,
+    private val operationMapper: NotificationOperationDocumentMapper,
     private val transactionalOperator: TransactionalOperator,
 ) : NotificationResendPersistencePort {
 
     override suspend fun saveResent(resent: ResentNotification, outbox: NotificationOutbox): Boolean {
+        return save(resent, outbox) {}
+    }
+
+    override suspend fun saveResent(
+        resent: ResentNotification,
+        outbox: NotificationOutbox,
+        operation: NotificationOperation,
+    ): Boolean {
+        return save(resent, outbox) { insertOperation(operation) }
+    }
+
+    private suspend fun save(
+        resent: ResentNotification,
+        outbox: NotificationOutbox,
+        insertRecord: suspend () -> Unit,
+    ): Boolean {
         return try {
-            retryOnWriteConflict { saveInTransaction(resent, outbox) }
+            retryOnWriteConflict { saveInTransaction(resent, outbox, insertRecord) }
         } catch (_: DuplicateKeyException) {
             // 같은 순번의 requestId를 먼저 저장한 다른 재발송
             false
         }
     }
 
-    private suspend fun saveInTransaction(resent: ResentNotification, outbox: NotificationOutbox): Boolean {
+    private suspend fun saveInTransaction(
+        resent: ResentNotification,
+        outbox: NotificationOutbox,
+        insertRecord: suspend () -> Unit,
+    ): Boolean {
         return transactionalOperator.executeAndAwait { transaction ->
             mongoTemplate.insert(notificationMapper.toDocument(resent.created)).awaitSingle()
             mongoTemplate.insert(outboxMapper.toDocument(outbox)).awaitSingle()
+            insertRecord()
 
             // worker의 저장과 겹치는 시간을 줄이기 위한 마지막 저장
             val counted = updateResendCount(resent.original)
@@ -47,6 +71,17 @@ class NotificationMongoResendPersistenceAdapter(
                 transaction.setRollbackOnly()
             }
             counted
+        }
+    }
+
+    /**
+     * 기록을 넣고, key가 겹치면 먼저 저장된 재발송으로 읽히지 않는 예외로 바꾸는 함수.
+     */
+    private suspend fun insertOperation(operation: NotificationOperation) {
+        try {
+            mongoTemplate.insert(operationMapper.toDocument(operation)).awaitSingle()
+        } catch (exception: DuplicateKeyException) {
+            throw IllegalStateException("operation already exists. operationId=${operation.id.id}", exception)
         }
     }
 

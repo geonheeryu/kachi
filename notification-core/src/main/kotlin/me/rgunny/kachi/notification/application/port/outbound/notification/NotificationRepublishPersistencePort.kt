@@ -4,6 +4,7 @@ import java.time.Instant
 import me.rgunny.kachi.notification.application.port.outbound.notification.model.StalledNotification
 import me.rgunny.kachi.notification.application.port.outbound.notification.model.StalledNotificationCursor
 import me.rgunny.kachi.notification.domain.Notification
+import me.rgunny.kachi.notification.domain.NotificationOperation
 import me.rgunny.kachi.notification.domain.NotificationOutbox
 
 /**
@@ -38,6 +39,18 @@ interface NotificationRepublishPersistencePort {
         notification: Notification,
         previous: Notification,
         outbox: NotificationOutbox,
+    ): Boolean
+
+    /**
+     * 관리자가 복구한 outbox와 그 알림을 복구의 기록과 한 트랜잭션에 저장하는 함수.
+     *
+     * 조건과 반환값은 기록이 없는 저장과 같고, false면 [operation]도 남지 않는다.
+     */
+    suspend fun saveRequested(
+        notification: Notification,
+        previous: Notification,
+        outbox: NotificationOutbox,
+        operation: NotificationOperation,
     ): Boolean
 
     /**

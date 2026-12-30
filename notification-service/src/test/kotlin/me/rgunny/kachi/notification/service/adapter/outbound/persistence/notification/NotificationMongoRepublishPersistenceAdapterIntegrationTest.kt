@@ -4,6 +4,7 @@ import java.time.Duration
 import java.time.Instant
 import java.util.UUID
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
@@ -18,14 +19,18 @@ import me.rgunny.kachi.notification.domain.Notification
 import me.rgunny.kachi.notification.domain.NotificationChannel
 import me.rgunny.kachi.notification.domain.NotificationHistory
 import me.rgunny.kachi.notification.domain.NotificationId
+import me.rgunny.kachi.notification.domain.NotificationOperation
 import me.rgunny.kachi.notification.domain.NotificationOrigin
 import me.rgunny.kachi.notification.domain.NotificationOutbox
 import me.rgunny.kachi.notification.domain.NotificationOutboxStatus
 import me.rgunny.kachi.notification.domain.NotificationStatus
 import me.rgunny.kachi.notification.domain.retry.RetryPolicy
 import me.rgunny.kachi.notification.service.adapter.outbound.persistence.PersistenceAdapterIntegrationTest
+import me.rgunny.kachi.notification.service.adapter.outbound.persistence.operation.NotificationOperationDocument
+import me.rgunny.kachi.notification.service.adapter.outbound.persistence.operation.NotificationOperationDocumentMapper
 import me.rgunny.kachi.notification.service.adapter.outbound.persistence.outbox.NotificationMongoOutboxPersistenceAdapter
 import me.rgunny.kachi.notification.service.adapter.outbound.persistence.outbox.NotificationOutboxDocument
+import me.rgunny.kachi.notification.service.adapter.outbound.persistence.outbox.NotificationOutboxDocumentMapper
 import me.rgunny.kachi.notification.service.fixture.NotificationServiceTestFixture.NOW
 import me.rgunny.kachi.notification.service.support.putOutbox
 import org.junit.jupiter.api.BeforeEach
@@ -35,6 +40,7 @@ import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.data.mongodb.core.ReactiveMongoTemplate
 import org.springframework.data.mongodb.core.query.Criteria
 import org.springframework.data.mongodb.core.query.Query
+import org.springframework.transaction.reactive.TransactionalOperator
 
 @DisplayName("NotificationMongoRepublishPersistenceAdapter 통합 테스트")
 class NotificationMongoRepublishPersistenceAdapterIntegrationTest : PersistenceAdapterIntegrationTest() {
@@ -52,6 +58,12 @@ class NotificationMongoRepublishPersistenceAdapterIntegrationTest : PersistenceA
     private lateinit var mapper: NotificationDocumentMapper
 
     @Autowired
+    private lateinit var outboxMapper: NotificationOutboxDocumentMapper
+
+    @Autowired
+    private lateinit var transactionalOperator: TransactionalOperator
+
+    @Autowired
     private lateinit var mongoTemplate: ReactiveMongoTemplate
 
     @BeforeEach
@@ -59,6 +71,7 @@ class NotificationMongoRepublishPersistenceAdapterIntegrationTest : PersistenceA
         mongoTemplate.remove(Query(), NotificationOutboxDocument::class.java).block()
         mongoTemplate.remove(Query(), NotificationHistoryDocument::class.java).block()
         mongoTemplate.remove(Query(), NotificationDocument::class.java).block()
+        mongoTemplate.remove(Query(), NotificationOperationDocument::class.java).block()
     }
 
     @Test
@@ -310,6 +323,81 @@ class NotificationMongoRepublishPersistenceAdapterIntegrationTest : PersistenceA
         }
     }
 
+    @Test
+    @DisplayName("outbox 복구와 그 기록을 함께 저장한다")
+    fun saveRecoveryWithOperation() = runBlocking {
+        val previous = saved()
+        val dead = savedOutbox(previous.id, NotificationOutboxStatus.DEAD)
+        val recovered = dead.recoverToPending(NOW)
+        val operation = recoveryOf(dead, recovered)
+
+        assertTrue(adapter.saveRequested(previous.republishToRequested(NOW, "recover"), previous, recovered, operation))
+
+        assertEquals(NotificationOutboxStatus.PENDING, outboxPersistenceAdapter.findById(dead.id)?.outboxStatus)
+        assertEquals(1, historyCount(previous.id))
+        assertEquals(listOf(operation.id.id.toString()), operationIds())
+    }
+
+    @Test
+    @DisplayName("outbox 복구의 기록을 저장하지 못하면 복구도 저장하지 않는다")
+    fun rollbackWhenOperationSaveFails() = runBlocking {
+        val previous = saved()
+        val dead = savedOutbox(previous.id, NotificationOutboxStatus.DEAD)
+        val recovered = dead.recoverToPending(NOW)
+        val failingAdapter = NotificationMongoRepublishPersistenceAdapter(
+            mongoTemplate = mongoTemplate,
+            notificationMapper = mapper,
+            outboxMapper = outboxMapper,
+            operationMapper = object : NotificationOperationDocumentMapper() {
+            override fun toDocument(operation: NotificationOperation): NotificationOperationDocument {
+                throw IllegalStateException("operation save failure")
+            }
+        },
+            transactionalOperator = transactionalOperator,
+        )
+
+        assertFailsWith<IllegalStateException> {
+            failingAdapter.saveRequested(
+                previous.republishToRequested(NOW, "recover"),
+                previous,
+                recovered,
+                recoveryOf(dead, recovered),
+            )
+        }
+
+        assertEquals(NotificationOutboxStatus.DEAD, outboxPersistenceAdapter.findById(dead.id)?.outboxStatus)
+        assertUnchanged(previous, outboxCount = 1)
+        assertEquals(emptyList(), operationIds())
+    }
+
+    @Test
+    @DisplayName("outbox 복구의 조건이 어긋나면 기록도 남기지 않는다")
+    fun leaveNoOperationWhenOutboxIsWaiting() = runBlocking {
+        val previous = saved()
+        val dead = savedOutbox(previous.id, NotificationOutboxStatus.DEAD)
+        savedOutbox(previous.id, NotificationOutboxStatus.PENDING)
+        val recovered = dead.recoverToPending(NOW)
+
+        val saved = adapter.saveRequested(
+            previous.republishToRequested(NOW, "recover"),
+            previous,
+            recovered,
+            recoveryOf(dead, recovered),
+        )
+
+        assertFalse(saved)
+        assertUnchanged(previous, outboxCount = 2)
+        assertEquals(emptyList(), operationIds())
+    }
+
+    private fun recoveryOf(dead: NotificationOutbox, recovered: NotificationOutbox): NotificationOperation {
+        return NotificationOperation.recoverOutbox(dead, recovered, ADMIN_ID, "broker recovered", NOW)
+    }
+
+    private fun operationIds(): List<String> {
+        return mongoTemplate.findAll(NotificationOperationDocument::class.java).map { it.id }.collectList().block().orEmpty()
+    }
+
     private fun assertUnchanged(previous: Notification, outboxCount: Int) = runBlocking {
         val current = found(previous.id)
         assertEquals(previous.status, current.status)
@@ -428,6 +516,7 @@ class NotificationMongoRepublishPersistenceAdapterIntegrationTest : PersistenceA
     }
 
     private companion object {
+        val ADMIN_ID: UUID = UUID.fromString("00000000-0000-0000-0000-000000000001")
         val ENTERED_AT: Instant = NOW.minus(Duration.ofMinutes(20))
         val THRESHOLD: Instant = ENTERED_AT.plus(Duration.ofMinutes(5))
         val STALLED = listOf(

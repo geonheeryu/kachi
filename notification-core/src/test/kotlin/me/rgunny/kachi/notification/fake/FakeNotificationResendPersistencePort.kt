@@ -1,6 +1,7 @@
 package me.rgunny.kachi.notification.fake
 
 import me.rgunny.kachi.notification.application.port.outbound.notification.NotificationResendPersistencePort
+import me.rgunny.kachi.notification.domain.NotificationOperation
 import me.rgunny.kachi.notification.domain.NotificationOutbox
 import me.rgunny.kachi.notification.domain.ResentNotification
 
@@ -11,6 +12,7 @@ class FakeNotificationResendPersistencePort(
     private val notificationPersistencePort: FakeNotificationPersistencePort,
 ) : NotificationResendPersistencePort {
     val outboxes = mutableListOf<NotificationOutbox>()
+    val operations = mutableListOf<NotificationOperation>()
 
     /** 저장 직전에 끼어드는 다른 재발송. */
     var beforeSave: suspend () -> Unit = {}
@@ -25,5 +27,13 @@ class FakeNotificationResendPersistencePort(
         notificationPersistencePort.put(resent.created)
         outboxes += outbox
         return true
+    }
+
+    override suspend fun saveResent(
+        resent: ResentNotification,
+        outbox: NotificationOutbox,
+        operation: NotificationOperation,
+    ): Boolean {
+        return saveResent(resent, outbox).also { saved -> if (saved) operations += operation }
     }
 }

@@ -224,6 +224,53 @@ _Value Object_
 
 - `value`: 이력 식별 UUID, `newId()` / `of()`
 
+### 조작 기록(NotificationOperation)
+
+_Entity_
+
+관리자가 알림에 한 재발송, outbox 복구, DLT 폐기 하나의 기록이다.
+
+#### 속성(Attributes)
+
+- `id`: `NotificationOperationId`
+- `type`: `NotificationOperationType` 조작의 종류
+- `targetId`: 대상의 식별자. 재발송은 원래 알림, outbox 복구는 outbox, DLT 폐기는 DLT 메시지다
+- `adminId`: 조작한 관리자의 식별자. access token의 `sub`와 같은 값이다
+- `reason`: 관리자가 적은 사유
+- `fromStatus` / `toStatus`: 조작 전과 후 대상의 상태
+- `createdNotificationId`: 재발송으로 새로 만든 알림. 재발송이 아니면 null이다
+- `operatedAt`: 조작한 시각
+
+#### 행위(Behaviors)
+
+- `static resend(resent, adminId)`: 재발송의 기록을 만든다
+- `static recoverOutbox(previous, recovered, adminId, reason, now)`: outbox 복구의 기록을 만든다
+- `static discardDltMessage(previous, discarded, adminId)`: DLT 폐기의 기록을 만든다
+- `static restore(...)`: 저장소 snapshot을 복원한다
+
+#### 규칙(Rules)
+
+- 사유가 비어 있으면 기록을 만들 수 없다.
+- 수정·삭제 행위는 없다.
+- 수신 주소, 알림의 본문, DLT 메시지의 payload는 담지 않는다.
+- 조작과 기록은 같은 MongoDB 트랜잭션에서 저장한다. 한쪽을 저장하지 못하면 둘 다 남지 않는다.
+- 재발송 기록의 상태는 요청을 처리하며 조회한 때의 것이다. 저장하기 전에 worker가 상태를 바꿨을 수 있다.
+- 운영 API로 한 조작은 모두 기록을 남긴다 (계획, 미구현).
+
+### 조작의 종류(NotificationOperationType)
+
+_Enum_
+
+- `RESEND`: 재발송
+- `OUTBOX_RECOVERY`: outbox 복구. 자동 재발행은 관리자의 조작이 아니라 기록하지 않는다
+- `DLT_DISCARD`: DLT 폐기
+
+### 조작 기록 식별자(NotificationOperationId)
+
+_Value Object_
+
+- `value`: 조작 기록 식별 UUID, `newId()` / `of()`
+
 ## DLT
 
 ### DLT 메시지(NotificationDltMessage)

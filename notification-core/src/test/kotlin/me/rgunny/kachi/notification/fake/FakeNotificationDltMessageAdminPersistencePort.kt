@@ -4,10 +4,12 @@ import me.rgunny.kachi.notification.application.port.outbound.dlt.NotificationDl
 import me.rgunny.kachi.notification.domain.NotificationDltMessage
 import me.rgunny.kachi.notification.domain.NotificationDltMessageId
 import me.rgunny.kachi.notification.domain.NotificationDltMessageStatus
+import me.rgunny.kachi.notification.domain.NotificationOperation
 
 class FakeNotificationDltMessageAdminPersistencePort(
     private val messages: List<NotificationDltMessage> = emptyList(),
 ) : NotificationDltMessageAdminPersistencePort {
+    val operations = mutableListOf<NotificationOperation>()
     var forceDiscardMismatch: Boolean = false
     var lastStatus: NotificationDltMessageStatus? = null
         private set
@@ -35,5 +37,12 @@ class FakeNotificationDltMessageAdminPersistencePort(
             return null
         }
         return message
+    }
+
+    override suspend fun discardIfPending(
+        message: NotificationDltMessage,
+        operation: NotificationOperation,
+    ): NotificationDltMessage? {
+        return discardIfPending(message)?.also { operations += operation }
     }
 }

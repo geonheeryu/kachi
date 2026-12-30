@@ -1,5 +1,6 @@
 package me.rgunny.kachi.notification.application.port.outbound.notification
 
+import me.rgunny.kachi.notification.domain.NotificationOperation
 import me.rgunny.kachi.notification.domain.NotificationOutbox
 import me.rgunny.kachi.notification.domain.ResentNotification
 
@@ -16,4 +17,15 @@ interface NotificationResendPersistencePort {
      * 예외를 던졌으면 저장됐는지 알 수 없다.
      */
     suspend fun saveResent(resent: ResentNotification, outbox: NotificationOutbox): Boolean
+
+    /**
+     * 재발송과 그 기록을 한 트랜잭션에 저장하는 함수.
+     *
+     * 조건과 반환값은 기록이 없는 저장과 같고, false면 [operation]도 남지 않는다.
+     */
+    suspend fun saveResent(
+        resent: ResentNotification,
+        outbox: NotificationOutbox,
+        operation: NotificationOperation,
+    ): Boolean
 }

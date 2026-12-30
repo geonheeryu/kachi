@@ -86,3 +86,20 @@ database.notification_outboxes.createIndex(
     background: true
   }
 );
+
+// 관리자의 조작 기록을 최근 순으로 읽는 조회의 인덱스
+database.notification_operations.createIndex(
+  { operatedAt: -1, _id: -1 },
+  {
+    name: "idx_notification_operations_operated_at",
+    background: true
+  }
+);
+
+database.notification_operations.createIndex(
+  { type: 1, operatedAt: -1, _id: -1 },
+  {
+    name: "idx_notification_operations_type_operated_at",
+    background: true
+  }
+);
