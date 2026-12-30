@@ -3,6 +3,7 @@ package me.rgunny.kachi.gateway.support
 import com.sun.net.httpserver.HttpExchange
 import com.sun.net.httpserver.HttpServer
 import java.net.InetSocketAddress
+import java.time.Instant
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
@@ -82,6 +83,12 @@ class FakeUserService {
         authBody = """{"success":false,"data":null,"error":{"code":"$code","message":"m"}}"""
     }
 
+    /** 다음 재발급에서 돌려줄 토큰을 정하는 함수. */
+    fun issueNext(accessToken: String, expiresAt: Instant, refreshToken: String) {
+        authStatus = 200
+        authBody = tokensBody(accessToken, expiresAt, refreshToken)
+    }
+
     private fun read(exchange: HttpExchange): ReceivedRequest {
         return ReceivedRequest(
             method = exchange.requestMethod,
@@ -100,8 +107,11 @@ class FakeUserService {
 
         const val BODY = """{"success":true}"""
 
-        private val TOKENS = """{"success":true,"data":{"accessToken":"access-1",""" +
-            """"accessTokenExpiresAt":"${LoginTokensFixture.EXPIRES_AT}","refreshToken":"refresh-1",""" +
-            """"refreshTokenExpiresAt":"${LoginTokensFixture.EXPIRES_AT}"},"error":null}"""
+        private val TOKENS = tokensBody("access-1", LoginTokensFixture.EXPIRES_AT, "refresh-1")
+
+        private fun tokensBody(accessToken: String, expiresAt: Instant, refreshToken: String): String {
+            return """{"success":true,"data":{"accessToken":"$accessToken","accessTokenExpiresAt":"$expiresAt",""" +
+                """"refreshToken":"$refreshToken","refreshTokenExpiresAt":"$expiresAt"},"error":null}"""
+        }
     }
 }

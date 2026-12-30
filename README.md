@@ -67,7 +67,7 @@ user-service
 
 | 서비스 | 구현 범위 | 상세 문서 |
 | --- | --- | --- |
-| `gateway` | Redis 로그인 세션, 로그아웃, CSRF 방어, user-service의 사용자 API와 소셜 로그인 경로 전달 구현 | [gateway README](./gateway/README.md) |
+| `gateway` | Redis 로그인 세션, 토큰 재발급, 로그아웃, CSRF 방어, user-service의 사용자 API와 소셜 로그인 경로 전달 구현 | [gateway README](./gateway/README.md) |
 | `user-service` | 사용자, canonical 키워드·구독, 채널 바인딩(암호화 주소, Telegram 연결 링크), 활성 키워드·구독·바인딩 internal API, OAuth2/JWT, refresh token, MySQL/Redis 저장소 구현 | [user-service README](./user-service/README.md) |
 | `collector-service` | 뉴스 도메인, Google/Naver/Finnhub provider, user-service 키워드 조회, MongoDB 저장, scheduler/운영 API 실행 진입점, 기사 outbox 기록과 relay의 `collector.news.collected` 발행(`collector-contract` 모듈) 구현 | [collector-service README](./collector-service/README.md) |
 | `story-service` | story·기사 사본·판정 기록 도메인, TEI 임베딩·판정기 adapter와 서킷, Qdrant gRPC 후보 색인, `collector.news.collected` 소비와 2단계 판정 조립, 닫기·병합·색인 정리 주기 작업, 조회·병합·분리·색인 재구축·outbox 운영 API, `ai.story.split-requested` 소비와 자동 분리, outbox relay의 `story.article.attached`/`story.merged`/`story.split`/`story.split-rejected` 발행(`story-contract` 모듈) 구현 | [story-service README](./story-service/README.md) |

@@ -1,4 +1,4 @@
-package me.rgunny.kachi.gateway.adapter.inbound.web.session
+package me.rgunny.kachi.gateway.adapter.session
 
 import kotlin.test.assertEquals
 import me.rgunny.kachi.gateway.fixture.LoginTokensFixture

@@ -1,4 +1,4 @@
-package me.rgunny.kachi.gateway.application.port.outbound.auth.model
+package me.rgunny.kachi.gateway.domain
 
 import kotlin.test.assertFalse
 import me.rgunny.kachi.gateway.fixture.LoginTokensFixture

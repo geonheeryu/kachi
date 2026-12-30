@@ -2,7 +2,7 @@ package me.rgunny.kachi.gateway.fixture
 
 import java.time.Duration
 import java.time.Instant
-import me.rgunny.kachi.gateway.application.port.outbound.auth.model.LoginTokens
+import me.rgunny.kachi.gateway.domain.LoginTokens
 
 /**
  * 시험에 쓰는 토큰.

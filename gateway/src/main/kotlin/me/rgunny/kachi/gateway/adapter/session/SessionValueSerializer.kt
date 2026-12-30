@@ -1,4 +1,4 @@
-package me.rgunny.kachi.gateway.adapter.inbound.web.session
+package me.rgunny.kachi.gateway.adapter.session
 
 import org.springframework.data.redis.serializer.RedisSerializer
 import org.springframework.data.redis.serializer.SerializationException

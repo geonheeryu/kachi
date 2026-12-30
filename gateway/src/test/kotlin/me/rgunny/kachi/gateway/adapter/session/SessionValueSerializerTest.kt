@@ -1,4 +1,4 @@
-package me.rgunny.kachi.gateway.adapter.inbound.web.session
+package me.rgunny.kachi.gateway.adapter.session
 
 import java.time.Instant
 import kotlin.test.assertEquals

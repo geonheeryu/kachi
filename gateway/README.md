@@ -27,7 +27,7 @@
 
 | 경로 | method | 서비스 |
 | --- | --- | --- |
-| `/api/v1/me` | GET | user-service |
+| `/api/v1/me` | GET, DELETE | user-service |
 | `/api/v1/me/keywords` | GET, POST | user-service |
 | `/api/v1/me/keywords/{id}` | PATCH, DELETE | user-service |
 | `/api/v1/me/channel-bindings` | GET | user-service |
@@ -35,7 +35,11 @@
 | `/oauth2/authorization/{google, kakao, naver}` | GET | user-service |
 | `/login/oauth2/code/{google, kakao, naver}` | GET | user-service |
 
-목록에 없는 요청은 전달하지 않는다. `/api/v1/me`로 시작하는 경로에는 로그인 세션이 필요하다. gateway는 서비스에 access token을 보내지 않아, 로그인한 요청에도 user-service가 401로 답한다.
+목록에 없는 요청은 전달하지 않는다. `/api/v1/me`로 시작하는 경로에는 로그인 세션이 필요하고, gateway가 세션의 access token을 넣어 전달한다. 탈퇴(`DELETE /api/v1/me`)에 성공하면 그 브라우저의 세션을 지운다.
+
+## 토큰 재발급
+
+access token이 끝나기 30초 전부터 요청이 오면 refresh token으로 새 토큰을 받아 세션에 저장한다. 한 세션의 요청이 겹치면 하나만 재발급하고 나머지는 그 결과를 기다린다. user-service가 refresh token을 거절하면 세션을 지우고 401 `LOGIN_REQUIRED`로 답한다. 다른 브라우저에서 탈퇴한 사용자의 세션도 이때 지워진다.
 
 ## gateway의 오류 응답
 

@@ -36,7 +36,7 @@ class ArchitectureTest {
         @JvmField
         val layered_architecture: ArchRule = layeredArchitecture()
             .consideringOnlyDependenciesInLayers()
-            .optionalLayer("Domain").definedBy("..domain..")
+            .layer("Domain").definedBy("..domain..")
             .layer("Application").definedBy("..application..")
             .layer("Adapter").definedBy("..adapter..")
             .optionalLayer("Config").definedBy("..config..")
@@ -50,7 +50,6 @@ class ArchitectureTest {
             .that().resideInAPackage("..domain..")
             .should().dependOnClassesThat()
             .resideInAnyPackage("..application..", "..adapter..", "..config..")
-            .allowEmptyShould(true)
 
         @ArchTest
         @JvmField
@@ -91,7 +90,8 @@ class ArchitectureTest {
         val outbound_adapter_packages_are_named_after_ports: ArchRule = classes()
             .that().resideInAPackage("..adapter.outbound..")
             .should().resideInAnyPackage(
-                "..adapter.outbound.auth.."
+                "..adapter.outbound.auth..",
+                "..adapter.outbound.session.."
             )
             .because("adapter/outbound 1단은 그 어댑터가 구현하는 포트 패키지의 이름이다. 포트가 다른 어댑터들이 같은 구현 클래스를 함께 쓸 때만 기술 이름을 쓴다 (docs/패키지구조.md)")
 
@@ -110,7 +110,6 @@ class ArchitectureTest {
             .orShould().beAnnotatedWith("org.springframework.stereotype.Repository")
             .orShould().beAnnotatedWith("org.springframework.stereotype.Controller")
             .orShould().beAnnotatedWith("org.springframework.web.bind.annotation.RestController")
-            .allowEmptyShould(true)
 
         @ArchTest
         @JvmField
