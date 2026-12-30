@@ -178,8 +178,12 @@ class AiStoryTest {
         @DisplayName("예정 시각은 라운드를 연 시각이 된다")
         fun openRoundSetsDueAt() {
             val openedAt = now.plusSeconds(90)
+            val story = AiTestFixture.aiStory()
 
-            assertEquals(openedAt, AiTestFixture.aiStory().openRound(stepSize = 5, now = openedAt).summaryDueAt)
+            val opened = story.openRound(stepSize = 5, now = openedAt)
+
+            assertEquals(openedAt, opened.summaryDueAt)
+            assertNull(story.round)
         }
 
         @Test
@@ -217,7 +221,7 @@ class AiStoryTest {
             val opened = AiTestFixture.aiStory().openRound(stepSize = 5, now = now)
 
             assertFailsWith<IllegalStateException> { opened.openRound(stepSize = 5, now = now) }
-            assertFailsWith<IllegalArgumentException> {
+            assertFailsWith<IllegalStateException> {
                 AiTestFixture.summarized(AiTestFixture.aiStory()).openRound(stepSize = 5, now = now)
             }
         }
@@ -238,10 +242,10 @@ class AiStoryTest {
         @Test
         @DisplayName("초안이나 직전 버전이 있으면 판정을 그대로 쓴다")
         fun laterStepKeepsJudged() {
-            val drafted = AiTestFixture.aiStory()
+            val opened = AiTestFixture.aiStory()
                 .accept(null, now, schedule, now)
                 .openRound(stepSize = 1, now = now)
-                .applyStep(AiTestFixture.summaryStep(1), now)
+            val drafted = opened.applyStep(AiTestFixture.summaryStep(1), now)
             val versioned = AiTestFixture.summarized(AiTestFixture.aiStory())
                 .accept(null, now, schedule, now)
                 .openRound(stepSize = 1, now = now)
@@ -250,6 +254,7 @@ class AiStoryTest {
                 assertEquals(judged, drafted.stepKindOf(judged))
                 assertEquals(judged, versioned.stepKindOf(judged))
             }
+            assertNull(opened.round?.draft)
         }
 
         @Test
@@ -287,11 +292,14 @@ class AiStoryTest {
         @Test
         @DisplayName("초안에 반영한 기사가 없으면 버전 없이 워터마크만 옮긴다")
         fun closeWithoutVersion() {
-            val closed = AiTestFixture.aiStory()
-                .openRound(stepSize = 5, now = now)
-                .finishRound(now.plusSeconds(60))
-                .closeRound(PendingArticles.NONE, schedule, now.plusSeconds(60))
+            val opened = AiTestFixture.aiStory().openRound(stepSize = 5, now = now)
+            val finished = opened.finishRound(now.plusSeconds(60))
 
+            val closed = finished.closeRound(PendingArticles.NONE, schedule, now.plusSeconds(60))
+
+            assertEquals(0, opened.round?.cursorSeq)
+            assertEquals(1, finished.round?.cursorSeq)
+            assertEquals(0, finished.summarizedThroughSeq)
             assertEquals(0, closed.latestVersion)
             assertNull(closed.latestVersionAt)
             assertEquals(1, closed.summarizedThroughSeq)

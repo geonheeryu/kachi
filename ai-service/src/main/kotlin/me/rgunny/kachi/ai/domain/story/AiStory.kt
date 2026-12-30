@@ -95,13 +95,12 @@ class AiStory private constructor(
     /**
      * 지금까지 붙은 미요약 기사를 다루는 라운드를 연 상태를 만드는 함수.
      *
-     * 예정 시각은 라운드를 연 시각이 된다.
      * [stepSize]는 한 묶음에 넣을 기사 수의 상한이다.
      */
     fun openRound(stepSize: Int, now: Instant): AiStory {
         requireNotMerged()
         check(round == null) { "이미 라운드가 열려 있습니다: ${storyId.value}" }
-        require(pendingCount > 0) { "미요약 기사가 없는 story는 라운드를 열 수 없습니다: ${storyId.value}" }
+        check(pendingCount > 0) { "미요약 기사가 없는 story는 라운드를 열 수 없습니다: ${storyId.value}" }
 
         return copy(
             summaryDueAt = now,
@@ -117,8 +116,6 @@ class AiStory private constructor(
 
     /**
      * 묶음 하나에 대한 LLM의 판정을 이 story에 쓸 종류로 바꾸는 함수.
-     *
-     * 견줄 초안도 직전 버전도 없으면 판정과 무관하게 새 전개다.
      */
     fun stepKindOf(judged: StoryDevelopmentKind): StoryDevelopmentKind {
         val comparable = openedRound().draft != null || latestVersion > 0
@@ -145,7 +142,6 @@ class AiStory private constructor(
     /**
      * 열린 라운드의 끝으로 워터마크를 옮기고 라운드를 닫은 상태를 만드는 함수.
      *
-     * 초안에 반영한 기사가 없으면 버전은 그대로다.
      * [remaining]은 라운드의 끝 뒤에 남은 미요약 기사다.
      */
     fun closeRound(
@@ -174,7 +170,7 @@ class AiStory private constructor(
     /**
      * [target]에 흡수된 상태로 바꾸는 함수.
      *
-     * 미요약 기사는 흡수한 쪽이 [absorb]로 받고, 진행 중인 라운드는 버린다.
+     * 미요약 기사는 흡수한 쪽이 [absorb]로 받는다.
      */
     fun mergeInto(target: StoryId, now: Instant): AiStory {
         check(!merged) { "이미 흡수된 story입니다: ${storyId.value}" }
@@ -235,8 +231,6 @@ class AiStory private constructor(
 
     /**
      * 예정 시각을 다시 계산하되 [current]보다 늦추지 않는 함수.
-     *
-     * 라운드가 열려 있는 동안은 [current]를 그대로 둔다.
      */
     private fun hasten(current: Instant?, schedule: SummarySchedulePolicy, now: Instant): AiStory {
         if (round != null) {
