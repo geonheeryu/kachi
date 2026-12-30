@@ -11,6 +11,8 @@ import me.rgunny.kachi.notification.domain.NotificationChannel
 import me.rgunny.kachi.notification.domain.NotificationId
 import me.rgunny.kachi.notification.service.adapter.inbound.web.ApiPaths
 import me.rgunny.kachi.notification.service.adapter.inbound.web.response.ErrorCode
+import me.rgunny.kachi.notification.service.adapter.inbound.web.security.RejectionResponseWriter
+import me.rgunny.kachi.notification.service.adapter.inbound.web.security.ServiceTokenEntryPoint
 import me.rgunny.kachi.notification.service.adapter.inbound.web.security.UnauthenticatedEntryPoint
 import me.rgunny.kachi.notification.service.config.ApiVersionConfig
 import me.rgunny.kachi.notification.service.config.SecurityConfig
@@ -42,6 +44,8 @@ import tools.jackson.databind.JsonNode
 @Import(
     ApiVersionConfig::class,
     SecurityConfig::class,
+    RejectionResponseWriter::class,
+    ServiceTokenEntryPoint::class,
     UnauthenticatedEntryPoint::class,
     ReceivedNotificationControllerTest.TestBeans::class
 )

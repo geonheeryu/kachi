@@ -1,11 +1,16 @@
 package me.rgunny.kachi.notification.service.config
 
 import com.nimbusds.jwt.JWTClaimsSet
+import java.security.MessageDigest
 import java.util.Base64
 import java.util.Date
+import java.util.HexFormat
 import kotlin.test.assertEquals
 import me.rgunny.kachi.notification.service.adapter.inbound.web.ApiPaths
 import me.rgunny.kachi.notification.service.adapter.inbound.web.received.ReceivedNotificationController
+import me.rgunny.kachi.notification.service.adapter.inbound.web.security.RejectionResponseWriter
+import me.rgunny.kachi.notification.service.adapter.inbound.web.security.ServiceTokenAuthenticationFilter
+import me.rgunny.kachi.notification.service.adapter.inbound.web.security.ServiceTokenEntryPoint
 import me.rgunny.kachi.notification.service.adapter.inbound.web.security.UnauthenticatedEntryPoint
 import me.rgunny.kachi.notification.service.fake.RecordingListReceivedNotificationsUseCase
 import me.rgunny.kachi.notification.service.fixture.NotificationServiceTestFixture.NOW
@@ -16,6 +21,7 @@ import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.CsvSource
+import org.junit.jupiter.params.provider.ValueSource
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.autoconfigure.ImportAutoConfiguration
 import org.springframework.boot.security.autoconfigure.web.reactive.ReactiveWebSecurityAutoConfiguration
@@ -34,6 +40,8 @@ import org.springframework.test.web.reactive.server.WebTestClient
 @Import(
     ApiVersionConfig::class,
     SecurityConfig::class,
+    RejectionResponseWriter::class,
+    ServiceTokenEntryPoint::class,
     UnauthenticatedEntryPoint::class,
     SecurityConfigTest.TestBeans::class
 )
@@ -49,9 +57,51 @@ class SecurityConfigTest {
     }
 
     @Test
-    @DisplayName("사용자가 아닌 역할의 토큰은 403이다")
+    @DisplayName("관리자는 받은 알림을 읽을 수 없다")
     fun rejectAdminToken() {
-        assertEquals(HttpStatus.FORBIDDEN, call(issuer.token { claim("role", "ADMIN") }))
+        assertEquals(HttpStatus.FORBIDDEN, call(adminToken()))
+    }
+
+    @ParameterizedTest
+    @CsvSource("GET, /api/v1/admin/notifications", "POST, /api/v1/admin/notification-outboxes/1/recover")
+    @DisplayName("운영 API는 관리자만 부를 수 있다")
+    fun permitOnlyAdmin(method: String, path: String) {
+        val httpMethod = HttpMethod.valueOf(method)
+
+        // slice에 이 경로의 handler가 없어 404 (filter chain 통과 여부만 검증)
+        assertEquals(HttpStatus.NOT_FOUND, call(adminToken(), path, httpMethod))
+        assertEquals(HttpStatus.FORBIDDEN, call(issuer.token(), path, httpMethod))
+        assertEquals(HttpStatus.UNAUTHORIZED, call(token = null, path, httpMethod))
+    }
+
+    @Test
+    @DisplayName("접수 API는 서비스 토큰이 있으면 부를 수 있다")
+    fun permitServiceToken() {
+        // slice에 이 경로의 handler가 없어 404 (filter chain 통과 여부만 검증)
+        SERVICE_TOKENS.forEach { requestNotification(it).expectStatus().isNotFound }
+    }
+
+    @Test
+    @DisplayName("접수 API는 서비스 토큰이 없거나 모르는 값이면 로그인한 사용자와 관리자도 401이다")
+    fun rejectWithoutServiceToken() {
+        listOf(null, "", "unknown", HASHES.first()).forEach { serviceToken ->
+            listOf(null, issuer.token(), adminToken()).forEach { accessToken ->
+                requestNotification(serviceToken, accessToken)
+                    .expectStatus().isUnauthorized
+                    .expectBody().jsonPath("$.error.code").isEqualTo("SERVICE_TOKEN_REQUIRED")
+            }
+        }
+    }
+
+    @Test
+    @DisplayName("서비스 토큰으로는 받은 알림 API와 운영 API를 부를 수 없다")
+    fun rejectServiceTokenOnOtherApis() {
+        listOf(ApiPaths.V1_ME_NOTIFICATIONS, ApiPaths.V1_ADMIN_NOTIFICATIONS).forEach { path ->
+            webTestClient.get().uri(path)
+                .header(ServiceTokenAuthenticationFilter.HEADER, SERVICE_TOKENS.first())
+                .exchange()
+                .expectStatus().isUnauthorized
+        }
     }
 
     @Test
@@ -74,8 +124,8 @@ class SecurityConfigTest {
     }
 
     @Test
-    @DisplayName("access token의 모양이 아닌 값은 401이다")
-    fun rejectMalformedTokens() {
+    @DisplayName("형식이 잘못됐거나 서명이 틀린 토큰은 401이다")
+    fun rejectUnverifiableTokens() {
         val zeroSignature = Base64.getUrlEncoder().withoutPadding().encodeToString(ByteArray(256))
         val tokens = mapOf(
             "JWT가 아닌 값" to "not-a-jwt",
@@ -83,12 +133,19 @@ class SecurityConfigTest {
             "서명하지 않은 토큰" to "${header("""{"alg":"none"}""")}.e30.",
             "암호화한 토큰" to "${header("""{"alg":"RSA-OAEP-256","enc":"A256GCM"}""")}.AA.AA.AA.AA",
             "본문을 인코딩하지 않는다는 헤더" to "${header("""{"alg":"RS256","b64":false,"crit":["b64"]}""")}.e30.$zeroSignature",
-            "kid가 없는 토큰" to "${header("""{"alg":"RS256"}""")}.e30.$zeroSignature",
+            "kid가 없고 서명이 틀린 토큰" to "${header("""{"alg":"RS256"}""")}.e30.$zeroSignature",
             "0으로 채운 서명" to "${header("""{"alg":"RS256","kid":"${TestTokenIssuer.KEY_ID}"}""")}.e30.$zeroSignature",
             "길이가 다른 서명" to "${header("""{"alg":"RS256","kid":"${TestTokenIssuer.KEY_ID}"}""")}.e30.AA"
         )
 
         tokens.forEach { (name, token) -> assertEquals(HttpStatus.UNAUTHORIZED, call(token), name) }
+    }
+
+    @Test
+    @DisplayName("kid가 없어도 user-service의 키로 서명한 토큰이면 통과한다")
+    fun permitTokenWithoutKeyId() {
+        assertEquals(HttpStatus.OK, call(issuer.token(keyId = null)))
+        assertEquals(HttpStatus.UNAUTHORIZED, call(issuer.token(signingKey = OTHER_KEY, keyId = null)))
     }
 
     @Test
@@ -122,14 +179,22 @@ class SecurityConfigTest {
     }
 
     @ParameterizedTest
-    @CsvSource(
-        "GET, /actuator/health", "GET, /actuator/prometheus", "POST, /api/v1/notifications",
-        "GET, /api/v1/admin/notifications", "POST, /api/v1/admin/notification-outboxes/1/recover"
-    )
-    @DisplayName("상태 확인과 지표, 접수 API, 운영 API는 토큰 없이 부를 수 있다")
-    fun permitWithoutToken(method: String, path: String) {
+    @ValueSource(strings = ["/actuator/health", "/actuator/prometheus"])
+    @DisplayName("상태 확인과 지표는 토큰 없이 부를 수 있다")
+    fun permitWithoutToken(path: String) {
         // slice에 이 경로의 handler가 없어 404 (filter chain 통과 여부만 검증)
-        assertEquals(HttpStatus.NOT_FOUND, call(token = null, path, HttpMethod.valueOf(method)))
+        assertEquals(HttpStatus.NOT_FOUND, call(token = null, path))
+    }
+
+    private fun adminToken(): String = issuer.token { claim("role", "ADMIN") }
+
+    private fun requestNotification(serviceToken: String?, accessToken: String? = null): WebTestClient.ResponseSpec {
+        return webTestClient.post().uri(ApiPaths.V1_NOTIFICATIONS)
+            .headers { headers ->
+                serviceToken?.let { headers.set(ServiceTokenAuthenticationFilter.HEADER, it) }
+                accessToken?.let(headers::setBearerAuth)
+            }
+            .exchange()
     }
 
     private fun header(json: String): String {
@@ -160,11 +225,16 @@ class SecurityConfigTest {
     private companion object {
         val issuer = TestTokenIssuer()
         val OTHER_KEY = TestTokenIssuer.newKey(TestTokenIssuer.KEY_ID)
+        val SERVICE_TOKENS = listOf("new-service-token", "old-service-token")
+        val HASHES = SERVICE_TOKENS.map {
+            HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(it.toByteArray()))
+        }
 
         @JvmStatic
         @DynamicPropertySource
         fun userService(registry: DynamicPropertyRegistry) {
             registry.add("kachi.notification.jwk-set.user-service-base-url") { issuer.baseUrl }
+            registry.add("${ServiceTokenHashProperties.PREFIX}.notification-request") { HASHES.joinToString(",") }
         }
 
         @JvmStatic

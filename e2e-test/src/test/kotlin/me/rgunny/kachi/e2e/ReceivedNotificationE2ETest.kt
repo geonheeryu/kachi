@@ -47,7 +47,8 @@ class ReceivedNotificationE2ETest : KachiCycleE2ETestBase() {
                 "channel" to SLACK,
                 "recipientId" to user.userId,
                 "message" to message
-            )
+            ),
+            serviceToken = cluster.serviceTokens.notificationRequest
         ).expect(202)
         notifications.awaitStatus(requestId, NotificationStore.STATUS_SENT)
     }

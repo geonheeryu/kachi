@@ -1,7 +1,5 @@
 # 069. 운영 API는 /admin 아래에 두고 서비스마다 관리자 토큰을 확인
 
-> 미구현. 이슈 #260. 지금 동작은 docs/포트-구성.md
-
 ## 배경
 
 운영 API는 notification-service에서 `/admin/**`, collector·story·ai에서 `/internal/**`에 있다. 어느 것도 호출자를 확인하지 않는다. `/internal/**`에는 서비스끼리 부르는 API도 있어, 사람과 서비스를 경로로 구분할 수 없다. 이 결정은 ADR 020(격리 해제), 022(outbox), 030(LLM 모델), 033(story), 034(story 요약)의 `/internal/...` 운영 경로를 대체한다.

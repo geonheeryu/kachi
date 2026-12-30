@@ -1,12 +1,12 @@
 # 067. 로그인 토큰은 user-service의 개인 키로 서명
 
-> 미구현. 이슈 #260. 지금 동작은 user-service/README.md
-
 ## 배경
 
 토큰은 HMAC으로 서명한다(ADR 004). HMAC은 만드는 값과 검증하는 값이 같다. 운영 API를 가진 서비스 넷이 토큰을 검증하려면 그 값을 나눠 가져야 하고, 한 곳에서만 새도 관리자 토큰을 만들 수 있다. 이 결정은 ADR 004의 HMAC 서명, `KACHI_JWT_SECRET`, 로컬의 기본 secret, claim 표와 ADR 029의 "넘긴 secret으로 access token을 직접 만든다"를 대체한다.
 
 ## 결정
+
+> 현행: docs/인증-인가.md
 
 - user-service가 RSA 개인 키로 토큰을 서명한다(RS256). 개인 키는 user-service에만 준다.
 - user-service가 공개 키를 `GET /.well-known/jwks.json`으로 제공하고, 토큰을 검증하는 서비스는 키 대신 이 주소를 설정으로 받는다.

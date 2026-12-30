@@ -23,7 +23,8 @@ class NotificationResendE2ETest : KachiCycleE2ETestBase() {
                 "channel" to SLACK,
                 "recipientId" to user.userId,
                 "message" to "재발송 확인",
-            )
+            ),
+            serviceToken = cluster.serviceTokens.notificationRequest
         ).expect(202)
         notifications.awaitStatus(requestId, NotificationStore.STATUS_SENT)
         val originalId = notifications.findByRecipient(user.userId, requestId).single().getString("_id")
@@ -44,7 +45,8 @@ class NotificationResendE2ETest : KachiCycleE2ETestBase() {
     private fun resend(notificationId: String, seenResendCount: Int): JsonHttpResponse {
         return http.post(
             "${cluster.notificationService.baseUrl}/api/v1/admin/notifications/$notificationId/resend",
-            mapOf("seenResendCount" to seenResendCount, "reason" to "customer request")
+            mapOf("seenResendCount" to seenResendCount, "reason" to "customer request"),
+            bearer = users.loginAdmin(cluster.adminPassword)
         )
     }
 }

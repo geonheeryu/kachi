@@ -68,7 +68,7 @@ class KachiCluster private constructor() : AutoCloseable {
         userService = service(
             module = "user-service",
             port = 8080,
-            environment = commonEnvironment() + serviceTokens.hashEnvironment() + mapOf(
+            environment = commonEnvironment() + serviceTokens.userServiceEnvironment() + mapOf(
                 "SPRING_DATASOURCE_URL" to infrastructure.mysqlJdbcUrlInNetwork(KachiInfrastructure.MYSQL_DATABASE),
                 "SPRING_DATASOURCE_USERNAME" to KachiInfrastructure.MYSQL_USER,
                 "MYSQL_PASSWORD" to KachiInfrastructure.MYSQL_PASSWORD,
@@ -153,9 +153,9 @@ class KachiCluster private constructor() : AutoCloseable {
         notificationService = service(
             module = "notification-service",
             port = 8084,
-            environment = mongoEnvironment(database = NOTIFICATION_DATABASE) + mapOf(
-                "KACHI_USER_SERVICE_BASE_URL" to userServiceUrl
-            )
+            environment = mongoEnvironment(database = NOTIFICATION_DATABASE) +
+                serviceTokens.notificationServiceEnvironment() +
+                mapOf("KACHI_USER_SERVICE_BASE_URL" to userServiceUrl)
         )
         worker = service(
             module = "notification-worker",

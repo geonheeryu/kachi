@@ -43,7 +43,11 @@ class TestTokenIssuer : AutoCloseable {
     }
 
     /** 사용자의 access token에서 [customize]로 고친 토큰을 만드는 함수. */
-    fun token(signingKey: RSAKey = key, customize: JWTClaimsSet.Builder.() -> Unit = {}): String {
+    fun token(
+        signingKey: RSAKey = key,
+        keyId: String? = signingKey.keyID,
+        customize: JWTClaimsSet.Builder.() -> Unit = {}
+    ): String {
         val claims = JWTClaimsSet.Builder()
             .issuer("kachi-user-service")
             .audience("kachi-api")
@@ -54,7 +58,7 @@ class TestTokenIssuer : AutoCloseable {
             .expirationTime(Date.from(EXPIRES_AT))
             .apply(customize)
             .build()
-        val header = JWSHeader.Builder(JWSAlgorithm.RS256).keyID(signingKey.keyID).build()
+        val header = JWSHeader.Builder(JWSAlgorithm.RS256).keyID(keyId).build()
 
         return SignedJWT(header, claims).apply { sign(RSASSASigner(signingKey)) }.serialize()
     }

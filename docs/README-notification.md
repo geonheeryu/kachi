@@ -186,10 +186,18 @@ core에는 `NotificationSender` 포트(`supports(channel)`, `send`)만 둔다. v
 
 notification-service만 HTTP API를 갖는다. 경로 앞에 `/api/v1`이 붙는다.
 
+| 경로 | 요청에 넣는 값 | 없거나 유효하지 않음 |
+| --- | --- | --- |
+| `POST /notifications` | `X-Internal-Token: <서비스 토큰>` | `401 SERVICE_TOKEN_REQUIRED` |
+| `/me/**` | 사용자의 `Authorization: Bearer <access token>` | `401 ACCESS_TOKEN_REQUIRED` |
+| `/admin/**` | 관리자의 `Authorization: Bearer <access token>` | `401 ACCESS_TOKEN_REQUIRED` |
+
+역할이 다른 access token이면 본문 없이 `403`이다. 접수 API의 서비스 토큰은 `KACHI_SERVICE_TOKEN_HASH_NOTIFICATION_REQUEST`에 해시를 넣은 것이고, 비우면 접수 API의 요청을 모두 거부한다. 토큰을 확인하는 방법은 [인증-인가.md](인증-인가.md)에 있다.
+
 | Method | Path | 설명 |
 | --- | --- | --- |
 | POST | `/notifications` | 알림 요청 접수. `requestId`로 멱등, `202`. 같은 요청을 저장하는 중이면 `409` |
-| GET | `/me/notifications` | 로그인한 사용자가 받은 알림. 최근에 접수한 순이고 `size`(기본 20, 100까지)와 `cursor`(앞 응답의 `nextCursor`)로 나눠 읽는다. `Authorization: Bearer <access token>`이 필요하고 없거나 끝났으면 `401` |
+| GET | `/me/notifications` | 로그인한 사용자가 받은 알림. 최근에 접수한 순이고 `size`(기본 20, 100까지)와 `cursor`(앞 응답의 `nextCursor`)로 나눠 읽는다 |
 | GET | `/admin/notifications` | 운영자가 확인할 알림(`DEAD`, `OUTCOME_UNKNOWN`) 목록. 다시 보낸 알림은 빠진다 |
 | GET | `/admin/notifications/{notificationId}/histories` | 알림 한 건의 상태 전이 이력 |
 | POST | `/admin/notifications/{notificationId}/resend` | 원래 알림의 상태에 관계없이 같은 내용의 새 알림을 접수, `202`. 화면에서 본 횟수(`seenResendCount`)와 사유(`reason`, 500자까지)가 필수이고, 횟수가 저장된 값과 다르면 `409`와 저장된 횟수 |
