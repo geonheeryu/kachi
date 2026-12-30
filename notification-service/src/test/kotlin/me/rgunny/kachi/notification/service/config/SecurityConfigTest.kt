@@ -74,8 +74,9 @@ class SecurityConfigTest {
         }
         assertEquals(HttpStatus.UNAUTHORIZED, call(issuer.token(signingKey = OTHER_KEY)), "다른 키로 서명한 토큰")
         assertEquals(HttpStatus.UNAUTHORIZED, call("not-a-jwt"), "JWT가 아닌 값")
-        val unknownAlgorithm = Base64.getUrlEncoder().withoutPadding().encodeToString("""{"alg":"X"}""".toByteArray())
-        assertEquals(HttpStatus.UNAUTHORIZED, call("$unknownAlgorithm.e30.AA"), "모르는 알고리즘을 적은 토큰")
+        assertEquals(HttpStatus.UNAUTHORIZED, call("${header("""{"alg":"X"}""")}.e30.AA"), "모르는 알고리즘을 적은 토큰")
+        val encrypted = header("""{"alg":"RSA-OAEP-256","enc":"A256GCM"}""")
+        assertEquals(HttpStatus.UNAUTHORIZED, call("$encrypted.AA.AA.AA.AA"), "암호화한 토큰")
     }
 
     @Test
@@ -117,6 +118,10 @@ class SecurityConfigTest {
     fun permitWithoutToken(method: String, path: String) {
         // slice에 이 경로의 handler가 없어 404 (filter chain 통과 여부만 검증)
         assertEquals(HttpStatus.NOT_FOUND, call(token = null, path, HttpMethod.valueOf(method)))
+    }
+
+    private fun header(json: String): String {
+        return Base64.getUrlEncoder().withoutPadding().encodeToString(json.toByteArray())
     }
 
     private fun call(

@@ -12,6 +12,7 @@ import org.springframework.http.HttpMethod
 import org.springframework.http.client.reactive.ReactorClientHttpConnector
 import org.springframework.security.config.web.server.ServerHttpSecurity
 import org.springframework.security.oauth2.core.OAuth2TokenValidator
+import org.springframework.security.oauth2.jwt.BadJwtException
 import org.springframework.security.oauth2.jwt.Jwt
 import org.springframework.security.oauth2.jwt.JwtClaimNames
 import org.springframework.security.oauth2.jwt.JwtClaimValidator
@@ -22,6 +23,7 @@ import org.springframework.security.oauth2.jwt.NimbusReactiveJwtDecoder
 import org.springframework.security.oauth2.jwt.ReactiveJwtDecoder
 import org.springframework.security.web.server.SecurityWebFilterChain
 import org.springframework.web.reactive.function.client.WebClient
+import reactor.core.publisher.Mono
 import reactor.netty.http.client.HttpClient
 
 /**
@@ -84,8 +86,13 @@ class SecurityConfig {
             JwtClaimValidator<String>(TYPE_CLAIM) { it == ACCESS_TYPE }
         )
 
-        return NimbusReactiveJwtDecoder.withJwkSetUri(jwt.jwkSetUri!!).webClient(webClient).build().apply {
+        val decoder = NimbusReactiveJwtDecoder.withJwkSetUri(jwt.jwkSetUri!!).webClient(webClient).build().apply {
             setJwtValidator(JwtValidators.createDefaultWithValidators(validators))
+        }
+
+        return ReactiveJwtDecoder { token ->
+            // 암호화한 토큰(다섯 조각)이면 Nimbus decoder가 401이 아닌 500으로 끝남
+            if (token.count { it == '.' } == SIGNED_TOKEN_SEPARATORS) decoder.decode(token) else Mono.error(BadJwtException("not a signed JWT"))
         }
     }
 
@@ -93,5 +100,6 @@ class SecurityConfig {
         const val USER_ROLE = "USER"
         const val TYPE_CLAIM = "type"
         const val ACCESS_TYPE = "ACCESS"
+        const val SIGNED_TOKEN_SEPARATORS = 2
     }
 }
