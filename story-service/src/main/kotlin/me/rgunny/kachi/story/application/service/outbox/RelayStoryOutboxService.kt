@@ -84,17 +84,17 @@ class RelayStoryOutboxService(
     /**
      * 한 종류의 차례가 된 행을 내보내고, 소유권을 잡은 행마다 확정한 결과를 모으는 함수(확정하지 못한 행은 null).
      *
-     * topic은 종류마다 다르고, 다시 시도할 실패는 topic이나 broker의 상태가 원인이다.
+     * topic은 종류마다 다르고, 다시 시도할 실패는 그 종류 전체의 문제로 본다.
      */
     private suspend fun publishDue(eventType: StoryOutboxEventType, now: Instant): List<StoryOutbox?> {
         val attempts = mutableListOf<StoryOutbox?>()
 
         for (outbox in outboxPersistencePort.findPublishable(eventType, now, policy.batchSize)) {
             val claimed = claim(outbox, now) ?: continue
-            val finalized = publish(claimed, now)
-            attempts.add(finalized)
+            val published = publish(claimed, now)
+            attempts.add(catchingRow(claimed) { finalize(published, claimOf(claimed)) })
 
-            if (finalized?.status == StoryOutboxStatus.PENDING) break
+            if (published.status == StoryOutboxStatus.PENDING) break
         }
 
         return attempts
@@ -117,12 +117,13 @@ class RelayStoryOutboxService(
     }
 
     /**
-     * 소유권을 잡은 행을 내보내고 그 결과를 확정한다.
+     * 소유권을 잡은 행을 내보내고 그 결과로 전이한 행을 만드는 함수.
      *
-     * 발행 실패는 예외로 올리지 않고 재시도 예약이나 DEAD 전이로 바꿔 저장한다. 코루틴 취소만 그대로 전파한다.
+     * 발행 실패는 예외로 올리지 않고 재시도 예약이나 DEAD 전이로 바꾼다.
+     * 코루틴 취소만 그대로 전파한다.
      */
-    private suspend fun publish(outbox: StoryOutbox, now: Instant): StoryOutbox? {
-        val next = try {
+    private suspend fun publish(outbox: StoryOutbox, now: Instant): StoryOutbox {
+        return try {
             publisherPort.publish(outbox)
             log.info(
                 "Published outbox event: id={}, type={}, eventKey={}, retryCount={}",
@@ -138,8 +139,6 @@ class RelayStoryOutboxService(
         } catch (error: Exception) {
             failed(outbox, error, now)
         }
-
-        return catchingRow(outbox) { finalize(next, claimOf(outbox)) }
     }
 
     private fun failed(outbox: StoryOutbox, error: Exception, now: Instant): StoryOutbox {

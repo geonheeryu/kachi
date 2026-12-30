@@ -251,6 +251,18 @@ class RelayAiOutboxServiceTest {
     }
 
     @Test
+    @DisplayName("다시 시도할 실패는 확정하지 못해도 그 종류를 멈춘다")
+    fun stopTypeEvenWhenFinalizeFails() = runBlocking {
+        persistencePort.store(*Array(3) { outboxOf(AiOutboxEventType.SUMMARY_CREATED, order = it) })
+        publisherPort.failure = publishException(retryable = true)
+        persistencePort.finalizeResult = false
+
+        relay()
+
+        assertEquals(1, publisherPort.published.size)
+    }
+
+    @Test
     @DisplayName("다시 보내도 결과가 같은 실패는 같은 종류의 다음 행을 막지 않는다")
     fun continueAfterDeadOutbox() = runBlocking {
         persistencePort.store(*Array(3) { outboxOf(AiOutboxEventType.SUMMARY_CREATED, order = it) })

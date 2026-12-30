@@ -442,7 +442,7 @@ class AiOutboxPersistenceAdapterIntegrationTest : PersistenceAdapterIntegrationT
     inner class Indexes {
 
         @Test
-        @DisplayName("collection에 outbox index 4개가 만들어진다")
+        @DisplayName("collection에 선언한 outbox index가 모두 만들어진다")
         fun createDeclaredIndexes() {
             val indexNames = mongoTemplate.indexOps(AiOutboxMongoDocument::class.java)
                 .indexInfo
@@ -456,6 +456,7 @@ class AiOutboxPersistenceAdapterIntegrationTest : PersistenceAdapterIntegrationT
                     listOf(
                         "ux_ai_outbox_event_key",
                         "ix_ai_outbox_status_next_retry_at",
+                        "ix_ai_outbox_status_event_type_next_retry_at_created_at",
                         "ix_ai_outbox_status_claimed_at",
                         "ix_ai_outbox_status_created_at"
                     )

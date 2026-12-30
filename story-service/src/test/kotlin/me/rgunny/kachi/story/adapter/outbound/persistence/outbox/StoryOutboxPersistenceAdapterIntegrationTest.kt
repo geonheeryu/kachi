@@ -441,7 +441,7 @@ class StoryOutboxPersistenceAdapterIntegrationTest : PersistenceAdapterIntegrati
     inner class Indexes {
 
         @Test
-        @DisplayName("collection에 outbox index 4개가 만들어진다")
+        @DisplayName("collection에 선언한 outbox index가 모두 만들어진다")
         fun createDeclaredIndexes() {
             val indexNames = mongoTemplate.indexOps(StoryOutboxMongoDocument::class.java)
                 .indexInfo
