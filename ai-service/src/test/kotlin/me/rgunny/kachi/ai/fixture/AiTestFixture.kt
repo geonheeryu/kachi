@@ -602,7 +602,9 @@ object AiTestFixture {
             .closeRound(remaining = PendingArticles.NONE, schedule = SCHEDULE, now = now)
     }
 
-    /** 미요약 기사를 그대로 두고 격리한 [story]. */
+    /**
+     * 미요약 기사를 그대로 두고 [story]를 격리한 상태를 만드는 함수.
+     */
     fun quarantined(story: AiStory, now: Instant = NOW): AiStory {
         return story.quarantine(PendingArticles(count = story.pendingCount, oldestAttachedAt = story.oldestPendingAt), now)
     }

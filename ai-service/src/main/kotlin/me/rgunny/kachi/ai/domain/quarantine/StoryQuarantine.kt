@@ -25,11 +25,17 @@ class StoryQuarantine private constructor(
     /** 격리가 끝난 시각(격리 중이면 null). */
     val closedAt: Instant?
 ) {
+    init {
+        require((status == StoryQuarantineStatus.QUARANTINED) == (closedAt == null)) {
+            "격리 상태와 끝난 시각이 맞지 않습니다: ${storyId.value} ($status)"
+        }
+    }
+
     val isQuarantined: Boolean
         get() = status == StoryQuarantineStatus.QUARANTINED
 
     fun release(now: Instant): StoryQuarantine {
-        require(isQuarantined) { "격리된 story만 해제할 수 있습니다: ${storyId.value}" }
+        check(isQuarantined) { "격리된 story만 해제할 수 있습니다: ${storyId.value}" }
 
         return StoryQuarantine(
             id = id,

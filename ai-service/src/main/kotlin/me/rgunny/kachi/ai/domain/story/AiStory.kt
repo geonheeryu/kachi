@@ -183,7 +183,6 @@ class AiStory private constructor(
     /**
      * 초안을 버리고 저장된 미요약 기사 [remaining]으로 라운드를 다시 연 상태를 만드는 함수.
      *
-     * 남은 기사가 없으면 라운드를 열지 않고 알리지 않은 제외 기사를 비운다.
      * 비운 제외 기사는 이 상태를 저장하는 쪽이 함께 알린다.
      */
     fun restartRound(remaining: PendingArticles, now: Instant): AiStory {

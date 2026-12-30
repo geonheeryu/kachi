@@ -67,7 +67,7 @@ ai-service가 요약 대상으로 추적하는 story의 상태다. 요약 시점
 - `summaryDueAt`: 이 story를 요약할 시각 (요약할 것이 없으면 null)
 - `round`: `SummaryRound?` 진행 중인 요약 라운드 (없으면 null)
 - `roundRestarts`: 기사 수가 어긋나 라운드를 다시 연 연속 횟수
-- `unnotifiedExclusions`: 제외했고 아직 알리지 않은 기사의 `newsId`
+- `unnotifiedExclusions`: 제외했고 알리지 않은 기사의 `newsId`
 - `quarantinedAt`: 격리된 시각 (격리 중이 아니면 null)
 - `mergedInto`: `StoryId?` 이 story를 흡수한 story (흡수되지 않았으면 null)
 - `version`: 저장 CAS의 기대값. 전이마다 1씩 커진다

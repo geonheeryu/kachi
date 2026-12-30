@@ -56,12 +56,15 @@ class AiStoryArticleTest {
     fun excludeOnce() {
         val exclusion = AiTestFixture.articleExclusion()
 
-        val excluded = AiTestFixture.storyArticle(seq = 3).exclude(exclusion)
+        val article = AiTestFixture.storyArticle(seq = 3)
 
+        val excluded = article.exclude(exclusion)
+
+        assertEquals(AiStoryArticleStatus.ACTIVE, article.status)
         assertEquals(AiStoryArticleStatus.EXCLUDED, excluded.status)
         assertEquals(exclusion, excluded.exclusion)
         assertEquals(3, excluded.seq)
-        assertFailsWith<IllegalArgumentException> { excluded.exclude(exclusion) }
-        assertFailsWith<IllegalArgumentException> { excluded.markRepeated() }
+        assertFailsWith<IllegalStateException> { excluded.exclude(exclusion) }
+        assertFailsWith<IllegalStateException> { excluded.markRepeated() }
     }
 }

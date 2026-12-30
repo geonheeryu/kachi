@@ -55,8 +55,6 @@ data class SummaryRound(
 
     /**
      * 묶음 하나를 반영하고 읽은 자리를 그 묶음의 끝으로 옮긴 라운드를 만드는 함수.
-     *
-     * 줄어 있던 묶음의 상한은 처음 값으로 돌아간다.
      */
     fun apply(step: SummaryStep): SummaryRound {
         require(step.afterSeq == cursorSeq) {
@@ -125,8 +123,6 @@ data class SummaryRound(
 
     /**
      * 일련번호 [seq]의 기사를 싣지 않고 지나간 라운드를 만드는 함수.
-     *
-     * 묶음의 상한은 1로 둔다. 다음 기사가 성공하면 처음 값으로 돌아간다.
      */
     fun skipExcluded(seq: Long): SummaryRound {
         requireUnread(seq)

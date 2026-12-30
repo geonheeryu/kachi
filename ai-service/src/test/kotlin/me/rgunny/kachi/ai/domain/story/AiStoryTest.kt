@@ -337,10 +337,25 @@ class AiStoryTest {
         private val remaining = PendingArticles(count = 1, oldestAttachedAt = now)
 
         @Test
+        @DisplayName("묶음을 줄이거나 한 건의 실패를 세면 열린 라운드만 바뀐다")
+        fun changeRoundOnly() {
+            val shrunk = opened.shrinkStep(articleCount = 2, now = now)
+            val failed = opened.countSingleFailure(seq = 1, now = now)
+
+            assertEquals(1, shrunk.round?.stepSize)
+            assertEquals(1, failed.round?.singleFailures)
+            assertEquals(2, failed.pendingCount)
+            assertEquals(4, opened.round?.stepSize)
+            assertEquals(0, opened.round?.singleFailures)
+        }
+
+        @Test
         @DisplayName("제외한 기사는 미요약에서 빠지고 알릴 목록에 남는다")
         fun excludeArticle() {
             val story = opened.excludeArticle(excluded, remaining, now)
 
+            assertEquals(2, opened.pendingCount)
+            assertTrue(opened.unnotifiedExclusions.isEmpty())
             assertEquals(1, story.pendingCount)
             assertEquals(1, story.round?.cursorSeq)
             assertEquals(listOf(excluded.newsId), story.unnotifiedExclusions)
@@ -383,6 +398,7 @@ class AiStoryTest {
             assertEquals(1, restarted.roundRestarts)
             assertEquals(drafted.unnotifiedExclusions, restarted.unnotifiedExclusions)
             assertEquals(drafted.version + 1, restarted.version)
+            assertEquals(0, drafted.roundRestarts)
         }
 
         @Test
@@ -425,6 +441,7 @@ class AiStoryTest {
             val quarantined = opened.excludeArticle(excluded, remaining, now).quarantine(remaining, now)
             val accepted = (1..3).fold(quarantined) { story, _ -> story.accept(null, now, schedule, now) }
 
+            assertFalse(opened.quarantined)
             assertTrue(quarantined.quarantined)
             assertNull(quarantined.round)
             assertTrue(quarantined.unnotifiedExclusions.isEmpty())
@@ -437,9 +454,11 @@ class AiStoryTest {
         @Test
         @DisplayName("해제하면 쌓인 미요약 기사로 예정 시각을 다시 계산한다")
         fun releaseReschedules() {
-            val released = AiTestFixture.quarantined(opened.accept(null, now, schedule, now), now)
-                .release(schedule, now.plusSeconds(60))
+            val quarantined = AiTestFixture.quarantined(opened.accept(null, now, schedule, now), now)
 
+            val released = quarantined.release(schedule, now.plusSeconds(60))
+
+            assertTrue(quarantined.quarantined)
             assertFalse(released.quarantined)
             assertEquals(now.plusSeconds(60), released.summaryDueAt)
             assertFailsWith<IllegalStateException> { released.release(schedule, now) }

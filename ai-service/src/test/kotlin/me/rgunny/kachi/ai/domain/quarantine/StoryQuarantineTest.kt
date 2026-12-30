@@ -45,10 +45,13 @@ class StoryQuarantineTest {
     @Test
     @DisplayName("해제하면 닫힌 시각이 남고 다시 해제할 수 없다")
     fun releaseOnce() {
-        val released = AiTestFixture.storyQuarantine().release(now.plusSeconds(60))
+        val quarantine = AiTestFixture.storyQuarantine()
 
+        val released = quarantine.release(now.plusSeconds(60))
+
+        assertTrue(quarantine.isQuarantined)
         assertEquals(StoryQuarantineStatus.RELEASED, released.status)
         assertEquals(now.plusSeconds(60), released.closedAt)
-        assertFailsWith<IllegalArgumentException> { released.release(now) }
+        assertFailsWith<IllegalStateException> { released.release(now) }
     }
 }
