@@ -12,7 +12,7 @@
   - 문장이 셋 이상인 표 셀. 셀은 정의 한 문장과 구별·범위 한 문장까지다.
 
 ADR 참조 검사:
-  - 현행 문서(docs/decisions/와 experiments/ 밖의 .md)의 `ADR NNN` 꼴 번호와 `decisions/NNN-` 꼴 경로(NNN은 숫자 셋). 소스의 주석은 보지 않는다.
+  - 현행 문서(docs/decisions/와 experiments/ 밖의 .md)의 `ADR NNN` 꼴 번호와 `decisions/NNN-` 꼴 경로, 보관 저장소의 ADR 주소(NNN은 숫자 셋). 소스의 주석은 보지 않는다.
 
 줄표 검사(--staged):
   - 이번 커밋이 문서와 소스에 더한 줄의 줄표(U+2014). 옮기기만 한 줄과 병합 커밋은 보지 않는다.
@@ -215,7 +215,7 @@ def staged_em_dash_errors(root: Path) -> list[str]:
 
 ADR_DIR = "docs/decisions/"
 ADR_LEDGER = ADR_DIR + "README.md"
-ADR_REFERENCE = re.compile(r"\bADR[ -]?\d{3}|decisions/\d{3}-")
+ADR_REFERENCE = re.compile(r"(?<![A-Za-z0-9])ADR[ -]?\d{3}|(?:decisions|kachi-adr-archive/blob/[^/\s]+)/\d{3}-")
 ADR_REFERENCE_EXEMPT = (ADR_DIR, "experiments/")
 ADR_FILE = re.compile(r"^docs/decisions/(\d{3})-[^/]+\.md$")
 LEDGER_ROW = re.compile(r"^\|\s*\[(\d{3})\.[^\]]*\]\(([^)]+)\)\s*\|(.*)\|\s*$")
