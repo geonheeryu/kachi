@@ -10,6 +10,7 @@ class ServiceTokens {
     val ai = newToken()
     val routing = newToken()
     val worker = newToken()
+    val gateway = newToken()
     val telegramBinding = newToken()
 
     /** user-service에 넘길 환경변수로 토큰의 해시를 내는 함수. */
@@ -19,6 +20,7 @@ class ServiceTokens {
             "KACHI_SERVICE_TOKEN_HASH_AI" to hash(ai),
             "KACHI_SERVICE_TOKEN_HASH_ROUTING" to hash(routing),
             "KACHI_SERVICE_TOKEN_HASH_WORKER" to hash(worker),
+            "KACHI_SERVICE_TOKEN_HASH_GATEWAY" to hash(gateway),
             "KACHI_SERVICE_TOKEN_HASH_TELEGRAM_BINDING" to hash(telegramBinding)
         )
     }

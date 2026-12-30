@@ -62,6 +62,12 @@ class SecurityConfig {
                     .hasAuthority(ServiceCaller.WORKER.authority)
                     .requestMatchers(HttpMethod.POST, ApiPaths.V1_INTERNAL_TELEGRAM_LINK)
                     .hasAuthority(ServiceCaller.TELEGRAM_BINDING.authority)
+                    .requestMatchers(HttpMethod.POST, ApiPaths.V1_INTERNAL_LOGIN_CODE_EXCHANGE)
+                    .hasAuthority(ServiceCaller.GATEWAY.authority)
+                    .requestMatchers(HttpMethod.POST, ApiPaths.V1_INTERNAL_TOKEN_REFRESH)
+                    .hasAuthority(ServiceCaller.GATEWAY.authority)
+                    .requestMatchers(HttpMethod.POST, ApiPaths.V1_INTERNAL_LOGOUT)
+                    .hasAuthority(ServiceCaller.GATEWAY.authority)
                     .anyRequest().denyAll()
             }
             .addFilterBefore(
@@ -105,9 +111,6 @@ class SecurityConfig {
                     .requestMatchers(HttpMethod.GET, ApiPaths.JWKS).permitAll()
                     // OAuth2 provider 이동과 callback endpoint는 Spring Security OAuth2 filter가 처리한다.
                     .requestMatchers("/oauth2/**", "/login/oauth2/**").permitAll()
-                    // access token 없이 부르는 refresh token API
-                    .requestMatchers(HttpMethod.POST, ApiPaths.V1_AUTH_TOKEN_REFRESH).permitAll()
-                    .requestMatchers(HttpMethod.POST, ApiPaths.V1_AUTH_LOGOUT).permitAll()
                     // 그 외 API는 access token 인증을 요구한다.
                     .anyRequest().authenticated()
             }

@@ -6,6 +6,7 @@ enum class ServiceCaller {
     AI,
     ROUTING,
     WORKER,
+    GATEWAY,
 
     /** Telegram 연결 링크의 토큰과 chat id를 전하는 봇 수신기. */
     TELEGRAM_BINDING;

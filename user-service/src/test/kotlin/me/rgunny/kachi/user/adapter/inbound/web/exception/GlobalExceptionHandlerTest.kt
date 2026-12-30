@@ -1,6 +1,6 @@
 package me.rgunny.kachi.user.adapter.inbound.web.exception
 
-import me.rgunny.kachi.user.adapter.inbound.web.AuthController
+import me.rgunny.kachi.user.adapter.inbound.web.InternalAuthController
 import me.rgunny.kachi.user.adapter.inbound.web.ChannelBindingController
 import me.rgunny.kachi.user.adapter.inbound.web.InternalChannelBindingController
 import me.rgunny.kachi.user.adapter.inbound.web.InternalUserController
@@ -10,6 +10,7 @@ import me.rgunny.kachi.user.adapter.inbound.web.fake.FakeCompleteTelegramLinkUse
 import me.rgunny.kachi.user.adapter.inbound.web.fake.FakeRegisterSubscriptionUseCase
 import me.rgunny.kachi.user.adapter.inbound.web.fake.FakeRegisterWebhookBindingUseCase
 import me.rgunny.kachi.user.adapter.inbound.web.fake.FakeResolveChannelBindingUseCase
+import me.rgunny.kachi.user.adapter.inbound.web.fake.FakeExchangeLoginCodeUseCase
 import me.rgunny.kachi.user.adapter.inbound.web.fake.FakeRefreshTokenUseCase
 import me.rgunny.kachi.user.adapter.inbound.web.fake.FakeRevokeChannelBindingUseCase
 import me.rgunny.kachi.user.adapter.inbound.web.fake.FakeUpdateSubscriptionUseCase
@@ -19,6 +20,7 @@ import me.rgunny.kachi.user.application.exception.ChannelBindingNotActiveExcepti
 import me.rgunny.kachi.user.application.exception.ChannelBindingNotFoundException
 import me.rgunny.kachi.user.application.exception.DuplicateSubscriptionException
 import me.rgunny.kachi.user.application.exception.InvalidChannelAddressException
+import me.rgunny.kachi.user.application.exception.InvalidLoginCodeException
 import me.rgunny.kachi.user.application.exception.InvalidTokenException
 import me.rgunny.kachi.user.application.exception.LinkTokenInvalidException
 import me.rgunny.kachi.user.application.exception.SubscriptionAccessDeniedException
@@ -57,7 +59,7 @@ import kotlin.test.assertTrue
 
 @WebMvcTest(
     controllers = [
-        AuthController::class,
+        InternalAuthController::class,
         UserController::class,
         SubscriptionController::class,
         ChannelBindingController::class,
@@ -75,6 +77,7 @@ import kotlin.test.assertTrue
 @DisplayName("GlobalExceptionHandler")
 class GlobalExceptionHandlerTest @Autowired constructor(
     private val mockMvc: MockMvc,
+    private val exchangeLoginCodeUseCase: FakeExchangeLoginCodeUseCase,
     private val refreshTokenUseCase: FakeRefreshTokenUseCase,
     private val registerSubscriptionUseCase: FakeRegisterSubscriptionUseCase,
     private val updateSubscriptionUseCase: FakeUpdateSubscriptionUseCase,
@@ -86,6 +89,7 @@ class GlobalExceptionHandlerTest @Autowired constructor(
 
     @BeforeEach
     fun setUp() {
+        exchangeLoginCodeUseCase.exception = null
         refreshTokenUseCase.exception = null
         registerSubscriptionUseCase.exception = null
         updateSubscriptionUseCase.exception = null
@@ -295,7 +299,7 @@ class GlobalExceptionHandlerTest @Autowired constructor(
         fun handleInvalidToken() {
             refreshTokenUseCase.exception = InvalidTokenException()
 
-            val response = mockMvc.post("/api/v1/auth/token/refresh") {
+            val response = mockMvc.post("/api/v1/internal/auth/token/refresh") {
                 contentType = MediaType.APPLICATION_JSON
                 content = refreshTokenBody()
             }.andExpect {
@@ -308,6 +312,25 @@ class GlobalExceptionHandlerTest @Autowired constructor(
                 message = "유효하지 않은 토큰입니다"
             )
         }
+
+        @Test
+        @DisplayName("유효하지 않은 로그인 코드 예외는 401 응답으로 변환한다")
+        fun handleInvalidLoginCode() {
+            exchangeLoginCodeUseCase.exception = InvalidLoginCodeException()
+
+            val response = mockMvc.post("/api/v1/internal/auth/login-codes/exchange") {
+                contentType = MediaType.APPLICATION_JSON
+                content = """{"code": "login-code", "browserKey": "browser-key"}"""
+            }.andExpect {
+                status { isUnauthorized() }
+            }.andReturn().response
+
+            assertErrorResponse(
+                actual = response.contentAsString,
+                code = "INVALID_LOGIN_CODE",
+                message = "로그인 코드가 유효하지 않습니다"
+            )
+        }
     }
 
     @Nested
@@ -317,7 +340,7 @@ class GlobalExceptionHandlerTest @Autowired constructor(
         @Test
         @DisplayName("요청 검증 실패는 400 응답으로 변환한다")
         fun handleValidationFailure() {
-            val response = mockMvc.post("/api/v1/auth/token/refresh") {
+            val response = mockMvc.post("/api/v1/internal/auth/token/refresh") {
                 contentType = MediaType.APPLICATION_JSON
                 content = """{"refreshToken": ""}"""
             }.andExpect {

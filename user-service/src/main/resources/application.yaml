@@ -71,6 +71,7 @@ kachi:
     ai: ${KACHI_SERVICE_TOKEN_HASH_AI:}
     routing: ${KACHI_SERVICE_TOKEN_HASH_ROUTING:}
     worker: ${KACHI_SERVICE_TOKEN_HASH_WORKER:}
+    gateway: ${KACHI_SERVICE_TOKEN_HASH_GATEWAY:}
     telegram-binding: ${KACHI_SERVICE_TOKEN_HASH_TELEGRAM_BINDING:}
   oauth2:
     success-redirect-uri: ${KACHI_OAUTH2_SUCCESS_REDIRECT_URI}

@@ -34,6 +34,7 @@ class ServiceTokenHashPropertiesTest {
                 ServiceCaller.AI to listOf(hash('b'), hash('f')),
                 ServiceCaller.ROUTING to listOf(hash('c')),
                 ServiceCaller.WORKER to listOf(hash('d')),
+                ServiceCaller.GATEWAY to listOf(hash('9')),
                 ServiceCaller.TELEGRAM_BINDING to listOf(hash('e'))
             ),
             hashes
@@ -41,7 +42,7 @@ class ServiceTokenHashPropertiesTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = ["COLLECTOR", "AI", "ROUTING", "WORKER"])
+    @ValueSource(strings = ["COLLECTOR", "AI", "ROUTING", "WORKER", "GATEWAY"])
     @DisplayName("부르는 서비스의 해시가 없으면 기동하지 않는다")
     fun rejectMissingHash(caller: String) {
         assertRejected(ServiceTokenHashProperties.MISSING_MESSAGE, VARIABLES - "KACHI_SERVICE_TOKEN_HASH_$caller")
@@ -112,6 +113,7 @@ class ServiceTokenHashPropertiesTest {
             "KACHI_SERVICE_TOKEN_HASH_AI" to hash('b'),
             "KACHI_SERVICE_TOKEN_HASH_ROUTING" to hash('c'),
             "KACHI_SERVICE_TOKEN_HASH_WORKER" to hash('d'),
+            "KACHI_SERVICE_TOKEN_HASH_GATEWAY" to hash('9'),
             "KACHI_SERVICE_TOKEN_HASH_TELEGRAM_BINDING" to hash('e')
         )
 
