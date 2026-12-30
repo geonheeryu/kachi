@@ -57,14 +57,14 @@ class KachiCluster private constructor() : AutoCloseable {
         infrastructure.start()
         Testcontainers.exposeHostPorts(news.port, googleOAuth.port, llm.port, teiEmbedding.port, teiReranker.port)
 
-        val userServiceUrl = KachiServiceContainer.urlInNetwork("user-service", USER_SERVICE_PORT)
+        val userServiceUrl = KachiServiceContainer.urlInNetwork(USER_SERVICE, USER_SERVICE_PORT)
         gateway = service(
             module = "gateway",
             port = 8088,
             environment = commonEnvironment() + mapOf(
                 "GATEWAY_REDIS_PASSWORD" to KachiInfrastructure.GATEWAY_REDIS_PASSWORD,
                 "KACHI_USER_SERVICE_BASE_URL" to userServiceUrl,
-                "KACHI_NOTIFICATION_SERVICE_BASE_URL" to KachiServiceContainer.urlInNetwork("notification-service", NOTIFICATION_SERVICE_PORT),
+                "KACHI_NOTIFICATION_SERVICE_BASE_URL" to KachiServiceContainer.urlInNetwork(NOTIFICATION_SERVICE, NOTIFICATION_SERVICE_PORT),
                 "KACHI_SERVICE_TOKEN_GATEWAY" to serviceTokens.gateway,
                 // 컨테이너 밖에서 오는 health 확인을 받는 주소
                 "MANAGEMENT_SERVER_ADDRESS" to "0.0.0.0"
@@ -74,15 +74,15 @@ class KachiCluster private constructor() : AutoCloseable {
         gateway.start()
 
         userService = service(
-            module = "user-service",
+            module = USER_SERVICE,
             port = USER_SERVICE_PORT,
             environment = commonEnvironment() + serviceTokens.userServiceEnvironment() + mapOf(
                 "SPRING_DATASOURCE_URL" to infrastructure.mysqlJdbcUrlInNetwork(KachiInfrastructure.MYSQL_DATABASE),
                 "SPRING_DATASOURCE_USERNAME" to KachiInfrastructure.MYSQL_USER,
                 "MYSQL_PASSWORD" to KachiInfrastructure.MYSQL_PASSWORD,
                 "USER_SERVICE_REDIS_PASSWORD" to KachiInfrastructure.USER_SERVICE_REDIS_PASSWORD,
-                // 소셜 로그인 뒤에 브라우저를 보내는 주소
-                "KACHI_GATEWAY_PUBLIC_URL" to gateway.baseUrl,
+                // 소셜 로그인 뒤에 브라우저를 보내는 주소(user-service가 http로 받는 host는 localhost뿐)
+                "KACHI_GATEWAY_PUBLIC_URL" to "http://localhost:${gateway.getMappedPort(gateway.port)}",
                 "KACHI_JWT_PRIVATE_KEY" to generatePrivateKey(),
                 "KACHI_OAUTH2_COOKIE_SECRET" to generateSecret(),
                 // 인가 주소는 브라우저 역할의 테스트 JVM이, 나머지 둘은 컨테이너가 부르는 주소
@@ -163,7 +163,7 @@ class KachiCluster private constructor() : AutoCloseable {
             )
         )
         notificationService = service(
-            module = "notification-service",
+            module = NOTIFICATION_SERVICE,
             port = NOTIFICATION_SERVICE_PORT,
             environment = mongoEnvironment(database = NOTIFICATION_DATABASE) +
                 serviceTokens.notificationServiceEnvironment() +
@@ -232,7 +232,9 @@ class KachiCluster private constructor() : AutoCloseable {
         /** 라운드를 여는 기사 셋으로 격리까지 가는 한 라운드의 제외 상한(기본 3). */
         const val MAX_EXCLUSIONS_PER_ROUND = 1
         private const val ADMIN_TELEGRAM_CHAT_ID = "900000001"
+        private const val USER_SERVICE = "user-service"
         private const val USER_SERVICE_PORT = 8080
+        private const val NOTIFICATION_SERVICE = "notification-service"
         private const val NOTIFICATION_SERVICE_PORT = 8084
         // outbox relay의 initial-delay·fixed-delay(기본 15s·5s)
         private const val RELAY_DELAY = "1s"

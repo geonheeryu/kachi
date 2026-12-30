@@ -1,6 +1,6 @@
 # e2e-test
 
-서비스 여덟 개의 bootJar를 컨테이너로 실행해 기사 수집, story 조립, 요약, 라우팅, 발송 사이클을 끝까지 확인하는 모듈이다. 외부 vendor인 Google News RSS, Google OAuth2, LLM, TEI 추론 서버 둘은 테스트 JVM 안의 stub이 받고, 발송 vendor는 worker의 mock sender다. 다른 모듈은 이 모듈에 의존하지 않고, 이 모듈은 각 서비스의 bootJar와 계약 모듈만 사용한다.
+서비스 여덟 개의 bootJar를 컨테이너로 실행해 기사 수집, story 조립, 요약, 라우팅, 발송 사이클을 끝까지 확인하는 모듈이다. 외부 vendor인 Google News RSS, Google OAuth2, LLM, TEI 추론 서버 둘은 테스트 JVM 안의 stub이 받고, 발송 vendor는 worker의 mock sender다. 다른 모듈은 이 모듈에 의존하지 않고, 이 모듈은 각 서비스의 bootJar, 계약 모듈, `web` 모듈의 화면 시험(`web/cycle/`)만 사용한다.
 
 ## 실행
 
@@ -35,7 +35,7 @@
 
 ## 사용자 가입과 로그인
 
-모든 시나리오의 사용자는 Google OAuth2 stub으로 로그인해 가입한다. `OAuthLoginE2ETest`, `ReceivedNotificationE2ETest`, `DashboardE2ETest`의 `WebBrowser`는 gateway에 접속해 세션 쿠키와 CSRF token으로 요청한다.
+모든 시나리오의 사용자는 Google OAuth2 stub으로 로그인해 가입한다. 브라우저의 요청을 일으키는 시나리오는 gateway에 접속한다. `BrowserCycleE2ETest`는 설치된 Chrome으로 로그인하고, `OAuthLoginE2ETest`, `ReceivedNotificationE2ETest`, `DashboardE2ETest`는 `WebBrowser`가 세션 쿠키와 CSRF token으로 요청한다.
 
 사용자로 부르는 그 밖의 요청은 user-service가 발급한 access token을 쓴다. `OAuthLoginBrowser`가 gateway의 역할도 해, 브라우저 난수의 해시를 콜백에 싣고 받은 로그인 코드를 토큰으로 바꾼다. 토큰의 서명, claim, 발급 순서가 바뀌어도 테스트가 따로 흉내 낼 것이 없다.
 
