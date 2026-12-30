@@ -1,4 +1,4 @@
-# push와 PR마다 ubuntu 러너에서 `./gradlew test`와 `./gradlew :e2e-test:e2eTest`를 따로 실행한다. Testcontainers는 러너에 설치된 Docker를 사용한다. realTest는 실행하지 않는다.
+# push와 PR마다 ubuntu 러너에서 `./gradlew test`(화면 시험 먼저)와 `./gradlew :e2e-test:e2eTest`를 따로 실행한다. Testcontainers는 러너에 설치된 Docker를 사용한다. realTest는 실행하지 않는다.
 # harness job은 하네스 스크립트의 단위 테스트(scripts/harness/tests)와 문서 검사(check_docs.py)를 실행한다.
 name: ci
 on:
@@ -32,7 +32,10 @@ jobs:
           node-version-file: web/.nvmrc
           cache: npm
           cache-dependency-path: web/package-lock.json
-      - run: ./gradlew test --continue
+      # 컨테이너 시험보다 먼저(컨테이너가 지워질 때로 보이는 시점에 Chrome이 localhost 요청을 ERR_NETWORK_CHANGED로 끊음)
+      - run: ./gradlew :web:test --continue
+      - if: ${{ !cancelled() }}
+        run: ./gradlew test --continue -x :web:test
       - if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
