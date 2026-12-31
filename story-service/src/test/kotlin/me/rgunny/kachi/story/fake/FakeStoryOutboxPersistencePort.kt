@@ -5,6 +5,7 @@ import java.time.temporal.ChronoUnit
 import me.rgunny.kachi.story.application.port.outbound.outbox.StoryOutboxPersistencePort
 import me.rgunny.kachi.story.domain.outbox.StoryOutbox
 import me.rgunny.kachi.story.domain.outbox.StoryOutboxClaim
+import me.rgunny.kachi.story.domain.outbox.StoryOutboxEventType
 import me.rgunny.kachi.story.domain.outbox.StoryOutboxId
 import me.rgunny.kachi.story.domain.outbox.StoryOutboxStatus
 
@@ -14,7 +15,7 @@ import me.rgunny.kachi.story.domain.outbox.StoryOutboxStatus
 class FakeStoryOutboxPersistencePort : StoryOutboxPersistencePort {
     val outboxes: MutableMap<StoryOutboxId, StoryOutbox> = linkedMapOf()
 
-    val publishableCalls: MutableList<Pair<Instant, Int>> = mutableListOf()
+    val publishableCalls: MutableList<Triple<StoryOutboxEventType, Instant, Int>> = mutableListOf()
     val staleCalls: MutableList<Pair<Instant, Int>> = mutableListOf()
     val statusCalls: MutableList<Pair<StoryOutboxStatus, Int>> = mutableListOf()
     val claimCalls: MutableList<Triple<StoryOutboxId, String, Instant>> = mutableListOf()
@@ -46,12 +47,12 @@ class FakeStoryOutboxPersistencePort : StoryOutboxPersistencePort {
         return outboxes[id]
     }
 
-    override suspend fun findPublishable(now: Instant, batchSize: Int): List<StoryOutbox> {
-        publishableCalls.add(now to batchSize)
+    override suspend fun findPublishable(eventType: StoryOutboxEventType, now: Instant, batchSize: Int): List<StoryOutbox> {
+        publishableCalls.add(Triple(eventType, now, batchSize))
         callOrder.add(CALL_PUBLISHABLE)
 
         return outboxes.values
-            .filter { it.status == StoryOutboxStatus.PENDING && !it.nextRetryAt.isAfter(now) }
+            .filter { it.status == StoryOutboxStatus.PENDING && it.eventType == eventType && !it.nextRetryAt.isAfter(now) }
             .sortedWith(compareBy({ it.nextRetryAt }, { it.createdAt }))
             .take(batchSize)
     }

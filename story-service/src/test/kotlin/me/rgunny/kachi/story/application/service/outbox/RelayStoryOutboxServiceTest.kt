@@ -13,10 +13,12 @@ import me.rgunny.kachi.story.application.exception.StoryOutboxErrorCode
 import me.rgunny.kachi.story.application.exception.StoryOutboxPublishException
 import me.rgunny.kachi.story.domain.outbox.StoryOutbox
 import me.rgunny.kachi.story.domain.outbox.StoryOutboxClaim
+import me.rgunny.kachi.story.domain.outbox.StoryOutboxEventType
 import me.rgunny.kachi.story.domain.outbox.StoryOutboxStatus
 import me.rgunny.kachi.story.fake.FakeStoryOutboxPersistencePort
 import me.rgunny.kachi.story.fake.FakeStoryOutboxPublisherPort
 import me.rgunny.kachi.story.fixture.StoryTestFixture
+import me.rgunny.kachi.story.support.MutableClock
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
 
@@ -217,8 +219,89 @@ class RelayStoryOutboxServiceTest {
 
         relay(policy = policy)
 
-        assertEquals(listOf(StoryTestFixture.NOW to 7), persistencePort.publishableCalls)
+        assertEquals(StoryOutboxEventType.entries.map { Triple(it, StoryTestFixture.NOW, 7) }, persistencePort.publishableCalls)
         assertEquals(listOf(StoryTestFixture.NOW.minusSeconds(30) to 7), persistencePort.staleCalls)
+    }
+
+    @Test
+    @DisplayName("앞 행의 발행이 오래 걸려도 다음 행은 소유권을 잡은 때의 시각으로 점유한다")
+    fun claimEachRowAtItsOwnTime() = runBlocking {
+        val clock = MutableClock()
+        val publishTime = Duration.ofSeconds(61)
+        persistencePort.store(*Array(2) { outboxOf(StoryOutboxEventType.ARTICLE_ATTACHED, order = it) })
+        publisherPort.onPublish = { clock.advance(publishTime) }
+
+        relay(clock = clock)
+
+        val firstDone = StoryTestFixture.NOW.plus(publishTime)
+        assertEquals(listOf(StoryTestFixture.NOW, firstDone), publisherPort.published.map { claimOf(it).claimedAt })
+        assertEquals(firstDone, persistencePort.finalizeCalls.first().first.publishedAt)
+    }
+
+    @Test
+    @DisplayName("다음 차례는 발행이 실패로 끝난 시각부터 센다")
+    fun scheduleRetryFromFailureTime() = runBlocking {
+        val clock = MutableClock()
+        val publishTime = Duration.ofSeconds(15)
+        persistencePort.store(StoryTestFixture.restoredOutbox())
+        publisherPort.onPublish = { clock.advance(publishTime) }
+        publisherPort.failure = publishException(retryable = true)
+
+        relay(clock = clock)
+
+        assertEquals(
+            StoryTestFixture.NOW.plus(publishTime).plusSeconds(1),
+            persistencePort.finalizeCalls.single().first.nextRetryAt
+        )
+    }
+
+    @Test
+    @DisplayName("한 종류의 발행이 계속 실패해도 다른 종류는 같은 tick에 발행한다")
+    fun publishOtherTypesWhileOneKeepsFailing() = runBlocking {
+        persistencePort.store(
+            *Array(3) { outboxOf(StoryOutboxEventType.ARTICLE_ATTACHED, order = it) },
+            outboxOf(StoryOutboxEventType.MERGED, order = 9)
+        )
+        publisherPort.failuresByType[StoryOutboxEventType.ARTICLE_ATTACHED] = publishException(retryable = true)
+
+        val result = relay(policy = StoryTestFixture.relayPolicy(batchSize = 3))
+
+        assertEquals(1, result.published)
+        assertEquals(StoryOutboxEventType.MERGED, persistencePort.finalizeCalls.last().first.eventType)
+    }
+
+    @Test
+    @DisplayName("다시 시도할 실패가 나온 종류의 남은 행은 소유권을 잡지 않고 다음 tick에 둔다")
+    fun leaveRestOfFailedTypeToNextTick() = runBlocking {
+        val rows = List(3) { outboxOf(StoryOutboxEventType.ARTICLE_ATTACHED, order = it) }
+        persistencePort.store(*rows.toTypedArray())
+        publisherPort.failure = publishException(retryable = true)
+
+        val result = relay()
+
+        assertEquals(1, result.processed)
+        assertEquals(listOf(rows.first().id), persistencePort.claimCalls.map { it.first })
+    }
+
+    @Test
+    @DisplayName("다시 시도할 실패는 확정하지 못해도 그 종류를 멈춘다")
+    fun stopTypeEvenWhenFinalizeFails() = runBlocking {
+        persistencePort.store(*Array(3) { outboxOf(StoryOutboxEventType.ARTICLE_ATTACHED, order = it) })
+        publisherPort.failure = publishException(retryable = true)
+        persistencePort.finalizeResult = false
+
+        relay()
+
+        assertEquals(1, publisherPort.published.size)
+    }
+
+    @Test
+    @DisplayName("다시 보내도 결과가 같은 실패는 같은 종류의 다음 행을 막지 않는다")
+    fun continueAfterDeadOutbox() = runBlocking {
+        persistencePort.store(*Array(3) { outboxOf(StoryOutboxEventType.ARTICLE_ATTACHED, order = it) })
+        publisherPort.failure = publishException(retryable = false)
+
+        assertEquals(3, relay().dead)
     }
 
     @Test
@@ -236,7 +319,7 @@ class RelayStoryOutboxServiceTest {
                 FakeStoryOutboxPersistencePort.CALL_CLAIM,
                 FakeStoryOutboxPersistencePort.CALL_FINALIZE
             ),
-            persistencePort.callOrder
+            persistencePort.callOrder.take(5)
         )
     }
 
@@ -291,6 +374,14 @@ class RelayStoryOutboxServiceTest {
             publisherPort = publisherPort,
             policy = policy,
             clock = clock
+        )
+    }
+
+    private fun outboxOf(eventType: StoryOutboxEventType, order: Int): StoryOutbox {
+        return StoryTestFixture.restoredOutbox(
+            eventType = eventType,
+            eventKey = "${eventType.name}-$order",
+            createdAt = StoryTestFixture.NOW.plusSeconds(order.toLong())
         )
     }
 

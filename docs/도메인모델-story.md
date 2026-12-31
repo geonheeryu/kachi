@@ -213,6 +213,7 @@ _Aggregate Root_
 - 발행해야 할 story 이벤트 1건과 그 발행 상태. `eventType`·`eventKey`·`partitionKey`·`payload`(생성 시점에 계약 JSON으로 고정)·`status`·`retryCount`·`nextRetryAt`·`claim` 등
 - 전이: PENDING -> PUBLISHING(claim) -> PUBLISHED | DEAD, PUBLISHING -> PENDING(재시도), DEAD -> PENDING(운영자 복구). 늦은 결과는 저장소의 claim CAS가 거른다
 - 재시도 횟수에 상한이 없다. 다시 보내도 실패가 그대로인 행만 DEAD가 된다
+- 발행할 행은 이벤트 종류마다 따로 읽는다. 다시 시도할 실패가 나온 종류의 남은 행은 다음 tick으로 넘어가고, 다른 종류는 그대로 발행된다
 
 ### 발행 소유권(StoryOutboxClaim)
 

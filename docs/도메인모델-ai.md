@@ -496,6 +496,7 @@ _Aggregate Root_
 
 - 전이: PENDING -> PUBLISHING(claim) -> PUBLISHED | DEAD, PUBLISHING -> PENDING(재시도), DEAD -> PENDING(운영자 복구). 자동 복구는 두지 않는다.
 - 재시도 횟수에 상한이 없다. 다시 보내도 실패가 그대로인 행만 DEAD가 된다.
+- 발행할 행은 이벤트 종류마다 따로 읽는다. 다시 시도할 실패가 나온 종류의 남은 행은 다음 tick으로 넘어가고, 다른 종류는 그대로 발행된다.
 - 불변이며 전이 메서드는 새 인스턴스를 반환한다.
 - 상태에 맞지 않는 전이 요청은 예외를 던진다.
 - 늦은 결과는 도메인이 아니라 저장소의 CAS가 거른다. finalize는 `claim`을 기대값으로 쓴다.
@@ -513,7 +514,7 @@ _Value Object_
 
 - `AiOutboxId`: _Value Object_. outbox 식별 UUID
 - `AiOutboxStatus`: _Enum_. `PENDING`, `PUBLISHING`, `PUBLISHED`, `DEAD`. PUBLISHED와 DEAD가 종료 상태다
-- `AiOutboxEventType`: _Enum_. `SUMMARY_CREATED`(story 요약 버전), `STORY_SPLIT_REQUESTED`, `STORY_QUARANTINED`
+- `AiOutboxEventType`: _Enum_. `SUMMARY_CREATED`(story 요약 버전), `STORY_SPLIT_REQUESTED`, `STORY_QUARANTINED`, `STORY_ARTICLES_EXCLUDED`
 
 ### 재시도 정책(AiOutboxRetryPolicy)
 

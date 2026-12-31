@@ -3,6 +3,7 @@ package me.rgunny.kachi.ai.application.port.outbound.outbox
 import java.time.Instant
 import me.rgunny.kachi.ai.domain.outbox.AiOutbox
 import me.rgunny.kachi.ai.domain.outbox.AiOutboxClaim
+import me.rgunny.kachi.ai.domain.outbox.AiOutboxEventType
 import me.rgunny.kachi.ai.domain.outbox.AiOutboxId
 import me.rgunny.kachi.ai.domain.outbox.AiOutboxStatus
 
@@ -20,9 +21,9 @@ interface AiOutboxPersistencePort {
     suspend fun findById(id: AiOutboxId): AiOutbox?
 
     /**
-     * 발행할 차례가 된 PENDING 행을 오래된 순으로 읽는다.
+     * 한 종류의 발행할 차례가 된 PENDING 행을 오래된 순으로 읽는 함수.
      */
-    suspend fun findPublishable(now: Instant, batchSize: Int): List<AiOutbox>
+    suspend fun findPublishable(eventType: AiOutboxEventType, now: Instant, batchSize: Int): List<AiOutbox>
 
     /**
      * [threshold]보다 오래 PUBLISHING에 머문 행을 읽는다. 발행 도중 죽은 인스턴스가 남긴 행이다.

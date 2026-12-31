@@ -10,6 +10,7 @@ import me.rgunny.kachi.story.application.port.outbound.outbox.StoryOutboxPersist
 import me.rgunny.kachi.story.application.port.outbound.outbox.StoryOutboxPublisherPort
 import me.rgunny.kachi.story.domain.outbox.StoryOutbox
 import me.rgunny.kachi.story.domain.outbox.StoryOutboxClaim
+import me.rgunny.kachi.story.domain.outbox.StoryOutboxEventType
 import me.rgunny.kachi.story.domain.outbox.StoryOutboxStatus
 import org.slf4j.LoggerFactory
 
@@ -32,7 +33,7 @@ class RelayStoryOutboxService(
 ) : RelayStoryOutboxUseCase {
 
     override suspend fun relay(): RelayStoryOutboxResult {
-        // 1. 조회 기준과 전이 시각을 한 tick 안에서 일치시키기 위해 시작 시각을 한 번만 읽는다.
+        // 1. 회수와 발행 대상을 고르는 기준은 tick의 시작 시각이다.
         val now = Instant.now(clock)
 
         // 2. 발행 중에 멈춘 인스턴스가 남긴 행을 먼저 회수한다.
@@ -42,22 +43,14 @@ class RelayStoryOutboxService(
             batchSize = policy.batchSize
         ).mapNotNull { recoverStale(it, now) }
 
-        // 3. 발행할 차례가 된 행의 소유권을 잡고 내보낸다.
+        // 3. 이벤트 종류마다 발행할 차례가 된 행의 소유권을 잡고 내보낸다.
         // 소유권을 잡은 행은 확정에 실패하더라도 이번 tick이 다룬 행으로 센다.
-        var claimedCount = 0
-        val finalized = outboxPersistencePort.findPublishable(
-            now = now,
-            batchSize = policy.batchSize
-        ).mapNotNull { outbox ->
-            val claimed = claim(outbox, now) ?: return@mapNotNull null
-            claimedCount += 1
-
-            publish(claimed, now)
-        }
+        val attempts = StoryOutboxEventType.entries.flatMap { publishDue(it, now) }
+        val finalized = attempts.filterNotNull()
 
         // 4. 완료 시각은 발행이 모두 끝난 뒤의 시각이다. tick이 오래 걸리면 시작 시각과 크게 벌어진다.
         return RelayStoryOutboxResult(
-            processed = claimedCount + recovered.size,
+            processed = attempts.size + recovered.size,
             published = finalized.count { it.status == StoryOutboxStatus.PUBLISHED },
             retried = finalized.count { it.status == StoryOutboxStatus.PENDING },
             dead = finalized.count { it.status == StoryOutboxStatus.DEAD },
@@ -89,13 +82,32 @@ class RelayStoryOutboxService(
     }
 
     /**
+     * 한 종류의 차례가 된 행을 내보내고, 소유권을 잡은 행마다 확정한 결과를 모으는 함수(확정하지 못한 행은 null).
+     *
+     * topic은 종류마다 다르고, 다시 시도할 실패는 그 종류 전체의 문제로 본다.
+     */
+    private suspend fun publishDue(eventType: StoryOutboxEventType, now: Instant): List<StoryOutbox?> {
+        val attempts = mutableListOf<StoryOutbox?>()
+
+        for (outbox in outboxPersistencePort.findPublishable(eventType, now, policy.batchSize)) {
+            val claimed = claim(outbox) ?: continue
+            val published = publish(claimed)
+            attempts.add(catchingRow(claimed) { finalize(published, claimOf(claimed)) })
+
+            if (published.status == StoryOutboxStatus.PENDING) break
+        }
+
+        return attempts
+    }
+
+    /**
      * 저장소의 조건부 쓰기로 소유권을 잡는다.
      *
      * null은 다른 인스턴스가 먼저 잡았거나 조회 이후 차례가 바뀌었다는 뜻이며, 이 행은 이번 tick에서 다루지 않는다.
      */
-    private suspend fun claim(outbox: StoryOutbox, now: Instant): StoryOutbox? {
+    private suspend fun claim(outbox: StoryOutbox): StoryOutbox? {
         return catchingRow(outbox) {
-            val claimed = outboxPersistencePort.claimPublishing(outbox.id, policy.publisherId, now)
+            val claimed = outboxPersistencePort.claimPublishing(outbox.id, policy.publisherId, Instant.now(clock))
             if (claimed == null) {
                 log.debug("Skipping outbox already taken by another relay: id={}", outbox.id.value)
             }
@@ -105,12 +117,10 @@ class RelayStoryOutboxService(
     }
 
     /**
-     * 소유권을 잡은 행을 내보내고 그 결과를 확정한다.
-     *
-     * 발행 실패는 예외로 올리지 않고 재시도 예약이나 DEAD 전이로 바꿔 저장한다. 코루틴 취소만 그대로 전파한다.
+     * 소유권을 잡은 행을 내보내고 그 결과로 전이한 행을 만드는 함수.
      */
-    private suspend fun publish(outbox: StoryOutbox, now: Instant): StoryOutbox? {
-        val next = try {
+    private suspend fun publish(outbox: StoryOutbox): StoryOutbox {
+        return try {
             publisherPort.publish(outbox)
             log.info(
                 "Published outbox event: id={}, type={}, eventKey={}, retryCount={}",
@@ -120,17 +130,16 @@ class RelayStoryOutboxService(
                 outbox.retryCount
             )
 
-            outbox.markPublished(now)
+            outbox.markPublished(Instant.now(clock))
         } catch (error: CancellationException) {
             throw error
         } catch (error: Exception) {
-            failed(outbox, error, now)
+            failed(outbox, error)
         }
-
-        return catchingRow(outbox) { finalize(next, claimOf(outbox)) }
     }
 
-    private fun failed(outbox: StoryOutbox, error: Exception, now: Instant): StoryOutbox {
+    private fun failed(outbox: StoryOutbox, error: Exception): StoryOutbox {
+        val now = Instant.now(clock)
         val reason = reasonOf(error)
 
         if (error is StoryOutboxPublishException && !error.retryable) {

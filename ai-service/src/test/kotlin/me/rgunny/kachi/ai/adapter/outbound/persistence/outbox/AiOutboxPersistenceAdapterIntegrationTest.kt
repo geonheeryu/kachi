@@ -117,7 +117,7 @@ class AiOutboxPersistenceAdapterIntegrationTest : PersistenceAdapterIntegrationT
             val earlier = save(eventKey = "earlier", nextRetryAt = now, createdAt = now)
             val first = save(eventKey = "first", nextRetryAt = now.minusSeconds(30), createdAt = now.plusSeconds(20))
 
-            val publishable = adapter.findPublishable(now = now, batchSize = 10)
+            val publishable = adapter.findPublishable(AiOutboxEventType.SUMMARY_CREATED, now, batchSize = 10)
 
             assertEquals(listOf(first.id, earlier.id, later.id), publishable.map { it.id })
         }
@@ -128,7 +128,7 @@ class AiOutboxPersistenceAdapterIntegrationTest : PersistenceAdapterIntegrationT
             save(eventKey = "a", nextRetryAt = now)
             save(eventKey = "b", nextRetryAt = now)
 
-            assertEquals(1, adapter.findPublishable(now = now, batchSize = 1).size)
+            assertEquals(1, adapter.findPublishable(AiOutboxEventType.SUMMARY_CREATED, now, batchSize = 1).size)
         }
 
         @Test
@@ -139,7 +139,31 @@ class AiOutboxPersistenceAdapterIntegrationTest : PersistenceAdapterIntegrationT
             save(eventKey = "published", status = AiOutboxStatus.PUBLISHED, publishedAt = now)
             save(eventKey = "dead", status = AiOutboxStatus.DEAD, lastError = "broker down")
 
-            assertTrue(adapter.findPublishable(now = now, batchSize = 10).isEmpty())
+            assertTrue(adapter.findPublishable(AiOutboxEventType.SUMMARY_CREATED, now, batchSize = 10).isEmpty())
+        }
+
+        @Test
+        @DisplayName("요청한 종류의 행만 읽는다")
+        fun findOnlyRequestedType() = runBlocking {
+            save(eventKey = "other", eventType = AiOutboxEventType.STORY_QUARANTINED, nextRetryAt = now.minusSeconds(30))
+            val requested = save(eventKey = "requested")
+
+            val publishable = adapter.findPublishable(AiOutboxEventType.SUMMARY_CREATED, now, batchSize = 1)
+
+            assertEquals(listOf(requested.id), publishable.map { it.id })
+        }
+
+        @Test
+        @DisplayName("index로 찾고 읽은 뒤 정렬하지 않는다")
+        fun useIndex() = runBlocking {
+            val indexes = MongoIndexes(mongoTemplate)
+            val query = publishableQuery(AiOutboxEventType.SUMMARY_CREATED, now, batchSize = 10)
+
+            assertEquals(
+                setOf("ix_ai_outbox_status_event_type_next_retry_at_created_at"),
+                indexes.chosenFor(AiOutboxMongoDocument::class, query).toSet()
+            )
+            assertFalse("SORT" in indexes.stagesFor(AiOutboxMongoDocument::class, query))
         }
     }
 
@@ -418,7 +442,7 @@ class AiOutboxPersistenceAdapterIntegrationTest : PersistenceAdapterIntegrationT
     inner class Indexes {
 
         @Test
-        @DisplayName("collection에 outbox index 4개가 만들어진다")
+        @DisplayName("collection에 선언한 outbox index가 모두 만들어진다")
         fun createDeclaredIndexes() {
             val indexNames = mongoTemplate.indexOps(AiOutboxMongoDocument::class.java)
                 .indexInfo
@@ -432,6 +456,7 @@ class AiOutboxPersistenceAdapterIntegrationTest : PersistenceAdapterIntegrationT
                     listOf(
                         "ux_ai_outbox_event_key",
                         "ix_ai_outbox_status_next_retry_at",
+                        "ix_ai_outbox_status_event_type_next_retry_at_created_at",
                         "ix_ai_outbox_status_claimed_at",
                         "ix_ai_outbox_status_created_at"
                     )
@@ -447,6 +472,7 @@ class AiOutboxPersistenceAdapterIntegrationTest : PersistenceAdapterIntegrationT
      */
     private suspend fun save(
         eventKey: String,
+        eventType: AiOutboxEventType = AiOutboxEventType.SUMMARY_CREATED,
         status: AiOutboxStatus = AiOutboxStatus.PENDING,
         nextRetryAt: Instant = now,
         createdAt: Instant = now,
@@ -456,6 +482,7 @@ class AiOutboxPersistenceAdapterIntegrationTest : PersistenceAdapterIntegrationT
     ): AiOutbox {
         return adapter.save(
             AiTestFixture.restoredOutbox(
+                eventType = eventType,
                 eventKey = eventKey,
                 status = status,
                 nextRetryAt = nextRetryAt,
