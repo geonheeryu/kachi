@@ -10,6 +10,7 @@ import me.rgunny.kachi.ai.application.port.outbound.story.AiStoryPersistencePort
 import me.rgunny.kachi.ai.application.port.outbound.story.model.StoryArticleChange
 import me.rgunny.kachi.ai.application.port.outbound.story.model.StoryArticleChanges
 import me.rgunny.kachi.ai.application.port.outbound.story.model.StoryChange
+import me.rgunny.kachi.ai.application.port.outbound.summary.StorySummaryMetricsPort
 import me.rgunny.kachi.ai.application.service.story.MergedStoryResolver
 import me.rgunny.kachi.ai.domain.story.SummarySchedulePolicy
 import org.slf4j.LoggerFactory
@@ -25,6 +26,7 @@ class RestoreStoryArticleService(
     private val aiStoryPersistencePort: AiStoryPersistencePort,
     private val storyArticleFinder: StoryArticleFinder,
     private val mergedStoryResolver: MergedStoryResolver,
+    private val metrics: StorySummaryMetricsPort,
     private val schedule: SummarySchedulePolicy,
     private val clock: Clock
 ) : RestoreStoryArticleUseCase {
@@ -54,6 +56,7 @@ class RestoreStoryArticleService(
                 )
             )
             if (saved) {
+                metrics.recordRestoration()
                 log.info(
                     "Story article restored: newsId={}, storyId={}, seq={}, reason={}, excludedAt={}",
                     restored.newsId,

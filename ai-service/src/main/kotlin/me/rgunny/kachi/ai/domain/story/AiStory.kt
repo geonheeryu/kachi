@@ -63,6 +63,10 @@ class AiStory private constructor(
     val quarantined: Boolean
         get() = quarantinedAt != null
 
+    /** 열린 라운드에 묶음을 반영한 초안이 있는지. */
+    val drafted: Boolean
+        get() = round?.draft != null
+
     /**
      * 알리지 않은 제외 기사를 지금 알려야 하는지.
      *

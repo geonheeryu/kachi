@@ -11,6 +11,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.time.withTimeoutOrNull
+import me.rgunny.kachi.ai.adapter.monitoring.StorySummaryMetrics
 import me.rgunny.kachi.ai.application.port.inbound.summary.SummarizeDueStoryUseCase
 import me.rgunny.kachi.ai.application.port.inbound.summary.model.StorySummaryOutcome
 import org.slf4j.LoggerFactory
@@ -27,6 +28,7 @@ import org.springframework.stereotype.Component
 @ConditionalOnProperty(prefix = StorySummaryWorkerSettings.PREFIX, name = ["enabled"], havingValue = "true")
 class StorySummaryWorker(
     private val summarizeDueStoryUseCase: SummarizeDueStoryUseCase,
+    private val metrics: StorySummaryMetrics,
     private val settings: StorySummaryWorkerSettings
 ) : SmartLifecycle {
 
@@ -93,10 +95,13 @@ class StorySummaryWorker(
             } catch (cancellation: CancellationException) {
                 throw cancellation
             } catch (error: Exception) {
+                metrics.recordError()
                 log.error("Story summary worker failed and will retry at the next poll", error)
                 return
-            }
-            if (result == null || result.outcome == StorySummaryOutcome.POSTPONED) {
+            } ?: return
+
+            metrics.recordOutcome(result.outcome)
+            if (result.outcome == StorySummaryOutcome.POSTPONED) {
                 return
             }
         }

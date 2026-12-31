@@ -12,11 +12,13 @@ import me.rgunny.kachi.ai.adapter.outbound.persistence.PersistenceAdapterIntegra
 import me.rgunny.kachi.ai.adapter.outbound.persistence.outbox.AiOutboxMongoDocument
 import me.rgunny.kachi.ai.adapter.outbound.persistence.quarantine.StoryQuarantineMongoDocument
 import me.rgunny.kachi.ai.application.port.outbound.story.model.ExcludedArticleCursor
+import me.rgunny.kachi.ai.application.port.outbound.story.model.QuarantinedStories
 import me.rgunny.kachi.ai.application.port.outbound.story.model.RecordStoryArticleOutcome
 import me.rgunny.kachi.ai.application.port.outbound.story.model.StoryArticleChange
 import me.rgunny.kachi.ai.application.port.outbound.story.model.StoryArticleChanges
 import me.rgunny.kachi.ai.application.port.outbound.story.model.StoryChange
 import me.rgunny.kachi.ai.application.port.outbound.story.model.StoryMerge
+import me.rgunny.kachi.ai.application.port.outbound.story.model.WaitingArticles
 import me.rgunny.kachi.ai.domain.keyword.AiKeyword
 import me.rgunny.kachi.ai.domain.outbox.AiOutbox
 import me.rgunny.kachi.ai.domain.quarantine.StoryQuarantine
@@ -107,7 +109,7 @@ class AiStoryPersistenceAdapterIntegrationTest : PersistenceAdapterIntegrationTe
         }
 
         @Test
-        @DisplayName("같은 newsId는 DUPLICATED, 있는 story의 open은 STORY_CHANGED다")
+        @DisplayName("같은 newsId는 놓인 story에 따라 DUPLICATED와 IN_OTHER_STORY, 있는 story의 open은 STORY_CHANGED다")
         fun classifyDuplicates() = runBlocking {
             articleAdapter.openStory(AiTestFixture.aiStory(), AiTestFixture.storyArticle())
 
@@ -115,12 +117,17 @@ class AiStoryPersistenceAdapterIntegrationTest : PersistenceAdapterIntegrationTe
                 AiTestFixture.aiStory(storyId = AiTestFixture.OTHER_STORY_ID),
                 AiTestFixture.storyArticle()
             )
+            val inOtherStory = articleAdapter.openStory(
+                AiTestFixture.aiStory(storyId = AiTestFixture.OTHER_STORY_ID),
+                AiTestFixture.storyArticle(storyId = AiTestFixture.OTHER_STORY_ID)
+            )
             val storyChanged = articleAdapter.openStory(
                 AiTestFixture.aiStory(),
                 AiTestFixture.storyArticle(newsId = newsId(9))
             )
 
             assertEquals(RecordStoryArticleOutcome.DUPLICATED, duplicated)
+            assertEquals(RecordStoryArticleOutcome.IN_OTHER_STORY, inOtherStory)
             assertEquals(RecordStoryArticleOutcome.STORY_CHANGED, storyChanged)
         }
 
@@ -379,6 +386,37 @@ class AiStoryPersistenceAdapterIntegrationTest : PersistenceAdapterIntegrationTe
         }
 
         @Test
+        @DisplayName("밀린 시간은 예정 시각이 지난 뒤에 기사가 붙은 story면 기사가 붙은 때부터 잰다")
+        fun measureDueLagFromArrival() = runBlocking {
+            assertNull(storyAdapter.findOldestDueSince(now))
+            val summarizedAt = now.minus(Duration.ofHours(5))
+            val quiet = AiTestFixture.summarized(AiTestFixture.aiStory(attachedAt = summarizedAt, now = summarizedAt), summarizedAt)
+                .accept(snapshot = null, attachedAt = now, schedule = schedule, now = now)
+            storyAdapter.save(quiet)
+
+            assertEquals(true, quiet.summaryDueAt?.isBefore(now.minus(Duration.ofHours(1))))
+            assertEquals(now, storyAdapter.findOldestDueSince(now))
+
+            val late = now.minus(Duration.ofMinutes(10))
+            storyAdapter.save(dueStory(AiTestFixture.OTHER_STORY_ID, late))
+
+            assertEquals(late, storyAdapter.findOldestDueSince(now))
+        }
+
+        @Test
+        @DisplayName("맡은 시한이 남은 story와 격리된 story는 밀린 시간을 재지 않는다")
+        fun skipHeldStoryInDueLag() = runBlocking {
+            val due = now.minus(Duration.ofMinutes(10))
+            storyAdapter.save(
+                dueStory(AiTestFixture.STORY_ID, due).claimBy(AiTestFixture.summaryClaim(expiresAt = now.plusSeconds(1)), now)
+            )
+            storyAdapter.save(AiTestFixture.quarantined(dueStory(AiTestFixture.OTHER_STORY_ID, due)))
+
+            assertNull(storyAdapter.findOldestDueSince(now))
+            assertEquals(due, storyAdapter.findOldestDueSince(now.plusSeconds(1)))
+        }
+
+        @Test
         @DisplayName("summaryDueAt index를 쓴다")
         fun useSummaryDueIndex() = runBlocking {
             storyAdapter.save(dueStory(AiTestFixture.STORY_ID, now))
@@ -453,6 +491,65 @@ class AiStoryPersistenceAdapterIntegrationTest : PersistenceAdapterIntegrationTe
             val chosen = indexes.chosenFor(AiStoryMongoDocument::class, oldestPendingQuery())
 
             assertEquals(listOf("ix_stories_oldest_pending_at"), chosen)
+        }
+    }
+
+    @Nested
+    @DisplayName("대기 현황 집계")
+    inner class Backlog {
+
+        private val earlier = now.minus(Duration.ofMinutes(5))
+
+        @Test
+        @DisplayName("격리된 story의 수, 가장 이른 격리 시각, 묶인 기사 수를 센다")
+        fun measureQuarantined() = runBlocking {
+            assertEquals(QuarantinedStories.NONE, storyAdapter.measureQuarantined())
+            val twoPending = AiTestFixture.aiStory().accept(null, now, AiTestFixture.SCHEDULE, now)
+            storyAdapter.save(AiTestFixture.quarantined(twoPending, now))
+            storyAdapter.save(AiTestFixture.quarantined(AiTestFixture.aiStory(storyId = AiTestFixture.OTHER_STORY_ID), earlier))
+            storyAdapter.save(AiTestFixture.aiStory(storyId = StoryId.of(newsId(9))))
+
+            assertEquals(
+                QuarantinedStories(count = 2, oldestQuarantinedAt = earlier, pendingArticleCount = 3),
+                storyAdapter.measureQuarantined()
+            )
+        }
+
+        @Test
+        @DisplayName("분리 응답을 기다리는 기사와 확인하지 않은 제외 기사를 가장 이른 시각과 함께 센다")
+        fun measureArticles() = runBlocking {
+            assertEquals(WaitingArticles(count = 0, oldestSince = null), articleAdapter.measureSplitPending())
+            saveArticles(
+                AiTestFixture.storyArticle(newsId = newsId(1), seq = 1).awaitSplit(AiTestFixture.SPLIT_REQUEST_ID, now),
+                AiTestFixture.storyArticle(newsId = newsId(2), seq = 2).awaitSplit("other:2", earlier),
+                AiTestFixture.storyArticle(newsId = newsId(3), seq = 3).exclude(AiTestFixture.articleExclusion(earlier)),
+                AiTestFixture.storyArticle(newsId = newsId(4), seq = 4).exclude(ArticleExclusion.manual(now)),
+                AiTestFixture.storyArticle(newsId = newsId(5), seq = 5)
+            )
+
+            assertEquals(WaitingArticles(count = 2, oldestSince = earlier), articleAdapter.measureSplitPending())
+            assertEquals(WaitingArticles(count = 1, oldestSince = earlier), articleAdapter.measureUnreviewedExclusions())
+        }
+
+        @Test
+        @DisplayName("집계마다 대상만 든 index를 쓴다")
+        fun useBacklogIndexes() = runBlocking {
+            storyAdapter.save(AiTestFixture.aiStory())
+            saveArticles(AiTestFixture.storyArticle(newsId = newsId(1), seq = 1))
+            val indexes = MongoIndexes(mongoTemplate)
+
+            assertEquals(
+                listOf("ix_stories_quarantined_at"),
+                indexes.chosenFor(AiStoryMongoDocument::class, Query(quarantinedCriteria()))
+            )
+            assertEquals(
+                listOf("ix_story_articles_split_pending"),
+                indexes.chosenFor(AiStoryArticleMongoDocument::class, splitPendingQuery())
+            )
+            assertEquals(
+                listOf("ix_story_articles_excluded"),
+                indexes.chosenFor(AiStoryArticleMongoDocument::class, unreviewedQuery())
+            )
         }
     }
 

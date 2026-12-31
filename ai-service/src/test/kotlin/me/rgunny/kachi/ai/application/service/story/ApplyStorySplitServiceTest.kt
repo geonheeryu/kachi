@@ -12,6 +12,7 @@ import me.rgunny.kachi.ai.application.exception.StoryArticleNotRecordedException
 import me.rgunny.kachi.ai.application.exception.StoryRecordConflictException
 import me.rgunny.kachi.ai.application.port.inbound.story.model.ApplyStorySplitCommand
 import me.rgunny.kachi.ai.application.port.outbound.outbox.model.StoryArticlesExcludedEvent
+import me.rgunny.kachi.ai.application.port.outbound.summary.model.DraftDiscardReason
 import me.rgunny.kachi.ai.domain.keyword.AiKeyword
 import me.rgunny.kachi.ai.domain.story.AiStory
 import me.rgunny.kachi.ai.domain.story.AiStoryArticle
@@ -20,6 +21,7 @@ import me.rgunny.kachi.ai.domain.story.PendingArticles
 import me.rgunny.kachi.ai.domain.story.StoryId
 import me.rgunny.kachi.ai.fake.FakeAiOutboxEventSerializer
 import me.rgunny.kachi.ai.fake.InMemoryStoryStore
+import me.rgunny.kachi.ai.fake.RecordingStorySummaryMetrics
 import me.rgunny.kachi.ai.fixture.AiTestFixture
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
@@ -32,12 +34,14 @@ class ApplyStorySplitServiceTest {
     private val origin = AiTestFixture.STORY_ID
     private val newStory = AiTestFixture.OTHER_STORY_ID
     private val store = InMemoryStoryStore()
+    private val metrics = RecordingStorySummaryMetrics()
     private val serializer = FakeAiOutboxEventSerializer()
     private val service = ApplyStorySplitService(
         aiStoryPersistencePort = store,
         aiStoryArticlePersistencePort = store,
         mergedStoryResolver = MergedStoryResolver(store),
         excludedArticleNotifier = ExcludedArticleNotifier(store, serializer),
+        metrics = metrics,
         schedule = schedule,
         clock = AiTestFixture.CLOCK
     )
@@ -90,6 +94,7 @@ class ApplyStorySplitServiceTest {
 
         assertEquals(newStory, result.storyId)
         assertEquals(2, result.movedCount)
+        assertEquals(0, result.answeredRequestCount)
         assertEquals(listOf(1L, 2L), listOf(article(2).seq, article(4).seq))
         assertEquals(newStory, article(2).storyId)
         assertEquals(2, story(newStory).pendingCount)
@@ -121,6 +126,7 @@ class ApplyStorySplitServiceTest {
         val result = service.apply(command(1))
 
         assertEquals(1, result.movedCount)
+        assertEquals(1, result.answeredRequestCount)
         assertEquals(AiStoryArticleStatus.ACTIVE, article(1).status)
         assertFalse(article(1).split.awaiting)
         assertEquals(1, story(newStory).pendingCount)
@@ -225,9 +231,11 @@ class ApplyStorySplitServiceTest {
         store.stories[origin] = opened
         service.apply(command(3))
         assertEquals(opened.round, story(origin).round)
+        assertTrue(metrics.discardedDrafts.isEmpty())
 
         service.apply(command(2, splitAt = now.plusSeconds(1)))
         assertNull(story(origin).round)
+        assertEquals(listOf(DraftDiscardReason.ARTICLE_MOVED), metrics.discardedDrafts)
         assertEquals(2, story(origin).pendingCount)
         assertEquals(now, story(origin).summaryDueAt)
     }

@@ -3,6 +3,7 @@ package me.rgunny.kachi.ai.adapter.inbound.messaging
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
 import me.rgunny.kachi.ai.adapter.inbound.messaging.exception.InvalidStoryEventMessageException
+import me.rgunny.kachi.ai.adapter.monitoring.StorySplitMetrics
 import me.rgunny.kachi.ai.application.port.inbound.story.ApplyStorySplitUseCase
 import me.rgunny.kachi.ai.application.port.inbound.story.model.ApplyStorySplitCommand
 import me.rgunny.kachi.story.contract.StorySplitEvent
@@ -21,7 +22,8 @@ import tools.jackson.databind.json.JsonMapper
 @Component
 class StorySplitKafkaListener(
     private val applyStorySplitUseCase: ApplyStorySplitUseCase,
-    private val jsonMapper: JsonMapper
+    private val jsonMapper: JsonMapper,
+    private val metrics: StorySplitMetrics
 ) {
 
     @KafkaListener(
@@ -44,6 +46,7 @@ class StorySplitKafkaListener(
         } catch (exception: Exception) {
             throw retrying(command, exception)
         }
+        metrics.recordAccepted(result.answeredRequestCount)
 
         log.info(
             "story split consumed storyId={} newStoryId={} arrivedStoryId={} moved={}",

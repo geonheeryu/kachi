@@ -7,6 +7,7 @@ import me.rgunny.kachi.ai.adapter.outbound.persistence.staleOnWriteConflict
 import me.rgunny.kachi.ai.application.port.outbound.story.AiStoryArticlePersistencePort
 import me.rgunny.kachi.ai.application.port.outbound.story.model.ExcludedArticleCursor
 import me.rgunny.kachi.ai.application.port.outbound.story.model.RecordStoryArticleOutcome
+import me.rgunny.kachi.ai.application.port.outbound.story.model.WaitingArticles
 import me.rgunny.kachi.ai.domain.story.AiStory
 import me.rgunny.kachi.ai.domain.story.AiStoryArticle
 import me.rgunny.kachi.ai.domain.story.AiStoryArticleStatus
@@ -131,6 +132,18 @@ class AiStoryArticlePersistenceAdapter(
             ?: PendingArticles.NONE
     }
 
+    override suspend fun measureSplitPending(): WaitingArticles {
+        val oldest = oldestOf(splitPendingQuery(), "split.requestedAt")
+
+        return WaitingArticles(count = count(splitPendingQuery()), oldestSince = oldest?.split?.requestedAt)
+    }
+
+    override suspend fun measureUnreviewedExclusions(): WaitingArticles {
+        val oldest = oldestOf(unreviewedQuery(), "exclusion.excludedAt")
+
+        return WaitingArticles(count = count(unreviewedQuery()), oldestSince = oldest?.exclusion?.excludedAt)
+    }
+
     override suspend fun findExcluded(
         acknowledged: Boolean,
         after: ExcludedArticleCursor?,
@@ -149,6 +162,17 @@ class AiStoryArticlePersistenceAdapter(
         return mongoTemplate.exists(query, AiStoryArticleMongoDocument::class.java).awaitSingle()
     }
 
+    private suspend fun oldestOf(query: Query, field: String): AiStoryArticleMongoDocument? {
+        return mongoTemplate.findOne(
+            query.with(Sort.by(Sort.Direction.ASC, field)).limit(1),
+            AiStoryArticleMongoDocument::class.java
+        ).awaitSingleOrNull()
+    }
+
+    private suspend fun count(query: Query): Int {
+        return mongoTemplate.count(query, AiStoryArticleMongoDocument::class.java).awaitSingle().toInt()
+    }
+
     private suspend fun find(query: Query): List<AiStoryArticle> {
         return mongoTemplate.find(query, AiStoryArticleMongoDocument::class.java)
             .collectList()
@@ -157,13 +181,17 @@ class AiStoryArticlePersistenceAdapter(
     }
 
     /**
-     * _id 충돌(기사 또는 story)을 기사의 존재로 [RecordStoryArticleOutcome.DUPLICATED]와 [RecordStoryArticleOutcome.STORY_CHANGED]로 가른다.
+     * _id 충돌이 기사와 story 가운데 어느 쪽의 것인지를 저장된 기사로 가르는 함수.
      */
     private suspend fun duplicatedOutcome(article: AiStoryArticle): RecordStoryArticleOutcome {
-        val exists = mongoTemplate.findById(article.newsId, AiStoryArticleMongoDocument::class.java)
-            .awaitSingleOrNull() != null
+        val saved = mongoTemplate.findById(article.newsId, AiStoryArticleMongoDocument::class.java)
+            .awaitSingleOrNull()
 
-        return if (exists) RecordStoryArticleOutcome.DUPLICATED else RecordStoryArticleOutcome.STORY_CHANGED
+        return when (saved?.storyId) {
+            null -> RecordStoryArticleOutcome.STORY_CHANGED
+            article.storyId.value -> RecordStoryArticleOutcome.DUPLICATED
+            else -> RecordStoryArticleOutcome.IN_OTHER_STORY
+        }
     }
 }
 
@@ -184,4 +212,24 @@ internal fun excludedQuery(acknowledged: Boolean, after: ExcludedArticleCursor?,
     return Query(criteria)
         .with(Sort.by(Sort.Direction.DESC, "exclusion.excludedAt", "_id"))
         .limit(limit)
+}
+
+/**
+ * 모든 story에서 분리 응답을 기다리는 기사를 고르는 조회문을 만드는 함수.
+ */
+internal fun splitPendingQuery(): Query {
+    return Query(
+        Criteria.where("status").`is`(AiStoryArticleStatus.SPLIT_PENDING.name)
+            .and("split.requestedAt").ne(null)
+    )
+}
+
+/**
+ * 관리자가 확인하지 않은 제외 기사를 고르는 조회문을 만드는 함수.
+ */
+internal fun unreviewedQuery(): Query {
+    return Query(
+        Criteria.where("status").`is`(AiStoryArticleStatus.EXCLUDED.name)
+            .and("exclusion.acknowledged").`is`(false)
+    )
 }

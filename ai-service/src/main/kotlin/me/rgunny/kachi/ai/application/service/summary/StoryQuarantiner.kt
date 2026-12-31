@@ -7,6 +7,8 @@ import me.rgunny.kachi.ai.application.port.outbound.outbox.model.StoryQuarantine
 import me.rgunny.kachi.ai.application.port.outbound.outbox.model.toOutbox
 import me.rgunny.kachi.ai.application.port.outbound.quarantine.StoryQuarantinePersistencePort
 import me.rgunny.kachi.ai.application.port.outbound.story.AiStoryArticlePersistencePort
+import me.rgunny.kachi.ai.application.port.outbound.summary.StorySummaryMetricsPort
+import me.rgunny.kachi.ai.application.port.outbound.summary.model.DraftDiscardReason
 import me.rgunny.kachi.ai.domain.llm.LlmAttempt
 import me.rgunny.kachi.ai.domain.quarantine.StoryQuarantine
 import me.rgunny.kachi.ai.domain.story.AiStory
@@ -21,7 +23,8 @@ import org.springframework.stereotype.Component
 class StoryQuarantiner(
     private val storyQuarantinePersistencePort: StoryQuarantinePersistencePort,
     private val aiStoryArticlePersistencePort: AiStoryArticlePersistencePort,
-    private val aiOutboxEventSerializer: AiOutboxEventSerializer
+    private val aiOutboxEventSerializer: AiOutboxEventSerializer,
+    private val metrics: StorySummaryMetricsPort
 ) {
 
     /**
@@ -80,6 +83,9 @@ class StoryQuarantiner(
         )
         if (!saved) {
             return null
+        }
+        if (story.drafted) {
+            metrics.recordDiscardedDraft(DraftDiscardReason.STORY_QUARANTINED)
         }
         log.error(
             "Story quarantined: storyId={}, reason={}, articleNewsId={}, excluded={}, pending={}",

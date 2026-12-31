@@ -13,6 +13,8 @@ import me.rgunny.kachi.ai.application.port.outbound.story.AiStoryPersistencePort
 import me.rgunny.kachi.ai.application.port.outbound.story.model.StoryArticleChange
 import me.rgunny.kachi.ai.application.port.outbound.story.model.StoryChange
 import me.rgunny.kachi.ai.application.port.outbound.story.model.StoryMerge
+import me.rgunny.kachi.ai.application.port.outbound.summary.StorySummaryMetricsPort
+import me.rgunny.kachi.ai.application.port.outbound.summary.model.DraftDiscardReason
 import me.rgunny.kachi.ai.domain.story.AiStory
 import me.rgunny.kachi.ai.domain.story.StoryId
 import me.rgunny.kachi.ai.domain.story.StorySnapshot
@@ -30,6 +32,7 @@ class ApplyStoryMergeService(
     private val storyQuarantinePersistencePort: StoryQuarantinePersistencePort,
     private val mergedStoryResolver: MergedStoryResolver,
     private val excludedArticleNotifier: ExcludedArticleNotifier,
+    private val metrics: StorySummaryMetricsPort,
     private val schedule: SummarySchedulePolicy,
     private val clock: Clock
 ) : ApplyStoryMergeUseCase {
@@ -58,6 +61,9 @@ class ApplyStoryMergeService(
                 return@repeat
             }
 
+            if (absorbed?.drafted == true) {
+                metrics.recordDiscardedDraft(DraftDiscardReason.STORY_MERGED)
+            }
             val moved = absorbed?.pendingCount ?: 0
             log.info(
                 "Story merge applied: mergedStoryId={}, storyId={}, movedPending={}, tracked={}",

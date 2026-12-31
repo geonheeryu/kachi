@@ -18,7 +18,7 @@ import org.springframework.data.mongodb.core.query.Query
  * _id는 newsId이며 기사 한 건은 story 하나에만 속한다.
  * seq index는 한 story에서 같은 일련번호가 두 번 매겨지지 않게 한다.
  * status index는 요약할 기사 조회(seq 오름차순)에, title index는 같은 제목의 조회에 쓰인다.
- * excluded index는 제외한 기사의 목록에 쓰인다.
+ * excluded index는 제외한 기사의 목록과 집계에, split pending index는 분리 응답을 기다리는 기사의 집계에 쓰인다.
  */
 @Document(collection = "story_articles")
 @CompoundIndexes(
@@ -40,6 +40,11 @@ import org.springframework.data.mongodb.core.query.Query
         name = "ix_story_articles_excluded",
         def = "{'exclusion.acknowledged': 1, 'exclusion.excludedAt': -1, '_id': -1}",
         partialFilter = "{'status': 'EXCLUDED'}"
+    ),
+    CompoundIndex(
+        name = "ix_story_articles_split_pending",
+        def = "{'split.requestedAt': 1}",
+        partialFilter = "{'status': 'SPLIT_PENDING'}"
     )
 )
 data class AiStoryArticleMongoDocument(

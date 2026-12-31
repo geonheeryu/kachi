@@ -755,19 +755,31 @@ object AiTestFixture {
     }
 
     /**
-     * 기다리는 기사도 격리된 story도 없는 측정값을 만드는 함수.
+     * 기다리는 것이 하나도 없는 측정값을 만드는 함수.
      */
     fun storyBacklog(
         measuredAt: Instant = NOW,
+        oldestDueSince: Instant? = null,
         oldestPendingAt: Instant? = null,
         quarantinedCount: Int = 0,
-        oldestQuarantinedAt: Instant? = null
+        oldestQuarantinedAt: Instant? = null,
+        quarantinedPendingCount: Int = 0,
+        splitPendingCount: Int = 0,
+        oldestSplitRequestedAt: Instant? = null,
+        unreviewedExclusionCount: Int = 0,
+        oldestUnreviewedExclusionAt: Instant? = null
     ): StoryBacklog {
         return StoryBacklog(
             measuredAt = measuredAt,
+            oldestDueSince = oldestDueSince,
             oldestPendingAt = oldestPendingAt,
             quarantinedCount = quarantinedCount,
-            oldestQuarantinedAt = oldestQuarantinedAt
+            oldestQuarantinedAt = oldestQuarantinedAt,
+            quarantinedPendingCount = quarantinedPendingCount,
+            splitPendingCount = splitPendingCount,
+            oldestSplitRequestedAt = oldestSplitRequestedAt,
+            unreviewedExclusionCount = unreviewedExclusionCount,
+            oldestUnreviewedExclusionAt = oldestUnreviewedExclusionAt
         )
     }
 

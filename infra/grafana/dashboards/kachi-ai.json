@@ -123,7 +123,7 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
-      "description": "저장한 요약 버전의 수. 기다리는 기사가 있는데 0이면 모델이 막혔거나 주기 실행이 멈췄다.",
+      "description": "저장한 요약 버전의 수. 기다리는 기사가 있는데 0이면 모델이 막혔거나 요약 워커가 멈췄다.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -266,7 +266,7 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
-      "description": "격리되지 않은 story의 요약되지 않은 기사 가운데 가장 먼저 붙은 것이 기다린 시간. 첫 요약은 기사가 3건 모이거나 10분이 지나면, 다음 요약은 앞 요약에서 30분이 지나고 3건이 모이거나 60분이 지나면 만든다. story가 합쳐지면 두 시간까지 갈 수 있고, 130분을 넘으면 밀린 것이다.",
+      "description": "격리되지 않은 story의 요약되지 않은 기사 가운데 가장 먼저 붙은 것이 기다린 시간. 첫 요약은 기사가 3건 모이거나 10분이 지나면, 다음 요약은 앞 요약에서 30분이 지나고 3건이 모이거나 60분이 지나면 만든다. story가 합쳐지면 두 시간까지 갈 수 있고, 130분을 넘으면 방치된 것이다.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -339,7 +339,7 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
-      "description": "요약에 계속 실패해 멈춘 story의 수. 운영 API로 푼다. 20개가 되면 주기 요약이 한 번에 살피는 20개를 격리된 story가 모두 차지할 수 있다.",
+      "description": "요약에 계속 실패해 멈춘 story의 수. 운영 API로 푼다.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -359,10 +359,6 @@
               {
                 "color": "#fbb315",
                 "value": 1
-              },
-              {
-                "color": "#dc3c3d",
-                "value": 20
               }
             ]
           },
@@ -580,7 +576,7 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
-      "description": "최근 1시간에 끝난 요약 시도. skipped는 요약을 만들지 않고 끝난 것이고 이유는 옆 패널에 있다. 아직 때가 되지 않은 story는 시도하지 않으므로 세지 않는다.",
+      "description": "최근 1시간에 워커가 맡은 story를 내려놓은 까닭. created는 버전을 만든 것, closed는 실을 기사가 없어 버전 없이 끝낸 것, postponed는 일시 실패로 뒤로 미룬 것, yielded는 남은 묶음을 다음 차례로 넘긴 것이다. claim_expired와 claim_lost는 맡은 시한이 지나거나 다른 워커가 이어 맡아 저장하지 않은 것이다.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -634,7 +630,7 @@
           {
             "matcher": {
               "id": "byName",
-              "options": "skipped"
+              "options": "closed"
             },
             "properties": [
               {
@@ -649,14 +645,89 @@
           {
             "matcher": {
               "id": "byName",
-              "options": "failed"
+              "options": "quarantined"
             },
             "properties": [
               {
                 "id": "color",
                 "value": {
                   "mode": "fixed",
-                  "fixedColor": "#dc3c3d"
+                  "fixedColor": "#e76624"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "postponed"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#fbb315"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "yielded"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#00a888"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "claim_expired"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#d28e05"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "claim_lost"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#9887ef"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "error"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#e24d8b"
                 }
               }
             ]
@@ -709,7 +780,7 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
-      "description": "최근 1시간에 실패하거나 건너뛴 시도를 이유로 나눈 수. NO_PENDING은 새 기사가 없는 것, QUARANTINED는 격리된 것, SUPERSEDED는 요약을 저장하는 사이 다른 실행이 그 story를 바꾼 것이다. 하나도 없으면 합계만 0으로 나온다.",
+      "description": "최근 1시간에 LLM에 한 번에 넣은 기사 묶음의 판정. NEW_STORY는 새 기사가 모두 다른 사건이라 분리를 요청한 것이고, 늘면 조립이 다른 사건을 한 story로 묶고 있는 것이다. 분리가 거절된 기사는 다시 NEW_STORY로 판정돼도 DEVELOPMENT로 센다.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -748,7 +819,22 @@
           {
             "matcher": {
               "id": "byName",
-              "options": "합계"
+              "options": "DEVELOPMENT"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#338ced"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "NO_CHANGE"
             },
             "properties": [
               {
@@ -756,6 +842,21 @@
                 "value": {
                   "mode": "fixed",
                   "fixedColor": "#8e8e8e"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "NEW_STORY"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#e76624"
                 }
               }
             ]
@@ -793,24 +894,13 @@
             "uid": "prometheus"
           },
           "editorMode": "code",
-          "expr": "sum by (result, reason) (increase(kachi_ai_story_summary_total{result!=\"created\"}[1h])) > 0",
-          "legendFormat": "{{result}} {{reason}}",
+          "expr": "sum by (kind) (increase(kachi_ai_story_summary_steps_total[1h]))",
+          "legendFormat": "{{kind}}",
           "refId": "A",
-          "range": true
-        },
-        {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
-          },
-          "editorMode": "code",
-          "expr": "sum(increase(kachi_ai_story_summary_total{result!=\"created\"}[1h]))",
-          "legendFormat": "합계",
-          "refId": "B",
           "range": true
         }
       ],
-      "title": "요약하지 않은 이유",
+      "title": "묶음의 판정",
       "type": "timeseries"
     },
     {
@@ -818,7 +908,7 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
-      "description": "DEVELOPMENT는 첫 요약이거나 새 전개라 알림으로 나간다. NO_CHANGE는 알리지 않는다. NEW_STORY는 새 기사가 모두 다른 사건이라 분리를 요청한 것이고, 늘면 조립이 다른 사건을 한 story로 묶고 있는 것이다. 괄호 안은 LLM이 판정한 종류다.",
+      "description": "DEVELOPMENT는 첫 요약이거나 새 전개라 알림으로 나간다. NO_CHANGE는 알리지 않는다. 괄호 안은 LLM이 판정한 종류다.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -1025,7 +1115,7 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
-      "description": "격리되지 않은 story의 요약되지 않은 기사 가운데 가장 먼저 붙은 것이 기다린 시간. 65분 안에서 오르내리는 것이 정상이고, story가 합쳐지면 두 시간까지 갈 수 있다. 계속 늘면 주기 요약의 결과와 모델의 상태를 본다.",
+      "description": "격리되지 않은 story의 요약되지 않은 기사 가운데 가장 먼저 붙은 것이 기다린 시간. 65분 안에서 오르내리는 것이 정상이고, story가 합쳐지면 두 시간까지 갈 수 있다. 계속 늘면 오른쪽의 요약할 시각이 지난 시간과 모델의 상태를 본다.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -1126,7 +1216,7 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
-      "description": "5분마다 도는 실행의 결과. aborted는 쓸 수 있는 모델이 없어 남은 story를 건너뛴 것이다.",
+      "description": "요약할 때가 됐는데 아직 맡은 워커가 없는 story 가운데 가장 오래 지난 것. 워커는 5초마다 살피므로 앞의 요약이 끝나면 0으로 돌아온다. 계속 늘면 워커가 멈췄거나 요약이 느려 밀린 것이다.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -1144,11 +1234,10 @@
               "mode": "none"
             },
             "thresholdsStyle": {
-              "mode": "off"
-            },
-            "axisSoftMax": 2
+              "mode": "dashed"
+            }
           },
-          "unit": "short",
+          "unit": "s",
           "mappings": [],
           "thresholds": {
             "mode": "absolute",
@@ -1156,6 +1245,10 @@
               {
                 "color": "transparent",
                 "value": null
+              },
+              {
+                "color": "#dc3c3d",
+                "value": 600
               }
             ]
           },
@@ -1165,7 +1258,7 @@
           {
             "matcher": {
               "id": "byName",
-              "options": "completed"
+              "options": "지난 시간"
             },
             "properties": [
               {
@@ -1173,66 +1266,6 @@
                 "value": {
                   "mode": "fixed",
                   "fixedColor": "#338ced"
-                }
-              }
-            ]
-          },
-          {
-            "matcher": {
-              "id": "byName",
-              "options": "aborted"
-            },
-            "properties": [
-              {
-                "id": "color",
-                "value": {
-                  "mode": "fixed",
-                  "fixedColor": "#fbb315"
-                }
-              }
-            ]
-          },
-          {
-            "matcher": {
-              "id": "byName",
-              "options": "error"
-            },
-            "properties": [
-              {
-                "id": "color",
-                "value": {
-                  "mode": "fixed",
-                  "fixedColor": "#e24d8b"
-                }
-              }
-            ]
-          },
-          {
-            "matcher": {
-              "id": "byName",
-              "options": "already_running"
-            },
-            "properties": [
-              {
-                "id": "color",
-                "value": {
-                  "mode": "fixed",
-                  "fixedColor": "#8e8e8e"
-                }
-              }
-            ]
-          },
-          {
-            "matcher": {
-              "id": "byName",
-              "options": "lock_unavailable"
-            },
-            "properties": [
-              {
-                "id": "color",
-                "value": {
-                  "mode": "fixed",
-                  "fixedColor": "#9887ef"
                 }
               }
             ]
@@ -1246,7 +1279,6 @@
         "y": 14
       },
       "id": 15,
-      "maxDataPoints": 750,
       "options": {
         "legend": {
           "calcs": [
@@ -1271,13 +1303,13 @@
             "uid": "prometheus"
           },
           "editorMode": "code",
-          "expr": "sum by (result) (increase(kachi_ai_story_summary_run_total[30m]))",
-          "legendFormat": "{{result}}",
+          "expr": "max(kachi_ai_story_summary_due_lag_seconds)",
+          "legendFormat": "지난 시간",
           "refId": "A",
           "range": true
         }
       ],
-      "title": "주기 요약의 실행 결과",
+      "title": "요약할 시각이 지난 시간",
       "type": "timeseries"
     },
     {
@@ -1298,7 +1330,7 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
-      "description": "요약에 계속 실패해 멈춘 story의 수. 늘면 아래 \"호출 실패의 원인\"과 ai-service 로그의 격리 기록을 본다.",
+      "description": "요약에 계속 실패해 멈춘 story와 그 story에 묶여 요약되지 않는 기사의 수. 늘면 아래 \"호출 실패의 원인\"과 ai-service 로그의 격리 기록을 본다.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -1349,6 +1381,21 @@
                 }
               }
             ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "묶인 기사"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#00a888"
+                }
+              }
+            ]
           }
         ]
       },
@@ -1386,6 +1433,17 @@
           "expr": "max(kachi_ai_story_quarantine_count)",
           "legendFormat": "격리",
           "refId": "A",
+          "range": true
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "editorMode": "code",
+          "expr": "max(kachi_ai_story_quarantine_pending_articles)",
+          "legendFormat": "묶인 기사",
+          "refId": "B",
           "range": true
         }
       ],
@@ -1494,7 +1552,7 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
-      "description": "요약 대기와 격리의 값을 DB에서 마지막으로 읽은 뒤 지난 시간. 30초를 크게 넘으면 두 값은 옛 값이다. ai-service 로그의 측정 실패를 본다.",
+      "description": "요약, 격리, 분리 응답, 제외 확인의 대기 현황을 DB에서 마지막으로 읽은 뒤 지난 시간. 30초를 크게 넘으면 그 값들은 옛 값이다. ai-service 로그의 측정 실패를 본다.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -1587,7 +1645,7 @@
           "range": true
         }
       ],
-      "title": "요약 대기와 격리를 마지막으로 읽은 뒤 지난 시간",
+      "title": "요약, 격리, 분리, 제외의 대기 현황을 마지막으로 읽은 뒤 지난 시간",
       "type": "timeseries"
     },
     {
@@ -1597,6 +1655,676 @@
         "w": 24,
         "x": 0,
         "y": 31
+      },
+      "id": 36,
+      "panels": [],
+      "title": "분리와 제외",
+      "type": "row"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "description": "최근 1시간에 받은 응답. accepted는 story-service가 기사를 새 story로 나눈 것, rejected는 거절해 기사가 원래 story로 돌아온 것이고 뒤에 거절 사유가 붙는다. 하나도 없으면 합계만 0으로 나온다.",
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "fillOpacity": 0,
+            "showPoints": "never",
+            "spanNulls": false,
+            "stacking": {
+              "group": "A",
+              "mode": "none"
+            },
+            "thresholdsStyle": {
+              "mode": "off"
+            },
+            "axisSoftMax": 2
+          },
+          "unit": "short",
+          "mappings": [],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "transparent",
+                "value": null
+              }
+            ]
+          },
+          "min": 0
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "합계"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#8e8e8e"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 0,
+        "y": 32
+      },
+      "id": 37,
+      "maxDataPoints": 400,
+      "options": {
+        "legend": {
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ],
+          "displayMode": "table",
+          "placement": "bottom",
+          "showLegend": true,
+          "sortBy": "Max",
+          "sortDesc": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "editorMode": "code",
+          "expr": "sum by (outcome, reason) (increase(kachi_ai_story_split_resolved_total[1h])) > 0",
+          "legendFormat": "{{outcome}} {{reason}}",
+          "refId": "A",
+          "range": true
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "editorMode": "code",
+          "expr": "sum(increase(kachi_ai_story_split_resolved_total[1h]))",
+          "legendFormat": "합계",
+          "refId": "B",
+          "range": true
+        }
+      ],
+      "title": "분리 요청에 온 응답",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "description": "다른 사건으로 판정돼 분리를 요청하고 응답을 기다리는 기사의 수. 이 기사는 응답이 올 때까지 어느 요약에도 실리지 않는다.",
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineInterpolation": "stepAfter",
+            "lineWidth": 2,
+            "fillOpacity": 0,
+            "showPoints": "never",
+            "spanNulls": false,
+            "stacking": {
+              "group": "A",
+              "mode": "none"
+            },
+            "thresholdsStyle": {
+              "mode": "off"
+            },
+            "axisSoftMax": 2
+          },
+          "unit": "short",
+          "mappings": [],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "transparent",
+                "value": null
+              }
+            ]
+          },
+          "min": 0,
+          "decimals": 0
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "응답 대기"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#e76624"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 8,
+        "y": 32
+      },
+      "id": 38,
+      "options": {
+        "legend": {
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ],
+          "displayMode": "table",
+          "placement": "bottom",
+          "showLegend": true,
+          "sortBy": "Max",
+          "sortDesc": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "editorMode": "code",
+          "expr": "max(kachi_ai_story_split_pending_count)",
+          "legendFormat": "응답 대기",
+          "refId": "A",
+          "range": true
+        }
+      ],
+      "title": "분리 응답을 기다리는 기사",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "description": "1분 안에 0으로 돌아오는 것이 정상이다. 계속 늘면 story-service가 분리 요청을 소비하지 않거나 임베딩을 부르지 못하는 것이다.",
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "fillOpacity": 0,
+            "showPoints": "never",
+            "spanNulls": false,
+            "stacking": {
+              "group": "A",
+              "mode": "none"
+            },
+            "thresholdsStyle": {
+              "mode": "off"
+            }
+          },
+          "unit": "s",
+          "mappings": [],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "transparent",
+                "value": null
+              }
+            ]
+          },
+          "min": 0
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "응답 대기"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#e76624"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 16,
+        "y": 32
+      },
+      "id": 39,
+      "options": {
+        "legend": {
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ],
+          "displayMode": "table",
+          "placement": "bottom",
+          "showLegend": true,
+          "sortBy": "Max",
+          "sortDesc": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "editorMode": "code",
+          "expr": "max(kachi_ai_story_split_pending_oldest_age_seconds)",
+          "legendFormat": "응답 대기",
+          "refId": "A",
+          "range": true
+        }
+      ],
+      "title": "분리 응답을 가장 오래 기다린 시간",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "description": "최근 1시간에 요약에서 뺀 기사를 까닭마다, 다시 넣은 기사와 함께 센 수. INPUT_FAILURE는 모든 모델이 그 기사의 입력을 처리하지 못한 것, INVALID_DRAFT는 응답이 요약의 형식에 맞지 않은 것, MANUAL은 관리자가 뺀 것이다.",
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "fillOpacity": 0,
+            "showPoints": "never",
+            "spanNulls": false,
+            "stacking": {
+              "group": "A",
+              "mode": "none"
+            },
+            "thresholdsStyle": {
+              "mode": "off"
+            },
+            "axisSoftMax": 2
+          },
+          "unit": "short",
+          "mappings": [],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "transparent",
+                "value": null
+              }
+            ]
+          },
+          "min": 0
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "INPUT_FAILURE"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#dc3c3d"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "INVALID_DRAFT"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#e76624"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "MANUAL"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#8e8e8e"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "되돌림"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#338ced"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 0,
+        "y": 40
+      },
+      "id": 40,
+      "maxDataPoints": 400,
+      "options": {
+        "legend": {
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ],
+          "displayMode": "table",
+          "placement": "bottom",
+          "showLegend": true,
+          "sortBy": "Max",
+          "sortDesc": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "editorMode": "code",
+          "expr": "sum by (reason) (increase(kachi_ai_story_articles_excluded_total[1h]))",
+          "legendFormat": "{{reason}}",
+          "refId": "A",
+          "range": true
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "editorMode": "code",
+          "expr": "sum(increase(kachi_ai_story_articles_restored_total[1h]))",
+          "legendFormat": "되돌림",
+          "refId": "B",
+          "range": true
+        }
+      ],
+      "title": "제외하고 되돌린 기사",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "description": "자동으로 뺀 기사 가운데 관리자가 확인하지 않은 것의 수. 운영 API로 확인하거나 되돌린다.",
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineInterpolation": "stepAfter",
+            "lineWidth": 2,
+            "fillOpacity": 0,
+            "showPoints": "never",
+            "spanNulls": false,
+            "stacking": {
+              "group": "A",
+              "mode": "none"
+            },
+            "thresholdsStyle": {
+              "mode": "off"
+            },
+            "axisSoftMax": 2
+          },
+          "unit": "short",
+          "mappings": [],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "transparent",
+                "value": null
+              }
+            ]
+          },
+          "min": 0,
+          "decimals": 0
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "미확인"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#e76624"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 8,
+        "y": 40
+      },
+      "id": 41,
+      "options": {
+        "legend": {
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ],
+          "displayMode": "table",
+          "placement": "bottom",
+          "showLegend": true,
+          "sortBy": "Max",
+          "sortDesc": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "editorMode": "code",
+          "expr": "max(kachi_ai_story_articles_excluded_unreviewed_count)",
+          "legendFormat": "미확인",
+          "refId": "A",
+          "range": true
+        }
+      ],
+      "title": "확인하지 않은 제외 기사",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "description": "관리자가 확인하거나 되돌릴 때까지 늘어난다.",
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "fillOpacity": 0,
+            "showPoints": "never",
+            "spanNulls": false,
+            "stacking": {
+              "group": "A",
+              "mode": "none"
+            },
+            "thresholdsStyle": {
+              "mode": "off"
+            }
+          },
+          "unit": "s",
+          "mappings": [],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "transparent",
+                "value": null
+              }
+            ]
+          },
+          "min": 0
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "미확인"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#e76624"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 8,
+        "x": 16,
+        "y": 40
+      },
+      "id": 42,
+      "options": {
+        "legend": {
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ],
+          "displayMode": "table",
+          "placement": "bottom",
+          "showLegend": true,
+          "sortBy": "Max",
+          "sortDesc": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "editorMode": "code",
+          "expr": "max(kachi_ai_story_articles_excluded_unreviewed_oldest_age_seconds)",
+          "legendFormat": "미확인",
+          "refId": "A",
+          "range": true
+        }
+      ],
+      "title": "제외를 가장 오래 확인하지 않은 시간",
+      "type": "timeseries"
+    },
+    {
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 48
       },
       "id": 20,
       "panels": [],
@@ -1710,7 +2438,7 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 32
+        "y": 49
       },
       "id": 21,
       "maxDataPoints": 750,
@@ -1820,7 +2548,7 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 32
+        "y": 49
       },
       "id": 22,
       "maxDataPoints": 750,
@@ -1958,7 +2686,7 @@
         "h": 8,
         "w": 8,
         "x": 0,
-        "y": 40
+        "y": 57
       },
       "id": 23,
       "maxDataPoints": 750,
@@ -2058,7 +2786,7 @@
         "h": 8,
         "w": 8,
         "x": 8,
-        "y": 40
+        "y": 57
       },
       "id": 24,
       "options": {
@@ -2182,7 +2910,7 @@
         "h": 8,
         "w": 8,
         "x": 16,
-        "y": 40
+        "y": 57
       },
       "id": 25,
       "options": {
@@ -2325,7 +3053,7 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 48
+        "y": 65
       },
       "id": 26,
       "maxDataPoints": 400,
@@ -2439,7 +3167,7 @@
         "h": 8,
         "w": 6,
         "x": 12,
-        "y": 48
+        "y": 65
       },
       "id": 27,
       "maxDataPoints": 400,
@@ -2568,7 +3296,7 @@
         "h": 8,
         "w": 6,
         "x": 18,
-        "y": 48
+        "y": 65
       },
       "id": 28,
       "maxDataPoints": 400,
@@ -2611,7 +3339,7 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 56
+        "y": 73
       },
       "id": 29,
       "panels": [],
@@ -2664,7 +3392,7 @@
         "h": 6,
         "w": 12,
         "x": 0,
-        "y": 57
+        "y": 74
       },
       "id": 30,
       "options": {
@@ -2762,7 +3490,7 @@
         "h": 6,
         "w": 12,
         "x": 12,
-        "y": 57
+        "y": 74
       },
       "id": 35,
       "maxDataPoints": 750,
@@ -2805,7 +3533,7 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 63
+        "y": 80
       },
       "id": 31,
       "panels": [],
@@ -2877,7 +3605,7 @@
         "h": 8,
         "w": 8,
         "x": 0,
-        "y": 64
+        "y": 81
       },
       "id": 32,
       "options": {
@@ -2976,7 +3704,7 @@
         "h": 8,
         "w": 8,
         "x": 8,
-        "y": 64
+        "y": 81
       },
       "id": 33,
       "options": {
@@ -3077,7 +3805,7 @@
         "h": 8,
         "w": 8,
         "x": 16,
-        "y": 64
+        "y": 81
       },
       "id": 34,
       "options": {

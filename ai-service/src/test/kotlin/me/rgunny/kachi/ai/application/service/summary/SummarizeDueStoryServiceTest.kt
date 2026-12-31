@@ -17,6 +17,7 @@ import me.rgunny.kachi.ai.application.port.outbound.outbox.model.StoryArticlesEx
 import me.rgunny.kachi.ai.application.port.outbound.outbox.model.StoryQuarantinedEvent
 import me.rgunny.kachi.ai.application.port.outbound.outbox.model.StorySplitRequestedEvent
 import me.rgunny.kachi.ai.application.port.outbound.outbox.model.StorySummaryCreatedEvent
+import me.rgunny.kachi.ai.application.port.outbound.summary.model.DraftDiscardReason
 import me.rgunny.kachi.ai.application.service.article.ExcludeStoryArticleService
 import me.rgunny.kachi.ai.application.service.article.RestoreStoryArticleService
 import me.rgunny.kachi.ai.application.service.article.StoryArticleFinder
@@ -36,6 +37,7 @@ import me.rgunny.kachi.ai.fake.FakeAiOutboxEventSerializer
 import me.rgunny.kachi.ai.fake.FakeLlmProviderPort
 import me.rgunny.kachi.ai.fake.FakeStoryQuarantinePersistencePort
 import me.rgunny.kachi.ai.fake.InMemoryStoryStore
+import me.rgunny.kachi.ai.fake.RecordingStorySummaryMetrics
 import me.rgunny.kachi.ai.fixture.AiTestFixture
 import me.rgunny.kachi.ai.support.MutableClock
 import org.junit.jupiter.api.DisplayName
@@ -51,17 +53,19 @@ class SummarizeDueStoryServiceTest {
     private val storyId = AiTestFixture.STORY_ID
     private val clock = MutableClock()
     private val store = InMemoryStoryStore()
+    private val metrics = RecordingStorySummaryMetrics()
     private val llm = FakeLlmProviderPort()
     private val serializer = FakeAiOutboxEventSerializer()
     private val quarantines = FakeStoryQuarantinePersistencePort(store)
     private val service = service(AiTestFixture.WORKER_POLICY)
     private val articleFinder = StoryArticleFinder(store, store)
-    private val restoreService = RestoreStoryArticleService(store, articleFinder, MergedStoryResolver(store), schedule, clock)
+    private val restoreService = RestoreStoryArticleService(store, articleFinder, MergedStoryResolver(store), metrics, schedule, clock)
     private val excludeService = ExcludeStoryArticleService(
         aiStoryPersistencePort = store,
         aiStoryArticlePersistencePort = store,
         storyArticleFinder = articleFinder,
         excludedArticleNotifier = ExcludedArticleNotifier(store, serializer),
+        metrics = metrics,
         schedule = schedule,
         clock = clock
     )
@@ -69,7 +73,7 @@ class SummarizeDueStoryServiceTest {
     private fun service(workerPolicy: SummaryWorkerPolicy): SummarizeDueStoryService {
         val roundPolicy = AiTestFixture.ROUND_POLICY
         val writer = ClaimedStoryWriter(store, store, clock)
-        val quarantiner = StoryQuarantiner(quarantines, store, serializer)
+        val quarantiner = StoryQuarantiner(quarantines, store, serializer, metrics)
         val closer = SummaryRoundCloser(
             writer = writer,
             quarantiner = quarantiner,
@@ -78,6 +82,7 @@ class SummarizeDueStoryServiceTest {
             aiStoryArticlePersistencePort = store,
             storySummaryPersistencePort = store,
             aiOutboxEventSerializer = serializer,
+            metrics = metrics,
             roundPolicy = roundPolicy,
             workerPolicy = workerPolicy,
             schedule = schedule,
@@ -92,6 +97,7 @@ class SummarizeDueStoryServiceTest {
             aiStoryArticlePersistencePort = store,
             storySummaryPersistencePort = store,
             aiOutboxEventSerializer = serializer,
+            metrics = metrics,
             roundPolicy = roundPolicy,
             workerPolicy = workerPolicy,
             clock = clock
@@ -147,6 +153,8 @@ class SummarizeDueStoryServiceTest {
         assertEquals(StoryDevelopmentKind.DEVELOPMENT, summary.developmentKind)
         val event = serializer.serialized.single() as StorySummaryCreatedEvent
         assertEquals(now.minusSeconds(60), event.earliestCollectedAt)
+        assertEquals(listOf(StoryDevelopmentKind.DEVELOPMENT to 3), metrics.steps)
+        assertEquals(listOf(Triple(StoryDevelopmentKind.DEVELOPMENT, StoryDevelopmentKind.DEVELOPMENT, Duration.ZERO)), metrics.versions)
         assertEquals(1, store.outboxes.size)
         assertEquals(3, story().summarizedThroughSeq)
         assertEquals(0, story().pendingCount)
@@ -185,6 +193,7 @@ class SummarizeDueStoryServiceTest {
         assertEquals(StoryDevelopmentKind.NO_CHANGE, store.summaries.last().developmentKind)
         assertEquals(2, story().latestVersion)
         assertTrue(store.outboxes.isEmpty())
+        assertEquals(listOf(Triple(StoryDevelopmentKind.NO_CHANGE, StoryDevelopmentKind.NO_CHANGE, Duration.ofHours(2))), metrics.versions)
     }
 
     @Test
@@ -202,6 +211,10 @@ class SummarizeDueStoryServiceTest {
         assertEquals(listOf(newsId(2)), request.newsIds)
         assertEquals(AiStoryArticleStatus.SPLIT_PENDING, article(2).status)
         assertEquals(request.eventKey, article(2).split.requestId)
+        assertEquals(
+            listOf(StoryDevelopmentKind.DEVELOPMENT to 1, StoryDevelopmentKind.NEW_STORY to 1, StoryDevelopmentKind.DEVELOPMENT to 1),
+            metrics.steps
+        )
         assertEquals(2, store.summaries.single().newArticleCount)
         assertEquals(2, store.outboxes.size)
     }
@@ -222,6 +235,10 @@ class SummarizeDueStoryServiceTest {
         assertEquals(StorySummaryOutcome.VERSION_CREATED, outcome())
 
         assertEquals(listOf(listOf("뉴스 1"), listOf("뉴스 2"), listOf("뉴스 3")), batches)
+        assertEquals(
+            listOf(StoryDevelopmentKind.DEVELOPMENT to 1, StoryDevelopmentKind.DEVELOPMENT to 1, StoryDevelopmentKind.NO_CHANGE to 1),
+            metrics.steps
+        )
         assertEquals(3, store.summaries.single().newArticleCount)
         assertTrue(serializer.serialized.none { it is StorySplitRequestedEvent })
     }
@@ -240,6 +257,7 @@ class SummarizeDueStoryServiceTest {
 
         assertEquals(AiStoryArticleStatus.EXCLUDED, article(2).status)
         assertEquals(ArticleExclusionReason.INPUT_FAILURE, article(2).exclusion?.reason)
+        assertEquals(listOf(ArticleExclusionReason.INPUT_FAILURE), metrics.exclusions)
         assertEquals(LlmFailureCode.LLM_INVALID_RESPONSE, article(2).exclusion?.attempts?.single()?.failureCode)
         assertEquals(3, store.summaries.single().newArticleCount)
         val excluded = serializer.serialized.filterIsInstance<StoryArticlesExcludedEvent>().single()
@@ -451,11 +469,12 @@ class SummarizeDueStoryServiceTest {
         store.saveVersionResult = false
         store.beforeWrite = { writing -> if (writing.latestVersion == 1L) clock.advance(AiTestFixture.WORKER_POLICY.claimLease) }
 
-        assertEquals(StorySummaryOutcome.CLAIM_LOST, outcome())
+        assertEquals(StorySummaryOutcome.CLAIM_EXPIRED, outcome())
 
         assertEquals(1, llm.summarizeStoryCallCount)
         assertEquals(0, story().retryAttempts)
         assertNotNull(story().round?.draft)
+        assertTrue(metrics.versions.isEmpty())
     }
 
     @Test
@@ -575,6 +594,7 @@ class SummarizeDueStoryServiceTest {
 
         assertEquals(StorySummaryOutcome.VERSION_CREATED, outcome())
         assertEquals(2, store.summaries.single().newArticleCount)
+        assertEquals(listOf(DraftDiscardReason.ARTICLE_COUNT_MISMATCH), metrics.discardedDrafts)
 
         givenStory()
         var stale = story().openRound(stepSize = AiTestFixture.STEP_SIZE, now = now)
@@ -584,6 +604,7 @@ class SummarizeDueStoryServiceTest {
 
         assertEquals(StorySummaryOutcome.QUARANTINED, outcome())
         assertEquals(StoryQuarantineReason.ROUND_INCONSISTENT, quarantines.quarantines.values.single().reason)
+        assertEquals(DraftDiscardReason.STORY_QUARANTINED, metrics.discardedDrafts.last())
     }
 
     @Test

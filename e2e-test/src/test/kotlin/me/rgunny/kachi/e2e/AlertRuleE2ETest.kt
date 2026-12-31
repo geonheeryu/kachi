@@ -50,12 +50,20 @@ class AlertRuleE2ETest : KachiObservabilityE2ETestBase() {
         const val COLLECTION_RUN = "kachi_collector_run_total{result=\"succeeded\"}"
         const val COLLECTION_PARTIAL_RUN = "kachi_collector_run_total{result=\"partially_failed\"}"
         const val PENDING_AGE = "kachi_ai_story_pending_oldest_age_seconds"
+        const val SUMMARY_DUE_LAG = "kachi_ai_story_summary_due_lag_seconds"
+        const val SUMMARY_POSTPONED = "kachi_ai_story_summary_total{result=\"postponed\"}"
+        const val SUMMARY_STEPS = "kachi_ai_story_summary_steps_total{kind=\"DEVELOPMENT\"}"
+        const val SPLIT_PENDING_AGE = "kachi_ai_story_split_pending_oldest_age_seconds"
+        const val UNREVIEWED_AGE = "kachi_ai_story_articles_excluded_unreviewed_oldest_age_seconds"
         const val QUARANTINE_AGE = "kachi_ai_story_quarantine_oldest_age_seconds"
         const val COLLECTOR_OUTBOX_AGE = "kachi_collector_outbox_pending_oldest_age_seconds{$COLLECTOR_SERVICE}"
         const val AI_OUTBOX_AGE = "kachi_ai_outbox_pending_oldest_age_seconds{$AI_SERVICE}"
         const val AI_OUTBOX_DEAD = "kachi_ai_outbox_dead_count{$AI_SERVICE}"
         const val AI_OUTBOX_MEASURED = "kachi_ai_outbox_backlog_last_success_timestamp_seconds{$AI_SERVICE}"
         const val AI_STORY_MEASURED = "kachi_ai_story_backlog_last_success_timestamp_seconds{$AI_SERVICE}"
+
+        const val GROQ = "GROQ_QWEN3_27B"
+        const val MISTRAL = "MISTRAL_SMALL_2603"
 
         const val AI_DLT_TOPIC = "ai.story.dlt"
         const val ASSEMBLY_DLT_TOPIC = "story.assembly.dlt"
@@ -72,8 +80,8 @@ class AlertRuleE2ETest : KachiObservabilityE2ETestBase() {
         /** 수집 주기 10분마다 한 번 오르는 counter를 만드는 함수. */
         fun everyCollection() = counter { if (it % 10 == 9) 1 else 0 }
 
-        /** 주기 요약 5분마다 한 번 오르는 counter를 만드는 함수. */
-        fun everySummaryRun() = counter { if (it % 5 == 4) 1 else 0 }
+        /** 요약 재시도의 최대 간격 10분마다 한 번 오르는 counter를 만드는 함수. */
+        fun everyRetry() = counter { if (it % 10 == 4) 1 else 0 }
 
         /** 39분에 처음 생긴 counter를 만드는 함수. */
         fun appearedWith(value: Int) = gauge { if (it < 39) null else value }
@@ -88,7 +96,13 @@ class AlertRuleE2ETest : KachiObservabilityE2ETestBase() {
         fun summaryCall(result: String, code: String) =
             "kachi_ai_llm_call_total{use=\"STORY_SUMMARY\",result=\"$result\",failure_code=\"$code\"}"
 
-        fun summaryRun(result: String) = "kachi_ai_story_summary_run_total{result=\"$result\"}"
+        fun modelBlocked(model: String, reason: String) = "kachi_ai_llm_model_blocked{model=\"$model\",reason=\"$reason\"}"
+
+        fun inputTruncated(model: String) = "kachi_ai_llm_input_truncated_total{model=\"$model\"}"
+
+        fun usageUnknown(model: String) = "kachi_ai_llm_usage_unknown_total{model=\"$model\"}"
+
+        fun storyRetryAge(topic: String) = "kachi_ai_story_consumer_retry_oldest_age_seconds{topic=\"$topic\",$AI_SERVICE}"
 
         fun requested(source: String, result: String) = "kachi_notification_request_total{source=\"$source\",result=\"$result\"}"
 
@@ -140,9 +154,8 @@ class AlertRuleE2ETest : KachiObservabilityE2ETestBase() {
 
         val INFERENCE_DOWN = mapOf(inferenceCall("EMBEDDING", "failed", "INFERENCE_TIMEOUT") to counter { if (it >= 50) 1 else 0 })
         val SUMMARY_BLOCKED = mapOf(
-            summaryCall("failed", "LLM_RATE_LIMITED") to constant(0),
-            summaryCall("success", "NONE") to constant(0),
-            summaryRun("aborted") to counter { if (it >= 50 && it % 5 == 0) 1 else 0 }
+            SUMMARY_POSTPONED to counter { if (it >= 50 && it % 5 == 0) 1 else 0 },
+            SUMMARY_STEPS to constant(0)
         )
         val CONSUMER_STUCK = mapOf(
             processed("failure") to gauge { if (it < 21) null else 1 + 2 * (it - 21) },
@@ -218,39 +231,58 @@ class AlertRuleE2ETest : KachiObservabilityE2ETestBase() {
             AlertRuleCase("kachi-inference-failing", "호출이 없다가 10분 동안 실패만 함", INFERENCE_DOWN, 61, QUIET),
             AlertRuleCase("kachi-inference-failing", "입력이 비어 실패함", mapOf(inferenceCall("EMBEDDING", "failed", "INFERENCE_INPUT_EMPTY") to counter { 1 }), 30, QUIET),
 
-            AlertRuleCase("kachi-summary-late", "130분을 넘김", mapOf(PENDING_AGE to aging()), 132, ONE_ALERT),
-            AlertRuleCase("kachi-summary-late", "합쳐진 story가 130분을 기다림", mapOf(PENDING_AGE to aging()), 130, QUIET),
+            AlertRuleCase("kachi-summary-late", "요약할 시각이 10분 넘게 지난 채 10분이 더 지남", mapOf(SUMMARY_DUE_LAG to aging()), 21, ONE_ALERT),
+            AlertRuleCase("kachi-summary-late", "요약할 시각이 10분 넘게 지난 채 9분이 더 지남", mapOf(SUMMARY_DUE_LAG to aging()), 20, QUIET),
+            AlertRuleCase("kachi-summary-late", "15분 밀렸다가 따라잡음", mapOf(SUMMARY_DUE_LAG to gauge { it % 16 * 60 }), 60, QUIET),
 
             AlertRuleCase(
-                "kachi-summary-failing", "429가 되풀이됨",
-                mapOf(
-                    summaryCall("failed", "LLM_RATE_LIMITED") to counter { if (it % 15 == 4) 2 else 0 },
-                    summaryCall("success", "NONE") to constant(40),
-                    summaryRun("aborted") to counter { if (it % 15 == 9) 1 else 0 }
-                ),
+                "kachi-summary-failing", "10분마다 다시 시도해도 미뤄짐",
+                mapOf(SUMMARY_POSTPONED to everyRetry(), SUMMARY_STEPS to constant(40)),
                 60, ONE_ALERT
             ),
             AlertRuleCase(
-                "kachi-summary-failing", "부를 모델이 없음",
-                mapOf(summaryCall("failed", "LLM_UNAUTHORIZED") to constant(3), summaryCall("success", "NONE") to constant(40), summaryRun("aborted") to everySummaryRun()),
+                "kachi-summary-failing", "호출은 성공하지만 저장하지 못해 미뤄짐",
+                mapOf(SUMMARY_POSTPONED to everyRetry(), summaryCall("success", "NONE") to everyRetry(), SUMMARY_STEPS to constant(40)),
                 60, ONE_ALERT
+            ),
+            AlertRuleCase(
+                "kachi-summary-failing", "미뤄지는 story가 있지만 다른 story는 요약함",
+                mapOf(SUMMARY_POSTPONED to everyRetry(), SUMMARY_STEPS to counter { if (it % 20 == 0) 1 else 0 }),
+                60, QUIET
             ),
             AlertRuleCase(
                 "kachi-summary-failing", "호출이 없다가 20분 막히고 회복함",
-                mapOf(
-                    summaryCall("failed", "LLM_RATE_LIMITED") to onceAt(50),
-                    summaryCall("success", "NONE") to onceAt(70),
-                    summaryRun("aborted") to counter { if (it in listOf(55, 60, 65)) 1 else 0 }
-                ),
+                mapOf(SUMMARY_POSTPONED to counter { if (it in listOf(50, 55, 60, 65)) 1 else 0 }, SUMMARY_STEPS to onceAt(70)),
                 78, QUIET
             ),
             AlertRuleCase("kachi-summary-failing", "호출이 없다가 25분 동안 막힘", SUMMARY_BLOCKED, 76, ONE_ALERT),
             AlertRuleCase("kachi-summary-failing", "호출이 없다가 24분 동안 막힘", SUMMARY_BLOCKED, 75, QUIET),
-            AlertRuleCase("kachi-summary-failing", "한 story의 요청이 거부됨", mapOf(summaryCall("failed", "LLM_REQUEST_REJECTED") to everySummaryRun(), summaryRun("aborted") to constant(0)), 60, QUIET),
-            AlertRuleCase("kachi-summary-failing", "한 story의 응답 형식이 틀림", mapOf(summaryCall("failed", "LLM_INVALID_RESPONSE") to everySummaryRun(), summaryRun("aborted") to constant(0)), 60, QUIET),
+
+            AlertRuleCase("kachi-pending-abandoned", "130분을 넘긴 지 10분", mapOf(PENDING_AGE to gauge { 7_200 + it * 60 }), 21, ONE_ALERT),
+            AlertRuleCase("kachi-pending-abandoned", "130분을 넘긴 지 9분", mapOf(PENDING_AGE to gauge { 7_200 + it * 60 }), 20, QUIET),
+            AlertRuleCase("kachi-pending-abandoned", "되돌린 오래된 기사를 8분 뒤 요약함", mapOf(PENDING_AGE to gauge { if (it in 20..28) 90_000 else 0 }), 40, QUIET),
 
             AlertRuleCase("kachi-quarantine-unattended", "하루가 지남", mapOf(QUARANTINE_AGE to constant(86_460)), 5, ONE_ALERT),
             AlertRuleCase("kachi-quarantine-unattended", "하루가 되기 1분 전", mapOf(QUARANTINE_AGE to constant(86_340)), 5, QUIET),
+
+            AlertRuleCase("kachi-exclusion-unattended", "하루가 지남", mapOf(UNREVIEWED_AGE to constant(86_460)), 5, ONE_ALERT),
+            AlertRuleCase("kachi-exclusion-unattended", "하루가 되기 1분 전", mapOf(UNREVIEWED_AGE to constant(86_340)), 5, QUIET),
+
+            AlertRuleCase("kachi-split-unanswered", "10분 넘게 응답이 없음", mapOf(SPLIT_PENDING_AGE to aging()), 12, ONE_ALERT),
+            AlertRuleCase("kachi-split-unanswered", "응답을 10분 기다림", mapOf(SPLIT_PENDING_AGE to aging()), 10, QUIET),
+
+            AlertRuleCase(
+                "kachi-llm-defective", "인증 실패로 한 모델을 뺌",
+                mapOf(modelBlocked(GROQ, "provider_hold") to gauge { if (it < 10) 0 else 1 }, modelBlocked(MISTRAL, "provider_hold") to constant(0)),
+                11, listOf(mapOf("model" to GROQ))
+            ),
+            AlertRuleCase("kachi-llm-defective", "호출 한도로 잠시 막힘", mapOf(modelBlocked(GROQ, "cooldown") to constant(1), modelBlocked(GROQ, "model_hold") to constant(0)), 30, QUIET),
+            AlertRuleCase("kachi-llm-defective", "입력 하나가 잘림", mapOf(inputTruncated(GROQ) to onceAt(20)), 23, listOf(mapOf("model" to GROQ))),
+            AlertRuleCase("kachi-llm-defective", "token 수를 계속 보고하지 않음", mapOf(usageUnknown(GROQ) to everyRetry()), 60, listOf(mapOf("model" to GROQ))),
+            AlertRuleCase("kachi-llm-defective", "token 수를 한 번 보고하지 않음", mapOf(usageUnknown(GROQ) to onceAt(20)), 23, QUIET),
+
+            AlertRuleCase("kachi-story-event-stuck", "한 topic의 재시도가 5분을 넘김", mapOf(storyRetryAge("story.split") to aging(), storyRetryAge("story.merged") to constant(0)), 6, listOf(mapOf("topic" to "story.split"))),
+            AlertRuleCase("kachi-story-event-stuck", "재시도한 지 5분", mapOf(storyRetryAge("story.split") to aging()), 5, QUIET),
 
             AlertRuleCase("kachi-outbox-late", "한 서비스가 10분 넘게 내보내지 못함", mapOf(COLLECTOR_OUTBOX_AGE to aging(), AI_OUTBOX_AGE to constant(0)), 12, listOf(mapOf("job" to "collector-service"))),
             AlertRuleCase("kachi-outbox-late", "10분을 기다림", mapOf(COLLECTOR_OUTBOX_AGE to aging()), 10, QUIET),

@@ -1,9 +1,12 @@
 package me.rgunny.kachi.ai.adapter.inbound.messaging
 
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 import me.rgunny.kachi.ai.adapter.inbound.messaging.exception.InvalidStoryEventMessageException
+import me.rgunny.kachi.ai.adapter.monitoring.AiMetricContract
+import me.rgunny.kachi.ai.adapter.monitoring.StorySplitMetrics
 import me.rgunny.kachi.ai.domain.story.SplitRejectionReason
 import me.rgunny.kachi.ai.fake.RecordingRejectStorySplitUseCase
 import me.rgunny.kachi.ai.fixture.AiTestFixture
@@ -16,9 +19,11 @@ import tools.jackson.module.kotlin.KotlinModule
 class StorySplitRejectedKafkaListenerTest {
 
     private val useCase = RecordingRejectStorySplitUseCase()
+    private val registry = SimpleMeterRegistry()
     private val listener = StorySplitRejectedKafkaListener(
         rejectStorySplitUseCase = useCase,
-        jsonMapper = JsonMapper.builder().addModule(KotlinModule.Builder().build()).build()
+        jsonMapper = JsonMapper.builder().addModule(KotlinModule.Builder().build()).build(),
+        metrics = StorySplitMetrics(registry)
     )
 
     private fun payload(schemaVersion: Int = 1): String {
@@ -40,6 +45,19 @@ class StorySplitRejectedKafkaListenerTest {
         assertEquals(AiTestFixture.STORY_ID, command.storyId)
         assertEquals(AiTestFixture.SPLIT_REQUEST_ID, command.requestId)
         assertEquals(SplitRejectionReason.TOO_SIMILAR, command.reason)
+    }
+
+    @Test
+    @DisplayName("기사를 돌려받은 거절만 사유별로 세고, 다시 전달된 거절은 세지 않는다")
+    fun countRejectedRequests() {
+        listener.consume(payload())
+        useCase.returnedCount = 0
+        listener.consume(payload())
+
+        val counter = registry.get(AiMetricContract.STORY_SPLIT_RESOLVED)
+            .tag(AiMetricContract.TAG_REASON, SplitRejectionReason.TOO_SIMILAR.name)
+            .counter()
+        assertEquals(1.0, counter.count())
     }
 
     @Test

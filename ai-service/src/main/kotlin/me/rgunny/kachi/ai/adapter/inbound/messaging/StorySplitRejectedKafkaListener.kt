@@ -3,6 +3,7 @@ package me.rgunny.kachi.ai.adapter.inbound.messaging
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
 import me.rgunny.kachi.ai.adapter.inbound.messaging.exception.InvalidStoryEventMessageException
+import me.rgunny.kachi.ai.adapter.monitoring.StorySplitMetrics
 import me.rgunny.kachi.ai.application.port.inbound.story.RejectStorySplitUseCase
 import me.rgunny.kachi.ai.application.port.inbound.story.model.RejectStorySplitCommand
 import me.rgunny.kachi.story.contract.StorySplitRejectedEvent
@@ -21,7 +22,8 @@ import tools.jackson.databind.json.JsonMapper
 @Component
 class StorySplitRejectedKafkaListener(
     private val rejectStorySplitUseCase: RejectStorySplitUseCase,
-    private val jsonMapper: JsonMapper
+    private val jsonMapper: JsonMapper,
+    private val metrics: StorySplitMetrics
 ) {
 
     @KafkaListener(
@@ -43,6 +45,9 @@ class StorySplitRejectedKafkaListener(
             throw exception
         } catch (exception: Exception) {
             throw retrying(command, exception)
+        }
+        if (result.returnedCount > 0) {
+            metrics.recordRejected(command.reason)
         }
 
         log.info(
