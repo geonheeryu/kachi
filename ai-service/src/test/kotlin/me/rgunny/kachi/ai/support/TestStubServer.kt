@@ -24,6 +24,8 @@ class TestStubServer : AutoCloseable {
     private val fixedResponses = ConcurrentHashMap<String, TestStubResponse>()
 
     private val server: DisposableServer = HttpServer.create()
+        // 다른 프로세스가 127.0.0.1에만 연 포트를 OS가 함께 내주지 않는 주소
+        .host("127.0.0.1")
         // OS가 고르는 빈 포트
         .port(0)
         .handle { request, response ->
@@ -44,6 +46,7 @@ class TestStubServer : AutoCloseable {
         }
         .bindNow()
 
+    val host: String = server.host()
     val port: Int = server.port()
     val baseUrl: String = "http://localhost:$port"
     val paths: MutableList<String> = Collections.synchronizedList(mutableListOf())

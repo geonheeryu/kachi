@@ -21,6 +21,8 @@ class TestStubServer : AutoCloseable {
     private val fixedResponses = ConcurrentHashMap<String, TestStubResponse>()
 
     private val server: DisposableServer = HttpServer.create()
+        // 다른 프로세스가 127.0.0.1에만 연 포트를 OS가 함께 내주지 않는 주소
+        .host("127.0.0.1")
         // 0번 포트는 OS가 빈 포트를 고르게 한다. 병렬 실행이나 로컬 고정 포트와 충돌하지 않는다.
         .port(0)
         .handle { request, response ->
