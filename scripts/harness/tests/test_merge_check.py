@@ -77,7 +77,7 @@ class CheckTests(unittest.TestCase):
         self.sent.append(text)
         return self.slack_works
 
-    def run_check(self) -> tuple[bool, str]:
+    def run_check(self, policy=merge_check.POLICY) -> tuple[bool, str]:
         out = io.StringIO()
         with (
             mock.patch.object(github_api, "gh", self.gh),
@@ -85,7 +85,7 @@ class CheckTests(unittest.TestCase):
             mock.patch.object(merge_pulls, "changed_code", side_effect=lambda *_: self.changed_files),
             contextlib.redirect_stdout(out),
         ):
-            return merge_check.check(Path("."), REPO, NOW, "https://slack.example"), out.getvalue()
+            return merge_check.check(Path("."), REPO, NOW, "https://slack.example", policy), out.getvalue()
 
     def test_nothing_is_notified_when_nothing_is_missing(self):
         self.gh.merged, self.gh.open = [3], [7]
@@ -155,6 +155,14 @@ class CheckTests(unittest.TestCase):
         self.assertEqual(len(self.sent[0].split("\n")), 2)
         self.assertIn("자동으로 병합한 PR: 확인하지 못함", out)
         self.assertIn("PR #7: 확인하지 못함", out)
+
+    def test_unreadable_policy_does_not_stop_the_others(self):
+        self.gh.merged, self.gh.succeeded_at = [3], None
+        succeeded, out = self.run_check(Path("없는-정책.json"))
+        self.assertFalse(succeeded)
+        self.assertIn("PR #3: 확인하지 못함", out)
+        self.assertEqual(self.sent, [f"자동 병합 워크플로가 6시간 넘게 성공하지 않음: https://github.com/{REPO}/actions/workflows/merge-policy.yml"])
+        self.assertEqual(self.gh.writes, [])
 
     def test_missing_address_stops(self):
         with mock.patch.dict(os.environ, {"SLACK_WEBHOOK_URL": ""}), contextlib.redirect_stderr(io.StringIO()):

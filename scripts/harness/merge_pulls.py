@@ -3,7 +3,7 @@
 
 조건은 docs/자동병합.md에 있고 판정은 merge_policy.py가 한다.
 판정한 head 커밋과 판정한 제목·본문으로만 병합한다. 판정한 뒤에 push한 커밋이나 고친 제목은 병합되지 않는다.
-병합하는 사이에 `main`이 바뀔 수 있어, 병합한 커밋을 그 부모와 다시 비교하고 코드가 바뀌었으면 Slack에 적는다.
+병합하는 사이에 `main`이 바뀔 수 있어, 병합한 커밋을 그 부모와 다시 비교하고 종류에 들지 않는 변경이 있으면 Slack에 적는다.
 
 Usage: python3 scripts/harness/merge_pulls.py --repo O/R [--root PATH] [--policy PATH] [--rules PATH] PR [PR ...]
 환경 변수: GH_TOKEN 읽기와 코멘트, MERGE_TOKEN 병합하는 GitHub App의 토큰, SLACK_WEBHOOK_URL 알림을 받을 주소
@@ -21,6 +21,7 @@ import urllib.request
 from http.client import HTTPException
 from pathlib import Path
 
+import adr_archive
 import github_api
 import merge_policy
 import merge_report
@@ -67,16 +68,30 @@ def request_merge(repo: str, pull: dict, token: str) -> str:
 
 def changed_code(root: Path, repo: str, commit: str) -> int:
     """병합한 커밋에서 주석과 테스트 이름 말고도 바뀐 파일 수."""
-    parent = json.loads(github_api.gh(f"repos/{repo}/commits/{commit}"))["parents"][0]["sha"]
-    git("fetch", "--quiet", "--no-tags", "origin", parent, commit, cwd=root)
+    parent = fetch_parent(root, repo, commit)
     return sum(not verdict.same for verdict in wording_only.judge(root, parent, commit))
 
 
-def comparison(root: Path, repo: str, commit: str) -> tuple[bool, str]:
+def archive_reasons(root: Path, repo: str, commit: str, docs: tuple[str, ...]) -> list[str] | None:
+    """병합한 커밋이 이관의 조건을 어긴 사유를 모은다(지운 ADR이 없으면 None)."""
+    archiving = adr_archive.find(root, fetch_parent(root, repo, commit), commit)
+    return adr_archive.commit_reasons(root, archiving, docs) if archiving else None
+
+
+def fetch_parent(root: Path, repo: str, commit: str) -> str:
+    parent = json.loads(github_api.gh(f"repos/{repo}/commits/{commit}"))["parents"][0]["sha"]
+    git("fetch", "--quiet", "--no-tags", "origin", parent, commit, cwd=root)
+    return parent
+
+
+def comparison(root: Path, repo: str, commit: str, docs: tuple[str, ...]) -> tuple[bool, str]:
     try:
         changed = changed_code(root, repo, commit)
+        broken = archive_reasons(root, repo, commit, docs) if changed else None
     except merge_policy.UNREADABLE:
         return False, "병합한 커밋을 다시 비교하지 못함. 직접 확인해야 함"
+    if broken is not None:
+        return not broken, f"이관의 조건을 벗어남({', '.join(broken)}). 직접 확인해야 함" if broken else "끝난 ADR을 옮긴 변경만 있음"
     if changed:
         return False, f"주석과 테스트 이름 말고도 바뀐 파일이 {changed}개 있음. 직접 확인해야 함"
     return True, "주석과 테스트 이름만 바뀜"
@@ -102,23 +117,23 @@ def notify(url: str, text: str) -> bool:
         return False
 
 
-def compare_and_notify(root: Path, repo: str, pull: dict, commit: str, slack_url: str) -> tuple[bool, str]:
+def compare_and_notify(root: Path, repo: str, pull: dict, commit: str, slack_url: str, docs: tuple[str, ...]) -> tuple[bool, str]:
     """병합한 커밋을 비교해 Slack으로 알리고 PR 코멘트에 적는다."""
-    same, result = comparison(root, repo, commit)
+    same, result = comparison(root, repo, commit, docs)
     sent = notify(slack_url, slack_text(repo, pull, commit, result))
     merge_report.write_comment(repo, pull["number"], merge_report.render_merged(commit, result, sent))
     return same and sent, f"병합함 {commit[:7]} / {result} / {merge_report.slack_result(sent)}"
 
 
-def process(root: Path, repo: str, number: int, mode: str, rules: list[dict], token: str, slack_url: str) -> tuple[bool, str]:
-    judged = merge_policy.judge_open(root, repo, number, rules)
+def process(root: Path, repo: str, number: int, policy: merge_policy.Policy, rules: list[dict], token: str, slack_url: str) -> tuple[bool, str]:
+    judged = merge_policy.judge_open(root, repo, number, rules, policy.docs)
     if judged is None:
         return True, "이미 닫힘"
     pull, judgement = judged
-    decision = merge_policy.decide(mode, judgement.reasons)
+    decision = merge_policy.decide(policy.modes[judgement.kind], judgement.reasons)
     if decision != "merge":
         return True, " / ".join([f"병합하지 않음({decision})", *judgement.reasons])
-    return compare_and_notify(root, repo, pull, merge(repo, pull, token), slack_url)
+    return compare_and_notify(root, repo, pull, merge(repo, pull, token), slack_url, policy.docs)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -134,14 +149,14 @@ def main(argv: list[str] | None = None) -> int:
         print("MERGE_TOKEN과 SLACK_WEBHOOK_URL이 있어야 한다", file=sys.stderr)
         return 2
     try:
-        mode, rules = merge_policy.current_mode(args.policy), pr_risk.load_rules(args.rules)["rules"]
+        policy, rules = merge_policy.load_policy(args.policy), pr_risk.load_rules(args.rules)["rules"]
     except merge_policy.UNREADABLE as exc:
         print(f"정책을 읽지 못함: {exc}", file=sys.stderr)
         return 2
     failed = False
     for number in args.pulls:
         try:
-            succeeded, result = process(args.root, args.repo, number, mode, rules, token, slack_url)
+            succeeded, result = process(args.root, args.repo, number, policy, rules, token, slack_url)
         except merge_policy.UNREADABLE as exc:
             succeeded, result = False, f"병합하거나 코멘트를 쓰지 못함: {exc}"
         failed = failed or not succeeded

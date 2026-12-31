@@ -180,7 +180,7 @@ story-service의 `realTest`와 전체 사이클 스모크가 이 컨테이너를
 ## 7. 이슈 입력 통제와 ADR 보관 저장소
 
 - [ ] 외부인의 이슈·댓글·PR을 막는 interaction limit을 만료 전에 다시 건다. 최대 기간이 6개월이고, 만료 시각은 `gh api repos/{owner}/{repo}/interaction-limits`의 `expires_at`이다: `gh api -X PUT repos/{owner}/{repo}/interaction-limits -f limit=collaborators_only -f expiry=six_months`
-- [ ] ADR을 이관할 때 kachi에서 파일을 지우는 PR은 `geonheeryu/kachi-adr-archive`의 파일 추가 PR이 병합된 뒤에 병합한다. 순서가 바뀌면 ADR 목록의 보관 링크가 병합 사이에 깨진다.
+- [ ] ADR을 이관할 때 kachi에서 파일을 지우는 PR은 `geonheeryu/kachi-adr-archive`의 파일 추가 PR이 병합된 뒤에 병합한다. 순서가 바뀌면 ADR 목록의 보관 링크가 병합 사이에 깨진다. [자동병합.md](자동병합.md)의 조건을 채운 PR은 워크플로가 이 순서를 확인하고 병합한다.
 - 보관 PR이 `archive-merge`로 병합되지 않고 열려 있으면 `github-actions[bot]`의 대조 코멘트에서 까닭을 보고, 대조가 틀려 막은 것이면 직접 병합한다.
 - 원본과 다른 파일이 보관됐거나, 이관을 그만둔 ADR이 보관됐거나, 같은 번호의 파일이 둘 생겼으면 보관 저장소에 바로잡는 PR을 열어 직접 병합한다.
 - [ ] 보관 저장소의 Actions를 켠다. ruleset과 병합 방식 설정은 그대로 둔다.
@@ -193,7 +193,7 @@ story-service의 `realTest`와 전체 사이클 스모크가 이 컨테이너를
 
 ## 8. 자동 병합과 루프 실행기의 GitHub App, Slack 설정
 
-주석과 테스트 이름만 바꾼 PR의 자동 병합을 켜기 전(`.agents/merge-policy.json`의 `mode`를 `active`로 바꾸기 전):
+자동 병합을 켜기 전(`.agents/merge-policy.json`의 `mode`를 `active`로 바꾸기 전):
 
 - [ ] [자동병합-설치.md](자동병합-설치.md)의 순서대로 Environment `loop`, GitHub App, Slack webhook을 만들고 값 셋을 등록한다.
 - [ ] 같은 문서의 "등록 확인"에서 점검 워크플로의 성공까지 확인한다.

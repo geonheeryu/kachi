@@ -7,9 +7,9 @@
 
 기준 시간과 처리는 docs/자동병합.md에 있다. 자동 병합의 조건은 다시 판정하지 않는다.
 
-Usage: python3 scripts/harness/merge_check.py --repo O/R [--root PATH]
+Usage: python3 scripts/harness/merge_check.py --repo O/R [--root PATH] [--policy PATH]
 환경 변수: GH_TOKEN 읽기와 코멘트, SLACK_WEBHOOK_URL 알림을 받을 주소
-exit 0 빠진 일이 없거나 모두 알림, 1 확인·비교·알림·코멘트 가운데 실패한 것이 있거나 병합한 커밋의 코드가 바뀜, 2 환경 변수가 없음
+exit 0 빠진 일이 없거나 모두 알림, 1 확인·비교·알림·코멘트 가운데 실패한 것이 있거나 병합한 커밋에 종류에 들지 않는 변경이 있음, 2 환경 변수를 읽지 못함
 """
 from __future__ import annotations
 
@@ -27,6 +27,7 @@ import merge_report
 from review_bot.text import log_line, plain
 
 WORKFLOW = "merge-policy.yml"
+POLICY = merge_policy.AGENTS_DIR / "merge-policy.json"
 MERGES_WITHIN = timedelta(days=7)
 # 도는 merge job이 알림과 코멘트를 마칠 시간
 MERGE_SETTLES_AFTER = timedelta(hours=1)
@@ -61,12 +62,13 @@ def own_comment(repo: str, number: int) -> dict | None:
     return merge_report.own_comment(github_api.issue_comments(repo, number))
 
 
-def finish_merge(root: Path, repo: str, number: int, slack_url: str) -> tuple[bool, str] | None:
+def finish_merge(root: Path, repo: str, number: int, slack_url: str, policy: Path) -> tuple[bool, str] | None:
     """알림을 보낸 기록이 없는 병합의 비교, 알림, 코멘트. 기록이 있으면 None이다."""
     if merge_report.is_notified(own_comment(repo, number)):
         return None
+    docs = merge_policy.load_policy(policy).docs
     pull = json.loads(github_api.gh(f"repos/{repo}/pulls/{number}"))
-    return merge_pulls.compare_and_notify(root, repo, pull, pull["merge_commit_sha"], slack_url)
+    return merge_pulls.compare_and_notify(root, repo, pull, pull["merge_commit_sha"], slack_url, docs)
 
 
 def unmerged(repo: str, number: int, now: datetime) -> str | None:
@@ -85,7 +87,7 @@ def unsuccessful_workflow(repo: str, now: datetime) -> str | None:
     return f"자동 병합 워크플로가 {hours}시간 넘게 성공하지 않음: https://github.com/{repo}/actions/workflows/{WORKFLOW}"
 
 
-def check(root: Path, repo: str, now: datetime, slack_url: str) -> bool:
+def check(root: Path, repo: str, now: datetime, slack_url: str, policy: Path = POLICY) -> bool:
     """모두 확인하고 알렸는지. 하나를 읽지 못해도 나머지를 확인한다."""
     succeeded, findings = True, []
 
@@ -99,7 +101,7 @@ def check(root: Path, repo: str, now: datetime, slack_url: str) -> bool:
             return None
 
     for number in attempt("자동으로 병합한 PR", lambda: app_merged_pulls(repo, now)) or []:
-        if finished := attempt(f"PR #{number}", lambda: finish_merge(root, repo, number, slack_url)):
+        if finished := attempt(f"PR #{number}", lambda: finish_merge(root, repo, number, slack_url, policy)):
             succeeded = succeeded and finished[0]
             print(log_line(f"PR #{number}: {finished[1]}"))
     for number in attempt("열린 PR", lambda: merge_report.open_pulls(repo)) or []:
@@ -116,12 +118,13 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--repo", required=True)
     parser.add_argument("--root", type=Path, default=Path.cwd())
+    parser.add_argument("--policy", type=Path, default=POLICY)
     args = parser.parse_args(argv)
     slack_url = os.environ.get("SLACK_WEBHOOK_URL")
     if not slack_url:
         print("SLACK_WEBHOOK_URL이 있어야 한다", file=sys.stderr)
         return 2
-    return 0 if check(args.root, args.repo, datetime.now(timezone.utc), slack_url) else 1
+    return 0 if check(args.root, args.repo, datetime.now(timezone.utc), slack_url, args.policy) else 1
 
 
 if __name__ == "__main__":
