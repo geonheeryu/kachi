@@ -36,7 +36,7 @@ class NotificationSearchController(
     suspend fun search(
         @RequestParam from: Instant,
         @RequestParam until: Instant,
-        @RequestParam(required = false) status: Set<NotificationStatus>?,
+        @RequestParam(required = false) status: Set<NotificationStatus?>?,
         @RequestParam(required = false) channel: NotificationChannel?,
         @RequestParam(required = false) recipientId: String?,
         @RequestParam(required = false) failureReason: String?,
@@ -53,7 +53,7 @@ class NotificationSearchController(
         val page = searchNotificationsUseCase.search(
             NotificationSearchQuery(
                 filter = NotificationSearchFilter(
-                    statuses = status.orEmpty(),
+                    statuses = status.orEmpty().requireNoBlank(),
                     channel = channel,
                     recipientId = recipientId,
                     failureReason = failureReason,
@@ -92,15 +92,18 @@ private const val STATUS = "status"
 private const val MAX_FAILURE_REASON_LENGTH = 200
 
 /**
- * 값이 비었거나 상태가 아닌데 여러 번 적힌 조건을 거부하는 함수.
- *
  * Spring은 빈 값을 null로 바꾸고 여러 값 가운데 하나만 넘겨, 조건이 빠진 검색이 된다.
- * 상태는 쉼표로도 나누므로 나뉜 값마다 본다.
  */
 private fun MultiValueMap<String, String>.requireSingleValues() {
     forEach { (name, values) ->
-        val elements = if (name == STATUS) values.flatMap { it.orEmpty().split(",") } else values
-        require(elements.none { it.isNullOrBlank() }) { "$name must not be blank" }
+        require(values.none { it.isNullOrBlank() }) { "$name must not be blank" }
         require(name == STATUS || values.size == 1) { "$name must appear once" }
     }
+}
+
+/**
+ * Spring은 값 하나를 쉼표로 나누고 빈 조각을 null로 바꾼다.
+ */
+private fun Set<NotificationStatus?>.requireNoBlank(): Set<NotificationStatus> {
+    return mapTo(mutableSetOf()) { requireNotNull(it) { "$STATUS must not be blank" } }
 }

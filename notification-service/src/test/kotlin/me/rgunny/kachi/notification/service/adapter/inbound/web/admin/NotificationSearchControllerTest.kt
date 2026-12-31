@@ -121,7 +121,7 @@ class NotificationSearchControllerTest : AdminApiTestBase() {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = ["DEAD,", ",", "DEAD,,SENT", "DEAD, "])
+    @ValueSource(strings = ["DEAD,", ",", "DEAD,,SENT", "DEAD, ", "DEAD,\u0001", "\u0001"])
     @DisplayName("쉼표로 나눈 상태 가운데 빈 값이 있으면 400을 돌려준다")
     fun rejectBlankStatusElement(status: String) {
         search(HttpStatus.BAD_REQUEST, *PERIOD, "status" to status)
