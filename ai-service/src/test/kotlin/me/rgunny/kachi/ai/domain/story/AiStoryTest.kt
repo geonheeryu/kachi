@@ -4,6 +4,7 @@ import java.time.Duration
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import me.rgunny.kachi.ai.domain.keyword.AiKeyword
@@ -323,6 +324,147 @@ class AiStoryTest {
 
             assertNull(absorbed.mergeInto(absorbing.storyId, now).round)
             assertEquals(absorbing.round, absorbing.absorb(absorbed, null, schedule, now).round)
+        }
+    }
+
+    @Nested
+    @DisplayName("요약 실패")
+    inner class Failure {
+
+        private val opened = AiTestFixture.aiStory()
+            .accept(null, now, schedule, now)
+            .openRound(stepSize = 4, now = now)
+        private val excluded = AiTestFixture.storyArticle().exclude(AiTestFixture.articleExclusion())
+        private val remaining = PendingArticles(count = 1, oldestAttachedAt = now)
+
+        @Test
+        @DisplayName("묶음을 줄이거나 한 건의 실패를 세면 열린 라운드만 바뀐다")
+        fun changeRoundOnly() {
+            val shrunk = opened.shrinkStep(articleCount = 2, now = now)
+            val failed = opened.countSingleFailure(seq = 1, now = now)
+
+            assertEquals(1, shrunk.round?.stepSize)
+            assertEquals(1, failed.round?.singleFailures)
+            assertEquals(2, failed.pendingCount)
+            assertEquals(4, opened.round?.stepSize)
+            assertEquals(0, opened.round?.singleFailures)
+        }
+
+        @Test
+        @DisplayName("제외한 기사는 미요약에서 빠지고 알릴 목록에 남는다")
+        fun excludeArticle() {
+            val story = opened.excludeArticle(excluded, remaining, now)
+
+            assertEquals(2, opened.pendingCount)
+            assertTrue(opened.unnotifiedExclusions.isEmpty())
+            assertEquals(1, story.pendingCount)
+            assertEquals(1, story.round?.cursorSeq)
+            assertEquals(listOf(excluded.newsId), story.unnotifiedExclusions)
+        }
+
+        @Test
+        @DisplayName("제외 기록이 없거나 다른 story의 기사는 제외로 반영할 수 없다")
+        fun rejectOtherArticle() {
+            val other = AiTestFixture.storyArticle(storyId = AiTestFixture.OTHER_STORY_ID)
+                .exclude(AiTestFixture.articleExclusion())
+
+            assertFailsWith<IllegalArgumentException> { opened.excludeArticle(AiTestFixture.storyArticle(), remaining, now) }
+            assertFailsWith<IllegalArgumentException> { opened.excludeArticle(other, remaining, now) }
+        }
+
+        @Test
+        @DisplayName("모든 기사를 제외한 라운드는 버전 없이 닫히고 알릴 목록이 비워진다")
+        fun closeAfterExcludingAll() {
+            val closed = AiTestFixture.aiStory()
+                .openRound(stepSize = 4, now = now)
+                .excludeArticle(excluded, PendingArticles.NONE, now)
+                .closeRound(PendingArticles.NONE, schedule, now)
+
+            assertEquals(0, closed.latestVersion)
+            assertEquals(1, closed.summarizedThroughSeq)
+            assertTrue(closed.unnotifiedExclusions.isEmpty())
+        }
+
+        @Test
+        @DisplayName("다시 연 라운드는 초안 없이 처음 상한과 지금까지의 기사로 시작하고 version은 한 번만 오른다")
+        fun restartRound() {
+            val drafted = opened.accept(null, now, schedule, now)
+                .applyStep(AiTestFixture.summaryStep(1), now)
+                .excludeArticle(AiTestFixture.storyArticle(seq = 2).exclude(AiTestFixture.articleExclusion()), remaining, now)
+
+            val restarted = drafted.restartRound(PendingArticles(count = 2, oldestAttachedAt = now), now.plusSeconds(5))
+
+            assertEquals(SummaryRound.open(afterSeq = 0, cutSeq = 3, stepSize = 4, now = now.plusSeconds(5)), restarted.round)
+            assertEquals(2, restarted.pendingCount)
+            assertEquals(1, restarted.roundRestarts)
+            assertEquals(drafted.unnotifiedExclusions, restarted.unnotifiedExclusions)
+            assertEquals(drafted.version + 1, restarted.version)
+            assertEquals(0, drafted.roundRestarts)
+        }
+
+        @Test
+        @DisplayName("다시 열 때 남은 기사가 없으면 라운드와 예정 시각을 비운다")
+        fun restartWithoutPending() {
+            val restarted = opened.restartRound(PendingArticles.NONE, now)
+
+            assertNull(restarted.round)
+            assertNull(restarted.summaryDueAt)
+            assertEquals(0, restarted.pendingCount)
+        }
+
+        @Test
+        @DisplayName("제외한 기사만 있던 라운드를 다시 열면 알리지 않은 제외 기사를 비운다")
+        fun clearExclusionsWithoutPending() {
+            val excludedAll = opened.excludeArticle(excluded, PendingArticles.NONE, now)
+
+            val restarted = excludedAll.restartRound(PendingArticles.NONE, now)
+
+            assertEquals(listOf(excluded.newsId), excludedAll.unnotifiedExclusions)
+            assertTrue(restarted.unnotifiedExclusions.isEmpty())
+            assertEquals(excludedAll.version + 1, restarted.version)
+        }
+
+        @Test
+        @DisplayName("연속 세 번째로 어긋난 라운드는 다시 열 수 없고 라운드를 닫으면 횟수가 0이 된다")
+        fun limitRestarts() {
+            val pending = PendingArticles(count = 2, oldestAttachedAt = now)
+            val twice = opened.restartRound(pending, now).restartRound(pending, now)
+            val closed = twice.finishRound(now).closeRound(PendingArticles.NONE, schedule, now)
+
+            assertTrue(opened.canRestartRound(AiTestFixture.ROUND_POLICY))
+            assertFalse(twice.canRestartRound(AiTestFixture.ROUND_POLICY))
+            assertEquals(0, closed.roundRestarts)
+        }
+
+        @Test
+        @DisplayName("격리하면 라운드와 예정 시각이 비고 기사가 붙어도 예정 시각이 생기지 않는다")
+        fun quarantineStopsSummary() {
+            val excludedOne = opened.excludeArticle(excluded, remaining, now)
+            val quarantined = excludedOne.quarantine(remaining, now)
+            val accepted = (1..3).fold(quarantined) { story, _ -> story.accept(null, now, schedule, now) }
+
+            assertFalse(excludedOne.quarantined)
+            assertNotNull(excludedOne.round)
+            assertTrue(quarantined.quarantined)
+            assertNull(quarantined.round)
+            assertTrue(quarantined.unnotifiedExclusions.isEmpty())
+            assertEquals(4, accepted.pendingCount)
+            assertNull(accepted.summaryDueAt)
+            assertFailsWith<IllegalStateException> { accepted.openRound(stepSize = 4, now = now) }
+            assertFailsWith<IllegalStateException> { quarantined.quarantine(remaining, now) }
+        }
+
+        @Test
+        @DisplayName("해제하면 쌓인 미요약 기사로 예정 시각을 다시 계산한다")
+        fun releaseReschedules() {
+            val quarantined = AiTestFixture.quarantined(opened.accept(null, now, schedule, now), now)
+
+            val released = quarantined.release(schedule, now.plusSeconds(60))
+
+            assertTrue(quarantined.quarantined)
+            assertFalse(released.quarantined)
+            assertEquals(now.plusSeconds(60), released.summaryDueAt)
+            assertFailsWith<IllegalStateException> { released.release(schedule, now) }
         }
     }
 

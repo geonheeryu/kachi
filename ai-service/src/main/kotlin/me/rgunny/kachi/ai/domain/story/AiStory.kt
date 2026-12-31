@@ -1,6 +1,7 @@
 package me.rgunny.kachi.ai.domain.story
 
 import java.time.Instant
+import java.util.UUID
 import me.rgunny.kachi.ai.domain.keyword.AiKeyword
 import me.rgunny.kachi.ai.domain.summary.StoryDevelopmentKind
 
@@ -30,6 +31,12 @@ class AiStory private constructor(
     val summaryDueAt: Instant?,
     /** 진행 중인 요약 라운드(없으면 null). */
     val round: SummaryRound?,
+    /** 기사 수가 어긋나 라운드를 다시 연 연속 횟수. */
+    val roundRestarts: Int,
+    /** 요약에서 제외했고 알리지 않은 기사. */
+    val unnotifiedExclusions: List<UUID>,
+    /** 격리된 시각(격리 중이 아니면 null). */
+    val quarantinedAt: Instant?,
     /** 이 story를 흡수한 story(흡수되지 않았으면 null). */
     val mergedInto: StoryId?,
     val version: Long,
@@ -46,6 +53,9 @@ class AiStory private constructor(
 
     val merged: Boolean
         get() = mergedInto != null
+
+    val quarantined: Boolean
+        get() = quarantinedAt != null
 
     /**
      * 미요약 기사 하나를 [nextSeq]로 받은 상태를 만드는 함수.
@@ -99,6 +109,7 @@ class AiStory private constructor(
      */
     fun openRound(stepSize: Int, now: Instant): AiStory {
         requireNotMerged()
+        check(!quarantined) { "격리된 story는 라운드를 열 수 없습니다: ${storyId.value}" }
         check(round == null) { "이미 라운드가 열려 있습니다: ${storyId.value}" }
         check(pendingCount > 0) { "미요약 기사가 없는 story는 라운드를 열 수 없습니다: ${storyId.value}" }
 
@@ -133,6 +144,98 @@ class AiStory private constructor(
     }
 
     /**
+     * 기사 [articleCount]건을 넣은 호출이 실패해 다음 묶음을 줄인 상태를 만드는 함수.
+     */
+    fun shrinkStep(articleCount: Int, now: Instant): AiStory {
+        return copy(round = openedRound().shrink(articleCount), now = now)
+    }
+
+    /**
+     * 일련번호 [seq]의 기사 한 건만 넣은 호출의 입력 탓 실패를 센 상태를 만드는 함수.
+     */
+    fun countSingleFailure(seq: Long, now: Instant): AiStory {
+        return copy(round = openedRound().countSingleFailure(seq), now = now)
+    }
+
+    /**
+     * 열린 라운드의 다음 기사 [article]을 요약에서 제외한 상태를 만드는 함수.
+     *
+     * [remaining]은 [article]을 뺀 미요약 기사다.
+     */
+    fun excludeArticle(article: AiStoryArticle, remaining: PendingArticles, now: Instant): AiStory {
+        require(article.storyId == storyId) { "다른 story의 기사는 제외할 수 없습니다: ${article.newsId}" }
+        require(article.status == AiStoryArticleStatus.EXCLUDED) { "제외 기록이 없는 기사입니다: ${article.newsId}" }
+
+        return copy(
+            pendingCount = remaining.count,
+            oldestPendingAt = remaining.oldestAttachedAt,
+            round = openedRound().skipExcluded(article.seq),
+            unnotifiedExclusions = unnotifiedExclusions + article.newsId,
+            now = now
+        )
+    }
+
+    /**
+     * 기사 수가 어긋난 라운드를 다시 열 수 있는지(연속 횟수가 상한에 닿지 않았는지) 판정하는 함수.
+     */
+    fun canRestartRound(policy: SummaryRoundPolicy): Boolean = roundRestarts + 1 < policy.maxConsecutiveRestarts
+
+    /**
+     * 초안을 버리고 저장된 미요약 기사 [remaining]으로 라운드를 다시 연 상태를 만드는 함수.
+     *
+     * 비운 제외 기사는 이 상태를 저장하는 쪽이 함께 알린다.
+     */
+    fun restartRound(remaining: PendingArticles, now: Instant): AiStory {
+        val inconsistent = openedRound()
+        val discarded = copy(
+            pendingCount = remaining.count,
+            oldestPendingAt = remaining.oldestAttachedAt,
+            summaryDueAt = null,
+            round = null,
+            roundRestarts = roundRestarts + 1,
+            now = now
+        )
+
+        return if (remaining.count == 0) {
+            discarded.copy(unnotifiedExclusions = emptyList(), version = discarded.version, now = now)
+        } else {
+            discarded.openRound(stepSize = inconsistent.maxStepSize, now = now).copy(version = discarded.version, now = now)
+        }
+    }
+
+    /**
+     * 요약을 멈추고 라운드와 초안을 버린 상태를 만드는 함수.
+     *
+     * 알리지 않은 제외 기사는 격리 알림이 싣는다.
+     * [remaining]은 저장된 미요약 기사다.
+     */
+    fun quarantine(remaining: PendingArticles, now: Instant): AiStory {
+        requireNotMerged()
+        check(!quarantined) { "이미 격리된 story입니다: ${storyId.value}" }
+
+        return copy(
+            pendingCount = remaining.count,
+            oldestPendingAt = remaining.oldestAttachedAt,
+            summaryDueAt = null,
+            round = null,
+            roundRestarts = 0,
+            unnotifiedExclusions = emptyList(),
+            quarantinedAt = now,
+            now = now
+        )
+    }
+
+    /**
+     * 격리를 풀고 예정 시각을 다시 계산한 상태를 만드는 함수.
+     */
+    fun release(schedule: SummarySchedulePolicy, now: Instant): AiStory {
+        requireNotMerged()
+        check(quarantined) { "격리되지 않은 story입니다: ${storyId.value}" }
+
+        return copy(quarantinedAt = null, now = now).reschedule(schedule, now)
+    }
+
+    /**
      * 열린 라운드에 더 읽을 기사가 없음을 반영한 상태를 만드는 함수.
      *
      * 라운드의 끝이 요약에서 뺀 기사이거나 병합이 비운 번호이면 묶음만으로는 끝에 닿지 못한다.
@@ -142,6 +245,7 @@ class AiStory private constructor(
     /**
      * 열린 라운드의 끝으로 워터마크를 옮기고 라운드를 닫은 상태를 만드는 함수.
      *
+     * 알리지 않은 제외 기사는 비워지므로 이 상태를 저장하는 쪽이 그 기사를 함께 알린다.
      * [remaining]은 라운드의 끝 뒤에 남은 미요약 기사다.
      */
     fun closeRound(
@@ -163,6 +267,8 @@ class AiStory private constructor(
             pendingCount = remaining.count,
             oldestPendingAt = remaining.oldestAttachedAt,
             round = null,
+            roundRestarts = 0,
+            unnotifiedExclusions = emptyList(),
             now = now
         ).reschedule(schedule, now)
     }
@@ -247,6 +353,10 @@ class AiStory private constructor(
     }
 
     private fun dueAt(schedule: SummarySchedulePolicy, now: Instant): Instant? {
+        if (quarantined) {
+            return null
+        }
+
         return schedule.dueAt(
             pendingCount = pendingCount,
             oldestPendingAt = oldestPendingAt,
@@ -276,6 +386,9 @@ class AiStory private constructor(
         oldestPendingAt: Instant? = this.oldestPendingAt,
         summaryDueAt: Instant? = this.summaryDueAt,
         round: SummaryRound? = this.round,
+        roundRestarts: Int = this.roundRestarts,
+        unnotifiedExclusions: List<UUID> = this.unnotifiedExclusions,
+        quarantinedAt: Instant? = this.quarantinedAt,
         mergedInto: StoryId? = this.mergedInto,
         version: Long = this.version + 1,
         now: Instant
@@ -294,6 +407,9 @@ class AiStory private constructor(
             oldestPendingAt = oldestPendingAt,
             summaryDueAt = summaryDueAt,
             round = round,
+            roundRestarts = roundRestarts,
+            unnotifiedExclusions = unnotifiedExclusions,
+            quarantinedAt = quarantinedAt,
             mergedInto = mergedInto,
             version = version,
             updatedAt = now
@@ -320,6 +436,9 @@ class AiStory private constructor(
                 oldestPendingAt = null,
                 summaryDueAt = null,
                 round = null,
+                roundRestarts = 0,
+                unnotifiedExclusions = emptyList(),
+                quarantinedAt = null,
                 mergedInto = null,
                 version = 1,
                 updatedAt = now
@@ -352,6 +471,9 @@ class AiStory private constructor(
                 oldestPendingAt = null,
                 summaryDueAt = null,
                 round = null,
+                roundRestarts = 0,
+                unnotifiedExclusions = emptyList(),
+                quarantinedAt = null,
                 mergedInto = mergedInto,
                 version = 1,
                 updatedAt = now
@@ -372,6 +494,9 @@ class AiStory private constructor(
             oldestPendingAt: Instant?,
             summaryDueAt: Instant?,
             round: SummaryRound?,
+            roundRestarts: Int,
+            unnotifiedExclusions: List<UUID>,
+            quarantinedAt: Instant?,
             mergedInto: StoryId?,
             version: Long,
             updatedAt: Instant
@@ -390,6 +515,9 @@ class AiStory private constructor(
                 oldestPendingAt = oldestPendingAt,
                 summaryDueAt = summaryDueAt,
                 round = round,
+                roundRestarts = roundRestarts,
+                unnotifiedExclusions = unnotifiedExclusions,
+                quarantinedAt = quarantinedAt,
                 mergedInto = mergedInto,
                 version = version,
                 updatedAt = updatedAt

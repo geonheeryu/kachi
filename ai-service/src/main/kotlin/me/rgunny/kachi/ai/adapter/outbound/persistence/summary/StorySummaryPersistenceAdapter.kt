@@ -64,10 +64,7 @@ class StorySummaryPersistenceAdapter(
 
                 // story 상태는 version이 기대값일 때만 바뀐다.
                 val replaced = mongoTemplate.findAndReplace(
-                    Query(
-                        Criteria.where("_id").`is`(story.storyId.value)
-                            .and("version").`is`(expectedStoryVersion)
-                    ),
+                    AiStoryMongoDocument.casQuery(story.storyId, expectedStoryVersion),
                     AiStoryMongoDocument.fromDomain(story)
                 ).awaitSingleOrNull()
                 if (replaced == null) {

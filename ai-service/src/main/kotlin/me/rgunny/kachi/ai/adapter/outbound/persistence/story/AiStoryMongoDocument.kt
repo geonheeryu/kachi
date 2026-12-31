@@ -9,6 +9,8 @@ import org.springframework.data.annotation.Id
 import org.springframework.data.mongodb.core.index.CompoundIndex
 import org.springframework.data.mongodb.core.index.CompoundIndexes
 import org.springframework.data.mongodb.core.mapping.Document
+import org.springframework.data.mongodb.core.query.Criteria
+import org.springframework.data.mongodb.core.query.Query
 
 /**
  * story 상태 사본의 MongoDB Document.
@@ -43,6 +45,9 @@ data class AiStoryMongoDocument(
     val oldestPendingAt: Instant?,
     val summaryDueAt: Instant?,
     val round: SummaryRoundMongoDocument?,
+    val roundRestarts: Int,
+    val unnotifiedExclusions: List<UUID>,
+    val quarantinedAt: Instant?,
     val mergedInto: UUID?,
     val version: Long,
     val updatedAt: Instant
@@ -63,6 +68,9 @@ data class AiStoryMongoDocument(
             oldestPendingAt = oldestPendingAt,
             summaryDueAt = summaryDueAt,
             round = round?.toDomain(),
+            roundRestarts = roundRestarts,
+            unnotifiedExclusions = unnotifiedExclusions,
+            quarantinedAt = quarantinedAt,
             mergedInto = mergedInto?.let(StoryId::of),
             version = version,
             updatedAt = updatedAt
@@ -85,9 +93,22 @@ data class AiStoryMongoDocument(
                 oldestPendingAt = story.oldestPendingAt,
                 summaryDueAt = story.summaryDueAt,
                 round = story.round?.let(SummaryRoundMongoDocument::fromDomain),
+                roundRestarts = story.roundRestarts,
+                unnotifiedExclusions = story.unnotifiedExclusions,
+                quarantinedAt = story.quarantinedAt,
                 mergedInto = story.mergedInto?.value,
                 version = story.version,
                 updatedAt = story.updatedAt
+            )
+        }
+
+        /**
+         * 저장된 version이 [expectedVersion]인 story를 고르는 CAS 조회문을 만드는 함수.
+         */
+        fun casQuery(storyId: StoryId, expectedVersion: Long): Query {
+            return Query(
+                Criteria.where("_id").`is`(storyId.value)
+                    .and("version").`is`(expectedVersion)
             )
         }
     }

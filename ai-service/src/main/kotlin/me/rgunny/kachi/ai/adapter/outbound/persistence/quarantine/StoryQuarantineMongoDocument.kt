@@ -2,50 +2,57 @@ package me.rgunny.kachi.ai.adapter.outbound.persistence.quarantine
 
 import java.time.Instant
 import java.util.UUID
+import me.rgunny.kachi.ai.adapter.outbound.persistence.LlmAttemptMongoDocument
 import me.rgunny.kachi.ai.domain.quarantine.StoryQuarantine
 import me.rgunny.kachi.ai.domain.quarantine.StoryQuarantineId
+import me.rgunny.kachi.ai.domain.quarantine.StoryQuarantineReason
 import me.rgunny.kachi.ai.domain.quarantine.StoryQuarantineStatus
-import me.rgunny.kachi.ai.domain.run.AiFailureReason
 import me.rgunny.kachi.ai.domain.story.StoryId
 import org.springframework.data.annotation.Id
 import org.springframework.data.mongodb.core.index.CompoundIndex
-import org.springframework.data.mongodb.core.index.Indexed
+import org.springframework.data.mongodb.core.index.CompoundIndexes
 import org.springframework.data.mongodb.core.mapping.Document
 
 /**
  * story 격리 기록의 MongoDB Document.
  *
- * storyId unique index가 story 하나당 기록 하나 계약을 보장한다.
- * status index는 상태별 조회에 쓰인다.
+ * status index는 상태별 조회에, storyId index는 한 story의 가장 최근 격리를 찾는 조회에 쓰인다.
  */
 @Document(collection = "ai_story_quarantines")
-@CompoundIndex(
-    name = "ix_ai_story_quarantines_status",
-    def = "{'status': 1}"
+@CompoundIndexes(
+    CompoundIndex(
+        name = "ix_ai_story_quarantines_status",
+        def = "{'status': 1}"
+    ),
+    CompoundIndex(
+        name = "ix_ai_story_quarantines_story_quarantined_at",
+        def = "{'storyId': 1, 'quarantinedAt': -1}"
+    )
 )
 data class StoryQuarantineMongoDocument(
     @Id
     val id: UUID,
-    @Indexed(unique = true)
     val storyId: UUID,
-    val consecutiveFailures: Int,
-    val lastFailureReason: AiFailureReason?,
+    val reason: StoryQuarantineReason,
+    val articleNewsId: UUID?,
+    val attempts: List<LlmAttemptMongoDocument>,
+    val excludedNewsIds: List<UUID>,
     val status: StoryQuarantineStatus,
-    val quarantinedAt: Instant?,
-    val releasedAt: Instant?,
-    val updatedAt: Instant
+    val quarantinedAt: Instant,
+    val closedAt: Instant?
 ) {
 
     fun toDomain(): StoryQuarantine {
         return StoryQuarantine.restore(
             id = StoryQuarantineId.of(id),
             storyId = StoryId.of(storyId),
-            consecutiveFailures = consecutiveFailures,
-            lastFailureReason = lastFailureReason,
+            reason = reason,
+            articleNewsId = articleNewsId,
+            attempts = attempts.map { it.toDomain() },
+            excludedNewsIds = excludedNewsIds,
             status = status,
             quarantinedAt = quarantinedAt,
-            releasedAt = releasedAt,
-            updatedAt = updatedAt
+            closedAt = closedAt
         )
     }
 
@@ -54,12 +61,13 @@ data class StoryQuarantineMongoDocument(
             return StoryQuarantineMongoDocument(
                 id = quarantine.id.value,
                 storyId = quarantine.storyId.value,
-                consecutiveFailures = quarantine.consecutiveFailures,
-                lastFailureReason = quarantine.lastFailureReason,
+                reason = quarantine.reason,
+                articleNewsId = quarantine.articleNewsId,
+                attempts = quarantine.attempts.map(LlmAttemptMongoDocument::fromDomain),
+                excludedNewsIds = quarantine.excludedNewsIds,
                 status = quarantine.status,
                 quarantinedAt = quarantine.quarantinedAt,
-                releasedAt = quarantine.releasedAt,
-                updatedAt = quarantine.updatedAt
+                closedAt = quarantine.closedAt
             )
         }
     }

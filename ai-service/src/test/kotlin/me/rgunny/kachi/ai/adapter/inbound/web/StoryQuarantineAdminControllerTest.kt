@@ -59,9 +59,7 @@ class StoryQuarantineAdminControllerTest {
     @DisplayName("격리 기록 목록을 응답으로 옮기고 상태 조건을 그대로 전달한다")
     fun findQuarantines() {
         findUseCase.quarantines = listOf(
-            StoryQuarantineSnapshot.from(
-                AiTestFixture.storyQuarantine(consecutiveFailures = AiTestFixture.DEFAULT_QUARANTINE_FAILURE_THRESHOLD)
-            )
+            StoryQuarantineSnapshot.from(AiTestFixture.storyQuarantine())
         )
 
         val body = webTestClient.get()
@@ -81,6 +79,8 @@ class StoryQuarantineAdminControllerTest {
         val quarantine = json.get("data").get(0)
         assertEquals(AiTestFixture.STORY_ID.value.toString(), quarantine.get("storyId").asString())
         assertEquals(StoryQuarantineStatus.QUARANTINED.name, quarantine.get("status").asString())
+        assertEquals("REPEATED_INPUT_FAILURE", quarantine.get("reason").asString())
+        assertEquals(AiTestFixture.NEWS_ID.toString(), quarantine.get("articleNewsId").asString())
         assertEquals(StoryQuarantineStatus.QUARANTINED, requireNotNull(findUseCase.lastQuery).status)
     }
 

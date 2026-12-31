@@ -50,4 +50,21 @@ class AiStoryArticleTest {
         assertEquals(AiStoryArticleStatus.ACTIVE, article.status)
         assertFailsWith<IllegalStateException> { repeated.markRepeated() }
     }
+
+    @Test
+    @DisplayName("제외한 기사는 사유와 시도를 갖고 다시 뺄 수 없다")
+    fun excludeOnce() {
+        val exclusion = AiTestFixture.articleExclusion()
+
+        val article = AiTestFixture.storyArticle(seq = 3)
+
+        val excluded = article.exclude(exclusion)
+
+        assertEquals(AiStoryArticleStatus.ACTIVE, article.status)
+        assertEquals(AiStoryArticleStatus.EXCLUDED, excluded.status)
+        assertEquals(exclusion, excluded.exclusion)
+        assertEquals(3, excluded.seq)
+        assertFailsWith<IllegalStateException> { excluded.exclude(exclusion) }
+        assertFailsWith<IllegalStateException> { excluded.markRepeated() }
+    }
 }

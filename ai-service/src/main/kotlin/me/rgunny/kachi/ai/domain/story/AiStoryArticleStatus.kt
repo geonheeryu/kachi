@@ -8,5 +8,8 @@ enum class AiStoryArticleStatus {
     ACTIVE,
 
     /** 같은 story에 같은 제목이 이미 있어 저장만 하는 기사. */
-    REPEATED
+    REPEATED,
+
+    /** 요약하지 못해 뺀 기사(워터마크가 지나간다). */
+    EXCLUDED
 }

@@ -2,15 +2,24 @@ package me.rgunny.kachi.ai.adapter.outbound.outbox
 
 import me.rgunny.kachi.ai.application.port.outbound.outbox.AiOutboxEventSerializer
 import me.rgunny.kachi.ai.application.port.outbound.outbox.model.AiOutboxEvent
+import me.rgunny.kachi.ai.application.port.outbound.outbox.model.ExcludedStoryArticle
+import me.rgunny.kachi.ai.application.port.outbound.outbox.model.FailedLlmAttempt
+import me.rgunny.kachi.ai.application.port.outbound.outbox.model.FailedStoryArticle
 import me.rgunny.kachi.ai.application.port.outbound.outbox.model.StoryQuarantinedEvent
 import me.rgunny.kachi.ai.application.port.outbound.outbox.model.StorySplitRequestedEvent
 import me.rgunny.kachi.ai.application.port.outbound.outbox.model.StorySummaryCreatedEvent
 import me.rgunny.kachi.ai.contract.AiDevelopmentKind
+import me.rgunny.kachi.ai.contract.AiExcludedStoryArticle
+import me.rgunny.kachi.ai.contract.AiFailedStoryArticle
+import me.rgunny.kachi.ai.contract.AiLlmAttempt
+import me.rgunny.kachi.ai.contract.AiStoryArticleExclusionReason
 import me.rgunny.kachi.ai.contract.AiStoryQuarantineReason
 import me.rgunny.kachi.ai.contract.AiStoryQuarantinedEvent
 import me.rgunny.kachi.ai.contract.AiStorySplitRequestedEvent
 import me.rgunny.kachi.ai.contract.AiSummaryCreatedEvent
 import me.rgunny.kachi.ai.contract.AiSummarySentiment
+import me.rgunny.kachi.ai.domain.quarantine.StoryQuarantineReason
+import me.rgunny.kachi.ai.domain.story.ArticleExclusionReason
 import me.rgunny.kachi.ai.domain.summary.NewsSummarySentiment
 import me.rgunny.kachi.ai.domain.summary.StoryDevelopmentKind
 import org.springframework.stereotype.Component
@@ -69,14 +78,58 @@ class JacksonAiOutboxEventSerializer(
             schemaVersion = event.schemaVersion,
             quarantineId = event.quarantineId.toString(),
             storyId = event.storyId.toString(),
-            reason = AiStoryQuarantineReason.REPEATED_INPUT_FAILURE,
+            reason = toContract(event.reason),
             keywords = event.keywords,
-            article = null,
+            article = event.article?.let(::toContract),
             pendingArticleCount = event.pendingArticleCount,
             oldestPendingAt = event.oldestPendingAt,
-            excludedArticles = emptyList(),
+            excludedArticles = event.excludedArticles.map(::toContract),
             quarantinedAt = event.quarantinedAt
         )
+    }
+
+    private fun toContract(article: FailedStoryArticle): AiFailedStoryArticle {
+        return AiFailedStoryArticle(
+            newsId = article.newsId.toString(),
+            title = article.title,
+            source = article.source,
+            url = article.url,
+            attempts = article.attempts.map(::toContract)
+        )
+    }
+
+    private fun toContract(article: ExcludedStoryArticle): AiExcludedStoryArticle {
+        return AiExcludedStoryArticle(
+            newsId = article.newsId.toString(),
+            title = article.title,
+            source = article.source,
+            url = article.url,
+            reason = toContract(article.reason),
+            excludedAt = article.excludedAt,
+            attempts = article.attempts.map(::toContract)
+        )
+    }
+
+    private fun toContract(attempt: FailedLlmAttempt): AiLlmAttempt {
+        return AiLlmAttempt(
+            model = attempt.model,
+            failureCode = attempt.failureCode,
+            httpStatus = attempt.httpStatus
+        )
+    }
+
+    private fun toContract(reason: StoryQuarantineReason): AiStoryQuarantineReason {
+        return when (reason) {
+            StoryQuarantineReason.REPEATED_INPUT_FAILURE -> AiStoryQuarantineReason.REPEATED_INPUT_FAILURE
+            StoryQuarantineReason.ROUND_INCONSISTENT -> AiStoryQuarantineReason.ROUND_INCONSISTENT
+        }
+    }
+
+    private fun toContract(reason: ArticleExclusionReason): AiStoryArticleExclusionReason {
+        return when (reason) {
+            ArticleExclusionReason.INPUT_FAILURE -> AiStoryArticleExclusionReason.INPUT_FAILURE
+            ArticleExclusionReason.INVALID_DRAFT -> AiStoryArticleExclusionReason.INVALID_DRAFT
+        }
     }
 
     private fun toContract(kind: StoryDevelopmentKind): AiDevelopmentKind {

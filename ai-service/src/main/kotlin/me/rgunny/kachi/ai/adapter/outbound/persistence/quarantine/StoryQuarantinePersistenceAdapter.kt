@@ -3,11 +3,14 @@ package me.rgunny.kachi.ai.adapter.outbound.persistence.quarantine
 import kotlinx.coroutines.reactor.awaitSingle
 import kotlinx.coroutines.reactor.awaitSingleOrNull
 import me.rgunny.kachi.ai.adapter.outbound.persistence.outbox.AiOutboxMongoDocument
+import me.rgunny.kachi.ai.adapter.outbound.persistence.story.AiStoryMongoDocument
 import me.rgunny.kachi.ai.application.port.outbound.quarantine.StoryQuarantinePersistencePort
 import me.rgunny.kachi.ai.domain.outbox.AiOutbox
 import me.rgunny.kachi.ai.domain.quarantine.StoryQuarantine
 import me.rgunny.kachi.ai.domain.quarantine.StoryQuarantineStatus
+import me.rgunny.kachi.ai.domain.story.AiStory
 import me.rgunny.kachi.ai.domain.story.StoryId
+import org.springframework.data.domain.Sort
 import org.springframework.data.mongodb.core.ReactiveMongoTemplate
 import org.springframework.data.mongodb.core.query.Criteria
 import org.springframework.data.mongodb.core.query.Query
@@ -26,11 +29,10 @@ class StoryQuarantinePersistenceAdapter(
     private val transactionalOperator: TransactionalOperator
 ) : StoryQuarantinePersistencePort {
 
-    override suspend fun findByStoryId(storyId: StoryId): StoryQuarantine? {
-        return mongoTemplate.findOne(
-            Query(Criteria.where("storyId").`is`(storyId.value)),
-            StoryQuarantineMongoDocument::class.java
-        ).awaitSingleOrNull()?.toDomain()
+    override suspend fun findLatest(storyId: StoryId): StoryQuarantine? {
+        return mongoTemplate.findOne(latestQuarantineQuery(storyId), StoryQuarantineMongoDocument::class.java)
+            .awaitSingleOrNull()
+            ?.toDomain()
     }
 
     override suspend fun findAll(status: StoryQuarantineStatus?): List<StoryQuarantine> {
@@ -44,26 +46,53 @@ class StoryQuarantinePersistenceAdapter(
             .map { it.toDomain() }
     }
 
-    override suspend fun save(quarantine: StoryQuarantine): StoryQuarantine {
-        return mongoTemplate.save(StoryQuarantineMongoDocument.fromDomain(quarantine))
-            .awaitSingle()
-            .toDomain()
-    }
-
-    /**
-     * 격리 기록을 save로, [outbox]를 insert로 한 트랜잭션에 쓴다.
-     *
-     * 반환값은 넘어온 [quarantine]과 같은 값이다.
-     */
     override suspend fun saveQuarantined(
         quarantine: StoryQuarantine,
+        story: AiStory,
+        expectedStoryVersion: Long,
         outbox: AiOutbox
-    ): StoryQuarantine {
-        transactionalOperator.executeAndAwait {
-            mongoTemplate.save(StoryQuarantineMongoDocument.fromDomain(quarantine)).awaitSingle()
+    ): Boolean {
+        return transactionalOperator.executeAndAwait { transaction ->
+            if (!replaceStory(story, expectedStoryVersion)) {
+                transaction.setRollbackOnly()
+                return@executeAndAwait false
+            }
+            mongoTemplate.insert(StoryQuarantineMongoDocument.fromDomain(quarantine)).awaitSingle()
             mongoTemplate.insert(AiOutboxMongoDocument.fromDomain(outbox)).awaitSingle()
-        }
 
-        return quarantine
+            true
+        }
     }
+
+    override suspend fun saveClosed(
+        quarantine: StoryQuarantine,
+        story: AiStory,
+        expectedStoryVersion: Long
+    ): Boolean {
+        return transactionalOperator.executeAndAwait { transaction ->
+            if (!replaceStory(story, expectedStoryVersion)) {
+                transaction.setRollbackOnly()
+                return@executeAndAwait false
+            }
+            mongoTemplate.save(StoryQuarantineMongoDocument.fromDomain(quarantine)).awaitSingle()
+
+            true
+        }
+    }
+
+    private suspend fun replaceStory(story: AiStory, expectedVersion: Long): Boolean {
+        return mongoTemplate.findAndReplace(
+            AiStoryMongoDocument.casQuery(story.storyId, expectedVersion),
+            AiStoryMongoDocument.fromDomain(story)
+        ).awaitSingleOrNull() != null
+    }
+}
+
+/**
+ * 한 story의 가장 최근 격리 기록 하나를 찾는 조회문을 만드는 함수.
+ */
+internal fun latestQuarantineQuery(storyId: StoryId): Query {
+    return Query(Criteria.where("storyId").`is`(storyId.value))
+        .with(Sort.by(Sort.Direction.DESC, "quarantinedAt"))
+        .limit(1)
 }

@@ -22,10 +22,7 @@ class RecordingReleaseStoryQuarantineUseCase : ReleaseStoryQuarantineUseCase {
         lastCommand = command
         failure?.let { throw it }
 
-        val released = AiTestFixture.storyQuarantine(
-            storyId = command.storyId,
-            consecutiveFailures = AiTestFixture.DEFAULT_QUARANTINE_FAILURE_THRESHOLD
-        ).release(AiTestFixture.NOW)
+        val released = AiTestFixture.storyQuarantine(storyId = command.storyId).release(AiTestFixture.NOW)
 
         return ReleaseStoryQuarantineResult(
             quarantine = StoryQuarantineSnapshot.from(released),

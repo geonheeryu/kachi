@@ -1,10 +1,17 @@
 package me.rgunny.kachi.ai.adapter.outbound.persistence.quarantine
 
+import java.time.Instant
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 import kotlinx.coroutines.runBlocking
 import me.rgunny.kachi.ai.adapter.outbound.persistence.PersistenceAdapterIntegrationTest
+import me.rgunny.kachi.ai.adapter.outbound.persistence.story.AiStoryMongoDocument
+import me.rgunny.kachi.ai.adapter.outbound.persistence.story.AiStoryPersistenceAdapter
+import me.rgunny.kachi.ai.domain.quarantine.StoryQuarantine
 import me.rgunny.kachi.ai.domain.quarantine.StoryQuarantineStatus
+import me.rgunny.kachi.ai.domain.story.StoryId
 import me.rgunny.kachi.ai.fixture.AiTestFixture
 import me.rgunny.kachi.ai.support.AiOutboxCollection
 import me.rgunny.kachi.ai.support.MongoIndexes
@@ -25,38 +32,86 @@ class StoryQuarantinePersistenceAdapterIntegrationTest : PersistenceAdapterInteg
     @Autowired
     private lateinit var mongoTemplate: ReactiveMongoTemplate
 
+    @Autowired
+    private lateinit var storyAdapter: AiStoryPersistenceAdapter
+
     private val outboxes: AiOutboxCollection by lazy { AiOutboxCollection(mongoTemplate) }
 
     @BeforeEach
     fun cleanUp() {
         mongoTemplate.remove(Query(), StoryQuarantineMongoDocument::class.java).block()
+        mongoTemplate.remove(Query(), AiStoryMongoDocument::class.java).block()
         outboxes.clear()
     }
 
-    @Test
-    @DisplayName("같은 기록의 갱신은 대체되고 storyId로 조회한다")
-    fun saveAndFindByStoryId() = runBlocking {
-        val tracked = AiTestFixture.storyQuarantine(consecutiveFailures = 1)
-        adapter.save(tracked)
-        adapter.save(tracked.recordSuccess(AiTestFixture.NOW))
+    private suspend fun quarantineStory(storyId: StoryId, quarantinedAt: Instant): StoryQuarantine {
+        val story = storyAdapter.findByStoryId(storyId) ?: storyAdapter.save(AiTestFixture.aiStory(storyId = storyId))
+        val quarantine = AiTestFixture.storyQuarantine(storyId = storyId, quarantinedAt = quarantinedAt)
+        val saved = adapter.saveQuarantined(
+            quarantine = quarantine,
+            story = AiTestFixture.quarantined(story, quarantinedAt),
+            expectedStoryVersion = story.version,
+            outbox = AiTestFixture.outbox(eventKey = quarantine.id.value.toString())
+        )
+        check(saved) { "격리를 저장하지 못했습니다" }
 
-        val found = adapter.findByStoryId(AiTestFixture.STORY_ID)
+        return quarantine
+    }
 
-        assertEquals(0, found?.consecutiveFailures)
-        assertNull(adapter.findByStoryId(AiTestFixture.OTHER_STORY_ID))
+    private suspend fun release(quarantine: StoryQuarantine): Boolean {
+        val story = checkNotNull(storyAdapter.findByStoryId(quarantine.storyId))
+
+        return adapter.saveClosed(quarantine.release(now), story.release(AiTestFixture.SCHEDULE, now), story.version)
     }
 
     @Test
-    @DisplayName("상태 조건으로 걸러 읽는다")
-    fun findAllByStatus() = runBlocking {
-        adapter.save(AiTestFixture.storyQuarantine(consecutiveFailures = 3))
-        adapter.save(AiTestFixture.storyQuarantine(storyId = AiTestFixture.OTHER_STORY_ID, consecutiveFailures = 1))
+    @DisplayName("격리 기록과 격리된 story, 발행 대기 이벤트를 함께 저장하고 저장한 그대로 읽는다")
+    fun saveQuarantinedWithStoryAndOutbox() = runBlocking {
+        val quarantine = quarantineStory(AiTestFixture.STORY_ID, now)
 
-        assertEquals(2, adapter.findAll(status = null).size)
-        assertEquals(
-            listOf(AiTestFixture.STORY_ID),
-            adapter.findAll(status = StoryQuarantineStatus.QUARANTINED).map { it.storyId }
+        val found = adapter.findLatest(AiTestFixture.STORY_ID)
+        assertEquals(quarantine.id, found?.id)
+        assertEquals(quarantine.reason, found?.reason)
+        assertEquals(quarantine.attempts, found?.attempts)
+        assertEquals(now, storyAdapter.findByStoryId(AiTestFixture.STORY_ID)?.quarantinedAt)
+        assertEquals(1, outboxes.findAll().size)
+        assertNull(adapter.findLatest(AiTestFixture.OTHER_STORY_ID))
+    }
+
+    @Test
+    @DisplayName("story의 version이 기대값과 다르면 격리도 해제도 아무것도 쓰지 않는다")
+    fun writeNothingOnConflict() = runBlocking {
+        val story = storyAdapter.save(AiTestFixture.aiStory())
+
+        val quarantined = adapter.saveQuarantined(
+            quarantine = AiTestFixture.storyQuarantine(),
+            story = AiTestFixture.quarantined(story, now),
+            expectedStoryVersion = story.version + 1,
+            outbox = AiTestFixture.outbox(eventKey = "conflict")
         )
+
+        assertFalse(quarantined)
+        assertNull(adapter.findLatest(AiTestFixture.STORY_ID))
+        assertTrue(outboxes.findAll().isEmpty())
+
+        val quarantine = quarantineStory(AiTestFixture.STORY_ID, now)
+        val current = checkNotNull(storyAdapter.findByStoryId(AiTestFixture.STORY_ID))
+        assertFalse(
+            adapter.saveClosed(quarantine.release(now), current.release(AiTestFixture.SCHEDULE, now), current.version + 1)
+        )
+        assertEquals(StoryQuarantineStatus.QUARANTINED, adapter.findLatest(AiTestFixture.STORY_ID)?.status)
+    }
+
+    @Test
+    @DisplayName("해제한 story를 다시 격리하면 기록이 하나 더 생기고 최근 것을 돌려준다")
+    fun keepRecordPerQuarantine() = runBlocking {
+        val first = quarantineStory(AiTestFixture.STORY_ID, now.minusSeconds(3600))
+        assertTrue(release(first))
+        val second = quarantineStory(AiTestFixture.STORY_ID, now)
+
+        assertEquals(second.id, adapter.findLatest(AiTestFixture.STORY_ID)?.id)
+        assertEquals(2, adapter.findAll(status = null).size)
+        assertEquals(listOf(second.id), adapter.findAll(status = StoryQuarantineStatus.QUARANTINED).map { it.id })
     }
 
     @Test
@@ -73,13 +128,17 @@ class StoryQuarantinePersistenceAdapterIntegrationTest : PersistenceAdapterInteg
     }
 
     @Test
-    @DisplayName("격리 전이와 발행 대기 이벤트를 함께 저장한다")
-    fun saveQuarantinedWithOutbox() = runBlocking {
-        val quarantine = AiTestFixture.storyQuarantine(consecutiveFailures = 3)
+    @DisplayName("한 story의 최근 격리 조회는 storyId index를 쓴다")
+    fun useStoryIndex() = runBlocking {
+        val chosen = MongoIndexes(mongoTemplate).chosenFor(
+            StoryQuarantineMongoDocument::class,
+            latestQuarantineQuery(AiTestFixture.STORY_ID)
+        )
 
-        adapter.saveQuarantined(quarantine, AiTestFixture.outbox(eventKey = "story-quarantine-1"))
+        assertEquals(listOf("ix_ai_story_quarantines_story_quarantined_at"), chosen)
+    }
 
-        assertEquals(StoryQuarantineStatus.QUARANTINED, adapter.findByStoryId(AiTestFixture.STORY_ID)?.status)
-        assertEquals(1, outboxes.findAll().size)
+    private companion object {
+        val now: Instant = AiTestFixture.NOW
     }
 }

@@ -6,6 +6,7 @@ import me.rgunny.kachi.ai.application.exception.AiCommonErrorCode
 import me.rgunny.kachi.ai.application.exception.AiErrorCode
 import me.rgunny.kachi.ai.application.exception.AiException
 import me.rgunny.kachi.ai.application.exception.AiOutboxErrorCode
+import me.rgunny.kachi.ai.application.exception.AiStoryErrorCode
 import me.rgunny.kachi.ai.application.exception.AiStoryQuarantineErrorCode
 import org.slf4j.LoggerFactory
 import org.springframework.http.ResponseEntity
@@ -57,6 +58,7 @@ class AdminApiExceptionHandler {
         val ERROR_CODES: Map<AiErrorCode, ErrorCode> = mapOf(
             AiStoryQuarantineErrorCode.STORY_QUARANTINE_NOT_FOUND to ErrorCode.STORY_QUARANTINE_NOT_FOUND,
             AiStoryQuarantineErrorCode.STORY_QUARANTINE_NOT_RELEASABLE to ErrorCode.STORY_QUARANTINE_NOT_RELEASABLE,
+            AiStoryErrorCode.STORY_RECORD_CONFLICT_EXHAUSTED to ErrorCode.STORY_CHANGED,
             AiOutboxErrorCode.OUTBOX_NOT_FOUND to ErrorCode.AI_OUTBOX_NOT_FOUND,
             AiOutboxErrorCode.OUTBOX_NOT_RECOVERABLE to ErrorCode.AI_OUTBOX_NOT_RECOVERABLE,
             AiCommonErrorCode.LLM_PROVIDER_CALL_FAILED to ErrorCode.LLM_CALL_FAILED

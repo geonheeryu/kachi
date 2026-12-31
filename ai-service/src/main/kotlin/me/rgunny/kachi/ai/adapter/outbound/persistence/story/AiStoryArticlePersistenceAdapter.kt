@@ -54,10 +54,7 @@ class AiStoryArticlePersistenceAdapter(
             transactionalOperator.executeAndAwait { transaction ->
                 mongoTemplate.insert(AiStoryArticleMongoDocument.fromDomain(article)).awaitSingle()
                 val replaced = mongoTemplate.findAndReplace(
-                    Query(
-                        Criteria.where("_id").`is`(story.storyId.value)
-                            .and("version").`is`(expectedVersion)
-                    ),
+                    AiStoryMongoDocument.casQuery(story.storyId, expectedVersion),
                     AiStoryMongoDocument.fromDomain(story)
                 ).awaitSingleOrNull()
 

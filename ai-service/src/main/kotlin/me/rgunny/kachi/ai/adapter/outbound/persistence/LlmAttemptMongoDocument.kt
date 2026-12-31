@@ -1,0 +1,40 @@
+package me.rgunny.kachi.ai.adapter.outbound.persistence
+
+import me.rgunny.kachi.ai.domain.llm.LlmAttempt
+import me.rgunny.kachi.ai.domain.llm.LlmFailureCode
+
+/**
+ * 다른 document 안에 두는 모델 후보별 시도.
+ */
+data class LlmAttemptMongoDocument(
+    val model: String,
+    val failureCode: LlmFailureCode,
+    val httpStatus: Int?,
+    val responseExcerpt: String?
+) {
+
+    fun toDomain(): LlmAttempt {
+        return LlmAttempt(
+            model = model,
+            failureCode = failureCode,
+            httpStatus = httpStatus,
+            responseExcerpt = responseExcerpt
+        )
+    }
+
+    /** 응답 앞부분에는 기사의 글이 섞일 수 있다. */
+    override fun toString(): String {
+        return "LlmAttemptMongoDocument(model=$model, failureCode=$failureCode, httpStatus=$httpStatus)"
+    }
+
+    companion object {
+        fun fromDomain(attempt: LlmAttempt): LlmAttemptMongoDocument {
+            return LlmAttemptMongoDocument(
+                model = attempt.model,
+                failureCode = attempt.failureCode,
+                httpStatus = attempt.httpStatus,
+                responseExcerpt = attempt.responseExcerpt
+            )
+        }
+    }
+}

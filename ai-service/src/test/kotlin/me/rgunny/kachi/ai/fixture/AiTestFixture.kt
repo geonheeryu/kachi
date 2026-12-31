@@ -19,6 +19,7 @@ import me.rgunny.kachi.ai.config.LlmProperties
 import me.rgunny.kachi.ai.domain.keyword.AiKeyword
 import me.rgunny.kachi.ai.domain.keyword.ExpandedKeyword
 import me.rgunny.kachi.ai.domain.keyword.KeywordExpansion
+import me.rgunny.kachi.ai.domain.llm.LlmAttempt
 import me.rgunny.kachi.ai.domain.outbox.AiOutboxClaim
 import me.rgunny.kachi.ai.domain.outbox.AiOutboxId
 import me.rgunny.kachi.ai.domain.outbox.AiOutboxStatus
@@ -41,10 +42,13 @@ import me.rgunny.kachi.ai.domain.run.AiRun
 import me.rgunny.kachi.ai.domain.run.AiRunTargetType
 import me.rgunny.kachi.ai.domain.story.AiStory
 import me.rgunny.kachi.ai.domain.story.AiStoryArticle
+import me.rgunny.kachi.ai.domain.story.ArticleExclusion
+import me.rgunny.kachi.ai.domain.story.ArticleExclusionReason
 import me.rgunny.kachi.ai.domain.story.PendingArticles
 import me.rgunny.kachi.ai.domain.story.StoryId
 import me.rgunny.kachi.ai.domain.story.StorySnapshot
 import me.rgunny.kachi.ai.domain.story.SummaryDraft
+import me.rgunny.kachi.ai.domain.story.SummaryRoundPolicy
 import me.rgunny.kachi.ai.domain.story.SummarySchedulePolicy
 import me.rgunny.kachi.ai.domain.story.SummaryStep
 import me.rgunny.kachi.ai.domain.summary.NewsSummarySentiment
@@ -489,10 +493,16 @@ object AiTestFixture {
         )
     }
 
-    const val DEFAULT_QUARANTINE_FAILURE_THRESHOLD = 3
-
     /** 한 묶음에 넣을 기사 수의 상한. */
     const val STEP_SIZE: Int = 20
+
+    /** 묶음 20건, 연속 실패 3회에 제외, 라운드당 제외 3건, 연속 재시작 3회에 격리. */
+    val ROUND_POLICY: SummaryRoundPolicy = SummaryRoundPolicy(
+        maxArticlesPerStep = STEP_SIZE,
+        singleFailureThreshold = 3,
+        maxExclusionsPerRound = 3,
+        maxConsecutiveRestarts = 3
+    )
 
     /** 요약 예정 시각을 정하는 정책. */
     val SCHEDULE: SummarySchedulePolicy = SummarySchedulePolicy(
@@ -592,6 +602,13 @@ object AiTestFixture {
             .closeRound(remaining = PendingArticles.NONE, schedule = SCHEDULE, now = now)
     }
 
+    /**
+     * 미요약 기사를 그대로 두고 [story]를 격리한 상태를 만드는 함수.
+     */
+    fun quarantined(story: AiStory, now: Instant = NOW): AiStory {
+        return story.quarantine(PendingArticles(count = story.pendingCount, oldestAttachedAt = story.oldestPendingAt), now)
+    }
+
     fun storySummary(
         storyId: StoryId = STORY_ID,
         version: Long = 1,
@@ -625,26 +642,39 @@ object AiTestFixture {
         )
     }
 
+    fun llmAttempt(failureCode: LlmFailureCode = LlmFailureCode.LLM_INVALID_RESPONSE): LlmAttempt {
+        return LlmAttempt(
+            model = LlmModel.OLLAMA_QWEN3_9B.qualifiedCode,
+            failureCode = failureCode,
+            httpStatus = 200,
+            responseExcerpt = "응답 앞부분"
+        )
+    }
+
+    fun articleExclusion(excludedAt: Instant = NOW): ArticleExclusion {
+        return ArticleExclusion(
+            reason = ArticleExclusionReason.INPUT_FAILURE,
+            excludedAt = excludedAt,
+            attempts = listOf(llmAttempt())
+        )
+    }
+
     /**
-     * 연속 실패가 [consecutiveFailures]회 누적된 story 격리 기록을 만든다.
-     *
-     * [failureThreshold]에 도달하면 격리 상태가 된다.
+     * 기사 [articleNewsId]의 입력 탓 실패로 격리한 기록을 만드는 함수.
      */
     fun storyQuarantine(
         storyId: StoryId = STORY_ID,
-        consecutiveFailures: Int,
-        failureThreshold: Int = DEFAULT_QUARANTINE_FAILURE_THRESHOLD,
-        updatedAt: Instant = NOW
+        articleNewsId: UUID = NEWS_ID,
+        excludedNewsIds: List<UUID> = emptyList(),
+        quarantinedAt: Instant = NOW
     ): StoryQuarantine {
-        return (1..consecutiveFailures).fold(
-            StoryQuarantine.track(storyId = storyId, updatedAt = updatedAt)
-        ) { quarantine, _ ->
-            quarantine.recordFailure(
-                reason = AiFailureReason.UNKNOWN,
-                failureThreshold = failureThreshold,
-                updatedAt = updatedAt
-            )
-        }
+        return StoryQuarantine.ofInputFailure(
+            storyId = storyId,
+            articleNewsId = articleNewsId,
+            attempts = listOf(llmAttempt()),
+            excludedNewsIds = excludedNewsIds,
+            quarantinedAt = quarantinedAt
+        )
     }
 
     /**

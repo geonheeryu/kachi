@@ -130,17 +130,14 @@ class AiStoryEventIntegrationTest {
         val oldestPendingAt = AiTestFixture.NOW.minus(Duration.ofHours(1))
         mongoTemplate.save(
             StoryQuarantineMongoDocument.fromDomain(
-                AiTestFixture.storyQuarantine(
-                    storyId = quarantinedId,
-                    consecutiveFailures = 3,
-                    updatedAt = quarantinedAt
-                )
+                AiTestFixture.storyQuarantine(storyId = quarantinedId, quarantinedAt = quarantinedAt)
             )
         ).block()
         listOf(quarantinedId to AiTestFixture.NOW.minus(Duration.ofHours(5)), StoryId.of(UUID.randomUUID()) to oldestPendingAt)
             .forEach { (storyId, attachedAt) ->
                 val story = AiTestFixture.aiStory(storyId = storyId, attachedAt = attachedAt, now = AiTestFixture.NOW)
-                mongoTemplate.save(AiStoryMongoDocument.fromDomain(story)).block()
+                val saved = if (storyId == quarantinedId) AiTestFixture.quarantined(story, quarantinedAt) else story
+                mongoTemplate.save(AiStoryMongoDocument.fromDomain(saved)).block()
             }
 
         backlogScheduler.measure()

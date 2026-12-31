@@ -21,9 +21,9 @@ interface AiStoryPersistencePort {
     suspend fun update(story: AiStory, expectedVersion: Long): Boolean
 
     /**
-     * [excluded]에 없는 story에서 요약되지 않은 기사가 붙은 가장 이른 시각(기다리는 기사가 없으면 null)을 찾는 함수.
+     * 격리되지 않은 story에서 요약되지 않은 기사가 붙은 가장 이른 시각(기다리는 기사가 없으면 null)을 찾는 함수.
      */
-    suspend fun findOldestPendingAt(excluded: Set<StoryId>): Instant?
+    suspend fun findOldestPendingAt(): Instant?
 
     /**
      * 흡수된 story와 흡수한 story의 전이, 기사의 소속 이동을 한 트랜잭션으로 쓰는 함수.

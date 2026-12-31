@@ -15,7 +15,9 @@ data class StorySummaryProperties(
     val minInterval: Duration,
     val firstMaxWait: Duration,
     val maxWait: Duration,
-    val maxArticlesPerLlmCall: Int
+    val maxArticlesPerLlmCall: Int,
+    val exclusion: ArticleExclusionProperties,
+    val maxConsecutiveRestarts: Int
 ) {
     companion object {
         const val PREFIX = "kachi.ai.story-summary"

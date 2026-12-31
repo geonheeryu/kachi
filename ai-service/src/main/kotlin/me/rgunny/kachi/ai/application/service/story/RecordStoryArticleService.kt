@@ -121,6 +121,7 @@ class RecordStoryArticleService(
                 snapshot = snapshot,
                 now = now
             )
+            AiStoryArticleStatus.EXCLUDED -> error("새로 붙은 기사는 제외될 수 없습니다: ${article.newsId}")
         }
     }
 
