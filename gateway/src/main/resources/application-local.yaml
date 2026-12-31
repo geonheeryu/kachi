@@ -10,7 +10,8 @@ spring:
     redis:
       host: localhost
       port: 6379
-      password: ${REDIS_PASSWORD}
+      username: gateway
+      password: ${GATEWAY_REDIS_PASSWORD}
 
 kachi:
   gateway:

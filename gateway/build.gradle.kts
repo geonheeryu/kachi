@@ -41,4 +41,6 @@ dependencies {
 
 tasks.withType<Test> {
     useJUnitPlatform()
+    // 테스트의 Redis 컨테이너를 띄우는 스크립트
+    inputs.file(rootProject.file("infra/redis/start-with-accounts.sh"))
 }

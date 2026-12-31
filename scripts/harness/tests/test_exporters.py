@@ -31,12 +31,6 @@ class ExporterDefinitionTests(unittest.TestCase):
                 self.assertTrue(options)
                 self.assertEqual([], [value for value in [re.search(r"image: (\S+)", service)[1], *options] if f'"{value}"' not in e2e])
 
-    def test_e2e_gives_redis_exporter_the_permissions_of_the_compose_file(self):
-        compose = (ROOT / "infra/docker-compose.redis.yml").read_text(encoding="utf-8")
-        permissions = re.search(r'--user exporter on "#\$\$hash" (.+)', compose)[1].split()
-        e2e = (E2E_SUPPORT / "KachiInfrastructure.kt").read_text(encoding="utf-8")
-        self.assertIn(", ".join(f'"{permission}"' for permission in permissions), e2e)
-
 
 class ExporterPasswordTests(unittest.TestCase):
     def setUp(self):

@@ -57,7 +57,7 @@ access token이 끝나기 전에 refresh token으로 새 토큰을 받아 세션
 | --- | --- |
 | `kachi.gateway.user-service-url` | 경로가 없는 user-service의 주소. `KACHI_USER_SERVICE_BASE_URL`로 넣고, local 프로파일의 기본값은 `http://localhost:8080` |
 | `kachi.gateway.service-token` | user-service의 internal 인증 API를 부르는 서비스 토큰. `KACHI_SERVICE_TOKEN_GATEWAY`로 넣고, 비어 있으면 기동하지 않는다 |
-| `spring.data.redis.*` | 세션을 저장하는 Redis의 접속 정보. local 프로파일은 `REDIS_PASSWORD`만 넣는다 |
+| `spring.data.redis.*` | 세션을 저장하는 Redis의 접속 정보. local 프로파일은 계정 `gateway`의 비밀번호를 `GATEWAY_REDIS_PASSWORD`로 넣는다 |
 | `spring.data.redis.connect-timeout`, `spring.data.redis.timeout` | Redis에 연결하고 답을 기다리는 제한 시간 |
 | `spring.session.timeout` | 쓰지 않는 세션을 지우는 시간 |
 | `spring.http.clients.connect-timeout` | 서비스에 연결하는 제한 시간 |
@@ -67,7 +67,7 @@ access token이 끝나기 전에 refresh token으로 새 토큰을 받아 세션
 
 ## 실행
 
-`KACHI_SERVICE_TOKEN_GATEWAY`와 `REDIS_PASSWORD`를 export한 셸에서 실행한다.
+`KACHI_SERVICE_TOKEN_GATEWAY`와 `GATEWAY_REDIS_PASSWORD`를 export한 셸에서 실행한다.
 
 ```bash
 ./scripts/infra.sh redis start

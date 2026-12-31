@@ -72,6 +72,7 @@ class KachiCluster private constructor() : AutoCloseable {
                 "SPRING_DATASOURCE_URL" to infrastructure.mysqlJdbcUrlInNetwork(KachiInfrastructure.MYSQL_DATABASE),
                 "SPRING_DATASOURCE_USERNAME" to KachiInfrastructure.MYSQL_USER,
                 "MYSQL_PASSWORD" to KachiInfrastructure.MYSQL_PASSWORD,
+                "USER_SERVICE_REDIS_PASSWORD" to KachiInfrastructure.USER_SERVICE_REDIS_PASSWORD,
                 "KACHI_JWT_PRIVATE_KEY" to generatePrivateKey(),
                 "KACHI_OAUTH2_COOKIE_SECRET" to generateSecret(),
                 // 인가 주소는 브라우저 역할의 테스트 JVM이, 나머지 둘은 컨테이너가 부르는 주소
@@ -157,7 +158,10 @@ class KachiCluster private constructor() : AutoCloseable {
             port = 8084,
             environment = mongoEnvironment(database = NOTIFICATION_DATABASE) +
                 serviceTokens.notificationServiceEnvironment() +
-                mapOf("KACHI_USER_SERVICE_BASE_URL" to userServiceUrl)
+                mapOf(
+                    "KACHI_USER_SERVICE_BASE_URL" to userServiceUrl,
+                    "NOTIFICATION_SERVICE_REDIS_PASSWORD" to KachiInfrastructure.NOTIFICATION_SERVICE_REDIS_PASSWORD
+                )
         )
         worker = service(
             module = "notification-worker",
@@ -165,6 +169,7 @@ class KachiCluster private constructor() : AutoCloseable {
             environment = mongoEnvironment(database = NOTIFICATION_DATABASE) + mapOf(
                 "KACHI_USER_SERVICE_BASE_URL" to userServiceUrl,
                 "KACHI_SERVICE_TOKEN_WORKER" to serviceTokens.worker,
+                "NOTIFICATION_WORKER_REDIS_PASSWORD" to KachiInfrastructure.NOTIFICATION_WORKER_REDIS_PASSWORD,
                 // 실 sender를 전부 끄면 mock sender가 모든 채널을 맡는다.
                 "KACHI_NOTIFICATION_SENDER_SLACK_ENABLED" to "false",
                 "KACHI_NOTIFICATION_SENDER_DISCORD_ENABLED" to "false",
@@ -183,8 +188,7 @@ class KachiCluster private constructor() : AutoCloseable {
         return mapOf(
             "SPRING_KAFKA_BOOTSTRAP_SERVERS" to infrastructure.kafkaBootstrapInNetwork,
             "SPRING_DATA_REDIS_HOST" to KachiInfrastructure.REDIS_ALIAS,
-            "SPRING_DATA_REDIS_PORT" to KachiInfrastructure.REDIS_PORT.toString(),
-            "REDIS_PASSWORD" to KachiInfrastructure.REDIS_PASSWORD
+            "SPRING_DATA_REDIS_PORT" to KachiInfrastructure.REDIS_PORT.toString()
         )
     }
 

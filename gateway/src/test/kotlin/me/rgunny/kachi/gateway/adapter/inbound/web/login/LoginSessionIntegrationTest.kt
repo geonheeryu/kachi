@@ -8,16 +8,16 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNotEquals
 import kotlin.test.assertTrue
 import me.rgunny.kachi.gateway.support.GatewayIntegrationTest
+import me.rgunny.kachi.gateway.support.RedisInspector
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.CsvSource
 import org.springframework.beans.factory.annotation.Autowired
-import org.springframework.data.redis.core.StringRedisTemplate
 
 class LoginSessionIntegrationTest : GatewayIntegrationTest() {
 
     @Autowired
-    private lateinit var redisTemplate: StringRedisTemplate
+    private lateinit var redis: RedisInspector
 
     @Test
     fun `provider에서 돌아오면 난수는 쿠키로, 해시는 user-service로 보낸다`() {
@@ -132,14 +132,14 @@ class LoginSessionIntegrationTest : GatewayIntegrationTest() {
 
     @Test
     fun `세션은 14일 동안 보관하고 Java 직렬화로 저장하지 않는다`() {
-        redisTemplate.connectionFactory!!.connection.use { it.serverCommands().flushDb() }
+        redis.deleteAll()
         login()
 
-        val key = redisTemplate.keys("gateway:session:sessions:*").single()
-        val ttl = Duration.ofSeconds(redisTemplate.getExpire(key))
+        val key = redis.template.keys("gateway:session:sessions:*").single()
+        val ttl = Duration.ofSeconds(redis.template.getExpire(key))
         assertTrue(ttl > Duration.ofDays(13) && ttl <= Duration.ofDays(14), "ttl=$ttl")
 
-        val values = redisTemplate.opsForHash<String, String>().entries(key)
+        val values = redis.template.opsForHash<String, String>().entries(key)
         assertEquals(
             setOf("creationTime", "lastAccessedTime", "maxInactiveInterval", "sessionAttr:loginTokens", "sessionAttr:csrfToken"),
             values.keys
@@ -149,25 +149,25 @@ class LoginSessionIntegrationTest : GatewayIntegrationTest() {
 
     @Test
     fun `값이 빠진 세션은 없는 세션으로 다루고 지운다`() {
-        redisTemplate.connectionFactory!!.connection.use { it.serverCommands().flushDb() }
+        redis.deleteAll()
         val headers = mapOf("Cookie" to login())
-        val key = redisTemplate.keys("gateway:session:sessions:*").single()
-        redisTemplate.opsForHash<String, String>().delete(key, "creationTime")
+        val key = redis.template.keys("gateway:session:sessions:*").single()
+        redis.template.opsForHash<String, String>().delete(key, "creationTime")
 
         assertEquals(401, send("GET", "/api/v1/me", headers).statusCode())
-        assertFalse(redisTemplate.hasKey(key))
+        assertFalse(redis.template.hasKey(key))
     }
 
     @Test
     fun `쓰는 동안 세션의 14일을 다시 센다`() {
-        redisTemplate.connectionFactory!!.connection.use { it.serverCommands().flushDb() }
+        redis.deleteAll()
         val headers = loggedInHeaders()
-        val key = redisTemplate.keys("gateway:session:sessions:*").single()
-        redisTemplate.expire(key, Duration.ofDays(1))
+        val key = redis.template.keys("gateway:session:sessions:*").single()
+        redis.template.expire(key, Duration.ofDays(1))
 
         send("GET", "/api/v1/me", headers)
 
-        assertTrue(redisTemplate.getExpire(key) > Duration.ofDays(13).toSeconds())
+        assertTrue(redis.template.getExpire(key) > Duration.ofDays(13).toSeconds())
     }
 
     private fun assertAttributes(cookie: String, vararg attributes: String) {

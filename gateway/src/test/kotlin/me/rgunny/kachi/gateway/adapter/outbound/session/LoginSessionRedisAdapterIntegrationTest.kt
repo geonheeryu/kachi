@@ -9,9 +9,9 @@ import me.rgunny.kachi.gateway.application.port.outbound.session.LoginSessionPor
 import me.rgunny.kachi.gateway.domain.LoginTokens
 import me.rgunny.kachi.gateway.fixture.LoginTokensFixture
 import me.rgunny.kachi.gateway.support.GatewayIntegrationTest
+import me.rgunny.kachi.gateway.support.RedisInspector
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
-import org.springframework.data.redis.core.StringRedisTemplate
 import org.springframework.session.Session
 import org.springframework.session.SessionRepository
 
@@ -24,7 +24,7 @@ class LoginSessionRedisAdapterIntegrationTest : GatewayIntegrationTest() {
     private lateinit var sessionRepository: SessionRepository<out Session>
 
     @Autowired
-    private lateinit var redisTemplate: StringRedisTemplate
+    private lateinit var redis: RedisInspector
 
     private val refreshed = LoginTokens("access-2", LoginTokensFixture.EXPIRES_AT, "refresh-2")
 
@@ -50,7 +50,7 @@ class LoginSessionRedisAdapterIntegrationTest : GatewayIntegrationTest() {
         assertEquals("refresh-2", adapter.remove(id)?.refreshToken)
 
         assertFalse(adapter.replace(id, refreshed))
-        assertFalse(redisTemplate.hasKey("gateway:session:sessions:$id"))
+        assertFalse(redis.template.hasKey("gateway:session:sessions:$id"))
         assertNull(adapter.find(id))
         assertNull(adapter.remove(id))
     }
