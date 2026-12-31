@@ -21,7 +21,7 @@ class DiscordContentTest {
 
     @ParameterizedTest(name = "{0}")
     @MethodSource("messagesWithUrl")
-    @DisplayName("URL의 글자는 바꾸지 않고 URL 밖의 서식 문자만 이스케이프한다")
+    @DisplayName("Discord가 링크로 바꾸는 범위의 글자는 바꾸지 않고 그 밖의 서식 문자만 이스케이프한다")
     fun keepUrlUnchanged(message: String, expected: String) {
         assertEquals(expected, DiscordContent.of(message).text)
     }
@@ -56,8 +56,11 @@ class DiscordContentTest {
                 Arguments.of("**굵게** _기울임_ ~~취소~~", """\*\*굵게\*\* \_기울임\_ \~\~취소\~\~"""),
                 Arguments.of("`코드` ||가림||", """\`코드\` \|\|가림\|\|"""),
                 Arguments.of("""이미 \*이스케이프""", """이미 \\\*이스케이프"""),
-                Arguments.of("[속보](제목)", """\[속보\](제목)"""),
-                Arguments.of("@everyone <@1> <#2> <t:3:R>", """\@everyone \<\@1> \<#2> \<t\:3:R>"""),
+                Arguments.of("[속보](제목)", """\[속보](제목)"""),
+                Arguments.of("@everyone <@1> <@&2> <#3>", """\@everyone <\@1> <\@&2> <\#3>"""),
+                Arguments.of("</cmd:1> <id:home> <t:3> <t:3:R>", """<\/cmd\:1> <id\:home> <t\:3> <t\:3:R>"""),
+                Arguments.of("<:kachi:1> <a:kachi:1>", """<\:kachi:1> <a\:kachi:1>"""),
+                Arguments.of("A < B, a/b", "A < B, a/b"),
                 Arguments.of(":smile: 감성: 긍정", """\:smile: 감성: 긍정"""),
                 Arguments.of("# 제목\n-# 작게\n> 인용\n>>> 끝까지", "\\# 제목\n\\-# 작게\n\\> 인용\n\\>>> 끝까지"),
                 Arguments.of("- 기사\n  - 하위\n* 별\n12. 번호", "\\- 기사\n  \\- 하위\n\\* 별\n12\\. 번호"),
@@ -71,11 +74,16 @@ class DiscordContentTest {
                 Arguments.of("https://news.test/a_b_c?x=*1*&t=~2", "https://news.test/a_b_c?x=*1*&t=~2"),
                 Arguments.of("- 제목_1\n  http://news.test/a_b\n_끝_", "\\- 제목\\_1\n  http://news.test/a_b\n\\_끝\\_"),
                 Arguments.of("**https://news.test/a_b", """\*\*https://news.test/a_b"""),
-                Arguments.of("||https://news.test/a_b||", """\|\|https://news.test/a_b\|\|"""),
-                Arguments.of("`https://news.test/a_b`", """\`https://news.test/a_b\`"""),
-                Arguments.of("[제목](https://news.test/a_b)", """\[제목\](https://news.test/a_b)"""),
-                Arguments.of("[https://news.test/a_b]", """\[https://news.test/a_b\]"""),
+                Arguments.of("||https://news.test/a_b||", """\|\|https://news.test/a_b||"""),
+                Arguments.of("`https://news.test/a_b`", """\`https://news.test/a_b`"""),
+                Arguments.of("[제목](https://news.test/a_b)", """\[제목](https://news.test/a_b)"""),
+                Arguments.of("[https://news.test/a_b]", """\[https://news.test/a_b]"""),
                 Arguments.of("<https://news.test/a_b>", """\<https://news.test/a_b>"""),
+                Arguments.of("**https://news.test/a_b**", """\*\*https://news.test/a_b**"""),
+                Arguments.of("https://news.test/?q=a|b_c", "https://news.test/?q=a|b_c"),
+                Arguments.of("https://news.test/a_b<#1>", """https://news.test/a_b<\#1>"""),
+                Arguments.of("https://news.test/a_b\u3000**굵게**", "https://news.test/a_b\u3000\\*\\*굵게\\*\\*"),
+                Arguments.of("https://news.test/a_b\u00A0**굵게**", "https://news.test/a_b\u00A0\\*\\*굵게\\*\\*"),
                 Arguments.of("ftp://news.test/a_b", """ftp://news.test/a\_b"""),
             )
         }
