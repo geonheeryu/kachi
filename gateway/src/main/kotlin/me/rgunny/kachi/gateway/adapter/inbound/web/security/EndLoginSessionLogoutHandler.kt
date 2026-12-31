@@ -9,10 +9,10 @@ import org.springframework.security.web.authentication.logout.LogoutHandler
 import org.springframework.stereotype.Component
 
 /**
- * Spring Security가 세션을 지우기 전에 refresh token을 폐기하는 handler.
+ * 로그아웃한 브라우저의 로그인 세션을 끝내는 handler.
  */
 @Component
-class RevokeTokenLogoutHandler(
+class EndLoginSessionLogoutHandler(
     private val logoutUseCase: LogoutUseCase
 ) : LogoutHandler {
 
@@ -21,6 +21,6 @@ class RevokeTokenLogoutHandler(
         response: HttpServletResponse,
         authentication: Authentication?
     ) {
-        LoginSession.tokens(request)?.let(logoutUseCase::logout)
+        LoginSession.end(request, logoutUseCase)
     }
 }

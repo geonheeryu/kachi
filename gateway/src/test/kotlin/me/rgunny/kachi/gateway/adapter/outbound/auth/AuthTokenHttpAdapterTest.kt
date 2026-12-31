@@ -34,6 +34,14 @@ class AuthTokenHttpAdapterTest {
     }
 
     @ParameterizedTest
+    @CsvSource("401, INVALID_TOKEN", "403, INACTIVE_USER", "404, USER_NOT_FOUND")
+    fun `더 쓸 수 없는 refresh token도 거절로 읽는다`(status: Int, code: String) {
+        respond(REFRESH_PATH, status, """{"success":false,"data":null,"error":{"code":"$code","message":"m"}}""")
+
+        assertFailsWith<LoginRejectedException> { adapter.refresh("refresh-1") }
+    }
+
+    @ParameterizedTest
     @CsvSource("401, SERVICE_TOKEN_REQUIRED", "403, SERVICE_CALLER_NOT_ALLOWED", "500, INTERNAL_ERROR")
     fun `서비스 토큰의 오류와 user-service의 고장은 거절로 읽지 않는다`(status: Int, code: String) {
         respond(EXCHANGE_PATH, status, """{"success":false,"data":null,"error":{"code":"$code","message":"m"}}""")
@@ -77,6 +85,7 @@ class AuthTokenHttpAdapterTest {
 
     private companion object {
         const val EXCHANGE_PATH = "/api/v1/internal/auth/login-codes/exchange"
+        const val REFRESH_PATH = "/api/v1/internal/auth/token/refresh"
         const val REVOKE_PATH = "/api/v1/internal/auth/logout"
     }
 }

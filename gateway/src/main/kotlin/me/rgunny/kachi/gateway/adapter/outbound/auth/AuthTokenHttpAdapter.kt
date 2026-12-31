@@ -5,7 +5,7 @@ import me.rgunny.kachi.gateway.adapter.outbound.auth.dto.AuthTokenResponse
 import me.rgunny.kachi.gateway.application.exception.AuthServiceException
 import me.rgunny.kachi.gateway.application.exception.LoginRejectedException
 import me.rgunny.kachi.gateway.application.port.outbound.auth.AuthTokenPort
-import me.rgunny.kachi.gateway.application.port.outbound.auth.model.LoginTokens
+import me.rgunny.kachi.gateway.domain.LoginTokens
 import org.springframework.http.MediaType
 import org.springframework.web.client.RestClient
 import org.springframework.web.client.RestClientException
@@ -20,15 +20,21 @@ class AuthTokenHttpAdapter(
 ) : AuthTokenPort {
 
     override fun exchange(code: String, browserKey: String): LoginTokens {
-        val response = call {
-            post(EXCHANGE_PATH, mapOf("code" to code, "browserKey" to browserKey)).body<AuthTokenResponse>()
-        }
+        return requestTokens(EXCHANGE_PATH, mapOf("code" to code, "browserKey" to browserKey))
+    }
 
-        return response?.data?.toLoginTokens() ?: throw AuthServiceException()
+    override fun refresh(refreshToken: String): LoginTokens {
+        return requestTokens(REFRESH_PATH, mapOf("refreshToken" to refreshToken))
     }
 
     override fun revoke(refreshToken: String) {
         call { post(REVOKE_PATH, mapOf("refreshToken" to refreshToken)).toBodilessEntity() }
+    }
+
+    private fun requestTokens(path: String, body: Map<String, String>): LoginTokens {
+        val response = call { post(path, body).body<AuthTokenResponse>() }
+
+        return response?.data?.toLoginTokens() ?: throw AuthServiceException()
     }
 
     private fun <T> call(request: () -> T): T {
@@ -61,7 +67,8 @@ class AuthTokenHttpAdapter(
     private companion object {
 
         const val EXCHANGE_PATH = "/api/v1/internal/auth/login-codes/exchange"
+        const val REFRESH_PATH = "/api/v1/internal/auth/token/refresh"
         const val REVOKE_PATH = "/api/v1/internal/auth/logout"
-        val LOGIN_REJECTIONS = setOf("INVALID_LOGIN_CODE", "INACTIVE_USER", "USER_NOT_FOUND")
+        val LOGIN_REJECTIONS = setOf("INVALID_LOGIN_CODE", "INVALID_TOKEN", "INACTIVE_USER", "USER_NOT_FOUND")
     }
 }

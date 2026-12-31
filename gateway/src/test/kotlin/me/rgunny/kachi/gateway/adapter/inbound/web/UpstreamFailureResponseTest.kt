@@ -4,6 +4,8 @@ import java.net.ConnectException
 import java.net.http.HttpConnectTimeoutException
 import java.net.http.HttpTimeoutException
 import kotlin.test.assertEquals
+import me.rgunny.kachi.gateway.application.exception.AuthServiceException
+import me.rgunny.kachi.gateway.application.exception.TokenRefreshTimeoutException
 import org.junit.jupiter.api.Test
 import org.springframework.http.HttpStatus
 import org.springframework.mock.web.MockHttpServletRequest
@@ -22,9 +24,11 @@ class UpstreamFailureResponseTest {
     }
 
     @Test
-    fun `응답이 제한 시간을 넘기면 504다`() {
+    fun `응답이나 다른 요청의 재발급이 제한 시간을 넘기면 504다`() {
         val exception = ResourceAccessException("I/O error", HttpTimeoutException("request timed out"))
 
         assertEquals(HttpStatus.GATEWAY_TIMEOUT, UpstreamFailureResponse.of(exception, request).statusCode())
+        assertEquals(HttpStatus.GATEWAY_TIMEOUT, UpstreamFailureResponse.of(AuthServiceException(exception), request).statusCode())
+        assertEquals(HttpStatus.GATEWAY_TIMEOUT, UpstreamFailureResponse.of(TokenRefreshTimeoutException(), request).statusCode())
     }
 }

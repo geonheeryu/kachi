@@ -15,6 +15,7 @@ class UserServiceRoutesIntegrationTest : GatewayIntegrationTest() {
     @ValueSource(
         strings = [
             "GET /api/v1/me",
+            "DELETE /api/v1/me",
             "GET /api/v1/me/keywords",
             "POST /api/v1/me/keywords",
             "PATCH /api/v1/me/keywords/$ID",
@@ -55,7 +56,6 @@ class UserServiceRoutesIntegrationTest : GatewayIntegrationTest() {
             "GET /actuator/prometheus",
             "GET /api/v1.0/me",
             "GET /api/1/me",
-            "DELETE /api/v1/me",
             "PUT /api/v1/me",
             "PUT /api/v1/me/channel-bindings/TELEGRAM",
             "HEAD /api/v1/me/keywords/$ID",
@@ -132,7 +132,7 @@ class UserServiceRoutesIntegrationTest : GatewayIntegrationTest() {
         )
 
         val headers = userService.received.single().headers
-        assertFalse("authorization" in headers)
+        assertEquals(listOf("Bearer access-1"), headers["authorization"])
         assertFalse("x-internal-token" in headers)
         assertFalse("cookie" in headers)
         assertFalse(headers.keys.any { it.startsWith("x-forwarded") || it == "forwarded" }, "$headers")

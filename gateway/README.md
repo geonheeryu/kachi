@@ -27,7 +27,7 @@
 
 | 경로 | method | 서비스 |
 | --- | --- | --- |
-| `/api/v1/me` | GET | user-service |
+| `/api/v1/me` | GET, DELETE | user-service |
 | `/api/v1/me/keywords` | GET, POST | user-service |
 | `/api/v1/me/keywords/{id}` | PATCH, DELETE | user-service |
 | `/api/v1/me/channel-bindings` | GET | user-service |
@@ -35,7 +35,11 @@
 | `/oauth2/authorization/{google, kakao, naver}` | GET | user-service |
 | `/login/oauth2/code/{google, kakao, naver}` | GET | user-service |
 
-목록에 없는 요청은 전달하지 않는다. `/api/v1/me`로 시작하는 경로에는 로그인 세션이 필요하다. gateway는 서비스에 access token을 보내지 않아, 로그인한 요청에도 user-service가 401로 답한다.
+목록에 없는 요청은 전달하지 않는다. `/api/v1/me`로 시작하는 경로에는 로그인 세션이 필요하고, gateway가 세션의 access token을 넣어 전달한다. 탈퇴(`DELETE /api/v1/me`)에 성공하면 그 브라우저의 세션을 지운다.
+
+## 토큰 재발급
+
+access token이 끝나기 전에 refresh token으로 새 토큰을 받아 세션에 저장한다. user-service가 refresh token을 거절하면 세션을 지우고 401 `LOGIN_REQUIRED`로 답한다. 다른 브라우저에서 탈퇴한 사용자의 세션도 이때 지워진다.
 
 ## gateway의 오류 응답
 
@@ -44,8 +48,8 @@
 | 세션이 없거나 끝남 | 401 | `LOGIN_REQUIRED` |
 | CSRF token이 없거나 다름 | 403 | `INVALID_CSRF_TOKEN` |
 | Redis에서 세션을 읽거나 저장하지 못함 | 503 | `SESSION_UNAVAILABLE` |
-| 서비스에 연결하지 못함 | 502 | `UPSTREAM_UNAVAILABLE` |
-| 서비스가 제한 시간 안에 답하지 않음 | 504 | `UPSTREAM_UNAVAILABLE` |
+| 서비스에 연결하지 못했거나, 거절이 아닌 까닭으로 토큰을 재발급하지 못함 | 502 | `UPSTREAM_UNAVAILABLE` |
+| 서비스의 응답이나 토큰 재발급이 제한 시간 안에 끝나지 않음 | 504 | `UPSTREAM_UNAVAILABLE` |
 
 ## 설정
 

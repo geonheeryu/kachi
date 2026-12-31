@@ -1,8 +1,9 @@
 package me.rgunny.kachi.gateway.adapter.inbound.web.session
 
 import jakarta.servlet.http.HttpServletRequest
+import me.rgunny.kachi.gateway.adapter.session.LoginTokensCodec
 import me.rgunny.kachi.gateway.application.port.inbound.session.LogoutUseCase
-import me.rgunny.kachi.gateway.application.port.outbound.auth.model.LoginTokens
+import me.rgunny.kachi.gateway.domain.LoginTokens
 
 /**
  * 브라우저의 요청에 붙은 로그인 세션.
@@ -18,16 +19,14 @@ object LoginSession {
         SessionCsrfTokenRepository.issue(session)
     }
 
-    /** 세션의 refresh token을 폐기하고 세션을 지우는 함수. */
+    /** 로그인을 끝내고 브라우저의 세션 쿠키를 지우는 함수. */
     fun end(request: HttpServletRequest, logoutUseCase: LogoutUseCase) {
-        tokens(request)?.let(logoutUseCase::logout)
-        request.getSession(false)?.invalidate()
+        val session = request.getSession(false) ?: return
+        logoutUseCase.logout(session.id)
+        session.invalidate()
     }
 
-    /** 세션에 보관한 토큰을 읽는 함수(로그인하지 않은 요청은 null). */
-    fun tokens(request: HttpServletRequest): LoginTokens? {
-        return (request.getSession(false)?.getAttribute(LoginTokensCodec.ATTRIBUTE) as? String)?.let(LoginTokensCodec::decode)
+    fun exists(request: HttpServletRequest): Boolean {
+        return request.getSession(false)?.getAttribute(LoginTokensCodec.ATTRIBUTE) != null
     }
-
-    fun exists(request: HttpServletRequest): Boolean = tokens(request) != null
 }

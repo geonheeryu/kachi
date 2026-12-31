@@ -2,9 +2,10 @@ package me.rgunny.kachi.gateway.config
 
 import me.rgunny.kachi.gateway.adapter.inbound.web.ForwardedHeaders
 import me.rgunny.kachi.gateway.adapter.inbound.web.UpstreamFailureResponse
+import me.rgunny.kachi.gateway.adapter.inbound.web.login.AccessTokenRelayFilter
 import me.rgunny.kachi.gateway.adapter.inbound.web.login.BrowserKeyFilter
-import me.rgunny.kachi.gateway.adapter.inbound.web.login.LoginRequiredFilter
-import me.rgunny.kachi.gateway.adapter.inbound.web.login.PreviousLoginFilter
+import me.rgunny.kachi.gateway.adapter.inbound.web.login.EndLoginSessionFilter
+import me.rgunny.kachi.gateway.application.port.inbound.session.LogoutUseCase
 import org.springframework.cloud.gateway.server.mvc.filter.BeforeFilterFunctions.uri
 import org.springframework.cloud.gateway.server.mvc.handler.GatewayRouterFunctions.route
 import org.springframework.cloud.gateway.server.mvc.handler.HandlerFunctions.http
@@ -23,7 +24,8 @@ import org.springframework.web.servlet.function.ServerResponse
 @Configuration
 class UserServiceRouteConfig(
     private val properties: GatewayProperties,
-    private val previousLoginFilter: PreviousLoginFilter
+    private val accessTokenRelayFilter: AccessTokenRelayFilter,
+    private val logoutUseCase: LogoutUseCase
 ) {
 
     @Bean
@@ -39,7 +41,19 @@ class UserServiceRouteConfig(
             .DELETE("/api/v1/me/channel-bindings/$CHANNEL_VARIABLE", http())
             .before(uri(properties.userServiceUrl))
             .before(ForwardedHeaders::keepForApi)
-            .filter(LoginRequiredFilter())
+            .filter(accessTokenRelayFilter)
+            .onError(ResourceAccessException::class.java, UpstreamFailureResponse::of)
+            .build()
+    }
+
+    @Bean
+    fun withdrawalRoutes(): RouterFunction<ServerResponse> {
+        return route("withdrawal")
+            .DELETE("/api/v1/me", http())
+            .before(uri(properties.userServiceUrl))
+            .before(ForwardedHeaders::keepForApi)
+            .filter(EndLoginSessionFilter(logoutUseCase) { it.is2xxSuccessful })
+            .filter(accessTokenRelayFilter)
             .onError(ResourceAccessException::class.java, UpstreamFailureResponse::of)
             .build()
     }
@@ -50,7 +64,8 @@ class UserServiceRouteConfig(
             .GET("/oauth2/authorization/$PROVIDER_VARIABLE", http())
             .before(uri(properties.userServiceUrl))
             .before(ForwardedHeaders::keepForSocialLogin)
-            .filter(previousLoginFilter)
+            // callback에는 Strict 쿠키가 실리지 않아 로그인을 시작할 때 끝내는 이전 세션
+            .filter(EndLoginSessionFilter(logoutUseCase) { it.is3xxRedirection })
             .onError(ResourceAccessException::class.java, UpstreamFailureResponse::of)
             .build()
     }

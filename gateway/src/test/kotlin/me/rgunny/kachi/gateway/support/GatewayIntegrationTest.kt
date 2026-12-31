@@ -5,7 +5,9 @@ import java.net.http.HttpClient
 import java.net.http.HttpRequest
 import java.net.http.HttpResponse
 import kotlin.test.assertEquals
+import me.rgunny.kachi.gateway.fixture.LoginTokensFixture
 import org.junit.jupiter.api.BeforeEach
+import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.boot.test.web.server.LocalServerPort
 import org.springframework.context.annotation.Import
@@ -19,17 +21,21 @@ import org.springframework.test.context.DynamicPropertySource
     webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
     properties = ["kachi.gateway.service-token=gateway-token"]
 )
-@Import(RedisTestContainersConfig::class)
+@Import(RedisTestContainersConfig::class, MutableClockConfig::class)
 abstract class GatewayIntegrationTest {
 
     @LocalServerPort
     private var port: Int = 0
 
+    @Autowired
+    protected lateinit var clock: MutableClock
+
     protected val userService: FakeUserService = Companion.userService
 
     @BeforeEach
-    fun resetUserService() {
+    fun reset() {
         userService.reset()
+        clock.now = LoginTokensFixture.NOW
     }
 
     /** 소셜 로그인을 마친 브라우저의 세션 쿠키를 얻는 함수. */

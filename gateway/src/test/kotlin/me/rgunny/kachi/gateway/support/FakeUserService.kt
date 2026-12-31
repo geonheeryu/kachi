@@ -3,6 +3,7 @@ package me.rgunny.kachi.gateway.support
 import com.sun.net.httpserver.HttpExchange
 import com.sun.net.httpserver.HttpServer
 import java.net.InetSocketAddress
+import java.time.Instant
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
@@ -34,6 +35,7 @@ class FakeUserService {
     var authBody: String = TOKENS
 
     private val receivedSignal = Semaphore(0)
+    private val authReceivedSignal = Semaphore(0)
 
     private val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
         executor = Executors.newVirtualThreadPerTaskExecutor()
@@ -47,6 +49,7 @@ class FakeUserService {
         }
         createContext("/api/v1/internal/auth/") { exchange ->
             authReceived += read(exchange)
+            authReceivedSignal.release()
             authResponseGate.await()
             exchange.responseHeaders.add("Content-Type", "application/json")
             respond(exchange, authStatus, authBody)
@@ -58,7 +61,7 @@ class FakeUserService {
 
     fun reset() {
         clearReceived()
-        authReceived.clear()
+        clearAuthReceived()
         responseGate = CountDownLatch(0)
         authResponseGate = CountDownLatch(0)
         status = 200
@@ -74,12 +77,27 @@ class FakeUserService {
         receivedSignal.drainPermits()
     }
 
+    /** 지금까지 받은 인증 요청을 지워 [awaitAuthReceived]가 다음 요청만 기다리게 하는 함수. */
+    fun clearAuthReceived() {
+        authReceived.clear()
+        authReceivedSignal.drainPermits()
+    }
+
     /** 요청이 하나 올 때까지 기다리고 왔는지 답하는 함수. */
     fun awaitReceived(): Boolean = receivedSignal.tryAcquire(10, TimeUnit.SECONDS)
+
+    /** 인증 요청이 하나 올 때까지 기다리고 왔는지 답하는 함수. */
+    fun awaitAuthReceived(): Boolean = authReceivedSignal.tryAcquire(10, TimeUnit.SECONDS)
 
     fun failAuth(status: Int, code: String) {
         authStatus = status
         authBody = """{"success":false,"data":null,"error":{"code":"$code","message":"m"}}"""
+    }
+
+    /** 다음 재발급에서 돌려줄 토큰을 정하는 함수. */
+    fun issueNext(accessToken: String, expiresAt: Instant, refreshToken: String) {
+        authStatus = 200
+        authBody = tokensBody(accessToken, expiresAt, refreshToken)
     }
 
     private fun read(exchange: HttpExchange): ReceivedRequest {
@@ -100,8 +118,11 @@ class FakeUserService {
 
         const val BODY = """{"success":true}"""
 
-        private val TOKENS = """{"success":true,"data":{"accessToken":"access-1",""" +
-            """"accessTokenExpiresAt":"${LoginTokensFixture.EXPIRES_AT}","refreshToken":"refresh-1",""" +
-            """"refreshTokenExpiresAt":"${LoginTokensFixture.EXPIRES_AT}"},"error":null}"""
+        private val TOKENS = tokensBody("access-1", LoginTokensFixture.EXPIRES_AT, "refresh-1")
+
+        private fun tokensBody(accessToken: String, expiresAt: Instant, refreshToken: String): String {
+            return """{"success":true,"data":{"accessToken":"$accessToken","accessTokenExpiresAt":"$expiresAt",""" +
+                """"refreshToken":"$refreshToken","refreshTokenExpiresAt":"$expiresAt"},"error":null}"""
+        }
     }
 }

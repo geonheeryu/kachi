@@ -148,6 +148,17 @@ class LoginSessionIntegrationTest : GatewayIntegrationTest() {
     }
 
     @Test
+    fun `값이 빠진 세션은 없는 세션으로 다루고 지운다`() {
+        redisTemplate.connectionFactory!!.connection.use { it.serverCommands().flushDb() }
+        val headers = mapOf("Cookie" to login())
+        val key = redisTemplate.keys("gateway:session:sessions:*").single()
+        redisTemplate.opsForHash<String, String>().delete(key, "creationTime")
+
+        assertEquals(401, send("GET", "/api/v1/me", headers).statusCode())
+        assertFalse(redisTemplate.hasKey(key))
+    }
+
+    @Test
     fun `쓰는 동안 세션의 14일을 다시 센다`() {
         redisTemplate.connectionFactory!!.connection.use { it.serverCommands().flushDb() }
         val headers = loggedInHeaders()
