@@ -3,8 +3,8 @@ package me.rgunny.kachi.user.adapter.outbound.auth
 import io.jsonwebtoken.JwtBuilder
 import io.jsonwebtoken.Jwts
 import io.jsonwebtoken.security.SecureDigestAlgorithm
+import me.rgunny.kachi.user.application.token.TokenRole
 import me.rgunny.kachi.user.domain.UserId
-import me.rgunny.kachi.user.domain.UserRole
 import me.rgunny.kachi.user.fixture.UserTestFixture
 import me.rgunny.kachi.user.support.TestRsaKeys
 import org.junit.jupiter.api.DisplayName
@@ -43,13 +43,13 @@ class JwtTokenProviderTest {
         fun createAccessToken() {
             val userId = UserId.newId()
 
-            val token = tokenProvider.createAccessToken(userId, UserRole.USER)
+            val token = tokenProvider.createAccessToken(userId, TokenRole.USER)
 
             val claims = tokenProvider.parse(token.value)
             assertEquals(token.id, claims.id)
             assertEquals(userId, claims.userId)
             assertEquals(JwtTokenType.ACCESS, claims.type)
-            assertEquals(UserRole.USER, claims.role)
+            assertEquals(TokenRole.USER, claims.role)
             assertEquals(issuedAt.plus(Duration.ofMinutes(15)), token.expiresAt)
         }
     }
@@ -91,7 +91,7 @@ class JwtTokenProviderTest {
         @Test
         @DisplayName("서명과 만료 시간이 유효하면 내용을 읽는다")
         fun validToken() {
-            val token = tokenProvider.createAccessToken(UserId.newId(), UserRole.USER)
+            val token = tokenProvider.createAccessToken(UserId.newId(), TokenRole.USER)
 
             assertNotNull(tokenProvider.parseToken(token.value))
         }
@@ -99,7 +99,7 @@ class JwtTokenProviderTest {
         @Test
         @DisplayName("모르는 키로 서명된 token이면 null이다")
         fun unknownKey() {
-            val token = tokenProvider(OTHER_KEYS).createAccessToken(UserId.newId(), UserRole.USER)
+            val token = tokenProvider(OTHER_KEYS).createAccessToken(UserId.newId(), TokenRole.USER)
 
             assertNull(tokenProvider.parseToken(token.value))
         }
@@ -115,7 +115,7 @@ class JwtTokenProviderTest {
         @Test
         @DisplayName("함께 쓸 공개 키로 확인되는 token이면 내용을 읽는다")
         fun additionalPublicKey() {
-            val token = tokenProvider(OTHER_KEYS).createAccessToken(UserId.newId(), UserRole.USER)
+            val token = tokenProvider(OTHER_KEYS).createAccessToken(UserId.newId(), TokenRole.USER)
             val keys = JwtKeySet(TestRsaKeys.privateKeyOf(KEY_PAIR), listOf(TestRsaKeys.publicKeyOf(OTHER_KEY_PAIR)))
 
             assertNotNull(tokenProvider(keys).parseToken(token.value))
@@ -168,7 +168,7 @@ class JwtTokenProviderTest {
         @Test
         @DisplayName("만료된 token이면 null이다")
         fun expiredToken() {
-            val token = tokenProvider.createAccessToken(UserId.newId(), UserRole.USER)
+            val token = tokenProvider.createAccessToken(UserId.newId(), TokenRole.USER)
             val expiredClock = Clock.fixed(issuedAt.plus(Duration.ofMinutes(16)), ZoneOffset.UTC)
 
             assertNull(tokenProvider(KEYS, expiredClock).parseToken(token.value))
@@ -177,7 +177,7 @@ class JwtTokenProviderTest {
         @Test
         @DisplayName("읽는 도중에 만료 시각이 지나도 처음 본 시각으로 확인하고 읽는다")
         fun tokenExpiringWhileParsing() {
-            val token = tokenProvider.createAccessToken(UserId.newId(), UserRole.USER)
+            val token = tokenProvider.createAccessToken(UserId.newId(), TokenRole.USER)
             val expiringClock = clockOf(token.expiresAt.minusMillis(1), token.expiresAt.plusMillis(1))
 
             assertNotNull(tokenProvider(KEYS, expiringClock).parseToken(token.value))
@@ -186,7 +186,7 @@ class JwtTokenProviderTest {
         @Test
         @DisplayName("type claim이 없으면 null이다")
         fun missingTypeClaim() {
-            val token = createSignedToken(claims = mapOf("role" to UserRole.USER.name))
+            val token = createSignedToken(claims = mapOf("role" to TokenRole.USER.name))
 
             assertNull(tokenProvider.parseToken(token))
         }
@@ -197,7 +197,7 @@ class JwtTokenProviderTest {
             val token = createSignedToken(
                 claims = mapOf(
                     "type" to JwtTokenType.ACCESS.name,
-                    "role" to UserRole.USER.name
+                    "role" to TokenRole.USER.name
                 ),
                 tokenId = null
             )
@@ -290,7 +290,7 @@ class JwtTokenProviderTest {
     }
 
     companion object {
-        private val ACCESS_CLAIMS = mapOf("type" to JwtTokenType.ACCESS.name, "role" to UserRole.USER.name)
+        private val ACCESS_CLAIMS = mapOf("type" to JwtTokenType.ACCESS.name, "role" to TokenRole.USER.name)
         private val KEY_PAIR = TestRsaKeys.newKeyPair()
         private val OTHER_KEY_PAIR = TestRsaKeys.newKeyPair()
         private val KEYS = JwtKeySet(TestRsaKeys.privateKeyOf(KEY_PAIR))

@@ -8,7 +8,6 @@ data class UserResponse(
     val email: String,
     val nickname: String,
     val status: String,
-    val role: String,
     val authProvider: String,
     val registeredAt: Instant
 ) {
@@ -21,7 +20,6 @@ data class UserResponse(
                 email = result.email,
                 nickname = result.nickname,
                 status = result.status.name,
-                role = result.role.name,
                 authProvider = result.authProvider.name,
                 registeredAt = result.registeredAt
             )

@@ -415,7 +415,7 @@ provider가 확인하지 않은 이메일로는 새로 가입할 수 없다. Nav
 | Access Token | 15분 | 저장하지 않음 | API 요청 인증 |
 | Refresh Token | 14일 | Redis | access token 재발급 |
 
-토큰은 RS256으로 서명한다. header에 `kid`, claim에 `iss`(`kachi-user-service`), `aud`(`kachi-api`), `jti`, `sub`, `type`을 넣고, access token에는 `role`도 넣는다.
+토큰은 RS256으로 서명한다. header에 `kid`, claim에 `iss`(`kachi-user-service`), `aud`(`kachi-api`), `jti`, `sub`, `type`을 넣고, access token에는 `role`도 넣는다. `role`은 소셜 로그인이면 `USER`, 관리자 로그인이면 `ADMIN`이다.
 Refresh token은 Redis에 저장되며, 재발급 시 기존 token을 폐기하고 새 token으로 회전한다.
 
 ## 저장소
@@ -426,7 +426,6 @@ MySQL:
 
 - `users`
 - `admins` (관리자의 로그인 아이디, 비밀번호의 해시, 로그인 시도 횟수. 한 행만 저장)
-- `admin_credentials` (미사용)
 - `keywords` (canonical)
 - `subscriptions`, `subscription_channels`
 - `channel_bindings` (주소는 AES-256-GCM 암호문, `key_version`으로 키 교체 대비)

@@ -238,7 +238,6 @@ class LocalSeedDataConfig {
         }
     }
 
-    /** USER 역할의 LOCAL 구독자. */
     private fun newSubscriber(registeredAt: Instant): User {
         return User.register(
             email = Email.of(SEED_SUBSCRIBER_EMAIL),

@@ -56,19 +56,6 @@ class UserPersistenceAdapterIntegrationTest : PersistenceAdapterIntegrationTest(
                 flushAndClear()
             }
         }
-
-        @Test
-        @DisplayName("소셜 계정의 권한은 MySQL check 제약으로 관리자가 될 수 없다")
-        fun rejectOAuthAdmin() {
-            val saved = userPersistenceAdapter.save(oauthUser("oauth@kachi.com", "google-12345"))
-            flushAndClear()
-
-            assertFailsWith<PersistenceException> {
-                entityManager.createNativeQuery("update users set role = 'ADMIN' where id = :id")
-                    .setParameter("id", saved.id.value)
-                    .executeUpdate()
-            }
-        }
     }
 
     @Nested

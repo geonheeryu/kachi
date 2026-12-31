@@ -9,7 +9,6 @@ import me.rgunny.kachi.user.domain.Nickname
 import me.rgunny.kachi.user.domain.ProviderUserId
 import me.rgunny.kachi.user.domain.User
 import me.rgunny.kachi.user.domain.UserId
-import me.rgunny.kachi.user.domain.UserRole
 import me.rgunny.kachi.user.domain.UserStatus
 import me.rgunny.kachi.user.fixture.UserTestFixture
 import org.junit.jupiter.api.DisplayName
@@ -37,7 +36,6 @@ class UserJpaEntityTest {
             assertEquals(user.email.value, entity.email)
             assertEquals(user.nickname.value, entity.nickname)
             assertEquals(user.status, entity.status)
-            assertEquals(user.role, entity.role)
             assertEquals(user.authProvider, entity.authProvider)
             assertEquals(user.providerUserId?.value, entity.providerUserId)
             assertEquals(user.registeredAt, entity.registeredAt)
@@ -61,7 +59,6 @@ class UserJpaEntityTest {
             assertEquals(Email.of(entity.email), user.email)
             assertEquals(Nickname.of(entity.nickname), user.nickname)
             assertEquals(entity.status, user.status)
-            assertEquals(entity.role, user.role)
             assertEquals(entity.authProvider, user.authProvider)
             assertEquals(entity.providerUserId?.let(ProviderUserId::of), user.providerUserId)
             assertEquals(entity.registeredAt, user.registeredAt)
@@ -76,7 +73,6 @@ class UserJpaEntityTest {
             email = Email.of("rgunny@kachi.com"),
             nickname = Nickname.of("rgunny"),
             status = UserStatus.DELETED,
-            role = UserRole.ADMIN,
             authProvider = AuthProvider.LOCAL,
             providerUserId = null,
             registeredAt = registeredAt,

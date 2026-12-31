@@ -3,9 +3,9 @@ package me.rgunny.kachi.user.application.service
 import me.rgunny.kachi.user.application.port.outbound.auth.TokenPort
 import me.rgunny.kachi.user.application.token.IssuedToken
 import me.rgunny.kachi.user.application.token.ParsedToken
+import me.rgunny.kachi.user.application.token.TokenRole
 import me.rgunny.kachi.user.application.token.TokenType
 import me.rgunny.kachi.user.domain.UserId
-import me.rgunny.kachi.user.domain.UserRole
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
 import kotlin.test.assertEquals
@@ -20,21 +20,21 @@ class AccessTokenAuthenticationServiceTest {
     @DisplayName("유효한 access token이면 사용자와 역할을 돌려준다")
     fun authenticateAccessToken() {
         val service = AccessTokenAuthenticationService(
-            FakeTokenPort(tokenType = TokenType.ACCESS, role = UserRole.USER)
+            FakeTokenPort(tokenType = TokenType.ACCESS, role = TokenRole.USER)
         )
 
         val authentication = service.authenticate("access-token")
 
         assertNotNull(authentication)
         assertEquals(userId, authentication.userId)
-        assertEquals(UserRole.USER, authentication.role)
+        assertEquals(TokenRole.USER, authentication.role)
     }
 
     @Test
     @DisplayName("유효하지 않은 token이면 null이다")
     fun rejectInvalidToken() {
         val service = AccessTokenAuthenticationService(
-            FakeTokenPort(valid = false, tokenType = TokenType.ACCESS, role = UserRole.USER)
+            FakeTokenPort(valid = false, tokenType = TokenType.ACCESS, role = TokenRole.USER)
         )
 
         assertNull(service.authenticate("invalid-token"))
@@ -64,10 +64,10 @@ class AccessTokenAuthenticationServiceTest {
     private inner class FakeTokenPort(
         private val valid: Boolean = true,
         private val tokenType: TokenType,
-        private val role: UserRole?
+        private val role: TokenRole?
     ) : TokenPort {
 
-        override fun issueAccessToken(userId: UserId, role: UserRole): IssuedToken {
+        override fun issueAccessToken(userId: UserId, role: TokenRole): IssuedToken {
             throw UnsupportedOperationException("인증 판정은 token을 발급하지 않는다")
         }
 

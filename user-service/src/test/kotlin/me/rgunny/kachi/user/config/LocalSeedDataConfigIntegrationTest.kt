@@ -29,7 +29,6 @@ import me.rgunny.kachi.user.domain.PasswordHash
 import me.rgunny.kachi.user.domain.Subscription
 import me.rgunny.kachi.user.domain.SubscriptionChannel
 import me.rgunny.kachi.user.domain.UserId
-import me.rgunny.kachi.user.domain.UserRole
 import me.rgunny.kachi.user.fixture.UserTestFixture
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.DisplayName
@@ -82,13 +81,12 @@ class LocalSeedDataConfigIntegrationTest : PersistenceAdapterIntegrationTest() {
     }
 
     @Test
-    @DisplayName("구독자는 USER 역할로 설정된 세 채널의 바인딩을 갖고 그 채널들로 시드 키워드 전부를 구독하며, 다시 실행해도 늘지 않는다")
+    @DisplayName("구독자는 설정된 세 채널의 바인딩을 갖고 그 채널들로 시드 키워드 전부를 구독하며, 다시 실행해도 늘지 않는다")
     fun seedSubscriberBindingsAndSubscriptions() {
         runSeed(configured(), UserTestFixture.CLOCK)
         runSeed(configured(), UserTestFixture.CLOCK)
         flushAndClear()
 
-        assertEquals(UserRole.USER, assertNotNull(userJpaRepository.findByEmail(SUBSCRIBER_EMAIL)).role)
         assertTrue(SubscriptionChannel.entries.all { binding(subscriberId(), it).status == ChannelBindingStatus.ACTIVE })
         assertEquals(keywordJpaRepository.findAll().size, subscriptions(subscriberId()).size)
         assertTrue(subscriptions(subscriberId()).all { it.enabled && it.channels == SubscriptionChannel.entries.toSet() })

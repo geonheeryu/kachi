@@ -8,10 +8,10 @@ import me.rgunny.kachi.user.adapter.inbound.web.fake.FakeListChannelBindingsUseC
 import me.rgunny.kachi.user.adapter.inbound.web.fake.FakeRegisterWebhookBindingUseCase
 import me.rgunny.kachi.user.adapter.inbound.web.fake.FakeRevokeChannelBindingUseCase
 import me.rgunny.kachi.user.adapter.inbound.web.security.AuthenticatedUser
+import me.rgunny.kachi.user.application.token.TokenRole
 import me.rgunny.kachi.user.domain.ChannelBindingStatus
 import me.rgunny.kachi.user.domain.SubscriptionChannel
 import me.rgunny.kachi.user.domain.UserId
-import me.rgunny.kachi.user.domain.UserRole
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Nested
 import org.junit.jupiter.api.Test
@@ -23,7 +23,7 @@ import kotlin.test.assertIs
 @DisplayName("ChannelBindingController")
 class ChannelBindingControllerTest {
     private val userId = UserId.newId()
-    private val authenticatedUser = AuthenticatedUser(userId = userId, role = UserRole.USER)
+    private val authenticatedUser = AuthenticatedUser(userId = userId, role = TokenRole.USER)
     private val registerUseCase = FakeRegisterWebhookBindingUseCase()
     private val issueUseCase = FakeIssueTelegramLinkUseCase()
     private val revokeUseCase = FakeRevokeChannelBindingUseCase()

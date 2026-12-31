@@ -7,9 +7,9 @@ import io.jsonwebtoken.Jwts
 import me.rgunny.kachi.user.application.port.outbound.auth.TokenPort
 import me.rgunny.kachi.user.application.token.IssuedToken
 import me.rgunny.kachi.user.application.token.ParsedToken
+import me.rgunny.kachi.user.application.token.TokenRole
 import me.rgunny.kachi.user.application.token.TokenType
 import me.rgunny.kachi.user.domain.UserId
-import me.rgunny.kachi.user.domain.UserRole
 import java.security.interfaces.RSAPublicKey
 import java.time.Clock
 import java.time.Duration
@@ -29,7 +29,7 @@ class JwtTokenProvider(
 
     fun createAccessToken(
         userId: UserId,
-        role: UserRole
+        role: TokenRole
     ): JwtToken {
         return createToken(
             userId = userId,
@@ -48,7 +48,7 @@ class JwtTokenProvider(
         )
     }
 
-    override fun issueAccessToken(userId: UserId, role: UserRole): IssuedToken {
+    override fun issueAccessToken(userId: UserId, role: TokenRole): IssuedToken {
         return createAccessToken(userId, role).toIssuedToken()
     }
 
@@ -84,7 +84,7 @@ class JwtTokenProvider(
             .payload
 
         val type = JwtTokenType.valueOf(requiredClaim(claims.get(TYPE_CLAIM, String::class.java), TYPE_CLAIM))
-        val role = claims.get(ROLE_CLAIM, String::class.java)?.let(UserRole::valueOf)
+        val role = claims.get(ROLE_CLAIM, String::class.java)?.let(TokenRole::valueOf)
 
         if (type == JwtTokenType.ACCESS) {
             require(role != null) { "access token에는 role claim이 필요합니다" }

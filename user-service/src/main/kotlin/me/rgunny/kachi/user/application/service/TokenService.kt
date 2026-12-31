@@ -12,6 +12,7 @@ import me.rgunny.kachi.user.application.port.inbound.auth.RefreshTokenUseCase
 import me.rgunny.kachi.user.application.port.outbound.auth.RefreshTokenStorePort
 import me.rgunny.kachi.user.application.port.outbound.auth.TokenPort
 import me.rgunny.kachi.user.application.token.StoredRefreshToken
+import me.rgunny.kachi.user.application.token.TokenRole
 import me.rgunny.kachi.user.application.token.TokenType
 import org.springframework.stereotype.Service
 
@@ -28,7 +29,7 @@ class TokenService(
         val loggedInUser = userLoginRecorder.record(command.userId)
 
         // 2. access token과 refresh token을 발급한다.
-        val accessToken = tokenPort.issueAccessToken(loggedInUser.id, loggedInUser.role)
+        val accessToken = tokenPort.issueAccessToken(loggedInUser.id, TokenRole.USER)
         val refreshToken = tokenPort.issueRefreshToken(loggedInUser.id)
 
         // 3. refresh token은 재발급 검증과 회전을 위해 저장소에 등록한다.
@@ -66,7 +67,7 @@ class TokenService(
         }
 
         // 5. 새 토큰을 발급하고 기존 refresh token을 새 refresh token으로 회전한다.
-        val accessToken = tokenPort.issueAccessToken(user.id, user.role)
+        val accessToken = tokenPort.issueAccessToken(user.id, TokenRole.USER)
         val refreshToken = tokenPort.issueRefreshToken(user.id)
         val rotated = refreshTokenStorePort.rotate(
             userId = user.id,

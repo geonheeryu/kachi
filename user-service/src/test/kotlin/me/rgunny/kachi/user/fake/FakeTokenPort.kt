@@ -3,14 +3,14 @@ package me.rgunny.kachi.user.fake
 import me.rgunny.kachi.user.application.port.outbound.auth.TokenPort
 import me.rgunny.kachi.user.application.token.IssuedToken
 import me.rgunny.kachi.user.application.token.ParsedToken
+import me.rgunny.kachi.user.application.token.TokenRole
 import me.rgunny.kachi.user.domain.UserId
-import me.rgunny.kachi.user.domain.UserRole
 import me.rgunny.kachi.user.fixture.UserTestFixture
 
 /** 사용자 id와 역할을 이은 값을 access token으로 발급하는 가짜 토큰 포트. */
 class FakeTokenPort : TokenPort {
 
-    override fun issueAccessToken(userId: UserId, role: UserRole): IssuedToken {
+    override fun issueAccessToken(userId: UserId, role: TokenRole): IssuedToken {
         return IssuedToken(id = "access-token-id", value = "$userId:$role", expiresAt = UserTestFixture.NOW)
     }
 

@@ -29,7 +29,7 @@ interface UserPersistencePort {
     /**
      * 사용자의 행만 지우는 함수.
      *
-     * 관리자 로그인 정보가 남아 있으면 실패하고, 구독과 채널 바인딩은 남아 있어도 오류가 나지 않는다.
+     * 구독과 채널 바인딩은 남아 있어도 오류가 나지 않는다.
      */
     fun deleteById(userId: UserId)
 }

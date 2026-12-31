@@ -7,10 +7,10 @@ import me.rgunny.kachi.user.adapter.inbound.web.fake.FakeListSubscriptionsUseCas
 import me.rgunny.kachi.user.adapter.inbound.web.fake.FakeRegisterSubscriptionUseCase
 import me.rgunny.kachi.user.adapter.inbound.web.fake.FakeUpdateSubscriptionUseCase
 import me.rgunny.kachi.user.adapter.inbound.web.security.AuthenticatedUser
+import me.rgunny.kachi.user.application.token.TokenRole
 import me.rgunny.kachi.user.domain.SubscriptionChannel
 import me.rgunny.kachi.user.domain.SubscriptionId
 import me.rgunny.kachi.user.domain.UserId
-import me.rgunny.kachi.user.domain.UserRole
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Nested
 import org.junit.jupiter.api.Test
@@ -21,7 +21,7 @@ import kotlin.test.assertEquals
 @DisplayName("SubscriptionController")
 class SubscriptionControllerTest {
     private val userId = UserId.newId()
-    private val authenticatedUser = AuthenticatedUser(userId = userId, role = UserRole.USER)
+    private val authenticatedUser = AuthenticatedUser(userId = userId, role = TokenRole.USER)
     private val registerUseCase = FakeRegisterSubscriptionUseCase()
     private val updateUseCase = FakeUpdateSubscriptionUseCase()
     private val listUseCase = FakeListSubscriptionsUseCase()

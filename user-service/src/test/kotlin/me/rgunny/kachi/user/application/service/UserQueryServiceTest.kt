@@ -10,7 +10,6 @@ import me.rgunny.kachi.user.domain.Nickname
 import me.rgunny.kachi.user.domain.ProviderUserId
 import me.rgunny.kachi.user.domain.User
 import me.rgunny.kachi.user.domain.UserId
-import me.rgunny.kachi.user.domain.UserRole
 import me.rgunny.kachi.user.domain.UserStatus
 import me.rgunny.kachi.user.fixture.UserTestFixture
 import org.junit.jupiter.api.DisplayName
@@ -111,7 +110,6 @@ class UserQueryServiceTest {
             email = Email.of("rgunny@kachi.com"),
             nickname = Nickname.of("rgunny"),
             status = status,
-            role = UserRole.USER,
             authProvider = AuthProvider.GOOGLE,
             providerUserId = ProviderUserId.of("google-123"),
             registeredAt = registeredAt,

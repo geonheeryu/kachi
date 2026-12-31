@@ -7,7 +7,6 @@ export interface Me {
   email: string
   nickname: string
   status: string
-  role: string
   authProvider: 'GOOGLE' | 'KAKAO' | 'NAVER'
   registeredAt: string
 }
