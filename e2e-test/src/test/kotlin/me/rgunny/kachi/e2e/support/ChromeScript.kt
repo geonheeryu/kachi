@@ -7,8 +7,6 @@ import java.util.concurrent.TimeUnit
 
 /**
  * 설치된 Chrome으로 `web/cycle/`의 시험 파일을 하나씩 실행하는 실행기.
- *
- * [input]은 시험 파일이 읽는 `KACHI_CYCLE_<이름>` 환경변수가 된다.
  */
 class ChromeScript(private val input: Map<String, String>) {
     private val results = Path.of("build/browser").toAbsolutePath()
