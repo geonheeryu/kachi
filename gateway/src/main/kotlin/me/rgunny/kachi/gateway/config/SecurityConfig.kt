@@ -42,11 +42,7 @@ class SecurityConfig(
 
     private companion object {
 
-        /**
-         * 화면이 같은 출처의 파일과 API만 쓰게 하는 정책.
-         *
-         * 화면에 다른 출처를 더하면 여기에도 더해야 한다.
-         */
+        /** 화면이 같은 출처의 파일과 API만 쓰게 하는 정책. */
         const val CONTENT_SECURITY_POLICY =
             "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; " +
                 "base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
