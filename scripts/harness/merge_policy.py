@@ -16,9 +16,11 @@ import json
 import os
 import re
 import sys
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
+import adr_archive
 import github_api
 import pr_risk
 import wording_only
@@ -28,6 +30,7 @@ from review_bot.state import read_summary, shows_verdict
 
 MODES = ("off", "observe", "active")
 KIND = "kotlin-wording"
+ARCHIVE = "adr-archive"
 HALTED = "halted"
 CHECKS = ("harness", "test", "e2e")
 # 지적, 질문, 소명, 1단 미확인 커밋이 하나라도 있으면 판정 줄 뒤에 그 수가 붙는다
@@ -44,28 +47,44 @@ AGENTS_DIR = Path(__file__).resolve().parents[2] / ".agents"
 
 @dataclass(frozen=True)
 class Judgement:
-    """PR 하나의 판정. 사유가 없으면 종류 KIND의 조건을 모두 채웠다."""
+    """PR 하나의 판정. 사유가 없으면 종류 kind의 조건을 모두 채웠다."""
 
     reasons: list[str]
     rewords_only: bool
     """바뀐 파일이 모두 주석과 테스트 이름만 바뀌었는지. 파일을 비교하지 않은 PR은 False다."""
+    kind: str = KIND
 
 
-def load_mode(path: Path) -> str:
-    """종류 KIND의 상태."""
+@dataclass(frozen=True)
+class Policy:
+    modes: dict[str, str]
+    docs: tuple[str, ...]
+    """이관 PR이 함께 바꿀 수 있는 문서의 경로."""
+
+
+def load_kinds(path: Path) -> dict[str, dict]:
     kinds = json.loads(path.read_text(encoding="utf-8"))["kinds"]
-    if [kind["id"] for kind in kinds] != [KIND] or kinds[0]["mode"] not in MODES:
-        raise ValueError(f"정책 파일의 종류는 {KIND} 하나이고 상태는 {', '.join(MODES)} 가운데 하나다")
-    return kinds[0]["mode"]
+    if [kind["id"] for kind in kinds] not in ([KIND], [KIND, ARCHIVE]) or any(kind["mode"] not in MODES for kind in kinds):
+        raise ValueError(f"정책 파일의 종류는 {KIND}, {ARCHIVE} 순서이고 상태는 {', '.join(MODES)} 가운데 하나다")
+    return {kind["id"]: kind for kind in kinds}
 
 
-def current_mode(path: Path) -> str:
-    """종류 KIND의 상태. active인 종류를 저장소 변수 LOOP_MERGE_HALT로 중지했으면 HALTED다.
+def load_mode(path: Path, kind: str = KIND) -> str:
+    return load_kinds(path).get(kind, {"mode": "off"})["mode"]
+
+
+def current_mode(path: Path, kind: str = KIND) -> str:
+    """종류의 상태. active인 종류를 저장소 변수 LOOP_MERGE_HALT로 중지했으면 HALTED다.
 
     워크플로가 변수를 같은 이름의 환경 변수로 넘긴다.
     """
-    mode = load_mode(path)
+    mode = load_mode(path, kind)
     return HALTED if mode == "active" and os.environ.get("LOOP_MERGE_HALT") == "true" else mode
+
+
+def load_policy(path: Path) -> Policy:
+    docs = load_kinds(path).get(ARCHIVE, {"docs": []})["docs"]
+    return Policy({kind: current_mode(path, kind) for kind in (KIND, ARCHIVE)}, tuple(docs))
 
 
 def decide(mode: str, reasons: list[str]) -> str:
@@ -74,8 +93,8 @@ def decide(mode: str, reasons: list[str]) -> str:
     return "merge" if mode == "active" else "observe"
 
 
-def merged_verdicts(root: Path, main: str, head: str) -> list[wording_only.Verdict] | None:
-    """지금 `main`과, 그 `main`에 head를 합친 결과를 비교한다. 충돌하면 None이다.
+def merged_commit(root: Path, main: str, head: str) -> str | None:
+    """지금 `main`에 head를 합친 결과의 커밋. 충돌하면 None이다.
 
     GitHub이 만든 refs/pull/N/merge는 `main`이 움직인 뒤에도 옛 `main`과 합친 것일 수 있어 쓰지 않는다.
     """
@@ -86,8 +105,7 @@ def merged_verdicts(root: Path, main: str, head: str) -> list[wording_only.Verdi
     if merged.returncode != 0:
         raise HarnessError(f"git merge-tree 실패({merged.returncode}): {merged.stderr.strip()}")
     identity = ("-c", "user.name=merge-policy", "-c", "user.email=merge-policy@localhost")
-    commit = git(*identity, "commit-tree", merged.stdout.strip(), "-p", main, "-p", head, "-m", "merge", cwd=root).stdout.strip()
-    return wording_only.judge(root, main, commit)
+    return git(*identity, "commit-tree", merged.stdout.strip(), "-p", main, "-p", head, "-m", "merge", cwd=root).stdout.strip()
 
 
 def pull_reasons(repo: str, info: dict) -> list[str]:
@@ -128,7 +146,7 @@ def check_reasons(runs: list[dict]) -> list[str]:
     return [f"통과하지 않은 검사: {name}" for name in CHECKS if latest.get(name, {}).get("conclusion") != "success"]
 
 
-def review_reasons(head: str, comments: list[dict], author: str) -> list[str]:
+def review_reasons(head: str, comments: list[dict], author: str, to_read: Callable[[str], str] = str) -> list[str]:
     """1단의 마지막 판정, 검토 봇의 요약, 일반 코멘트."""
     last = last_round(stage1_lines(comments, author))
     passed = last is not None and last.verdict == "통과" and last.end == head
@@ -136,7 +154,7 @@ def review_reasons(head: str, comments: list[dict], author: str) -> list[str]:
     summary, state, _ = read_summary(comments)
     if summary is None or not shows_verdict(state, head):
         reasons.append("검토 봇이 지금 head의 판정을 내지 않음")
-    elif summary["body"].split("\n")[1] != CLEAN_HEADLINE or SUMMARY_SECTION in summary["body"]:
+    elif summary["body"].split("\n")[1] != CLEAN_HEADLINE or SUMMARY_SECTION in to_read(summary["body"]):
         reasons.append("검토 봇의 요약에 사용자가 볼 것이 있음")
     return reasons + (["사용자가 볼 코멘트가 있음"] if any(is_open_comment(comment, author) for comment in comments) else [])
 
@@ -163,40 +181,50 @@ def lines(path: str, query: str) -> list:
     return github_api.json_lines(github_api.gh(path, "--paginate", "--jq", f"{query} | @json"))
 
 
-def judge(root: Path, repo: str, info: dict, main: str, rules: list[dict]) -> Judgement:
-    pr, head = info["number"], info["head"]["sha"]
+def judge(root: Path, repo: str, info: dict, main: str, rules: list[dict], docs: tuple[str, ...] = ()) -> Judgement:
+    head = info["head"]["sha"]
     reasons = pull_reasons(repo, info)
     if reasons:
         return Judgement(reasons, rewords_only=False)
     reasons = text_reasons(info)
-    verdicts = merged_verdicts(root, main, head)
-    if verdicts is None:
+    result = merged_commit(root, main, head)
+    if result is None:
         reasons.append("`main`과 충돌함")
-        verdicts = wording_only.judge(root, main, head)
+        result = head
+    if archiving := adr_archive.find(root, main, result):
+        reasons += adr_archive.commit_reasons(root, archiving, docs) + adr_archive.pull_reasons(root, repo, info, archiving, docs)
+        reasons += process_reasons(repo, info, lambda body: adr_archive.without_archive_items(body, archiving.numbers))
+        return Judgement(reasons, rewords_only=False, kind=ARCHIVE)
+    verdicts = wording_only.judge(root, main, result)
     reasons += file_reasons(verdicts, rules)
     if not verdicts or not all(verdict.same for verdict in verdicts):
         return Judgement(reasons, rewords_only=False)
+    return Judgement(reasons + process_reasons(repo, info), rewords_only=True)
+
+
+def process_reasons(repo: str, info: dict, to_read: Callable[[str], str] = str) -> list[str]:
+    """두 종류에 함께 걸리는 조건."""
+    pr, head = info["number"], info["head"]["sha"]
     events = lines(f"repos/{repo}/issues/{pr}/timeline", ".[] | .event")
     runs = lines(f"repos/{repo}/commits/{head}/check-runs", ".check_runs[] | {id, name, conclusion, app: .app.slug}")
     inlines = lines(f"repos/{repo}/pulls/{pr}/comments", ".[] | .user.login")
     reviews = lines(f"repos/{repo}/pulls/{pr}/reviews", ".[] | {login: .user.login, state}")
     # 검토 봇의 2회차부터는 직전 검토 뒤의 변경에서만 지적을 내어, 새 base와의 차이를 검토하지 않는다
-    reasons += ["base를 바꾼 PR임"] if any(event in BASE_CHANGES for event in events) else []
+    reasons = ["base를 바꾼 PR임"] if any(event in BASE_CHANGES for event in events) else []
     comments = github_api.issue_comments(repo, pr)
-    reasons += check_reasons(runs) + review_reasons(head, comments, info["user"]["login"]) + people_reasons(inlines, reviews)
-    return Judgement(reasons, rewords_only=True)
+    return reasons + check_reasons(runs) + review_reasons(head, comments, info["user"]["login"], to_read) + people_reasons(inlines, reviews)
 
 
 def main_commit(repo: str) -> str:
     return json.loads(github_api.gh(f"repos/{repo}/git/ref/heads/main"))["object"]["sha"]
 
 
-def judge_open(root: Path, repo: str, number: int, rules: list[dict]) -> tuple[dict, Judgement] | None:
+def judge_open(root: Path, repo: str, number: int, rules: list[dict], docs: tuple[str, ...]) -> tuple[dict, Judgement] | None:
     """PR의 정보와 판정. PR이 닫혔으면 None이다."""
     # PR보다 `main`을 먼저 읽어야, 그 사이에 병합된 PR을 "바뀐 파일이 없음"으로 판정하지 않는다
     main_sha = main_commit(repo)
     pull = json.loads(github_api.gh(f"repos/{repo}/pulls/{number}"))
-    return (pull, judge(root, repo, pull, main_sha, rules)) if pull["state"] == "open" else None
+    return (pull, judge(root, repo, pull, main_sha, rules, docs)) if pull["state"] == "open" else None
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -208,13 +236,14 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--rules", type=Path, default=AGENTS_DIR / "pr-risk-rules.json")
     args = parser.parse_args(argv)
     try:
-        mode = current_mode(args.policy)
+        policy = load_policy(args.policy)
         info = json.loads(github_api.gh(f"repos/{args.repo}/pulls/{args.pr}"))
         head, main_sha = info["head"]["sha"], main_commit(args.repo)
-        reasons = judge(args.root, args.repo, info, main_sha, pr_risk.load_rules(args.rules)["rules"]).reasons
+        judgement = judge(args.root, args.repo, info, main_sha, pr_risk.load_rules(args.rules)["rules"], policy.docs)
     except UNREADABLE as exc:
         print(f"판정하지 못함: {exc}", file=sys.stderr)
         return 2
+    mode, reasons = policy.modes[judgement.kind], judgement.reasons
     print(f"decision={decide(mode, reasons)}\nhead={head}\nmain={main_sha}")
     for reason in reasons or (["종류가 꺼져 있음"] if mode == "off" else []):
         print(reason)

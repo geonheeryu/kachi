@@ -174,7 +174,7 @@ class WorkflowTests(unittest.TestCase):
         self.assertEqual([text for _, text in run_lines(report)], ['run: python3 scripts/harness/merge_report.py --repo "$REPO"'])
 
     def test_token_cannot_change_contents(self):
-        self.assertEqual(mapping(job(WORKFLOW, "report"), "permissions"), {"contents": "read", "checks": "read", "pull-requests": "write"})
+        self.assertEqual(mapping(job(WORKFLOW, "report"), "permissions"), {"contents": "read", "checks": "read", "issues": "read", "pull-requests": "write"})
         self.assertIn("permissions: {}", WORKFLOW)
 
 

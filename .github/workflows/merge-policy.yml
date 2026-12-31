@@ -1,4 +1,4 @@
-# 주석과 테스트 이름만 바꾼 열린 PR에 자동 병합의 판정을 코멘트로 쓰고, 정책이 active면 조건을 채운 PR을 병합해 Slack으로 알린다.
+# 주석과 테스트 이름만 바꾼 PR과 끝난 ADR을 옮기는 PR에 자동 병합의 판정을 코멘트로 쓰고, 정책이 active면 조건을 채운 PR을 병합해 Slack으로 알린다.
 # workflow_run과 schedule에서는 기본 브랜치의 워크플로 파일이 돈다. PR이 이 파일을 고쳐도 병합 전에는 효력이 없다.
 # PR의 커밋은 내용을 비교하려고 받기만 하고 checkout하거나 실행하지 않는다. 모델을 쓰지 않는다.
 # 조건과 이렇게 짠 이유는 docs/자동병합.md에 있다.
@@ -22,6 +22,7 @@ jobs:
     permissions:
       contents: read
       checks: read
+      issues: read
       pull-requests: write
     outputs:
       mergeable: ${{ steps.report.outputs.mergeable }}
@@ -50,6 +51,7 @@ jobs:
     permissions:
       contents: read
       checks: read
+      issues: read
       pull-requests: write
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4

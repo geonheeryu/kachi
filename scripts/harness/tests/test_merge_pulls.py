@@ -242,7 +242,7 @@ class WorkflowTests(unittest.TestCase):
     def test_app_token_can_only_change_contents(self):
         permissions = [line.strip() for line in self.MERGE if line.strip().startswith("permission-")]
         self.assertEqual(permissions, ["permission-contents: write"])
-        self.assertEqual(mapping(self.MERGE, "permissions"), {"contents": "read", "checks": "read", "pull-requests": "write"})
+        self.assertEqual(mapping(self.MERGE, "permissions"), {"contents": "read", "checks": "read", "issues": "read", "pull-requests": "write"})
 
     def test_script_comes_from_main_without_credentials(self):
         inputs = mapping(self.MERGE, "with")

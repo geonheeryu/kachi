@@ -3,6 +3,30 @@
     {
       "id": "kotlin-wording",
       "mode": "active"
+    },
+    {
+      "id": "adr-archive",
+      "mode": "active",
+      "docs": [
+        "docs/README-notification.md",
+        "docs/collector-webclient-설정.md",
+        "docs/도메인모델-ai.md",
+        "docs/도메인모델-collector.md",
+        "docs/도메인모델-notification.md",
+        "docs/도메인모델-story.md",
+        "docs/도메인모델-user.md",
+        "docs/도메인모델.md",
+        "docs/모니터링.md",
+        "docs/알림-멱등-가드.md",
+        "docs/용어사전.md",
+        "docs/인증-인가.md",
+        "docs/포트-구성.md",
+        "ai-service/README.md",
+        "collector-service/README.md",
+        "gateway/README.md",
+        "story-service/README.md",
+        "user-service/README.md"
+      ]
     }
   ]
 }

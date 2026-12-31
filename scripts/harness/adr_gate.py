@@ -8,7 +8,7 @@
           ADR 목록(docs/decisions/README.md)의 상대 링크는 센다. 이관 PR은 목록 링크를 보관 URL로 바꾼 뒤, 파일을 지우기
           전에 이 스크립트를 돌린다.
 
-조건 3(결정마다 현행 문서의 자리)은 이관 PR 본문의 표를 사람이 본다.
+조건 3(결정마다 현행 문서의 자리)은 1단의 지침 리뷰가 이관 PR 본문의 표로 본다.
 
 Usage: python3 scripts/harness/adr_gate.py NNN [--repo O/R]
 exit 0 세 조건 통과, 1 위반 있음, 2 ADR 파일이 없거나 이슈를 조회하지 못함
@@ -52,18 +52,19 @@ def reference(number: str) -> re.Pattern[str]:
     return re.compile(rf"decisions/{number}-|\]\((\./)?{number}-")  # git grep -E(POSIX ERE)도 같은 식을 쓴다
 
 
-def path_references(root: Path, number: str, own: str) -> list[str]:
-    """그 ADR을 경로로 가리키는 추적 파일의 `경로:줄`. git grep은 추적 파일만 본다.
+def path_references(root: Path, number: str, own: str, commit: str | None = None) -> list[str]:
+    """그 ADR을 경로로 가리키는 추적 파일의 `경로:줄`. commit이 없으면 작업 트리에서 찾는다. git grep은 추적 파일만 본다.
 
     -z로 받아 경로를 바꾸지 않고 읽는다. 한글 경로는 -z 없이 받으면 "\\355..." 꼴로 바뀐다.
     """
     pattern = reference(number)
-    result = git("grep", "-z", "-n", "-I", "--full-name", "-E", pattern.pattern, "--", ".", f":(exclude){FIXTURES}", cwd=root, check=False)
+    result = git("grep", "-z", "-n", "-I", "--full-name", "-E", pattern.pattern, *([commit] if commit else []), "--", ".", f":(exclude){FIXTURES}", cwd=root, check=False)
     if result.returncode not in (0, 1):
         raise RuntimeError(result.stderr.strip())
     found = []
     for line in result.stdout.splitlines():
-        parts = line.split("\0", 2)
+        # 커밋에서 찾으면 경로 앞에 `<커밋>:`이 붙는다
+        parts = line.removeprefix(f"{commit}:").split("\0", 2)
         if len(parts) != 3 or parts[0] == own:
             continue
         # 보관 저장소 URL 안의 경로는 이관한 뒤의 목록 행이라 세지 않는다.
@@ -120,7 +121,7 @@ def main(argv: list[str] | None = None) -> int:
         print(line)
     if violations:
         return 1
-    print(f"ADR {args.number}: 조건 1, 2, 4 통과. 조건 3은 이관 PR 본문의 표로 본다")
+    print(f"ADR {args.number}: 조건 1, 2, 4 통과. 조건 3은 1단의 지침 리뷰가 이관 PR 본문의 표로 본다")
     return 0
 
 
