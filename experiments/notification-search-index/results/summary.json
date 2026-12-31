@@ -1,0 +1,1397 @@
+{
+  "index": {
+    "runs": 3,
+    "mongo": "7.0.40",
+    "documents": 1000000,
+    "writesWithoutCandidate": {
+      "p50": [
+        1.05,
+        0.82,
+        0.83
+      ],
+      "p95": [
+        1.66,
+        0.99,
+        1.07
+      ]
+    },
+    "candidates": {
+      "time": {
+        "bytes": 53276672,
+        "writes": {
+          "p50": [
+            0.85,
+            0.88,
+            1.01
+          ],
+          "p95": [
+            1.12,
+            1.07,
+            1.64
+          ],
+          "toWithoutCandidate": [
+            0.81,
+            1.07,
+            1.22
+          ]
+        },
+        "queries": {
+          "조건 없음": {
+            "rows": 20,
+            "keys": 20,
+            "docs": 20,
+            "plan": [
+              "requestedAt_-1__id_-1"
+            ],
+            "p50": [
+              0.76,
+              0.59,
+              0.57
+            ],
+            "p95": [
+              1.11,
+              0.83,
+              0.9
+            ]
+          },
+          "실패(DEAD, OUTCOME_UNKNOWN)": {
+            "rows": 20,
+            "keys": 1010,
+            "docs": 1010,
+            "plan": [
+              "requestedAt_-1__id_-1"
+            ],
+            "p50": [
+              1.38,
+              1.3,
+              1.26
+            ],
+            "p95": [
+              4.37,
+              3.27,
+              3.16
+            ]
+          },
+          "실패, 맞는 것이 없는 상태": {
+            "rows": 0,
+            "keys": 0,
+            "docs": 0,
+            "plan": [
+              "SORT",
+              "status_1_claimedAt_1"
+            ],
+            "p50": [
+              0.45,
+              0.38,
+              0.38
+            ],
+            "p95": [
+              0.58,
+              0.49,
+              0.42
+            ]
+          },
+          "SENT이고 드문 채널": {
+            "rows": 20,
+            "keys": 999070,
+            "docs": 999070,
+            "plan": [
+              "requestedAt_-1__id_-1"
+            ],
+            "p50": [
+              686.66,
+              679.34,
+              680.93
+            ],
+            "p95": [
+              718.88,
+              706.51,
+              697.01
+            ]
+          },
+          "맞는 것이 없는 채널": {
+            "rows": 0,
+            "keys": 1000000,
+            "docs": 1000000,
+            "plan": [
+              "requestedAt_-1__id_-1"
+            ],
+            "p50": [
+              687.78,
+              697.53,
+              696.82
+            ],
+            "p95": [
+              710.07,
+              708.43,
+              735.58
+            ]
+          },
+          "수신자": {
+            "rows": 20,
+            "keys": 23,
+            "docs": 20,
+            "plan": [
+              "recipientId_1_status_1_requestedAt_-1__id_-1"
+            ],
+            "p50": [
+              0.61,
+              0.84,
+              0.8
+            ],
+            "p95": [
+              2.04,
+              1.64,
+              1.6
+            ]
+          },
+          "사유": {
+            "rows": 20,
+            "keys": 19001,
+            "docs": 19001,
+            "plan": [
+              "requestedAt_-1__id_-1"
+            ],
+            "p50": [
+              14.92,
+              15.49,
+              15.39
+            ],
+            "p95": [
+              16.09,
+              16.65,
+              16.62
+            ]
+          },
+          "맞는 것이 없는 사유": {
+            "rows": 0,
+            "keys": 50001,
+            "docs": 50000,
+            "plan": [
+              "SORT",
+              "status_1_claimedAt_1"
+            ],
+            "p50": [
+              46.78,
+              46.56,
+              48.07
+            ],
+            "p95": [
+              47.7,
+              49.01,
+              50.71
+            ]
+          }
+        }
+      },
+      "status": {
+        "bytes": 53342208,
+        "writes": {
+          "p50": [
+            0.84,
+            0.84,
+            0.85
+          ],
+          "p95": [
+            1.24,
+            1.09,
+            1.06
+          ],
+          "toWithoutCandidate": [
+            0.8,
+            1.02,
+            1.02
+          ]
+        },
+        "queries": {
+          "조건 없음": {
+            "rows": 20,
+            "keys": 23,
+            "docs": 20,
+            "plan": [
+              "status_1_requestedAt_-1__id_-1"
+            ],
+            "p50": [
+              0.65,
+              0.65,
+              0.85
+            ],
+            "p95": [
+              0.95,
+              1,
+              1.1
+            ]
+          },
+          "실패(DEAD, OUTCOME_UNKNOWN)": {
+            "rows": 20,
+            "keys": 21,
+            "docs": 20,
+            "plan": [
+              "status_1_requestedAt_-1__id_-1"
+            ],
+            "p50": [
+              0.59,
+              0.56,
+              0.79
+            ],
+            "p95": [
+              0.86,
+              0.75,
+              1.07
+            ]
+          },
+          "실패, 맞는 것이 없는 상태": {
+            "rows": 0,
+            "keys": 0,
+            "docs": 0,
+            "plan": [
+              "status_1_requestedAt_-1__id_-1"
+            ],
+            "p50": [
+              0.35,
+              0.34,
+              0.47
+            ],
+            "p95": [
+              0.52,
+              0.37,
+              0.69
+            ]
+          },
+          "SENT이고 드문 채널": {
+            "rows": 20,
+            "keys": 949070,
+            "docs": 949070,
+            "plan": [
+              "status_1_requestedAt_-1__id_-1"
+            ],
+            "p50": [
+              673.13,
+              675.45,
+              673.24
+            ],
+            "p95": [
+              708.45,
+              689.98,
+              696.2
+            ]
+          },
+          "맞는 것이 없는 채널": {
+            "rows": 0,
+            "keys": 1000000,
+            "docs": 1000000,
+            "plan": [
+              "status_1_requestedAt_-1__id_-1"
+            ],
+            "p50": [
+              1146.25,
+              1136.29,
+              1137.6
+            ],
+            "p95": [
+              1208.89,
+              1149.28,
+              1183.39
+            ]
+          },
+          "수신자": {
+            "rows": 20,
+            "keys": 23,
+            "docs": 20,
+            "plan": [
+              "recipientId_1_status_1_requestedAt_-1__id_-1"
+            ],
+            "p50": [
+              0.77,
+              0.59,
+              0.6
+            ],
+            "p95": [
+              2.08,
+              2.13,
+              2.66
+            ]
+          },
+          "사유": {
+            "rows": 20,
+            "keys": 953,
+            "docs": 951,
+            "plan": [
+              "status_1_requestedAt_-1__id_-1"
+            ],
+            "p50": [
+              2.09,
+              1.6,
+              1.72
+            ],
+            "p95": [
+              2.47,
+              1.82,
+              2.3
+            ]
+          },
+          "맞는 것이 없는 사유": {
+            "rows": 0,
+            "keys": 50001,
+            "docs": 50000,
+            "plan": [
+              "SORT",
+              "status_1_claimedAt_1"
+            ],
+            "p50": [
+              47.38,
+              46.57,
+              52.46
+            ],
+            "p95": [
+              51.6,
+              48.62,
+              54.12
+            ]
+          }
+        }
+      },
+      "statusChannel": {
+        "bytes": 53473280,
+        "writes": {
+          "p50": [
+            0.82,
+            0.84,
+            0.83
+          ],
+          "p95": [
+            1.26,
+            0.99,
+            1.1
+          ],
+          "toWithoutCandidate": [
+            0.78,
+            1.02,
+            1
+          ]
+        },
+        "queries": {
+          "조건 없음": {
+            "rows": 20,
+            "keys": 31,
+            "docs": 20,
+            "plan": [
+              "status_1_channel_1_requestedAt_-1__id_-1"
+            ],
+            "p50": [
+              0.71,
+              0.85,
+              0.82
+            ],
+            "p95": [
+              0.93,
+              1.59,
+              1.14
+            ]
+          },
+          "실패(DEAD, OUTCOME_UNKNOWN)": {
+            "rows": 20,
+            "keys": 25,
+            "docs": 20,
+            "plan": [
+              "status_1_channel_1_requestedAt_-1__id_-1"
+            ],
+            "p50": [
+              0.53,
+              0.57,
+              0.55
+            ],
+            "p95": [
+              0.72,
+              0.64,
+              0.76
+            ]
+          },
+          "실패, 맞는 것이 없는 상태": {
+            "rows": 0,
+            "keys": 0,
+            "docs": 0,
+            "plan": [
+              "SORT",
+              "status_1_claimedAt_1"
+            ],
+            "p50": [
+              0.34,
+              0.36,
+              0.35
+            ],
+            "p95": [
+              0.41,
+              0.45,
+              0.44
+            ]
+          },
+          "SENT이고 드문 채널": {
+            "rows": 20,
+            "keys": 20,
+            "docs": 20,
+            "plan": [
+              "status_1_channel_1_requestedAt_-1__id_-1"
+            ],
+            "p50": [
+              0.44,
+              0.48,
+              0.47
+            ],
+            "p95": [
+              0.48,
+              0.56,
+              0.56
+            ]
+          },
+          "맞는 것이 없는 채널": {
+            "rows": 0,
+            "keys": 0,
+            "docs": 0,
+            "plan": [
+              "status_1_channel_1_requestedAt_-1__id_-1"
+            ],
+            "p50": [
+              0.36,
+              0.39,
+              0.37
+            ],
+            "p95": [
+              0.46,
+              0.44,
+              0.46
+            ]
+          },
+          "수신자": {
+            "rows": 20,
+            "keys": 23,
+            "docs": 20,
+            "plan": [
+              "recipientId_1_status_1_requestedAt_-1__id_-1"
+            ],
+            "p50": [
+              0.51,
+              0.53,
+              0.61
+            ],
+            "p95": [
+              0.56,
+              0.65,
+              0.91
+            ]
+          },
+          "사유": {
+            "rows": 20,
+            "keys": 959,
+            "docs": 951,
+            "plan": [
+              "status_1_channel_1_requestedAt_-1__id_-1"
+            ],
+            "p50": [
+              2.17,
+              2.13,
+              2.54
+            ],
+            "p95": [
+              2.41,
+              2.25,
+              2.89
+            ]
+          },
+          "맞는 것이 없는 사유": {
+            "rows": 0,
+            "keys": 50001,
+            "docs": 50000,
+            "plan": [
+              "SORT",
+              "status_1_claimedAt_1"
+            ],
+            "p50": [
+              49.57,
+              46.73,
+              49.13
+            ],
+            "p95": [
+              52.11,
+              50.35,
+              53.24
+            ]
+          }
+        }
+      }
+    }
+  },
+  "reason": {
+    "runs": 3,
+    "mongo": "7.0.40",
+    "documents": 1000000,
+    "queries": {
+      "사유": {
+        "rows": 20,
+        "keys": 959,
+        "docs": 951,
+        "plan": [
+          "status_1_channel_1_requestedAt_-1__id_-1"
+        ],
+        "p50": [
+          2.13,
+          2.15,
+          2.22
+        ],
+        "p95": [
+          2.35,
+          2.57,
+          2.52
+        ]
+      },
+      "맞는 것이 없는 사유": {
+        "rows": 0,
+        "keys": 50001,
+        "docs": 50000,
+        "plan": [
+          "SORT",
+          "status_1_claimedAt_1"
+        ],
+        "p50": [
+          49.81,
+          47.27,
+          48.39
+        ],
+        "p95": [
+          52.37,
+          48.77,
+          51.06
+        ]
+      },
+      "사유(포함)": {
+        "rows": 20,
+        "keys": 959,
+        "docs": 951,
+        "plan": [
+          "status_1_channel_1_requestedAt_-1__id_-1"
+        ],
+        "p50": [
+          49.51,
+          48.73,
+          49.43
+        ],
+        "p95": [
+          51.45,
+          50.68,
+          53.23
+        ]
+      },
+      "맞는 것이 없는 사유(포함)": {
+        "rows": 0,
+        "keys": 50001,
+        "docs": 50000,
+        "plan": [
+          "SORT",
+          "status_1_claimedAt_1"
+        ],
+        "p50": [
+          48.6,
+          47.31,
+          48.86
+        ],
+        "p95": [
+          50.3,
+          49.37,
+          51.23
+        ]
+      }
+    }
+  },
+  "planCache": {
+    "runs": 3,
+    "mongo": "7.0.40",
+    "documents": 1000000,
+    "hitFirst": {
+      "rows": 20,
+      "keys": 959,
+      "docs": 951,
+      "sorted": false,
+      "scans": [
+        "{ status: 1, channel: 1, requestedAt: -1, _id: -1 }"
+      ],
+      "p50": [
+        2.57,
+        2.55,
+        2.58
+      ],
+      "p95": [
+        3.59,
+        3.37,
+        3.53
+      ]
+    },
+    "missFirst": {
+      "miss": {
+        "rows": 0,
+        "keys": 50001,
+        "docs": 50000,
+        "sorted": true,
+        "scans": [
+          "{ status: 1, claimedAt: 1 }"
+        ],
+        "p50": [
+          46.81,
+          46.81,
+          46.86
+        ],
+        "p95": [
+          51.77,
+          50.67,
+          50.84
+        ]
+      },
+      "hit": {
+        "rows": 20,
+        "keys": 50001,
+        "docs": 50000,
+        "sorted": true,
+        "scans": [
+          "{ status: 1, claimedAt: 1 }"
+        ],
+        "p50": [
+          47.48,
+          47.54,
+          47.29
+        ],
+        "p95": [
+          48.68,
+          51,
+          48.79
+        ]
+      }
+    },
+    "hinted": {
+      "miss": {
+        "rows": 0,
+        "keys": 50000,
+        "docs": 50000,
+        "sorted": false,
+        "scans": [
+          "{ status: 1, channel: 1, requestedAt: -1, _id: -1 }"
+        ],
+        "p50": [
+          85.89,
+          85.97,
+          85.55
+        ],
+        "p95": [
+          88.23,
+          90.36,
+          88.92
+        ]
+      },
+      "hit": {
+        "rows": 20,
+        "keys": 959,
+        "docs": 951,
+        "sorted": false,
+        "scans": [
+          "{ status: 1, channel: 1, requestedAt: -1, _id: -1 }"
+        ],
+        "p50": [
+          2.96,
+          2.47,
+          2.45
+        ],
+        "p95": [
+          4.11,
+          2.96,
+          2.95
+        ]
+      }
+    },
+    "hintedMissToMiss": [
+      1.83,
+      1.84,
+      1.83
+    ],
+    "hintedQueries": {
+      "조건 없음": {
+        "rows": 20,
+        "keys": 31,
+        "docs": 20,
+        "sorted": false,
+        "scans": [
+          "{ status: 1, channel: 1, requestedAt: -1, _id: -1 }"
+        ],
+        "p50": [
+          0.81,
+          0.85,
+          0.8
+        ],
+        "p95": [
+          1.17,
+          1.28,
+          1.11
+        ]
+      },
+      "실패(DEAD, OUTCOME_UNKNOWN)": {
+        "rows": 20,
+        "keys": 25,
+        "docs": 20,
+        "sorted": false,
+        "scans": [
+          "{ status: 1, channel: 1, requestedAt: -1, _id: -1 }"
+        ],
+        "p50": [
+          0.8,
+          0.8,
+          0.77
+        ],
+        "p95": [
+          1.24,
+          1.32,
+          1.19
+        ]
+      },
+      "실패, 맞는 것이 없는 상태": {
+        "rows": 0,
+        "keys": 0,
+        "docs": 0,
+        "sorted": false,
+        "scans": [
+          "{ status: 1, channel: 1, requestedAt: -1, _id: -1 }"
+        ],
+        "p50": [
+          0.47,
+          0.48,
+          0.48
+        ],
+        "p95": [
+          0.58,
+          0.77,
+          0.68
+        ]
+      },
+      "SENT이고 드문 채널": {
+        "rows": 20,
+        "keys": 20,
+        "docs": 20,
+        "sorted": false,
+        "scans": [
+          "{ status: 1, channel: 1, requestedAt: -1, _id: -1 }"
+        ],
+        "p50": [
+          0.61,
+          0.63,
+          0.62
+        ],
+        "p95": [
+          1.43,
+          1.22,
+          1.18
+        ]
+      },
+      "맞는 것이 없는 채널": {
+        "rows": 0,
+        "keys": 0,
+        "docs": 0,
+        "sorted": false,
+        "scans": [
+          "{ status: 1, channel: 1, requestedAt: -1, _id: -1 }"
+        ],
+        "p50": [
+          0.47,
+          0.53,
+          0.53
+        ],
+        "p95": [
+          0.59,
+          0.8,
+          0.7
+        ]
+      },
+      "수신자": {
+        "rows": 20,
+        "keys": 23,
+        "docs": 20,
+        "sorted": false,
+        "scans": [
+          "{ recipientId: 1, status: 1, requestedAt: -1, _id: -1 }"
+        ],
+        "p50": [
+          0.81,
+          0.84,
+          0.82
+        ],
+        "p95": [
+          1.1,
+          1.37,
+          1.7
+        ]
+      },
+      "사유": {
+        "rows": 20,
+        "keys": 959,
+        "docs": 951,
+        "sorted": false,
+        "scans": [
+          "{ status: 1, channel: 1, requestedAt: -1, _id: -1 }"
+        ],
+        "p50": [
+          2.33,
+          2.53,
+          2.25
+        ],
+        "p95": [
+          3.57,
+          3.21,
+          2.82
+        ]
+      },
+      "맞는 것이 없는 사유": {
+        "rows": 0,
+        "keys": 50000,
+        "docs": 50000,
+        "sorted": false,
+        "scans": [
+          "{ status: 1, channel: 1, requestedAt: -1, _id: -1 }"
+        ],
+        "p50": [
+          85.85,
+          85.07,
+          85.38
+        ],
+        "p95": [
+          88.1,
+          87.63,
+          88.02
+        ]
+      },
+      "사유(포함)": {
+        "rows": 20,
+        "keys": 959,
+        "docs": 951,
+        "sorted": false,
+        "scans": [
+          "{ status: 1, channel: 1, requestedAt: -1, _id: -1 }"
+        ],
+        "p50": [
+          2.3,
+          2.32,
+          2.43
+        ],
+        "p95": [
+          2.53,
+          2.71,
+          2.59
+        ]
+      },
+      "맞는 것이 없는 사유(포함)": {
+        "rows": 0,
+        "keys": 50000,
+        "docs": 50000,
+        "sorted": false,
+        "scans": [
+          "{ status: 1, channel: 1, requestedAt: -1, _id: -1 }"
+        ],
+        "p50": [
+          86.03,
+          85.62,
+          85.69
+        ],
+        "p95": [
+          90.15,
+          87.07,
+          87.93
+        ]
+      }
+    }
+  },
+  "nextPage": {
+    "runs": 3,
+    "mongo": "7.0.40",
+    "documents": 1000000,
+    "all": {
+      "miss": {
+        "rows": 0,
+        "keys": 50014,
+        "docs": 25000,
+        "sorted": true,
+        "scans": [
+          "{ status: 1, channel: 1, requestedAt: -1, _id: -1 }"
+        ],
+        "p50": [
+          88.44,
+          88.25,
+          88.15
+        ],
+        "p95": [
+          96.13,
+          94.3,
+          94.4
+        ]
+      },
+      "hit": {
+        "rows": 20,
+        "keys": 959,
+        "docs": 951,
+        "sorted": false,
+        "scans": [
+          "{ status: 1, channel: 1, requestedAt: -1, _id: -1 }"
+        ],
+        "p50": [
+          5.4,
+          5.27,
+          5.31
+        ],
+        "p95": [
+          5.96,
+          6.55,
+          6.2
+        ]
+      }
+    },
+    "recipient": {
+      "miss": {
+        "rows": 0,
+        "keys": 23,
+        "docs": 23,
+        "sorted": false,
+        "scans": [
+          "{ recipientId: 1, status: 1, requestedAt: -1, _id: -1 }"
+        ],
+        "p50": [
+          0.83,
+          0.81,
+          0.84
+        ],
+        "p95": [
+          1.08,
+          1.18,
+          1.26
+        ]
+      },
+      "any": {
+        "rows": 20,
+        "keys": 22,
+        "docs": 20,
+        "sorted": false,
+        "scans": [
+          "{ recipientId: 1, status: 1, requestedAt: -1, _id: -1 }"
+        ],
+        "p50": [
+          0.88,
+          0.87,
+          0.86
+        ],
+        "p95": [
+          1.29,
+          1.19,
+          1.23
+        ]
+      }
+    },
+    "queries": {
+      "조건 없음": {
+        "rows": 20,
+        "keys": 32,
+        "docs": 21,
+        "sorted": false,
+        "scans": [
+          "{ status: 1, channel: 1, requestedAt: -1, _id: -1 }"
+        ],
+        "p50": [
+          1.34,
+          1.3,
+          1.29
+        ],
+        "p95": [
+          1.63,
+          1.6,
+          1.51
+        ]
+      },
+      "실패(DEAD, OUTCOME_UNKNOWN)": {
+        "rows": 20,
+        "keys": 25,
+        "docs": 20,
+        "sorted": false,
+        "scans": [
+          "{ status: 1, channel: 1, requestedAt: -1, _id: -1 }"
+        ],
+        "p50": [
+          0.87,
+          0.88,
+          0.99
+        ],
+        "p95": [
+          1.3,
+          1.47,
+          1.67
+        ]
+      },
+      "실패, 맞는 것이 없는 상태": {
+        "rows": 0,
+        "keys": 0,
+        "docs": 0,
+        "sorted": false,
+        "scans": [
+          "{ status: 1, channel: 1, requestedAt: -1, _id: -1 }"
+        ],
+        "p50": [
+          0.7,
+          0.65,
+          0.64
+        ],
+        "p95": [
+          1.11,
+          0.87,
+          1.1
+        ]
+      },
+      "SENT이고 드문 채널": {
+        "rows": 20,
+        "keys": 20,
+        "docs": 20,
+        "sorted": false,
+        "scans": [
+          "{ status: 1, channel: 1, requestedAt: -1, _id: -1 }"
+        ],
+        "p50": [
+          0.74,
+          0.82,
+          0.73
+        ],
+        "p95": [
+          1.21,
+          1.18,
+          1.25
+        ]
+      },
+      "맞는 것이 없는 채널": {
+        "rows": 0,
+        "keys": 0,
+        "docs": 0,
+        "sorted": false,
+        "scans": [
+          "{ status: 1, channel: 1, requestedAt: -1, _id: -1 }"
+        ],
+        "p50": [
+          0.67,
+          0.65,
+          0.62
+        ],
+        "p95": [
+          0.93,
+          0.94,
+          0.93
+        ]
+      },
+      "수신자": {
+        "rows": 20,
+        "keys": 22,
+        "docs": 20,
+        "sorted": false,
+        "scans": [
+          "{ recipientId: 1, status: 1, requestedAt: -1, _id: -1 }"
+        ],
+        "p50": [
+          0.91,
+          0.87,
+          0.81
+        ],
+        "p95": [
+          1.26,
+          1.28,
+          1.78
+        ]
+      },
+      "사유": {
+        "rows": 20,
+        "keys": 959,
+        "docs": 951,
+        "sorted": false,
+        "scans": [
+          "{ status: 1, channel: 1, requestedAt: -1, _id: -1 }"
+        ],
+        "p50": [
+          5.34,
+          5.15,
+          5.15
+        ],
+        "p95": [
+          7.06,
+          7.09,
+          6.35
+        ]
+      },
+      "맞는 것이 없는 사유": {
+        "rows": 0,
+        "keys": 50014,
+        "docs": 25000,
+        "sorted": true,
+        "scans": [
+          "{ status: 1, channel: 1, requestedAt: -1, _id: -1 }"
+        ],
+        "p50": [
+          86.83,
+          87.56,
+          87.24
+        ],
+        "p95": [
+          91.7,
+          93.42,
+          92.97
+        ]
+      },
+      "사유(포함)": {
+        "rows": 20,
+        "keys": 959,
+        "docs": 951,
+        "sorted": false,
+        "scans": [
+          "{ status: 1, channel: 1, requestedAt: -1, _id: -1 }"
+        ],
+        "p50": [
+          5.11,
+          4.86,
+          4.89
+        ],
+        "p95": [
+          6.43,
+          5.96,
+          5.57
+        ]
+      },
+      "맞는 것이 없는 사유(포함)": {
+        "rows": 0,
+        "keys": 50014,
+        "docs": 25000,
+        "sorted": true,
+        "scans": [
+          "{ status: 1, channel: 1, requestedAt: -1, _id: -1 }"
+        ],
+        "p50": [
+          87.53,
+          88.52,
+          87.53
+        ],
+        "p95": [
+          90.42,
+          94.02,
+          96.42
+        ]
+      }
+    }
+  },
+  "nextPagePlan": {
+    "runs": 3,
+    "mongo": "7.0.40",
+    "documents": 1000000,
+    "first": {
+      "plans": 1,
+      "miss": {
+        "rows": 0,
+        "keys": 50000,
+        "docs": 50000,
+        "sorted": false,
+        "scans": [
+          "{ status: 1, channel: 1, requestedAt: -1, _id: -1 }"
+        ],
+        "p50": [
+          86.81,
+          85.8,
+          85.74
+        ],
+        "p95": [
+          92,
+          89.45,
+          88.85
+        ]
+      },
+      "next": [
+        {
+          "keys": 959,
+          "docs": 951,
+          "sorted": false
+        },
+        {
+          "keys": 959,
+          "docs": 951,
+          "sorted": false
+        },
+        {
+          "keys": 959,
+          "docs": 951,
+          "sorted": false
+        },
+        {
+          "keys": 959,
+          "docs": 951,
+          "sorted": false
+        },
+        {
+          "keys": 959,
+          "docs": 951,
+          "sorted": false
+        }
+      ],
+      "hit": {
+        "rows": 20,
+        "keys": 959,
+        "docs": 951,
+        "sorted": false,
+        "scans": [
+          "{ status: 1, channel: 1, requestedAt: -1, _id: -1 }"
+        ],
+        "p50": [
+          2.48,
+          2.48,
+          2.41
+        ],
+        "p95": [
+          2.87,
+          2.96,
+          2.81
+        ]
+      }
+    },
+    "or": {
+      "plans": 2,
+      "miss": {
+        "rows": 0,
+        "keys": 50014,
+        "docs": 25000,
+        "sorted": true,
+        "scans": [
+          "{ status: 1, channel: 1, requestedAt: -1, _id: -1 }"
+        ],
+        "p50": [
+          88.22,
+          86.09,
+          86.1
+        ],
+        "p95": [
+          91.23,
+          90.1,
+          90.44
+        ]
+      },
+      "next": [
+        {
+          "keys": 959,
+          "docs": 951,
+          "sorted": false
+        },
+        {
+          "keys": 959,
+          "docs": 951,
+          "sorted": false
+        },
+        {
+          "keys": 959,
+          "docs": 951,
+          "sorted": false
+        },
+        {
+          "keys": 959,
+          "docs": 951,
+          "sorted": false
+        },
+        {
+          "keys": 959,
+          "docs": 951,
+          "sorted": false
+        }
+      ],
+      "hit": {
+        "rows": 20,
+        "keys": 959,
+        "docs": 951,
+        "sorted": false,
+        "scans": [
+          "{ status: 1, channel: 1, requestedAt: -1, _id: -1 }"
+        ],
+        "p50": [
+          4.89,
+          4.84,
+          4.98
+        ],
+        "p95": [
+          5.43,
+          5.49,
+          6.12
+        ]
+      }
+    },
+    "nor": {
+      "plans": 1,
+      "miss": {
+        "rows": 0,
+        "keys": 25000,
+        "docs": 25000,
+        "sorted": false,
+        "scans": [
+          "{ status: 1, channel: 1, requestedAt: -1, _id: -1 }"
+        ],
+        "p50": [
+          44.88,
+          44.57,
+          44.64
+        ],
+        "p95": [
+          46.24,
+          47.13,
+          46.07
+        ]
+      },
+      "next": [
+        {
+          "keys": 959,
+          "docs": 951,
+          "sorted": false
+        },
+        {
+          "keys": 959,
+          "docs": 951,
+          "sorted": false
+        },
+        {
+          "keys": 959,
+          "docs": 951,
+          "sorted": false
+        },
+        {
+          "keys": 959,
+          "docs": 951,
+          "sorted": false
+        },
+        {
+          "keys": 959,
+          "docs": 951,
+          "sorted": false
+        }
+      ],
+      "hit": {
+        "rows": 20,
+        "keys": 959,
+        "docs": 951,
+        "sorted": false,
+        "scans": [
+          "{ status: 1, channel: 1, requestedAt: -1, _id: -1 }"
+        ],
+        "p50": [
+          2.63,
+          2.62,
+          2.62
+        ],
+        "p95": [
+          3.27,
+          3.2,
+          3.33
+        ]
+      }
+    },
+    "norToOr": [
+      0.54,
+      0.54,
+      0.53
+    ]
+  }
+}

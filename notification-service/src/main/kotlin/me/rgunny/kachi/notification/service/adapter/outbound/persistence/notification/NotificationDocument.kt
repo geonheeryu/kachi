@@ -7,6 +7,9 @@ import org.springframework.data.mongodb.core.index.CompoundIndexes
 import org.springframework.data.mongodb.core.index.Indexed
 import org.springframework.data.mongodb.core.mapping.Document
 
+internal const val INDEX_RECEIVED = "idx_notifications_received"
+internal const val INDEX_STATUS_CHANNEL = "idx_notifications_status_channel_requested_at"
+
 /**
  * notification-service MongoDB 저장 모델.
  */
@@ -25,8 +28,12 @@ import org.springframework.data.mongodb.core.mapping.Document
         def = "{'status': 1, 'lastTransitionAt': 1, '_id': 1}"
     ),
     CompoundIndex(
-        name = "idx_notifications_received",
+        name = INDEX_RECEIVED,
         def = "{'recipientId': 1, 'status': 1, 'requestedAt': -1, '_id': -1}"
+    ),
+    CompoundIndex(
+        name = INDEX_STATUS_CHANNEL,
+        def = "{'status': 1, 'channel': 1, 'requestedAt': -1, '_id': -1}"
     )
 )
 data class NotificationDocument(

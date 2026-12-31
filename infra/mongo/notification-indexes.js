@@ -46,6 +46,15 @@ database.notifications.createIndex(
   }
 );
 
+// 관리자가 수신자를 고르지 않고 알림을 최근 순으로 찾는 조회의 인덱스
+database.notifications.createIndex(
+  { status: 1, channel: 1, requestedAt: -1, _id: -1 },
+  {
+    name: "idx_notifications_status_channel_requested_at",
+    background: true
+  }
+);
+
 database.notification_histories.createIndex(
   { notificationId: 1, createdAt: 1 },
   {
