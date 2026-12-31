@@ -35,9 +35,6 @@ import me.rgunny.kachi.story.fixture.StoryTestFixture.unitEmbedding
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
 
-/**
- * 병합 규칙을 fake 포트로 보는 테스트.
- */
 @DisplayName("MergeStoriesService")
 class MergeStoriesServiceTest {
     private val store = InMemoryStoryStore()

@@ -21,8 +21,6 @@ import org.springframework.transaction.reactive.executeAndAwait
 
 /**
  * story 재편성 쓰기를 한 트랜잭션으로 묶는 출력 포트의 MongoDB 구현.
- *
- * 분리의 outbox unique 충돌은 [DuplicateKeyException]으로 던진다.
  */
 @Component
 class StoryReorganizePersistenceAdapter(

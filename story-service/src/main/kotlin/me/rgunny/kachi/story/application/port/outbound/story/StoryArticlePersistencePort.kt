@@ -17,6 +17,9 @@ interface StoryArticlePersistencePort {
      */
     suspend fun findRecentByStory(storyId: StoryId, limit: Int): List<StoryArticle>
 
+    /**
+     * story의 기사를 붙은 순으로 전부 읽는 함수.
+     */
     suspend fun findByStory(storyId: StoryId): List<StoryArticle>
 
     /**

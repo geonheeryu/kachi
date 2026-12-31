@@ -315,7 +315,7 @@ object StoryTestFixture {
 
     // ---- assembly ----
 
-    /** 운영 yaml과 같은 기본값의 조립 규칙을 만드는 함수. */
+    /** 조립 규칙을 기본값으로 만드는 함수. */
     fun assemblyPolicy(
         thetaHigh: Double = 0.70,
         thetaLow: Double = 0.60,

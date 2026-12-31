@@ -44,9 +44,6 @@ import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Nested
 import org.junit.jupiter.api.Test
 
-/**
- * 조립 규칙을 fake 포트로 보는 테스트.
- */
 @DisplayName("AssembleStoryService")
 class AssembleStoryServiceTest {
     private val embeddingPort = FakeEmbeddingPort()

@@ -55,7 +55,7 @@ class GuardedTeiClient(
         )
     }
 
-    /** 운영자가 원인 해소를 확인한 회로를 닫는 함수. */
+    /** 운영자가 원인 해소를 확인한 서킷 브레이커를 닫는 함수. */
     fun reset() {
         if (circuitBreaker.state != CircuitBreaker.State.CLOSED) {
             circuitBreaker.transitionToClosedState()
@@ -63,7 +63,7 @@ class GuardedTeiClient(
     }
 
     /**
-     * 회로가 열려 있는 종류를 구하는 함수(열려 있지 않으면 null).
+     * 서킷 브레이커가 열려 있는 종류를 구하는 함수(열려 있지 않으면 null).
      */
     fun blockedReason(): String? {
         return when (circuitBreaker.state) {

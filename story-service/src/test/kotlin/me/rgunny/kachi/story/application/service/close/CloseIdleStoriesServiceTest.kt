@@ -22,9 +22,6 @@ import me.rgunny.kachi.story.fixture.StoryTestFixture.article
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
 
-/**
- * 닫기 규칙을 fake 포트로 보는 테스트.
- */
 @DisplayName("CloseIdleStoriesService")
 class CloseIdleStoriesServiceTest {
     private val store = InMemoryStoryStore()

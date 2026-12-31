@@ -33,9 +33,6 @@ import me.rgunny.kachi.story.fixture.StoryTestFixture.unitEmbedding
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
 
-/**
- * 분리 요청 처리 규칙을 fake 포트로 보는 테스트.
- */
 @DisplayName("HandleSplitRequestService")
 class HandleSplitRequestServiceTest {
     private val store = InMemoryStoryStore()

@@ -36,9 +36,6 @@ class StoryArticlePersistenceAdapter(
         return findAll(query)
     }
 
-    /**
-     * story의 기사를 붙은 순으로 전부 읽는 함수.
-     */
     override suspend fun findByStory(storyId: StoryId): List<StoryArticle> {
         val query = Query.query(Criteria.where(FIELD_STORY_ID).`is`(storyId.value))
             .with(Sort.by(Sort.Direction.ASC, FIELD_ATTACHED_AT))
