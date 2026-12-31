@@ -62,7 +62,7 @@ class TestLlmServer : AutoCloseable {
             mapOf(
                 "model" to "test-model",
                 "choices" to listOf(mapOf("message" to mapOf("role" to "assistant", "content" to summaryJson))),
-                "usage" to mapOf("prompt_tokens" to 10, "completion_tokens" to 20)
+                "usage" to mapOf("prompt_tokens" to PROMPT_TOKENS, "completion_tokens" to 20)
             )
         )
         return TestStubResponse(statusCode = 200, body = body)
@@ -70,5 +70,8 @@ class TestLlmServer : AutoCloseable {
 
     companion object {
         const val CHAT_COMPLETIONS_PATH = "/chat/completions"
+
+        /** 응답이 보고하는 입력 token 수(보낸 글자 수에 견줘 적으면 ai-service가 입력이 잘린 것으로 봄). */
+        private const val PROMPT_TOKENS = 4_000
     }
 }

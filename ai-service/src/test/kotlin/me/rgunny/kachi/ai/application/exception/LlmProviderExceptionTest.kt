@@ -51,6 +51,36 @@ class LlmProviderExceptionTest {
     }
 
     @Test
+    @DisplayName("한 후보라도 입력의 양이 넘쳤으면 대표 실패가 무엇이든 입력이 너무 큰 실패다")
+    fun inputTooLargeWhenAnyAttemptExceedsBudget() {
+        val exception = AiTestFixture.llmProviderException(
+            LlmFailureCode.LLM_INPUT_TOO_LARGE,
+            LlmFailureCode.LLM_TIMEOUT
+        )
+
+        assertTrue(exception.inputTooLarge)
+        assertFalse(exception.allInput)
+    }
+
+    @Test
+    @DisplayName("입력 탓 실패에 입력의 양이 넘친 실패가 섞이면 키워드 탓으로 확정하지 않는다")
+    fun notAllInputWhenInputIsTooLargeForOneCandidate() {
+        val exception = AiTestFixture.llmProviderException(
+            LlmFailureCode.LLM_INPUT_TOO_LARGE,
+            LlmFailureCode.LLM_INVALID_RESPONSE
+        )
+
+        assertFalse(exception.allInput)
+        assertTrue(exception.inputTooLarge)
+    }
+
+    @Test
+    @DisplayName("입력의 양이 넘친 후보가 없으면 입력이 너무 큰 실패가 아니다")
+    fun notInputTooLargeWithoutBudgetFailure() {
+        assertFalse(AiTestFixture.llmProviderException(LlmFailureCode.LLM_REQUEST_REJECTED).inputTooLarge)
+    }
+
+    @Test
     @DisplayName("시도 기록이 비어 있으면 만들 수 없다")
     fun rejectEmptyAttempts() {
         assertFailsWith<IllegalArgumentException> {

@@ -2,6 +2,7 @@ package me.rgunny.kachi.ai.domain.llm
 
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 import me.rgunny.kachi.ai.domain.keyword.AiKeyword
 import me.rgunny.kachi.ai.fixture.AiTestFixture
 import org.junit.jupiter.api.DisplayName
@@ -35,9 +36,9 @@ class StorySummaryPromptTest {
     }
 
     @Test
-    @DisplayName("키워드 수를 상한으로 자르고 직전 요약이 없으면 null을 그대로 둔다")
+    @DisplayName("키워드의 수와 길이를 상한으로 자르고 직전 요약이 없으면 null을 그대로 둔다")
     fun truncateKeywordsAndKeepNullPrevious() {
-        val keywords = (1..StorySummaryPrompt.MAX_KEYWORDS + 3).map { AiKeyword.of("k$it") }
+        val keywords = (1..StorySummaryPrompt.MAX_KEYWORDS + 3).map { AiKeyword.of("k$it" + "k".repeat(StorySummaryPrompt.MAX_KEYWORD_LENGTH)) }
 
         val input = StorySummaryPrompt.input(
             keywords = keywords,
@@ -48,6 +49,7 @@ class StorySummaryPromptTest {
         )
 
         assertEquals(StorySummaryPrompt.MAX_KEYWORDS, input.storyKeywords.size)
+        assertTrue(input.storyKeywords.all { it.length == StorySummaryPrompt.MAX_KEYWORD_LENGTH })
         assertNull(input.previousSummary)
     }
 

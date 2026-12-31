@@ -58,7 +58,8 @@ class GuardedLlmModelTest {
         "LLM_RATE_LIMITED",
         "LLM_SERVER_ERROR",
         "LLM_NETWORK_ERROR",
-        "LLM_UNKNOWN_ERROR"
+        "LLM_UNKNOWN_ERROR",
+        "LLM_OUTPUT_TRUNCATED"
     ])
     @DisplayName("rate limit·서버 오류·네트워크·미분류 실패도 서킷 브레이커를 여는 근거로 기록한다")
     fun recordEveryRetryableFailure(code: LlmFailureCode) = runBlocking {
@@ -596,45 +597,54 @@ class GuardedLlmModelTest {
     }
 
     @Test
-    @DisplayName("요약 준비의 plan은 위임 대상의 plan이다")
-    fun prepareReturnsDelegatePlan() {
-        val provider = guarded()
-
-        assertEquals(delegate.prepareStorySummary().plan, provider.prepareStorySummary().plan)
-    }
-
-    @Test
-    @DisplayName("서킷 브레이커가 열려 있어도 요약 준비는 실패하지 않는다")
-    fun prepareDoesNotThrowWhenOpen() = runBlocking {
+    @DisplayName("서킷 브레이커가 열려 있어도 들어가는 기사 수는 위임 대상의 것이다")
+    fun fittingArticleCountWhenOpen() = runBlocking {
         val provider = guarded()
         openCircuit(provider)
+        delegate.fittingArticles = 1
 
-        assertEquals(MODEL.provider, provider.prepareStorySummary().plan.provider)
+        assertEquals(1, provider.fittingArticleCount(KEYWORDS, null, ARTICLES + ARTICLES))
     }
 
     @Test
-    @DisplayName("요약 준비가 돌려준 실행 단위도 같은 차단을 받는다")
-    fun preparedSummaryIsGuarded() = runBlocking {
-        val provider = guarded()
-        val prepared = provider.prepareStorySummary()
-        openCircuit(provider)
-        val callsBefore = delegate.summarizeStoryCallCount
+    @DisplayName("기사 한 건도 입력이 넘치면 재탐색 시각까지 그 모델을 호출하지 않는다")
+    fun holdModelWhenOneArticleIsTooLarge() = runBlocking {
+        val circuitBreaker = circuitBreaker()
+        val provider = guarded(circuitBreaker = circuitBreaker)
+        delegate.failures += AiTestFixture.llmProviderException(LlmFailureCode.LLM_INPUT_TOO_LARGE)
 
-        val blocked = assertFailsWith<LlmProviderException> { prepared.summarize(KEYWORDS, null, ARTICLES) }
+        assertFailsWith<LlmProviderException> { provider.summarizeStory(KEYWORDS, null, ARTICLES.take(1)) }
 
-        assertEquals(LlmFailureCode.LLM_NOT_PERMITTED, blocked.failure.code)
-        assertEquals(callsBefore, delegate.summarizeStoryCallCount)
+        val until = AiTestFixture.NOW.plus(REPROBE_AFTER)
+        assertEquals("model-hold(code=LLM_INPUT_TOO_LARGE, until=$until)", provider.exclusionReason(clock.instant()))
+        assertBlocked(provider, expectedCalls = 1)
+        assertEquals(0, circuitBreaker.metrics.numberOfFailedCalls)
     }
 
     @Test
-    @DisplayName("차단이 없으면 요약 준비가 돌려준 실행 단위가 위임 대상의 결과를 준다")
-    fun preparedSummaryDelegatesWhenNotBlocked() = runBlocking {
+    @DisplayName("키워드 확장의 입력이 넘치면 재탐색 시각까지 그 모델을 호출하지 않는다")
+    fun holdModelWhenKeywordIsTooLarge() = runBlocking {
         val provider = guarded()
+        delegate.failures += AiTestFixture.llmProviderException(LlmFailureCode.LLM_INPUT_TOO_LARGE)
 
-        val result = provider.prepareStorySummary().summarize(KEYWORDS, null, ARTICLES)
+        assertFailsWith<LlmProviderException> { provider.expandKeyword(AiTestFixture.keyword(), 3) }
 
-        assertEquals(MODEL.qualifiedCode, result.metadata.model)
-        assertEquals(1, delegate.summarizeStoryCallCount)
+        val until = AiTestFixture.NOW.plus(REPROBE_AFTER)
+        assertEquals("model-hold(code=LLM_INPUT_TOO_LARGE, until=$until)", provider.exclusionReason(clock.instant()))
+    }
+
+    @Test
+    @DisplayName("기사가 여럿일 때 입력이 넘치면 줄여서 다시 부를 수 있게 보류하지 않는다")
+    fun keepModelWhenInputCanShrink() = runBlocking {
+        val provider = guarded()
+        val article = ARTICLES.first()
+        delegate.failures += AiTestFixture.llmProviderException(LlmFailureCode.LLM_INPUT_TOO_LARGE)
+
+        assertFailsWith<LlmProviderException> { provider.summarizeStory(KEYWORDS, null, listOf(article, article)) }
+
+        assertNull(provider.exclusionReason(clock.instant()))
+        provider.summarizeStory(KEYWORDS, null, listOf(article))
+        assertEquals(2, delegate.summarizeStoryCallCount)
     }
 
     @Test

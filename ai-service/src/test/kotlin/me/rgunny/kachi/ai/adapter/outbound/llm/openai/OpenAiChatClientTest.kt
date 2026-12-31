@@ -195,7 +195,7 @@ class OpenAiChatClientTest {
     @ParameterizedTest
     @CsvSource(
         "400, LLM_REQUEST_REJECTED",
-        "413, LLM_REQUEST_REJECTED",
+        "413, LLM_INPUT_TOO_LARGE",
         "422, LLM_REQUEST_REJECTED",
         "401, LLM_UNAUTHORIZED",
         "402, LLM_PAYMENT_REQUIRED",
@@ -215,6 +215,30 @@ class OpenAiChatClientTest {
         assertEquals(code, exception.failure.code)
         assertEquals(status, exception.failure.statusCode)
         assertEquals(LlmProvider.GROQ, exception.failure.provider)
+    }
+
+    @Test
+    @DisplayName("오류 응답의 본문은 메시지가 아니라 응답 앞부분에 남긴다")
+    fun keepErrorBodyOutOfMessage() = runBlocking {
+        val client = clientOf(errorExchangeFunction(HttpStatus.BAD_REQUEST))
+
+        val exception = assertFailsWith<LlmProviderException> { client.complete(REQUEST) }
+
+        assertEquals("""{"error":{"message":"provider rejected the request"}}""", exception.failure.responseExcerpt)
+        assertEquals("${LlmFailureCode.LLM_REQUEST_REJECTED.defaultMessage}. status=400", exception.failure.message)
+        assertEquals(MODEL, exception.failure.model)
+    }
+
+    @ParameterizedTest
+    @CsvSource("length, true", "stop, false", ", false")
+    @DisplayName("finish_reason이 length일 때만 출력이 끊긴 응답이다")
+    fun markOutputTruncated(finishReason: String?, truncated: Boolean) = runBlocking {
+        val value = finishReason?.let { "\"$it\"" } ?: "null"
+        val client = clientOf(
+            CapturingExchangeFunction("""{"choices":[{"message":{"content":"{}"},"finish_reason":$value}]}""")
+        )
+
+        assertEquals(truncated, client.complete(REQUEST).outputTruncated)
     }
 
     @Test
@@ -371,7 +395,12 @@ class OpenAiChatClientTest {
      * 두 층이 맞물린 결과를 볼 때 쓴다.
      */
     private fun modelOf(exchangeFunction: ExchangeFunction): PromptingLlmModel {
-        return PromptingLlmModel(client = clientOf(exchangeFunction), jsonMapper = JSON, model = MODEL)
+        return PromptingLlmModel(
+            client = clientOf(exchangeFunction),
+            jsonMapper = JSON,
+            model = MODEL,
+            inputBudget = AiTestFixture.inputBudget()
+        )
     }
 
     private fun completionResponse(): String = """{"model":"test-model","choices":[{"message":{"content":"{}"}}]}"""

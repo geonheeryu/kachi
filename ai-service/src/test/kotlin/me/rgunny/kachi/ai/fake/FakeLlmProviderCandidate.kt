@@ -53,7 +53,7 @@ class FakeLlmProviderCandidate(
         throw LlmProviderException(
             LlmFailure(
                 code = LlmFailureCode.LLM_NOT_PERMITTED,
-                provider = model.provider,
+                model = model,
                 message = "${LlmFailureCode.LLM_NOT_PERMITTED.defaultMessage}: $reason"
             )
         )

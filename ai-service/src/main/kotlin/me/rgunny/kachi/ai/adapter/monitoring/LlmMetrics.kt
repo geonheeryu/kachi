@@ -46,6 +46,18 @@ class LlmMetrics(
     }
 
     /**
+     * 입력 글자 하나가 차지한 token 수를 기록하는 함수.
+     */
+    fun recordTokensPerChar(model: LlmModel, inputTokens: Int, inputChars: Int) {
+        registry.summary(AiMetricContract.LLM_TOKENS_PER_CHAR, AiMetricContract.TAG_MODEL, model.name)
+            .record(inputTokens.toDouble() / inputChars)
+    }
+
+    fun recordInputTruncated(model: LlmModel) {
+        inputTruncatedCounter(model).increment()
+    }
+
+    /**
      * 후보 하나의 호출 결과 counter를 0으로 등록하는 함수.
      */
     fun registerCalls(model: LlmModel, use: LlmUse) {
@@ -54,12 +66,13 @@ class LlmMetrics(
     }
 
     /**
-     * 후보 하나의 token counter를 0으로 등록하는 함수.
+     * 후보 하나의 token counter와 입력 잘림 counter를 0으로 등록하는 함수.
      */
     fun registerUsage(model: LlmModel, use: LlmUse) {
         tokenCounter(model, use, AiMetricContract.TOKENS_INPUT)
         tokenCounter(model, use, AiMetricContract.TOKENS_OUTPUT)
         usageUnknownCounter(model)
+        inputTruncatedCounter(model)
     }
 
     /**
@@ -134,5 +147,9 @@ class LlmMetrics(
 
     private fun usageUnknownCounter(model: LlmModel): Counter {
         return registry.counter(AiMetricContract.LLM_USAGE_UNKNOWN, AiMetricContract.TAG_MODEL, model.name)
+    }
+
+    private fun inputTruncatedCounter(model: LlmModel): Counter {
+        return registry.counter(AiMetricContract.LLM_INPUT_TRUNCATED, AiMetricContract.TAG_MODEL, model.name)
     }
 }

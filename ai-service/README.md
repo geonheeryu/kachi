@@ -117,11 +117,11 @@ yaml은 `kachi.ai.llm` 아래에 있다.
 | 키 | 내용 |
 | --- | --- |
 | `providers.<PROVIDER>` | `base-url`, `api-key`(`${GROQ_API_KEY:}` 같은 자리표시), `billing`(`free-tier`·`metered`·`subscription`·`self-hosted`), `connect-timeout` |
-| `models.<MODEL>` | `timeout`(응답 전체), `slow-after`(서킷의 slow call 판정). 같은 모델도 호스팅에 따라 수십 배 달라 모델의 속성이다 |
+| `models.<MODEL>` | `timeout`(응답 전체), `slow-after`(서킷의 slow call 판정), `max-input-tokens`(한 번에 보낼 입력 token 수), `tokens-per-char-min`과 `tokens-per-char-max`(글자당 token 수의 하한과 상한). 모두 필수다 |
 | `uses.<USE>.candidates` | 시도할 모델의 순서. 여기 없는 모델은 클라이언트도 서킷도 만들지 않는다 |
 | `guard.circuit-breaker` | 모델 전체가 공유하는 서킷 설정 |
 | `guard.cooldown` | 429를 받은 모델이 쉬는 시간. Retry-After가 있으면 그 값(상한 `max`) |
-| `guard.hold` | 404·401·402·403을 받은 모델이나 제공자를 후보에서 빼는 시간 |
+| `guard.hold` | 404를 받거나 기사 한 건도 입력이 넘친 모델, 401·402·403을 받은 제공자를 후보에서 빼는 시간 |
 
 프로파일마다 후보가 다르다.
 
@@ -132,9 +132,13 @@ yaml은 `kachi.ai.llm` 아래에 있다.
 | `test` | `OLLAMA_QWEN3_9B` | 주소가 테스트 stub이다 |
 
 env로 덮을 때는 Spring relaxed binding 이름을 쓴다. Ollama가 다른 머신에 있으면 `KACHI_AI_LLM_PROVIDERS_OLLAMA_BASEURL`이다.
+`max-input-tokens`에 출력 1,024 token과 채팅 형식의 token을 더한 크기가 서버의 컨텍스트를 넘지 않아야 한다. OpenAI 호환 API로는 컨텍스트를 지정하지 못하므로 Ollama는 `OLLAMA_CONTEXT_LENGTH=32768`로 띄운다([docs/user-intervention.md](../docs/user-intervention.md) 12번).
+요약 후보의 `max-input-tokens`에 가장 긴 직전 요약과 기사 한 건이 들어가지 않으면 기동에 실패한다.
+세 값의 근거는 `OLLAMA_QWEN3_9B`의 [입력 token 예산 측정](../experiments/summary-token-budget/README.md)이다. `GROQ_QWEN3_27B`와 `MISTRAL_SMALL_2603`은 [docs/user-intervention.md](../docs/user-intervention.md) 4번으로 확인한다.
+
 api-key 검증은 후보에 오른 제공자에만 건다. 정의만 있는 클라우드 제공자 때문에 local이 뜨지 못하면 안 되기 때문이다.
 
-실패는 책임(입력 탓·모델 탓·제공자 탓)과 지속(transient 여부) 두 축으로 가른다. 모델 탓은 그 모델을, 제공자 탓은 그 제공자의 모델 전부를 후보에서 빼고 다음 후보로 간다.
+실패는 책임(입력 탓·입력의 양 탓·모델 탓·제공자 탓)과 지속(transient 여부) 두 축으로 가른다. 모델 탓은 그 모델을, 제공자 탓은 그 제공자의 모델 전부를 후보에서 빼고 다음 후보로 간다.
 모델 상태는 아래 [API](#api)의 모델 상태 조회로 본다.
 
 ## 제외 범위
@@ -394,10 +398,11 @@ DOCKER_HOST=unix://$HOME/.docker/run/docker.sock ./gradlew :ai-service:test
 `default`는 기본 yaml만 쓰고, 그 밖의 이름은 `application-<profile>.yaml`이 있어야 한다.
 secret은 기동 스크립트와 같은 순서로 찾는다. 환경변수 -> `.env.<profile>` -> `.env`이며 없으면 skip이 아니라 실패다.
 
-검사하는 것은 둘이다.
+검사하는 것은 셋이다.
 
 - 모델마다 제공자의 `GET /models`에 wire id가 있는지. 토큰을 쓰지 않는다. Ollama는 `/api/tags`의 digest도 보고한다.
 - 후보로 오른 (용도, 모델) 쌍마다 실제 생성 1회가 계약대로 돌아오는지. 요약과 확장의 JSON 계약이 달라 둘 다 본다.
+- 요약 후보가 `max-input-tokens`를 채운 입력을 자르지 않고 읽는지. 길이가 같은 기사 한 건과 두 건의 입력 token 수로 전체를 어림해 견준다.
 
 과금 여부로 클래스가 갈린다. `LlmVerificationTest`는 `billing: metered`를 뺀 후보, `LlmMeteredVerificationTest`는 `metered`만 돈다.
 과금 후보가 없는 프로파일에서 후자는 0건이며 실패가 아니다.

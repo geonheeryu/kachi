@@ -267,49 +267,13 @@ class RoutingLlmProviderTest {
     }
 
     @Test
-    @DisplayName("요약 plan은 첫 후보의 것이고 그 후보를 먼저 호출한다")
-    fun planComesFromFirstCandidate() = runBlocking {
-        val prepared = router.prepareStorySummary()
-        prepared.summarize(KEYWORDS, null, ARTICLES)
+    @DisplayName("들어가는 기사 수는 요약 후보 가운데 가장 적은 것이고 차단된 후보도 본다")
+    fun fittingArticleCountIsTheSmallestOfCandidates() {
+        first.fittingArticles = 3
+        second.fittingArticles = 2
+        second.blockedBy = OPEN
 
-        assertEquals(first.model.provider, prepared.plan.provider)
-        assertEquals(first.name, callLog.first())
-    }
-
-    @Test
-    @DisplayName("첫 후보가 차단돼 있어도 plan은 첫 후보의 것이다")
-    fun planIgnoresAvailability() = runBlocking {
-        first.blockedBy = OPEN
-
-        val prepared = router.prepareStorySummary()
-        val result = prepared.summarize(KEYWORDS, null, ARTICLES)
-
-        assertEquals(first.model.provider, prepared.plan.provider)
-        assertEquals(second.name, result.metadata.model)
-    }
-
-    @Test
-    @DisplayName("plan의 후보가 실패하면 다음 후보가 요약한다")
-    fun summarizeWithNextCandidateWhenPlanCandidateFails() = runBlocking {
-        val prepared = router.prepareStorySummary()
-        first.failures += AiTestFixture.llmProviderException(LlmFailureCode.LLM_TIMEOUT)
-
-        val result = prepared.summarize(KEYWORDS, null, ARTICLES)
-
-        assertEquals(second.name, result.metadata.model)
-        assertEquals(first.model.provider, prepared.plan.provider)
-    }
-
-    @Test
-    @DisplayName("모든 후보가 차단돼도 요약 준비는 plan을 돌려준다")
-    fun prepareReturnsPlanWhenAllCandidatesAreBlocked() = runBlocking {
-        listOf(first, second).forEach { it.blockedBy = OPEN }
-
-        val prepared = router.prepareStorySummary()
-        val failure = assertFailsWith<LlmProviderException> { prepared.summarize(KEYWORDS, null, ARTICLES) }
-
-        assertEquals(LlmFailureCode.LLM_NOT_PERMITTED, failure.failure.code)
-        assertNull(failure.failure.provider)
+        assertEquals(2, router.fittingArticleCount(KEYWORDS, null, List(5) { AiTestFixture.storySummaryArticle() }))
     }
 
     @Test

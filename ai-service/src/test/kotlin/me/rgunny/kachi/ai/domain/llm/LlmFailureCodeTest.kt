@@ -23,11 +23,12 @@ class LlmFailureCodeTest {
 
     @ParameterizedTest
     @EnumSource(LlmFailureCode::class)
-    @DisplayName("입력 탓 실패는 일시 실패가 아니고, 가드 차단은 항상 일시 실패다")
+    @DisplayName("입력 탓과 입력의 양 탓 실패는 일시 실패가 아니고, 가드 차단은 항상 일시 실패다")
     fun inputIsNeverTransientAndNoneIsAlwaysTransient(code: LlmFailureCode) {
         when (code.attribution) {
             LlmFailureAttribution.INPUT -> assertEquals(false, code.transient, code.name)
             LlmFailureAttribution.NONE -> assertEquals(true, code.transient, code.name)
+            LlmFailureAttribution.BUDGET -> assertEquals(false, code.transient, code.name)
             LlmFailureAttribution.MODEL, LlmFailureAttribution.PROVIDER -> Unit
         }
     }
@@ -43,6 +44,8 @@ class LlmFailureCodeTest {
             LlmFailureCode.LLM_SERVER_ERROR -> LlmFailureAttribution.PROVIDER to true
             LlmFailureCode.LLM_TIMEOUT -> LlmFailureAttribution.PROVIDER to true
             LlmFailureCode.LLM_NETWORK_ERROR -> LlmFailureAttribution.PROVIDER to true
+            LlmFailureCode.LLM_INPUT_TOO_LARGE -> LlmFailureAttribution.BUDGET to false
+            LlmFailureCode.LLM_OUTPUT_TRUNCATED -> LlmFailureAttribution.MODEL to true
             LlmFailureCode.LLM_INVALID_RESPONSE -> LlmFailureAttribution.INPUT to false
             LlmFailureCode.LLM_NOT_PERMITTED -> LlmFailureAttribution.NONE to true
             LlmFailureCode.LLM_UNKNOWN_ERROR -> LlmFailureAttribution.PROVIDER to true

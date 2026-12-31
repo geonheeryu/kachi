@@ -44,7 +44,8 @@ class LlmCircuitBreakerConfigTest {
         "LLM_RATE_LIMITED",
         "LLM_SERVER_ERROR",
         "LLM_NETWORK_ERROR",
-        "LLM_UNKNOWN_ERROR"
+        "LLM_UNKNOWN_ERROR",
+        "LLM_OUTPUT_TRUNCATED"
     ])
     @DisplayName("실제 호출에서 나온 일시 실패만 서킷 브레이커를 여는 근거로 기록한다")
     fun recordRetryableFailuresFromActualCall(code: LlmFailureCode) {
@@ -63,7 +64,8 @@ class LlmCircuitBreakerConfigTest {
         "LLM_RATE_LIMITED",
         "LLM_SERVER_ERROR",
         "LLM_NETWORK_ERROR",
-        "LLM_UNKNOWN_ERROR"
+        "LLM_UNKNOWN_ERROR",
+        "LLM_OUTPUT_TRUNCATED"
     ])
     @DisplayName("실제 호출에서 나오지 않았거나 한 건으로 확정되는 실패는 기록하지 않는다")
     fun doNotRecordFailuresOutsideCircuitEvidence(code: LlmFailureCode) {

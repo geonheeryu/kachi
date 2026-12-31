@@ -1,8 +1,10 @@
 package me.rgunny.kachi.ai.adapter.outbound.llm
 
+import io.micrometer.core.instrument.DistributionSummary
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertNull
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
 import kotlinx.coroutines.runBlocking
@@ -45,12 +47,46 @@ class MeteredLlmCompletionClientTest {
     @Test
     @DisplayName("사용량을 보고하지 않은 응답을 센다")
     fun countUnreportedUsage() = runBlocking {
-        val completion = FakeLlmCompletionClient.completionOf(text = "{}", usageReported = false)
+        val completion = FakeLlmCompletionClient.completionOf(
+            text = "{}",
+            usage = TokenUsage(inputTokens = 0, outputTokens = 0),
+            usageReported = false
+        )
 
         metered(FakeLlmCompletionClient(completion)).complete(REQUEST)
 
         assertEquals(1.0, usageUnknown())
         assertEquals(0.0, tokens("input"))
+    }
+
+    @Test
+    @DisplayName("보고된 입력 token을 글자 수로 나눠 기록하고, 하한보다 적으면 입력이 잘린 응답으로 센다")
+    fun recordTokensPerCharAndTruncation() = runBlocking {
+        val enough = FakeLlmCompletionClient.completionOf(text = "{}", usage = TokenUsage(inputTokens = 20, outputTokens = 1))
+        val tooFew = FakeLlmCompletionClient.completionOf(text = "{}", usage = TokenUsage(inputTokens = 19, outputTokens = 1))
+
+        metered(FakeLlmCompletionClient(enough)).complete(REQUEST)
+        metered(FakeLlmCompletionClient(tooFew)).complete(REQUEST)
+
+        assertEquals(1.0, inputTruncated())
+        assertEquals(2L, tokensPerChar().count())
+        assertEquals(0.5, tokensPerChar().max())
+    }
+
+    @Test
+    @DisplayName("사용량을 보고하지 않은 응답은 글자당 token도 입력의 잘림도 기록하지 않는다")
+    fun skipTruncationWithoutUsage() = runBlocking {
+        val completion = FakeLlmCompletionClient.completionOf(
+            text = "{}",
+            usage = TokenUsage(inputTokens = 0, outputTokens = 0),
+            usageReported = false
+        )
+
+        metered(FakeLlmCompletionClient(completion)).complete(REQUEST)
+
+        assertEquals(1.0, usageUnknown())
+        assertEquals(0.0, inputTruncated())
+        assertNull(registry.find(AiMetricContract.LLM_TOKENS_PER_CHAR).summary())
     }
 
     @Test
@@ -63,7 +99,8 @@ class MeteredLlmCompletionClientTest {
         val model = PromptingLlmModel(
             client = metered(FakeLlmCompletionClient(completion)),
             jsonMapper = JsonMapper.builder().build(),
-            model = MODEL
+            model = MODEL,
+            inputBudget = BUDGET
         )
 
         assertFailsWith<LlmProviderException> { model.expandKeyword(AiTestFixture.keyword(), 3) }
@@ -89,11 +126,19 @@ class MeteredLlmCompletionClientTest {
     private fun metered(delegate: LlmCompletionClient): MeteredLlmCompletionClient {
         val metrics = LlmMetrics(registry).apply { registerUsage(MODEL, LlmUse.KEYWORD_EXPANSION) }
 
-        return MeteredLlmCompletionClient(delegate = delegate, model = MODEL, metrics = metrics)
+        return MeteredLlmCompletionClient(delegate = delegate, model = MODEL, inputBudget = BUDGET, metrics = metrics)
     }
 
     private fun tokens(type: String): Double {
         return registry.get(AiMetricContract.LLM_TOKENS).tags("model", MODEL.name, "use", LlmUse.KEYWORD_EXPANSION.name, "type", type).counter().count()
+    }
+
+    private fun inputTruncated(): Double {
+        return registry.get(AiMetricContract.LLM_INPUT_TRUNCATED).tags("model", MODEL.name).counter().count()
+    }
+
+    private fun tokensPerChar(): DistributionSummary {
+        return registry.get(AiMetricContract.LLM_TOKENS_PER_CHAR).tags("model", MODEL.name).summary()
     }
 
     private fun usageUnknown(): Double {
@@ -102,6 +147,7 @@ class MeteredLlmCompletionClientTest {
 
     private companion object {
         val MODEL = LlmModel.GROQ_QWEN3_27B
-        val REQUEST = LlmCompletionRequest(use = LlmUse.KEYWORD_EXPANSION, system = "system", user = "{}", maxOutputTokens = 64)
+        val BUDGET = AiTestFixture.inputBudget(tokensPerCharMin = 0.5)
+        val REQUEST = LlmCompletionRequest(use = LlmUse.KEYWORD_EXPANSION, system = "s".repeat(30), user = "u".repeat(10), maxOutputTokens = 64)
     }
 }

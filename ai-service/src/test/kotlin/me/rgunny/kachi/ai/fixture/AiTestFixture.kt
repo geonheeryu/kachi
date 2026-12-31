@@ -25,6 +25,7 @@ import me.rgunny.kachi.ai.domain.outbox.AiOutboxStatus
 import me.rgunny.kachi.ai.domain.llm.LlmFailure
 import me.rgunny.kachi.ai.domain.llm.LlmFailureCode
 import me.rgunny.kachi.ai.domain.llm.LlmBilling
+import me.rgunny.kachi.ai.domain.llm.LlmInputBudget
 import me.rgunny.kachi.ai.domain.llm.LlmModel
 import me.rgunny.kachi.ai.domain.llm.LlmProvider
 import me.rgunny.kachi.ai.domain.llm.LlmUse
@@ -314,7 +315,7 @@ object AiTestFixture {
     ): LlmFailure {
         return LlmFailure(
             code = code,
-            provider = PROVIDER,
+            model = LLM_MODEL,
             message = "test ${code.name} failure",
             statusCode = statusCode,
             retryAfterMillis = retryAfterMillis
@@ -423,9 +424,33 @@ object AiTestFixture {
 
     fun modelProperties(
         timeout: Duration = Duration.ofSeconds(10),
-        slowAfter: Duration = Duration.ofSeconds(8)
+        slowAfter: Duration = Duration.ofSeconds(8),
+        inputBudget: LlmInputBudget = inputBudget()
     ): LlmProperties.ModelProperties {
-        return LlmProperties.ModelProperties(timeout = timeout, slowAfter = slowAfter)
+        return LlmProperties.ModelProperties(
+            timeout = timeout,
+            slowAfter = slowAfter,
+            maxInputTokens = inputBudget.maxInputTokens,
+            tokensPerCharMin = inputBudget.tokensPerCharMin,
+            tokensPerCharMax = inputBudget.tokensPerCharMax
+        )
+    }
+
+    /**
+     * 글자 하나를 token 하나로 어림하는 입력 예산을 만드는 함수.
+     *
+     * 하한은 stub 응답의 적은 token 수를 잘린 입력으로 보지 않게 낮다.
+     */
+    fun inputBudget(
+        maxInputTokens: Int = 8_192,
+        tokensPerCharMin: Double = 0.001,
+        tokensPerCharMax: Double = 1.0
+    ): LlmInputBudget {
+        return LlmInputBudget(
+            maxInputTokens = maxInputTokens,
+            tokensPerCharMin = tokensPerCharMin,
+            tokensPerCharMax = tokensPerCharMax
+        )
     }
 
     /**

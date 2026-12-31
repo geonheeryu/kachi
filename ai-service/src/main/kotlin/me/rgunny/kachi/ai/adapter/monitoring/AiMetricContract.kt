@@ -9,6 +9,8 @@ object AiMetricContract {
     const val LLM_CALL_DURATION = "kachi.ai.llm.call.duration"
     const val LLM_TOKENS = "kachi.ai.llm.tokens"
     const val LLM_USAGE_UNKNOWN = "kachi.ai.llm.usage.unknown"
+    const val LLM_INPUT_TRUNCATED = "kachi.ai.llm.input.truncated"
+    const val LLM_TOKENS_PER_CHAR = "kachi.ai.llm.tokens.per.char"
     const val LLM_MODEL_BLOCKED = "kachi.ai.llm.model.blocked"
     const val LLM_CANDIDATES_AVAILABLE = "kachi.ai.llm.candidates.available"
 

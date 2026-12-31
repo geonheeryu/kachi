@@ -13,4 +13,9 @@ data class LlmCompletionRequest(
     val system: String,
     val user: String,
     val maxOutputTokens: Int
-)
+) {
+
+    /** [system]과 [user]를 더한 글자 수. */
+    val inputChars: Int
+        get() = system.length + user.length
+}

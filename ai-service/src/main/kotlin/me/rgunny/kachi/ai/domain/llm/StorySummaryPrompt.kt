@@ -8,11 +8,11 @@ import java.time.Instant
  *
  * 입력은 story 키워드, 직전 버전 요약(없으면 null), 새로 붙은 기사의 제목·발췌문이다.
  * 응답은 title·content·sentiment·developmentKind를 가진 JSON 객체 하나다.
- * 기사와 키워드는 개수 상한까지, 기사 필드는 문자 수 상한까지 잘려 실린다(외부 입력).
+ * 기사와 키워드는 개수 상한까지, 기사 필드와 키워드는 문자 수 상한까지 잘려 실린다(외부 입력).
  */
 object StorySummaryPrompt : LlmPrompt {
     override val use: LlmUse = LlmUse.STORY_SUMMARY
-    override val version: PromptVersion = PromptVersion.of("story-summary-v1")
+    override val version: PromptVersion = PromptVersion.of("story-summary-v2")
     override val system: String = """
         너는 한 사건(story)의 뉴스 요약기다.
         사용자 메시지는 JSON이며 storyKeywords, previousSummary, articles를 담는다.
@@ -24,6 +24,7 @@ object StorySummaryPrompt : LlmPrompt {
         - NEW_STORY: articles 전부가 previousSummary와 다른 사건을 다룬다.
         - NO_CHANGE: articles가 previousSummary에 없는 새 정보를 더하지 않는다.
         - DEVELOPMENT: 그 외 전부. previousSummary가 null이면 항상 DEVELOPMENT다.
+        developmentKind가 NEW_STORY여도 title과 content는 previousSummary의 내용에 articles의 내용을 더한 요약으로 쓴다.
         응답은 다음 필드를 가진 JSON 객체만 반환한다. 다른 텍스트를 붙이지 않는다.
         - title: 요약 제목
         - content: 3~5문장 요약 본문
@@ -33,7 +34,7 @@ object StorySummaryPrompt : LlmPrompt {
     override val maxTokens: Int = 1024
 
     /** 한 번에 싣는 기사 수 상한. */
-    const val MAX_ARTICLES = 50
+    const val MAX_ARTICLES = 20
 
     /** 기사 제목의 문자 수 상한. */
     const val MAX_TITLE_LENGTH = 200
@@ -46,6 +47,9 @@ object StorySummaryPrompt : LlmPrompt {
 
     /** 프롬프트에 싣는 키워드 수 상한. */
     const val MAX_KEYWORDS = 20
+
+    /** 키워드의 문자 수 상한. */
+    const val MAX_KEYWORD_LENGTH = 100
 
     /**
      * 사용자 메시지로 직렬화되는 입력.
@@ -84,7 +88,7 @@ object StorySummaryPrompt : LlmPrompt {
         articles: List<Article>
     ): Input {
         return Input(
-            storyKeywords = keywords.take(MAX_KEYWORDS).map { it.value },
+            storyKeywords = keywords.take(MAX_KEYWORDS).map { it.value.take(MAX_KEYWORD_LENGTH) },
             previousSummary = previousSummary,
             articles = articles.take(MAX_ARTICLES).map { article ->
                 article.copy(

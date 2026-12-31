@@ -9,7 +9,7 @@
 | 1 | `.env`·`.env.<profile>`의 실제 값 | 값이 바뀔 때마다 |
 | 2 | Testcontainers 실행 조건 | 세션마다 |
 | 3 | TEI·Qdrant 컨테이너 첫 기동 | 머신마다 한 번 |
-| 4 | LLM 실호출 검증 계정 | 과금 계정을 쓸 때 |
+| 4 | LLM 실호출 검증 계정과 원격 모델의 입력 예산 | 과금 계정을 쓸 때, 요약 후보를 정할 때 |
 | 5 | 전체 사이클 스모크의 수신 확인 | 사이클 구성이 바뀔 때 |
 | 6 | PR 검토 봇의 secret, `main` 보호, 병합 설정 | 저장소마다 한 번 |
 | 7 | 이슈 입력 통제와 ADR 보관 저장소 | 6개월마다, 이관마다 |
@@ -17,6 +17,7 @@
 | 9 | 2단 채점 세트의 실행 | 2단의 지침, 모델, 구성을 바꾸는 PR마다 |
 | 10 | 웹 화면을 빌드하고 시험할 도구 | 머신마다 한 번 |
 | 11 | Naver 검색 API의 새 조건 적용 | 2027-01-25에 한 번, key를 옮길 때 한 번 |
+| 12 | Ollama 서버의 컨텍스트 크기와 동시 처리 수 | 머신마다 한 번 |
 
 ## 1. `.env`·`.env.<profile>`의 실제 값
 
@@ -143,11 +144,14 @@ env 파일에 `DOCKER_HOST` 줄이 있으면 `app.sh`가 셸에서 설정한 값
 
 story-service의 `realTest`와 전체 사이클 스모크가 이 컨테이너를 필요로 한다. 다운로드에 시간이 오래 걸리고 디스크를 차지하므로 사람이 실행 여부를 정한다(README 6장, `docs/테스트전략.md` 실행 명령).
 
-## 4. LLM 실호출 검증 계정
+## 4. LLM 실호출 검증 계정과 원격 모델의 입력 예산
 
 - [ ] `./gradlew :ai-service:realTest`를 과금 계정으로 실행할지 정하고, 실행한다면 해당 provider의 API 키를 `.env`에 넣는다.
 
 `realTest`는 `check`에 포함되지 않는 JVM Test Suite이고, 과금 계정은 클래스 단위로 opt-in한다(`docs/테스트전략.md`). 과금 여부는 사람이 결정한다.
+
+- [ ] `./gradlew :ai-service:realTest -Pkachi.llm.profile=default`로 기본 프로파일의 요약 후보 `GROQ_QWEN3_27B`와 `MISTRAL_SMALL_2603`이 `max-input-tokens`를 채운 입력을 받는지 확인한다. `GROQ_API_KEY`와 `MISTRAL_API_KEY`가 있어야 한다.
+  - 실패하면 `application.yaml`에서 그 모델의 값을 고치거나 요약 후보에서 뺀다. 두 모델의 값은 `OLLAMA_QWEN3_9B`의 측정값이다.
 
 ## 5. 전체 사이클 스모크의 수신 확인
 
@@ -237,3 +241,14 @@ Claude Code 세션은 채점을 대신 돌리지 않는다. 세션 안에서 부
 2. collector-service를 다시 기동한다.
 3. 16시 뒤에 `curl -H @<(printf 'Authorization: Bearer %s' "$(./scripts/admin-token.sh)") "http://localhost:8082/api/v1/admin/providers/news/NAVER/health?keyword=NVIDIA"`로 연결을 확인한다.
 4. 개발자센터의 key는 2027-06-30까지만 쓸 수 있다. 그 전에 NAVER API HUB에서 key를 발급받는다.
+
+## 12. Ollama 서버의 컨텍스트 크기와 동시 처리 수
+
+- [ ] ai-service가 부르는 Ollama를 `OLLAMA_CONTEXT_LENGTH=32768`, `OLLAMA_NUM_PARALLEL=1`로 띄운다.
+  - 터미널에서 띄우면 `OLLAMA_CONTEXT_LENGTH=32768 OLLAMA_NUM_PARALLEL=1 ollama serve`를 실행한다.
+  - Ollama 앱으로 띄우면 `launchctl setenv OLLAMA_CONTEXT_LENGTH 32768`와 `launchctl setenv OLLAMA_NUM_PARALLEL 1`을 실행하고 앱을 다시 연다. 이 값은 재부팅하면 사라진다.
+- [ ] 요약을 한 번 실행한 뒤 `ollama ps`의 `CONTEXT`가 32768인지 확인한다.
+
+입력이 컨텍스트를 넘으면 Ollama는 오류 없이 앞부분을 버리고 컨텍스트의 절반쯤만 읽는다. 설정하지 않은 서버의 컨텍스트는 머신의 메모리에 따라 다르다. 요청 둘을 함께 보내면 늦은 쪽이 `timeout`을 넘으므로 동시 처리 수는 1이다.
+
+ai-service의 `max-input-tokens`를 바꾸면 이 값도 함께 바꾼다.

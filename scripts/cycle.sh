@@ -66,7 +66,7 @@ Usage: ./scripts/cycle.sh <start|stop|status|reset>
   stop 뒤에 시계열을 보려면 './scripts/infra.sh prometheus start'로 prometheus만 띄운다.
 
   ai-service의 LLM 후보는 local 프로파일(application-local.yaml)이 Ollama 하나로 둔다. env로 덮는 값은 없다.
-  Ollama 서버(localhost:11434)와 모델 qwen3.5:9b는 미리 준비한다. 다른 주소는 KACHI_AI_LLM_PROVIDERS_OLLAMA_BASEURL로 준다.
+  Ollama 서버(localhost:11434)와 모델 qwen3.5:9b는 미리 준비한다(docs/user-intervention.md 12번). 다른 주소는 KACHI_AI_LLM_PROVIDERS_OLLAMA_BASEURL로 준다.
 USAGE
 }
 
@@ -91,7 +91,7 @@ wait_for_ollama() {
   local base="${KACHI_AI_LLM_PROVIDERS_OLLAMA_BASEURL:-http://localhost:11434/v1}"
   local model="qwen3.5:9b"
   if ! curl -fsS "${base%/v1}/api/tags" >/dev/null 2>&1; then
-    echo "ollama is not running at ${base%/v1}. run 'ollama serve' first." >&2
+    echo "ollama is not running at ${base%/v1}. run 'OLLAMA_CONTEXT_LENGTH=32768 OLLAMA_NUM_PARALLEL=1 ollama serve' first." >&2
     return 1
   fi
   if ! curl -fsS "${base%/v1}/api/tags" | grep -q "\"name\":\"$model\""; then
