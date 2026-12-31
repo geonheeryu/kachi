@@ -68,7 +68,7 @@ def read_text(root: Path, blob: str) -> str:
 
 
 def find(root: Path, base: str, head: str) -> Archiving | None:
-    """지운 ADR이 없으면 None이다."""
+    """base와 head 사이에서 ADR을 지운 변경을 찾는다(없으면 None)."""
     ancestor = common_ancestor(root, base, head)
     fields = git_paths("diff", "--raw", "--no-abbrev", "--ignore-submodules=none", ancestor, head, "--", cwd=root)
     changes = []
@@ -80,7 +80,7 @@ def find(root: Path, base: str, head: str) -> Archiving | None:
 
 
 def commit_reasons(root: Path, archiving: Archiving, docs: tuple[str, ...]) -> list[str]:
-    """커밋만 보고 정하는 조건. 병합한 뒤의 비교에도 쓴다."""
+    """커밋에 든 파일이 이관의 조건을 어긴 사유를 모은다."""
     others = [change for change in archiving.changes if not (change.number or change.is_edit_of((INDEX, *docs)))]
     reasons = [f"이관할 때 바꿀 수 없는 파일 {len(others)}개"] if others else []
     if index_at(root, archiving.head) != expected_index(root, archiving):
@@ -106,7 +106,7 @@ def expected_index(root: Path, archiving: Archiving) -> str:
 
 
 def pull_reasons(root: Path, repo: str, info: dict, archiving: Archiving, docs: tuple[str, ...]) -> list[str]:
-    """병합 전에만 보는 조건."""
+    """보관 사본, 열린 이슈, 본문의 이관 표가 조건을 어긴 사유를 모은다."""
     reasons = []
     for change in archiving.removed:
         reasons += copy_reasons(change, read_text(root, change.old_blob), info["number"])
@@ -150,7 +150,7 @@ def table_reasons(body: str, archiving: Archiving, docs: tuple[str, ...]) -> lis
 
 
 def without_archive_items(summary: str, numbers: set[str]) -> str:
-    """검토 봇이 보관 사본만 확인하지 못했으면 그 절을 뺀다. 사본은 copy_reasons가 확인한다."""
+    """검토 봇의 요약에서 보관 사본만 확인하지 못했다는 절을 뺀다."""
     before, found, rest = summary.partition(UNCONFIRMED_SECTION)
     if not found:
         return summary

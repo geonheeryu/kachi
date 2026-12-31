@@ -61,10 +61,10 @@ def path_references(root: Path, number: str, own: str, commit: str | None = None
     result = git("grep", "-z", "-n", "-I", "--full-name", "-E", pattern.pattern, *([commit] if commit else []), "--", ".", f":(exclude){FIXTURES}", cwd=root, check=False)
     if result.returncode not in (0, 1):
         raise RuntimeError(result.stderr.strip())
+    prefix = f"{commit}:" if commit else ""  # 커밋에서 찾으면 git grep이 경로 앞에 붙인다
     found = []
     for line in result.stdout.splitlines():
-        # 커밋에서 찾으면 경로 앞에 `<커밋>:`이 붙는다
-        parts = line.removeprefix(f"{commit}:").split("\0", 2)
+        parts = line.removeprefix(prefix).split("\0", 2)
         if len(parts) != 3 or parts[0] == own:
             continue
         # 보관 저장소 URL 안의 경로는 이관한 뒤의 목록 행이라 세지 않는다.

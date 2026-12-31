@@ -73,7 +73,7 @@ def changed_code(root: Path, repo: str, commit: str) -> int:
 
 
 def archive_reasons(root: Path, repo: str, commit: str, docs: tuple[str, ...]) -> list[str] | None:
-    """지운 ADR이 없으면 None이다."""
+    """병합한 커밋이 이관의 조건을 어긴 사유를 모은다(지운 ADR이 없으면 None)."""
     archiving = adr_archive.find(root, fetch_parent(root, repo, commit), commit)
     return adr_archive.commit_reasons(root, archiving, docs) if archiving else None
 
