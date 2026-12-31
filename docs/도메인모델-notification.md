@@ -112,6 +112,7 @@ _Enum_
 _Enum_
 
 - `SLACK`, `DISCORD`, `TELEGRAM`: 실발송 채널
+  - `DISCORD`: 본문의 서식 문자를 이스케이프해 글자 그대로 보이게 하고, 이스케이프한 뒤 2000자를 넘으면 잘라서 보낸다
 - `SMS`, `KAKAO`, `EMAIL`: 실제로 보내지 않고 worker 안의 mock sender가 처리하는 채널
 
 ### 알림 식별자(NotificationId)

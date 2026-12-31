@@ -53,8 +53,18 @@ class DiscordNotificationSender internal constructor(
                 )
             )
 
+        val content = DiscordContent.of(command.message)
+        if (content.isCut) {
+            log.warn(
+                "discord message truncated notificationId={} length={} max={}",
+                command.notificationId,
+                content.fullLength,
+                DiscordContent.MAX_LENGTH,
+            )
+        }
+
         return try {
-            val response = client.send(webhookUri = uri, content = command.message)
+            val response = client.send(webhookUri = uri, content = content.text)
 
             classify(response)
         } catch (exception: CancellationException) {
