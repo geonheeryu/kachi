@@ -18,9 +18,7 @@ import org.springframework.web.bind.annotation.RestController
 import java.util.UUID
 
 /**
- * notification outbox 운영 API adapter.
- *
- * HTTP 요청/응답 변환만 담당하고, 복구 상태 전이는 core admin use case에 위임한다.
+ * 관리자의 DEAD outbox 복구 API adapter.
  */
 @RestController
 class NotificationOutboxAdminController(

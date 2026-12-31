@@ -227,7 +227,14 @@ notification-service만 HTTP API를 갖는다. 경로 앞에 `/api/v1`이 붙는
 
 `requestId`를 적으면 그 요청의 알림 한 건을 찾는다. 다른 값과 함께 적으면 `400`이고, 없으면 빈 목록이다.
 
-outbox와 DLT 메시지의 목록은 `from`, `until`, `status`, `cursor`, `size`만 받고, 뜻은 위의 표와 같다. 기간은 outbox가 만든 시각, DLT 메시지가 DLT에 들어간 시각이고, 순서는 그 시각의 최근 순이다.
+`GET /admin/notification-outboxes`는 outbox를 만든 시각, `GET /admin/notification-dlt-messages`는 메시지가 DLT에 들어간 시각의 최근 순으로 나눠 돌려준다. 값이 빈 조건은 `400`이다.
+
+| 이름 | 뜻 | 빠졌을 때 |
+| --- | --- | --- |
+| `from`, `until` | 순서를 정하는 시각의 기간(`from` 포함, `until` 제외) | `400` |
+| `status` | 상태. 여러 번 적을 수 있다 | 모든 상태 |
+| `cursor` | 앞 응답의 `nextCursor` | 첫 페이지 |
+| `size` | 한 번에 읽는 건수, 100까지 | `20` |
 
 알림 한 건의 재발송이 `500`으로 끝나면 접수됐을 수도 있다. 같은 본문으로 다시 요청하면 되고, 이미 접수됐으면 `409`가 온다.
 
