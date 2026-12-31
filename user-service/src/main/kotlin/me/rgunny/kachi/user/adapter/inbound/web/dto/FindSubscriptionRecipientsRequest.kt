@@ -8,7 +8,7 @@ import jakarta.validation.constraints.Size
 import me.rgunny.kachi.user.application.port.inbound.internal.model.FindSubscriptionRecipientsQuery
 
 /**
- * 구독 수신자 조회 요청([cursor]가 null이면 첫 페이지, [limit]이 null이면 [DEFAULT_LIMIT]).
+ * 구독 수신자 조회 요청.
  */
 data class FindSubscriptionRecipientsRequest(
 

@@ -67,7 +67,7 @@ object UserTestFixture {
         return ChannelBinding.createWithAddress(userId = userId, address = address(channel), createdAt = boundAt)
     }
 
-    /** 활성 구독을 만드는 함수(채널을 지정하지 않으면 SLACK 하나). */
+    /** 활성 구독을 만드는 함수. */
     fun subscription(
         userId: UserId,
         keywordId: KeywordId,

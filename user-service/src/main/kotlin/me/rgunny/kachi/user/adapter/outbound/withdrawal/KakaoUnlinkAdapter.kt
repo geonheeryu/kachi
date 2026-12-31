@@ -14,6 +14,8 @@ import org.springframework.web.client.RestClientException
 
 /**
  * 카카오 연결 해제 API를 어드민 키로 부르는 어댑터.
+ *
+ * 카카오의 오류 본문에 회원번호가 있을 수 있어 본문을 로그에 적지 않는다.
  */
 class KakaoUnlinkAdapter(
     private val restClient: RestClient,

@@ -12,6 +12,11 @@ interface RefreshTokenStorePort {
 
     fun exists(userId: UserId, tokenId: String): Boolean
 
+    /**
+     * 기존 token을 지우고 새 token을 저장하는 함수(회전하지 못했으면 false).
+     *
+     * 같은 기존 token으로 겹친 요청은 하나만 성공해야 한다.
+     */
     fun rotate(userId: UserId, oldTokenId: String, newToken: StoredRefreshToken): Boolean
 
     fun revoke(userId: UserId, tokenId: String)

@@ -4,7 +4,7 @@ import me.rgunny.kachi.user.application.port.inbound.auth.model.ExchangeLoginCod
 import me.rgunny.kachi.user.application.port.inbound.auth.model.IssueAuthTokensResult
 
 /**
- * 로그인 코드와 토큰의 교환.
+ * 로그인 코드를 토큰으로 바꾸는 유스케이스.
  */
 interface ExchangeLoginCodeUseCase {
 

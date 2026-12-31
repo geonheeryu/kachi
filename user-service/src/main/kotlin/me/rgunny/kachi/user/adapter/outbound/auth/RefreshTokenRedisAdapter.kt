@@ -37,11 +37,6 @@ class RefreshTokenRedisAdapter(
         return redisTemplate.hasKey(key(userId, tokenId)) ?: false
     }
 
-    /**
-     * 기존 jti를 지우고 새 jti를 저장하는 함수(회전하지 못했으면 false).
-     *
-     * 삭제와 저장 사이에 다른 요청이 끼어들지 못하게 Lua script 하나로 실행한다.
-     */
     override fun rotate(userId: UserId, oldTokenId: String, newToken: StoredRefreshToken): Boolean {
         val ttl = ttlUntil(newToken.expiresAt)
         if (ttl.isNegative || ttl.isZero) {

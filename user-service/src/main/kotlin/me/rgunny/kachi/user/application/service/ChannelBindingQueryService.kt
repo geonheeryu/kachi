@@ -8,7 +8,7 @@ import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 
 /**
- * 사용자의 바인딩 목록을 채널 순으로 조회하는 서비스(주소는 마스킹한 값만 돌려줌).
+ * 사용자의 바인딩 목록을 채널 순으로 조회하는 서비스.
  */
 @Service
 @Transactional(readOnly = true)

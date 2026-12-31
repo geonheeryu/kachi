@@ -128,7 +128,7 @@ class ChannelBinding private constructor(
         return !now.isBefore(expiresAt)
     }
 
-    /** 돌아온 연결 토큰의 주소로 ACTIVE가 되게 하는 함수(PENDING이고 만료 전이어야 함). */
+    /** 돌아온 연결 토큰의 주소로 ACTIVE가 되게 하는 함수. */
     fun completeLink(address: ChannelAddress, boundAt: Instant): ChannelBinding {
         require(status == ChannelBindingStatus.PENDING) { "연결 대기 중인 바인딩이 아닙니다" }
         require(!isLinkTokenExpired(boundAt)) { "연결 토큰이 만료됐습니다" }
@@ -136,7 +136,7 @@ class ChannelBinding private constructor(
         return bindAddress(address, boundAt)
     }
 
-    /** 주소와 토큰을 지우고 REVOKED로 만드는 함수(이미 해지된 바인딩은 다시 해지할 수 없음). */
+    /** 주소와 토큰을 지우고 REVOKED로 만드는 함수. */
     fun revoke(revokedAt: Instant): ChannelBinding {
         require(status != ChannelBindingStatus.REVOKED) { "이미 해지된 바인딩입니다" }
 
