@@ -139,14 +139,14 @@ _Aggregate Root_
 - `createdAt`: 생성 시각
 - `outboxStatus`: `NotificationOutboxStatus` 발행 상태
 - `retryCount`: 발행 실패 재시도 횟수
-- `nextRetryAt`: 다음 재시도 가능 시각
+- `nextRetryAt`: 처음 발행할 시각. 발행에 실패하면 다음에 다시 발행할 수 있는 시각
 - `lastError`: 마지막 발행 실패 사유
 - `publishedAt`: 발행 성공 시각
 - `claimedAt` / `claimedBy`: 발행 claim 정보 (`PUBLISHING`일 때만 존재)
 
 #### 행위(Behaviors)
 
-- `static create(...)`: `PENDING` outbox를 생성한다
+- `static create(..., now, firstPublishAt)`: `PENDING` outbox를 생성한다. 처음 발행할 시각은 정하지 않으면 생성 시각이고, 생성 시각보다 이르면 거부한다
 - `static restore(...)`: 저장소 snapshot을 복원한다. claim 정보와 상태의 정합을 검증한다
 - `markPublishing(now, claimedBy)`: 발행 처리 권한 획득. `PENDING -> PUBLISHING` (CAS claim)
 - `markPublished(now)`: Kafka 발행 성공. `PUBLISHING -> PUBLISHED` (멱등), lastError 해제

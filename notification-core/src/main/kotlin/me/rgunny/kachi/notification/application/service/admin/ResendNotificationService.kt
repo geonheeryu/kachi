@@ -1,6 +1,7 @@
 package me.rgunny.kachi.notification.application.service.admin
 
 import java.time.Clock
+import java.time.Duration
 import java.time.Instant
 import java.util.UUID
 import me.rgunny.kachi.notification.application.port.inbound.admin.ResendNotificationUseCase
@@ -40,7 +41,7 @@ class ResendNotificationService(
         // 2. 새 알림, outbox, 원래 알림의 횟수, 조작 기록을 함께 저장한다.
         val resent = notification.resend(now, command.reason)
         val operation = NotificationOperation.resend(resent, adminId)
-        if (!resendPersistencePort.saveResent(resent, newOutbox(resent.created, now), operation)) {
+        if (!resendPersistencePort.saveResent(resent, newOutbox(resent.created, now, command.publishDelay), operation)) {
             throw NotificationResendCountMismatchException(
                 notificationId = notification.id,
                 currentResendCount = findNotification(notification.id).resendCount,
@@ -60,13 +61,14 @@ class ResendNotificationService(
             ?: throw NotificationNotFoundException(notificationId)
     }
 
-    private fun newOutbox(notification: Notification, now: Instant): NotificationOutbox {
+    private fun newOutbox(notification: Notification, now: Instant, publishDelay: Duration): NotificationOutbox {
         return NotificationOutbox.create(
             notificationId = notification.id,
             topic = policy.dispatchTopic,
             partitionKey = notification.recipientId,
             eventPayload = eventSerializer.serializeDispatch(NotificationDispatchMessage.from(notification)),
             now = now,
+            firstPublishAt = now.plus(publishDelay),
         )
     }
 }

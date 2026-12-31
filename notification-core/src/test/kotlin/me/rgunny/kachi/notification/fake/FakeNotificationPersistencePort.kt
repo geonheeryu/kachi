@@ -20,6 +20,12 @@ class FakeNotificationPersistencePort : NotificationPersistencePort {
     var claimFailure: RuntimeException? = null
     var retryWaitClaimCount = 0
 
+    /** 식별자로 읽을 때 예외를 던질 알림(던지지 않으면 null). */
+    var unreadableId: NotificationId? = null
+
+    /** 식별자로 읽은 알림(읽은 순서). */
+    val readIds = mutableListOf<NotificationId>()
+
     fun put(notification: Notification) {
         notificationsById[notification.id] = notification
         notificationsByRequestId[notification.requestId] = notification
@@ -33,6 +39,8 @@ class FakeNotificationPersistencePort : NotificationPersistencePort {
     }
 
     override suspend fun findById(notificationId: NotificationId): Notification? {
+        readIds += notificationId
+        if (notificationId == unreadableId) throw IllegalStateException("store unavailable")
         return notificationsById[notificationId]
     }
 
