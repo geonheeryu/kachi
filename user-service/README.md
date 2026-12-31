@@ -254,7 +254,7 @@ X-Internal-Token: {서비스 토큰}
 }
 ```
 
-응답의 `data`는 위 교환의 응답과 같은 네 항목이다. 로그인할 때 refresh token을 저장하므로 Redis가 떠 있어야 한다.
+응답의 `data`에는 `accessToken`, `accessTokenExpiresAt`, `refreshToken`, `refreshTokenExpiresAt`이 온다. 로그인할 때 refresh token을 저장하므로 Redis가 떠 있어야 한다.
 
 - 아이디나 비밀번호가 맞지 않으면 `401 ADMIN_LOGIN_FAILED`다.
 - 이어서 실패해 [로그인이 거부된 동안](../docs/도메인모델-user.md)에는 맞는 비밀번호에도 같은 401로 답한다.
@@ -273,7 +273,7 @@ X-Internal-Token: {서비스 토큰}
 }
 ```
 
-재발급의 응답은 로그인과 같다. 관리자의 refresh token은 이 두 API로만 재발급하고 폐기한다. 사용자의 로그아웃 API는 관리자의 토큰에도 200으로 답하지만 폐기하지 않는다.
+재발급 응답의 `data`에는 새로 발급한 `accessToken`, `accessTokenExpiresAt`, `refreshToken`과 처음 로그인할 때 정한 `refreshTokenExpiresAt`이 온다. 관리자의 refresh token은 이 두 API로만 재발급하고 폐기한다. 사용자의 로그아웃 API는 관리자의 토큰에도 200으로 답하지만 폐기하지 않는다.
 
 로컬에서는 스크립트로 관리자의 access token을 받는다(`jq` 필요). `KACHI_ADMIN_LOGIN_ID`, `KACHI_ADMIN_PASSWORD`, `KACHI_SERVICE_TOKEN_GATEWAY`를 셸, `.env.local`, `.env` 순서로 찾는다.
 
