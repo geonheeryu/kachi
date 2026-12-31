@@ -2,8 +2,12 @@ package me.rgunny.kachi.notification.service.adapter.inbound.web.received
 
 import me.rgunny.kachi.notification.application.port.inbound.received.ListReceivedNotificationsUseCase
 import me.rgunny.kachi.notification.application.port.inbound.received.model.ReceivedNotificationQuery
+import me.rgunny.kachi.notification.application.port.outbound.notification.model.ReceivedNotificationCursor
+import me.rgunny.kachi.notification.domain.NotificationId
 import me.rgunny.kachi.notification.service.adapter.inbound.web.ApiPaths
 import me.rgunny.kachi.notification.service.adapter.inbound.web.ApiVersions
+import me.rgunny.kachi.notification.service.adapter.inbound.web.TimeCursor
+import me.rgunny.kachi.notification.service.adapter.inbound.web.TimeCursorCodec
 import me.rgunny.kachi.notification.service.adapter.inbound.web.received.response.ReceivedNotificationListResponse
 import me.rgunny.kachi.notification.service.adapter.inbound.web.response.ApiResponse
 import org.springframework.http.ResponseEntity
@@ -33,12 +37,12 @@ class ReceivedNotificationController(
         val page = listReceivedNotificationsUseCase.list(
             ReceivedNotificationQuery(
                 recipientId = accessToken.subject,
-                after = cursor?.let(ReceivedNotificationCursorCodec::decode),
+                after = cursor?.let(TimeCursorCodec::decode)?.let { ReceivedNotificationCursor(it.at, NotificationId.of(it.id)) },
                 size = size
             )
         )
 
-        val nextCursor = page.next?.let(ReceivedNotificationCursorCodec::encode)
+        val nextCursor = page.next?.let { TimeCursorCodec.encode(TimeCursor(it.requestedAt, it.notificationId.id)) }
 
         return ResponseEntity.ok(ApiResponse.success(ReceivedNotificationListResponse.from(page, nextCursor)))
     }

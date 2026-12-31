@@ -1,6 +1,6 @@
 package me.rgunny.kachi.notification.service.adapter.inbound.web.admin
 
-import me.rgunny.kachi.notification.application.port.inbound.dlt.model.DiscardNotificationDltMessageCommand
+import jakarta.validation.Valid
 import me.rgunny.kachi.notification.application.port.inbound.dlt.model.NotificationDltMessageQuery
 import me.rgunny.kachi.notification.application.port.inbound.dlt.NotificationDltMessageAdminUseCase
 import me.rgunny.kachi.notification.domain.NotificationDltMessageId
@@ -13,6 +13,8 @@ import me.rgunny.kachi.notification.service.adapter.inbound.web.admin.response.N
 import me.rgunny.kachi.notification.service.adapter.inbound.web.admin.response.NotificationDltMessageAdminListResponse
 import me.rgunny.kachi.notification.service.adapter.inbound.web.response.ApiResponse
 import org.springframework.http.ResponseEntity
+import org.springframework.security.core.annotation.AuthenticationPrincipal
+import org.springframework.security.oauth2.jwt.Jwt
 import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PathVariable
 import org.springframework.web.bind.annotation.PostMapping
@@ -68,15 +70,14 @@ class NotificationDltMessageAdminController(
      */
     @PostMapping(ApiPaths.ADMIN_NOTIFICATION_DLT_MESSAGE_DISCARD, version = ApiVersions.V1)
     suspend fun discard(
+        @AuthenticationPrincipal accessToken: Jwt,
         @PathVariable messageId: UUID,
-        @RequestBody(required = false) request: DiscardNotificationDltMessageRequest?,
+        @Valid @RequestBody request: DiscardNotificationDltMessageRequest,
     ): ResponseEntity<ApiResponse<DiscardNotificationDltMessageResponse>> {
         // 1. path variable과 요청 DTO를 core 폐기 command로 변환한다.
         val result = useCase.discard(
-            DiscardNotificationDltMessageCommand(
-                messageId = NotificationDltMessageId.of(messageId),
-                reason = request?.reason ?: DiscardNotificationDltMessageRequest.DEFAULT_REASON,
-            )
+            command = request.toCommand(NotificationDltMessageId.of(messageId)),
+            adminId = accessToken.adminId(),
         )
 
         // 2. 운영자가 처리 결과를 확인할 수 있도록 폐기 상태, 시각, 사유를 반환한다.

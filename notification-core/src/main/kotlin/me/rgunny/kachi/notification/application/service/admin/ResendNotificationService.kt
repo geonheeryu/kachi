@@ -15,7 +15,6 @@ import me.rgunny.kachi.notification.domain.Notification
 import me.rgunny.kachi.notification.domain.NotificationId
 import me.rgunny.kachi.notification.domain.NotificationOperation
 import me.rgunny.kachi.notification.domain.NotificationOutbox
-import me.rgunny.kachi.notification.domain.ResentNotification
 import me.rgunny.kachi.notification.exception.NotificationNotFoundException
 import me.rgunny.kachi.notification.exception.NotificationResendCountMismatchException
 
@@ -30,20 +29,7 @@ class ResendNotificationService(
     private val clock: Clock,
 ) : ResendNotificationUseCase {
 
-    override suspend fun resend(command: ResendNotificationCommand): ResendNotificationResult {
-        return resend(command) { resent, outbox -> resendPersistencePort.saveResent(resent, outbox) }
-    }
-
     override suspend fun resend(command: ResendNotificationCommand, adminId: UUID): ResendNotificationResult {
-        return resend(command) { resent, outbox ->
-            resendPersistencePort.saveResent(resent, outbox, NotificationOperation.resend(resent, adminId))
-        }
-    }
-
-    private suspend fun resend(
-        command: ResendNotificationCommand,
-        save: suspend (ResentNotification, NotificationOutbox) -> Boolean,
-    ): ResendNotificationResult {
         // 1. 운영자가 본 횟수와 저장된 횟수를 비교한다.
         val now = Instant.now(clock)
         val notification = findNotification(command.notificationId)
@@ -51,9 +37,10 @@ class ResendNotificationService(
             throw NotificationResendCountMismatchException(notification.id, notification.resendCount)
         }
 
-        // 2. 새 알림, outbox, 원래 알림의 횟수를 함께 저장한다.
+        // 2. 새 알림, outbox, 원래 알림의 횟수, 조작 기록을 함께 저장한다.
         val resent = notification.resend(now, command.reason)
-        if (!save(resent, newOutbox(resent.created, now))) {
+        val operation = NotificationOperation.resend(resent, adminId)
+        if (!resendPersistencePort.saveResent(resent, newOutbox(resent.created, now), operation)) {
             throw NotificationResendCountMismatchException(
                 notificationId = notification.id,
                 currentResendCount = findNotification(notification.id).resendCount,

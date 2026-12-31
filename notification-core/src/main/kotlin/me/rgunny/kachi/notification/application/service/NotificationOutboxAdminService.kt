@@ -12,9 +12,7 @@ import me.rgunny.kachi.notification.application.port.inbound.outbox.model.Recove
 import me.rgunny.kachi.notification.application.port.outbound.notification.NotificationPersistencePort
 import me.rgunny.kachi.notification.application.port.outbound.notification.NotificationRepublishPersistencePort
 import me.rgunny.kachi.notification.application.port.outbound.outbox.NotificationOutboxPersistencePort
-import me.rgunny.kachi.notification.domain.Notification
 import me.rgunny.kachi.notification.domain.NotificationOperation
-import me.rgunny.kachi.notification.domain.NotificationOutbox
 import me.rgunny.kachi.notification.exception.InvalidNotificationStateException
 import me.rgunny.kachi.notification.exception.NotificationNotFoundException
 import me.rgunny.kachi.notification.exception.NotificationOutboxNotFoundException
@@ -40,46 +38,17 @@ class NotificationOutboxAdminService(
         return NotificationOutboxAdminResult(outboxes)
     }
 
-    override suspend fun recover(command: RecoverNotificationOutboxCommand): RecoverNotificationOutboxResult {
-        return recover(command, OUTBOX_RECOVERY_REASON, Instant.now(clock)) { notification, requested, _, recovered ->
-            republishPersistencePort.saveRequested(requested, previous = notification, outbox = recovered)
-        }
-    }
-
-    override suspend fun recover(
-        command: RecoverNotificationOutboxCommand,
-        adminId: UUID,
-        reason: String,
-    ): RecoverNotificationOutboxResult {
-        val now = Instant.now(clock)
-
-        return recover(command, reason, now) { notification, requested, outbox, recovered ->
-            republishPersistencePort.saveRequested(
-                notification = requested,
-                previous = notification,
-                outbox = recovered,
-                operation = NotificationOperation.recoverOutbox(outbox, recovered, adminId, reason, now),
-            )
-        }
-    }
-
     /**
-     * 발행에 실패해 끝난 outbox와 그 알림을 다시 발행할 상태로 되돌려 [save]로 저장하는 함수.
+     * 발행에 실패해 끝난 outbox와 그 알림을 다시 발행할 상태로 되돌리는 함수.
      *
      * broker가 받은 메시지를 relay가 실패로 확정한 outbox도 `DEAD`라, 그 알림은 이미 끝났을 수 있다(ADR 054).
      */
-    private suspend fun recover(
+    override suspend fun recover(
         command: RecoverNotificationOutboxCommand,
-        reason: String,
-        now: Instant,
-        save: suspend (
-            previous: Notification,
-            requested: Notification,
-            deadOutbox: NotificationOutbox,
-            recovered: NotificationOutbox,
-        ) -> Boolean,
+        adminId: UUID,
     ): RecoverNotificationOutboxResult {
         // 1. 운영자가 선택한 outbox를 조회한다.
+        val now = Instant.now(clock)
         val outbox = outboxPersistencePort.findById(command.outboxId)
             ?: throw NotificationOutboxNotFoundException(command.outboxId)
 
@@ -97,10 +66,17 @@ class NotificationOutboxAdminService(
                     "outboxId=${outbox.id.id} notificationStatus=${notification.status}",
             )
         }
-        val requested = notification.republishToRequested(now, reason)
+        val requested = notification.republishToRequested(now, command.reason)
 
-        // 4. 다음 scheduler tick에서 기존 outbox 발행 흐름을 다시 타도록 알림과 함께 저장한다.
-        if (!save(notification, requested, outbox, recovered)) {
+        // 4. 다음 scheduler tick에서 기존 outbox 발행 흐름을 다시 타도록 알림, 조작 기록과 함께 저장한다.
+        val operation = NotificationOperation.recoverOutbox(outbox, recovered, adminId, command.reason, now)
+        val saved = republishPersistencePort.saveRequested(
+            notification = requested,
+            previous = notification,
+            outbox = recovered,
+            operation = operation,
+        )
+        if (!saved) {
             throw InvalidNotificationStateException(
                 notificationId = notification.id,
                 currentStatus = null,
@@ -112,9 +88,5 @@ class NotificationOutboxAdminService(
             outbox = NotificationOutboxSummary.from(recovered),
             recoveredAt = now,
         )
-    }
-
-    private companion object {
-        const val OUTBOX_RECOVERY_REASON = "operator-outbox-recovery"
     }
 }

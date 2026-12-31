@@ -12,6 +12,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.reactor.awaitSingle
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import me.rgunny.kachi.notification.domain.NotificationDltMessage
@@ -29,7 +30,9 @@ import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.data.mongodb.core.ReactiveMongoTemplate
+import org.springframework.data.mongodb.core.query.Criteria
 import org.springframework.data.mongodb.core.query.Query
+import org.springframework.data.mongodb.core.query.Update
 import org.springframework.transaction.reactive.TransactionCallback
 import org.springframework.transaction.reactive.TransactionalOperator
 import org.springframework.transaction.reactive.executeAndAwait
@@ -106,7 +109,7 @@ class NotificationMongoDltMessageAdminPersistenceAdapterIntegrationTest : Persis
         assertNotNull(message)
         val discarded = message.discard(NOW.plusSeconds(10), "operator discard")
 
-        val result = adapter.discardIfPending(discarded)
+        val result = adapter.discardIfPending(discarded, NotificationOperation.discardDltMessage(message, discarded, ADMIN_ID))
 
         assertNotNull(result)
         assertEquals(NotificationDltMessageStatus.DISCARDED, result.status)
@@ -128,7 +131,7 @@ class NotificationMongoDltMessageAdminPersistenceAdapterIntegrationTest : Persis
         val message = adapter.findById(NotificationDltMessageId.of(UUID.fromString(document.id)))
         assertNotNull(message)
 
-        val result = adapter.discardIfPending(message)
+        val result = adapter.discardIfPending(message, NotificationOperation.discardDltMessage(message, message, ADMIN_ID))
 
         assertNull(result)
     }
@@ -175,12 +178,13 @@ class NotificationMongoDltMessageAdminPersistenceAdapterIntegrationTest : Persis
     fun leaveNoOperationWhenAlreadyDiscarded() = runBlocking {
         val pending = savedPending()
         val discarded = pending.discard(NOW, "stale message")
-        adapter.discardIfPending(discarded)
+        val first = NotificationOperation.discardDltMessage(pending, discarded, ADMIN_ID)
+        adapter.discardIfPending(discarded, first)
 
         val saved = adapter.discardIfPending(discarded, NotificationOperation.discardDltMessage(pending, discarded, ADMIN_ID))
 
         assertNull(saved)
-        assertEquals(emptyList(), operationIds())
+        assertEquals(listOf(first.id.id.toString()), operationIds())
     }
 
     @Test
@@ -208,7 +212,12 @@ class NotificationMongoDltMessageAdminPersistenceAdapterIntegrationTest : Persis
         val retried = CompletableDeferred<Unit>()
         val first = launch(Dispatchers.IO) {
             transactionalOperator.executeAndAwait {
-                adapter.discardIfPending(discarded)
+                mongoTemplate.updateFirst(
+                    Query.query(Criteria.where("_id").`is`(pending.id.id.toString())),
+                    Update().set("status", NotificationDltMessageStatus.DISCARDED.name)
+                        .set("discardedAt", NOW).set("discardReason", "stale message"),
+                    NotificationDltMessageDocument::class.java,
+                ).awaitSingle()
                 firstWrote.complete(Unit)
                 retried.await()
             }

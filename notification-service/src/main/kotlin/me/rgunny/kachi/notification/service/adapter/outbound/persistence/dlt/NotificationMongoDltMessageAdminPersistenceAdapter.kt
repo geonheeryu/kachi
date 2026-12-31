@@ -59,10 +59,23 @@ class NotificationMongoDltMessageAdminPersistenceAdapter(
             .awaitSingleOrNull()
     }
 
-    /**
-     * PENDING 조건이 맞는 경우에만 DLT 메시지를 DISCARDED로 조건부 갱신한다.
-     */
-    override suspend fun discardIfPending(message: NotificationDltMessage): NotificationDltMessage? {
+    override suspend fun discardIfPending(
+        message: NotificationDltMessage,
+        operation: NotificationOperation,
+    ): NotificationDltMessage? {
+        // 겹친 폐기의 재시도(진 쪽은 이미 닫힌 메시지를 보고 null 반환).
+        return retryOnWriteConflict {
+            transactionalOperator.executeAndAwait {
+                val discarded = updateIfPending(message)
+                if (discarded != null) {
+                    mongoTemplate.insert(operationMapper.toDocument(operation)).awaitSingle()
+                }
+                discarded
+            }
+        }
+    }
+
+    private suspend fun updateIfPending(message: NotificationDltMessage): NotificationDltMessage? {
         // 1. 조회 이후 다른 운영자가 먼저 처리했을 수 있으므로 id와 현재 상태를 함께 조건으로 건다.
         return mongoTemplate.findAndModify(
             Query.query(
@@ -79,22 +92,6 @@ class NotificationMongoDltMessageAdminPersistenceAdapter(
             // 2. 조건 불일치면 null을 반환해 caller가 stale 운영 요청으로 판단하게 한다.
             .map(mapper::toDomain)
             .awaitSingleOrNull()
-    }
-
-    override suspend fun discardIfPending(
-        message: NotificationDltMessage,
-        operation: NotificationOperation,
-    ): NotificationDltMessage? {
-        // 겹친 폐기의 재시도(진 쪽은 이미 닫힌 메시지를 보고 null 반환).
-        return retryOnWriteConflict {
-            transactionalOperator.executeAndAwait {
-                val discarded = discardIfPending(message)
-                if (discarded != null) {
-                    mongoTemplate.insert(operationMapper.toDocument(operation)).awaitSingle()
-                }
-                discarded
-            }
-        }
     }
 
     private companion object {

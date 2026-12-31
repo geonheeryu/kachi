@@ -32,17 +32,14 @@ class FakeNotificationDltMessageAdminPersistencePort(
         return messages.firstOrNull { it.id == messageId }
     }
 
-    override suspend fun discardIfPending(message: NotificationDltMessage): NotificationDltMessage? {
-        if (forceDiscardMismatch || message.status != NotificationDltMessageStatus.DISCARDED) {
-            return null
-        }
-        return message
-    }
-
     override suspend fun discardIfPending(
         message: NotificationDltMessage,
         operation: NotificationOperation,
     ): NotificationDltMessage? {
-        return discardIfPending(message)?.also { operations += operation }
+        if (forceDiscardMismatch || message.status != NotificationDltMessageStatus.DISCARDED) {
+            return null
+        }
+        operations += operation
+        return message
     }
 }

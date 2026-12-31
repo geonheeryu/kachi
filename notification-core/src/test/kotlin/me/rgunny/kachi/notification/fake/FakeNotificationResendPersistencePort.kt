@@ -17,7 +17,11 @@ class FakeNotificationResendPersistencePort(
     /** 저장 직전에 끼어드는 다른 재발송. */
     var beforeSave: suspend () -> Unit = {}
 
-    override suspend fun saveResent(resent: ResentNotification, outbox: NotificationOutbox): Boolean {
+    override suspend fun saveResent(
+        resent: ResentNotification,
+        outbox: NotificationOutbox,
+        operation: NotificationOperation,
+    ): Boolean {
         beforeSave()
         val stored = notificationPersistencePort.findById(resent.original.id)
         if (stored?.resendCount != resent.original.resendCount - 1) {
@@ -26,14 +30,7 @@ class FakeNotificationResendPersistencePort(
         notificationPersistencePort.put(resent.original)
         notificationPersistencePort.put(resent.created)
         outboxes += outbox
+        operations += operation
         return true
-    }
-
-    override suspend fun saveResent(
-        resent: ResentNotification,
-        outbox: NotificationOutbox,
-        operation: NotificationOperation,
-    ): Boolean {
-        return saveResent(resent, outbox).also { saved -> if (saved) operations += operation }
     }
 }

@@ -1,28 +1,27 @@
-package me.rgunny.kachi.notification.service.adapter.inbound.web.received
+package me.rgunny.kachi.notification.service.adapter.inbound.web
 
 import java.util.Base64
+import java.util.UUID
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
-import me.rgunny.kachi.notification.application.port.outbound.notification.model.ReceivedNotificationCursor
-import me.rgunny.kachi.notification.domain.NotificationId
 import me.rgunny.kachi.notification.service.fixture.NotificationServiceTestFixture.NOW
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.ValueSource
 
-@DisplayName("ReceivedNotificationCursorCodec")
-class ReceivedNotificationCursorCodecTest {
+@DisplayName("TimeCursorCodec")
+class TimeCursorCodecTest {
 
     @Test
     @DisplayName("주소에 그대로 실을 수 있는 문자열로 바꾸고 같은 위치로 되돌린다")
     fun roundTrip() {
-        val cursor = ReceivedNotificationCursor(NOW.plusMillis(123), NotificationId.newId())
+        val cursor = TimeCursor(NOW.plusMillis(123), UUID.fromString("0198017f-4c00-7000-8000-000000000001"))
 
-        val encoded = ReceivedNotificationCursorCodec.encode(cursor)
+        val encoded = TimeCursorCodec.encode(cursor)
 
         assertEquals(true, encoded.matches(Regex("[A-Za-z0-9_-]+")))
-        assertEquals(cursor, ReceivedNotificationCursorCodec.decode(encoded))
+        assertEquals(cursor, TimeCursorCodec.decode(encoded))
     }
 
     @ParameterizedTest
@@ -37,12 +36,12 @@ class ReceivedNotificationCursorCodecTest {
     fun rejectUnknownValue(value: String) {
         val encoded = Base64.getUrlEncoder().encodeToString(value.toByteArray())
 
-        assertFailsWith<IllegalArgumentException> { ReceivedNotificationCursorCodec.decode(encoded) }
+        assertFailsWith<IllegalArgumentException> { TimeCursorCodec.decode(encoded) }
     }
 
     @Test
     @DisplayName("Base64가 아닌 값은 거부한다")
     fun rejectNotBase64() {
-        assertFailsWith<IllegalArgumentException> { ReceivedNotificationCursorCodec.decode("%%%") }
+        assertFailsWith<IllegalArgumentException> { TimeCursorCodec.decode("%%%") }
     }
 }

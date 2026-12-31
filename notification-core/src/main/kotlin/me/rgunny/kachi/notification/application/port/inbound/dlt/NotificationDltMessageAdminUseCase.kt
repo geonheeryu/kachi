@@ -17,8 +17,6 @@ interface NotificationDltMessageAdminUseCase {
 
     suspend fun get(messageId: NotificationDltMessageId): NotificationDltMessageDetail
 
-    suspend fun discard(command: DiscardNotificationDltMessageCommand): DiscardNotificationDltMessageResult
-
     /**
      * `PENDING` DLT 메시지를 폐기하고 [adminId]가 한 조작의 기록을 함께 저장하는 함수.
      *
