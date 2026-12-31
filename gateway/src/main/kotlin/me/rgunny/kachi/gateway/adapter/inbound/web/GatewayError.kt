@@ -19,7 +19,7 @@ enum class GatewayError(
     /** 서비스에서 응답을 받지 못함. */
     UPSTREAM_UNAVAILABLE("서비스가 응답하지 않습니다");
 
-    /** 서비스의 실패 응답과 형식이 같은 본문. */
+    /** 실패 응답의 본문. */
     val body: Map<String, Any?>
         get() = mapOf(
             "success" to false,

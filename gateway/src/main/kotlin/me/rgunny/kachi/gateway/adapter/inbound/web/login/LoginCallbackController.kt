@@ -63,11 +63,7 @@ class LoginCallbackController(
         const val HOME_PATH = "/"
         const val LOGIN_FAILED = "login_failed"
 
-        /**
-         * user-service가 보내는 사유의 형식.
-         *
-         * 요청이 적은 다른 글자는 주소에 싣지 않는다.
-         */
+        /** user-service가 보내는 사유의 형식. */
         val REASON_FORMAT = Regex("[a-z_]{1,32}")
         val log = LoggerFactory.getLogger(LoginCallbackController::class.java)
     }

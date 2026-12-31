@@ -49,11 +49,7 @@ class AuthTokenHttpAdapter(
             .retrieve()
     }
 
-    /**
-     * 실패 응답의 본문에서 에러 코드를 읽는 함수(해석할 수 없는 본문은 null).
-     *
-     * 로그인 코드의 거절과 서비스 토큰의 설정 오류는 상태 코드가 모두 401이다.
-     */
+    /** 실패 응답의 본문에서 에러 코드를 읽는 함수(해석할 수 없는 본문은 null). */
     private fun errorCodeOf(exception: RestClientResponseException): String? {
         return try {
             exception.getResponseBodyAs(AuthErrorResponse::class.java)?.error?.code

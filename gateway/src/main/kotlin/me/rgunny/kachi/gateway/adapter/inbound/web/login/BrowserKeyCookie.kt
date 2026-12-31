@@ -25,6 +25,6 @@ object BrowserKeyCookie {
             .build()
     }
 
-    /** 로그인 코드의 수명(1분)과 같은 값. */
+    /** 브라우저가 쿠키를 보관하는 시간. */
     private val TTL: Duration = Duration.ofMinutes(1)
 }

@@ -36,8 +36,6 @@ class AuthTokenClientConfig {
 
         const val SERVICE_TOKEN_HEADER = "X-Internal-Token"
         val CONNECT_TIMEOUT: Duration = Duration.ofSeconds(1)
-
-        /** user-service의 MySQL과 Redis만 거치는 요청이라 소셜 로그인의 제한 시간보다 짧은 값. */
         val READ_TIMEOUT: Duration = Duration.ofSeconds(4)
     }
 }

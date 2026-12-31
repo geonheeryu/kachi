@@ -14,8 +14,6 @@ import org.springframework.security.web.authentication.logout.HttpStatusReturnin
 
 /**
  * 브라우저의 쓰기 요청에 CSRF token을 요구하고 로그아웃을 받는 설정.
- *
- * 로그인이 필요한 경로는 [UserServiceRouteConfig]의 필터가 정한다.
  */
 @Configuration
 class SecurityConfig(

@@ -5,8 +5,6 @@ import org.springframework.data.redis.serializer.SerializationException
 
 /**
  * 세션 값을 종류 한 글자와 문자열로 바꾸는 serializer.
- *
- * Redis의 값을 바꾼 공격자도 문자열과 숫자 말고는 만들게 할 수 없다.
  */
 class SessionValueSerializer : RedisSerializer<Any> {
 

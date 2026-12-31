@@ -14,8 +14,6 @@ import org.springframework.web.filter.OncePerRequestFilter
 
 /**
  * 세션을 읽거나 저장하지 못한 요청에 답하는 필터.
- *
- * 세션은 [SessionRepositoryFilter]가 응답을 보내기 직전에 저장하므로 그 바깥에서 잡아야 한다.
  */
 @Component
 @Order(SessionRepositoryFilter.DEFAULT_ORDER - 1)

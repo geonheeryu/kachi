@@ -9,11 +9,7 @@ import me.rgunny.kachi.gateway.application.port.outbound.auth.model.LoginTokens
  */
 object LoginSession {
 
-    /**
-     * 토큰을 담은 새 세션을 만드는 함수.
-     *
-     * 로그인하기 전의 세션을 이어 쓰면 그 식별자를 심은 공격자도 로그인된다.
-     */
+    /** 토큰을 담은 새 세션을 만드는 함수. */
     fun start(request: HttpServletRequest, tokens: LoginTokens) {
         request.getSession(false)?.invalidate()
         val session = request.getSession(true)

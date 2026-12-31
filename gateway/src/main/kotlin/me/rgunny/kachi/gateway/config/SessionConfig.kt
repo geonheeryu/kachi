@@ -38,11 +38,7 @@ class SessionConfig {
 
         const val SESSION_COOKIE = "__Host-Http-session"
 
-        /**
-         * 브라우저가 받아들이는 가장 긴 값.
-         *
-         * 세션이 끝나는 때는 Redis의 만료가 정한다.
-         */
+        /** 브라우저가 받아들이는 가장 긴 값. */
         val COOKIE_MAX_AGE: Duration = Duration.ofDays(400)
     }
 }

@@ -5,8 +5,6 @@ import me.rgunny.kachi.gateway.application.port.outbound.auth.model.LoginTokens
 
 /**
  * 토큰과 세션 속성 문자열 사이의 codec.
- *
- * JWT와 refresh token에는 줄바꿈이 없다.
  */
 object LoginTokensCodec {
 
