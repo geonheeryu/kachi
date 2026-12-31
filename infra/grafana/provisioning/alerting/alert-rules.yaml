@@ -485,6 +485,36 @@ groups:
         annotations:
           summary: '{{ if $values.C }}최근 5분 안에 라우팅을 포기한 이벤트가 있다. 그 이벤트의 알림 가운데 만들어지지 않은 것이 있다.{{ else }}Prometheus에서 라우팅 DLT 값을 읽지 못했다.{{ end }}'
 
+      - uid: kachi-routing-stuck
+        title: 라우팅 정지
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange:
+              from: 600
+              to: 0
+            datasourceUid: prometheus
+            model:
+              refId: A
+              expr: 'max by (kind) (kachi_notification_routing_retry_oldest_age_seconds)'
+              instant: true
+              range: false
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator:
+                    type: gt
+                    params: [300]
+        noDataState: OK
+        execErrState: Error
+        for: 0s
+        annotations:
+          summary: '{{ if $values.C }}{{ $labels.kind }}: 이벤트 하나의 라우팅이 5분 넘게 계속 실패하고 있다. 그 뒤에 온 이벤트의 알림도 나가지 못한다.{{ else }}Prometheus에서 라우팅의 재시도 시간을 읽지 못했다.{{ end }}'
+
       - uid: kachi-request-failed
         title: 접수 실패
         condition: C

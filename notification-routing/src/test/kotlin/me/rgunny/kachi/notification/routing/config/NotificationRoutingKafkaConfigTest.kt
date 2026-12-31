@@ -3,12 +3,18 @@ package me.rgunny.kachi.notification.routing.config
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry
 import me.rgunny.kachi.notification.routing.adapter.monitoring.NotificationRoutingMetricContract
 import me.rgunny.kachi.notification.routing.adapter.monitoring.NotificationRoutingMetrics
+import me.rgunny.kachi.notification.routing.support.RoutingTestFixture
 import org.apache.kafka.clients.consumer.Consumer
 import org.apache.kafka.clients.consumer.ConsumerRecord
 import org.apache.kafka.clients.consumer.MockConsumer
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.extension.ExtendWith
+import org.springframework.boot.test.system.CapturedOutput
+import org.springframework.boot.test.system.OutputCaptureExtension
 import org.springframework.kafka.listener.ConsumerAwareRecordRecoverer
+import java.time.Duration
+import kotlin.test.assertContains
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertSame
@@ -77,6 +83,55 @@ class NotificationRoutingKafkaConfigTest {
 
         assertEquals(1, delegateCalls)
         assertEquals(1.0, dltCount())
+    }
+
+    @Test
+    @ExtendWith(OutputCaptureExtension::class)
+    @DisplayName("처리에 실패하면 레코드의 위치와 원인을 로그에 남긴다")
+    fun logFailure(output: CapturedOutput) {
+        NotificationRoutingKafkaConfig().failureLoggingListener().failedDelivery(record, failure, 4)
+
+        assertContains(output.all, "topic=ai.summary.created partition=0 offset=7 attempt=4")
+        assertContains(output.all, "IllegalStateException: routing failed")
+    }
+
+    @Test
+    @DisplayName("재시도 간격은 1s에서 2배씩 30s까지 늘고 횟수와 시간에 상한이 없다")
+    fun retryWithoutLimit() {
+        val execution = NotificationRoutingKafkaConfig().unboundedBackOff(RoutingTestFixture.properties().retry).start()
+
+        assertEquals(listOf(1_000L, 2_000L, 4_000L, 8_000L, 16_000L, 30_000L, 30_000L), List(7) { execution.nextBackOff() })
+        repeat(10_000) { assertEquals(30_000L, execution.nextBackOff()) }
+    }
+
+    @Test
+    @DisplayName("최대 재시도 간격과 처리 시간의 여유를 더한 값이 max.poll.interval.ms 이상이면 거부한다")
+    fun rejectBackoffBeyondPollInterval() {
+        val config = NotificationRoutingKafkaConfig()
+        val retry = RoutingTestFixture.properties(maxBackoff = Duration.ofSeconds(30), processingAllowance = Duration.ofSeconds(10)).retry
+
+        assertFailsWith<IllegalArgumentException> {
+            config.requireBackoffWithinPollInterval(retry, mapOf("max.poll.interval.ms" to 40_000))
+        }
+        config.requireBackoffWithinPollInterval(retry, mapOf("max.poll.interval.ms" to "40001"))
+    }
+
+    @Test
+    @DisplayName("max.poll.interval.ms를 설정하지 않으면 Kafka의 기본값 5분과 비교한다")
+    fun compareWithDefaultPollInterval() {
+        val config = NotificationRoutingKafkaConfig()
+
+        val allowance = Duration.ofSeconds(100)
+        assertFailsWith<IllegalArgumentException> {
+            config.requireBackoffWithinPollInterval(
+                RoutingTestFixture.properties(maxBackoff = Duration.ofSeconds(200), processingAllowance = allowance).retry,
+                emptyMap(),
+            )
+        }
+        config.requireBackoffWithinPollInterval(
+            RoutingTestFixture.properties(maxBackoff = Duration.ofSeconds(199), processingAllowance = allowance).retry,
+            emptyMap(),
+        )
     }
 
     private fun dltCount(): Double {

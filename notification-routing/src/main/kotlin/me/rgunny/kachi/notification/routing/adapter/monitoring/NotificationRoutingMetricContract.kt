@@ -13,6 +13,7 @@ object NotificationRoutingMetricContract {
         const val ROUTING_TARGET = "kachi.notification.routing.target"
         const val ROUTING_DELAY = "kachi.notification.routing.delay"
         const val ROUTING_DLT = "kachi.notification.routing.dlt"
+        const val ROUTING_RETRY_OLDEST_AGE = "kachi.notification.routing.retry.oldest.age"
     }
 
     /** 시계열 수를 예측할 수 있도록 허용된 저카디널리티 tag key만 선언한다. */

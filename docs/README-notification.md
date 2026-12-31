@@ -23,7 +23,7 @@ kachi의 notification 컨텍스트를 한곳에서 읽는 문서다. 핵심만 �
 
 | 토픽 | 발행 | 파티션 키 | 소비 그룹 | 실패하면 |
 | --- | --- | --- | --- | --- |
-| `ai.summary.created`, `ai.story.quarantined` | ai-service | `storyId` | `notification-routing` | 1초 간격 3회 뒤 `notification.routing.dlt` |
+| `ai.summary.created`, `ai.story.quarantined` | ai-service | `storyId` | `notification-routing` | 1초에서 2배씩 30초까지 늘린 간격으로 끝날 때까지 재시도. 읽을 수 없거나 모르는 `schemaVersion`이면 바로 `notification.routing.dlt` |
 | `notification.requested` | routing | `requestId` | `notification-service` | 1초 간격 3회 뒤 `notification.requested.dlt`. 같은 요청의 앞선 접수가 끝나지 않았으면 5초 간격 25회 뒤 |
 | `notification.dispatch` | service relay | `recipientId` | `notification-worker` | 수동 ack. 1초 간격 3회 뒤 `notification.dispatch.dlt` |
 | `notification.dispatch.dlt` | worker | 원본 키 | `notification-worker-dlt` | MongoDB 저장이 성공한 뒤에만 ack |
@@ -141,6 +141,7 @@ routing은 계약 모듈에만 의존하는 독립 프로세스다. fan-out이 �
 - routing이 중간에 죽으면 재전달 때 저장된 커서부터 잇는다. 커서 뒤 페이지의 이미 발행된 요청은 같은 `requestId`라 접수 쪽 멱등이 거른다.
 - 본문 머리에는 그 수신자가 구독한 키워드의 `displayName`이 들어간다.
 - routing은 원천이 Kafka 레코드라 outbox를 두지 않는다.
+- 실패한 이벤트를 재시도하는 동안 같은 topic의 뒤 이벤트는 기다린다.
 
 story 키워드는 1~100개만 받는다. user-service의 구독 수신자 조회가 한 요청에 키워드 100개까지 받기 때문이다.
 키워드가 없거나 100개를 넘는 요약 이벤트는 재시도 없이 `notification.routing.dlt`로 간다.

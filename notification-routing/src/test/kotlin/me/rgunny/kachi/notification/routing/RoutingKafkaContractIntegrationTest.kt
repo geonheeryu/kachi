@@ -31,6 +31,7 @@ import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.context.annotation.Import
+import org.springframework.kafka.config.KafkaListenerEndpointRegistry
 import org.springframework.kafka.core.KafkaTemplate
 import org.springframework.test.context.DynamicPropertyRegistry
 import org.springframework.test.context.DynamicPropertySource
@@ -67,6 +68,9 @@ class RoutingKafkaContractIntegrationTest {
 
     @Autowired
     private lateinit var meterRegistry: MeterRegistry
+
+    @Autowired
+    private lateinit var listenerRegistry: KafkaListenerEndpointRegistry
 
     @BeforeEach
     fun resetState() {
@@ -164,6 +168,50 @@ class RoutingKafkaContractIntegrationTest {
     }
 
     @Test
+    @DisplayName("user-service가 거듭 실패해도 DLT로 보내지 않고 회복한 뒤 발행한다")
+    fun retryUntilUserServiceRecovers() {
+        val storyId = uniqueId("retried")
+        repeat(FAILURES_BEFORE_RECOVERY) {
+            userService.enqueue(RoutingTestFixture.RECIPIENTS_SEARCH_PATH, TestStubResponse(statusCode = 503, body = "{}"))
+        }
+        userService.enqueue(
+            RoutingTestFixture.RECIPIENTS_SEARCH_PATH,
+            recipientPage(recipients = """[{"userId":"user-1","channel":"SLACK","keywordIndexes":[0]}]""", nextCursor = "null")
+        )
+        val event = RoutingTestFixture.summaryCreatedEvent(storyId = storyId, summaryId = UUID.randomUUID().toString())
+        val dltCountBefore = dltCount()
+
+        kafkaTemplate.send(properties.topics.summaryCreated, storyId, jsonMapper.writeValueAsString(event)).get()
+
+        val requestId = RoutingRequestId.forSummary(storyId, event.version, "user-1", NotificationChannel.SLACK)
+        assertEquals(1, recordsOf(properties.requestTopic, expected = 1) { it.key() == requestId }.size)
+        assertEquals(FAILURES_BEFORE_RECOVERY + 1, userService.requestCount(RoutingTestFixture.RECIPIENTS_SEARCH_PATH))
+        assertEquals(dltCountBefore, dltCount())
+    }
+
+    @Test
+    @DisplayName("재시도하던 컨테이너가 멈추면 재시도 나이가 0으로 돌아가고 다시 뜨면 같은 이벤트를 발행한다")
+    fun forgetRetryAgeWhenContainerStops() {
+        val storyId = uniqueId("stopped")
+        userService.respond(RoutingTestFixture.RECIPIENTS_SEARCH_PATH, TestStubResponse(statusCode = 503, body = "{}"))
+        val event = RoutingTestFixture.summaryCreatedEvent(storyId = storyId, summaryId = UUID.randomUUID().toString())
+        val container = listenerRegistry.listenerContainers.single { properties.topics.summaryCreated in it.containerProperties.topics.orEmpty() }
+
+        kafkaTemplate.send(properties.topics.summaryCreated, storyId, jsonMapper.writeValueAsString(event)).get()
+        assertTrue(awaitAtLeast(Double.MIN_VALUE, ::summaryRetryAge) > 0.0)
+        container.stop()
+
+        assertEquals(0.0, summaryRetryAge())
+        userService.respond(
+            RoutingTestFixture.RECIPIENTS_SEARCH_PATH,
+            recipientPage(recipients = """[{"userId":"user-1","channel":"SLACK","keywordIndexes":[0]}]""", nextCursor = "null")
+        )
+        container.start()
+        val requestId = RoutingRequestId.forSummary(storyId, event.version, "user-1", NotificationChannel.SLACK)
+        assertEquals(1, recordsOf(properties.requestTopic, expected = 1) { it.key() == requestId }.size)
+    }
+
+    @Test
     @DisplayName("모르는 schemaVersion은 재시도 없이 DLT로 보내고 user-service를 부르지 않으며 접수 이벤트를 만들지 않는다")
     fun sendUnknownSchemaVersionToDlt() {
         val storyId = uniqueId("unknown-schema")
@@ -222,6 +270,10 @@ class RoutingKafkaContractIntegrationTest {
         return meterRegistry.get(NotificationRoutingMetricContract.Names.ROUTING_TARGET).tags("kind", "SUMMARY").counter().count()
     }
 
+    private fun summaryRetryAge(): Double {
+        return meterRegistry.get(NotificationRoutingMetricContract.Names.ROUTING_RETRY_OLDEST_AGE).tag("kind", "SUMMARY").gauge().value()
+    }
+
     private fun delayCount(): Double {
         return meterRegistry.find(NotificationRoutingMetricContract.Names.ROUTING_DELAY).timer()?.count()?.toDouble() ?: 0.0
     }
@@ -239,6 +291,7 @@ class RoutingKafkaContractIntegrationTest {
         private val POLL_TIMEOUT: Duration = Duration.ofSeconds(20)
         private val SHORT_TIMEOUT: Duration = Duration.ofSeconds(3)
         private val METRIC_POLL_INTERVAL: Duration = Duration.ofMillis(100)
+        private const val FAILURES_BEFORE_RECOVERY = 5
         private val userService = TestStubServer()
 
         @JvmStatic
@@ -246,6 +299,8 @@ class RoutingKafkaContractIntegrationTest {
         fun stubUrls(registry: DynamicPropertyRegistry) {
             registry.add("kachi.notification.routing.user-service.base-url") { userService.baseUrl }
             registry.add("kachi.notification.routing.user-service.token") { "test-service-token" }
+            registry.add("kachi.notification.routing.retry.initial-backoff") { "50ms" }
+            registry.add("kachi.notification.routing.retry.max-backoff") { "100ms" }
         }
 
         @JvmStatic
