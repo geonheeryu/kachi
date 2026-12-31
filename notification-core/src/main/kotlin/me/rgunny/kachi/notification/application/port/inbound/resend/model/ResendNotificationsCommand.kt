@@ -1,4 +1,4 @@
-package me.rgunny.kachi.notification.application.port.inbound.admin.model
+package me.rgunny.kachi.notification.application.port.inbound.resend.model
 
 /**
  * 관리자가 고른 알림 여러 건을 한 사유로 다시 보내는 요청.

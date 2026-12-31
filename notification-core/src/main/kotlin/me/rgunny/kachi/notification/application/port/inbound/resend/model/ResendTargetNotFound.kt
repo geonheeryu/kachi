@@ -1,4 +1,4 @@
-package me.rgunny.kachi.notification.application.port.inbound.admin.model
+package me.rgunny.kachi.notification.application.port.inbound.resend.model
 
 import me.rgunny.kachi.notification.domain.NotificationId
 

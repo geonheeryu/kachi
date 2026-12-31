@@ -1,4 +1,4 @@
-package me.rgunny.kachi.notification.application.port.inbound.admin.model
+package me.rgunny.kachi.notification.application.port.inbound.resend.model
 
 /**
  * 여러 건 재발송의 결과.

@@ -1,18 +1,19 @@
-package me.rgunny.kachi.notification.application.service.admin
+package me.rgunny.kachi.notification.application.service.resend
 
 import java.time.Duration
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
-import me.rgunny.kachi.notification.application.port.inbound.admin.model.ResendAccepted
-import me.rgunny.kachi.notification.application.port.inbound.admin.model.ResendCountMismatched
-import me.rgunny.kachi.notification.application.port.inbound.admin.model.ResendNotAttempted
-import me.rgunny.kachi.notification.application.port.inbound.admin.model.ResendNotificationsCommand
-import me.rgunny.kachi.notification.application.port.inbound.admin.model.ResendOutcomeUnknown
-import me.rgunny.kachi.notification.application.port.inbound.admin.model.ResendTarget
-import me.rgunny.kachi.notification.application.port.inbound.admin.model.ResendTargetNotFound
+import me.rgunny.kachi.notification.application.port.inbound.resend.model.ResendAccepted
+import me.rgunny.kachi.notification.application.port.inbound.resend.model.ResendCountMismatched
+import me.rgunny.kachi.notification.application.port.inbound.resend.model.ResendNotAttempted
+import me.rgunny.kachi.notification.application.port.inbound.resend.model.ResendNotificationsCommand
+import me.rgunny.kachi.notification.application.port.inbound.resend.model.ResendOutcomeUnknown
+import me.rgunny.kachi.notification.application.port.inbound.resend.model.ResendTarget
+import me.rgunny.kachi.notification.application.port.inbound.resend.model.ResendTargetNotFound
 import me.rgunny.kachi.notification.application.service.RequestNotificationPolicy
+import me.rgunny.kachi.notification.application.service.admin.ResendNotificationService
 import me.rgunny.kachi.notification.application.service.runSuspend
 import me.rgunny.kachi.notification.domain.Notification
 import me.rgunny.kachi.notification.domain.NotificationChannel

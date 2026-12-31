@@ -1,4 +1,4 @@
-package me.rgunny.kachi.notification.application.service.admin
+package me.rgunny.kachi.notification.application.service.resend
 
 import java.time.Duration
 

@@ -1,20 +1,20 @@
-package me.rgunny.kachi.notification.application.service.admin
+package me.rgunny.kachi.notification.application.service.resend
 
 import java.time.Duration
 import java.util.UUID
 import kotlin.coroutines.cancellation.CancellationException
 import me.rgunny.kachi.notification.application.port.inbound.admin.ResendNotificationUseCase
-import me.rgunny.kachi.notification.application.port.inbound.admin.ResendNotificationsUseCase
-import me.rgunny.kachi.notification.application.port.inbound.admin.model.ResendAccepted
-import me.rgunny.kachi.notification.application.port.inbound.admin.model.ResendCountMismatched
-import me.rgunny.kachi.notification.application.port.inbound.admin.model.ResendNotAttempted
 import me.rgunny.kachi.notification.application.port.inbound.admin.model.ResendNotificationCommand
-import me.rgunny.kachi.notification.application.port.inbound.admin.model.ResendNotificationsCommand
-import me.rgunny.kachi.notification.application.port.inbound.admin.model.ResendNotificationsResult
-import me.rgunny.kachi.notification.application.port.inbound.admin.model.ResendOutcome
-import me.rgunny.kachi.notification.application.port.inbound.admin.model.ResendOutcomeUnknown
-import me.rgunny.kachi.notification.application.port.inbound.admin.model.ResendTarget
-import me.rgunny.kachi.notification.application.port.inbound.admin.model.ResendTargetNotFound
+import me.rgunny.kachi.notification.application.port.inbound.resend.ResendNotificationsUseCase
+import me.rgunny.kachi.notification.application.port.inbound.resend.model.ResendAccepted
+import me.rgunny.kachi.notification.application.port.inbound.resend.model.ResendCountMismatched
+import me.rgunny.kachi.notification.application.port.inbound.resend.model.ResendNotAttempted
+import me.rgunny.kachi.notification.application.port.inbound.resend.model.ResendNotificationsCommand
+import me.rgunny.kachi.notification.application.port.inbound.resend.model.ResendNotificationsResult
+import me.rgunny.kachi.notification.application.port.inbound.resend.model.ResendOutcome
+import me.rgunny.kachi.notification.application.port.inbound.resend.model.ResendOutcomeUnknown
+import me.rgunny.kachi.notification.application.port.inbound.resend.model.ResendTarget
+import me.rgunny.kachi.notification.application.port.inbound.resend.model.ResendTargetNotFound
 import me.rgunny.kachi.notification.application.port.outbound.notification.NotificationPersistencePort
 import me.rgunny.kachi.notification.domain.Notification
 import me.rgunny.kachi.notification.exception.NotificationNotFoundException
@@ -22,7 +22,7 @@ import me.rgunny.kachi.notification.exception.NotificationResendCountMismatchExc
 import org.slf4j.LoggerFactory
 
 /**
- * 고른 알림을 차례로 접수하고 같은 수신자의 발행 시각을 띄우는 application service.
+ * 고른 알림을 차례로 접수하는 application service.
  */
 class ResendNotificationsService(
     private val notificationPersistencePort: NotificationPersistencePort,
@@ -56,7 +56,7 @@ class ResendNotificationsService(
             val notification = notificationPersistencePort.findById(target.notificationId)
                 ?: return ResendTargetNotFound(target.notificationId)
 
-            // 2. 앞서 접수한 같은 수신자의 알림 수만큼 발행을 미뤄 접수한다.
+            // 2. 앞서 접수한, 수신자와 채널이 같은 알림의 수만큼 발행을 미뤄 접수한다.
             val result = resendNotificationUseCase.resend(
                 command = ResendNotificationCommand(
                     notificationId = target.notificationId,
