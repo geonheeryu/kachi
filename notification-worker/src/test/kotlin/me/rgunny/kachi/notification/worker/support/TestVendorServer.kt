@@ -26,6 +26,8 @@ class TestVendorServer(
 ) : AutoCloseable {
     private val configuredResponses = ConcurrentHashMap(responses)
     private val server: DisposableServer = HttpServer.create() // netty server
+        // 다른 프로세스가 127.0.0.1에만 연 포트를 OS가 함께 내주지 않는 주소
+        .host("127.0.0.1")
         // 0번 포트는 OS가 사용 가능한 임의 포트를 할당하게 한다.
         // 테스트 병렬 실행이나 로컬 개발환경의 고정 포트 충돌을 피하기 위함이다.
         .port(0)

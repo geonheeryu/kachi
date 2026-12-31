@@ -19,6 +19,8 @@ class TestStubServer : AutoCloseable {
     private val server: DisposableServer = HttpServer.create()
         // 병렬 실행이나 로컬 고정 포트와 충돌하지 않게 OS가 고르는 빈 포트
         .port(0)
+        // 다른 프로세스가 127.0.0.1에만 연 포트를 OS가 함께 내주지 않는 주소
+        .host("127.0.0.1")
         .handle { request, response ->
             val path = request.uri().substringBefore("?")
             paths += path
