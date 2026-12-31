@@ -92,7 +92,7 @@ private const val STATUS = "status"
 private const val MAX_FAILURE_REASON_LENGTH = 200
 
 /**
- * Spring은 빈 값을 null로 바꾸고 여러 값 가운데 하나만 넘겨, 조건이 빠진 검색이 된다.
+ * 값이 비었거나 상태가 아닌데 여러 번 적힌 조건을 거부하는 함수.
  */
 private fun MultiValueMap<String, String>.requireSingleValues() {
     forEach { (name, values) ->
@@ -102,7 +102,7 @@ private fun MultiValueMap<String, String>.requireSingleValues() {
 }
 
 /**
- * Spring은 값 하나를 쉼표로 나누고 빈 조각을 null로 바꾼다.
+ * 쉼표로 나눈 상태 가운데 빈 값이 있으면 거부하는 함수.
  */
 private fun Set<NotificationStatus?>.requireNoBlank(): Set<NotificationStatus> {
     return mapTo(mutableSetOf()) { requireNotNull(it) { "$STATUS must not be blank" } }
