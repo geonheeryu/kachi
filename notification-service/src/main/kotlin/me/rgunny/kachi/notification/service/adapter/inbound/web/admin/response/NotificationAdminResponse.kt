@@ -5,7 +5,7 @@ import java.time.Instant
 import java.util.UUID
 
 /**
- * 운영자가 확인할 알림의 현재 상태 응답.
+ * 관리자가 찾은 알림의 현재 상태 응답.
  */
 data class NotificationAdminResponse(
     val notificationId: UUID,

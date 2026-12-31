@@ -39,6 +39,6 @@ class AdminApiAuthenticationE2ETest : KachiCycleE2ETestBase() {
         "${cluster.collector.baseUrl}/api/v1/admin/collector/outboxes",
         "${cluster.storyService.baseUrl}/api/v1/admin/stories",
         "${cluster.aiService.baseUrl}/api/v1/admin/ai/outboxes",
-        "${cluster.notificationService.baseUrl}/api/v1/admin/notifications"
+        "${cluster.notificationService.baseUrl}/api/v1/admin/notifications?requestId=unknown"
     )
 }

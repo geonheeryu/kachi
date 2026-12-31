@@ -11,6 +11,7 @@ import me.rgunny.kachi.notification.application.port.inbound.outbox.MeasureNotif
 import me.rgunny.kachi.notification.application.port.inbound.outbox.NotificationOutboxAdminUseCase
 import me.rgunny.kachi.notification.application.port.inbound.received.ListReceivedNotificationsUseCase
 import me.rgunny.kachi.notification.application.port.inbound.request.RequestNotificationUseCase
+import me.rgunny.kachi.notification.application.port.inbound.search.SearchNotificationsUseCase
 import me.rgunny.kachi.notification.application.port.outbound.dlt.NotificationDltMessageAdminPersistencePort
 import me.rgunny.kachi.notification.application.port.outbound.idempotency.NotificationDeduplicationPort
 import me.rgunny.kachi.notification.application.port.outbound.operation.NotificationOperationPersistencePort
@@ -22,6 +23,7 @@ import me.rgunny.kachi.notification.application.port.outbound.notification.Notif
 import me.rgunny.kachi.notification.application.port.outbound.notification.NotificationRepublishPersistencePort
 import me.rgunny.kachi.notification.application.port.outbound.notification.NotificationRequestPersistencePort
 import me.rgunny.kachi.notification.application.port.outbound.notification.NotificationResendPersistencePort
+import me.rgunny.kachi.notification.application.port.outbound.notification.NotificationSearchPersistencePort
 import me.rgunny.kachi.notification.application.port.outbound.notification.ReceivedNotificationPersistencePort
 import me.rgunny.kachi.notification.application.port.outbound.outbox.NotificationOutboxPersistencePort
 import me.rgunny.kachi.notification.application.service.NotificationAdminService
@@ -36,6 +38,7 @@ import me.rgunny.kachi.notification.application.service.backlog.MeasureNotificat
 import me.rgunny.kachi.notification.application.service.outbox.MeasureNotificationOutboxBacklogService
 import me.rgunny.kachi.notification.application.service.operation.ListNotificationOperationsService
 import me.rgunny.kachi.notification.application.service.received.ListReceivedNotificationsService
+import me.rgunny.kachi.notification.application.service.search.SearchNotificationsService
 import me.rgunny.kachi.notification.domain.retry.RetryPolicy
 import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.context.annotation.Bean
@@ -160,6 +163,14 @@ class NotificationCoreConfig {
         adminPersistencePort: NotificationAdminPersistencePort,
     ): NotificationAdminUseCase {
         return NotificationAdminService(adminPersistencePort)
+    }
+
+    @Bean
+    fun searchNotificationsUseCase(
+        searchPersistencePort: NotificationSearchPersistencePort,
+        notificationPersistencePort: NotificationPersistencePort,
+    ): SearchNotificationsUseCase {
+        return SearchNotificationsService(searchPersistencePort, notificationPersistencePort)
     }
 
     @Bean
