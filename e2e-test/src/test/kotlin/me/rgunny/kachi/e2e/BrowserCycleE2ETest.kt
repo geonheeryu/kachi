@@ -9,8 +9,10 @@ import me.rgunny.kachi.e2e.support.StoryMarker
 import me.rgunny.kachi.e2e.support.TestGoogleAccount
 import me.rgunny.kachi.e2e.support.TestKeyword
 import me.rgunny.kachi.e2e.support.UserServiceClient
+import org.junit.jupiter.api.Order
 import org.junit.jupiter.api.Test
 
+@Order(1)
 class BrowserCycleE2ETest : KachiCycleE2ETestBase() {
 
     @Test
