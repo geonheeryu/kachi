@@ -162,7 +162,7 @@ env 파일에 `DOCKER_HOST` 줄이 있으면 `app.sh`가 셸에서 설정한 값
 
 story-service의 `realTest`와 전체 사이클 스모크가 이 컨테이너를 필요로 한다. 다운로드에 시간이 오래 걸리고 디스크를 차지하므로 사람이 실행 여부를 정한다(README 6장, `docs/테스트전략.md` 실행 명령).
 
-## 4. LLM 실호출 검증 계정과 원격 모델의 입력 예산
+## 4. LLM 실호출 검증 계정, 원격 모델의 입력 예산, Claude와 Kimi의 API 키
 
 - [ ] `./gradlew :ai-service:realTest`를 과금 계정으로 실행할지 정하고, 실행한다면 해당 provider의 API 키를 `.env`에 넣는다.
 
