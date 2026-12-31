@@ -1,6 +1,5 @@
 package me.rgunny.kachi.notification.application.service
 
-import me.rgunny.kachi.notification.application.port.inbound.outbox.model.DeadNotificationOutboxQuery
 import me.rgunny.kachi.notification.application.port.inbound.outbox.model.RecoverNotificationOutboxCommand
 import me.rgunny.kachi.notification.application.port.outbound.notification.model.StalledNotification
 import me.rgunny.kachi.notification.domain.Notification
@@ -36,19 +35,6 @@ import kotlin.test.assertFailsWith
 
 @DisplayName("NotificationOutboxAdminService")
 class NotificationOutboxAdminServiceTest {
-
-    @Test
-    @DisplayName("DEAD outbox 목록을 조회한다")
-    fun findDead() = runSuspend {
-        val deadOutbox = deadOutbox()
-        val service = service(FakeOutboxPersistencePort(dead = listOf(deadOutbox)))
-
-        val result = service.findDead(DeadNotificationOutboxQuery(batchSize = 10))
-
-        assertEquals(1, result.outboxes.size)
-        assertEquals(deadOutbox.id, result.outboxes.first().outboxId)
-        assertEquals(NotificationOutboxStatus.DEAD, result.outboxes.first().status)
-    }
 
     @ParameterizedTest
     @EnumSource(NotificationStatus::class, names = ["REQUESTED", "RETRY_WAIT"])

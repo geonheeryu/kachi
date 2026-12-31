@@ -2,8 +2,6 @@ package me.rgunny.kachi.notification.service.fake
 
 import java.util.UUID
 import me.rgunny.kachi.notification.application.port.inbound.outbox.NotificationOutboxAdminUseCase
-import me.rgunny.kachi.notification.application.port.inbound.outbox.model.DeadNotificationOutboxQuery
-import me.rgunny.kachi.notification.application.port.inbound.outbox.model.NotificationOutboxAdminResult
 import me.rgunny.kachi.notification.application.port.inbound.outbox.model.NotificationOutboxSummary
 import me.rgunny.kachi.notification.application.port.inbound.outbox.model.RecoverNotificationOutboxCommand
 import me.rgunny.kachi.notification.application.port.inbound.outbox.model.RecoverNotificationOutboxResult
@@ -18,18 +16,9 @@ import me.rgunny.kachi.notification.service.fixture.NotificationServiceTestFixtu
 class RecordingNotificationOutboxAdminUseCase : NotificationOutboxAdminUseCase {
     val outboxId: NotificationOutboxId = NotificationOutboxId.newId()
     val notificationId: NotificationId = NotificationId.newId()
-    var lastQuery: DeadNotificationOutboxQuery? = null
-        private set
 
     /** 받은 복구 요청과 조작한 관리자. */
     val recoveries = mutableListOf<Pair<UUID, RecoverNotificationOutboxCommand>>()
-
-    override suspend fun findDead(query: DeadNotificationOutboxQuery): NotificationOutboxAdminResult {
-        lastQuery = query
-        return NotificationOutboxAdminResult(
-            outboxes = listOf(summary(NotificationOutboxStatus.DEAD))
-        )
-    }
 
     override suspend fun recover(
         command: RecoverNotificationOutboxCommand,

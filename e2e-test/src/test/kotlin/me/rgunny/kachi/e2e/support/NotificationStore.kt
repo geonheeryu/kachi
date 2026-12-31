@@ -2,8 +2,10 @@ package me.rgunny.kachi.e2e.support
 
 import com.mongodb.client.MongoClient
 import com.mongodb.client.MongoClients
+import com.mongodb.client.MongoCollection
 import com.mongodb.client.model.Filters
 import org.bson.Document
+import org.bson.conversions.Bson
 import java.time.Duration
 import java.time.Instant
 
@@ -81,6 +83,26 @@ class NotificationStore(mongoUri: String, database: String) : AutoCloseable {
     fun publishableAt(notificationId: String): Instant {
         val outbox = outboxes.find(Filters.eq("notificationId", notificationId)).toList().single()
         return outbox.getDate("nextRetryAt").toInstant()
+    }
+
+    /** 알림의 outbox가 발행된 상태가 될 때까지 기다려 만든 시각을 돌려주는 함수. */
+    fun awaitPublishedOutbox(notificationId: String): Instant {
+        val outbox = awaitDocument(outboxes, Filters.and(Filters.eq("notificationId", notificationId), Filters.eq("outboxStatus", "PUBLISHED")))
+        return outbox.getDate("createdAt").toInstant()
+    }
+
+    /** key가 [messageKey]인 DLT 메시지가 저장될 때까지 기다려 DLT에 들어간 시각을 돌려주는 함수. */
+    fun awaitDltMessage(messageKey: String): Instant {
+        return awaitDocument(dltMessages, Filters.eq("messageKey", messageKey)).getDate("deadLetteredAt").toInstant()
+    }
+
+    private fun awaitDocument(collection: MongoCollection<Document>, filter: Bson): Document {
+        val deadline = Instant.now().plus(DEFAULT_TIMEOUT)
+        while (Instant.now().isBefore(deadline)) {
+            collection.find(filter).first()?.let { return it }
+            Thread.sleep(POLL_INTERVAL.toMillis())
+        }
+        error("no document in ${collection.namespace.collectionName} matches $filter")
     }
 
     override fun close() {

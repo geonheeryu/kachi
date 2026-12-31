@@ -68,5 +68,6 @@ class KafkaSupport(private val bootstrapServers: String) {
         const val TOPIC_STORY_QUARANTINED = "ai.story.quarantined"
         const val TOPIC_STORY_ARTICLES_EXCLUDED = "ai.story.articles-excluded"
         const val TOPIC_NOTIFICATION_REQUESTED = "notification.requested"
+        const val TOPIC_NOTIFICATION_DISPATCH = "notification.dispatch"
     }
 }

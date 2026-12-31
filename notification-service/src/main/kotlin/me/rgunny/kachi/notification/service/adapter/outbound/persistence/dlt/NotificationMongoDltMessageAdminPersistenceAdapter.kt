@@ -11,7 +11,6 @@ import me.rgunny.kachi.notification.service.adapter.outbound.persistence.dlt.Not
 import me.rgunny.kachi.notification.service.adapter.outbound.persistence.dlt.NotificationDltMessageDocumentMapper
 import me.rgunny.kachi.notification.service.adapter.outbound.persistence.operation.NotificationOperationDocumentMapper
 import me.rgunny.kachi.notification.service.adapter.outbound.persistence.retryOnWriteConflict
-import org.springframework.data.domain.Sort
 import org.springframework.data.mongodb.core.FindAndModifyOptions
 import org.springframework.data.mongodb.core.ReactiveMongoTemplate
 import org.springframework.data.mongodb.core.query.Criteria
@@ -31,24 +30,6 @@ class NotificationMongoDltMessageAdminPersistenceAdapter(
     private val operationMapper: NotificationOperationDocumentMapper,
     private val transactionalOperator: TransactionalOperator,
 ) : NotificationDltMessageAdminPersistencePort {
-
-    /**
-     * 운영 목록은 처리되지 않은 최신 실패를 먼저 볼 수 있도록 deadLetteredAt 내림차순으로 조회한다.
-     */
-    override suspend fun findByStatus(
-        status: NotificationDltMessageStatus,
-        batchSize: Int,
-    ): List<NotificationDltMessage> {
-        return mongoTemplate.find(
-            Query.query(Criteria.where(FIELD_STATUS).`is`(status.name))
-                .with(Sort.by(Sort.Direction.DESC, FIELD_DEAD_LETTERED_AT))
-                .limit(batchSize),
-            NotificationDltMessageDocument::class.java,
-        )
-            .map(mapper::toDomain)
-            .collectList()
-            .awaitSingle()
-    }
 
     /**
      * 운영자가 선택한 DLT 메시지 상세를 식별자로 조회한다.
@@ -97,7 +78,6 @@ class NotificationMongoDltMessageAdminPersistenceAdapter(
     private companion object {
         const val FIELD_ID = "_id"
         const val FIELD_STATUS = "status"
-        const val FIELD_DEAD_LETTERED_AT = "deadLetteredAt"
         const val FIELD_DISCARDED_AT = "discardedAt"
         const val FIELD_DISCARD_REASON = "discardReason"
     }

@@ -1,7 +1,6 @@
 package me.rgunny.kachi.notification.application.service
 
 import me.rgunny.kachi.notification.application.port.inbound.dlt.model.DiscardNotificationDltMessageCommand
-import me.rgunny.kachi.notification.application.port.inbound.dlt.model.NotificationDltMessageQuery
 import me.rgunny.kachi.notification.domain.NotificationDltMessage
 import me.rgunny.kachi.notification.domain.NotificationDltMessageId
 import me.rgunny.kachi.notification.domain.NotificationDltMessageStatus
@@ -20,27 +19,6 @@ import kotlin.test.assertFailsWith
 
 @DisplayName("NotificationDltMessageAdminService")
 class NotificationDltMessageAdminServiceTest {
-
-    @Test
-    @DisplayName("상태별 DLT 메시지 목록을 조회한다")
-    fun find() = runSuspend {
-        val message = message()
-        val persistence = FakeNotificationDltMessageAdminPersistencePort(listOf(message))
-        val service = NotificationDltMessageAdminService(persistence, CLOCK)
-
-        val result = service.find(
-            NotificationDltMessageQuery(
-                status = NotificationDltMessageStatus.PENDING,
-                batchSize = 10,
-            )
-        )
-
-        assertEquals(NotificationDltMessageStatus.PENDING, persistence.lastStatus)
-        assertEquals(10, persistence.lastBatchSize)
-        assertEquals(1, result.messages.size)
-        assertEquals(message.id, result.messages.single().messageId)
-        assertEquals("java.net.SocketTimeoutException", result.messages.single().exceptionFqcn)
-    }
 
     @Test
     @DisplayName("DLT 메시지 상세를 조회한다")

@@ -6,14 +6,17 @@ import me.rgunny.kachi.notification.application.port.inbound.admin.ResendNotific
 import me.rgunny.kachi.notification.application.port.inbound.dispatch.PublishNotificationDispatchUseCase
 import me.rgunny.kachi.notification.application.port.inbound.dlt.NotificationDltMessageAdminUseCase
 import me.rgunny.kachi.notification.application.port.inbound.backlog.MeasureNotificationBacklogUseCase
+import me.rgunny.kachi.notification.application.port.inbound.dlt.SearchNotificationDltMessagesUseCase
 import me.rgunny.kachi.notification.application.port.inbound.operation.ListNotificationOperationsUseCase
 import me.rgunny.kachi.notification.application.port.inbound.outbox.MeasureNotificationOutboxBacklogUseCase
 import me.rgunny.kachi.notification.application.port.inbound.outbox.NotificationOutboxAdminUseCase
+import me.rgunny.kachi.notification.application.port.inbound.outbox.SearchNotificationOutboxesUseCase
 import me.rgunny.kachi.notification.application.port.inbound.received.ListReceivedNotificationsUseCase
 import me.rgunny.kachi.notification.application.port.inbound.request.RequestNotificationUseCase
 import me.rgunny.kachi.notification.application.port.inbound.resend.ResendNotificationsUseCase
 import me.rgunny.kachi.notification.application.port.inbound.search.SearchNotificationsUseCase
 import me.rgunny.kachi.notification.application.port.outbound.dlt.NotificationDltMessageAdminPersistencePort
+import me.rgunny.kachi.notification.application.port.outbound.dlt.NotificationDltMessageSearchPersistencePort
 import me.rgunny.kachi.notification.application.port.outbound.idempotency.NotificationDeduplicationPort
 import me.rgunny.kachi.notification.application.port.outbound.operation.NotificationOperationPersistencePort
 import me.rgunny.kachi.notification.application.port.outbound.outbox.NotificationDispatchPublisher
@@ -27,6 +30,7 @@ import me.rgunny.kachi.notification.application.port.outbound.notification.Notif
 import me.rgunny.kachi.notification.application.port.outbound.notification.NotificationSearchPersistencePort
 import me.rgunny.kachi.notification.application.port.outbound.notification.ReceivedNotificationPersistencePort
 import me.rgunny.kachi.notification.application.port.outbound.outbox.NotificationOutboxPersistencePort
+import me.rgunny.kachi.notification.application.port.outbound.outbox.NotificationOutboxSearchPersistencePort
 import me.rgunny.kachi.notification.application.service.NotificationAdminService
 import me.rgunny.kachi.notification.application.service.NotificationDltMessageAdminService
 import me.rgunny.kachi.notification.application.service.NotificationOutboxAdminService
@@ -36,8 +40,10 @@ import me.rgunny.kachi.notification.application.service.RequestNotificationPolic
 import me.rgunny.kachi.notification.application.service.RequestNotificationService
 import me.rgunny.kachi.notification.application.service.admin.ResendNotificationService
 import me.rgunny.kachi.notification.application.service.backlog.MeasureNotificationBacklogService
+import me.rgunny.kachi.notification.application.service.dlt.SearchNotificationDltMessagesService
 import me.rgunny.kachi.notification.application.service.outbox.MeasureNotificationOutboxBacklogService
 import me.rgunny.kachi.notification.application.service.operation.ListNotificationOperationsService
+import me.rgunny.kachi.notification.application.service.outbox.SearchNotificationOutboxesService
 import me.rgunny.kachi.notification.application.service.received.ListReceivedNotificationsService
 import me.rgunny.kachi.notification.application.service.resend.ResendNotificationsPolicy
 import me.rgunny.kachi.notification.application.service.resend.ResendNotificationsService
@@ -226,6 +232,20 @@ class NotificationCoreConfig {
         clock: Clock,
     ): NotificationDltMessageAdminUseCase {
         return NotificationDltMessageAdminService(persistencePort, clock)
+    }
+
+    @Bean
+    fun searchNotificationDltMessagesUseCase(
+        searchPersistencePort: NotificationDltMessageSearchPersistencePort,
+    ): SearchNotificationDltMessagesUseCase {
+        return SearchNotificationDltMessagesService(searchPersistencePort)
+    }
+
+    @Bean
+    fun searchNotificationOutboxesUseCase(
+        searchPersistencePort: NotificationOutboxSearchPersistencePort,
+    ): SearchNotificationOutboxesUseCase {
+        return SearchNotificationOutboxesService(searchPersistencePort)
     }
 
     @Bean
