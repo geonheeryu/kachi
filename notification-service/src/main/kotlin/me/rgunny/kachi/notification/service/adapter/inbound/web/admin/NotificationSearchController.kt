@@ -95,10 +95,12 @@ private const val MAX_FAILURE_REASON_LENGTH = 200
  * 값이 비었거나 상태가 아닌데 여러 번 적힌 조건을 거부하는 함수.
  *
  * Spring은 빈 값을 null로 바꾸고 여러 값 가운데 하나만 넘겨, 조건이 빠진 검색이 된다.
+ * 상태는 쉼표로도 나누므로 나뉜 값마다 본다.
  */
 private fun MultiValueMap<String, String>.requireSingleValues() {
     forEach { (name, values) ->
-        require(values.none { it.isNullOrBlank() }) { "$name must not be blank" }
+        val elements = if (name == STATUS) values.flatMap { it.orEmpty().split(",") } else values
+        require(elements.none { it.isNullOrBlank() }) { "$name must not be blank" }
         require(name == STATUS || values.size == 1) { "$name must appear once" }
     }
 }

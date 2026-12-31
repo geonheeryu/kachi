@@ -120,6 +120,15 @@ class NotificationSearchControllerTest : AdminApiTestBase() {
         assertEquals(emptyList(), useCase.queries)
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = ["DEAD,", ",", "DEAD,,SENT", "DEAD, "])
+    @DisplayName("쉼표로 나눈 상태 가운데 빈 값이 있으면 400을 돌려준다")
+    fun rejectBlankStatusElement(status: String) {
+        search(HttpStatus.BAD_REQUEST, *PERIOD, "status" to status)
+
+        assertEquals(emptyList(), useCase.queries)
+    }
+
     @Test
     @DisplayName("상태가 아닌 조건을 여러 번 적으면 400을 돌려준다")
     fun rejectRepeatedCondition() {
