@@ -64,7 +64,7 @@ class AdminPersistenceAdapterIntegrationTest : PersistenceAdapterIntegrationTest
     }
 
     @Test
-    @DisplayName("로그인 아이디와 비밀번호를 바꿔도 같은 행에 저장한다")
+    @DisplayName("바꾼 로그인 정보와 오른 버전을 함께 저장한다")
     fun changeLogin() {
         val saved = admin("kachi-ops").attempt(now)
         adminPersistenceAdapter.save(saved)
@@ -77,6 +77,7 @@ class AdminPersistenceAdapterIntegrationTest : PersistenceAdapterIntegrationTest
         assertEquals(saved.id, found.id)
         assertEquals("kachi-admin", found.loginId.value)
         assertEquals("{bcrypt}second", found.passwordHash.value)
+        assertEquals(1, found.loginVersion)
         assertEquals(0, found.attemptCount)
     }
 

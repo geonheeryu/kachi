@@ -28,6 +28,9 @@ class AdminJpaEntity(
     @Column(name = "password_hash", nullable = false, length = 255)
     val passwordHash: String,
 
+    @Column(name = "login_version", nullable = false)
+    val loginVersion: Int,
+
     @Column(name = "attempt_count", nullable = false)
     val attemptCount: Int,
 
@@ -41,6 +44,7 @@ class AdminJpaEntity(
                 id = admin.id.value,
                 loginId = admin.loginId.value,
                 passwordHash = admin.passwordHash.value,
+                loginVersion = admin.loginVersion,
                 attemptCount = admin.attemptCount,
                 lockedUntil = admin.lockedUntil
             )
@@ -52,6 +56,7 @@ class AdminJpaEntity(
             id = UserId.of(id),
             loginId = AdminLoginId.of(loginId),
             passwordHash = PasswordHash.of(passwordHash),
+            loginVersion = loginVersion,
             attemptCount = attemptCount,
             lockedUntil = lockedUntil
         )

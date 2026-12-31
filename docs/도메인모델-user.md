@@ -141,22 +141,24 @@ _Aggregate Root_
 - `id`: `UserId` 관리자 식별자. 채널 바인딩, 알림의 수신자, 토큰의 subject에 쓴다
 - `loginId`: `AdminLoginId` 로그인 아이디 - Natural ID
 - `passwordHash`: `PasswordHash` 비밀번호의 해시
+- `loginVersion`: 로그인 정보의 버전. 0에서 시작한다
 - `attemptCount`: 마지막 성공이나 거부 뒤에 로그인을 시도한 횟수. 길이가 범위를 벗어나 비밀번호를 비교하지 않은 시도도 센다
 - `lockedUntil`: 로그인 거부가 끝나는 시각. `attemptCount`가 10일 때만 있다
 
 #### 행위(Behaviors)
 
-- `static create(loginId, passwordHash)`: 새 식별자와 시도 횟수 0으로 만든다
+- `static create(loginId, passwordHash)`: 새 식별자, 버전 0, 시도 횟수 0으로 만든다
 - `static restore(...)`: 저장소 snapshot을 복원한다
 - `attempt(now)`: 비밀번호를 확인하기 전에 시도 한 번을 센다. 열 번째 시도이면 거부도 시작한다
 - `succeed()`: 비밀번호가 맞았다. 횟수와 거부를 지운다
-- `changeLogin(loginId, passwordHash)`: 로그인 아이디와 해시를 바꾸고 횟수와 거부를 지운다
+- `changeLogin(loginId, passwordHash)`: 로그인 아이디와 해시를 바꾸고 버전을 1 올린다. 횟수와 거부를 지운다
 - `isLocked(now)`: 로그인을 거부하는 중인지 답한다
 
 #### 규칙(Rules)
 
 - 관리자는 한 명이다. 저장소 제약으로 방어한다.
 - 설정의 로그인 아이디나 비밀번호를 바꿔도 식별자와 채널 바인딩은 유지한다.
+- 로그인 시도와 성공은 로그인 정보의 버전을 바꾸지 않는다.
 - 로그인 아이디가 다르거나 로그인을 거부하는 중이면 비밀번호를 비교하지 않는다 (application 계층에서 강제한다).
 - 10번 이어서 실패하면 15분 동안 로그인을 거부한다.
 - 거부하는 동안에는 시도를 셀 수 없다.
