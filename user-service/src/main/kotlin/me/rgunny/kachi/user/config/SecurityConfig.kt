@@ -69,6 +69,10 @@ class SecurityConfig {
                     .hasAuthority(ServiceCaller.GATEWAY.authority)
                     .requestMatchers(HttpMethod.POST, ApiPaths.V1_INTERNAL_ADMIN_LOGIN)
                     .hasAuthority(ServiceCaller.GATEWAY.authority)
+                    .requestMatchers(HttpMethod.POST, ApiPaths.V1_INTERNAL_ADMIN_TOKEN_REFRESH)
+                    .hasAuthority(ServiceCaller.GATEWAY.authority)
+                    .requestMatchers(HttpMethod.POST, ApiPaths.V1_INTERNAL_ADMIN_LOGOUT)
+                    .hasAuthority(ServiceCaller.GATEWAY.authority)
                     .anyRequest().denyAll()
             }
             .addFilterBefore(

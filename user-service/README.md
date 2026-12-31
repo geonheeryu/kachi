@@ -187,6 +187,8 @@ internal API는 `/api/v1/internal/**`이며 서비스 토큰을 `X-Internal-Toke
 | `POST /internal/auth/token/refresh` | gateway |
 | `POST /internal/auth/logout` | gateway |
 | `POST /internal/auth/admin/login` | gateway |
+| `POST /internal/auth/admin/token/refresh` | gateway |
+| `POST /internal/auth/admin/logout` | gateway |
 
 토큰이 없거나 모르는 값이면 `401 SERVICE_TOKEN_REQUIRED`, 호출자에게 허락되지 않은 API면 `403 SERVICE_CALLER_NOT_ALLOWED`다.
 응답은 모두 `{ "success", "data", "error" }`로 감싼다.
@@ -252,10 +254,26 @@ X-Internal-Token: {서비스 토큰}
 }
 ```
 
-응답의 `data`에는 `accessToken`과 `accessTokenExpiresAt`만 온다. 만료되면 다시 로그인한다. 로그인할 때 refresh token을 저장하므로 Redis가 떠 있어야 한다.
+응답의 `data`는 위 교환의 응답과 같은 네 항목이다. 로그인할 때 refresh token을 저장하므로 Redis가 떠 있어야 한다.
 
 - 아이디나 비밀번호가 맞지 않으면 `401 ADMIN_LOGIN_FAILED`다.
 - 이어서 실패해 [로그인이 거부된 동안](../docs/도메인모델-user.md)에는 맞는 비밀번호에도 같은 401로 답한다.
+
+관리자의 토큰 재발급과 로그아웃:
+
+```http
+POST /api/v1/internal/auth/admin/token/refresh
+POST /api/v1/internal/auth/admin/logout
+X-Internal-Token: {서비스 토큰}
+```
+
+```json
+{
+  "refreshToken": "..."
+}
+```
+
+재발급의 응답은 로그인과 같다. 관리자의 refresh token은 이 두 API로만 재발급하고 폐기한다. 사용자의 로그아웃 API는 관리자의 토큰에도 200으로 답하지만 폐기하지 않는다.
 
 로컬에서는 스크립트로 관리자의 access token을 받는다(`jq` 필요). `KACHI_ADMIN_LOGIN_ID`, `KACHI_ADMIN_PASSWORD`, `KACHI_SERVICE_TOKEN_GATEWAY`를 셸, `.env.local`, `.env` 순서로 찾는다.
 
@@ -468,7 +486,7 @@ Schema 변경은 Flyway migration으로 관리하고, JPA `ddl-auto`는 `validat
 
 ### 관리자 계정
 
-기동할 때 관리자를 설정에 맞춘다. 관리자가 없으면 만들고, 로그인 아이디나 비밀번호가 저장된 것과 다르면 설정의 값으로 바꾼다. 바꿔도 관리자의 식별자와 채널 주소는 그대로다. 로그인 아이디나 비밀번호가 비어 있거나 형식에 맞지 않으면 기동하지 않는다.
+기동할 때 관리자를 설정에 맞춘다. 관리자가 없으면 만들고, 로그인 아이디나 비밀번호가 저장된 것과 다르면 설정의 값으로 바꾼다. 바꿔도 관리자의 식별자와 채널 주소는 그대로이고, 그 전에 발급한 refresh token으로는 재발급할 수 없다. 로그인 아이디나 비밀번호가 비어 있거나 형식에 맞지 않으면 기동하지 않는다.
 
 설정은 user-service를 모두 내린 뒤 바꾼다. 설정이 다른 인스턴스가 함께 떠 있으면 나중에 뜬 인스턴스의 값이 저장된다.
 

@@ -22,6 +22,8 @@ object ApiPaths {
     const val INTERNAL_TOKEN_REFRESH = "/internal/auth/token/refresh"
     const val INTERNAL_LOGOUT = "/internal/auth/logout"
     const val INTERNAL_ADMIN_LOGIN = "/internal/auth/admin/login"
+    const val INTERNAL_ADMIN_TOKEN_REFRESH = "/internal/auth/admin/token/refresh"
+    const val INTERNAL_ADMIN_LOGOUT = "/internal/auth/admin/logout"
     const val INTERNAL_ANY = "/internal/**"
 
     const val V1_ME = "${ApiVersions.V1_PATH_PREFIX}$ME"
@@ -39,6 +41,8 @@ object ApiPaths {
     const val V1_INTERNAL_TOKEN_REFRESH = "${ApiVersions.V1_PATH_PREFIX}$INTERNAL_TOKEN_REFRESH"
     const val V1_INTERNAL_LOGOUT = "${ApiVersions.V1_PATH_PREFIX}$INTERNAL_LOGOUT"
     const val V1_INTERNAL_ADMIN_LOGIN = "${ApiVersions.V1_PATH_PREFIX}$INTERNAL_ADMIN_LOGIN"
+    const val V1_INTERNAL_ADMIN_TOKEN_REFRESH = "${ApiVersions.V1_PATH_PREFIX}$INTERNAL_ADMIN_TOKEN_REFRESH"
+    const val V1_INTERNAL_ADMIN_LOGOUT = "${ApiVersions.V1_PATH_PREFIX}$INTERNAL_ADMIN_LOGOUT"
     const val ALL_VERSIONS_ME_ANY = "${ApiVersions.PATH_ROOT}*$ME_ANY"
     const val ALL_VERSIONS_INTERNAL_ANY = "${ApiVersions.PATH_ROOT}*$INTERNAL_ANY"
 }
