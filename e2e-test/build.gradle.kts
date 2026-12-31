@@ -6,7 +6,7 @@ plugins {
     id("io.spring.dependency-management")
 }
 
-description = "서비스 일곱 개를 컨테이너로 띄워 수집 -> story 조립 -> 요약 -> 라우팅 -> 발송 사이클을 끝까지 확인하는 e2e 테스트"
+description = "서비스 여덟 개를 컨테이너로 띄워 수집 -> story 조립 -> 요약 -> 라우팅 -> 발송 사이클을 끝까지 확인하는 e2e 테스트"
 
 java {
     toolchain {
@@ -16,6 +16,7 @@ java {
 
 // 실행할 서비스 모듈. 이 모듈은 각 모듈의 bootJar만 소비하고, 어느 모듈도 이 모듈에 의존하지 않는다.
 val serviceModules = listOf(
+    "gateway",
     "user-service",
     "collector-service",
     "story-service",
@@ -53,7 +54,7 @@ tasks.jar { enabled = false }
 tasks.test { enabled = false }
 
 tasks.register<Test>("e2eTest") {
-    description = "서비스 컨테이너 일곱 개로 수집부터 발송까지 전체 사이클을 돈다. Docker가 필요하다."
+    description = "서비스 컨테이너 여덟 개로 수집부터 발송까지 전체 사이클을 돈다. Docker가 필요하다."
     group = "verification"
     testClassesDirs = sourceSets.test.get().output.classesDirs
     classpath = sourceSets.test.get().runtimeClasspath

@@ -67,9 +67,12 @@ access token이 끝나기 전에 refresh token으로 새 토큰을 받아 세션
 
 ## 실행
 
-`KACHI_SERVICE_TOKEN_GATEWAY`와 `GATEWAY_REDIS_PASSWORD`를 export한 셸에서 실행한다.
+`.env.local`에 `KACHI_SERVICE_TOKEN_GATEWAY`와 `GATEWAY_REDIS_PASSWORD`가 있어야 한다. 넣는 명령은 [user-intervention.md](../docs/user-intervention.md) 1번에 있다.
 
 ```bash
 ./scripts/infra.sh redis start
-SPRING_PROFILES_ACTIVE=local ./gradlew :gateway:bootRun
+./scripts/app.sh user-service start
+./scripts/app.sh gateway start
 ```
+
+user-service에 필요한 것은 [user-service README](../user-service/README.md)에 있다.

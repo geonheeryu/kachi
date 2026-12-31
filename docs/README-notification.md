@@ -175,7 +175,7 @@ core에는 `NotificationSender` 포트(`supports(channel)`, `send`)만 둔다. v
 | 도메인·유스케이스 | fake 포트, 고정 Clock | 상태 전이 가드, 재시도 판정, claim 경합과 늦은 결과의 분기 |
 | adapter 통합 | Testcontainers MongoDB replica set, MySQL, Redis | 조건부 update의 원자성, 트랜잭션 롤백, unique index, TTL |
 | 경계 계약 | Testcontainers Kafka | 실제 broker에서 소비해 발행하기까지의 계약, 모르는 스키마 버전의 DLT |
-| e2e | bootJar 컨테이너 7개 | 기사 수집부터 발송 완료까지, 프로세스 사이의 타이밍 |
+| e2e | bootJar 컨테이너 8개 | 기사 수집부터 발송 완료까지, 프로세스 사이의 타이밍 |
 
 인프라가 없으면 건너뛰지 않고 실패한다. 통합 테스트도 운영과 같은 unique index를 만든다.
 

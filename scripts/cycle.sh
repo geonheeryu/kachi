@@ -43,25 +43,26 @@ PROMETHEUS_URL="http://localhost:9094"
 GRAFANA_URL="http://localhost:3000"
 
 # user-service 다음에 띄우는 서비스.
-# collector·ai·routing·worker는 user-service를 호출하고, story-service와 notification-service는 호출하지 않는다.
-FOLLOWERS=(collector-service story-service ai-service notification-routing notification-service notification-worker)
+# gateway·collector·ai·routing·worker는 user-service를 호출하고, story-service와 notification-service는 호출하지 않는다.
+FOLLOWERS=(gateway collector-service story-service ai-service notification-routing notification-service notification-worker)
 
 usage() {
   cat <<'USAGE'
 Usage: ./scripts/cycle.sh <start|stop|status|reset>
 
   start   TEI(tei-embedding tei-reranker) -> 인프라(mysql redis mongo kafka qdrant)
-          -> Mongo index -> exporter 넷 -> prometheus -> user-service -> 나머지 6개 -> grafana 순으로 띄운다.
+          -> Mongo index -> exporter 넷 -> prometheus -> user-service -> 나머지 7개 -> grafana 순으로 띄운다.
           health 확인에 실패한 서비스가 있으면 grafana를 띄우지 않고 실패한다.
-  stop    observability를 먼저 내리고 서비스 7개, 인프라, TEI를 내린다.
+  stop    observability를 먼저 내리고 서비스 8개, 인프라, TEI를 내린다.
   status  서비스, 인프라, TEI, observability 상태를 본다.
-  reset   observability를 먼저 내리고 서비스 7개를 내린 뒤 mysql·redis·mongo·kafka·qdrant의 컨테이너와 데이터 volume을 지운다.
+  reset   observability를 먼저 내리고 서비스 8개를 내린 뒤 mysql·redis·mongo·kafka·qdrant의 컨테이너와 데이터 volume을 지운다.
           TEI 가중치(kachi_tei-data)와 observability의 volume은 남는다. 다음 start가 스키마·시드·인덱스·컬렉션·topic을 다시 만든다.
 
   TEI는 첫 기동에 모델 가중치를 내려받는다. volume kachi_tei-data가 없으면 TEI를 띄우지 않고 실패한다.
   첫 기동은 './scripts/infra.sh tei start'로 따로 한다(docs/user-intervention.md 3번).
   TEI 주소는 story-service와 같은 KACHI_STORY_TEI_EMBEDDING_BASE_URL·KACHI_STORY_TEI_RERANKER_BASE_URL로 준다.
 
+  브라우저로 접속하는 주소는 http://localhost:8088(gateway)이다.
   Grafana는 http://localhost:3000, Prometheus는 http://localhost:9094에서 본다.
   stop 뒤에 시계열을 보려면 './scripts/infra.sh prometheus start'로 prometheus만 띄운다.
 
@@ -198,6 +199,7 @@ start() {
     "$APP" "$service" start || return 1
   done
   local unhealthy=0
+  wait_for_health "http://localhost:8089" gateway || unhealthy=1
   wait_for_health "http://localhost:8082" collector-service || unhealthy=1
   wait_for_health "http://localhost:8087" story-service || unhealthy=1
   wait_for_health "http://localhost:8083" ai-service || unhealthy=1

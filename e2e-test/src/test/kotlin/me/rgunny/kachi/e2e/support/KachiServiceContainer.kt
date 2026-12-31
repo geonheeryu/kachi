@@ -11,17 +11,14 @@ import java.nio.file.Path
 import java.time.Duration
 
 /**
- * 서비스 모듈의 bootJar를 JDK 컨테이너에 복사해 실행한다.
- *
- * 이미지를 빌드하지 않는다. jar 경로는 Gradle `e2eTest` task가 `kachi.e2e.jar.<module>` 시스템 프로퍼티로 넘긴다.
- * 프로파일은 `local`이고 인프라 주소와 토글은 env로 덮는다. 기동 완료는 `/actuator/health` 200으로 본다.
- * 컨테이너 로그는 `e2e.<module>` 로거로 흘려 실패 시 원인을 볼 수 있게 한다.
+ * 서비스 모듈의 bootJar를 실행하는 JDK 컨테이너.
  */
 class KachiServiceContainer(
     val module: String,
     val port: Int,
     network: Network,
-    environment: Map<String, String>
+    environment: Map<String, String>,
+    private val managementPort: Int = port
 ) : GenericContainer<KachiServiceContainer>(BASE_IMAGE) {
 
     init {
@@ -35,11 +32,11 @@ class KachiServiceContainer(
         environment.forEach { (name, value) -> withEnv(name, value) }
         withNetwork(network)
         withNetworkAliases(module)
-        withExposedPorts(port)
+        withExposedPorts(*setOf(port, managementPort).toTypedArray())
         withLogConsumer(Slf4jLogConsumer(LoggerFactory.getLogger("e2e.$module")).withSeparateOutputStreams())
         waitingFor(
             Wait.forHttp("/actuator/health")
-                .forPort(port)
+                .forPort(managementPort)
                 .forStatusCode(200)
                 .withStartupTimeout(STARTUP_TIMEOUT)
         )
@@ -62,7 +59,7 @@ class KachiServiceContainer(
         // 로컬 개발 JDK(`.sdkmanrc`의 Corretto 21)와 같은 배포판. Corretto는 JRE 이미지를 내지 않아 headless JDK가 가장 작다.
         const val BASE_IMAGE = "amazoncorretto:21-al2023-headless"
         const val JAR_PATH = "/app/app.jar"
-        // 함께 뜨는 JVM 여섯 개가 CPU를 나눠 쓴다. JIT 단계를 낮추고 힙을 제한해 기동을 앞당긴다.
+        // 함께 뜨는 JVM들의 기동을 앞당기는 JIT 단계와 힙 제한
         val JVM_OPTIONS = arrayOf("-Xmx512m", "-XX:TieredStopAtLevel=1", "-Dspring.jmx.enabled=false")
         val STARTUP_TIMEOUT: Duration = Duration.ofMinutes(4)
 

@@ -53,7 +53,7 @@ class KachiInfrastructure : AutoCloseable {
         .withEnv("USER_SERVICE_REDIS_PASSWORD", USER_SERVICE_REDIS_PASSWORD)
         .withEnv("NOTIFICATION_SERVICE_REDIS_PASSWORD", NOTIFICATION_SERVICE_REDIS_PASSWORD)
         .withEnv("NOTIFICATION_WORKER_REDIS_PASSWORD", NOTIFICATION_WORKER_REDIS_PASSWORD)
-        // redisKeys와 redisPermission의 redis-cli가 읽는 비밀번호
+        // 컨테이너 안의 redis-cli가 읽는 비밀번호
         .withEnv("REDISCLI_AUTH", REDIS_PASSWORD)
         .withExposedPorts(REDIS_PORT)
         .withNetwork(network)
@@ -111,6 +111,14 @@ class KachiInfrastructure : AutoCloseable {
         return result.stdout.lines().filter { it.isNotBlank() }
     }
 
+    /** 로그인 세션의 access token 만료 시각을 지난 시각으로 바꾸는 함수. */
+    fun expireAccessToken(sessionId: String) {
+        val replaced = redis.execInContainer("redis-cli", "EVAL", EXPIRE_ACCESS_TOKEN_SCRIPT, "1", loginSessionKey(sessionId)).stdout.trim()
+        check(replaced == "1") { "세션의 만료 시각을 바꾸지 못했다: $replaced" }
+    }
+
+    fun hasLoginSession(sessionId: String): Boolean = redisKeys(loginSessionKey(sessionId)).isNotEmpty()
+
     /** 계정이 그 명령을 실행할 수 있는지 Redis에 묻는 함수(실행할 수 있으면 `OK`, 없으면 까닭). */
     fun redisPermission(account: String, vararg command: String): String {
         return redis.execInContainer("redis-cli", "ACL", "DRYRUN", account, *command).stdout.trim()
@@ -141,6 +149,8 @@ class KachiInfrastructure : AutoCloseable {
         error("Mongo replica set did not elect a primary in 30s")
     }
 
+    private fun loginSessionKey(sessionId: String): String = "gateway:session:sessions:$sessionId"
+
     companion object {
         const val MYSQL_ALIAS = "mysql"
         const val MYSQL_DATABASE = "kachi"
@@ -170,5 +180,11 @@ class KachiInfrastructure : AutoCloseable {
         private const val DATABASE_SCRIPT_PATH = "/docker-entrypoint-initdb.d/notification-databases.sh"
         private const val EXPORTER_SCRIPT_PATH = "/docker-entrypoint-initdb.d/exporter-account.sh"
         private const val REDIS_SCRIPT_PATH = "/usr/local/bin/start-with-accounts.sh"
+        private val EXPIRE_ACCESS_TOKEN_SCRIPT = """
+            local tokens = redis.call('HGET', KEYS[1], 'sessionAttr:loginTokens')
+            local expired, replaced = string.gsub(tokens, '\n[^\n]+\n', '\n1970-01-01T00:00:00Z\n')
+            redis.call('HSET', KEYS[1], 'sessionAttr:loginTokens', expired)
+            return replaced
+        """.trimIndent()
     }
 }
