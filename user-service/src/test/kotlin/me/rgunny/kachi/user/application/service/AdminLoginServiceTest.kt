@@ -49,17 +49,15 @@ class AdminLoginServiceTest {
     @DisplayName("로그인이 실패하면 refresh token을 저장하지 않고, 성공하면 응답한 토큰 하나를 저장한다")
     fun saveRefreshTokenOnlyWhenSucceeded() {
         assertFailsWith<AdminLoginFailedException> { login(password = WRONG_PASSWORD) }
-        assertEquals(0, adminTokens.saved.size)
+        assertEquals(0, adminTokens.tokens.size)
 
         val result = login()
 
         val expiresAt = UserTestFixture.NOW.plus(Admin.LOGIN_DURATION)
-        assertEquals("${admin.id}:$expiresAt", result.refreshToken)
+        val stored = adminTokens.tokens.single()
+        assertEquals("${admin.id}:${stored.id}", result.refreshToken)
         assertEquals(expiresAt, result.refreshTokenExpiresAt)
-        assertEquals(
-            listOf(StoredAdminRefreshToken("refresh-token-id", admin.id, admin.loginVersion, expiresAt)),
-            adminTokens.saved
-        )
+        assertEquals(StoredAdminRefreshToken(stored.id, admin.id, admin.loginVersion, expiresAt), stored)
     }
 
     @Test

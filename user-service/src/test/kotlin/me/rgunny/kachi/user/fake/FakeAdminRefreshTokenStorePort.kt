@@ -5,19 +5,32 @@ import me.rgunny.kachi.user.application.port.outbound.auth.model.StoredAdminRefr
 import me.rgunny.kachi.user.domain.UserId
 
 /**
- * 저장한 토큰을 순서대로 모으는 가짜 관리자 refresh token 저장소.
+ * 메모리 관리자 refresh token 저장소.
  */
 class FakeAdminRefreshTokenStorePort : AdminRefreshTokenStorePort {
 
-    val saved = mutableListOf<StoredAdminRefreshToken>()
+    private val stored = mutableListOf<StoredAdminRefreshToken>()
+
+    val tokens: List<StoredAdminRefreshToken> get() = stored.toList()
 
     override fun save(token: StoredAdminRefreshToken) {
-        saved += token
+        stored += token
     }
 
-    override fun findLoginVersion(adminId: UserId, tokenId: String): Int? = error("토큰을 찾지 않는다")
+    override fun findLoginVersion(adminId: UserId, tokenId: String): Int? = find(adminId, tokenId)?.loginVersion
 
-    override fun rotate(oldTokenId: String, newToken: StoredAdminRefreshToken): Boolean = error("토큰을 바꾸지 않는다")
+    override fun rotate(oldTokenId: String, newToken: StoredAdminRefreshToken): Boolean {
+        val old = find(newToken.adminId, oldTokenId) ?: return false
+        stored -= old
 
-    override fun revoke(adminId: UserId, tokenId: String) = error("토큰을 지우지 않는다")
+        return stored.add(newToken)
+    }
+
+    override fun revoke(adminId: UserId, tokenId: String) {
+        stored.removeAll { it.adminId == adminId && it.id == tokenId }
+    }
+
+    private fun find(adminId: UserId, tokenId: String): StoredAdminRefreshToken? {
+        return stored.find { it.adminId == adminId && it.id == tokenId }
+    }
 }

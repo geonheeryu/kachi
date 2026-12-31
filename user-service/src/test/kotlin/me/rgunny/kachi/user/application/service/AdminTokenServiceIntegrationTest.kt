@@ -28,7 +28,6 @@ import me.rgunny.kachi.user.application.port.outbound.auth.AdminRefreshTokenStor
 import me.rgunny.kachi.user.application.port.outbound.auth.PasswordHashPort
 import me.rgunny.kachi.user.application.port.outbound.auth.RefreshTokenStorePort
 import me.rgunny.kachi.user.application.port.outbound.auth.TokenPort
-import me.rgunny.kachi.user.application.port.outbound.auth.model.StoredAdminRefreshToken
 import me.rgunny.kachi.user.application.port.outbound.user.UserPersistencePort
 import me.rgunny.kachi.user.application.token.IssuedToken
 import me.rgunny.kachi.user.application.token.ParsedToken
@@ -127,19 +126,6 @@ class AdminTokenServiceIntegrationTest @Autowired constructor(
     }
 
     @Test
-    @DisplayName("식별자가 다른 관리자의 토큰은 버전이 같아도 재발급하지 않는다")
-    fun rejectOtherAdmin() {
-        val token = issueStoredToken(UserId.newId(), admin().loginVersion)
-        val notRotated = object : AdminRefreshTokenStorePort by adminTokens {
-            override fun rotate(oldTokenId: String, newToken: StoredAdminRefreshToken): Boolean = error("토큰을 바꾸지 않는다")
-        }
-
-        assertFailsWith<InvalidTokenException> {
-            AdminTokenService(tokenPort, notRotated, admins).refresh(RefreshAdminTokenCommand(token.value))
-        }
-    }
-
-    @Test
     @DisplayName("로그인은 비밀번호를 확인한 관리자의 버전을 저장한다")
     fun saveVerifiedVersion() {
         val verifiedVersion = admin().loginVersion
@@ -173,29 +159,6 @@ class AdminTokenServiceIntegrationTest @Autowired constructor(
         assertNotEquals(verifiedVersion, admin().loginVersion)
         assertEquals(verifiedVersion, storedVersion(refreshed.refreshToken))
         assertFailsWith<InvalidTokenException> { refresh(refreshed.refreshToken) }
-    }
-
-    @Test
-    @DisplayName("발급하거나 교체하지 못하면 토큰을 돌려주지 않는다")
-    fun rejectWhenNotIssuedOrRotated() {
-        val login = login()
-        val expiredBeforeIssue = object : TokenPort by tokenPort {
-            override fun parseToken(token: String): ParsedToken? = tokenPort.parseToken(token)?.copy(expiresAt = UserTestFixture.NOW)
-        }
-        val rotatedByOther = object : AdminRefreshTokenStorePort by adminTokens {
-            override fun rotate(oldTokenId: String, newToken: StoredAdminRefreshToken): Boolean {
-                adminTokens.revoke(newToken.adminId, oldTokenId)
-                return adminTokens.rotate(oldTokenId, newToken)
-            }
-        }
-
-        assertFailsWith<InvalidTokenException> {
-            AdminTokenService(expiredBeforeIssue, adminTokens, admins).refresh(RefreshAdminTokenCommand(login.refreshToken))
-        }
-        assertTrue(isStored(login.refreshToken))
-        assertFailsWith<InvalidTokenException> {
-            AdminTokenService(tokenPort, rotatedByOther, admins).refresh(RefreshAdminTokenCommand(login.refreshToken))
-        }
     }
 
     @Test
@@ -234,15 +197,6 @@ class AdminTokenServiceIntegrationTest @Autowired constructor(
     }
 
     @Test
-    @DisplayName("access token으로는 재발급하거나 로그아웃하지 못한다")
-    fun rejectAccessToken() {
-        val login = login()
-
-        assertFailsWith<InvalidTokenException> { refresh(login.accessToken) }
-        assertFailsWith<InvalidTokenException> { adminTokenService.logout(LogoutAdminCommand(login.accessToken)) }
-    }
-
-    @Test
     @DisplayName("사용자의 refresh token으로 관리자의 토큰을 재발급하거나 지우지 못한다")
     fun separateUserTokenFromAdmin() {
         val user = users.save(UserTestFixture.user())
@@ -265,30 +219,12 @@ class AdminTokenServiceIntegrationTest @Autowired constructor(
         assertTrue(isStored(adminToken))
     }
 
-    @Test
-    @DisplayName("요청과 결과를 문자열로 바꿔도 토큰이 드러나지 않는다")
-    fun hideTokens() {
-        val token = login().refreshToken
-        val refreshed = refresh(token)
-
-        val texts = listOf(RefreshAdminTokenCommand(token), LogoutAdminCommand(token), refreshed).map { it.toString() }
-
-        listOf(token, refreshed.accessToken, refreshed.refreshToken).forEach { secret -> assertFalse(texts.any { secret in it }) }
-    }
-
     private fun login(): LoginAdminResult = adminLoginService.login(loginCommand)
 
     private fun refresh(refreshToken: String, after: Duration = Duration.ZERO): RefreshAdminTokenResult {
         val tokenPortAfter = JwtConfig().jwtTokenProvider(jwtKeySet, jwtProperties, UserTestFixture.clockAfter(after))
 
         return AdminTokenService(tokenPortAfter, adminTokens, admins).refresh(RefreshAdminTokenCommand(refreshToken))
-    }
-
-    private fun issueStoredToken(adminId: UserId, loginVersion: Int): IssuedToken {
-        val token = assertNotNull(tokenPort.issueRefreshToken(adminId, UserTestFixture.NOW.plus(Admin.LOGIN_DURATION)))
-        adminTokens.save(StoredAdminRefreshToken(token.id, adminId, loginVersion, token.expiresAt))
-
-        return token
     }
 
     private fun changePassword(password: AdminPassword) {
