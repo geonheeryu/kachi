@@ -14,12 +14,13 @@ RESULTS = os.path.join(HERE, "results.csv")
 FIELDS = ("name", "label", "articles", "held_out", "hangul", "target", "context", "true_tokens", "system_chars",
           "user_chars", "max_tokens", "status", "prompt_tokens", "completion_tokens", "finish", "seconds", "load",
           "cached_tokens")
+SOURCES = ("probe", "chars", "time", "parallel", "overflow")
 SLOW_AFTER, OUTPUT, MARGIN = 120, 1024, 0.2
 
 
 def collect():
     rows = []
-    for name in ("probe", "chars", "time", "parallel", "overflow"):
+    for name in SOURCES:
         path = f"{STATE}/{name}.jsonl"
         for line in open(path) if os.path.exists(path) else []:
             row = json.loads(line)
@@ -29,6 +30,9 @@ def collect():
             row.update(name=name, prompt_tokens=usage.get("prompt_tokens"), completion_tokens=usage.get("completion_tokens"),
                        cached_tokens=(usage.get("prompt_tokens_details") or {}).get("cached_tokens"))
             rows.append({field: row.get(field) for field in FIELDS})
+    missing = [name for name in SOURCES if not any(row["name"] == name for row in rows)]
+    if missing:
+        sys.exit(f"{STATE}에 읽을 원본이 없음: {', '.join(missing)}. 커밋한 집계로 표를 내려면 --from-csv를 붙임")
     with open(RESULTS, "w", newline="") as out:
         writer = csv.DictWriter(out, FIELDS, lineterminator="\n")
         writer.writeheader()
