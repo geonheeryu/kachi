@@ -157,11 +157,7 @@ class AccessTokenRelayIntegrationTest : GatewayIntegrationTest() {
 
         const val WAITING_REQUESTS = 9
 
-        /**
-         * 적어도 한 요청이 lock을 얻지 못하고 기다리기 시작했음을 보이는 시계 읽기 횟수.
-         *
-         * 요청은 lock을 시도하기 전에 시계를 두 번(기한, 만료 확인) 읽는다.
-         */
+        /** 적어도 한 요청이 lock을 얻지 못하고 기다리기 시작했음을 보이는 시계 읽기 횟수. */
         const val READS_UNTIL_WAITING = WAITING_REQUESTS * 2 + 1
     }
 }
