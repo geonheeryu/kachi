@@ -30,10 +30,6 @@ class NewsPersistenceAdapter(
             .toSet()
     }
 
-    /**
-     * 기사 insert와 outbox insert를 한 트랜잭션에 둔다. 트랜잭션은 replica set 전제다(ADR 017).
-     * 같은 출처·URL의 unique index 충돌은 트랜잭션 전체를 되돌리므로 outbox 행도 남지 않는다.
-     */
     override suspend fun save(news: News, outbox: CollectorOutbox): SaveNewsResult {
         return try {
             transactionalOperator.executeAndAwait {

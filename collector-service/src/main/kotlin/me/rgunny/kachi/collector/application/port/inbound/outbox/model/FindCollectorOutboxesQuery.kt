@@ -4,9 +4,6 @@ import me.rgunny.kachi.collector.domain.outbox.CollectorOutboxStatus
 
 /**
  * outbox 조회 조건.
- *
- * 이 API를 여는 계기가 DEAD 알림이라 기본 상태는 DEAD다.
- * 발행을 켜기 전 밀린 양을 볼 때만 PENDING을 지정한다.
  */
 data class FindCollectorOutboxesQuery(
     val status: CollectorOutboxStatus = DEFAULT_STATUS,

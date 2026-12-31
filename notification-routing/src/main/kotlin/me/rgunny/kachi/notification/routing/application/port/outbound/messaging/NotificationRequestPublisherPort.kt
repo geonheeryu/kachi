@@ -3,10 +3,9 @@ package me.rgunny.kachi.notification.routing.application.port.outbound.messaging
 import me.rgunny.kachi.notification.routing.application.port.outbound.messaging.model.NotificationRequest
 
 /**
- * 알림 요청 1건을 접수 topic으로 발행하는 port.
+ * 알림 요청 1건을 접수 topic으로 발행하는 출력 포트.
  *
- * broker ack까지 기다린 뒤 돌아온다.
- * 실패는 예외로 전파하고 호출자가 같은 요청을 다시 보낼 수 있어야 하므로 구현체는 requestId를 바꾸지 않는다.
+ * 구현은 broker의 ack를 받은 뒤에 돌아와야 한다(먼저 돌아오면 발행하지 못한 요청도 끝난 것으로 저장되어 알림이 유실됨).
  */
 interface NotificationRequestPublisherPort {
 

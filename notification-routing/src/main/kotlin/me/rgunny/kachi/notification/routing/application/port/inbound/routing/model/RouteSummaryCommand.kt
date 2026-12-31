@@ -4,10 +4,6 @@ import java.time.Instant
 
 /**
  * story 요약 버전 1건의 라우팅 입력 모델.
- *
- * keywords는 story에 붙은 canonicalKey 1개 이상이고 원소는 non-blank다.
- * version은 1 이상이고 summaryId, storyId, title은 non-blank이며 sourceNewsCount는 0 이상이다.
- * 본문은 수신자별로 서비스가 렌더링한다.
  */
 data class RouteSummaryCommand(
     val summaryId: String,

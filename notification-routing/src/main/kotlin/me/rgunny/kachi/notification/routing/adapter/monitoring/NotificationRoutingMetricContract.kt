@@ -2,8 +2,6 @@ package me.rgunny.kachi.notification.routing.adapter.monitoring
 
 /**
  * notification-routing이 발행하는 metric의 안정적인 운영 계약.
- *
- * Prometheus/Grafana가 소비하는 이름이므로 배포 설정이나 topic 이름과 독립적으로 유지한다.
  */
 object NotificationRoutingMetricContract {
 
@@ -16,7 +14,7 @@ object NotificationRoutingMetricContract {
         const val ROUTING_RETRY_OLDEST_AGE = "kachi.notification.routing.retry.oldest.age"
     }
 
-    /** 시계열 수를 예측할 수 있도록 허용된 저카디널리티 tag key만 선언한다. */
+    /** 허용한 저카디널리티 tag key. */
     object Tags {
         const val KIND = "kind"
         const val RESULT = "result"

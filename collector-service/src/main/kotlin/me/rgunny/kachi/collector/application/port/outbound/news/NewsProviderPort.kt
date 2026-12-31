@@ -12,9 +12,7 @@ interface NewsProviderPort {
     val source: NewsSource
 
     /**
-     * 기사의 내용이 담긴 발췌문을 주는지.
-     *
-     * `false`인 provider의 발췌문에는 제목과 매체 이름만 있다.
+     * 기사의 내용이 담긴 발췌문을 주는지(`false`면 발췌문에 제목과 매체 이름만 있음).
      */
     val providesExcerpt: Boolean
 

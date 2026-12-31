@@ -1,10 +1,7 @@
 package me.rgunny.kachi.collector.domain
 
 /**
- * 기사 언어.
- *
- * ISO 639 기본 부호(`ko`, `en`)만 갖는다. `en-US`처럼 지역이 붙은 값은 앞부분만 남긴다.
- * provider가 어느 언어의 기사를 주는지는 provider 설정이 정하고, 이 값은 그것을 기사에 옮긴 것이다.
+ * 기사 언어의 ISO 639 기본 부호(`ko`, `en`).
  */
 @JvmInline
 value class NewsLanguage private constructor(

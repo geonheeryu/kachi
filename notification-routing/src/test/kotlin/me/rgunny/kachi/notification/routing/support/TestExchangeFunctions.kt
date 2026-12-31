@@ -12,7 +12,7 @@ import tools.jackson.databind.JsonNode
 import tools.jackson.databind.json.JsonMapper
 
 /**
- * 외부 서비스 호출 adapter 테스트에서 실제 네트워크 없이 응답을 고정하는 ExchangeFunction.
+ * 실제 네트워크 없이 고정한 응답을 돌려주는 ExchangeFunction을 만드는 함수.
  */
 fun jsonExchangeFunction(
     responseBody: String,
@@ -31,8 +31,6 @@ fun jsonExchangeFunction(
 
 /**
  * 고정 응답을 돌려주면서 보낸 요청과 본문, 요청 수를 보관하는 ExchangeFunction.
- *
- * 요청 본문은 mock 요청에 써 넣은 뒤 문자열로 꺼낸다.
  */
 class CapturingExchangeFunction(
     private val body: String,
@@ -44,7 +42,7 @@ class CapturingExchangeFunction(
     var requestCount = 0
         private set
 
-    /** 보낸 요청 본문을 JSON으로 읽은 것. 본문이 없었으면 빈 객체다. */
+    /** 보낸 요청 본문을 JSON으로 읽은 것(본문이 없었으면 빈 객체). */
     val sentBody: JsonNode
         get() = JSON.readTree(sentBodyText.ifBlank { "{}" })
 

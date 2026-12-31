@@ -12,7 +12,7 @@ import org.springframework.web.reactive.function.client.WebClient
 class UserServiceClientConfig {
 
     /**
-     * user-service 내부 API 호출 전용 WebClient를 구성한다.
+     * user-service 내부 API 호출 전용 WebClient를 만드는 함수.
      */
     @Bean
     fun userServiceWebClient(
@@ -26,7 +26,7 @@ class UserServiceClientConfig {
     }
 
     /**
-     * collector-service의 KeywordReaderPort를 user-service 내부 API 기반으로 구현한다.
+     * user-service 내부 API로 활성 키워드를 읽는 KeywordReaderPort 구현을 만드는 함수.
      */
     @Bean
     fun userServiceKeywordReaderAdapter(

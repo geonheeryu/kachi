@@ -26,13 +26,7 @@ import me.rgunny.kachi.notification.routing.domain.RoutingJobStatus
 import me.rgunny.kachi.notification.routing.exception.routing.RoutingJobConflictException
 
 /**
- * 이벤트 1건을 수신자 x 채널마다 알림 요청으로 fan-out해 발행한다.
- *
- * 진행은 페이지의 요청이 모두 발행된 뒤에 저장한다.
- * 키워드가 [RecipientReaderPort.MAX_KEYWORDS]개를 넘는 요약은 한 수신자에게 요청을 여러 번 발행할 수 있고, requestId가 같아 접수 쪽이 거른다.
- * 격리와 기사 제외는 관리자 x 채널 전체를 한 페이지로 발행하고 complete한다.
- * 예외를 잡지 않는다. 발행 실패와 조건부 저장 실패는 그대로 전파되고 job은 마지막으로 저장된 cursor에 남는다.
- * 같은 이벤트가 다시 오면 그 cursor부터 잇고, 다시 발행된 요청은 접수 쪽 requestId 멱등이 거른다.
+ * 이벤트 1건을 수신자 x 채널마다 알림 요청으로 fan-out해 발행하는 유스케이스.
  */
 class RouteNotificationService(
     private val routingJobPersistencePort: RoutingJobPersistencePort,
@@ -43,7 +37,7 @@ class RouteNotificationService(
 ) : RouteSummaryNotificationUseCase, RouteQuarantineNotificationUseCase, RouteExclusionNotificationUseCase {
 
     override suspend fun routeSummary(command: RouteSummaryCommand): RouteNotificationResult {
-        // 1. eventKey당 job 하나. COMPLETED면 다시 라우팅하지 않는다.
+        // 1. eventKey당 job을 하나만 두고, COMPLETED면 다시 라우팅하지 않는다.
         val eventKey = RoutingEventKey.forSummary(command.storyId, command.version)
         val started = findOrStart(eventKey, RoutingJobKind.SUMMARY, command.storyId)
         if (started.status == RoutingJobStatus.COMPLETED) {
@@ -98,7 +92,7 @@ class RouteNotificationService(
         storyId: String,
         renderMessage: () -> String,
     ): RouteNotificationResult {
-        // 1. eventKey당 job 하나. COMPLETED면 다시 라우팅하지 않는다.
+        // 1. eventKey당 job을 하나만 두고, COMPLETED면 다시 라우팅하지 않는다.
         val job = findOrStart(eventKey, kind, storyId)
         if (job.status == RoutingJobStatus.COMPLETED) {
             return result(job, RouteNotificationOutcome.SKIPPED)
@@ -126,16 +120,14 @@ class RouteNotificationService(
         return try {
             routingJobPersistencePort.insert(RoutingJob.start(eventKey, kind, storyId, clock.instant()))
         } catch (exception: RoutingJobConflictException) {
-            // 같은 이벤트를 동시에 받은 다른 인스턴스가 먼저 만들었다. 그 job으로 진행한다.
+            // 같은 이벤트를 동시에 받은 다른 인스턴스가 먼저 만든 job
             routingJobPersistencePort.findByEventKey(eventKey)
                 ?: throw IllegalStateException("routing job conflict but not found. eventKey=$eventKey", exception)
         }
     }
 
     /**
-     * 한 페이지의 요청을 동시에 발행하고 모두 끝나기를 기다린다.
-     *
-     * 하나라도 실패하면 나머지를 취소하고 그 예외를 던진다.
+     * 한 페이지의 요청을 동시에 발행하고 모두 끝나기를 기다리는 함수(하나라도 실패하면 나머지를 취소하고 그 예외를 던짐).
      */
     private suspend fun publishAll(requests: List<NotificationRequest>) {
         coroutineScope {

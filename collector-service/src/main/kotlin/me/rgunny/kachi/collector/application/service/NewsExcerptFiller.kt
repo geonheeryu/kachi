@@ -6,10 +6,7 @@ import me.rgunny.kachi.collector.domain.News
 import org.slf4j.LoggerFactory
 
 /**
- * 제목과 매체 이름만 있는 발췌문을 제목이 같은 기사의 발췌문으로 바꾸는 객체.
- *
- * 수집 실행마다 새로 만든다.
- * 남은 기사마다 timeout을 기다리면 수집 실행이 길어지므로 한 번 실패한 뒤에는 찾지 않는다.
+ * 수집 실행 하나에서 제목과 매체 이름만 있는 발췌문을 제목이 같은 기사의 발췌문으로 바꾸는 객체(한 번 실패한 뒤에는 찾지 않음).
  */
 class NewsExcerptFiller(
     private val newsExcerptPort: NewsExcerptPort?,

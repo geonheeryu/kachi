@@ -51,7 +51,7 @@ class GoogleNewsRssProvider(
         // 2. parseRss(xml)로 RSS item 목록을 만든다.
         val feed = parseRss(xml)
 
-        // 3. 제목·URL·발췌문·발행 시각 중 하나라도 없는 item은 adapter 안에서 제외한다. 도메인 News는 넷을 모두 요구한다.
+        // 3. 제목·URL·발췌문·발행 시각 중 하나라도 없는 item은 adapter 안에서 제외한다.
         val articles = feed.items.mapNotNull { toCollectedArticleOrNull(it) }
 
         // 4. parseRss와 변환에서 뺀 item 수를 센다.
@@ -67,8 +67,7 @@ class GoogleNewsRssProvider(
     }
 
     private fun parseRss(xml: String): GoogleRssFeed {
-        // 1. JDK DocumentBuilderFactory를 만든다.
-        // 2. XXE 방지를 위해 외부 entity, DTD 로딩을 비활성화한다.
+        // 1. 외부 entity와 DTD 로딩을 끈 parser를 만든다(XXE 방지).
         val factory = DocumentBuilderFactory.newInstance().apply {
             isNamespaceAware = false
 
@@ -80,11 +79,11 @@ class GoogleNewsRssProvider(
             isExpandEntityReferences = false
         }
 
-        // 3. XML 문자열을 Document로 파싱한다.
+        // 2. XML 문자열을 Document로 파싱한다.
         val document = factory.newDocumentBuilder()
             .parse(ByteArrayInputStream(xml.toByteArray(Charsets.UTF_8)))
 
-        // 4. <item> 노드를 순회하며 title/link/pubDate/source 값을 읽는다.
+        // 3. <item> 노드를 순회하며 title/link/pubDate/source 값을 읽는다.
         val itemNodes = document.getElementsByTagName("item")
         val items = mutableListOf<GoogleRssItem>()
 
@@ -93,7 +92,7 @@ class GoogleNewsRssProvider(
             val title = item.textContentOf("title") ?: continue
             val link = item.textContentOf("link") ?: continue
 
-            // 5. 필수값 title/link가 없으면 해당 item은 제외한다.
+            // 4. 필수값 title/link가 없으면 해당 item은 제외한다.
             if (title.isBlank() || link.isBlank()) continue
 
             items.add(
@@ -111,11 +110,7 @@ class GoogleNewsRssProvider(
     }
 
     /**
-     * Google RSS item을 application 계층이 사용하는 수집 기사 DTO로 변환하는 함수.
-     *
-     * 발췌문은 RSS description의 평문이다.
-     * 기사 하나면 제목과 매체 이름, 묶인 기사면 관련 제목 목록이 들어 있다.
-     * 언어는 요청에 보낸 `hl` 값이다.
+     * Google RSS item을 수집 기사로 바꾸는 함수(제목·URL·발췌문·발행 시각 중 하나라도 없으면 null).
      */
     private fun toCollectedArticleOrNull(item: GoogleRssItem): CollectedArticle? {
         val title = item.titleWithoutPublisher()
@@ -139,8 +134,6 @@ class GoogleNewsRssProvider(
 
     /**
      * 제목 끝에 Google이 붙인 ` - 매체 이름`을 뗀 제목을 만드는 함수.
-     *
-     * 기사 제목에도 ` - `가 있어 `source`의 매체 이름과 같을 때만 뗀다.
      */
     private fun GoogleRssItem.titleWithoutPublisher(): String {
         val publisher = sourceName?.trim() ?: return title.trim()
@@ -149,7 +142,7 @@ class GoogleNewsRssProvider(
     }
 
     /**
-     * Google RSS pubDate를 Instant로 변환한다. 파싱할 수 없으면 null이고 그 item은 제외된다.
+     * Google RSS pubDate를 Instant로 바꾸는 함수(값이 없거나 파싱할 수 없으면 null).
      */
     private fun parsePublishedAt(pubDate: String?): Instant? {
         if (pubDate.isNullOrBlank()) return null
@@ -160,7 +153,7 @@ class GoogleNewsRssProvider(
     }
 
     /**
-     * XML element에서 첫 번째 tagName 하위 노드의 textContent를 앞뒤 공백 제거 후 반환한다.
+     * 첫 번째 [tagName] 하위 노드의 텍스트를 앞뒤 공백 없이 읽는 함수(없으면 null).
      */
     private fun Element.textContentOf(tagName: String): String? {
         val nodes = getElementsByTagName(tagName)

@@ -1,7 +1,7 @@
 package me.rgunny.kachi.collector.domain
 
 /**
- * 기사 제목. 앞뒤 공백을 지운 원문이며 비어 있을 수 없다.
+ * 앞뒤 공백을 지운 기사 제목.
  */
 @JvmInline
 value class NewsTitle private constructor(

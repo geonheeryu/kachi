@@ -3,7 +3,7 @@ package me.rgunny.kachi.notification.routing.application.port.outbound.messaging
 import me.rgunny.kachi.notification.contract.NotificationChannel
 
 /**
- * 라우팅이 만든 알림 요청 1건. 주소는 싣지 않고 수신자 식별자만 가진다.
+ * 라우팅이 만든 알림 요청 1건(주소 없이 수신자 식별자만 가짐).
  */
 data class NotificationRequest(
     val requestId: String,

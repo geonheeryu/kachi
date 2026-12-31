@@ -23,7 +23,7 @@ import java.util.concurrent.TimeUnit
 class GoogleNewsConfig {
 
     /**
-     * Google News RSS 호출 전용 WebClient를 구성한다.
+     * Google News RSS 호출 전용 WebClient를 만드는 함수.
      */
     @Bean
     @ConditionalOnProperty(
@@ -77,7 +77,7 @@ class GoogleNewsConfig {
     }
 
     /**
-     * Reactor Netty 기반 HTTP client에 연결/응답/read/write timeout을 적용한다.
+     * 연결/응답/read/write timeout을 적용한 Reactor Netty HTTP client를 만드는 함수.
      */
     private fun googleNewsHttpClient(properties: GoogleNewsProperties): HttpClient {
         return HttpClient.create()
@@ -90,16 +90,10 @@ class GoogleNewsConfig {
             }
     }
 
-    /**
-     * 연결 후 응답 body read가 멈췄을 때 대기 시간을 제한한다.
-     */
     private fun readTimeoutHandler(properties: GoogleNewsProperties): ReadTimeoutHandler {
         return ReadTimeoutHandler(properties.readTimeout.toMillis(), TimeUnit.MILLISECONDS)
     }
 
-    /**
-     * 요청 write가 멈췄을 때 대기 시간을 제한한다
-     */
     private fun writeTimeoutHandler(properties: GoogleNewsProperties): WriteTimeoutHandler {
         return WriteTimeoutHandler(properties.writeTimeout.toMillis(), TimeUnit.MILLISECONDS)
     }

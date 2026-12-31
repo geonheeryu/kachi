@@ -7,8 +7,6 @@ import me.rgunny.kachi.collector.domain.NewsSource
 
 /**
  * 받은 키워드를 보관하고 [articles]를 돌려주는 뉴스 provider fake.
- *
- * [failure]를 걸면 그 실패를 던진다.
  */
 class RecordingNewsProviderPort(
     override val source: NewsSource

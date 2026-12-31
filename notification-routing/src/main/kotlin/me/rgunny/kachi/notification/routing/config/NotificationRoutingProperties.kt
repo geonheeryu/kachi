@@ -52,10 +52,7 @@ data class NotificationRoutingProperties(
     }
 
     /**
-     * 같은 레코드를 다시 처리하는 간격.
-     *
-     * 횟수의 상한은 없다.
-     * processingAllowance는 레코드 하나를 한 번 처리하는 시간으로 잡은 여유이며 처리를 멈추는 timeout이 아니다.
+     * 같은 레코드를 다시 처리하는 간격과, 레코드 하나를 한 번 처리하는 시간으로 잡은 여유.
      */
     data class Retry(
         val initialBackoff: Duration,
@@ -73,8 +70,6 @@ data class NotificationRoutingProperties(
 
     /**
      * user-service 클라이언트의 설정.
-     *
-     * data class면 toString에 [token]이 드러난다.
      */
     class UserService(
         val baseUrl: String,

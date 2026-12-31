@@ -12,8 +12,6 @@ import java.time.Duration
 
 /**
  * 수집 실행 결과, provider 호출 결과, adapter가 버린 item 수, 발췌문 조회 결과를 [CollectorMetricContract]대로 기록하는 recorder.
- *
- * 값 1로 처음 생긴 counter 시리즈의 첫 건은 Prometheus `increase()`가 세지 못한다.
  */
 @Component
 class CollectorMetrics(

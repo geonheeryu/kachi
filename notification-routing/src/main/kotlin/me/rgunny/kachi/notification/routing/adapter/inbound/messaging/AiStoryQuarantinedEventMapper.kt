@@ -7,8 +7,6 @@ import me.rgunny.kachi.notification.routing.application.port.inbound.problem.mod
 
 /**
  * story 격리 계약을 routing command로 옮기는 Mapper.
- *
- * schemaVersion이 [AiStoryQuarantinedEvent.CURRENT_SCHEMA_VERSION]이 아니거나 command 규칙을 어기면 IllegalArgumentException을 던진다.
  */
 object AiStoryQuarantinedEventMapper {
 

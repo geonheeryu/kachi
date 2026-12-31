@@ -3,13 +3,7 @@ package me.rgunny.kachi.notification.routing.domain
 import java.time.Instant
 
 /**
- * 이벤트 1건을 라우팅한 기록 Aggregate Root.
- *
- * eventKey가 유일하므로 같은 이벤트를 두 번 받아도 job은 하나다.
- * storyId는 요약이면 요약된 story, 격리면 격리된 story의 id다.
- * COMPLETED면 다시 라우팅하지 않고, STARTED면 cursor부터 이어서 발행한다.
- * cursor는 다음에 읽을 수신자 페이지의 위치이고, STARTED에서 null이면 첫 페이지부터, COMPLETED에서는 항상 null이다.
- * targetCount와 publishedCount는 끝낸 페이지들의 누계이고, publishedCount는 접수 topic으로 발행한 건수다.
+ * 이벤트 1건을 라우팅한 기록 Aggregate Root([cursor]는 다음에 읽을 수신자 페이지의 위치이며 첫 페이지이거나 완료됐으면 null).
  */
 class RoutingJob private constructor(
     val id: RoutingJobId,
@@ -97,10 +91,7 @@ class RoutingJob private constructor(
     }
 
     /**
-     * 한 페이지를 끝내고 다음 페이지 위치로 옮긴다.
-     * RoutingJobStatus: [STARTED --> STARTED]
-     *
-     * cursor는 non-blank이고, delta는 0 이상이며 publishedDelta는 targetDelta 이하다.
+     * 한 페이지를 끝내고 다음 페이지 위치로 옮기는 함수(STARTED -> STARTED).
      */
     fun advance(
         cursor: String,
@@ -125,11 +116,7 @@ class RoutingJob private constructor(
     }
 
     /**
-     * 마지막 페이지의 delta를 더하고 라우팅을 끝낸다.
-     * RoutingJobStatus: [STARTED --> COMPLETED]
-     *
-     * delta는 0 이상이며 publishedDelta는 targetDelta 이하다.
-     * 완료된 job의 cursor는 null이다.
+     * 마지막 페이지의 수를 더하고 라우팅을 끝내는 함수(STARTED -> COMPLETED).
      */
     fun complete(
         targetDelta: Int,

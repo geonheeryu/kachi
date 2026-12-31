@@ -17,7 +17,7 @@ import org.springframework.web.reactive.function.client.WebClient
 import tools.jackson.databind.json.JsonMapper
 
 /**
- * 라우팅 유스케이스와 outbound 어댑터(user-service 클라이언트, 접수 topic publisher)를 조립한다.
+ * 라우팅 유스케이스와 outbound 어댑터(user-service 클라이언트, 접수 topic publisher)를 조립하는 설정.
  */
 @Configuration
 @EnableConfigurationProperties(NotificationRoutingProperties::class)

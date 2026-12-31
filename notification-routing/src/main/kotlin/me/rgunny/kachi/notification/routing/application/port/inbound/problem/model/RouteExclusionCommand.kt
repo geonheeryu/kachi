@@ -2,8 +2,6 @@ package me.rgunny.kachi.notification.routing.application.port.inbound.problem.mo
 
 /**
  * 기사 제외 이벤트 1건의 라우팅 입력 모델.
- *
- * (storyId, cutSeq)가 이벤트 하나를 가리킨다.
  */
 data class RouteExclusionCommand(
     val storyId: String,

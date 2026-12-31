@@ -4,8 +4,6 @@ import me.rgunny.kachi.collector.domain.ProviderFailureReason
 
 /**
  * 뉴스 provider 호출 실패의 에러 코드.
- *
- * 코드마다 수집 실행에 기록할 [failureReason]이 하나씩 대응한다.
  */
 enum class NewsProviderErrorCode(
     override val code: String,

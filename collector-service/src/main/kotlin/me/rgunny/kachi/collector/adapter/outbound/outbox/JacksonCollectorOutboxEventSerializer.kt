@@ -11,8 +11,6 @@ import tools.jackson.databind.json.JsonMapper
 
 /**
  * application 이벤트를 계약 객체로 옮긴 뒤 JSON으로 쓰는 serializer.
- *
- * 계약 객체로 한 번 옮기는 이유는 payload 형식을 application 모델에서 떼어 두기 위해서다.
  */
 @Component
 class JacksonCollectorOutboxEventSerializer(

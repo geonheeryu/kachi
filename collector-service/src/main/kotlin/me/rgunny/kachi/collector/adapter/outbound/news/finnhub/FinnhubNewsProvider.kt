@@ -58,7 +58,7 @@ class FinnhubNewsProvider(
     }
 
     /**
-     * 제목·URL·발췌문·발행 시각 중 하나라도 없는 item은 제외한다. 도메인 News는 넷을 모두 요구한다.
+     * Finnhub item을 수집 기사로 바꾸는 함수(제목·URL·발췌문·발행 시각 중 하나라도 없으면 null).
      */
     private fun toCollectedArticleOrNull(item: FinnhubNewsItem): CollectedArticle? {
         val title = item.headline.orEmpty().trim()
@@ -81,7 +81,7 @@ class FinnhubNewsProvider(
     }
 
     /**
-     * Finnhub datetime은 UNIX timestamp 초 단위다. 값이 없거나 epoch 이전이면 null이고 그 item은 제외된다.
+     * 초 단위 UNIX timestamp인 [datetime]을 Instant로 바꾸는 함수(값이 없거나 음수면 null).
      */
     private fun parsePublishedAt(datetime: Long?): Instant? {
         if (datetime == null || datetime < 0) return null

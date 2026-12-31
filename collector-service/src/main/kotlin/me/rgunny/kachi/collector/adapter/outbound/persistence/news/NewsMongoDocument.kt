@@ -9,7 +9,7 @@ import org.springframework.data.mongodb.core.index.CompoundIndex
 import org.springframework.data.mongodb.core.mapping.Document
 
 /**
- * `news` 컬렉션 문서. 도메인 `News`와 1:1이고 `urlHash`는 정규화 URL의 해시다.
+ * `news` 컬렉션에 저장하는 기사 한 건의 MongoDB Document.
  */
 @Document(collection = "news")
 @CompoundIndex(

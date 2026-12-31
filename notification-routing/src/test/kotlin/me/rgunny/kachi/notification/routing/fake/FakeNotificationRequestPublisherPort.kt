@@ -4,10 +4,7 @@ import me.rgunny.kachi.notification.routing.application.port.outbound.messaging.
 import me.rgunny.kachi.notification.routing.application.port.outbound.messaging.model.NotificationRequest
 
 /**
- * 발행한 요청을 기록하는 publisher.
- *
- * failAt번째(0부터) 발행에서 예외를 던져 중간 실패를 흉내 낸다.
- * onPublish는 발행을 기록한 뒤 불리며, 발행 도중 다른 인스턴스가 저장소를 바꾸는 상황을 만든다.
+ * 발행한 요청을 기록하는 publisher([failAt]번째 발행은 실패하며 0부터 셈).
  */
 class FakeNotificationRequestPublisherPort : NotificationRequestPublisherPort {
     val published = mutableListOf<NotificationRequest>()

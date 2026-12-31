@@ -3,7 +3,7 @@ package me.rgunny.kachi.notification.routing.application.port.outbound.recipient
 import me.rgunny.kachi.notification.contract.NotificationChannel
 
 /**
- * 수신자 1명의 채널 1개. recipientId는 사용자 id이며 주소는 갖지 않는다.
+ * 수신자 1명의 채널 1개(주소는 갖지 않음).
  */
 data class Recipient(
     val recipientId: String,

@@ -18,8 +18,6 @@ class MongoIndexes(
 
     /**
      * 모듈의 모든 document에 선언한 index를 만들고 끝날 때까지 기다리는 함수.
-     *
-     * reactive 자동 index 생성은 비동기라 끝난 시점을 알 수 없다.
      */
     fun createDeclared() {
         val mappingContext = mongoTemplate.converter.mappingContext

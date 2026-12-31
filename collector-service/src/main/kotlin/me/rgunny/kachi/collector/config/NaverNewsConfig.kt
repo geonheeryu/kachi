@@ -133,8 +133,6 @@ class NaverNewsConfig {
 
     /**
      * Naver 설정이 잘못되면 기동을 실패시키는 함수.
-     *
-     * credential이 없으면 모든 호출이 실패한다.
      */
     private fun validateProperties(properties: NaverNewsProperties) {
         require(properties.clientId.isNotBlank()) { "Naver News provider clientId is required" }
@@ -167,7 +165,7 @@ class NaverNewsConfig {
     }
 
     /**
-     * Reactor Netty 기반 HTTP client에 연결/응답/read/write timeout을 적용한다.
+     * 연결/응답/read/write timeout을 적용한 Reactor Netty HTTP client를 만드는 함수.
      */
     private fun naverNewsHttpClient(properties: NaverNewsProperties): HttpClient {
         return HttpClient.create()
@@ -180,16 +178,10 @@ class NaverNewsConfig {
             }
     }
 
-    /**
-     * 연결 후 응답 body read가 멈췄을 때 대기 시간을 제한한다.
-     */
     private fun readTimeoutHandler(properties: NaverNewsProperties): ReadTimeoutHandler {
         return ReadTimeoutHandler(properties.readTimeout.toMillis(), TimeUnit.MILLISECONDS)
     }
 
-    /**
-     * 요청 write가 멈췄을 때 대기 시간을 제한한다.
-     */
     private fun writeTimeoutHandler(properties: NaverNewsProperties): WriteTimeoutHandler {
         return WriteTimeoutHandler(properties.writeTimeout.toMillis(), TimeUnit.MILLISECONDS)
     }

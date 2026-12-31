@@ -9,8 +9,6 @@ import org.springframework.stereotype.Component
 
 /**
  * 요청 수가 제한된 provider가 지난 실행에서 부르지 못한 키워드부터 부르게 하는 규칙.
- *
- * cursor를 읽거나 쓰지 못해도 수집은 처음 키워드부터 계속한다.
  */
 @Component
 class ProviderKeywordRotation(
@@ -19,8 +17,6 @@ class ProviderKeywordRotation(
 
     /**
      * [keywords]를 값 순으로 놓고 cursor부터 한 바퀴 도는 순서로 만드는 함수.
-     *
-     * cursor의 키워드가 없어졌으면 그다음 키워드부터 시작한다.
      */
     suspend fun order(source: NewsSource, keywords: List<CollectedKeyword>): List<CollectedKeyword> {
         val sorted = keywords.sortedBy { it.value }

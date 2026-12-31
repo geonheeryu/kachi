@@ -1,10 +1,7 @@
 package me.rgunny.kachi.notification.routing.application.service
 
 /**
- * RoutingJob eventKey를 만든다.
- *
- * 요약은 `{storyId}:{version}`, 격리는 `qrt:{quarantineId}`, 기사 제외는 `exc:{storyId}:{cutSeq}`다.
- * 접두가 없으면 version과 cutSeq가 같은 요약과 제외의 키가 겹친다.
+ * 이벤트 종류마다 서로 겹치지 않는 RoutingJob eventKey를 만드는 객체.
  */
 object RoutingEventKey {
 

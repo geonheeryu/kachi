@@ -17,7 +17,7 @@ import kotlin.test.assertNull
 class CollectorOutboxTest {
     private val now = CollectorTestFixture.NOW
     private val later = now.plus(Duration.ofSeconds(30))
-    // 전이 결과만 보는 테스트라 backoff를 결정적으로 두려고 jitter를 끈다. jitter 자체는 CollectorOutboxRetryPolicyTest가 본다.
+    // 다음 차례 시각을 단언할 수 있게 jitter를 끈 정책
     private val retryPolicy = CollectorOutboxRetryPolicy(
         baseDelay = Duration.ofSeconds(1),
         maxDelay = Duration.ofMinutes(1),
