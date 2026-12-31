@@ -80,6 +80,9 @@ kachi:
       backlog:
         fixed-delay: PT30S
         initial-delay: PT15S
+    resend:
+      # 한 수신자의 100건이 다 나가는 시간(간격의 99배)이 멈춘 알림의 알람 기준(5분)보다 짧은 값
+      publish-interval: PT2S
     backlog:
       fixed-delay: PT30S
       initial-delay: PT15S

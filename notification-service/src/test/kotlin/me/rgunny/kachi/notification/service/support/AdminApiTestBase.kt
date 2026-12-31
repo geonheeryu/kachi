@@ -49,6 +49,14 @@ abstract class AdminApiTestBase {
             .send(expected, token)
     }
 
+    protected fun post(path: String, body: String, expected: HttpStatus, token: String = adminToken()): JsonNode {
+        return webTestClient.post()
+            .uri(path)
+            .contentType(MediaType.APPLICATION_JSON)
+            .bodyValue(body)
+            .send(expected, token)
+    }
+
     protected fun get(path: String, expected: HttpStatus, vararg parameters: Pair<String, String>): JsonNode {
         return webTestClient.get()
             .uri { builder ->

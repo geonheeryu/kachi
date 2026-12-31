@@ -15,6 +15,7 @@ import java.time.Instant
 class NotificationStore(mongoUri: String, database: String) : AutoCloseable {
     private val client: MongoClient = MongoClients.create(mongoUri)
     private val notifications = client.getDatabase(database).getCollection(COLLECTION)
+    private val outboxes = client.getDatabase(database).getCollection(OUTBOX_COLLECTION)
     private val dltMessages = client.getDatabase(database).getCollection(DLT_COLLECTION)
 
     fun statusOf(requestId: String): String? {
@@ -76,12 +77,19 @@ class NotificationStore(mongoUri: String, database: String) : AutoCloseable {
         return notifications.countDocuments(Filters.regex("requestId", "^${Regex.escape(requestIdPrefix)}"))
     }
 
+    /** 알림의 발송 이벤트를 발행할 수 있게 되는 시각. */
+    fun publishableAt(notificationId: String): Instant {
+        val outbox = outboxes.find(Filters.eq("notificationId", notificationId)).toList().single()
+        return outbox.getDate("nextRetryAt").toInstant()
+    }
+
     override fun close() {
         client.close()
     }
 
     companion object {
         const val COLLECTION = "notifications"
+        const val OUTBOX_COLLECTION = "notification_outboxes"
         const val DLT_COLLECTION = "notification_dlt_messages"
         const val STATUS_SENT = "SENT"
         const val STATUS_SUPPRESSED = "SUPPRESSED"
