@@ -10,22 +10,17 @@ import me.rgunny.kachi.ai.application.port.inbound.story.model.ApplyStoryMergeCo
 import me.rgunny.kachi.ai.domain.keyword.AiKeyword
 import me.rgunny.kachi.ai.domain.story.StoryId
 import me.rgunny.kachi.ai.fake.InMemoryStoryStore
-import me.rgunny.kachi.ai.fake.RecordingSummarizeStoryUseCase
 import me.rgunny.kachi.ai.fixture.AiTestFixture
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
-import java.time.Duration
 import java.util.UUID
 
 @DisplayName("ApplyStoryMergeService")
 class ApplyStoryMergeServiceTest {
 
     private val store = InMemoryStoryStore()
-    private val summarizer = RecordingSummarizeStoryUseCase()
     private val service = ApplyStoryMergeService(
         aiStoryPersistencePort = store,
-        summarizeStoryUseCase = summarizer,
-        policy = AiTestFixture.storySummaryPolicy(minNewArticles = 3),
         clock = AiTestFixture.CLOCK
     )
 
@@ -56,34 +51,6 @@ class ApplyStoryMergeServiceTest {
         assertEquals(2, absorbing.pendingCount)
         assertEquals(listOf(AiKeyword.of("NVIDIA"), AiKeyword.of("tesla")), absorbing.keywords)
         assertEquals(AiTestFixture.STORY_ID, store.articles.getValue(newsId(1)).storyId)
-    }
-
-    @Test
-    @DisplayName("옮긴 뒤 미요약이 임계에 닿으면 그 자리에서 요약한다")
-    fun triggerSummaryAfterMerge() = runBlocking {
-        var absorbing = AiTestFixture.aiStory()
-        absorbing = absorbing.accept(listOf(AiKeyword.of("NVIDIA")), 2, AiTestFixture.NOW, AiTestFixture.NOW)
-        store.stories[AiTestFixture.STORY_ID] = absorbing
-        store.stories[AiTestFixture.OTHER_STORY_ID] = AiTestFixture.aiStory(storyId = AiTestFixture.OTHER_STORY_ID)
-
-        service.apply(command)
-
-        assertEquals(listOf(AiTestFixture.STORY_ID), summarizer.commands.map { it.storyId })
-    }
-
-    @Test
-    @DisplayName("흡수한 story의 마지막 버전에서 최소 간격이 지나지 않으면 옮긴 뒤에도 요약하지 않는다")
-    fun waitForIntervalAfterMerge() = runBlocking {
-        store.stories[AiTestFixture.STORY_ID] = AiTestFixture.aiStory()
-            .summarized(1, null, AiTestFixture.NOW.minus(Duration.ofMinutes(29)))
-            .accept(listOf(AiKeyword.of("NVIDIA")), 2, AiTestFixture.NOW, AiTestFixture.NOW)
-            .accept(listOf(AiKeyword.of("NVIDIA")), 3, AiTestFixture.NOW, AiTestFixture.NOW)
-        store.stories[AiTestFixture.OTHER_STORY_ID] = AiTestFixture.aiStory(storyId = AiTestFixture.OTHER_STORY_ID)
-
-        service.apply(command)
-
-        assertEquals(3, store.stories.getValue(AiTestFixture.STORY_ID).pendingCount)
-        assertTrue(summarizer.commands.isEmpty())
     }
 
     @Test

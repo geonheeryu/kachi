@@ -18,7 +18,7 @@ import org.springframework.util.backoff.ExponentialBackOff
  * story 이벤트를 읽는 listener 전용 Kafka runtime 설정.
  *
  * 메시지 자체의 결함은 즉시 DLT로 보내고 offset을 커밋한다.
- * LLM·저장소·경합 실패는 상한 없는 backoff로 같은 offset을 다시 처리하며, 메시지는 DLT로 빠지지 않고 lag로 쌓인다.
+ * 저장소·경합 실패는 상한 없는 backoff로 같은 offset을 다시 처리하며, 메시지는 DLT로 빠지지 않고 lag로 쌓인다.
  * offset은 레코드마다 커밋한다.
  */
 @Configuration

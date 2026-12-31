@@ -4,32 +4,26 @@ import java.time.Instant
 import java.time.Clock
 import me.rgunny.kachi.ai.application.exception.StoryRecordConflictException
 import me.rgunny.kachi.ai.application.port.inbound.story.RecordStoryArticleUseCase
-import me.rgunny.kachi.ai.application.port.inbound.story.SummarizeStoryUseCase
 import me.rgunny.kachi.ai.application.port.inbound.story.model.RecordStoryArticleCommand
 import me.rgunny.kachi.ai.application.port.inbound.story.model.RecordStoryArticleResult
-import me.rgunny.kachi.ai.application.port.inbound.story.model.SummarizeStoryCommand
-import me.rgunny.kachi.ai.application.port.inbound.story.model.SummarizeStoryResult
 import me.rgunny.kachi.ai.application.port.outbound.story.AiStoryArticlePersistencePort
 import me.rgunny.kachi.ai.application.port.outbound.story.AiStoryPersistencePort
 import me.rgunny.kachi.ai.application.port.outbound.story.model.RecordStoryArticleOutcome
 import me.rgunny.kachi.ai.domain.story.AiStory
 import me.rgunny.kachi.ai.domain.story.AiStoryArticle
 import me.rgunny.kachi.ai.domain.story.StoryId
-import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
 
 /**
- * story에 붙은 기사를 사본으로 기록하고, 즉시 트리거를 충족하면 그 자리에서 요약까지 실행하는 유스케이스.
+ * story에 붙은 기사를 사본으로 기록하는 유스케이스.
  *
  * 흡수된 story로 온 늦은 기사는 흡수한 story로 귀속을 옮겨 기록한다.
- * 같은 기사의 재전달은 newsId unique가 걸러내고, 그때도 트리거는 다시 평가한다(요약 직전에 끊긴 앞선 기록의 이어받기).
+ * 같은 기사의 재전달은 newsId unique가 걸러낸다.
  */
 @Service
 class RecordStoryArticleService(
     private val aiStoryPersistencePort: AiStoryPersistencePort,
     private val aiStoryArticlePersistencePort: AiStoryArticlePersistencePort,
-    private val summarizeStoryUseCase: SummarizeStoryUseCase,
-    private val policy: StorySummaryPolicy,
     private val clock: Clock
 ) : RecordStoryArticleUseCase {
 
@@ -47,12 +41,7 @@ class RecordStoryArticleService(
                 RecordStoryArticleOutcome.STORY_CHANGED -> return@repeat
             }
 
-            return RecordStoryArticleResult(
-                storyId = targetStoryId,
-                replayed = replayed,
-                // 저장된 값과 다를 수 있는 재전달 기사의 repeated(저장된 자신의 제목과 같음)
-                summary = if (article.repeated && !replayed) null else summarizeIfTriggered(targetStoryId)
-            )
+            return RecordStoryArticleResult(storyId = targetStoryId, replayed = replayed)
         }
 
         throw StoryRecordConflictException(storyId = command.storyId, attempts = MAX_CAS_ATTEMPTS)
@@ -121,26 +110,6 @@ class RecordStoryArticleService(
         }
     }
 
-    /**
-     * 기록 후 상태를 다시 읽어 즉시 트리거를 충족하면 그 자리에서 요약하는 함수.
-     *
-     * 트리거를 충족하지 않으면 null을 돌려준다.
-     */
-    private suspend fun summarizeIfTriggered(storyId: StoryId): SummarizeStoryResult? {
-        val story = aiStoryPersistencePort.findByStoryId(storyId) ?: return null
-        if (!policy.requiresImmediateSummary(story, Instant.now(clock))) {
-            return null
-        }
-
-        log.info(
-            "Story summary triggered by pending articles: storyId={}, pending={}",
-            story.storyId.value,
-            story.pendingCount
-        )
-
-        return summarizeStoryUseCase.summarize(SummarizeStoryCommand(storyId = story.storyId))
-    }
-
     private suspend fun articleOf(
         command: RecordStoryArticleCommand,
         story: AiStory?,
@@ -165,8 +134,6 @@ class RecordStoryArticleService(
     }
 
     private companion object {
-        val log = LoggerFactory.getLogger(RecordStoryArticleService::class.java)
-
         /** CAS 경합 재시도 상한. */
         const val MAX_CAS_ATTEMPTS = 3
     }

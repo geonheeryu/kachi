@@ -7,7 +7,7 @@ import org.springframework.boot.context.properties.ConfigurationProperties
  * story 이벤트 consumer 설정.
  *
  * [maxPollRecords]는 poll 한 번에 받는 레코드 수다.
- * 한 poll의 처리 시간(즉시 트리거의 LLM 호출 포함)과 [Retry]의 `max-backoff`를 합쳐 `max.poll.interval.ms` 안에 들어야 한다.
+ * 한 poll의 처리 시간과 [Retry]의 `max-backoff`를 합쳐 `max.poll.interval.ms` 안에 들어야 한다.
  * [Retry]는 같은 offset을 다시 처리하는 간격이며 상한 횟수는 없다.
  */
 @ConfigurationProperties(prefix = StoryEventConsumerProperties.PREFIX)

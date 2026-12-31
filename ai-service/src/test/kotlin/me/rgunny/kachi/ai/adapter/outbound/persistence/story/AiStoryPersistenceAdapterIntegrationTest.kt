@@ -1,7 +1,6 @@
 package me.rgunny.kachi.ai.adapter.outbound.persistence.story
 
 import java.time.Duration
-import java.time.Instant
 import java.util.UUID
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -9,13 +8,9 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlinx.coroutines.runBlocking
 import me.rgunny.kachi.ai.adapter.outbound.persistence.PersistenceAdapterIntegrationTest
-import me.rgunny.kachi.ai.adapter.outbound.persistence.quarantine.StoryQuarantineMongoDocument
-import me.rgunny.kachi.ai.adapter.outbound.persistence.quarantine.StoryQuarantinePersistenceAdapter
 import me.rgunny.kachi.ai.application.port.outbound.story.model.RecordStoryArticleOutcome
-import me.rgunny.kachi.ai.application.port.outbound.story.model.SummaryDueCondition
 import me.rgunny.kachi.ai.domain.keyword.AiKeyword
 import me.rgunny.kachi.ai.domain.story.AiStory
-import me.rgunny.kachi.ai.domain.story.StoryId
 import me.rgunny.kachi.ai.domain.story.StoryTitleKey
 import me.rgunny.kachi.ai.fixture.AiTestFixture
 import me.rgunny.kachi.ai.support.MongoIndexes
@@ -37,9 +32,6 @@ class AiStoryPersistenceAdapterIntegrationTest : PersistenceAdapterIntegrationTe
     private lateinit var articleAdapter: AiStoryArticlePersistenceAdapter
 
     @Autowired
-    private lateinit var quarantineAdapter: StoryQuarantinePersistenceAdapter
-
-    @Autowired
     private lateinit var mongoTemplate: ReactiveMongoTemplate
 
     private val now = AiTestFixture.NOW
@@ -48,7 +40,6 @@ class AiStoryPersistenceAdapterIntegrationTest : PersistenceAdapterIntegrationTe
     fun cleanUp() {
         mongoTemplate.remove(Query(), AiStoryMongoDocument::class.java).block()
         mongoTemplate.remove(Query(), AiStoryArticleMongoDocument::class.java).block()
-        mongoTemplate.remove(Query(), StoryQuarantineMongoDocument::class.java).block()
     }
 
     private fun newsId(index: Int): UUID = UUID.fromString("018f0000-0000-7000-8000-00000000050$index")
@@ -164,8 +155,8 @@ class AiStoryPersistenceAdapterIntegrationTest : PersistenceAdapterIntegrationTe
     }
 
     @Nested
-    @DisplayName("update()와 findSummaryDue()")
-    inner class DueQuery {
+    @DisplayName("update()")
+    inner class Update {
 
         @Test
         @DisplayName("version이 기대값일 때만 갱신한다")
@@ -179,95 +170,6 @@ class AiStoryPersistenceAdapterIntegrationTest : PersistenceAdapterIntegrationTe
             assertEquals(1, storyAdapter.findByStoryId(AiTestFixture.STORY_ID)?.latestVersion)
             assertEquals(story.keywords, storyAdapter.findByStoryId(story.storyId)?.summarizedKeywords)
         }
-
-        @Test
-        @DisplayName("버전이 없는 story는 첫 미요약 기사의 시각으로 찾는다")
-        fun findFirstVersionDue() = runBlocking {
-            saveStory(1, attachedMinutesAgo = 10)
-            saveStory(2, attachedMinutesAgo = 9)
-
-            assertEquals(listOf(storyId(1)), findDue())
-        }
-
-        @Test
-        @DisplayName("버전이 있는 story는 마지막 버전의 시각으로 찾는다")
-        fun findNextVersionDue() = runBlocking {
-            saveSummarizedStory(1, versionMinutesAgo = 60, pending = 1)
-            saveSummarizedStory(2, versionMinutesAgo = 59, pending = 1)
-
-            assertEquals(listOf(storyId(1)), findDue())
-        }
-
-        @Test
-        @DisplayName("미요약 기사가 충분히 쌓인 story는 더 이르게 찾는다")
-        fun findFullStoryDue() = runBlocking {
-            saveSummarizedStory(1, versionMinutesAgo = 30, pending = 3)
-            saveSummarizedStory(2, versionMinutesAgo = 30, pending = 2)
-            saveSummarizedStory(3, versionMinutesAgo = 29, pending = 3)
-
-            assertEquals(listOf(storyId(1)), findDue())
-        }
-
-        @Test
-        @DisplayName("미요약 기사가 없거나 흡수된 story는 찾지 않는다")
-        fun skipStoryWithoutPending() = runBlocking {
-            saveSummarizedStory(1, versionMinutesAgo = 120, pending = 0)
-            storyAdapter.save(AiStory.trackMerged(storyId(2), storyId(1), minutesAgo(120)))
-
-            assertEquals(emptyList(), findDue())
-        }
-
-        @Test
-        @DisplayName("더 오래된 격리 story가 limit만큼 있어도 격리되지 않은 story를 돌려준다")
-        fun excludeQuarantinedStories() = runBlocking {
-            val quarantined = listOf(StoryId.of(newsId(1)), StoryId.of(newsId(2)))
-            quarantined.forEach { storyId ->
-                storyAdapter.save(AiTestFixture.aiStory(storyId = storyId, attachedAt = now.minus(Duration.ofHours(5))))
-                quarantineAdapter.save(AiTestFixture.storyQuarantine(storyId = storyId, consecutiveFailures = 3))
-            }
-            // 임계치에 못 미친 story
-            val trackingId = StoryId.of(newsId(3))
-            storyAdapter.save(AiTestFixture.aiStory(storyId = trackingId, attachedAt = now.minus(Duration.ofHours(3))))
-            quarantineAdapter.save(AiTestFixture.storyQuarantine(storyId = trackingId, consecutiveFailures = 1))
-            // 격리가 해제된 story
-            val releasedId = StoryId.of(newsId(4))
-            storyAdapter.save(AiTestFixture.aiStory(storyId = releasedId, attachedAt = now.minus(Duration.ofHours(2))))
-            quarantineAdapter.save(
-                AiTestFixture.storyQuarantine(storyId = releasedId, consecutiveFailures = 3).release(now)
-            )
-
-            assertEquals(listOf(trackingId, releasedId), findDue(limit = quarantined.size))
-        }
-
-        private suspend fun findDue(limit: Int = 10): List<StoryId> {
-            val condition = SummaryDueCondition(
-                firstWaitedSince = minutesAgo(10),
-                waitedSince = minutesAgo(60),
-                fullSince = minutesAgo(30),
-                minNewArticles = 3
-            )
-
-            return storyAdapter.findSummaryDue(condition, limit).map { it.storyId }
-        }
-
-        private suspend fun saveStory(index: Int, attachedMinutesAgo: Long) {
-            storyAdapter.save(AiTestFixture.aiStory(storyId = storyId(index), attachedAt = minutesAgo(attachedMinutesAgo)))
-        }
-
-        /** 버전을 하나 만든 뒤 미요약 기사 [pending]건이 붙은 story를 저장하는 함수. */
-        private suspend fun saveSummarizedStory(index: Int, versionMinutesAgo: Long, pending: Int) {
-            val summarized = AiTestFixture.aiStory(storyId = storyId(index), attachedAt = minutesAgo(180))
-                .summarized(1, null, minutesAgo(versionMinutesAgo))
-            val story = (1..pending).fold(summarized) { story, count ->
-                story.accept(listOf(AiKeyword.of("NVIDIA")), count + 1, now, now)
-            }
-
-            storyAdapter.save(story)
-        }
-
-        private fun storyId(index: Int): StoryId = StoryId.of(newsId(index))
-
-        private fun minutesAgo(minutes: Long): Instant = now.minus(Duration.ofMinutes(minutes))
     }
 
     @Nested

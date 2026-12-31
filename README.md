@@ -35,7 +35,7 @@ Kachi는 사용자가 등록한 관심 키워드를 기준으로 뉴스와 시�
 | `user-service` | Kotlin | Spring MVC | MySQL | 사용자 인증, 사용자 상태, 키워드 구독, 채널 바인딩 관리 |
 | `collector-service` | Kotlin | WebFlux | MongoDB | 뉴스/시장 데이터 수집 |
 | `story-service` | Kotlin | WebFlux | MongoDB, Qdrant | 기사를 같은 사건 단위 story로 조립, story 이벤트 발행 |
-| `ai-service` | Kotlin | WebFlux | MongoDB | 키워드 확장, story 요약 |
+| `ai-service` | Kotlin | WebFlux | MongoDB | 키워드 확장, story 기사 사본 |
 | `notification-service` | Kotlin | WebFlux | MySQL, MongoDB, Redis, Kafka | 알림 요청 접수, outbox 발행, Slack/Discord/Telegram 발송 |
 | `history-service` | Java | Spring Batch | MySQL | 사용자 활동/알림/요약 이력 적재 및 통계 집계 |
 
@@ -48,7 +48,7 @@ user-service
   └─ 키워드 구독·채널 바인딩 등록/관리
       -> collector-service: 활성 키워드 조회(HTTP internal) 후 뉴스 수집, `collector.news.collected` 발행
           -> story-service: 기사를 같은 사건 단위 story로 조립, `story.article.attached`·`story.merged` 발행
-              -> ai-service: story 이벤트를 받아 LLM으로 요약 버전 생성, `ai.summary.created`·`ai.story.quarantined` 발행
+              -> ai-service: story 이벤트를 받아 story와 기사의 사본 기록
                   -> notification-routing: 구독 수신자·관리자 x 채널로 fan-out해 `notification.requested` 발행
                       -> notification-service: 알림 접수, outbox 발행
                           -> notification-worker: Slack/Discord/Telegram 발송
@@ -71,7 +71,7 @@ user-service
 | `user-service` | 사용자, canonical 키워드·구독, 채널 바인딩(암호화 주소, Telegram 연결 링크), 활성 키워드·구독·바인딩 internal API, OAuth2/JWT, refresh token, MySQL/Redis 저장소 구현 | [user-service README](./user-service/README.md) |
 | `collector-service` | 뉴스 도메인, Google/Naver/Finnhub provider, user-service 키워드 조회, MongoDB 저장, scheduler/운영 API 실행 진입점, 기사 outbox 기록과 relay의 `collector.news.collected` 발행(`collector-contract` 모듈) 구현 | [collector-service README](./collector-service/README.md) |
 | `story-service` | story·기사 사본·판정 기록 도메인, TEI 임베딩·판정기 adapter와 서킷, Qdrant gRPC 후보 색인, `collector.news.collected` 소비와 2단계 판정 조립, 닫기·병합·색인 정리 주기 작업, 조회·병합·분리·색인 재구축·outbox 운영 API, outbox relay의 `story.article.attached`/`story.merged` 발행(`story-contract` 모듈) 구현 | [story-service README](./story-service/README.md) |
-| `ai-service` | story 요약 구현: `story.article.attached`/`story.merged` 소비, story·기사 사본, `(storyId, version)` 요약 버전, 미요약 수 즉시 트리거와 대기 상한 tick, story 격리, 요약/분리 요청/격리 이벤트 outbox 기록과 relay의 `ai.summary.created`/`ai.story.split-requested`/`ai.story.quarantined` Kafka 발행(`ai-contract` 모듈). 공통: 키워드 확장과 AiRun 실행 기록, 용도별 후보 모델(enum)과 모델 단위 서킷·cooldown·hold, 순차 failover, 실패의 책임·지속 분류와 전 후보 합의 격리, 코드에 둔 프롬프트 버전, `src/realTest` 실호출 검증, story 요약·격리·outbox와 LLM 모델 상태·reset·probe의 운영 API | [ai-service README](./ai-service/README.md) | [ai-service README](./ai-service/README.md) |
+| `ai-service` | `story.article.attached`/`story.merged` 소비, story·기사 사본, 요약/분리 요청/격리 이벤트 outbox와 relay의 `ai.summary.created`/`ai.story.split-requested`/`ai.story.quarantined` Kafka 발행(`ai-contract` 모듈). 공통: 키워드 확장과 AiRun 실행 기록, 용도별 후보 모델(enum)과 모델 단위 서킷·cooldown·hold, 순차 failover, 실패의 책임·지속 분류, 코드에 둔 프롬프트 버전, `src/realTest` 실호출 검증, story 요약 조회와 격리·outbox, LLM 모델 상태·reset·probe의 운영 API | [ai-service README](./ai-service/README.md) |
 | `notification-service` | notification-routing/core/service/worker/contract 모듈 구성, `ai.summary.created`·`ai.story.quarantined` 소비와 구독 수신자 x 채널 fan-out(`notification.requested` 발행, storyId·version 멱등과 진행 커서), 요청 접수, MongoDB outbox, Kafka dispatch 발행, worker dispatch, mock/Slack/Discord/Telegram sender, retry/DLT 영속화와 운영 조회/폐기, stale PUBLISHING/PROCESSING 회수, DEAD 운영 조회/수동 복구 구현 | [notification 종합 문서](./docs/README-notification.md) |
 | `history-service` | 미구현 | - |
 

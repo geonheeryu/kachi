@@ -8,7 +8,7 @@ import me.rgunny.kachi.ai.domain.llm.LlmFailureAttribution
  *
  * [failure]는 대표 실패다. 후보 여럿을 거쳤으면 마지막 실제 호출의 실패이고, [attempts]에 실제 호출로 끝난 실패가 순서대로 있다.
  * 차단은 호출이 아니므로 [attempts]에 들어가지 않는다.
- * 소비처는 예외 타입이 아니라 이 값들로 실패 원인 기록, 격리 카운트, 조기 중단을 판단한다.
+ * 소비처는 예외 타입이 아니라 이 값들로 실패를 판단한다.
  */
 class LlmProviderException(
     val failure: LlmFailure,

@@ -1,11 +1,11 @@
 # ai-service
 
-LLM 기반 키워드 확장과 story 요약을 담당하는 서비스다.
+LLM 기반 키워드 확장을 실행하고 story 요약에 쓸 기사를 모으는 서비스다.
 
 구현된 흐름은 둘이다.
 
 - 활성 키워드 또는 요청 키워드 기준 관련 검색어를 생성하는 키워드 확장
-- `story-service`가 발행한 story 이벤트를 받아 story 단위로 버전을 쌓는 story 요약([story 요약](#story-요약))
+- `story-service`가 발행한 story 이벤트를 받아 story와 기사의 사본을 기록하는 소비([story 이벤트 소비](#story-이벤트-소비))
 
 ## 설계 기준
 
@@ -23,7 +23,7 @@ Scheduler 또는 운영 API
               -> MongoDB
 ```
 
-story 이벤트를 소비해 요약하는 경로는 [story 요약](#story-요약) 절에 있다.
+story 이벤트를 소비하는 경로는 [story 이벤트 소비](#story-이벤트-소비) 절에 있다.
 
 WebFlux와 reactive MongoDB를 쓴다.
 LLM 호출은 외부 I/O가 많고 timeout, retry, rate limit 대응이 필요하므로 MVC보다 WebFlux 구성이 더 적합하다.
@@ -31,76 +31,47 @@ LLM 호출은 외부 I/O가 많고 timeout, retry, rate limit 대응이 필요�
 ## 구현 범위
 
 - `KeywordExpansion`, `StorySummary`, `AiRun` 도메인 모델
-- 키워드 확장, story 요약과 격리, outbox, LLM 모델 상태의 운영 API
+- 키워드 확장, story 요약 조회와 격리, outbox, LLM 모델 상태의 운영 API
 - 단일 인스턴스 기준 중복 실행 방지
 - MongoDB 기반 확장 결과, 요약 결과, 실행 기록 저장
 - LLM provider adapter
 - user-service 활성 키워드 조회 client
-- story 이벤트 소비와 story 요약, story 격리
+- story 이벤트 소비
 - outbox 기반 이벤트 발행
 
 ## Scheduler
 
-스케줄러 실행 진입점은 두 가지다.
-
-| 대상 | 설정 prefix | 기본 주기 | 기본 활성화 |
-| --- | --- | --- | --- |
-| 키워드 확장 | `kachi.ai.scheduler.keyword-expansion` | 24h | `false` |
-| story 요약 | `kachi.ai.scheduler.story-summary` | 5m | `true` |
-
-story 요약 scheduler는 요약할 때가 된 story만 한 tick에 `max-stories-per-tick`(기본 20)개까지 요약한다.
-
-local 프로필은 둘 다 켠다. story 요약은 기본값 그대로이고 키워드 확장은 local에서만 켠다.
-test 프로필은 둘 다 끈다.
+키워드 확장은 `kachi.ai.scheduler.keyword-expansion`으로 켠다. 기본 주기는 24h이고 기본값은 `false`다. local 프로필만 켠다.
 
 실행 중인 같은 AI 작업이 있으면 이번 tick은 건너뛰고 로그만 남긴다.
-호출할 수 있는 후보 모델이 없으면 이번 tick의 남은 story를 건너뛰고 다음 tick에 다시 요약한다.
 
-실행 lock의 범위는 키워드 확장과 story 요약이 `CLUSTER`, outbox relay가 `INSTANCE`다. 구현은 in-memory라 단일 인스턴스 전제다.
+실행 lock의 범위는 키워드 확장이 `CLUSTER`, outbox relay가 `INSTANCE`다. 구현은 in-memory라 단일 인스턴스 전제다.
 
-## story 요약
+## story 이벤트 소비
 
-story-service가 발행한 이벤트를 소비해 story와 기사의 사본을 만들고, 사본만 읽어 요약 버전을 쌓는다.
+story-service가 발행한 이벤트를 소비해 story와 기사의 사본을 만든다. 소비자는 LLM을 부르지 않는다.
 
 ```text
 story.article.attached -> StoryArticleAttachedKafkaListener
   -> RecordStoryArticleUseCase: 기사 사본 기록, 미요약 수 증가(새 키워드 없이 같은 제목이 이미 있는 기사는 기록만)
-      -> SummarizeStoryUseCase: 미요약 수가 min-new-articles 이상이고 앞 버전에서 min-interval이 지났으면 그 자리에서 요약
 story.merged -> StoryMergedKafkaListener
   -> ApplyStoryMergeUseCase: 흡수된 story의 미요약 기사와 키워드를 흡수한 story로 이동
-      -> SummarizeStoryUseCase: 옮긴 뒤 같은 조건이면 그 자리에서 요약
-AiStorySummaryScheduler
-  -> SummarizeDueStoriesUseCase: 대기 상한을 넘겼거나, 간격을 기다리는 동안 기사가 모인 story 요약
 ```
-
-요약 시점을 정하는 값은 `kachi.ai.story-summary` 아래에 있다.
-
-| 키 | 뜻 | 기본값 |
-| --- | --- | --- |
-| `min-new-articles` | 미요약 기사가 이 수에 닿으면 대기 상한을 기다리지 않고 요약한다 | `3` |
-| `min-interval` | 한 story의 마지막 버전 뒤 다음 버전을 만들기까지의 최소 간격 | `30m` |
-| `first-max-wait` | 요약이 없는 story가 첫 미요약 기사부터 기다리는 상한 | `10m` |
-| `max-wait` | 요약이 있는 story가 마지막 버전부터 기다리는 상한 | `60m` |
-| `max-articles-per-version` | 한 버전에 싣는 새 기사 수 상한. 오래된 순으로 싣는다 | `50` |
 
 소비 설정은 `kachi.ai.consumer` 아래에 있다.
 
-| 키 | 기본값 | local |
-| --- | --- | --- |
-| `group-id` | `ai-service` | 같음 |
-| `auto-offset-reset` | `earliest` | 같음 |
-| `max-poll-records` | `10` | `1` |
-| `max.poll.interval.ms` (`spring.kafka.consumer.properties`) | Kafka 기본값 | `600000` |
+| 키 | 기본값 |
+| --- | --- |
+| `group-id` | `ai-service` |
+| `auto-offset-reset` | `earliest` |
+| `max-poll-records` | `10` |
 
 읽을 수 없는 메시지는 `ai.story.dlt`로 보낸다.
 그 밖의 실패는 같은 offset을 backoff(1s에서 2배씩 30s까지)로 다시 처리한다.
 
-story 탓 실패가 연속으로 `kachi.ai.story-quarantine.failure-threshold`(기본 3)에 닿으면 그 story를 격리한다.
-격리된 story는 운영자가 해제할 때까지 요약하지 않는다.
-
 ## 이벤트 발행
 
-요약 생성과 격리, 분리 요청은 outbox에 기록되고, relay가 그 행을 Kafka topic으로 내보낸다.
+outbox에 기록된 이벤트는 relay가 Kafka topic으로 내보낸다.
 outbox 행 하나가 레코드 하나다. topic은 행의 eventType이 고르고, value는 기록 시점의 계약 JSON이다.
 key는 storyId다.
 계약 타입은 `ai-contract` 모듈에 있다.
@@ -111,8 +82,7 @@ key는 storyId다.
 | `STORY_SPLIT_REQUESTED` | `ai.story.split-requested` | `AiStorySplitRequestedEvent`(schemaVersion 2) |
 | `STORY_QUARANTINED` | `ai.story.quarantined` | `AiStoryQuarantinedEvent` |
 
-outbox 행은 요약 버전이나 격리 전이와 같은 트랜잭션에서 쓴다. `NO_CHANGE` 버전은 이벤트가 없어 행을 남기지 않는다.
-요약 생성 로그(`Story summary created`)에서 `developmentKind=NO_CHANGE`, `judgedKind=DEVELOPMENT`인 줄이 본문이 같아 `NO_CHANGE`가 된 버전이다.
+outbox 행은 요약 버전이나 격리 전이와 같은 트랜잭션에서 쓴다.
 
 발행 스위치는 둘이다.
 
@@ -165,7 +135,7 @@ env로 덮을 때는 Spring relaxed binding 이름을 쓴다. Ollama가 다른 �
 api-key 검증은 후보에 오른 제공자에만 건다. 정의만 있는 클라우드 제공자 때문에 local이 뜨지 못하면 안 되기 때문이다.
 
 실패는 책임(입력 탓·모델 탓·제공자 탓)과 지속(transient 여부) 두 축으로 가른다. 모델 탓은 그 모델을, 제공자 탓은 그 제공자의 모델 전부를 후보에서 빼고 다음 후보로 간다.
-후보 전부가 입력 탓이라고 합의할 때만 story 격리 카운트가 오른다. 상태는 아래 [API](#api)의 모델 상태 조회로 본다.
+모델 상태는 아래 [API](#api)의 모델 상태 조회로 본다.
 
 ## 제외 범위
 
@@ -296,15 +266,6 @@ GET /api/v1/admin/ai/story-summaries?storyId={storyId}&limit={limit}
 `limit`은 1 이상 100 이하이고 생략하면 20이다.
 응답 항목에는 `version`, `developmentKind`, `newNewsIds`(이 버전에 새로 실린 기사), `sourceNewsCount`(이 버전까지 누적 기사 수)가 들어 있다.
 
-story 요약 tick 수동 실행:
-
-```http
-POST /api/v1/admin/ai/story-summaries/run
-```
-
-scheduler와 같은 설정으로 요약할 때가 된 story를 요약하고 `due`, `created`, `skipped`, `failed`, `aborted`를 돌려준다.
-tick이 이미 돌고 있으면 `409 CONFLICT`, 실행 lock을 확인할 수 없으면 `503 SERVICE_UNAVAILABLE`이다.
-
 story 격리 조회와 해제:
 
 ```http
@@ -380,8 +341,6 @@ server.port=8083
 spring.mongodb.uri=mongodb://localhost:27017/kachi_ai?replicaSet=rs0
 KACHI_USER_SERVICE_BASE_URL=http://localhost:8080
 kachi.ai.scheduler.keyword-expansion.enabled=true
-kachi.ai.scheduler.story-summary.enabled=true
-kachi.ai.consumer.max-poll-records=1
 kachi.ai.llm.uses.*.candidates=[OLLAMA_QWEN3_9B]
 ```
 

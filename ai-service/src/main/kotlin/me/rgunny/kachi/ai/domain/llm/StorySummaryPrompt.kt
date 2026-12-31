@@ -32,7 +32,7 @@ object StorySummaryPrompt : LlmPrompt {
     """.trimIndent()
     override val maxTokens: Int = 1024
 
-    /** 한 번에 싣는 기사 수 상한(설정 max-articles-per-version의 최댓값). */
+    /** 한 번에 싣는 기사 수 상한. */
     const val MAX_ARTICLES = 50
 
     /** 기사 제목의 문자 수 상한. */

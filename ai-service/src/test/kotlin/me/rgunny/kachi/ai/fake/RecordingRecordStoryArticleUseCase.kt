@@ -16,6 +16,6 @@ class RecordingRecordStoryArticleUseCase : RecordStoryArticleUseCase {
         commands += command
         failure?.let { throw it }
 
-        return RecordStoryArticleResult(storyId = command.storyId, replayed = false, summary = null)
+        return RecordStoryArticleResult(storyId = command.storyId, replayed = false)
     }
 }

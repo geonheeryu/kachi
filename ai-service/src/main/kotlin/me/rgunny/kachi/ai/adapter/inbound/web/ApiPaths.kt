@@ -9,7 +9,6 @@ object ApiPaths {
     const val ADMIN_AI_OUTBOXES = "/admin/ai/outboxes"
     const val ADMIN_AI_OUTBOX_RECOVER = "$ADMIN_AI_OUTBOXES/{outboxId}/recover"
     const val ADMIN_AI_STORY_SUMMARIES = "/admin/ai/story-summaries"
-    const val ADMIN_AI_STORY_SUMMARY_RUN = "$ADMIN_AI_STORY_SUMMARIES/run"
     const val ADMIN_AI_STORY_QUARANTINES = "/admin/ai/story-quarantines"
     const val ADMIN_AI_STORY_QUARANTINE_RELEASE = "$ADMIN_AI_STORY_QUARANTINES/{storyId}/release"
 
@@ -21,7 +20,6 @@ object ApiPaths {
     const val V1_ADMIN_AI_OUTBOXES = "${ApiVersions.V1_PATH_PREFIX}$ADMIN_AI_OUTBOXES"
     const val V1_ADMIN_AI_OUTBOX_RECOVER = "${ApiVersions.V1_PATH_PREFIX}$ADMIN_AI_OUTBOX_RECOVER"
     const val V1_ADMIN_AI_STORY_SUMMARIES = "${ApiVersions.V1_PATH_PREFIX}$ADMIN_AI_STORY_SUMMARIES"
-    const val V1_ADMIN_AI_STORY_SUMMARY_RUN = "${ApiVersions.V1_PATH_PREFIX}$ADMIN_AI_STORY_SUMMARY_RUN"
     const val V1_ADMIN_AI_STORY_QUARANTINES = "${ApiVersions.V1_PATH_PREFIX}$ADMIN_AI_STORY_QUARANTINES"
     const val V1_ADMIN_AI_STORY_QUARANTINE_RELEASE =
         "${ApiVersions.V1_PATH_PREFIX}$ADMIN_AI_STORY_QUARANTINE_RELEASE"

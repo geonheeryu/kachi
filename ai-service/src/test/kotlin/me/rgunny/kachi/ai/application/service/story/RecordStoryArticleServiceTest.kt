@@ -1,12 +1,10 @@
 package me.rgunny.kachi.ai.application.service.story
 
-import java.time.Duration
 import java.time.Instant
 import java.util.UUID
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
-import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlinx.coroutines.runBlocking
 import me.rgunny.kachi.ai.application.exception.StoryRecordConflictException
@@ -18,7 +16,6 @@ import me.rgunny.kachi.ai.domain.story.AiStory
 import me.rgunny.kachi.ai.domain.story.AiStoryArticle
 import me.rgunny.kachi.ai.domain.story.StoryId
 import me.rgunny.kachi.ai.fake.InMemoryStoryStore
-import me.rgunny.kachi.ai.fake.RecordingSummarizeStoryUseCase
 import me.rgunny.kachi.ai.fixture.AiTestFixture
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
@@ -27,15 +24,12 @@ import org.junit.jupiter.api.Test
 class RecordStoryArticleServiceTest {
 
     private val store = InMemoryStoryStore()
-    private val summarizer = RecordingSummarizeStoryUseCase()
     private val service = service(store)
 
     private fun service(articlePort: AiStoryArticlePersistencePort): RecordStoryArticleService {
         return RecordStoryArticleService(
             aiStoryPersistencePort = store,
             aiStoryArticlePersistencePort = articlePort,
-            summarizeStoryUseCase = summarizer,
-            policy = AiTestFixture.storySummaryPolicy(minNewArticles = 3),
             clock = AiTestFixture.CLOCK
         )
     }
@@ -73,20 +67,15 @@ class RecordStoryArticleServiceTest {
         assertEquals(AiTestFixture.STORY_ID, result.storyId)
         assertEquals(1, store.stories.getValue(AiTestFixture.STORY_ID).pendingCount)
         assertEquals(COLLECTED_AT, store.articles.values.single().collectedAt)
-        assertNull(result.summary)
-        assertTrue(summarizer.commands.isEmpty())
     }
 
     @Test
-    @DisplayName("이후 기사는 상태를 누적하고 미요약이 임계에 닿으면 그 자리에서 요약한다")
-    fun triggerSummaryAtThreshold() = runBlocking {
+    @DisplayName("이후 기사는 미요약 수와 키워드를 누적한다")
+    fun accumulateArticles() = runBlocking {
         service.record(command(newsId = newsId(1)))
         service.record(command(newsId = newsId(2), articleCount = 2))
-        assertTrue(summarizer.commands.isEmpty())
-
         service.record(command(newsId = newsId(3), articleCount = 3, keywords = listOf("NVIDIA", "GPU")))
 
-        assertEquals(listOf(AiTestFixture.STORY_ID), summarizer.commands.map { it.storyId })
         val story = store.stories.getValue(AiTestFixture.STORY_ID)
         assertEquals(3, story.pendingCount)
         assertEquals(listOf(AiKeyword.of("NVIDIA"), AiKeyword.of("GPU")), story.keywords)
@@ -94,28 +83,15 @@ class RecordStoryArticleServiceTest {
     }
 
     @Test
-    @DisplayName("마지막 버전에서 최소 간격이 지나지 않으면 미요약이 임계에 닿아도 요약하지 않는다")
-    fun waitForIntervalAfterLatestVersion() = runBlocking {
-        store.stories[AiTestFixture.STORY_ID] = AiTestFixture.aiStory()
-            .summarized(1, null, AiTestFixture.NOW.minus(Duration.ofMinutes(29)))
-
-        (1..3).forEach { service.record(command(newsId = newsId(it), articleCount = it + 1)) }
-
-        assertEquals(3, store.stories.getValue(AiTestFixture.STORY_ID).pendingCount)
-        assertTrue(summarizer.commands.isEmpty())
-    }
-
-    @Test
-    @DisplayName("같은 기사의 재전달은 replayed로 끝내되 트리거는 다시 평가한다")
-    fun replayEvaluatesTriggerAgain() = runBlocking {
+    @DisplayName("같은 기사의 재전달은 replayed로 끝낸다")
+    fun replayRecordedArticle() = runBlocking {
         (1..3).forEach { service.record(command(newsId = newsId(it), articleCount = it)) }
-        summarizer.commands.clear()
 
         val result = service.record(command(newsId = newsId(3), articleCount = 3))
 
         assertTrue(result.replayed)
-        assertEquals(1, summarizer.commands.size)
         assertEquals(3, store.articles.size)
+        assertEquals(3, store.stories.getValue(AiTestFixture.STORY_ID).pendingCount)
     }
 
     @Test
@@ -130,18 +106,6 @@ class RecordStoryArticleServiceTest {
         val story = store.stories.getValue(AiTestFixture.STORY_ID)
         assertEquals(1, story.pendingCount)
         assertEquals(2, story.articleCount)
-    }
-
-    @Test
-    @DisplayName("같은 제목의 기사는 미요약이 임계를 넘은 story에 붙어도 요약을 시작하지 않는다")
-    fun repeatedTitleDoesNotTrigger() = runBlocking {
-        (1..3).forEach { service.record(command(newsId = newsId(it), title = "기사 $it", articleCount = it)) }
-        summarizer.commands.clear()
-
-        val result = service.record(command(newsId = newsId(4), title = "기사 1", articleCount = 4))
-
-        assertNull(result.summary)
-        assertTrue(summarizer.commands.isEmpty())
     }
 
     @Test

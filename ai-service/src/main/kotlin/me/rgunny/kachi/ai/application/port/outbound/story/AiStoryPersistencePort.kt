@@ -1,6 +1,5 @@
 package me.rgunny.kachi.ai.application.port.outbound.story
 
-import me.rgunny.kachi.ai.application.port.outbound.story.model.SummaryDueCondition
 import me.rgunny.kachi.ai.domain.story.AiStory
 import me.rgunny.kachi.ai.domain.story.StoryId
 import java.time.Instant
@@ -20,13 +19,6 @@ interface AiStoryPersistencePort {
      * 저장된 version이 [expectedVersion]일 때만 갱신한다.
      */
     suspend fun update(story: AiStory, expectedVersion: Long): Boolean
-
-    /**
-     * 요약할 때가 된 story를 미요약 기사가 오래 기다린 순으로 찾는 함수.
-     *
-     * 흡수되거나 격리된 story는 [condition]에 맞아도 찾지 않는다.
-     */
-    suspend fun findSummaryDue(condition: SummaryDueCondition, limit: Int): List<AiStory>
 
     /**
      * [excluded]에 없는 story에서 요약되지 않은 기사가 붙은 가장 이른 시각(기다리는 기사가 없으면 null)을 찾는 함수.
