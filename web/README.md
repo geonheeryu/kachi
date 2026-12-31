@@ -1,6 +1,6 @@
 # web
 
-사용자가 쓰는 웹 화면이다. React와 TypeScript로 쓰고, 정적 파일로 빌드한다.
+사용자가 쓰는 웹 화면이다. React와 TypeScript로 쓰고, 정적 파일로 빌드해 [gateway](../gateway/README.md)의 jar에 넣는다.
 
 ## 실행
 

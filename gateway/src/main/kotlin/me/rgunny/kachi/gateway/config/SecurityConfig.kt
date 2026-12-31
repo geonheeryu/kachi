@@ -13,7 +13,7 @@ import org.springframework.security.web.SecurityFilterChain
 import org.springframework.security.web.authentication.logout.HttpStatusReturningLogoutSuccessHandler
 
 /**
- * 브라우저의 쓰기 요청에 CSRF token을 요구하고 로그아웃을 받는 설정.
+ * 브라우저가 보내는 요청과 받는 응답의 보안 설정.
  */
 @Configuration
 class SecurityConfig(
@@ -28,6 +28,7 @@ class SecurityConfig(
             // 로그인 세션은 callback만 만들고 Spring Security는 세션에 저장하지 않음
             sessionManagement { sessionCreationPolicy = SessionCreationPolicy.STATELESS }
             csrf { csrfTokenRepository = SessionCsrfTokenRepository() }
+            headers { contentSecurityPolicy { policyDirectives = CONTENT_SECURITY_POLICY } }
             logout {
                 logoutUrl = "/logout"
                 addLogoutHandler(endLoginSessionLogoutHandler)
@@ -37,5 +38,13 @@ class SecurityConfig(
         }
 
         return http.build()
+    }
+
+    private companion object {
+
+        /** 화면이 같은 출처의 파일과 API만 쓰게 하는 정책. */
+        const val CONTENT_SECURITY_POLICY =
+            "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; " +
+                "base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
     }
 }

@@ -20,7 +20,13 @@ dependencyManagement {
     }
 }
 
+val webFiles by configurations.creating {
+    isCanBeConsumed = false
+}
+
 dependencies {
+    webFiles(project(path = ":web", configuration = "webFiles"))
+
     // Kotlin
     implementation("org.jetbrains.kotlin:kotlin-reflect")
 
@@ -39,8 +45,15 @@ dependencies {
     testImplementation("org.jetbrains.kotlin:kotlin-test-junit5")
 }
 
+// 화면 파일을 jar에 넣어 API와 같은 출처에서 제공
+tasks.processResources {
+    from(webFiles) { into("web") }
+}
+
 tasks.withType<Test> {
     useJUnitPlatform()
     // 테스트의 Redis 컨테이너를 띄우는 스크립트
     inputs.file(rootProject.file("infra/redis/start-with-accounts.sh"))
+    // 화면의 주소를 gateway의 경로와 비교하는 테스트의 입력
+    inputs.file(rootProject.file("web/src/app/router.tsx"))
 }

@@ -19,6 +19,22 @@ val sources = fileTree(projectDir) {
     exclude("node_modules", "dist", "build", "test-results", "playwright-report")
 }
 
+// 서비스의 비밀 값을 뺀, npm과 화면의 시험이 읽는 환경변수
+val npmEnvironment = System.getenv().filterKeys { name ->
+    name.uppercase() in setOf(
+        "PATH", "HOME", "USER", "SHELL", "LANG", "LC_ALL", "TZ", "TMPDIR", "CI", "KACHI_WEB_TEST_PORT",
+        "HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY", "NODE_EXTRA_CA_CERTS"
+    ) || listOf(
+        "NPM_CONFIG_", "PLAYWRIGHT_",
+        // Node.js 버전 관리자
+        "ASDF_", "FNM_", "MISE_", "NODENV_", "NVM_", "VOLTA_", "XDG_"
+    ).any { name.uppercase().startsWith(it) }
+}
+
+tasks.withType<Exec>().configureEach {
+    setEnvironment(npmEnvironment)
+}
+
 val installPackages by tasks.registering(Exec::class) {
     description = "lock 파일에 적힌 npm 패키지를 설치한다. 패키지의 설치 스크립트는 실행하지 않는다."
     inputs.files("package.json", "package-lock.json", ".npmrc")
@@ -33,6 +49,15 @@ val bundle by tasks.registering(Exec::class) {
     inputs.files(sources)
     outputs.dir("dist")
     commandLine("npm", "run", "build")
+}
+
+// gateway가 받아 가는 화면 파일
+val webFiles by configurations.creating {
+    isCanBeResolved = false
+}
+
+artifacts {
+    add(webFiles.name, file("dist")) { builtBy(bundle) }
 }
 
 val typeCheck by tasks.registering(Exec::class) {
