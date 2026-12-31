@@ -151,14 +151,12 @@ object AiTestFixture {
      * [jitterRatio] 기본값은 0이다(분산이 있으면 다음 차례 시각을 단언할 수 없음).
      */
     fun retryPolicy(
-        maxAttempts: Int = 5,
         baseDelay: Duration = Duration.ofSeconds(1),
         maxDelay: Duration = Duration.ofMinutes(1),
         multiplier: Double = 2.0,
         jitterRatio: Double = 0.0
     ): AiOutboxRetryPolicy {
         return AiOutboxRetryPolicy(
-            maxAttempts = maxAttempts,
             baseDelay = baseDelay,
             maxDelay = maxDelay,
             multiplier = multiplier,
@@ -223,13 +221,11 @@ object AiTestFixture {
     }
 
     fun retryProperties(
-        maxAttempts: Int = 5,
         baseDelay: Duration = Duration.ofSeconds(1),
         maxDelay: Duration = Duration.ofMinutes(1),
         multiplier: Double = 2.0
     ): AiOutboxRetryProperties {
         return AiOutboxRetryProperties(
-            maxAttempts = maxAttempts,
             baseDelay = baseDelay,
             maxDelay = maxDelay,
             multiplier = multiplier

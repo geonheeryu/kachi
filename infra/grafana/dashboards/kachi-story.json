@@ -425,7 +425,7 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
-      "description": "재시도가 끝나 DEAD가 된 outbox 행의 수. 운영 API로 복구한다.",
+      "description": "다시 보내도 실패가 그대로라 DEAD가 된 outbox 행의 수. 운영 API로 복구한다.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -2717,7 +2717,7 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
-      "description": "재시도가 끝나 DEAD가 된 outbox 행의 수. 0이 아니면 뒤 서비스가 그 이벤트를 받지 못했다. story-service의 outbox 운영 API로 복구한다.",
+      "description": "다시 보내도 실패가 그대로라 DEAD가 된 outbox 행의 수. 0이 아니면 뒤 서비스가 그 이벤트를 받지 못했다. story-service의 outbox 운영 API로 복구한다.",
       "fieldConfig": {
         "defaults": {
           "color": {

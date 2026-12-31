@@ -82,24 +82,25 @@ class RelayAiOutboxServiceTest {
     }
 
     @Test
-    @DisplayName("재시도 한도에 도달한 발행 실패는 더 보내지 않고 남긴다")
-    fun markDeadWhenRetriesAreExhausted() = runBlocking {
-        persistencePort.store(AiTestFixture.restoredOutbox(retryCount = 4))
+    @DisplayName("재시도할 수 있는 발행 실패는 몇 번을 실패했어도 다시 예약한다")
+    fun keepRetryingAfterManyFailures() = runBlocking {
+        persistencePort.store(AiTestFixture.restoredOutbox(retryCount = 1_000))
         publisherPort.failure = publishException(retryable = true)
 
         val result = relay()
 
-        assertEquals(1, result.dead)
-        assertEquals(0, result.retried)
+        assertEquals(0, result.dead)
+        assertEquals(1, result.retried)
 
         val finalized = persistencePort.finalizeCalls.single().first
-        assertEquals(AiOutboxStatus.DEAD, finalized.status)
-        assertEquals(5, finalized.retryCount)
+        assertEquals(AiOutboxStatus.PENDING, finalized.status)
+        assertEquals(1_001, finalized.retryCount)
+        assertEquals(AiTestFixture.NOW.plus(AiTestFixture.retryPolicy().maxDelay), finalized.nextRetryAt)
     }
 
     @Test
-    @DisplayName("재시도해도 결과가 같은 발행 실패는 한도와 무관하게 즉시 남긴다")
-    fun markDeadImmediatelyOnNonRetryableFailure() = runBlocking {
+    @DisplayName("재시도해도 결과가 같은 발행 실패는 더 보내지 않고 남긴다")
+    fun markDeadOnNonRetryableFailure() = runBlocking {
         persistencePort.store(AiTestFixture.restoredOutbox(retryCount = 2))
         publisherPort.failure = publishException(retryable = false)
 
@@ -168,15 +169,15 @@ class RelayAiOutboxServiceTest {
     }
 
     @Test
-    @DisplayName("회수한 행이 재시도 한도에 도달했으면 더 보내지 않고 남긴다")
-    fun markRecoveredOutboxDeadWhenRetriesAreExhausted() = runBlocking {
-        persistencePort.store(stalePublishing(retryCount = 4))
+    @DisplayName("몇 번을 실패한 행이어도 회수하면 다시 예약한다")
+    fun rescheduleRecoveredOutboxAfterManyFailures() = runBlocking {
+        persistencePort.store(stalePublishing(retryCount = 1_000))
 
         val result = relay()
 
         assertEquals(1, result.staleRecovered)
-        assertEquals(1, result.dead)
-        assertEquals(AiOutboxStatus.DEAD, persistencePort.finalizeCalls.single().first.status)
+        assertEquals(0, result.dead)
+        assertEquals(AiOutboxStatus.PENDING, persistencePort.finalizeCalls.single().first.status)
     }
 
     @Test

@@ -55,7 +55,6 @@ data class CollectorOutboxRelayProperties(
 
     fun toRetryPolicy(): CollectorOutboxRetryPolicy {
         return CollectorOutboxRetryPolicy(
-            maxAttempts = retry.maxAttempts,
             baseDelay = retry.baseDelay,
             maxDelay = retry.maxDelay,
             multiplier = retry.multiplier

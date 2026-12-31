@@ -60,7 +60,7 @@ class RelayAiOutboxService(
             processed = claimedCount + recovered.size,
             published = finalized.count { it.status == AiOutboxStatus.PUBLISHED },
             retried = finalized.count { it.status == AiOutboxStatus.PENDING },
-            dead = (finalized + recovered).count { it.status == AiOutboxStatus.DEAD },
+            dead = finalized.count { it.status == AiOutboxStatus.DEAD },
             staleRecovered = recovered.size,
             completedAt = Instant.now(clock)
         )
@@ -130,15 +130,12 @@ class RelayAiOutboxService(
         return catchingRow(outbox) { finalize(next, claimOf(outbox)) }
     }
 
-    /**
-     * 발행 실패를 다음 상태로 옮긴다. 재시도해도 결과가 같은 실패만 한도와 무관하게 DEAD로 보낸다.
-     */
     private fun failed(outbox: AiOutbox, error: Exception, now: Instant): AiOutbox {
         val reason = reasonOf(error)
 
         if (error is AiOutboxPublishException && !error.retryable) {
             log.error(
-                "Outbox event cannot be published and is moved to dead immediately: id={}, type={}, retryCount={}, reason={}",
+                "Outbox event cannot be published and is moved to dead: id={}, type={}, retryCount={}, reason={}",
                 outbox.id.value,
                 outbox.eventType,
                 outbox.retryCount,
@@ -150,26 +147,15 @@ class RelayAiOutboxService(
         }
 
         val next = outbox.recordFailure(reason, policy.retryPolicy, now)
-        if (next.status == AiOutboxStatus.DEAD) {
-            log.error(
-                "Outbox event exhausted publish retries: id={}, type={}, retryCount={}, reason={}",
-                outbox.id.value,
-                outbox.eventType,
-                next.retryCount,
-                reason,
-                error
-            )
-        } else {
-            log.warn(
-                "Outbox event publish failed and is scheduled for retry: id={}, type={}, retryCount={}, nextRetryAt={}, reason={}",
-                outbox.id.value,
-                outbox.eventType,
-                next.retryCount,
-                next.nextRetryAt,
-                reason,
-                error
-            )
-        }
+        log.warn(
+            "Outbox event publish failed and is scheduled for retry: id={}, type={}, retryCount={}, nextRetryAt={}, reason={}",
+            outbox.id.value,
+            outbox.eventType,
+            next.retryCount,
+            next.nextRetryAt,
+            reason,
+            error
+        )
 
         return next
     }

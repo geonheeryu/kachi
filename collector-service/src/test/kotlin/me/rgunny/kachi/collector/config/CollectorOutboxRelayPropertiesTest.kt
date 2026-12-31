@@ -49,7 +49,7 @@ class CollectorOutboxRelayPropertiesTest {
     @Test
     @DisplayName("재시도 값 검증은 재시도 정책에 맡긴다")
     fun delegateRetryValidationToPolicy() {
-        val properties = properties(retry = CollectorTestFixture.retryProperties(maxAttempts = 0))
+        val properties = properties(retry = CollectorTestFixture.retryProperties(baseDelay = Duration.ZERO))
 
         assertFailsWith<IllegalArgumentException> { properties.toRetryPolicy() }
     }
@@ -62,7 +62,6 @@ class CollectorOutboxRelayPropertiesTest {
             publisherId = "collector-service-1",
             publishingVisibilityTimeout = Duration.ofSeconds(30),
             retry = CollectorTestFixture.retryProperties(
-                maxAttempts = 3,
                 baseDelay = Duration.ofSeconds(2),
                 maxDelay = Duration.ofMinutes(2),
                 multiplier = 3.0
@@ -72,7 +71,6 @@ class CollectorOutboxRelayPropertiesTest {
         assertEquals(7, policy.batchSize)
         assertEquals("collector-service-1", policy.publisherId)
         assertEquals(Duration.ofSeconds(30), policy.publishingVisibilityTimeout)
-        assertEquals(3, policy.retryPolicy.maxAttempts)
         assertEquals(Duration.ofSeconds(2), policy.retryPolicy.baseDelay)
         assertEquals(Duration.ofMinutes(2), policy.retryPolicy.maxDelay)
         assertEquals(3.0, policy.retryPolicy.multiplier)

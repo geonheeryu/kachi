@@ -6,7 +6,6 @@ import java.time.Duration
 import kotlin.random.Random
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
-import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 @DisplayName("CollectorOutboxRetryPolicy")
@@ -70,33 +69,22 @@ class CollectorOutboxRetryPolicyTest {
     }
 
     @Test
-    @DisplayName("시도 횟수가 한도에 도달하면 소진으로 판단한다")
-    fun exhaustedWhenAttemptsReachMax() {
-        assertFalse(policy.exhausted(4))
-        assertTrue(policy.exhausted(5))
-        assertTrue(policy.exhausted(6))
-    }
-
-    @Test
     @DisplayName("정책 값이 유효하지 않으면 만들 수 없다")
     fun rejectInvalidPolicyValues() {
         assertFailsWith<IllegalArgumentException> {
-            CollectorOutboxRetryPolicy(0, baseDelay, maxDelay)
+            CollectorOutboxRetryPolicy(Duration.ZERO, maxDelay)
         }
         assertFailsWith<IllegalArgumentException> {
-            CollectorOutboxRetryPolicy(5, Duration.ZERO, maxDelay)
+            CollectorOutboxRetryPolicy(baseDelay, Duration.ZERO)
         }
         assertFailsWith<IllegalArgumentException> {
-            CollectorOutboxRetryPolicy(5, baseDelay, Duration.ZERO)
+            CollectorOutboxRetryPolicy(maxDelay, baseDelay)
         }
         assertFailsWith<IllegalArgumentException> {
-            CollectorOutboxRetryPolicy(5, maxDelay, baseDelay)
+            CollectorOutboxRetryPolicy(baseDelay, maxDelay, multiplier = 0.5)
         }
         assertFailsWith<IllegalArgumentException> {
-            CollectorOutboxRetryPolicy(5, baseDelay, maxDelay, multiplier = 0.5)
-        }
-        assertFailsWith<IllegalArgumentException> {
-            CollectorOutboxRetryPolicy(5, baseDelay, maxDelay, jitterRatio = 1.5)
+            CollectorOutboxRetryPolicy(baseDelay, maxDelay, jitterRatio = 1.5)
         }
     }
 
@@ -111,7 +99,6 @@ class CollectorOutboxRetryPolicyTest {
         random: Random = Random.Default
     ): CollectorOutboxRetryPolicy {
         return CollectorOutboxRetryPolicy(
-            maxAttempts = 5,
             baseDelay = baseDelay,
             maxDelay = maxDelay,
             multiplier = 2.0,

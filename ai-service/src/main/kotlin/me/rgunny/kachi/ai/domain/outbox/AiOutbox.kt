@@ -10,14 +10,15 @@ import java.time.Instant
  * ```
  * PENDING ──claim──▶ PUBLISHING ──publish ok──▶ PUBLISHED (terminal)
  *                        │
- *                        ├── retryable 실패, 한도 미만 ──▶ PENDING
- *                        ├── retryable 실패, 한도 도달 ──▶ DEAD
- *                        └── non-retryable 실패 ───────▶ DEAD
+ *                        ├── retryable 실패 ──────▶ PENDING
+ *                        └── non-retryable 실패 ──▶ DEAD
  * DEAD ──recover(운영자)──▶ PENDING
  * ```
  *
- * 불변이므로 전이 메서드는 새 인스턴스를 반환한다. 상태에 맞지 않는 전이 요청은 예외를 던진다.
- * "이미 PUBLISHED면 무시" 같은 관대한 처리는 두지 않는다. 늦은 결과를 거르는 것은 저장소의 CAS 몫이다.
+ * 불변이므로 전이 메서드는 새 인스턴스를 반환한다.
+ * 상태에 맞지 않는 전이 요청은 예외를 던진다.
+ * "이미 PUBLISHED면 무시" 같은 관대한 처리는 두지 않는다.
+ * 늦은 결과를 거르는 것은 저장소의 CAS 몫이다.
  */
 class AiOutbox private constructor(
     val id: AiOutboxId,
@@ -137,7 +138,7 @@ class AiOutbox private constructor(
     }
 
     /**
-     * 재시도 가능한 실패를 기록한다. 한도에 도달하면 DEAD로 보내 운영 큐에 남긴다.
+     * 재시도 가능한 실패를 기록하고 다음 차례를 backoff만큼 미루는 함수.
      */
     fun recordFailure(
         reason: String,
@@ -148,16 +149,6 @@ class AiOutbox private constructor(
         require(reason.isNotBlank()) { "outbox 실패 사유는 비어 있을 수 없습니다" }
 
         val attempts = retryCount + 1
-
-        if (retryPolicy.exhausted(attempts)) {
-            return transition(
-                status = AiOutboxStatus.DEAD,
-                retryCount = attempts,
-                lastError = reason,
-                claim = null,
-                updatedAt = now
-            )
-        }
 
         return transition(
             status = AiOutboxStatus.PENDING,
@@ -170,7 +161,7 @@ class AiOutbox private constructor(
     }
 
     /**
-     * 재시도해도 결과가 달라지지 않는 실패를 한도와 무관하게 DEAD로 보낸다.
+     * 재시도해도 결과가 달라지지 않는 실패를 DEAD로 보내는 함수.
      */
     fun markDead(reason: String, now: Instant): AiOutbox {
         check(status == AiOutboxStatus.PUBLISHING) { "PUBLISHING outbox만 DEAD로 보낼 수 있습니다: $status" }

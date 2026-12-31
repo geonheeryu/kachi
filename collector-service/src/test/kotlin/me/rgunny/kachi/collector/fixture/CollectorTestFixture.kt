@@ -204,14 +204,12 @@ object CollectorTestFixture {
      * 재시도 정책. 분산값은 기본으로 끈다. 켜 두면 다음 차례 시각을 단언할 수 없다.
      */
     fun retryPolicy(
-        maxAttempts: Int = 5,
         baseDelay: Duration = Duration.ofSeconds(1),
         maxDelay: Duration = Duration.ofMinutes(1),
         multiplier: Double = 2.0,
         jitterRatio: Double = 0.0
     ): CollectorOutboxRetryPolicy {
         return CollectorOutboxRetryPolicy(
-            maxAttempts = maxAttempts,
             baseDelay = baseDelay,
             maxDelay = maxDelay,
             multiplier = multiplier,
@@ -254,13 +252,11 @@ object CollectorTestFixture {
     }
 
     fun retryProperties(
-        maxAttempts: Int = 5,
         baseDelay: Duration = Duration.ofSeconds(1),
         maxDelay: Duration = Duration.ofMinutes(1),
         multiplier: Double = 2.0
     ): CollectorOutboxRetryProperties {
         return CollectorOutboxRetryProperties(
-            maxAttempts = maxAttempts,
             baseDelay = baseDelay,
             maxDelay = maxDelay,
             multiplier = multiplier

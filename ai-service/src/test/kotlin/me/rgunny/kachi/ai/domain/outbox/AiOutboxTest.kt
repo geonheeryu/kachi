@@ -19,7 +19,6 @@ class AiOutboxTest {
     private val later = now.plus(Duration.ofSeconds(30))
     // 전이 결과만 보는 테스트라 backoff를 결정적으로 두려고 jitter를 끈다. jitter 자체는 AiOutboxRetryPolicyTest가 본다.
     private val retryPolicy = AiOutboxRetryPolicy(
-        maxAttempts = 3,
         baseDelay = Duration.ofSeconds(1),
         maxDelay = Duration.ofMinutes(1),
         multiplier = 2.0,
@@ -129,7 +128,7 @@ class AiOutboxTest {
     inner class RecordFailure {
 
         @Test
-        @DisplayName("한도 미만이면 backoff 뒤 다시 발행 대상이 된다")
+        @DisplayName("backoff 뒤 다시 발행 대상이 된다")
         fun retryWithBackoff() {
             val publishing = AiTestFixture.outbox().markPublishing(now = now, claimedBy = "relay-1")
 
@@ -144,18 +143,15 @@ class AiOutboxTest {
         }
 
         @Test
-        @DisplayName("한도에 도달하면 DEAD로 보낸다")
-        fun deadWhenRetryExhausted() {
-            val publishing = restored(AiOutboxStatus.PUBLISHING, retryCount = retryPolicy.maxAttempts - 1)
+        @DisplayName("몇 번을 실패했어도 maxDelay 뒤 다시 발행 대상이 된다")
+        fun retryAfterManyFailures() {
+            val publishing = restored(AiOutboxStatus.PUBLISHING, retryCount = 1_000)
 
             val failed = publishing.recordFailure("broker timeout", retryPolicy, later)
 
-            assertEquals(AiOutboxStatus.DEAD, failed.status)
-            assertEquals(retryPolicy.maxAttempts, failed.retryCount)
-            assertEquals("broker timeout", failed.lastError)
-            assertNull(failed.claim)
-            // 더 볼 일이 없으므로 다음 시도 시각은 건드리지 않는다.
-            assertEquals(publishing.nextRetryAt, failed.nextRetryAt)
+            assertEquals(AiOutboxStatus.PENDING, failed.status)
+            assertEquals(1_001, failed.retryCount)
+            assertEquals(later.plus(retryPolicy.maxDelay), failed.nextRetryAt)
         }
 
         @ParameterizedTest
@@ -181,8 +177,8 @@ class AiOutboxTest {
     inner class MarkDead {
 
         @Test
-        @DisplayName("재시도해도 소용없는 실패는 한도와 무관하게 즉시 DEAD로 보낸다")
-        fun deadImmediately() {
+        @DisplayName("재시도해도 소용없는 실패는 DEAD로 보낸다")
+        fun deadOnPermanentFailure() {
             val publishing = restored(AiOutboxStatus.PUBLISHING, retryCount = 1)
 
             val dead = publishing.markDead("payload too large", later)

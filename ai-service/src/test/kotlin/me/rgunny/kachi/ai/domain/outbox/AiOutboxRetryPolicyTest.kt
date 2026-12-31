@@ -6,7 +6,6 @@ import java.time.Duration
 import kotlin.random.Random
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
-import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 @DisplayName("AiOutboxRetryPolicy")
@@ -70,33 +69,22 @@ class AiOutboxRetryPolicyTest {
     }
 
     @Test
-    @DisplayName("시도 횟수가 한도에 도달하면 소진으로 판단한다")
-    fun exhaustedWhenAttemptsReachMax() {
-        assertFalse(policy.exhausted(4))
-        assertTrue(policy.exhausted(5))
-        assertTrue(policy.exhausted(6))
-    }
-
-    @Test
     @DisplayName("정책 값이 유효하지 않으면 만들 수 없다")
     fun rejectInvalidPolicyValues() {
         assertFailsWith<IllegalArgumentException> {
-            AiOutboxRetryPolicy(0, baseDelay, maxDelay)
+            AiOutboxRetryPolicy(Duration.ZERO, maxDelay)
         }
         assertFailsWith<IllegalArgumentException> {
-            AiOutboxRetryPolicy(5, Duration.ZERO, maxDelay)
+            AiOutboxRetryPolicy(baseDelay, Duration.ZERO)
         }
         assertFailsWith<IllegalArgumentException> {
-            AiOutboxRetryPolicy(5, baseDelay, Duration.ZERO)
+            AiOutboxRetryPolicy(maxDelay, baseDelay)
         }
         assertFailsWith<IllegalArgumentException> {
-            AiOutboxRetryPolicy(5, maxDelay, baseDelay)
+            AiOutboxRetryPolicy(baseDelay, maxDelay, multiplier = 0.5)
         }
         assertFailsWith<IllegalArgumentException> {
-            AiOutboxRetryPolicy(5, baseDelay, maxDelay, multiplier = 0.5)
-        }
-        assertFailsWith<IllegalArgumentException> {
-            AiOutboxRetryPolicy(5, baseDelay, maxDelay, jitterRatio = 1.5)
+            AiOutboxRetryPolicy(baseDelay, maxDelay, jitterRatio = 1.5)
         }
     }
 
@@ -111,7 +99,6 @@ class AiOutboxRetryPolicyTest {
         random: Random = Random.Default
     ): AiOutboxRetryPolicy {
         return AiOutboxRetryPolicy(
-            maxAttempts = 5,
             baseDelay = baseDelay,
             maxDelay = maxDelay,
             multiplier = 2.0,

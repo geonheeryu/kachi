@@ -219,6 +219,7 @@ _Aggregate Root_
 - 발행해야 할 기사 이벤트 1건과 그 발행 상태. `eventType`·`eventKey`·`partitionKey`·`payload`(생성 시점에 계약 JSON으로 고정)·`status`·`retryCount`·`nextRetryAt`·`lastError`·`publishedAt`·`claim` 등
 - 행위: `create`, `markPublishing(now, claimedBy)`, `markPublished(now)`, `recordFailure(reason, retryPolicy, now)`, `markDead(reason, now)`, `recoverToPending(now)`
 - 전이: PENDING -> PUBLISHING(claim) -> PUBLISHED | DEAD, PUBLISHING -> PENDING(재시도), DEAD -> PENDING(운영자 복구). 늦은 결과는 저장소의 CAS가 거른다
+- 재시도 횟수에 상한이 없다. 다시 보내도 실패가 그대로인 행만 DEAD가 된다
 - 뉴스 저장과 outbox 기록은 한 트랜잭션이다
 
 ### 발행 소유권(CollectorOutboxClaim)
@@ -237,8 +238,8 @@ _Value Object_
 
 _Value Object_
 
-- `maxAttempts`, `baseDelay`, `maxDelay`, `multiplier`, `jitterRatio`
-- `backoff(attempts)`: 지수 backoff에 ±jitter를 더한 대기 시간. `exhausted(attempts)`가 DEAD 판정 기준이다
+- `baseDelay`, `maxDelay`, `multiplier`, `jitterRatio`
+- `backoff(attempts)`: 지수 backoff를 `maxDelay`에서 자른 뒤 ±jitter를 더한 대기 시간
 
 ## 시장 데이터(MarketData) — 계획, 미구현
 

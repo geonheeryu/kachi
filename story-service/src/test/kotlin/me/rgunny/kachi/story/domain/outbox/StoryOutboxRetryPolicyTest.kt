@@ -4,7 +4,6 @@ import java.time.Duration
 import kotlin.random.Random
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
-import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
@@ -70,33 +69,22 @@ class StoryOutboxRetryPolicyTest {
     }
 
     @Test
-    @DisplayName("시도 횟수가 한도에 도달하면 소진으로 판단한다")
-    fun exhaustedWhenAttemptsReachMax() {
-        assertFalse(policy.exhausted(4))
-        assertTrue(policy.exhausted(5))
-        assertTrue(policy.exhausted(6))
-    }
-
-    @Test
     @DisplayName("정책 값이 유효하지 않으면 만들 수 없다")
     fun rejectInvalidPolicyValues() {
         assertFailsWith<IllegalArgumentException> {
-            StoryOutboxRetryPolicy(0, baseDelay, maxDelay)
+            StoryOutboxRetryPolicy(Duration.ZERO, maxDelay)
         }
         assertFailsWith<IllegalArgumentException> {
-            StoryOutboxRetryPolicy(5, Duration.ZERO, maxDelay)
+            StoryOutboxRetryPolicy(baseDelay, Duration.ZERO)
         }
         assertFailsWith<IllegalArgumentException> {
-            StoryOutboxRetryPolicy(5, baseDelay, Duration.ZERO)
+            StoryOutboxRetryPolicy(maxDelay, baseDelay)
         }
         assertFailsWith<IllegalArgumentException> {
-            StoryOutboxRetryPolicy(5, maxDelay, baseDelay)
+            StoryOutboxRetryPolicy(baseDelay, maxDelay, multiplier = 0.5)
         }
         assertFailsWith<IllegalArgumentException> {
-            StoryOutboxRetryPolicy(5, baseDelay, maxDelay, multiplier = 0.5)
-        }
-        assertFailsWith<IllegalArgumentException> {
-            StoryOutboxRetryPolicy(5, baseDelay, maxDelay, jitterRatio = 1.5)
+            StoryOutboxRetryPolicy(baseDelay, maxDelay, jitterRatio = 1.5)
         }
     }
 
@@ -111,7 +99,6 @@ class StoryOutboxRetryPolicyTest {
         random: Random = Random.Default
     ): StoryOutboxRetryPolicy {
         return StoryOutboxRetryPolicy(
-            maxAttempts = 5,
             baseDelay = baseDelay,
             maxDelay = maxDelay,
             multiplier = 2.0,
