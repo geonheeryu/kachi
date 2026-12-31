@@ -1,6 +1,7 @@
 #!/bin/bash
-# MongoDB 컨테이너 하나를 띄워 재고 지움. 출력은 JSON
+# MongoDB 컨테이너 하나를 띄워 재고 지움. 인자는 측정(group, count), 출력은 JSON
 set -euo pipefail
+measurement="$1"
 name=notification-count-lab
 here="$(cd "$(dirname "$0")" && pwd)"
 ping() { docker exec "$name" mongosh --quiet --eval 'db.runCommand({ ping: 1 }).ok' >/dev/null; }
@@ -11,4 +12,4 @@ trap 'docker rm -f -v "$name" >/dev/null' EXIT
 docker start "$name" >/dev/null
 for _ in $(seq 60); do ping 2>/dev/null && break; sleep 1; done
 ping
-docker exec -e TOTAL="${TOTAL:-1000000}" "$name" mongosh --quiet --file /lab/lab.js
+docker exec -e TOTAL="${TOTAL:-1000000}" "$name" mongosh --quiet --file "/lab/$measurement.js"
