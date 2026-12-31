@@ -75,7 +75,7 @@ class ChannelBindingCommandService(
     }
 
     override fun complete(command: CompleteTelegramLinkCommand) {
-        // 없는 토큰, 만료된 토큰, 활성이 아닌 사용자를 같은 예외로 응답해 토큰 존재 여부를 밖에서 알 수 없게 한다.
+        // 토큰 존재 여부가 드러나지 않게 없는 토큰, 만료된 토큰, 활성이 아닌 사용자를 모두 같은 예외로 응답
         val tokenHash = LinkTokenHash.of(command.token)
         val userId = channelBindingPersistencePort.findUserIdByLinkTokenHash(tokenHash)
             ?: throw LinkTokenInvalidException()
@@ -84,7 +84,7 @@ class ChannelBindingCommandService(
             throw LinkTokenInvalidException()
         }
 
-        // lock을 기다리는 동안 해지되거나 다시 발급된 토큰은 여기서 찾지 못한다.
+        // lock을 기다리는 동안 해지되거나 다시 발급된 토큰의 거부
         val binding = channelBindingPersistencePort.findByLinkTokenHashForUpdate(tokenHash)
             ?: throw LinkTokenInvalidException()
         val now = Instant.now(clock)
