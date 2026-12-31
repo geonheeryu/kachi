@@ -5,7 +5,6 @@ import me.rgunny.kachi.e2e.support.aging
 import me.rgunny.kachi.e2e.support.constant
 import me.rgunny.kachi.e2e.support.counter
 import me.rgunny.kachi.e2e.support.gauge
-import me.rgunny.kachi.e2e.support.gaugeAcrossOutage
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
 import kotlin.test.assertEquals
@@ -33,7 +32,6 @@ class AlertRuleE2ETest : KachiObservabilityE2ETestBase() {
         /** 시계열을 내는 서비스를 나타내는 label. */
         const val AI_SERVICE = "job=\"ai-service\",instance=\"ai-service\""
         const val COLLECTOR_SERVICE = "job=\"collector-service\",instance=\"collector-service\""
-        const val GATEWAY = "job=\"gateway\",instance=\"gateway\""
         const val ROUTING = "job=\"notification-routing\",instance=\"notification-routing\""
         const val WORKER = "job=\"notification-worker\",instance=\"notification-worker\""
 
@@ -87,39 +85,6 @@ class AlertRuleE2ETest : KachiObservabilityE2ETestBase() {
 
         /** 39분에 처음 생긴 counter를 만드는 함수. */
         fun appearedWith(value: Int) = gauge { if (it < 39) null else value }
-
-        fun browserRequest(status: Int) = "http_server_requests_seconds_count{$GATEWAY,uri=\"/api/v1/me\",status=\"$status\"}"
-
-        /** 20분부터 1분에 하나씩 [failures]번 실패하고 [succeeded]번씩 성공하는 요청을 만드는 함수. */
-        fun browserFailures(failures: Int, succeeded: Int) = mapOf(
-            browserRequest(500) to counter { if (it in 20 until 20 + failures) 1 else 0 },
-            browserRequest(200) to counter { succeeded }
-        )
-
-        /** 2시간 전에 뜬 gateway가 이미 다섯 번 실패했고 [read]인 분에만 지표를 읽은 상황을 만드는 함수. */
-        fun oldBrowserFailures(read: (Int) -> Boolean) = mapOf(
-            browserRequest(502) to gauge { if (read(it)) 5 else null },
-            uptime(GATEWAY) to gauge { if (read(it)) 7200 + it * 60 else null }
-        )
-
-        /** 24분에 [before]번 실패한 gateway가 26분에 꺼지고 27분에 다시 떠 28분에 [after]번 실패한 상황을 만드는 함수. */
-        fun browserFailuresAroundRestart(before: Int, after: Int) = mapOf(
-            browserRequest(502) to gauge { if (it in 24..25) before else if (it >= 28 && after > 0) after else null },
-            uptime(GATEWAY) to gauge { if (it < 26) 7200 + it * 60 else if (it == 26) null else (it - 27) * 60 + 30 }
-        )
-
-        /** gateway가 25분 45초에 다시 뜨고, 부팅 중의 수집이 한 번 실패한 뒤 앞과 같은 횟수([failures])만큼 실패한 상황을 만드는 함수. */
-        fun browserFailuresAroundQuickRestart(failures: Int) = mapOf(
-            browserRequest(502) to gauge { if (it < 24 || it == 26) null else failures },
-            uptime(GATEWAY) to gauge { if (it < 26) 7200 + it * 60 else if (it == 26) null else (it - 27) * 60 + 75 }
-        )
-
-        /** 천 번 성공한 gateway가 Prometheus와 함께 20분에 멈췄다가 23분에 다시 떠 [failures]번 실패한 상황을 만드는 함수. */
-        fun browserFailuresAfterOutage(failures: Int) = mapOf(
-            browserRequest(200) to gaugeAcrossOutage { if (it <= 20) 1000 else if (it < 23) null else 1 },
-            browserRequest(502) to gaugeAcrossOutage { if (it < 23) null else failures },
-            uptime(GATEWAY) to gaugeAcrossOutage { if (it <= 20) 7200 + it * 60 else if (it < 23) null else (it - 23) * 60 + 30 }
-        )
 
         fun uptime(service: String) = "process_uptime_seconds{$service}"
 
@@ -201,22 +166,6 @@ class AlertRuleE2ETest : KachiObservabilityE2ETestBase() {
         val CASES = listOf(
             AlertRuleCase("kachi-service-down", "2분째 응답하지 않음", AI_SERVICE_DOWN, 22, listOf(mapOf("job" to "ai-service", "instance" to "ai-service"))),
             AlertRuleCase("kachi-service-down", "응답하지 않은 지 1분", AI_SERVICE_DOWN, 21, QUIET),
-
-            AlertRuleCase("kachi-browser-request-failing", "10분 동안 다섯 번 실패함", browserFailures(failures = 5, succeeded = 1), 26, ONE_ALERT),
-            AlertRuleCase("kachi-browser-request-failing", "10분 동안 네 번 실패함", browserFailures(failures = 4, succeeded = 1), 26, QUIET),
-            AlertRuleCase("kachi-browser-request-failing", "다섯 번 실패했지만 전체의 5%가 안 됨", browserFailures(failures = 5, succeeded = 10), 26, QUIET),
-            AlertRuleCase("kachi-browser-request-failing", "실패한 지 10분이 지남", browserFailures(failures = 5, succeeded = 1), 36, QUIET),
-            AlertRuleCase("kachi-browser-request-failing", "처음 생긴 시계열이 이미 다섯 번 실패함", mapOf(browserRequest(502) to appearedWith(5), uptime(GATEWAY) to aging()), 40, ONE_ALERT),
-            AlertRuleCase("kachi-browser-request-failing", "뜨자마자 다섯 번 실패함", mapOf(browserRequest(502) to appearedWith(5), uptime(GATEWAY) to gauge { if (it < 39) null else (it - 39) * 60 + 30 }), 40, ONE_ALERT),
-            AlertRuleCase("kachi-browser-request-failing", "오래전에 실패했고 지표를 6분 동안 읽지 못함", oldBrowserFailures { it !in 28..33 }, 42, QUIET),
-            AlertRuleCase("kachi-browser-request-failing", "다섯 번 실패하고 다시 뜸", browserFailuresAroundRestart(before = 5, after = 0), 33, ONE_ALERT),
-            AlertRuleCase("kachi-browser-request-failing", "다시 뜨기 전에 세 번, 뒤에 두 번 실패함", browserFailuresAroundRestart(before = 3, after = 2), 33, ONE_ALERT),
-            AlertRuleCase("kachi-browser-request-failing", "다시 뜨기 전에 두 번, 뒤에 두 번 실패함", browserFailuresAroundRestart(before = 2, after = 2), 33, QUIET),
-            AlertRuleCase("kachi-browser-request-failing", "빨리 다시 떠 앞뒤로 세 번씩 실패함", browserFailuresAroundQuickRestart(failures = 3), 33, ONE_ALERT),
-            AlertRuleCase("kachi-browser-request-failing", "빨리 다시 떠 앞뒤로 두 번씩 실패함", browserFailuresAroundQuickRestart(failures = 2), 33, QUIET),
-            AlertRuleCase("kachi-browser-request-failing", "Prometheus와 함께 다시 떠 스무 번 실패함", browserFailuresAfterOutage(failures = 20), 26, ONE_ALERT),
-            AlertRuleCase("kachi-browser-request-failing", "Prometheus와 함께 다시 떠 네 번 실패함", browserFailuresAfterOutage(failures = 4), 26, QUIET),
-            AlertRuleCase("kachi-browser-request-failing", "오래전에 실패했고 Prometheus가 지표를 처음 읽음", oldBrowserFailures { it >= 39 }, 41, QUIET),
 
             AlertRuleCase("kachi-dispatch-dead", "DEAD로 끝난 뒤 첫 scrape", mapOf(DISPATCH_DEAD to onceAt(20)), 21, listOf(mapOf("channel" to "SLACK"))),
             AlertRuleCase("kachi-dispatch-dead", "DEAD로 끝난 지 5분 안", mapOf(DISPATCH_DEAD to onceAt(20)), 25, listOf(mapOf("channel" to "SLACK"))),

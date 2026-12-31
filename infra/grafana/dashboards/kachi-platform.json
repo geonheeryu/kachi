@@ -4401,7 +4401,7 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
-      "description": "상태 코드의 앞자리로 나눈 초당 요청 수. 화면 파일의 요청도 센다. SERVER_ERROR가 보이면 gateway 로그와 아래 user-service의 \"요청\"을 본다.",
+      "description": "상태 코드의 앞자리로 나눈 초당 요청 수. 화면 파일의 요청도 센다. 경로와 상태 코드마다 처음 수집되기 전의 요청은 나오지 않는다. SERVER_ERROR가 보이면 gateway 로그와 아래 user-service의 \"요청\"을 본다.",
       "fieldConfig": {
         "defaults": {
           "color": {
