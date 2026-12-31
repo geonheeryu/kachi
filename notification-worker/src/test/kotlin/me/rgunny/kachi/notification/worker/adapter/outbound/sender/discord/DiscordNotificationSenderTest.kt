@@ -73,7 +73,22 @@ class DiscordNotificationSenderTest {
 
         senderOf(exchange).send(command(message = "@everyone"))
 
-        assertEquals("""{"content":"@everyone","allowed_mentions":{"parse":[]}}""", exchange.request.sentBody())
+        assertEquals("""{"content":"\\@everyone","allowed_mentions":{"parse":[]}}""", exchange.request.sentBody())
+    }
+
+    @Test
+    @DisplayName("상한을 넘는 본문은 잘라서 보내고 로그에는 알림 식별자와 길이만 남긴다")
+    fun warnTruncatedMessage(output: CapturedOutput) = runBlocking {
+        val exchange = CapturingExchangeFunction(HttpStatus.NO_CONTENT)
+        val command = command(address = ADDRESS_MARKER, message = "가".repeat(2001))
+
+        val result = senderOf(exchange).send(command)
+
+        assertIs<SendNotificationResult.Success>(result)
+        assertContains(exchange.request.sentBody(), "가 …")
+        assertContains(output.out, "discord message truncated notificationId=${command.notificationId} length=2001 max=2000")
+        assertFalse(output.out.contains("가가"))
+        assertFalse(output.out.contains(ADDRESS_MARKER))
     }
 
     @Test
