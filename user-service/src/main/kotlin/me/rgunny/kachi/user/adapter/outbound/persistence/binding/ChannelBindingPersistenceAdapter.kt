@@ -44,8 +44,12 @@ class ChannelBindingPersistenceAdapter(
         ).map { ActiveChannelBinding(userId = UserId.of(it.userId), channel = it.channel) }
     }
 
-    override fun findByLinkTokenHash(linkTokenHash: LinkTokenHash): ChannelBinding? {
-        return channelBindingJpaRepository.findByLinkTokenHash(linkTokenHash.value)?.toDomain(addressCipherPort)
+    override fun findUserIdByLinkTokenHash(linkTokenHash: LinkTokenHash): UserId? {
+        return channelBindingJpaRepository.findUserIdByLinkTokenHash(linkTokenHash.value)?.let(UserId::of)
+    }
+
+    override fun findByLinkTokenHashForUpdate(linkTokenHash: LinkTokenHash): ChannelBinding? {
+        return channelBindingJpaRepository.findByLinkTokenHashForUpdate(linkTokenHash.value)?.toDomain(addressCipherPort)
     }
 
     override fun save(binding: ChannelBinding): ChannelBinding {

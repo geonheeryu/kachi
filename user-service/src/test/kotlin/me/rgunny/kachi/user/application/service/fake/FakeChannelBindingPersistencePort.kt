@@ -31,7 +31,11 @@ class FakeChannelBindingPersistencePort(
             .map { ActiveChannelBinding(userId = it.userId, channel = it.channel) }
     }
 
-    override fun findByLinkTokenHash(linkTokenHash: LinkTokenHash): ChannelBinding? {
+    override fun findUserIdByLinkTokenHash(linkTokenHash: LinkTokenHash): UserId? {
+        return findByLinkTokenHashForUpdate(linkTokenHash)?.userId
+    }
+
+    override fun findByLinkTokenHashForUpdate(linkTokenHash: LinkTokenHash): ChannelBinding? {
         return bindings.values.singleOrNull { it.linkTokenHash == linkTokenHash }
     }
 
