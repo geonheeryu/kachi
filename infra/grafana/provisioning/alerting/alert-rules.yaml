@@ -780,7 +780,7 @@ groups:
               refId: A
               # 있어야 할 소비 그룹(Kafka는 소비자가 없는 그룹을 7일 뒤에 지움)
               # Kafka를 읽지 못하는 동안은 제외(Kafka 응답 없음이 알림)
-              expr: '(label_replace(vector(1), "consumergroup", "story-service", "", "") or label_replace(vector(1), "consumergroup", "ai-service", "", "") or label_replace(vector(1), "consumergroup", "notification-routing", "", "") or label_replace(vector(1), "consumergroup", "notification-service", "", "") or label_replace(vector(1), "consumergroup", "notification-worker", "", "") or label_replace(vector(1), "consumergroup", "notification-worker-dlt", "", "")) unless on (consumergroup) (kafka_consumergroup_members > 0) and on () (count(kafka_topic_partition_current_offset) > 0)'
+              expr: '(label_replace(vector(1), "consumergroup", "story-service", "", "") or label_replace(vector(1), "consumergroup", "story-service-split-request", "", "") or label_replace(vector(1), "consumergroup", "ai-service", "", "") or label_replace(vector(1), "consumergroup", "notification-routing", "", "") or label_replace(vector(1), "consumergroup", "notification-service", "", "") or label_replace(vector(1), "consumergroup", "notification-worker", "", "") or label_replace(vector(1), "consumergroup", "notification-worker-dlt", "", "")) unless on (consumergroup) (kafka_consumergroup_members > 0) and on () (count(kafka_topic_partition_current_offset) > 0)'
               instant: true
               range: false
           - refId: C

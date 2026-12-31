@@ -1,5 +1,6 @@
 package me.rgunny.kachi.e2e
 
+import me.rgunny.kachi.ai.contract.AiDevelopmentKind
 import me.rgunny.kachi.e2e.support.KafkaSupport
 import me.rgunny.kachi.e2e.support.NotificationStore
 import me.rgunny.kachi.e2e.support.PrometheusMetrics
@@ -15,18 +16,18 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 /**
- * 기사 수집과 story 조립, 요약 이벤트부터 발송 완료까지를 서비스 일곱 개 위에서 돈다.
+ * 기사 수집부터 발송 완료까지 story 요약 알림 사이클을 서비스 일곱 개 위에서 돈다.
  *
  * 흐름: user-service에 사용자·바인딩·구독 -> collector가 활성 키워드로 Google stub 수집 -> `collector.news.collected` ->
  * story-service가 TEI stub 임베딩·Qdrant 후보 검색으로 story 조립 -> `story.article.attached` ->
- * 테스트가 그 story의 `ai.summary.created`를 발행 -> routing -> `notification.requested` ->
+ * ai-service의 워커가 LLM stub으로 요약 버전을 만들어 `ai.summary.created` 발행 -> routing -> `notification.requested` ->
  * notification-service outbox -> `notification.dispatch` -> worker가 user-service에서 주소를 받아 mock sender로 발송.
  * 단언의 앵커는 `requestId = sum:{storyId}:{version}:u:{userId}:c:{channel}`(ADR 035)이다.
  */
 class StorySummaryNotificationE2ETest : KachiCycleE2ETestBase() {
 
     @Test
-    @DisplayName("수집한 기사로 만든 story의 요약 이벤트가 오면 구독자가 바인딩한 채널 셋 모두에 요약 알림이 발송된다")
+    @DisplayName("수집한 기사가 story로 묶여 요약되면 구독자가 바인딩한 채널 셋 모두에 요약 알림이 발송된다")
     fun deliverStorySummaryToEveryBoundChannel() {
         val marker = StoryMarker.random()
         val keyword = TestKeyword.unique("Nvidia")
@@ -35,18 +36,24 @@ class StorySummaryNotificationE2ETest : KachiCycleE2ETestBase() {
         users.bindDiscord(user)
         users.bindTelegram(user)
         users.subscribe(user, keyword.displayName, setOf(SLACK, DISCORD, TELEGRAM))
-        publishArticles(marker, listOf(keyword), count = ARTICLES_PER_STORY)
+        cluster.llm.respondSummary(marker, title = "NVIDIA 실적 요약", content = "실적 호조")
+        publishArticles(marker, listOf(keyword), count = MIN_NEW_ARTICLES)
         val resolvedBefore = resolvedFromUserService()
         val notReadyBefore = dispatched("not_ready")
         val sentBefore = dispatched("sent")
 
-        assertEquals(ARTICLES_PER_STORY, collectNews())
+        assertEquals(MIN_NEW_ARTICLES, collectNews())
 
         // A. story-service가 기사 셋을 story 하나로 묶는다.
-        val storyId = awaitStoryOf(keyword, ARTICLES_PER_STORY)
+        val storyId = awaitStoryOf(keyword, MIN_NEW_ARTICLES)
 
-        // B. 그 story의 첫 요약 버전을 발행한다.
-        val summary = publishSummary(storyId, listOf(keyword), title = "NVIDIA 실적 요약", content = "실적 호조")
+        // B. ai-service가 기사 셋을 한 번에 요약해 첫 버전을 발행한다.
+        val summary = awaitSummaryOf(storyId)
+        assertEquals(storyId, summary.storyId)
+        assertEquals(listOf(keyword.canonicalKey), summary.keywords)
+        assertEquals(AiDevelopmentKind.DEVELOPMENT, summary.developmentKind)
+        assertEquals(MIN_NEW_ARTICLES, summary.sourceNewsCount)
+        assertEquals(1, cluster.llm.requestsFor(marker).size)
 
         // C. routing이 수신자 x 채널만큼 requestId를 key로 접수 이벤트를 발행한다.
         val requestIds = listOf(SLACK, DISCORD, TELEGRAM).map { summaryRequestId(summary, user.userId, it) }.toSet()
@@ -98,12 +105,14 @@ class StorySummaryNotificationE2ETest : KachiCycleE2ETestBase() {
         users.bindSlack(user)
         users.subscribe(user, zeta.displayName, setOf(SLACK))
         users.subscribe(user, alpha.displayName, setOf(SLACK))
-        publishArticles(marker, listOf(zeta, alpha), count = ARTICLES_PER_STORY)
+        cluster.llm.respondSummary(marker, title = "두 키워드 요약")
+        publishArticles(marker, listOf(zeta, alpha), count = MIN_NEW_ARTICLES)
 
-        assertEquals(ARTICLES_PER_STORY, collectNews())
+        assertEquals(MIN_NEW_ARTICLES, collectNews())
 
-        val storyId = awaitStoryOf(alpha, ARTICLES_PER_STORY)
-        val summary = publishSummary(storyId, listOf(alpha, zeta), title = "두 키워드 요약")
+        val storyId = awaitStoryOf(alpha, MIN_NEW_ARTICLES)
+        val summary = awaitSummaryOf(storyId)
+        assertEquals(setOf(alpha.canonicalKey, zeta.canonicalKey), summary.keywords.toSet())
 
         val requestId = summaryRequestId(summary, user.userId, SLACK)
         notifications.awaitStatus(requestId, NotificationStore.STATUS_SENT)
@@ -128,16 +137,16 @@ class StorySummaryNotificationE2ETest : KachiCycleE2ETestBase() {
         val user = users.registerUser("redeliver")
         users.bindSlack(user)
         users.subscribe(user, keyword.displayName, setOf(SLACK))
-        publishArticles(marker, listOf(keyword), count = ARTICLES_PER_STORY)
-        assertEquals(ARTICLES_PER_STORY, collectNews())
+        publishArticles(marker, listOf(keyword), count = MIN_NEW_ARTICLES)
+        assertEquals(MIN_NEW_ARTICLES, collectNews())
 
-        val storyId = awaitStoryOf(keyword, ARTICLES_PER_STORY)
-        val summary = publishSummary(storyId, listOf(keyword))
-        val requestId = summaryRequestId(summary, user.userId, SLACK)
+        val storyId = awaitStoryOf(keyword, MIN_NEW_ARTICLES)
+        val summaryRecord = awaitSummaryRecordOf(storyId)
+        val requestId = summaryRequestId(readSummary(summaryRecord), user.userId, SLACK)
         notifications.awaitStatus(requestId, NotificationStore.STATUS_SENT)
 
-        // 같은 이벤트를 다시 넣는다. routing의 RoutingJob(eventKey = storyId:version)이 두 번째 fan-out을 막는다.
-        sendSummary(summary)
+        // 같은 레코드의 재전달(두 번째 fan-out을 막는 것은 eventKey가 storyId:version인 RoutingJob)
+        kafka.send(KafkaSupport.TOPIC_SUMMARY_CREATED, summaryRecord.key(), summaryRecord.value())
 
         val requested = kafka.recordsOf(KafkaSupport.TOPIC_NOTIFICATION_REQUESTED, expected = 2, timeout = Duration.ofSeconds(10)) {
             it.key() == requestId

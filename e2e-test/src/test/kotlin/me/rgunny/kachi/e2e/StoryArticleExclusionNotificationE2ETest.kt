@@ -1,68 +1,54 @@
 package me.rgunny.kachi.e2e
 
-import me.rgunny.kachi.ai.contract.AiExcludedStoryArticle
-import me.rgunny.kachi.ai.contract.AiLlmAttempt
 import me.rgunny.kachi.ai.contract.AiStoryArticleExclusionReason
 import me.rgunny.kachi.ai.contract.AiStoryArticlesExcludedEvent
-import me.rgunny.kachi.e2e.fixture.E2ETestFixture
 import me.rgunny.kachi.e2e.support.KafkaSupport
+import me.rgunny.kachi.e2e.support.NotificationStore
+import me.rgunny.kachi.e2e.support.StoryMarker
+import me.rgunny.kachi.e2e.support.TestKeyword
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
-import java.util.UUID
+import java.time.Duration
 import kotlin.test.assertEquals
-import kotlin.test.assertTrue
 
 /**
- * 기사 제외 알림이 관리자에게 가는 경로의 e2e 테스트.
+ * 기사 제외 알림이 관리자에게 가는 사이클의 e2e 테스트.
  *
- * 이벤트는 계약 타입으로 만들어 `ai.story.articles-excluded`에 직접 넣는다.
+ * LLM stub은 기사 셋 가운데 하나가 든 요청만 400으로 거절한다.
  */
 class StoryArticleExclusionNotificationE2ETest : KachiCycleE2ETestBase() {
 
     @Test
-    @DisplayName("기사 제외 이벤트를 두 번 받아도 관리자가 바인딩한 채널마다 알림이 한 번 발송된다")
-    fun deliverArticleExclusionToAdmins() {
-        val storyId = UUID.randomUUID().toString()
-        val admins = users.admins()
-        assertTrue(admins.isNotEmpty(), "관리자가 있어야 한다")
-        val payload = http.jsonMapper.writeValueAsString(exclusionEvent(storyId))
+    @DisplayName("LLM이 받지 않는 기사 하나만 빼고 나머지를 요약해 구독자에게 보내고, 뺀 기사는 관리자에게 한 번 알린다")
+    fun excludeRejectedArticleAndSummarizeTheRest() {
+        val marker = StoryMarker.random()
+        val keyword = TestKeyword.unique("Exclude")
+        val user = users.registerUser("exclude")
+        users.bindSlack(user)
+        users.subscribe(user, keyword.displayName, setOf(SLACK))
+        val rejected = publishArticles(marker, listOf(keyword), count = MIN_NEW_ARTICLES)[1]
+        cluster.llm.rejectArticle(rejected.title)
+        assertEquals(MIN_NEW_ARTICLES, collectNews())
 
-        kafka.send(KafkaSupport.TOPIC_STORY_ARTICLES_EXCLUDED, storyId, payload)
-        kafka.send(KafkaSupport.TOPIC_STORY_ARTICLES_EXCLUDED, storyId, payload)
+        val storyId = awaitStoryOf(keyword, MIN_NEW_ARTICLES)
+        val summary = awaitSummaryOf(storyId)
+        assertEquals(MIN_NEW_ARTICLES - 1, summary.sourceNewsCount)
+        notifications.awaitStatus(summaryRequestId(summary, user.userId, SLACK), NotificationStore.STATUS_SENT)
 
-        admins.forEach { (adminId, channels) ->
-            val sent = notifications.awaitSentChannels(
-                adminId,
-                requestIdPrefix = "exc:$storyId:$CUT_SEQ:u:$adminId:c:",
-                expectedCount = channels.size,
-            )
-            assertEquals(channels.toSet(), sent, "admin $adminId")
+        val record = awaitRecordOf(KafkaSupport.TOPIC_STORY_ARTICLES_EXCLUDED, storyId)
+        val event = http.jsonMapper.readValue(record.value(), AiStoryArticlesExcludedEvent::class.java)
+        val article = event.articles.single()
+        assertEquals(rejected.title, article.title)
+        assertEquals(AiStoryArticleExclusionReason.INPUT_FAILURE, article.reason)
+        val eventKey = "exc:$storyId:${event.cutSeq}"
+        assertDeliveredToEveryAdmin(eventKey)
+
+        // 같은 레코드의 재전달(두 번째 fan-out을 막는 것은 routing의 RoutingJob)
+        val deliveredCount = notifications.countByRequestIdPrefix("$eventKey:").toInt()
+        kafka.send(KafkaSupport.TOPIC_STORY_ARTICLES_EXCLUDED, record.key(), record.value())
+        val requested = kafka.recordsOf(KafkaSupport.TOPIC_NOTIFICATION_REQUESTED, expected = deliveredCount + 1, timeout = Duration.ofSeconds(10)) {
+            it.key().startsWith("$eventKey:")
         }
-        assertEquals(admins.values.sumOf { it.size }.toLong(), notifications.countByRequestIdPrefix("exc:$storyId:"))
-    }
-
-    private fun exclusionEvent(storyId: String): AiStoryArticlesExcludedEvent {
-        return AiStoryArticlesExcludedEvent(
-            storyId = storyId,
-            cutSeq = CUT_SEQ,
-            keywords = listOf("nvidia"),
-            articles = listOf(
-                AiExcludedStoryArticle(
-                    newsId = "news-1",
-                    title = "TSMC earnings",
-                    source = "GOOGLE",
-                    url = "https://news.example.com/1",
-                    reason = AiStoryArticleExclusionReason.INPUT_FAILURE,
-                    excludedAt = E2ETestFixture.NOW,
-                    attempts = listOf(AiLlmAttempt(model = "llama", failureCode = "LLM_REQUEST_REJECTED", httpStatus = 400)),
-                )
-            ),
-            pendingArticleCount = 0,
-            occurredAt = E2ETestFixture.NOW,
-        )
-    }
-
-    private companion object {
-        const val CUT_SEQ = 7L
+        assertEquals(deliveredCount, requested.size)
     }
 }

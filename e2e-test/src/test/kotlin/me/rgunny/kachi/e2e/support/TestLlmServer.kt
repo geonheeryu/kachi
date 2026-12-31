@@ -15,12 +15,14 @@ class TestLlmServer : AutoCloseable {
     private val server = TestStubServer()
     private val jsonMapper = JsonMapper.builder().build()
     private val responses = ConcurrentHashMap<StoryMarker, TestStubResponse>()
+    private val rejectedTitles: MutableSet<String> = ConcurrentHashMap.newKeySet()
 
     val port: Int get() = server.port
 
     init {
         server.route(CHAT_COMPLETIONS_PATH) { request ->
-            StoryMarker.findIn(request.body)?.let { responses[it] } ?: summary()
+            if (rejectedTitles.any { it in request.body }) REJECTED
+            else StoryMarker.findIn(request.body)?.let { responses[it] } ?: summary()
         }
     }
 
@@ -37,7 +39,12 @@ class TestLlmServer : AutoCloseable {
 
     /** [marker] story의 요약 요청을 400으로 거절한다. ai-service는 이것을 입력 탓 실패로 분류한다. */
     fun rejectRequests(marker: StoryMarker) {
-        responses[marker] = TestStubResponse(statusCode = 400, body = """{"error":{"message":"bad request"}}""")
+        responses[marker] = REJECTED
+    }
+
+    /** 제목이 [title]인 기사가 든 요약 요청만 400으로 거절하는 함수. */
+    fun rejectArticle(title: String) {
+        rejectedTitles += title
     }
 
     /** [marker]가 든 요청 본문을 받은 순서대로 돌려준다. */
@@ -70,6 +77,8 @@ class TestLlmServer : AutoCloseable {
 
     companion object {
         const val CHAT_COMPLETIONS_PATH = "/chat/completions"
+
+        private val REJECTED = TestStubResponse(statusCode = 400, body = """{"error":{"message":"bad request"}}""")
 
         /** 응답이 보고하는 입력 token 수(보낸 글자 수에 견줘 적으면 ai-service가 입력이 잘린 것으로 봄). */
         private const val PROMPT_TOKENS = 4_000

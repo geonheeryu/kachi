@@ -12,7 +12,7 @@ import java.util.Base64
  * stub은 Google News RSS, Google OAuth2, LLM, TEI 임베딩 서버, TEI judge 서버다.
  * 발송 vendor는 worker의 mock sender다.
  * Slack·Discord 주소는 user-service가 실제 vendor 접두사를 강제해 stub URL을 바인딩에 넣을 수 없다(ADR 029).
- * 서비스는 local 프로파일로 뜨고, 환경변수로 덮는 것은 인프라·stub 주소, 비밀번호와 키, 관리자의 이메일, 주기 작업의 대기 시간, 시나리오가 정하는 격리 임계치,
+ * 서비스는 local 프로파일로 뜨고, 환경변수로 덮는 것은 인프라·stub 주소, 비밀번호와 키, 관리자의 이메일, 주기 작업의 대기 시간, 요약의 간격과 제외 상한,
  * 시나리오 밖에서 stub을 부르는 주기 작업의 스위치, 관리자의 채널 주소다.
  *
  * user-service가 seed 데이터를 심고 뜬 뒤 나머지 여섯이 함께 뜬다.
@@ -136,8 +136,9 @@ class KachiCluster private constructor() : AutoCloseable {
                 "KACHI_AI_OUTBOX_RELAY_FIXEDDELAY" to RELAY_DELAY,
                 // 시나리오 밖에서 LLM stub을 부르는 키워드 확장 tick
                 "KACHI_AI_SCHEDULER_KEYWORDEXPANSION_ENABLED" to "false",
-                // 요약·격리 이벤트는 테스트가 직접 발행
-                "KACHI_AI_STORYSUMMARY_WORKER_ENABLED" to "false"
+                // 같은 story의 다음 버전까지 두는 간격(기본 30m)
+                "KACHI_AI_STORYSUMMARY_MININTERVAL" to "1s",
+                "KACHI_AI_STORYSUMMARY_EXCLUSION_MAXPERROUND" to MAX_EXCLUSIONS_PER_ROUND.toString()
             )
         )
         routing = service(
@@ -209,6 +210,9 @@ class KachiCluster private constructor() : AutoCloseable {
         const val NOTIFICATION_ROUTING_MYSQL_USER = "kachi_notification_routing"
         const val TELEGRAM_BOT_USERNAME = "kachi_e2e_bot"
         const val ADMIN_LOGIN_ID = "kachi-ops"
+
+        /** 라운드를 여는 기사 셋으로 격리까지 가는 한 라운드의 제외 상한(기본 3). */
+        const val MAX_EXCLUSIONS_PER_ROUND = 1
         private const val ADMIN_TELEGRAM_CHAT_ID = "900000001"
         // outbox relay의 initial-delay·fixed-delay(기본 15s·5s)
         private const val RELAY_DELAY = "1s"

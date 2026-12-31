@@ -11,6 +11,9 @@ import java.util.UUID
 @JvmInline
 value class StoryMarker private constructor(val value: String) {
 
+    /** 같은 story에 붙지만 임베딩으로 견주면 다른 사건인 기사의 제목에 심는 이름. */
+    val branch: String get() = "$value-branch"
+
     companion object {
         private val PATTERN = Regex("e2e-story-[0-9a-f]{12}")
 

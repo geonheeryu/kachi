@@ -128,8 +128,6 @@ application은 `ai.contract` 타입을 import하지 않는다. inbound 어댑터
 
 ### ai-service의 발행 스위치
 
-> 미구현. 이슈 #62. 지금 동작은 ai-service/README.md
-
 story 요약 저장과 outbox 행 기록은 항상 한 트랜잭션이다.
 발행할 이벤트가 있는 버전(`DEVELOPMENT`)과 분리 요청을 내는 step, 격리 전이, 알리지 않은 제외 기사를 싣는 전이는 언제나 outbox 행을 남긴다. 저장 쪽에 발행을 끄는 설정은 없다.
 

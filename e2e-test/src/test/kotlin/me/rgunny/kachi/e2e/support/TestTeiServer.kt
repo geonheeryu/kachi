@@ -16,6 +16,7 @@ import kotlin.math.sqrt
  *
  * 임베딩은 입력 텍스트의 [StoryMarker]에서 결정적으로 만든다.
  * 같은 표지의 두 기사는 코사인 약 0.96, 표지가 다르거나 없는 기사와는 0 근처다.
+ * 제목에 [StoryMarker.branch]가 있는 기사는 그 표지의 나머지 기사와 약 0.65다.
  * rerank 점수는 질의와 후보의 표지가 같으면 [SAME_STORY_SCORE], 다르면 [OTHER_STORY_SCORE]다.
  */
 class TestTeiServer(private val role: TestTeiRole) : AutoCloseable {
@@ -78,6 +79,8 @@ class TestTeiServer(private val role: TestTeiRole) : AutoCloseable {
         private const val TOKENIZE_PATH = "/tokenize"
         // 기사마다 다른 성분의 크기(같은 story 코사인 1/(1+0.2^2) 근처)
         private const val ARTICLE_NOISE_WEIGHT = 0.2
+        // 갈라진 사건의 방향과 story 방향의 코사인(기사 성분을 더하면 0.65 근처로 theta-low 0.60과 theta-high 0.70 사이)
+        private const val BRANCH_COSINE = 0.676
         private val WHITESPACE = Regex("\\s+")
         private val BOS = mapOf("id" to 0L, "text" to "<s>", "special" to true)
         private val EOS = mapOf("id" to 2L, "text" to "</s>", "special" to true)
@@ -88,12 +91,23 @@ class TestTeiServer(private val role: TestTeiRole) : AutoCloseable {
          * story 성분은 표지(없으면 텍스트 전체), 기사 성분은 텍스트 전체에서 정한다.
          */
         fun vectorOf(text: String): FloatArray {
-            val storyKey = StoryMarker.findIn(text)?.value ?: text
-            val story = unitGaussian(storyKey)
+            val marker = StoryMarker.findIn(text)
+            val story = unitGaussian(marker?.value ?: text)
+            val event = if (marker != null && marker.branch in text) branchOf(story, marker) else story
             val article = unitGaussian(text)
-            val combined = DoubleArray(EMBEDDING_DIMENSION) { story[it] + ARTICLE_NOISE_WEIGHT * article[it] }
+            val combined = DoubleArray(EMBEDDING_DIMENSION) { event[it] + ARTICLE_NOISE_WEIGHT * article[it] }
             val norm = sqrt(combined.sumOf { it * it })
             return FloatArray(EMBEDDING_DIMENSION) { (combined[it] / norm).toFloat() }
+        }
+
+        /** [story]와의 코사인이 [BRANCH_COSINE]인 단위 벡터를 만드는 함수. */
+        private fun branchOf(story: DoubleArray, marker: StoryMarker): DoubleArray {
+            val direction = unitGaussian(marker.branch)
+            val overlap = story.indices.sumOf { story[it] * direction[it] }
+            val orthogonal = DoubleArray(EMBEDDING_DIMENSION) { direction[it] - overlap * story[it] }
+            val norm = sqrt(orthogonal.sumOf { it * it })
+            val weight = sqrt(1 - BRANCH_COSINE * BRANCH_COSINE)
+            return DoubleArray(EMBEDDING_DIMENSION) { BRANCH_COSINE * story[it] + weight * orthogonal[it] / norm }
         }
 
         private fun unitGaussian(key: String): DoubleArray {

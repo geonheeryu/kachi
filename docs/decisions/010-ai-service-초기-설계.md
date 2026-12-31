@@ -85,14 +85,10 @@ GET /api/v1/internal/keywords/active
 
 ### story-service
 
-> 미구현. 이슈 #62. 지금 동작은 ai-service/README.md
-
 요약할 story와 기사는 story-service의 이벤트(`story.article.attached`, `story.merged`, `story.split`)가 실어 온 값으로 받는다(ADR 034).
 ai-service는 collector-service와 story-service의 API를 호출하지 않는다.
 
 ## 실행 모델
-
-> 미구현. 이슈 #62. 지금 동작은 ai-service/README.md
 
 `collector-service`의 실행 모델과 동일하게 scheduler와 internal API를 둘 다 지원한다.
 

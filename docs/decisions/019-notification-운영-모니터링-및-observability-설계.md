@@ -111,8 +111,6 @@ Grafana dashboard JSON은 UI 상태를 포함하는 표준 export 형식이다. 
 
 > ADR 056으로 대체
 
-> 미구현. 이슈 #62. 지금 동작은 docs/모니터링.md
-
 1차는 notification 업무 흐름의 결과와 처리 시간을 관측한다. JVM/host resource, trace, 구조화 log는 별도 요구가 생길 때 추가한다.
 
 ai-service의 story 요약은 backlog와 oldest age gauge, 소비 그룹 lag, 경보를 둔다. 지표와 경보 조건은 ADR 034가 정한다.
