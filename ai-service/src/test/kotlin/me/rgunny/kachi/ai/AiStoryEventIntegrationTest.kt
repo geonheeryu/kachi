@@ -5,6 +5,7 @@ import java.time.Duration
 import java.time.Instant
 import java.util.UUID
 import kotlin.test.assertEquals
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
@@ -14,11 +15,15 @@ import me.rgunny.kachi.ai.adapter.outbound.persistence.outbox.AiOutboxMongoDocum
 import me.rgunny.kachi.ai.adapter.outbound.persistence.quarantine.StoryQuarantineMongoDocument
 import me.rgunny.kachi.ai.adapter.outbound.persistence.story.AiStoryArticleMongoDocument
 import me.rgunny.kachi.ai.adapter.outbound.persistence.story.AiStoryMongoDocument
+import me.rgunny.kachi.ai.adapter.outbound.persistence.summary.StorySummaryMongoDocument
 import me.rgunny.kachi.ai.application.port.inbound.outbox.RelayAiOutboxUseCase
+import me.rgunny.kachi.ai.application.port.inbound.summary.SummarizeDueStoryUseCase
+import me.rgunny.kachi.ai.application.port.inbound.summary.model.StorySummaryOutcome
 import me.rgunny.kachi.ai.application.port.outbound.llm.LlmProviderAdminPort
 import me.rgunny.kachi.ai.application.port.outbound.llm.LlmProviderPort
 import me.rgunny.kachi.ai.application.port.outbound.outbox.AiOutboxEventSerializer
 import me.rgunny.kachi.ai.application.port.outbound.outbox.model.StorySummaryCreatedEvent
+import me.rgunny.kachi.ai.contract.AiStorySplitRequestedEvent
 import me.rgunny.kachi.ai.contract.AiSummaryCreatedEvent
 import me.rgunny.kachi.ai.domain.llm.LlmModel
 import me.rgunny.kachi.ai.domain.outbox.AiOutboxClaim
@@ -48,6 +53,7 @@ import org.springframework.context.annotation.Import
 import org.springframework.data.mongodb.core.ReactiveMongoTemplate
 import org.springframework.data.mongodb.core.query.Criteria
 import org.springframework.data.mongodb.core.query.Query
+import org.springframework.data.mongodb.core.query.Update
 import org.springframework.kafka.core.KafkaTemplate
 import org.springframework.test.context.ActiveProfiles
 import org.springframework.test.context.DynamicPropertyRegistry
@@ -56,7 +62,7 @@ import org.testcontainers.kafka.KafkaContainer
 import tools.jackson.databind.json.JsonMapper
 
 /**
- * story 이벤트의 소비와 사본 기록, outbox의 relay 발행을 Mongo replica set과 Kafka 컨테이너로 확인하는 통합 테스트.
+ * story 이벤트의 소비와 사본 기록, story 요약, outbox의 relay 발행을 Mongo replica set과 Kafka 컨테이너로 확인하는 통합 테스트.
  */
 @ActiveProfiles("test")
 @SpringBootTest(
@@ -71,6 +77,9 @@ class AiStoryEventIntegrationTest {
 
     @Autowired
     private lateinit var relayUseCase: RelayAiOutboxUseCase
+
+    @Autowired
+    private lateinit var summarizeUseCase: SummarizeDueStoryUseCase
 
     @Autowired
     private lateinit var providerAdmin: LlmProviderAdminPort
@@ -109,6 +118,7 @@ class AiStoryEventIntegrationTest {
             AiOutboxMongoDocument::class.java,
             AiStoryMongoDocument::class.java,
             AiStoryArticleMongoDocument::class.java,
+            StorySummaryMongoDocument::class.java,
             StoryQuarantineMongoDocument::class.java
         ).forEach { mongoTemplate.remove(it).all().block() }
     }
@@ -194,6 +204,60 @@ class AiStoryEventIntegrationTest {
         val merged = storyOf(absorbing)!!
         assertEquals(4, merged.pendingCount)
         assertEquals(setOf("nvidia", "gpu"), merged.keywords.toSet())
+    }
+
+    @Test
+    @DisplayName("소비한 기사를 요약해 계약대로 발행하고, 다른 사건으로 판정한 기사는 분리를 요청해 거절되면 되돌린다")
+    fun summarizeAndRequestSplit() = runBlocking {
+        val storyId = UUID.randomUUID()
+        llm.enqueueStorySummary(title = "NVIDIA 사건 요약")
+        publishAttached(storyId, count = 3, keywords = listOf("nvidia", "gpu"))
+        awaitCondition("기사 3건 소비") { articlesOf(storyId).size == 3 }
+
+        assertEquals(StorySummaryOutcome.VERSION_CREATED, summarizeUseCase.summarizeNext()?.outcome)
+        assertNull(summarizeUseCase.summarizeNext())
+        assertEquals(1, llm.requests.size)
+
+        publishAttached(storyId, count = 1, keywords = listOf("nvidia", "gpu"), startIndex = 3)
+        awaitCondition("네 번째 기사 소비") { articlesOf(storyId).size == 4 }
+        // 대기 상한이 지난 상태
+        mongoTemplate.updateFirst(
+            Query(Criteria.where("_id").`is`(storyId)),
+            Update.update("summaryDueAt", AiTestFixture.NOW),
+            AiStoryMongoDocument::class.java
+        ).block()
+        llm.enqueueStorySummary(developmentKind = "NEW_STORY")
+        assertEquals(StorySummaryOutcome.CLOSED_WITHOUT_VERSION, summarizeUseCase.summarizeNext()?.outcome)
+
+        assertEquals(2, relayUseCase.relay().published)
+        val created = jsonMapper.readValue(
+            recordsOf(AiTestFixture.EVENT_TOPIC_SUMMARY_CREATED, key = storyId.toString(), expected = 1).single().value(),
+            AiSummaryCreatedEvent::class.java
+        )
+        assertEquals(listOf(1L, 3L), listOf(created.version, created.sourceNewsCount.toLong()))
+        assertEquals("NVIDIA 사건 요약", created.title)
+        assertEquals(AiTestFixture.NOW, created.earliestCollectedAt)
+        val request = jsonMapper.readValue(
+            recordsOf(AiTestFixture.EVENT_TOPIC_STORY_SPLIT_REQUESTED, key = storyId.toString(), expected = 1).single().value(),
+            AiStorySplitRequestedEvent::class.java
+        )
+        val fourth = articlesOf(storyId).single { it.seq == 4L }
+        assertEquals(AiStoryArticleStatus.SPLIT_PENDING, fourth.status)
+        assertEquals(listOf(fourth.id.toString()), request.newsIds)
+
+        send(
+            AiTestFixture.EVENT_TOPIC_STORY_SPLIT_REJECTED,
+            storyId,
+            StorySplitRejectedEvent(
+                requestId = request.requestId,
+                storyId = storyId.toString(),
+                newsIds = request.newsIds,
+                reason = StorySplitRejectionReason.TOO_SIMILAR,
+                rejectedAt = AiTestFixture.NOW
+            )
+        )
+        awaitCondition("거절된 기사의 복귀") { storyOf(storyId)?.pendingCount == 1 }
+        assertEquals(5, articlesOf(storyId).single { it.id == fourth.id }.seq)
     }
 
     @Test

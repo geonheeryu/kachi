@@ -1,11 +1,12 @@
 # ai-service
 
-LLM 기반 키워드 확장을 실행하고 story 요약에 쓸 기사를 모으는 서비스다.
+LLM 기반 키워드 확장과 story 요약을 담당하는 서비스다.
 
-구현된 흐름은 둘이다.
+구현된 흐름은 셋이다.
 
 - 활성 키워드 또는 요청 키워드 기준 관련 검색어를 생성하는 키워드 확장
 - `story-service`가 발행한 story 이벤트를 받아 story와 기사의 사본을 기록하는 소비([story 이벤트 소비](#story-이벤트-소비))
+- 사본만 읽어 story 단위로 버전을 쌓는 요약([story 요약](#story-요약))
 
 ## 설계 기준
 
@@ -23,7 +24,7 @@ Scheduler 또는 운영 API
               -> MongoDB
 ```
 
-story 이벤트를 소비하는 경로는 [story 이벤트 소비](#story-이벤트-소비) 절에 있다.
+story 이벤트를 소비하는 경로는 [story 이벤트 소비](#story-이벤트-소비) 절에, 요약하는 경로는 [story 요약](#story-요약) 절에 있다.
 
 WebFlux와 reactive MongoDB를 쓴다.
 LLM 호출은 외부 I/O가 많고 timeout, retry, rate limit 대응이 필요하므로 MVC보다 WebFlux 구성이 더 적합하다.
@@ -36,7 +37,7 @@ LLM 호출은 외부 I/O가 많고 timeout, retry, rate limit 대응이 필요�
 - MongoDB 기반 확장 결과, 요약 결과, 실행 기록 저장
 - LLM provider adapter
 - user-service 활성 키워드 조회 client
-- story 이벤트 소비
+- story 이벤트 소비, story 요약과 격리
 - outbox 기반 이벤트 발행
 
 ## Scheduler
@@ -62,7 +63,38 @@ story.split-rejected -> StorySplitRejectedKafkaListener
   -> RejectStorySplitUseCase: 응답을 기다리던 기사를 놓인 story의 미요약 기사로 되돌림
 ```
 
-요약 예정 시각과 묶음의 크기는 `kachi.ai.story-summary`로 정한다.
+소비 설정은 `kachi.ai.consumer` 아래에 있다.
+
+| 키 | 기본값 |
+| --- | --- |
+| `group-id` | `ai-service` |
+| `auto-offset-reset` | `earliest` |
+| `max-poll-records` | `10` |
+
+읽을 수 없는 메시지와 서로를 흡수한 story의 병합 메시지는 `ai.story.dlt`로 보낸다.
+그 밖의 실패는 같은 offset을 backoff(1s에서 2배씩 30s까지)로 다시 처리한다.
+
+## story 요약
+
+요약할 시각이 된 story를 워커가 하나씩 맡아 미요약 기사를 묶음으로 나눠 요약한다. 여러 인스턴스가 같은 story를 함께 맡지 않는다.
+
+```text
+StorySummaryWorkerScheduler (poll-delay마다)
+  -> StorySummaryWorker: 빈 자리만큼 시작
+      -> SummarizeDueStoryUseCase
+          -> 요약할 시각이 가장 이른 story를 맡음
+          -> 묶음마다 LLM 호출, 초안 저장
+              다른 사건으로 판정된 기사: 분리 요청(`ai.story.split-requested`)
+              거듭 실패한 기사: 요약에서 제외(`ai.story.articles-excluded`)
+              제외 상한을 넘은 story: 격리(`ai.story.quarantined`)
+          -> 모두 읽으면 요약 버전 저장(`ai.summary.created`)
+```
+
+LLM이나 저장소의 일시 실패는 초안을 둔 채 미루고 `worker.retry` 간격으로 다시 시도한다.
+워커가 멈추면 `worker.claim-lease`가 지난 뒤 다른 워커가 저장된 초안부터 잇는다.
+격리된 story는 관리자가 해제할 때까지 요약하지 않는다.
+
+요약할 시각, 묶음의 크기, 워커는 `kachi.ai.story-summary`로 정한다.
 
 | 키 | 뜻 | 기본값 |
 | --- | --- | --- |
@@ -74,17 +106,15 @@ story.split-rejected -> StorySplitRejectedKafkaListener
 | `exclusion.single-failure-threshold` | 기사 한 건만 넣은 호출이 연속으로 입력 탓 실패를 하면 그 기사를 제외하는 횟수 | `3` |
 | `exclusion.max-per-round` | 한 라운드가 제외할 수 있는 기사 수. 상한에 닿은 뒤 또 실패하면 story를 격리한다 | `3` |
 | `max-consecutive-restarts` | 기사 수가 어긋난 라운드가 연속으로 나오면 story를 격리하는 횟수 | `3` |
-
-소비 설정은 `kachi.ai.consumer` 아래에 있다.
-
-| 키 | 기본값 |
-| --- | --- |
-| `group-id` | `ai-service` |
-| `auto-offset-reset` | `earliest` |
-| `max-poll-records` | `10` |
-
-읽을 수 없는 메시지와 서로를 흡수한 story의 병합 메시지는 `ai.story.dlt`로 보낸다.
-그 밖의 실패는 같은 offset을 backoff(1s에서 2배씩 30s까지)로 다시 처리한다.
+| `worker.enabled` | 요약 워커를 켤지 | `true` |
+| `worker.poll-delay` | 요약할 story를 찾는 주기 | `5s` |
+| `worker.initial-delay` | 기동 뒤 첫 주기까지의 시간 | `15s` |
+| `worker.concurrency` | 인스턴스 하나가 함께 요약하는 story 수 | `1` |
+| `worker.claim-lease` | 진행이 없으면 다른 워커가 이어 맡기까지의 시간. `STORY_SUMMARY` 후보의 `timeout`을 모두 더한 값보다 길어야 한다 | `5m` |
+| `worker.max-claim-duration` | story 하나를 이어서 진행하는 시간의 상한. `claim-lease`와 같은 하한을 갖는다 | `5m` |
+| `worker.max-steps-per-claim` | story 하나를 이어서 진행하는 걸음 수의 상한. 넘으면 남은 요약을 다음 차례로 넘긴다 | `20` |
+| `worker.shutdown-grace` | 종료할 때 진행 중인 요약을 기다리는 시간. `spring.lifecycle.timeout-per-shutdown-phase`(30s)보다 짧아야 한다 | `20s` |
+| `worker.retry.base-delay` / `worker.retry.max-delay` | 일시 실패한 story를 다시 시도하는 첫 간격과 상한 | `1m` / `10m` |
 
 ## 이벤트 발행
 

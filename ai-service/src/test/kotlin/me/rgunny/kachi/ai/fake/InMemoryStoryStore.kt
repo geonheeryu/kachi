@@ -24,6 +24,7 @@ import me.rgunny.kachi.ai.domain.summary.StorySummary
 /**
  * story 상태·기사 사본·요약 버전 포트 셋을 한 저장 상태로 구현하는 fake.
  *
+ * [beforeWrite]는 워커가 맡은 story를 저장하기 직전에 불린다.
  * [attachOutcomeOverride]·[saveVersionResult]·[mergeResult]가 있으면 저장 상태와 무관하게 그 값을 돌려준다.
  */
 class InMemoryStoryStore :
@@ -36,6 +37,7 @@ class InMemoryStoryStore :
     val summaries = mutableListOf<StorySummary>()
     val outboxes = mutableListOf<AiOutbox>()
     val closedQuarantines = mutableListOf<StoryQuarantine>()
+    var beforeWrite: (AiStory) -> Unit = {}
     var attachOutcomeOverride: RecordStoryArticleOutcome? = null
     var saveVersionResult: Boolean? = null
     var mergeResult: Boolean? = null
@@ -50,6 +52,7 @@ class InMemoryStoryStore :
     }
 
     override suspend fun update(story: AiStory, expectedVersion: Long): Boolean {
+        beforeWrite(story)
         if (stories[story.storyId]?.version != expectedVersion) {
             return false
         }
@@ -63,6 +66,12 @@ class InMemoryStoryStore :
             .filter { !it.quarantined }
             .mapNotNull { it.oldestPendingAt }
             .minOrNull()
+    }
+
+    override suspend fun findDue(now: Instant): AiStory? {
+        return stories.values
+            .filter { it.summaryDueAt?.isAfter(now) == false && it.claim?.expired(now) != false }
+            .minByOrNull { checkNotNull(it.summaryDueAt) }
     }
 
     override suspend fun merge(merge: StoryMerge): Boolean {
@@ -159,6 +168,10 @@ class InMemoryStoryStore :
         return PendingArticles(count = pending.size, oldestAttachedAt = pending.minOfOrNull { it.attachedAt })
     }
 
+    override suspend fun countActive(storyId: StoryId, afterSeq: Long, throughSeq: Long): Int {
+        return articles.values.count { it.activeIn(storyId, afterSeq) && it.seq <= throughSeq }
+    }
+
     override suspend fun existsTitle(storyId: StoryId, titleKey: StoryTitleKey): Boolean {
         return articles.values.any { it.activeIn(storyId, afterSeq = 0) && it.titleKey == titleKey }
     }
@@ -186,6 +199,7 @@ class InMemoryStoryStore :
         expectedStoryVersion: Long,
         outboxes: List<AiOutbox>
     ): Boolean {
+        beforeWrite(story)
         saveVersionResult?.let { return it }
         if (summaries.any { it.storyId == summary.storyId && it.version == summary.version }) {
             return false

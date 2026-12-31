@@ -3,6 +3,7 @@ package me.rgunny.kachi.ai.adapter.outbound.persistence.summary
 import kotlinx.coroutines.reactor.awaitSingle
 import kotlinx.coroutines.reactor.awaitSingleOrNull
 import me.rgunny.kachi.ai.adapter.outbound.persistence.outbox.AiOutboxMongoDocument
+import me.rgunny.kachi.ai.adapter.outbound.persistence.staleOnWriteConflict
 import me.rgunny.kachi.ai.adapter.outbound.persistence.story.AiStoryMongoDocument
 import me.rgunny.kachi.ai.application.port.outbound.summary.StorySummaryPersistencePort
 import me.rgunny.kachi.ai.domain.outbox.AiOutbox
@@ -59,24 +60,26 @@ class StorySummaryPersistenceAdapter(
         outboxes: List<AiOutbox>
     ): Boolean {
         return try {
-            transactionalOperator.executeAndAwait { transaction ->
-                mongoTemplate.insert(StorySummaryMongoDocument.fromDomain(summary)).awaitSingle()
+            staleOnWriteConflict(stale = false) {
+                transactionalOperator.executeAndAwait { transaction ->
+                    mongoTemplate.insert(StorySummaryMongoDocument.fromDomain(summary)).awaitSingle()
 
-                // story 상태는 version이 기대값일 때만 바뀐다.
-                val replaced = mongoTemplate.findAndReplace(
-                    AiStoryMongoDocument.casQuery(story.storyId, expectedStoryVersion),
-                    AiStoryMongoDocument.fromDomain(story)
-                ).awaitSingleOrNull()
-                if (replaced == null) {
-                    transaction.setRollbackOnly()
-                    return@executeAndAwait false
+                    // story 상태는 version이 기대값일 때만 바뀐다.
+                    val replaced = mongoTemplate.findAndReplace(
+                        AiStoryMongoDocument.casQuery(story.storyId, expectedStoryVersion),
+                        AiStoryMongoDocument.fromDomain(story)
+                    ).awaitSingleOrNull()
+                    if (replaced == null) {
+                        transaction.setRollbackOnly()
+                        return@executeAndAwait false
+                    }
+
+                    outboxes.forEach { outbox ->
+                        mongoTemplate.insert(AiOutboxMongoDocument.fromDomain(outbox)).awaitSingle()
+                    }
+
+                    true
                 }
-
-                outboxes.forEach { outbox ->
-                    mongoTemplate.insert(AiOutboxMongoDocument.fromDomain(outbox)).awaitSingle()
-                }
-
-                true
             }
         } catch (error: DuplicateKeyException) {
             // (storyId, version) unique 또는 outbox eventKey unique 충돌(같은 버전을 먼저 저장한 실행 있음)

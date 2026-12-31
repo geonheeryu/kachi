@@ -5,6 +5,7 @@ import kotlinx.coroutines.reactor.awaitSingle
 import kotlinx.coroutines.reactor.awaitSingleOrNull
 import me.rgunny.kachi.ai.adapter.outbound.persistence.outbox.AiOutboxMongoDocument
 import me.rgunny.kachi.ai.adapter.outbound.persistence.quarantine.StoryQuarantineMongoDocument
+import me.rgunny.kachi.ai.adapter.outbound.persistence.staleOnWriteConflict
 import me.rgunny.kachi.ai.application.port.outbound.story.AiStoryPersistencePort
 import me.rgunny.kachi.ai.application.port.outbound.story.model.StoryArticleChange
 import me.rgunny.kachi.ai.application.port.outbound.story.model.StoryArticleChanges
@@ -40,6 +41,12 @@ class AiStoryPersistenceAdapter(
             ?.toDomain()
     }
 
+    override suspend fun findDue(now: Instant): AiStory? {
+        return mongoTemplate.findOne(dueQuery(now), AiStoryMongoDocument::class.java)
+            .awaitSingleOrNull()
+            ?.toDomain()
+    }
+
     override suspend fun save(story: AiStory): AiStory {
         return mongoTemplate.insert(AiStoryMongoDocument.fromDomain(story))
             .awaitSingle()
@@ -63,35 +70,39 @@ class AiStoryPersistenceAdapter(
         val absorbed = merge.absorbed.story
         val absorbing = merge.absorbing.story
 
-        return transactionalOperator.executeAndAwait { transaction ->
-            if (!write(merge.absorbed) || !write(merge.absorbing) || !merge.splitPendings.all { write(it) }) {
-                transaction.setRollbackOnly()
-                return@executeAndAwait false
+        return staleOnWriteConflict(stale = false) {
+            transactionalOperator.executeAndAwait { transaction ->
+                if (!write(merge.absorbed) || !write(merge.absorbing) || !merge.splitPendings.all { write(it) }) {
+                    transaction.setRollbackOnly()
+                    return@executeAndAwait false
+                }
+
+                mongoTemplate.updateMulti(
+                    Query(AiStoryArticleMongoDocument.movedByMergeAfter(absorbed.storyId, absorbed.summarizedThroughSeq)),
+                    AggregationUpdate.update()
+                        .set("storyId").toValue(absorbing.storyId.value)
+                        .set("seq").toValue(ArithmeticOperators.valueOf("seq").add(merge.seqOffset)),
+                    AiStoryArticleMongoDocument::class.java
+                ).awaitSingle()
+                merge.closedQuarantine?.let { mongoTemplate.save(StoryQuarantineMongoDocument.fromDomain(it)).awaitSingle() }
+                merge.exclusionNotice?.let { mongoTemplate.insert(AiOutboxMongoDocument.fromDomain(it)).awaitSingle() }
+
+                true
             }
-
-            mongoTemplate.updateMulti(
-                Query(AiStoryArticleMongoDocument.movedByMergeAfter(absorbed.storyId, absorbed.summarizedThroughSeq)),
-                AggregationUpdate.update()
-                    .set("storyId").toValue(absorbing.storyId.value)
-                    .set("seq").toValue(ArithmeticOperators.valueOf("seq").add(merge.seqOffset)),
-                AiStoryArticleMongoDocument::class.java
-            ).awaitSingle()
-            merge.closedQuarantine?.let { mongoTemplate.save(StoryQuarantineMongoDocument.fromDomain(it)).awaitSingle() }
-            merge.exclusionNotice?.let { mongoTemplate.insert(AiOutboxMongoDocument.fromDomain(it)).awaitSingle() }
-
-            true
         }
     }
 
     override suspend fun saveChanges(changes: StoryArticleChanges): Boolean {
-        return transactionalOperator.executeAndAwait { transaction ->
-            if (!changes.stories.all { write(it) } || !changes.articles.all { write(it) }) {
-                transaction.setRollbackOnly()
-                return@executeAndAwait false
-            }
-            changes.outboxes.forEach { mongoTemplate.insert(AiOutboxMongoDocument.fromDomain(it)).awaitSingle() }
+        return staleOnWriteConflict(stale = false) {
+            transactionalOperator.executeAndAwait { transaction ->
+                if (!changes.stories.all { write(it) } || !changes.articles.all { write(it) }) {
+                    transaction.setRollbackOnly()
+                    return@executeAndAwait false
+                }
+                changes.outboxes.forEach { mongoTemplate.insert(AiOutboxMongoDocument.fromDomain(it)).awaitSingle() }
 
-            true
+                true
+            }
         }
     }
 
@@ -120,6 +131,23 @@ class AiStoryPersistenceAdapter(
             AiStoryArticleMongoDocument.fromDomain(change.after)
         ).awaitSingleOrNull() != null
     }
+}
+
+/**
+ * 예정 시각이 [now]까지 왔고 맡은 워커가 없거나 맡은 시한이 지난 story 하나를 예정 시각 순으로 찾는 조회문을 만드는 함수.
+ *
+ * 흡수되거나 격리된 story의 summaryDueAt은 null이다.
+ */
+internal fun dueQuery(now: Instant): Query {
+    return Query(
+        Criteria.where("summaryDueAt").lte(now)
+            .orOperator(
+                Criteria.where("claim").`is`(null),
+                Criteria.where("claim.expiresAt").lte(now)
+            )
+    )
+        .with(Sort.by(Sort.Direction.ASC, "summaryDueAt"))
+        .limit(1)
 }
 
 /**

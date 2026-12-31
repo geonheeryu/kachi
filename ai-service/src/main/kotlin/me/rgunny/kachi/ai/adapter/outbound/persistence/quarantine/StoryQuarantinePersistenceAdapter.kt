@@ -3,6 +3,7 @@ package me.rgunny.kachi.ai.adapter.outbound.persistence.quarantine
 import kotlinx.coroutines.reactor.awaitSingle
 import kotlinx.coroutines.reactor.awaitSingleOrNull
 import me.rgunny.kachi.ai.adapter.outbound.persistence.outbox.AiOutboxMongoDocument
+import me.rgunny.kachi.ai.adapter.outbound.persistence.staleOnWriteConflict
 import me.rgunny.kachi.ai.adapter.outbound.persistence.story.AiStoryMongoDocument
 import me.rgunny.kachi.ai.application.port.outbound.quarantine.StoryQuarantinePersistencePort
 import me.rgunny.kachi.ai.domain.outbox.AiOutbox
@@ -52,15 +53,17 @@ class StoryQuarantinePersistenceAdapter(
         expectedStoryVersion: Long,
         outbox: AiOutbox
     ): Boolean {
-        return transactionalOperator.executeAndAwait { transaction ->
-            if (!replaceStory(story, expectedStoryVersion)) {
-                transaction.setRollbackOnly()
-                return@executeAndAwait false
-            }
-            mongoTemplate.insert(StoryQuarantineMongoDocument.fromDomain(quarantine)).awaitSingle()
-            mongoTemplate.insert(AiOutboxMongoDocument.fromDomain(outbox)).awaitSingle()
+        return staleOnWriteConflict(stale = false) {
+            transactionalOperator.executeAndAwait { transaction ->
+                if (!replaceStory(story, expectedStoryVersion)) {
+                    transaction.setRollbackOnly()
+                    return@executeAndAwait false
+                }
+                mongoTemplate.insert(StoryQuarantineMongoDocument.fromDomain(quarantine)).awaitSingle()
+                mongoTemplate.insert(AiOutboxMongoDocument.fromDomain(outbox)).awaitSingle()
 
-            true
+                true
+            }
         }
     }
 
@@ -69,14 +72,16 @@ class StoryQuarantinePersistenceAdapter(
         story: AiStory,
         expectedStoryVersion: Long
     ): Boolean {
-        return transactionalOperator.executeAndAwait { transaction ->
-            if (!replaceStory(story, expectedStoryVersion)) {
-                transaction.setRollbackOnly()
-                return@executeAndAwait false
-            }
-            mongoTemplate.save(StoryQuarantineMongoDocument.fromDomain(quarantine)).awaitSingle()
+        return staleOnWriteConflict(stale = false) {
+            transactionalOperator.executeAndAwait { transaction ->
+                if (!replaceStory(story, expectedStoryVersion)) {
+                    transaction.setRollbackOnly()
+                    return@executeAndAwait false
+                }
+                mongoTemplate.save(StoryQuarantineMongoDocument.fromDomain(quarantine)).awaitSingle()
 
-            true
+                true
+            }
         }
     }
 

@@ -26,6 +26,7 @@ import me.rgunny.kachi.ai.domain.story.PendingArticles
 import me.rgunny.kachi.ai.domain.story.StoryId
 import me.rgunny.kachi.ai.domain.story.StoryTitleKey
 import me.rgunny.kachi.ai.fixture.AiTestFixture
+import me.rgunny.kachi.ai.support.HeldStoryLock
 import me.rgunny.kachi.ai.support.MongoIndexes
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.DisplayName
@@ -34,6 +35,7 @@ import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.data.mongodb.core.ReactiveMongoTemplate
 import org.springframework.data.mongodb.core.query.Query
+import org.springframework.transaction.reactive.TransactionalOperator
 
 @DisplayName("AiStoryPersistenceAdapter 통합 테스트")
 class AiStoryPersistenceAdapterIntegrationTest : PersistenceAdapterIntegrationTest() {
@@ -46,6 +48,9 @@ class AiStoryPersistenceAdapterIntegrationTest : PersistenceAdapterIntegrationTe
 
     @Autowired
     private lateinit var mongoTemplate: ReactiveMongoTemplate
+
+    @Autowired
+    private lateinit var transactionalOperator: TransactionalOperator
 
     private val now = AiTestFixture.NOW
     private val schedule = AiTestFixture.SCHEDULE
@@ -133,6 +138,24 @@ class AiStoryPersistenceAdapterIntegrationTest : PersistenceAdapterIntegrationTe
             assertEquals(RecordStoryArticleOutcome.STORY_CHANGED, outcome)
             assertEquals(1, findActive(AiTestFixture.STORY_ID).size)
             assertEquals(story.version, storyAdapter.findByStoryId(AiTestFixture.STORY_ID)?.version)
+        }
+
+        @Test
+        @DisplayName("같은 story를 바꾸는 트랜잭션이 끝나지 않았으면 attach는 STORY_CHANGED다")
+        fun reportWriteConflictAsStoryChanged() = runBlocking {
+            val story = AiTestFixture.aiStory()
+            articleAdapter.openStory(story, AiTestFixture.storyArticle())
+
+            val outcome = HeldStoryLock(mongoTemplate, transactionalOperator).during(story) {
+                articleAdapter.attach(
+                    article = AiTestFixture.storyArticle(newsId = newsId(1), seq = 2),
+                    story = story.accept(null, now, schedule, now),
+                    expectedVersion = story.version
+                )
+            }
+
+            assertEquals(RecordStoryArticleOutcome.STORY_CHANGED, outcome)
+            assertEquals(1, findActive(AiTestFixture.STORY_ID).size)
         }
 
         @Test
@@ -294,6 +317,25 @@ class AiStoryPersistenceAdapterIntegrationTest : PersistenceAdapterIntegrationTe
         }
 
         @Test
+        @DisplayName("맡은 표시와 재시도할 시각, 미룬 횟수를 저장한 그대로 읽는다")
+        fun roundTripClaim() = runBlocking {
+            val claim = AiTestFixture.summaryClaim()
+            val retry = AiTestFixture.WORKER_POLICY.retry
+            val due = AiTestFixture.aiStory().accept(null, now, schedule, now).accept(null, now, schedule, now)
+            val postponed = due.claimBy(claim, now).postpone(retry, now)
+            storyAdapter.save(postponed)
+
+            val found = storyAdapter.findByStoryId(postponed.storyId)
+            assertEquals(postponed.retryAfter, found?.retryAfter)
+            assertEquals(1, found?.retryAttempts)
+            assertNull(found?.claim)
+
+            val claimed = postponed.claimBy(claim, now.plus(retry.baseDelay))
+            assertTrue(storyAdapter.update(claimed, expectedVersion = postponed.version))
+            assertEquals(claim, storyAdapter.findByStoryId(postponed.storyId)?.claim)
+        }
+
+        @Test
         @DisplayName("version이 기대값일 때만 갱신한다")
         fun casUpdate() = runBlocking {
             val story = AiTestFixture.aiStory()
@@ -305,6 +347,57 @@ class AiStoryPersistenceAdapterIntegrationTest : PersistenceAdapterIntegrationTe
             assertEquals(1, storyAdapter.findByStoryId(AiTestFixture.STORY_ID)?.latestVersion)
             assertEquals(1, storyAdapter.findByStoryId(AiTestFixture.STORY_ID)?.summarizedThroughSeq)
             assertEquals(story.keywords, storyAdapter.findByStoryId(story.storyId)?.summarizedKeywords)
+        }
+    }
+
+    @Nested
+    @DisplayName("findDue()와 countActive()")
+    inner class Due {
+
+        private fun dueStory(storyId: StoryId, dueAt: Instant): AiStory {
+            return AiTestFixture.aiStory(storyId = storyId, attachedAt = dueAt.minus(schedule.firstMaxWait))
+        }
+
+        @Test
+        @DisplayName("예정 시각이 온 story를 이른 순으로 고르고, 맡은 시한이 남은 story와 격리된 story는 건너뛴다")
+        fun findEarliestFree() = runBlocking {
+            val held = dueStory(AiTestFixture.STORY_ID, now.minusSeconds(60))
+            val free = dueStory(AiTestFixture.OTHER_STORY_ID, now)
+            val quarantined = AiTestFixture.quarantined(
+                dueStory(StoryId.of(UUID.fromString("018f0000-0000-7000-8000-0000000000cc")), now.minusSeconds(120))
+            )
+            val claim = AiTestFixture.summaryClaim(expiresAt = now.plusSeconds(1))
+            storyAdapter.save(held.claimBy(claim, now))
+            storyAdapter.save(free)
+            storyAdapter.save(quarantined)
+
+            assertNull(storyAdapter.findDue(now.minusMillis(1)))
+            assertEquals(free.storyId, storyAdapter.findDue(now)?.storyId)
+            assertEquals(held.storyId, storyAdapter.findDue(claim.expiresAt)?.storyId)
+        }
+
+        @Test
+        @DisplayName("summaryDueAt index를 쓴다")
+        fun useSummaryDueIndex() = runBlocking {
+            storyAdapter.save(dueStory(AiTestFixture.STORY_ID, now))
+
+            val chosen = MongoIndexes(mongoTemplate).chosenFor(AiStoryMongoDocument::class, dueQuery(now))
+
+            assertEquals(listOf("ix_stories_summary_due_at"), chosen)
+        }
+
+        @Test
+        @DisplayName("일련번호 범위 안의 요약할 기사만 센다")
+        fun countWithinRange() = runBlocking {
+            saveArticles(
+                AiTestFixture.storyArticle(newsId = newsId(1), seq = 1),
+                AiTestFixture.storyArticle(newsId = newsId(2), seq = 2),
+                AiTestFixture.storyArticle(newsId = newsId(3), seq = 3).exclude(AiTestFixture.articleExclusion()),
+                AiTestFixture.storyArticle(newsId = newsId(4), seq = 4),
+                AiTestFixture.storyArticle(newsId = newsId(5), seq = 5)
+            )
+
+            assertEquals(2, articleAdapter.countActive(AiTestFixture.STORY_ID, afterSeq = 1, throughSeq = 4))
         }
     }
 
@@ -527,6 +620,20 @@ class AiStoryPersistenceAdapterIntegrationTest : PersistenceAdapterIntegrationTe
 
             assertEquals(source.version, storyAdapter.findByStoryId(AiTestFixture.STORY_ID)?.version)
             assertEquals(0, storyAdapter.findByStoryId(AiTestFixture.OTHER_STORY_ID)?.pendingCount)
+        }
+
+        @Test
+        @DisplayName("같은 story를 바꾸는 트랜잭션이 끝나지 않았으면 예외 없이 아무것도 쓰지 않는다")
+        fun writeNothingUnderWriteConflict() = runBlocking {
+            articleAdapter.openStory(source, article)
+
+            val saved = HeldStoryLock(mongoTemplate, transactionalOperator).during(source) {
+                storyAdapter.saveChanges(moves())
+            }
+
+            assertFalse(saved)
+            assertNull(storyAdapter.findByStoryId(AiTestFixture.OTHER_STORY_ID))
+            assertTrue(storyAdapter.saveChanges(moves()))
         }
 
         private fun moves(): StoryArticleChanges {

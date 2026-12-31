@@ -20,18 +20,24 @@ class ExcludedArticleNotifier(
 ) {
 
     /**
-     * 라운드 밖에서 [newsIds]의 제외를 알리는 이벤트(기사가 없으면 null)를 만드는 함수.
+     * [newsIds]의 제외를 알리는 이벤트(기사가 없으면 null)를 만드는 함수.
      *
      * [story]는 [newsIds]를 비운 뒤의 상태다.
+     * [cutSeq]는 제외를 알리는 라운드의 끝이고, 라운드 밖에서 알리면 story의 마지막 일련번호다.
      */
-    suspend fun noticeOf(story: AiStory, newsIds: List<UUID>, now: Instant): AiOutbox? {
+    suspend fun noticeOf(
+        story: AiStory,
+        newsIds: List<UUID>,
+        now: Instant,
+        cutSeq: Long = story.lastSeq
+    ): AiOutbox? {
         if (newsIds.isEmpty()) {
             return null
         }
         val articles = aiStoryArticlePersistencePort.findByNewsIds(newsIds).associateBy { it.newsId }
         val event = StoryArticlesExcludedEvent.from(
             story = story,
-            cutSeq = story.lastSeq,
+            cutSeq = cutSeq,
             articles = newsIds.map(articles::getValue),
             occurredAt = now
         )

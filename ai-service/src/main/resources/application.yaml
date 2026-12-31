@@ -6,8 +6,8 @@ spring:
   task:
     scheduling:
       pool:
-        # @Scheduled 작업 수(키워드 확장, outbox relay, 요약 대기와 격리 측정, outbox 발행 대기 측정)
-        size: 4
+        # @Scheduled 작업 수(키워드 확장, outbox relay, story 요약 워커 깨우기, 요약 대기와 격리 측정, outbox 발행 대기 측정)
+        size: 5
   security:
     oauth2:
       resourceserver:
@@ -71,6 +71,21 @@ kachi:
         single-failure-threshold: 3
         max-per-round: 3
       max-consecutive-restarts: 3
+      worker:
+        enabled: true
+        poll-delay: 5s
+        initial-delay: 15s
+        # 함께 보내는 요청이 늘면 Ollama의 응답이 요청 수만큼 늦어짐
+        concurrency: 1
+        # STORY_SUMMARY 후보의 timeout을 모두 더한 값보다 긴 시간
+        claim-lease: 5m
+        max-claim-duration: 5m
+        max-steps-per-claim: 20
+        # spring.lifecycle.timeout-per-shutdown-phase보다 짧은 시간
+        shutdown-grace: 20s
+        retry:
+          base-delay: 1m
+          max-delay: 10m
     consumer:
       group-id: ai-service
       auto-offset-reset: earliest

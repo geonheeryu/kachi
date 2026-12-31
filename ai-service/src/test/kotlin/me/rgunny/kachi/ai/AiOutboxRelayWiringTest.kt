@@ -34,7 +34,7 @@ import kotlin.test.assertTrue
 /**
  * relay를 켠 컨텍스트의 조립 테스트.
  *
- * test 프로파일의 기본값은 relay와 events 둘 다 꺼짐이고, 이 테스트는 properties로 relay만 켠다.
+ * test 프로파일의 기본값은 relay, events, 요약 워커가 모두 꺼짐이고, 이 테스트는 properties로 relay와 워커를 켠다.
  * events는 꺼진 채라 Kafka 발행 어댑터가 없으므로 발행 포트 자리에 fake를 넣고 한 tick을 끝까지 돌린다.
  * 검증 대상은 relay와 발행 대기 측정 작업의 조립과 완주이지 broker 발행이 아니다.
  * 발행 어댑터 자체는 단위 테스트가 본다.
@@ -44,7 +44,9 @@ import kotlin.test.assertTrue
 @SpringBootTest(
     properties = [
         "kachi.ai.outbox.relay.enabled=true",
-        "kachi.ai.outbox.relay.initial-delay=1h"
+        "kachi.ai.outbox.relay.initial-delay=1h",
+        "kachi.ai.story-summary.worker.enabled=true",
+        "kachi.ai.story-summary.worker.initial-delay=1h"
     ]
 )
 @Import(AiServiceTestContainersConfig::class, FakeAiOutboxPublisherConfig::class)

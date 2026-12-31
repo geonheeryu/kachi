@@ -6,6 +6,7 @@ import me.rgunny.kachi.ai.application.exception.LlmProviderException
 import me.rgunny.kachi.ai.application.port.outbound.llm.model.LlmGenerationMetadata
 import me.rgunny.kachi.ai.application.port.outbound.llm.model.StorySummaryArticle
 import me.rgunny.kachi.ai.application.service.outbox.AiOutboxRelayPolicy
+import me.rgunny.kachi.ai.application.service.summary.SummaryWorkerPolicy
 import me.rgunny.kachi.ai.config.AiEventsProperties
 import me.rgunny.kachi.ai.config.AiOutboxRelayProperties
 import me.rgunny.kachi.ai.config.AiOutboxRetryProperties
@@ -16,7 +17,11 @@ import me.rgunny.kachi.ai.application.port.outbound.llm.model.LlmHold
 import me.rgunny.kachi.ai.application.port.outbound.llm.model.LlmProbeResult
 import me.rgunny.kachi.ai.adapter.outbound.llm.LlmHoldSettings
 import me.rgunny.kachi.ai.config.LlmProperties
+import me.rgunny.kachi.ai.config.ArticleExclusionProperties
 import me.rgunny.kachi.ai.config.StoryEventConsumerProperties
+import me.rgunny.kachi.ai.config.StorySummaryProperties
+import me.rgunny.kachi.ai.config.SummaryWorkerProperties
+import me.rgunny.kachi.ai.config.SummaryWorkerRetryProperties
 import me.rgunny.kachi.ai.domain.keyword.AiKeyword
 import me.rgunny.kachi.ai.domain.keyword.ExpandedKeyword
 import me.rgunny.kachi.ai.domain.keyword.KeywordExpansion
@@ -49,6 +54,8 @@ import me.rgunny.kachi.ai.domain.story.PendingArticles
 import me.rgunny.kachi.ai.domain.story.StoryId
 import me.rgunny.kachi.ai.domain.story.StorySnapshot
 import me.rgunny.kachi.ai.domain.story.SummaryDraft
+import me.rgunny.kachi.ai.domain.story.SummaryClaim
+import me.rgunny.kachi.ai.domain.story.SummaryRetryPolicy
 import me.rgunny.kachi.ai.domain.story.SummaryRoundPolicy
 import me.rgunny.kachi.ai.domain.story.SummarySchedulePolicy
 import me.rgunny.kachi.ai.domain.story.SummaryStep
@@ -518,6 +525,55 @@ object AiTestFixture {
         maxWait = Duration.ofMinutes(60),
         firstMaxWait = Duration.ofMinutes(10)
     )
+
+    /** 맡은 시한 5분, 한 번에 5분과 묶음 20개까지, 재시도 간격 1분에서 10분까지. */
+    val WORKER_POLICY: SummaryWorkerPolicy = SummaryWorkerPolicy(
+        claimLease = Duration.ofMinutes(5),
+        maxClaimDuration = Duration.ofMinutes(5),
+        maxStepsPerClaim = 20,
+        retry = SummaryRetryPolicy(baseDelay = Duration.ofMinutes(1), maxDelay = Duration.ofMinutes(10))
+    )
+
+    val CLAIM_TOKEN: UUID = UUID.fromString("018f0000-0000-7000-8000-0000000000c1")
+
+    fun summaryClaim(token: UUID = CLAIM_TOKEN, expiresAt: Instant = NOW.plus(WORKER_POLICY.claimLease)): SummaryClaim {
+        return SummaryClaim(token = token, expiresAt = expiresAt)
+    }
+
+    fun storySummaryProperties(
+        maxArticlesPerLlmCall: Int = STEP_SIZE,
+        worker: SummaryWorkerProperties = summaryWorkerProperties()
+    ): StorySummaryProperties {
+        return StorySummaryProperties(
+            minNewArticles = 3,
+            minInterval = Duration.ofMinutes(30),
+            firstMaxWait = Duration.ofMinutes(10),
+            maxWait = Duration.ofMinutes(60),
+            maxArticlesPerLlmCall = maxArticlesPerLlmCall,
+            exclusion = ArticleExclusionProperties(singleFailureThreshold = 2, maxPerRound = 4),
+            maxConsecutiveRestarts = 5,
+            worker = worker
+        )
+    }
+
+    fun summaryWorkerProperties(
+        concurrency: Int = 2,
+        claimLease: Duration = Duration.ofMinutes(3),
+        maxClaimDuration: Duration = Duration.ofMinutes(4),
+        shutdownGrace: Duration = Duration.ofSeconds(20)
+    ): SummaryWorkerProperties {
+        return SummaryWorkerProperties(
+            enabled = true,
+            pollDelay = Duration.ofSeconds(5),
+            initialDelay = Duration.ofSeconds(15),
+            concurrency = concurrency,
+            claimLease = claimLease,
+            maxClaimDuration = maxClaimDuration,
+            maxStepsPerClaim = 7,
+            shutdownGrace = shutdownGrace,
+            retry = SummaryWorkerRetryProperties(baseDelay = Duration.ofMinutes(1), maxDelay = Duration.ofMinutes(10))
+        )
+    }
 
     fun storySnapshot(
         sourceVersion: Long = 1,
