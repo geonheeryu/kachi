@@ -3,10 +3,10 @@ package me.rgunny.kachi.notification.routing.adapter.inbound.messaging
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry
 import me.rgunny.kachi.notification.routing.adapter.monitoring.NotificationRoutingMetricContract
 import me.rgunny.kachi.notification.routing.adapter.monitoring.NotificationRoutingMetrics
-import me.rgunny.kachi.notification.routing.application.port.inbound.routing.RouteQuarantineNotificationUseCase
+import me.rgunny.kachi.notification.routing.application.port.inbound.problem.RouteQuarantineNotificationUseCase
+import me.rgunny.kachi.notification.routing.application.port.inbound.problem.model.RouteQuarantineCommand
 import me.rgunny.kachi.notification.routing.application.port.inbound.routing.model.RouteNotificationOutcome
 import me.rgunny.kachi.notification.routing.application.port.inbound.routing.model.RouteNotificationResult
-import me.rgunny.kachi.notification.routing.application.port.inbound.routing.model.RouteQuarantineCommand
 import me.rgunny.kachi.notification.routing.domain.RoutingJobId
 import me.rgunny.kachi.notification.routing.exception.routing.RoutingJobTransitionConflictException
 import me.rgunny.kachi.notification.routing.support.RoutingTestFixture
@@ -36,7 +36,7 @@ class AiStoryQuarantinedKafkaListenerTest {
 
         val command = useCase.lastCommand
         requireNotNull(command)
-        assertEquals("quarantine-1:${RoutingTestFixture.NOW.toEpochMilli()}", command.eventKey)
+        assertEquals("quarantine-1", command.quarantineId)
         assertEquals("story-1", command.storyId)
         assertCounter("QUARANTINE", "skipped")
     }

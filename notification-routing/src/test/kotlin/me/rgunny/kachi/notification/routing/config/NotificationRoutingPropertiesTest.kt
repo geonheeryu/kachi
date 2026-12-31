@@ -23,6 +23,7 @@ class NotificationRoutingPropertiesTest {
                 "kachi.notification.routing.auto-offset-reset" to "earliest",
                 "kachi.notification.routing.topics.summary-created" to "ai.summary.created",
                 "kachi.notification.routing.topics.story-quarantined" to "ai.story.quarantined",
+                "kachi.notification.routing.topics.story-articles-excluded" to "ai.story.articles-excluded",
                 "kachi.notification.routing.dlt.topic" to "notification.routing.dlt",
                 "kachi.notification.routing.retry.initial-backoff" to "1s",
                 "kachi.notification.routing.retry.max-backoff" to "30s",
@@ -47,6 +48,7 @@ class NotificationRoutingPropertiesTest {
         assertEquals("earliest", properties.autoOffsetReset)
         assertEquals("ai.summary.created", properties.topics.summaryCreated)
         assertEquals("ai.story.quarantined", properties.topics.storyQuarantined)
+        assertEquals("ai.story.articles-excluded", properties.topics.storyArticlesExcluded)
         assertEquals("notification.routing.dlt", properties.dlt.topic)
         assertEquals(Duration.ofSeconds(1), properties.retry.initialBackoff)
         assertEquals(Duration.ofSeconds(30), properties.retry.maxBackoff)
@@ -69,6 +71,7 @@ class NotificationRoutingPropertiesTest {
         assertFailsWith<IllegalArgumentException> { RoutingTestFixture.properties(autoOffsetReset = "") }
         assertFailsWith<IllegalArgumentException> { RoutingTestFixture.properties(summaryCreatedTopic = "") }
         assertFailsWith<IllegalArgumentException> { RoutingTestFixture.properties(storyQuarantinedTopic = " ") }
+        assertFailsWith<IllegalArgumentException> { RoutingTestFixture.properties(storyArticlesExcludedTopic = " ") }
         assertFailsWith<IllegalArgumentException> { RoutingTestFixture.properties(dltTopic = "") }
         assertFailsWith<IllegalArgumentException> { RoutingTestFixture.properties(initialBackoff = Duration.ZERO) }
         assertFailsWith<IllegalArgumentException> { RoutingTestFixture.properties(maxBackoff = Duration.ofMillis(999)) }

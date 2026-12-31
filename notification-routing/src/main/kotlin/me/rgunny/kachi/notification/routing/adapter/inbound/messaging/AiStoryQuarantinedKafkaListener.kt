@@ -3,7 +3,7 @@ package me.rgunny.kachi.notification.routing.adapter.inbound.messaging
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
 import me.rgunny.kachi.ai.contract.AiStoryQuarantinedEvent
-import me.rgunny.kachi.notification.routing.application.port.inbound.routing.RouteQuarantineNotificationUseCase
+import me.rgunny.kachi.notification.routing.application.port.inbound.problem.RouteQuarantineNotificationUseCase
 import me.rgunny.kachi.notification.routing.domain.RoutingJobKind
 import me.rgunny.kachi.notification.routing.exception.routing.RoutingJobTransitionConflictException
 import me.rgunny.kachi.notification.routing.adapter.monitoring.NotificationRoutingMetrics
@@ -59,8 +59,8 @@ class AiStoryQuarantinedKafkaListener(
         metrics.recordRouting(RoutingJobKind.QUARANTINE, result, elapsed(startedAt))
 
         log.info(
-            "ai story quarantine routed eventKey={} outcome={} targets={} published={}",
-            command.eventKey, result.outcome, result.targetCount, result.publishedCount,
+            "ai story quarantine routed quarantineId={} outcome={} targets={} published={}",
+            command.quarantineId, result.outcome, result.targetCount, result.publishedCount,
         )
     }
 

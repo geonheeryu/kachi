@@ -39,7 +39,7 @@ import org.testcontainers.kafka.KafkaContainer
 import tools.jackson.databind.json.JsonMapper
 
 /**
- * `ai.summary.created`(schemaVersion 2)와 `ai.story.quarantined`를 소비해 `notification.requested`로 발행하는 계약의 통합 테스트.
+ * `ai.summary.created`(schemaVersion 2), `ai.story.quarantined`, `ai.story.articles-excluded`를 소비해 `notification.requested`로 발행하는 계약의 통합 테스트.
  *
  * 입력은 producer 계약 타입(`ai-contract`)으로 만들어 발행하고, 출력은 소비자 계약 타입(`notification-contract`)으로 읽는다.
  * user-service는 테스트 JVM 안의 stub이 받는다. broker 경계에서 key·payload가 계약과 맞는지만 본다.
@@ -135,7 +135,7 @@ class RoutingKafkaContractIntegrationTest {
 
     @Test
     @DisplayName("story 격리를 소비하면 관리자 x 채널만큼 qrt requestId key로 발행한다")
-    fun publishRequestedEventsForAdmins() {
+    fun publishQuarantineRequests() {
         val storyId = uniqueId("quarantined")
         userService.respond(
             RoutingTestFixture.USERS_PATH,
@@ -145,13 +145,47 @@ class RoutingKafkaContractIntegrationTest {
             )
         )
         val event = RoutingTestFixture.storyQuarantinedEvent(quarantineId = UUID.randomUUID().toString(), storyId = storyId)
-        val eventKey = RoutingEventKey.forQuarantine(event.quarantineId, event.quarantinedAt)
+        val eventKey = RoutingEventKey.forQuarantine(event.quarantineId)
 
         kafkaTemplate.send(properties.topics.storyQuarantined, storyId, jsonMapper.writeValueAsString(event)).get()
 
         val expectedKeys = setOf(
-            RoutingRequestId.forQuarantine(eventKey, "user-9", NotificationChannel.SLACK),
-            RoutingRequestId.forQuarantine(eventKey, "user-9", NotificationChannel.TELEGRAM)
+            RoutingRequestId.forStoryProblem(eventKey, "user-9", NotificationChannel.SLACK),
+            RoutingRequestId.forStoryProblem(eventKey, "user-9", NotificationChannel.TELEGRAM)
+        )
+        val records = recordsOf(properties.requestTopic, expected = 2) { it.key() in expectedKeys }
+        assertEquals(expectedKeys, records.map { it.key() }.toSet())
+        records.forEach { record ->
+            val requested = jsonMapper.readValue(record.value(), NotificationRequestedEvent::class.java)
+            val origin = requested.origin!!
+            assertEquals(storyId, origin.storyId)
+            assertEquals("user-9", origin.userId)
+            assertNull(origin.summaryId)
+            assertNull(origin.version)
+            assertTrue(origin.keywords.isEmpty())
+            assertTrue(requested.message.contains(storyId))
+        }
+    }
+
+    @Test
+    @DisplayName("기사 제외를 소비하면 관리자 x 채널만큼 exc requestId key로 발행한다")
+    fun publishExclusionRequests() {
+        val storyId = uniqueId("excluded")
+        userService.respond(
+            RoutingTestFixture.USERS_PATH,
+            TestStubResponse(
+                statusCode = 200,
+                body = """{"success":true,"data":[{"userId":"user-9","channels":["SLACK","TELEGRAM"]}]}"""
+            )
+        )
+        val event = RoutingTestFixture.storyArticlesExcludedEvent(storyId = storyId)
+        val eventKey = RoutingEventKey.forExclusion(storyId, event.cutSeq)
+
+        kafkaTemplate.send(properties.topics.storyArticlesExcluded, storyId, jsonMapper.writeValueAsString(event)).get()
+
+        val expectedKeys = setOf(
+            RoutingRequestId.forStoryProblem(eventKey, "user-9", NotificationChannel.SLACK),
+            RoutingRequestId.forStoryProblem(eventKey, "user-9", NotificationChannel.TELEGRAM)
         )
         val records = recordsOf(properties.requestTopic, expected = 2) { it.key() in expectedKeys }
         assertEquals(expectedKeys, records.map { it.key() }.toSet())

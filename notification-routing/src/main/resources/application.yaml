@@ -8,8 +8,8 @@ spring:
     hikari:
       # 트랜잭션마다 붙는 SET autocommit을 없애는 값
       auto-commit: false
-      # listener 둘과 health 확인이 함께 쓰는 연결의 수
-      maximum-pool-size: 3
+      # listener 셋과 health 확인이 함께 쓰는 연결의 수
+      maximum-pool-size: 4
       data-source-properties:
         connectTimeout: 3000
         # 응답 없는 DB가 JDBC 스레드를 묶는 시간의 상한
@@ -54,6 +54,7 @@ kachi:
       topics:
         summary-created: ai.summary.created
         story-quarantined: ai.story.quarantined
+        story-articles-excluded: ai.story.articles-excluded
       dlt:
         topic: notification.routing.dlt
       retry:

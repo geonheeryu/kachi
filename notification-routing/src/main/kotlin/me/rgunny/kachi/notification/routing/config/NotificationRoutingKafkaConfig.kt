@@ -56,6 +56,7 @@ class NotificationRoutingKafkaConfig {
             kindByTopic = mapOf(
                 properties.topics.summaryCreated to RoutingJobKind.SUMMARY,
                 properties.topics.storyQuarantined to RoutingJobKind.QUARANTINE,
+                properties.topics.storyArticlesExcluded to RoutingJobKind.EXCLUSION,
             ),
             metrics = metrics,
             clock = clock,

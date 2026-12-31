@@ -29,7 +29,7 @@ _Aggregate Root_
 - `message`: 발송 메시지 (null 허용, 빈 문자열 불가)
 - `origin`: `NotificationOrigin` 출처(summaryId, storyId, version, keywords, userId, earliestCollectedAt). 요청 계약에 실려 온 알림과 그 알림의 재발송만 값을 가진다
   - keywords는 story의 키워드 중 그 수신자가 구독한 canonicalKey다
-  - earliestCollectedAt은 그 요약 버전에 새로 들어간 기사 가운데 가장 이른 수집 시각이다. 격리 알림처럼 요약에서 나오지 않은 알림과 재발송으로 생긴 알림은 null이다
+  - earliestCollectedAt은 그 요약 버전에 새로 들어간 기사 가운데 가장 이른 수집 시각이다. 격리·기사 제외 알림처럼 요약에서 나오지 않은 알림과 재발송으로 생긴 알림은 null이다
 - `requestedAt`: 최초 접수 시각
 - `status`: `NotificationStatus` 알림 상태
 - `failureReason`: 마지막 실패 사유
@@ -278,7 +278,7 @@ _Value Object_
 
 ## 라우팅
 
-notification-routing 모듈의 도메인이다. `ai.summary.created`·`ai.story.quarantined` 한 건을 수신자 x 채널만큼의 `notification.requested`로 fan-out한 기록을 갖는다.
+notification-routing 모듈의 도메인이다. `ai.summary.created`·`ai.story.quarantined`·`ai.story.articles-excluded` 한 건을 수신자 x 채널만큼의 `notification.requested`로 fan-out한 기록을 갖는다.
 
 ### 라우팅 job(RoutingJob)
 
@@ -299,7 +299,7 @@ _Aggregate Root_
 - `targetCount`: fan-out한 대상 수 누계 / `publishedCount`: 접수 topic으로 발행한 건수 누계
 - `createdAt` / `updatedAt` / `completedAt`
 
-eventKey는 요약이면 `{storyId}:{version}`, 격리면 `{quarantineId}:{quarantinedAt epoch millis}`다.
+eventKey는 요약이면 `{storyId}:{version}`, 격리면 `qrt:{quarantineId}`, 기사 제외면 `exc:{storyId}:{cutSeq}`다.
 
 #### 행위(Behaviors)
 
@@ -323,6 +323,7 @@ _Enum_
 
 - `SUMMARY`: story 요약 버전 생성. story의 키워드를 구독한 수신자 x 채널로 fan-out한다
 - `QUARANTINE`: story 격리. 관리자 x 채널로 fan-out한다
+- `EXCLUSION`: 요약에서 기사를 제외함. 관리자 x 채널로 fan-out한다
 
 ### 라우팅 job 상태(RoutingJobStatus)
 

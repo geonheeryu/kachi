@@ -93,12 +93,12 @@ class NotificationRoutingMetricsTest {
     }
 
     @Test
-    @DisplayName("생성 직후 counter 시리즈 15개를 값 0으로 노출한다")
+    @DisplayName("생성 직후 counter 시리즈 22개를 값 0으로 노출한다")
     fun registerCountersAtZero() {
         val prometheusRegistry = PrometheusMeterRegistry(PrometheusConfig.DEFAULT)
         NotificationRoutingMetrics(prometheusRegistry)
 
-        val expected = listOf("SUMMARY", "QUARANTINE").flatMap { kind ->
+        val expected = listOf("SUMMARY", "QUARANTINE", "EXCLUSION").flatMap { kind ->
             listOf("routed", "no_recipient", "skipped", "invalid", "conflict", "failed").map { result ->
                 "kachi_notification_routing_total{kind=\"$kind\",result=\"$result\"} 0.0"
             } + "kachi_notification_routing_target_total{kind=\"$kind\"} 0.0"

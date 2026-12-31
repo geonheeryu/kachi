@@ -1601,7 +1601,7 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
-      "description": "최근 30분에 요약과 격리 이벤트를 알림 요청으로 바꾼 결과. no_recipient는 받을 사람이 없는 것, skipped는 이미 끝낸 이벤트를 다시 받은 것, invalid는 읽을 수 없는 이벤트, conflict는 처리하는 사이 저장된 진행 상태가 바뀌어 같은 이벤트를 다시 받는 것이다.",
+      "description": "최근 30분에 요약, 격리, 기사 제외 이벤트를 알림 요청으로 바꾼 결과. no_recipient는 받을 사람이 없는 것, skipped는 이미 끝낸 이벤트를 다시 받은 것, invalid는 읽을 수 없는 이벤트, conflict는 처리하는 사이 저장된 진행 상태가 바뀌어 같은 이벤트를 다시 받는 것이다.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -1840,6 +1840,21 @@
                 }
               }
             ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "EXCLUSION"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#00a888"
+                }
+              }
+            ]
           }
         ]
       },
@@ -1889,7 +1904,7 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
-      "description": "요약이 생긴 때부터 라우팅을 끝낸 때까지. 격리 이벤트는 재지 않는다. 1분을 넘으면 ai-service의 발행이 밀렸거나 라우팅의 소비가 밀린 것이다. bucket 경계 사이를 어림한 값이고 30분보다 긴 것은 30분으로 보인다. Prometheus가 2분 넘게 지표를 읽지 못하면, 다시 읽은 뒤 30분 동안은 최근 30분이 아니라 서비스를 켠 뒤 전체의 값이 나올 수 있다.",
+      "description": "요약이 생긴 때부터 라우팅을 끝낸 때까지. 격리와 기사 제외 이벤트는 재지 않는다. 1분을 넘으면 ai-service의 발행이 밀렸거나 라우팅의 소비가 밀린 것이다. bucket 경계 사이를 어림한 값이고 30분보다 긴 것은 30분으로 보인다. Prometheus가 2분 넘게 지표를 읽지 못하면, 다시 읽은 뒤 30분 동안은 최근 30분이 아니라 서비스를 켠 뒤 전체의 값이 나올 수 있다.",
       "fieldConfig": {
         "defaults": {
           "color": {

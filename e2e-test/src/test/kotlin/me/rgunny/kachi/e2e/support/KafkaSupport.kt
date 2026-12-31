@@ -64,6 +64,7 @@ class KafkaSupport(private val bootstrapServers: String) {
         const val TOPIC_STORY_ARTICLE_ATTACHED = "story.article.attached"
         const val TOPIC_SUMMARY_CREATED = "ai.summary.created"
         const val TOPIC_STORY_QUARANTINED = "ai.story.quarantined"
+        const val TOPIC_STORY_ARTICLES_EXCLUDED = "ai.story.articles-excluded"
         const val TOPIC_NOTIFICATION_REQUESTED = "notification.requested"
     }
 }

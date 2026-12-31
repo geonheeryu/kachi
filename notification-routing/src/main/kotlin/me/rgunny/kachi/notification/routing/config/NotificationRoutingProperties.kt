@@ -34,10 +34,12 @@ data class NotificationRoutingProperties(
     data class Topics(
         val summaryCreated: String,
         val storyQuarantined: String,
+        val storyArticlesExcluded: String,
     ) {
         init {
             require(summaryCreated.isNotBlank()) { "summary-created topic은 비어 있을 수 없습니다" }
             require(storyQuarantined.isNotBlank()) { "story-quarantined topic은 비어 있을 수 없습니다" }
+            require(storyArticlesExcluded.isNotBlank()) { "story-articles-excluded topic은 비어 있을 수 없습니다" }
         }
     }
 
