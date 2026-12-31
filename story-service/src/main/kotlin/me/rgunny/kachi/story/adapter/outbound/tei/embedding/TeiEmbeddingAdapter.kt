@@ -8,8 +8,6 @@ import me.rgunny.kachi.story.domain.EmbeddingText
 
 /**
  * 임베딩 서버로 [EmbeddingPort]를 구현하는 adapter.
- *
- * 입력을 [batchSize]씩 끊어 순서대로 부른다.
  */
 class TeiEmbeddingAdapter(
     private val client: TeiClient,

@@ -5,9 +5,6 @@ import org.springframework.boot.context.properties.ConfigurationProperties
 
 /**
  * outbox 이벤트를 Kafka topic으로 발행하는 설정.
- *
- * [enabled]는 발행 어댑터의 스위치다. outbox 행을 읽어 내보내는 relay의 스위치와 별개이며, 꺼진 채 relay를 켜면 기동에 실패한다.
- * [retention]은 모든 topic이 delete 정책으로 레코드를 남겨 두는 기간이다.
  */
 @ConfigurationProperties(prefix = StoryEventsProperties.PREFIX)
 data class StoryEventsProperties(

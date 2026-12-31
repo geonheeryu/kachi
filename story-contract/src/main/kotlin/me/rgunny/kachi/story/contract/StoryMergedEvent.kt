@@ -3,10 +3,7 @@ package me.rgunny.kachi.story.contract
 import java.time.Instant
 
 /**
- * story-service가 story 하나를 다른 story에 흡수했음을 알릴 때 사용하는 이벤트 계약.
- *
- * [storyId]가 흡수한 쪽, [mergedStoryId]가 흡수되어 닫힌 쪽이다. 레코드 키는 흡수한 storyId다.
- * [storyVersion], [storyKeywords], [storyArticleCount]는 흡수한 story의 병합 뒤 값이다.
+ * story-service가 [mergedStoryId]를 [storyId]에 흡수했음을 흡수한 story의 병합 뒤 값과 함께 알리는 이벤트 계약.
  */
 data class StoryMergedEvent(
     val schemaVersion: Int = CURRENT_SCHEMA_VERSION,

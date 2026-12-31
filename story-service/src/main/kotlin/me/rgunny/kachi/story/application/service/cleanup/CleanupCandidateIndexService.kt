@@ -10,8 +10,6 @@ import org.springframework.stereotype.Service
 
 /**
  * 후보 검색 창을 지난 기사 벡터를 색인에서 지우는 유스케이스.
- *
- * 보관 창은 [AssemblyPolicy.candidateWindow]와 같은 값이다.
  */
 @Service
 class CleanupCandidateIndexService(

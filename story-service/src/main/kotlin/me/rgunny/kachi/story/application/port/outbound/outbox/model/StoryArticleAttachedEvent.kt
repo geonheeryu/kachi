@@ -39,7 +39,7 @@ data class StoryArticleAttachedEvent(
         const val SCHEMA_VERSION = 2
 
         /**
-         * [story]는 기사를 붙인 뒤의 상태다.
+         * 기사를 붙인 뒤의 [story]로 이벤트를 만드는 함수.
          */
         fun from(story: Story, article: StoryArticle): StoryArticleAttachedEvent {
             require(story.id == article.storyId) { "다른 story의 기사입니다: article=${article.storyId}, story=${story.id}" }

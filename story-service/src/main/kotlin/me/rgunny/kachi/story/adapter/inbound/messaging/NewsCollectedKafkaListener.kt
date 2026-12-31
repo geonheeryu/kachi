@@ -18,10 +18,7 @@ import org.springframework.stereotype.Component
 import tools.jackson.databind.json.JsonMapper
 
 /**
- * collector.news.collected Kafka 인입 adapter.
- *
- * 계약을 읽어 붙일 기사 명령으로 바꾸고 조립은 유스케이스에 맡긴다.
- * 기사 자체의 결함만 [InvalidNewsCollectedMessageException]으로 바꿔 던지고, 그 밖의 실패는 그대로 던져 같은 레코드를 다시 처리하게 한다.
+ * collector.news.collected 이벤트를 기사 조립 명령으로 바꿔 유스케이스에 넘기는 Kafka 인입 adapter.
  */
 @Component
 class NewsCollectedKafkaListener(
@@ -75,9 +72,6 @@ class NewsCollectedKafkaListener(
         )
     }
 
-    /**
-     * 같은 레코드를 다시 처리하게 될 실패를 남긴다. 재시도 사이에는 이 로그만이 원인을 말해 준다.
-     */
     private fun retrying(command: AttachArticleCommand, exception: Exception): Exception {
         log.warn(
             "collector news assembly failed and will be retried newsId={} title={}",

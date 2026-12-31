@@ -16,9 +16,6 @@ import me.rgunny.kachi.story.domain.outbox.StoryOutbox
 
 /**
  * story·기사·outbox를 한 메모리 저장 상태로 두고 네 영속 포트를 함께 대신하는 fake.
- *
- * 조립 쓰기의 결과는 [attachOutcomes]에 지정한 값을 먼저 쓰고, 비면 저장 상태로 판정한다.
- * 분리와 거절 기록은 requestId가 [processedRequestIds]에 있으면 아무것도 쓰지 않는다.
  */
 class InMemoryStoryStore : StoryPersistencePort, StoryArticlePersistencePort, StoryAssemblyPersistencePort, StoryReorganizePersistencePort {
 
@@ -46,16 +43,16 @@ class InMemoryStoryStore : StoryPersistencePort, StoryArticlePersistencePort, St
     /** rejectSplit 호출마다 넘어온 requestId. */
     val rejectSplitCalls: MutableList<String> = mutableListOf()
 
-    /** 호출 순서별로 강제할 쓰기 결과. 비면 저장 상태로 판정한다. */
+    /** 호출 순서별로 강제할 쓰기 결과(비면 저장 상태로 판정). */
     val attachOutcomes: ArrayDeque<AttachOutcome> = ArrayDeque()
 
-    /** 호출 순서별로 강제할 병합 쓰기 결과. 비면 저장 상태로 판정한다. */
+    /** 호출 순서별로 강제할 병합 쓰기 결과(비면 저장 상태로 판정). */
     val mergeOutcomes: ArrayDeque<ReorganizeOutcome> = ArrayDeque()
 
-    /** 호출 순서별로 강제할 분리 쓰기 결과. 비면 저장 상태로 판정한다. */
+    /** 호출 순서별로 강제할 분리 쓰기 결과(비면 저장 상태로 판정). */
     val splitOutcomes: ArrayDeque<ReorganizeOutcome> = ArrayDeque()
 
-    /** 쓰기 직전에 실행할 동작. 다른 인스턴스의 동시 쓰기를 흉내 낸다. */
+    /** 쓰기 직전에 다른 인스턴스의 동시 쓰기를 흉내 낼 동작. */
     var beforeWrite: (suspend () -> Unit)? = null
 
     /** 다음 쓰기에서 던질 예외. */

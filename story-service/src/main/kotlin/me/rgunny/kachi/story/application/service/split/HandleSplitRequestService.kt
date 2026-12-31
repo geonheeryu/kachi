@@ -27,11 +27,6 @@ import org.springframework.stereotype.Service
 
 /**
  * 분리 요청 하나를 판정해 나누거나 거절하는 유스케이스.
- *
- * 요청의 모든 기사는 `StorySplitEvent`나 `StorySplitRejectedEvent` 가운데 정확히 한 곳에 실린다.
- * 분리 또는 거절, 응답 outbox 행, 처리한 requestId 기록은 한 번의 쓰기다.
- * 이미 처리한 requestId는 아무것도 쓰지 않고 `replayed` 결과를 돌려준다.
- * 쓰는 사이 story가 바뀌면 [StoryOperationException]([StoryOperationErrorCode.REORGANIZE_CONFLICT])을 던진다.
  */
 @Service
 class HandleSplitRequestService(
@@ -142,7 +137,7 @@ class HandleSplitRequestService(
     }
 
     /**
-     * 거절 사유마다 `StorySplitRejectedEvent` 하나의 outbox 행을 만든다.
+     * 거절 사유마다 `StorySplitRejectedEvent` outbox 행을 하나씩 만드는 함수.
      */
     private fun rejectionOutboxesOf(
         command: HandleSplitRequestCommand,

@@ -13,8 +13,6 @@ import org.springframework.web.bind.annotation.RestController
 
 /**
  * 관리자가 후보 색인을 재구축하는 API.
- *
- * 재구축 본체는 요청 밖에서 돌아 응답은 시작 여부만 담는다.
  */
 @RestController
 class StoryIndexAdminController(

@@ -32,9 +32,7 @@ import org.springframework.util.backoff.ExponentialBackOff
 import tools.jackson.databind.json.JsonMapper
 
 /**
- * 기사 이벤트 listener와 분리 요청 listener의 error handler 조립, 분리 요청 listener의 등록 조건을 본다.
- *
- * 기사 결함과 읽을 수 없는 분리 요청은 재시도 없이 각자의 DLT, 그 밖의 실패는 상한 없는 backoff라는 분류가 여기서 정해진다.
+ * listener들의 error handler 조립과 분리 요청 listener의 등록 조건을 보는 테스트.
  */
 @DisplayName("StoryConsumerKafkaConfig")
 class StoryConsumerKafkaConfigTest {

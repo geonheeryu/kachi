@@ -6,8 +6,6 @@ import me.rgunny.kachi.story.domain.Story
 
 /**
  * story 한 건의 조회 응답.
- *
- * centroid는 싣지 않는다.
  */
 data class StoryResponse(
     val id: UUID,

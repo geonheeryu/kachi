@@ -6,12 +6,9 @@ import org.springframework.data.mongodb.core.index.Indexed
 import org.springframework.data.mongodb.core.mapping.Document
 
 /**
- * `story_split_requests` 컬렉션 문서.
+ * 처리한 분리 요청을 같은 요청이 다시 와도 한 번만 처리하도록 남기는 MongoDB Document.
  *
- * `_id`는 처리한 분리 요청의 requestId라 같은 요청은 한 번만 들어간다.
- * [processedAt]에서 [RETENTION]이 지난 문서는 TTL index가 지운다.
- * [RETENTION]은 요청 topic `ai.story.split-requested`의 retention 이상이어야 한다.
- * 그 topic은 retention 설정이 없어 broker 기본값(Kafka 기본 7일)을 따른다.
+ * [RETENTION]이 요청 topic `ai.story.split-requested`의 보존 기간보다 짧으면 이미 처리한 요청이 다시 처리될 수 있다.
  */
 @Document(collection = "story_split_requests")
 data class StorySplitRequestMongoDocument(

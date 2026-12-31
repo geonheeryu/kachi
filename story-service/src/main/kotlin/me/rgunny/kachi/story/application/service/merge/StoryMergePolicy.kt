@@ -4,8 +4,6 @@ import java.time.Duration
 
 /**
  * 병합 스캔의 대상 창과 한 번에 보는 story 수의 한도.
- *
- * [scanWindow]는 story를 연 시각부터 스캔 대상에서 빠지기까지의 시간이다.
  */
 data class StoryMergePolicy(
     val scanWindow: Duration,

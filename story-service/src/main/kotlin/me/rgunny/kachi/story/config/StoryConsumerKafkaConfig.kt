@@ -19,11 +19,6 @@ import org.springframework.util.backoff.ExponentialBackOff
 
 /**
  * 기사 이벤트와 분리 요청을 읽는 listener 전용 Kafka runtime 설정.
- *
- * 기사 자체의 결함은 즉시 DLT로 보내고 offset을 커밋한다.
- * 읽을 수 없는 분리 요청은 분리 요청 전용 DLT로 보내고 offset을 커밋한다.
- * 추론 서버·색인·저장소·경합 실패는 상한 없는 backoff로 같은 offset을 다시 처리하며, 기사는 DLT로 빠지지 않고 lag로 쌓인다.
- * offset은 레코드마다 커밋한다.
  */
 @Configuration
 @EnableConfigurationProperties(StoryConsumerProperties::class)
@@ -91,8 +86,6 @@ class StoryConsumerKafkaConfig {
 
     /**
      * DLT 발행이 끝난 레코드마다 [count]를 부르는 recoverer를 만드는 함수.
-     *
-     * [DeadLetterPublishingRecoverer]는 broker가 발행을 받지 못하면 예외를 던진다.
      */
     fun dltCountingRecoverer(delegate: ConsumerAwareRecordRecoverer, count: () -> Unit): ConsumerAwareRecordRecoverer {
         return ConsumerAwareRecordRecoverer { record, consumer, exception ->
@@ -102,14 +95,14 @@ class StoryConsumerKafkaConfig {
     }
 
     /**
-     * 읽을 수 없는 분리 요청을 보낼 DLT의 같은 번호 파티션.
+     * 읽을 수 없는 분리 요청을 보낼 DLT의 같은 번호 파티션을 고르는 함수.
      */
     fun splitRequestDltDestination(splitRequest: StoryConsumerProperties.SplitRequest, record: ConsumerRecord<*, *>): TopicPartition {
         return TopicPartition(splitRequest.dlt.topic, record.partition())
     }
 
     /**
-     * 상한 없는 지수 backoff. `maxElapsedTime`을 두지 않아 recoverer로 넘어가지 않는다.
+     * 상한 없는 지수 backoff를 만드는 함수.
      */
     fun storyConsumerBackOff(retry: StoryConsumerProperties.Retry): ExponentialBackOff {
         return ExponentialBackOff(retry.initialBackoff.toMillis(), retry.multiplier).apply {

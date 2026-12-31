@@ -21,9 +21,6 @@ import org.springframework.transaction.reactive.executeAndAwait
 
 /**
  * story 재편성 쓰기를 한 트랜잭션으로 묶는 출력 포트의 MongoDB 구현.
- *
- * 같은 병합의 outbox unique 충돌은 트랜잭션 전체를 되돌리므로 story와 기사 소속도 남지 않는다.
- * 분리의 outbox unique 충돌은 [DuplicateKeyException]으로 던진다.
  */
 @Component
 class StoryReorganizePersistenceAdapter(
@@ -32,10 +29,6 @@ class StoryReorganizePersistenceAdapter(
     private val clock: Clock
 ) : StoryReorganizePersistencePort {
 
-    /**
-     * 두 story CAS update, 기사 reassign, outbox insert 순이다.
-     * CAS가 0건이면 트랜잭션을 되돌린다.
-     */
     override suspend fun merge(
         target: Story,
         source: Story,
@@ -61,10 +54,6 @@ class StoryReorganizePersistenceAdapter(
         }
     }
 
-    /**
-     * requestId 기록 insert, 원 story CAS update, 새 story insert, 기사 reassign, outbox insert 순이다.
-     * requestId가 이미 기록돼 있거나 CAS가 0건이면 트랜잭션을 되돌린다.
-     */
     override suspend fun split(
         original: Story,
         expectedVersion: Long,
@@ -92,11 +81,6 @@ class StoryReorganizePersistenceAdapter(
         }
     }
 
-    /**
-     * requestId 기록 insert, outbox insert 순이다.
-     * requestId가 이미 기록돼 있거나 outbox unique 충돌이 나면 트랜잭션을 되돌리고 [ReorganizeOutcome.REQUEST_ALREADY_PROCESSED]다.
-     * 거절 outbox의 eventKey는 requestId를 담고 있어 같은 행이 있으면 그 요청에 이미 답한 것이다.
-     */
     override suspend fun rejectSplit(requestId: String, outboxes: List<StoryOutbox>): ReorganizeOutcome {
         return try {
             transactionalOperator.executeAndAwait { transaction ->
@@ -114,9 +98,7 @@ class StoryReorganizePersistenceAdapter(
     }
 
     /**
-     * [requestId]를 처리한 요청으로 기록한다.
-     *
-     * 이미 기록돼 있으면 false다.
+     * [requestId]를 처리한 요청으로 기록하는 함수(이미 기록돼 있으면 false).
      */
     private suspend fun recordRequest(requestId: String): Boolean {
         return try {

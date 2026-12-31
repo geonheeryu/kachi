@@ -30,9 +30,6 @@ class StoryOutboxRelayConfigTest {
         }
     }
 
-    /**
-     * relay는 켰는데 보낼 곳이 없는 조합은 모순된 설정이다. 조용히 보류하면 켜져 있다고 믿는데 아무것도 나가지 않는다.
-     */
     @Test
     @DisplayName("relay가 켜져 있는데 발행 대상이 없으면 원인과 조치를 적어 기동에 실패한다")
     fun failStartupWithoutPublishTarget() {
@@ -45,7 +42,7 @@ class StoryOutboxRelayConfigTest {
     }
 
     /**
-     * relay 설정을 켠 채로 그 의존성만 등록한 컨텍스트. 발행 포트는 테스트가 넣거나 뺀다.
+     * relay 설정을 켜고 그 의존성만 등록한 컨텍스트를 만드는 함수.
      */
     private fun relayContext(
         customize: AnnotationConfigApplicationContext.() -> Unit = {}

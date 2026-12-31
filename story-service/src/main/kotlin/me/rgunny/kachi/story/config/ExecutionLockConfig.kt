@@ -8,7 +8,7 @@ import me.rgunny.kachi.story.application.port.outbound.lock.model.ExecutionLockS
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
 
-/** 실행 lock의 범위를 구현에 연결한다. */
+/** 실행 lock의 범위를 구현에 연결하는 설정. */
 @Configuration
 class ExecutionLockConfig {
 

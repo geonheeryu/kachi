@@ -6,7 +6,7 @@ import me.rgunny.kachi.story.domain.Embedding
 import me.rgunny.kachi.story.domain.EmbeddingModel
 
 /**
- * 임베딩 벡터와 float32 little-endian 바이트열 사이의 변환기.
+ * 임베딩 벡터와 float32 little-endian 바이트열을 서로 바꾸는 객체.
  */
 object EmbeddingBinary {
 

@@ -10,8 +10,6 @@ import me.rgunny.kachi.story.domain.StoryId
 
 /**
  * 분리 요청 이벤트 계약을 분리 요청 명령으로 옮기는 Mapper.
- *
- * 계약에 맞지 않는 값은 [InvalidSplitRequestedMessageException]으로 거부한다.
  */
 object SplitRequestedEventMapper {
 

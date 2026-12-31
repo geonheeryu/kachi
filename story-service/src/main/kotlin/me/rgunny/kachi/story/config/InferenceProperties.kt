@@ -19,9 +19,7 @@ data class InferenceProperties(
     }
 
     /**
-     * 임베딩 서버.
-     *
-     * 항상 있어야 한다.
+     * 임베딩 서버의 설정.
      */
     data class EmbeddingProperties(
         val model: EmbeddingModel,
@@ -44,9 +42,7 @@ data class InferenceProperties(
     }
 
     /**
-     * judge.
-     *
-     * [kind]가 원격 judge면 서버 값이 있어야 하고, 코사인만 쓰는 judge면 서버 값이 없어도 된다.
+     * judge의 설정(원격 judge일 때만 서버 값이 있어야 함).
      */
     data class JudgeProperties(
         val kind: StoryJudge,
@@ -56,9 +52,7 @@ data class InferenceProperties(
         val slowAfter: Duration? = null
     ) {
         /**
-         * 원격 judge의 서버 값.
-         *
-         * 코사인만 쓰는 judge는 null이다.
+         * 원격 judge의 서버 값(코사인만 쓰는 judge는 null).
          */
         val server: TeiServerProperties? = when (kind) {
             StoryJudge.BGE_RERANKER_V2_M3 -> TeiServerProperties(

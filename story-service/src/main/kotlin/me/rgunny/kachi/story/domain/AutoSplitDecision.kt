@@ -2,10 +2,6 @@ package me.rgunny.kachi.story.domain
 
 /**
  * 분리 요청 하나에 대한 판정 결과.
- *
- * [movedNewsIds]는 새 story로 옮길 기사이고 비어 있을 수 있다.
- * [rejectedNewsIds]는 사유별로 거절한 기사이고 빈 집합을 값으로 갖지 않는다.
- * 요청된 newsId는 빠짐없이 둘 중 한 곳에만 든다.
  */
 class AutoSplitDecision private constructor(
     val movedNewsIds: Set<NewsId>,
@@ -18,10 +14,7 @@ class AutoSplitDecision private constructor(
     companion object {
 
         /**
-         * 분리 요청을 판정하는 함수.
-         *
-         * [articles]는 [story]의 기사 전체다.
-         * [thetaHigh]는 기사 쌍 평균 코사인의 임계값이다.
+         * [story]의 기사 전체인 [articles]로 분리 요청을 판정하는 함수.
          */
         fun decide(
             story: Story,

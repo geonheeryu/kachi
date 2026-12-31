@@ -33,14 +33,9 @@ import org.springframework.test.context.bean.override.convention.TestBean
 
 /**
  * relay를 켠 컨텍스트의 조립 테스트.
- *
- * test 프로파일의 기본값은 relay와 events 둘 다 꺼짐이고, 이 테스트는 properties로 relay만 켠다.
- * events는 꺼진 채라 Kafka 발행 어댑터가 없으므로 발행 포트 자리에 fake를 넣고 한 tick을 끝까지 돌린다.
- * 검증 대상은 relay와 발행 대기 측정 작업의 조립과 완주이지 broker 발행이 아니다.
- * broker 발행은 relay Kafka 통합 테스트가 본다.
  */
 @ActiveProfiles("test")
-// scheduler는 컨텍스트가 캐시에 남는 동안 계속 돌 수 있다. 다른 테스트가 넣은 행을 집어가지 않도록 첫 실행을 멀리 미룬다.
+// 컨텍스트가 캐시에 남는 동안 다른 테스트의 행을 집어 가지 않게 미룬 첫 실행
 @SpringBootTest(
     properties = [
         "kachi.story.outbox.relay.enabled=true",
@@ -107,7 +102,7 @@ class StoryOutboxRelayWiringTest {
         assertEquals(Duration.ofSeconds(1), policy.retryPolicy.baseDelay)
         assertEquals(Duration.ofMinutes(1), policy.retryPolicy.maxDelay)
         assertEquals(2.0, policy.retryPolicy.multiplier)
-        // 발행자 이름은 인스턴스마다 달라야 소유권을 구분할 수 있어 호스트 이름에서 온다.
+        // 호스트 이름에서 온 발행자 이름(인스턴스마다 다름)
         assertTrue(policy.publisherId.isNotBlank())
     }
 

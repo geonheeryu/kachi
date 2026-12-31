@@ -11,8 +11,6 @@ import tools.jackson.module.kotlin.KotlinModule
 
 /**
  * 호출을 기록하고 정해 둔 실패·응답을 돌려주는 추론 서버 클라이언트.
- *
- * [failures]에 쌓인 예외를 호출마다 하나씩 던지고, 비면 결정적 단위 벡터와 점수를 돌려준다.
  */
 class FakeTeiClient(
     private val dimension: Int = 4,

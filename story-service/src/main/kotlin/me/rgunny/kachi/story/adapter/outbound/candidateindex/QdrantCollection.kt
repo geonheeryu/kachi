@@ -9,8 +9,6 @@ import kotlinx.coroutines.guava.await
 
 /**
  * 기사 벡터를 담는 Qdrant 컬렉션 하나.
- *
- * 벡터는 [dimension] 차원 cosine, float32다.
  */
 class QdrantCollection(
     private val client: QdrantClient,
@@ -23,8 +21,7 @@ class QdrantCollection(
     }
 
     /**
-     * 컬렉션과 payload index를 만든다.
-     * 이미 있으면 벡터 차원이 [dimension]과 같은지 확인하고, 다르면 [IllegalStateException]을 던진다.
+     * 컬렉션과 payload index를 만드는 함수(이미 있는 컬렉션의 벡터 차원이 [dimension]과 다르면 예외).
      */
     suspend fun ensure() {
         if (client.collectionExistsAsync(name).await()) {

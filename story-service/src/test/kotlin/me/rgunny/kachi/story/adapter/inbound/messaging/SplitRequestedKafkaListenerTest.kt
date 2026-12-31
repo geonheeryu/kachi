@@ -24,8 +24,6 @@ import tools.jackson.module.kotlin.KotlinModule
 
 /**
  * listener가 payload를 명령으로 바꾸는 것, 읽을 수 없는 요청을 가르는 것, 결과를 counter로 세는 것을 보는 테스트.
- *
- * Kafka는 없고 listener 메서드를 직접 부른다.
  */
 @DisplayName("SplitRequestedKafkaListener")
 class SplitRequestedKafkaListenerTest {

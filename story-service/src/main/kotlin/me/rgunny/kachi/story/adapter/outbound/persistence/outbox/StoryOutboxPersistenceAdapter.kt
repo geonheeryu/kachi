@@ -19,8 +19,6 @@ import org.springframework.stereotype.Component
 
 /**
  * outbox 행 저장소 출력 포트의 MongoDB 구현.
- *
- * 소유권을 다투는 claim과 finalize는 조건과 쓰기를 한 명령으로 처리한다.
  */
 @Component
 class StoryOutboxPersistenceAdapter(
@@ -91,9 +89,6 @@ class StoryOutboxPersistenceAdapter(
         ).awaitSingleOrNull()?.toDomain()
     }
 
-    /**
-     * 확정과 함께 소유권 두 필드를 null로 둔다. 복원은 그것을 소유권 없음으로 읽는다.
-     */
     override suspend fun finalize(outbox: StoryOutbox, expectedClaim: StoryOutboxClaim): Boolean {
         val query = Query.query(
             Criteria.where(FIELD_ID).`is`(outbox.id.value)
@@ -152,7 +147,7 @@ private const val FIELD_EVENT_TYPE = "eventType"
 private const val FIELD_NEXT_RETRY_AT = "nextRetryAt"
 private const val FIELD_CREATED_AT = "createdAt"
 
-// 오래 기다린 행이 먼저 나간다. 같은 시각이면 먼저 만들어진 행이 앞선다.
+// 오래 기다린 행부터, 같은 시각이면 먼저 만들어진 행부터 나가는 순서
 private val PUBLISH_ORDER: Sort = Sort.by(Sort.Direction.ASC, FIELD_NEXT_RETRY_AT, FIELD_CREATED_AT)
 
 /**

@@ -4,8 +4,6 @@ import java.time.Duration
 
 /**
  * 기사를 story에 붙일지 정하는 임계값과 검색·재시도 한도.
- *
- * 판정 점수는 0~1 공간이다.
  */
 data class AssemblyPolicy(
     val thetaHigh: Double,

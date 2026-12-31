@@ -6,8 +6,6 @@ import org.springframework.boot.context.properties.ConfigurationProperties
 
 /**
  * 조립 임계값과 한도 설정.
- *
- * 검증은 [AssemblyPolicy]가 한다.
  */
 @ConfigurationProperties(prefix = AssemblyProperties.PREFIX)
 data class AssemblyProperties(

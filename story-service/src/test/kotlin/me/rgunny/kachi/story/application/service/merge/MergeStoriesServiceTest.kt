@@ -35,12 +35,6 @@ import me.rgunny.kachi.story.fixture.StoryTestFixture.unitEmbedding
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
 
-/**
- * 병합 규칙을 fake 포트로 검증한다.
- *
- * 기사 임베딩은 단위 벡터다.
- * 기준 벡터는 (1, 0)이고 가까운 story의 벡터는 그것과의 코사인이 약 0.949다.
- */
 @DisplayName("MergeStoriesService")
 class MergeStoriesServiceTest {
     private val store = InMemoryStoryStore()
@@ -50,10 +44,10 @@ class MergeStoriesServiceTest {
     /** 기준 벡터. */
     private val base: Embedding = unitEmbedding(1f, 0f)
 
-    /** 코사인 약 0.949. θ_high 위. */
+    /** 코사인 약 0.949(θ_high 위). */
     private val near: Embedding = unitEmbedding(0.75f, 0.25f)
 
-    /** 코사인 약 0.650. θ_high 아래. */
+    /** 코사인 약 0.650(θ_high 아래). */
     private val far: Embedding = unitEmbedding(0.65f, 0.76f)
 
     @Test
@@ -558,7 +552,7 @@ class MergeStoriesServiceTest {
     }
 
     /**
-     * 주어진 벡터의 기사들로 story 하나를 저장소와 색인에 심는다.
+     * 주어진 벡터의 기사들로 story 하나를 저장소와 색인에 심는 함수.
      */
     private suspend fun seedStory(
         vararg embeddings: Embedding,
@@ -582,7 +576,7 @@ class MergeStoriesServiceTest {
     }
 
     /**
-     * [story]와 같은 상태에 병합 금지 상대만 [noMergeWith]로 바꾼 story.
+     * [story]에서 병합 금지 상대만 [noMergeWith]로 바꾼 story를 만드는 함수.
      */
     private fun blocked(story: Story, noMergeWith: Set<StoryId>): Story {
         return StoryTestFixture.restoredStory(
@@ -603,7 +597,7 @@ class MergeStoriesServiceTest {
     }
 
     /**
-     * [into]에 흡수돼 닫힌 story를 저장소에만 심는다.
+     * [into]에 흡수돼 닫힌 story를 저장소에만 심는 함수.
      */
     private fun seedAbsorbed(into: Story, noMergeWith: Set<StoryId> = emptySet(), storyId: StoryId = StoryId.newId()): Story {
         val absorbed = absorbedStory(id = storyId, mergedInto = into.id, noMergeWith = noMergeWith)
@@ -613,7 +607,7 @@ class MergeStoriesServiceTest {
     }
 
     /**
-     * [mergedInto]에 흡수돼 닫힌 story.
+     * [mergedInto]에 흡수돼 닫힌 story를 만드는 함수.
      */
     private fun absorbedStory(id: StoryId, mergedInto: StoryId, noMergeWith: Set<StoryId> = emptySet()): Story {
         return StoryTestFixture.restoredStory(

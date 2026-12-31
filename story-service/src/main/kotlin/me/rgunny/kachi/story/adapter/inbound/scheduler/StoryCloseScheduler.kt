@@ -11,8 +11,6 @@ import org.springframework.stereotype.Component
 
 /**
  * 설정된 주기마다 닫기를 실행하는 scheduler.
- *
- * 중복 실행 방지와 유스케이스 호출은 [StoryCloseExecutor]에 위임한다.
  */
 @Component
 class StoryCloseScheduler(

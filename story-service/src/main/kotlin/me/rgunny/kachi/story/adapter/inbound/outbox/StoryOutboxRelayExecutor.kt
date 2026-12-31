@@ -11,9 +11,6 @@ import org.springframework.stereotype.Component
 
 /**
  * relay 요청의 중복 실행을 막고 유스케이스를 호출하는 executor.
- *
- * lock의 결과를 이 진입점의 언어로 옮기는 일만 한다.
- * relay 유스케이스 빈이 relay 설정에 조건부라 이 빈도 같은 조건으로만 등록된다.
  */
 @Component
 @ConditionalOnProperty(

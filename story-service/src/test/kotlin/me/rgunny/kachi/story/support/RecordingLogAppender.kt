@@ -9,8 +9,6 @@ import kotlin.reflect.KClass
 
 /**
  * 테스트 동안만 대상 로거에 appender를 붙여, 그 사이에 찍힌 로그 메시지를 모아 두는 테스트 도구.
- *
- * appender를 떼지 않으면 다음 테스트의 로그까지 섞이므로 [use] 블록 안에서만 쓴다.
  */
 class RecordingLogAppender private constructor(
     private val logger: Logger,

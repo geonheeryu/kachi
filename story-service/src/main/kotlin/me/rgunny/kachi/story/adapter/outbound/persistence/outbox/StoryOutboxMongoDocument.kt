@@ -13,9 +13,7 @@ import org.springframework.data.mongodb.core.index.CompoundIndexes
 import org.springframework.data.mongodb.core.mapping.Document
 
 /**
- * `story_outboxes` 컬렉션 문서.
- *
- * 소유자와 점유 시각은 두 필드로 저장하고 도메인에서 [StoryOutboxClaim] 하나로 합친다. 한쪽만 있는 문서는 소유권 없음으로 읽는다.
+ * outbox 행의 MongoDB Document.
  */
 @Document(collection = "story_outboxes")
 @CompoundIndexes(

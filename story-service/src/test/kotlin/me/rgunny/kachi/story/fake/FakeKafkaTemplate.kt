@@ -11,9 +11,6 @@ import org.springframework.kafka.support.SendResult
 
 /**
  * 보낸 레코드를 기록하고 레코드별로 지정한 실패를 돌려주는 KafkaTemplate.
- *
- * 발행 어댑터 단위 테스트용이다. broker에 붙지 않으며 컨텍스트도 필요 없다.
- * 실패는 실제 template이 그러듯 [KafkaProducerException]으로 감싸 future에 싣는다.
  */
 class FakeKafkaTemplate : KafkaTemplate<String, String>(DefaultKafkaProducerFactory<String, String>(emptyMap())) {
     val sent: MutableList<SentKafkaRecord> = mutableListOf()

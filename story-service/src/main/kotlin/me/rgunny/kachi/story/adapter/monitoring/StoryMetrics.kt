@@ -19,8 +19,6 @@ import java.time.Duration
 
 /**
  * 조립, 병합, 닫기, 자동 분리, 추론 호출 결과, 서킷 상태, DLT로 보낸 메시지를 [StoryMetricContract]대로 기록하는 recorder.
- *
- * 값 1로 처음 생긴 counter 시리즈의 첫 건은 Prometheus `increase()`가 세지 못한다.
  */
 @Component
 class StoryMetrics(
@@ -62,11 +60,7 @@ class StoryMetrics(
     }
 
     /**
-     * 기사 조립 결과 하나를 기록하는 함수.
-     *
-     * [delay]는 기사를 수집한 때부터 조립을 마친 때까지의 시간이다.
-     * 재전달의 [delay]는 처음 조립한 때가 아니라 다시 받은 때까지의 시간이라 기록하지 않는다.
-     * 두 시각은 다른 프로세스의 시계에서 오므로 [delay]가 음수일 수 있다.
+     * 기사 조립 결과와 수집부터 조립까지 걸린 시간을 기록하는 함수(재전달이면 횟수만 기록함).
      */
     fun recordAssembly(result: AssembleStoryResult, delay: Duration) {
         if (result.replayed) {
@@ -129,8 +123,6 @@ class StoryMetrics(
 
     /**
      * 분리 요청의 처리 결과와 DLT counter를 0으로 등록하는 함수.
-     *
-     * 분리 요청을 소비하지 않는 설정에서는 부르지 않는다.
      */
     fun registerSplitRequest() {
         splitCounter(StoryMetricContract.SPLIT_ACCEPTED, StoryMetricContract.SPLIT_REASON_NONE)
@@ -188,7 +180,7 @@ class StoryMetrics(
     /**
      * 추론 서버 역할 하나의 서킷 상태 gauge를 등록하는 함수.
      *
-     * [open]은 scrape마다 불리므로 메모리의 상태만 읽어야 한다.
+     * Prometheus가 읽을 때마다 [open]을 부르므로 메모리의 상태만 읽어야 한다.
      */
     fun registerInferenceCircuit(target: InferenceTarget, open: () -> Boolean) {
         Gauge.builder(StoryMetricContract.INFERENCE_CIRCUIT_OPEN, open) { isOpen -> if (isOpen()) 1.0 else 0.0 }

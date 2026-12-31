@@ -5,9 +5,6 @@ import me.rgunny.kachi.story.domain.StoryId
 
 /**
  * 분리 요청 하나.
- *
- * [requestId]는 발행자가 정한 요청 식별자이고 형식을 해석하지 않는다.
- * [newsIds]는 [storyId]에서 떼어 달라고 요청한 기사다.
  */
 data class HandleSplitRequestCommand(
     val requestId: String,

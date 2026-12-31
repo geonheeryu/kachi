@@ -5,9 +5,7 @@ import me.rgunny.kachi.story.domain.Story
 import me.rgunny.kachi.story.domain.StoryId
 
 /**
- * 판정이 정한 기사의 자리.
- *
- * [target]이 있으면 그 story에 붙이고, 없으면 [parentStoryId]를 이은 새 story를 연다.
+ * 판정이 정한 기사의 자리([target]이 null이면 새 story).
  */
 class ArticlePlacement(
     val decision: LinkDecision,

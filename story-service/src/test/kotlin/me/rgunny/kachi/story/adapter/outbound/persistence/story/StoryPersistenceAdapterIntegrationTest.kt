@@ -289,7 +289,7 @@ class StoryPersistenceAdapterIntegrationTest : PersistenceAdapterIntegrationTest
         publishedAt = publishedAt
     )
 
-    /** 매번 새 id로 연 story. */
+    /** 매번 새 id로 연 story를 만드는 함수. */
     private fun story(
         keywords: List<String> = listOf("nvidia"),
         embedding: Embedding = StoryTestFixture.embedding(1f, 0f),

@@ -34,7 +34,7 @@ import org.springframework.boot.DefaultApplicationArguments
 import org.springframework.boot.test.context.assertj.AssertableApplicationContext
 import org.springframework.boot.test.context.runner.ApplicationContextRunner
 
-/** 조립과 기동 probe를 컨텍스트로 본다. */
+/** 추론 서버 호출 층의 조립과 기동 probe를 컨텍스트로 보는 테스트. */
 @DisplayName("InferenceConfig")
 class InferenceConfigTest {
 

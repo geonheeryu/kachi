@@ -132,7 +132,7 @@ class StoryArticle private constructor(
     val embeddingText: EmbeddingText
         get() = EmbeddingText.of(title, excerpt)
 
-    /** 병합이나 분리로 소속을 옮긴다. */
+    /** 병합이나 분리로 소속을 옮기는 함수. */
     fun reassign(storyId: StoryId): StoryArticle {
         require(storyId != this.storyId) { "이미 그 story에 속해 있습니다: $storyId" }
 

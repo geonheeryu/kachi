@@ -47,10 +47,7 @@ import org.testcontainers.kafka.KafkaContainer
 import tools.jackson.databind.json.JsonMapper
 
 /**
- * story-service가 `collector.news.collected` 레코드를 실제 broker에서 소비해 story·기사·outbox·색인을 남기는 계약을 본다.
- *
- * 입력은 producer 계약 타입(`collector-contract`)으로 만들어 발행하고, outbox payload는 소비자 계약 타입(`story-contract`)으로 읽는다.
- * 임베딩 서버는 테스트 JVM 안의 stub이 받아 고정 벡터를 돌려준다.
+ * `collector.news.collected` 레코드를 실제 broker에서 소비해 story·기사·outbox·색인을 남기는지 보는 통합 테스트.
  */
 @ActiveProfiles("test")
 @SpringBootTest
@@ -248,8 +245,6 @@ class StoryAssemblyKafkaIntegrationTest {
 
     /**
      * 색인 점이 기대한 수가 될 때까지 기다리는 함수.
-     *
-     * 색인은 MongoDB 커밋 뒤에 끝나므로, 기다리지 않은 점은 다음 테스트의 초기화 뒤에 남을 수 있다.
      */
     private fun awaitPoints(expected: Long) {
         awaitCount(expected) { runBlocking { qdrantClient.countAsync(collection.name).await() } }
@@ -308,7 +303,7 @@ class StoryAssemblyKafkaIntegrationTest {
     }
 
     /**
-     * 앞자리 몇 개만 준 1024차원 벡터 하나를 `/embed` 응답 형식으로 만든다.
+     * 앞자리 몇 개만 준 1024차원 벡터 하나를 `/embed` 응답 형식으로 만드는 함수.
      */
     private fun embedResponse(vararg leading: Float): TestStubResponse {
         val values = FloatArray(EmbeddingModel.BGE_M3.dimension)

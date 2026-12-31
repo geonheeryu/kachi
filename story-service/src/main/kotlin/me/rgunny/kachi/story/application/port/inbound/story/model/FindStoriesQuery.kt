@@ -4,9 +4,7 @@ import java.time.Instant
 import me.rgunny.kachi.story.domain.StoryStatus
 
 /**
- * story 목록 조회 조건.
- *
- * null인 조건은 거르지 않는다.
+ * story 목록 조회 조건(null인 조건은 거르지 않음).
  */
 data class FindStoriesQuery(
     val status: StoryStatus?,

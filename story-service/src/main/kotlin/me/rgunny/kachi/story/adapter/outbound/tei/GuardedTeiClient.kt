@@ -11,10 +11,6 @@ import org.slf4j.LoggerFactory
 
 /**
  * 추론 서버 하나의 호출 가능 여부를 서킷 브레이커로 관리하는 데코레이터.
- *
- * 회로가 열려 있으면 위임 대상을 부르지 않고 [InferenceFailureCode.INFERENCE_NOT_PERMITTED]로 실패한다.
- * 실패 분류와 재시도는 하지 않는다.
- * [info]는 회로를 거치지 않는다.
  */
 class GuardedTeiClient(
     private val delegate: TeiClient,
@@ -59,7 +55,7 @@ class GuardedTeiClient(
         )
     }
 
-    /** 운영자가 원인 해소를 확인한 뒤 회로를 닫는다. */
+    /** 운영자가 원인 해소를 확인한 서킷 브레이커를 닫는 함수. */
     fun reset() {
         if (circuitBreaker.state != CircuitBreaker.State.CLOSED) {
             circuitBreaker.transitionToClosedState()
@@ -67,9 +63,7 @@ class GuardedTeiClient(
     }
 
     /**
-     * 호출을 막는 이유.
-     *
-     * 막을 이유가 없으면 null이다.
+     * 서킷 브레이커가 열려 있는 종류를 구하는 함수(열려 있지 않으면 null).
      */
     fun blockedReason(): String? {
         return when (circuitBreaker.state) {
@@ -79,7 +73,7 @@ class GuardedTeiClient(
         }
     }
 
-    /** 취소는 성공도 실패도 아니라서 permission을 돌려주고 집계에서 뺀다. */
+    /** 호출을 서킷 브레이커로 감싸 결과를 집계하는 함수(취소는 집계하지 않음). */
     private suspend fun <T : Any> guarded(call: suspend () -> T): T {
         // permission 획득이 OPEN에서 HALF_OPEN으로 넘어가는 계기다.
         if (!circuitBreaker.tryAcquirePermission()) {

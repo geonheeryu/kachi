@@ -4,8 +4,6 @@ import java.time.Duration
 
 /**
  * 조용한 story를 닫는 기준과 한 번에 닫는 한도.
- *
- * [closeAfter]는 마지막 기사 발행 시각부터 닫기까지의 시간이다.
  */
 data class StoryClosePolicy(
     val closeAfter: Duration,

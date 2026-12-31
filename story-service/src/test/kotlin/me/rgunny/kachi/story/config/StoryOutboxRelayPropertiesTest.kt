@@ -45,9 +45,6 @@ class StoryOutboxRelayPropertiesTest {
         }
     }
 
-    /**
-     * 재시도 값의 규칙은 정책이 갖고 있다. 같은 규칙을 설정에도 적어두면 한쪽만 고쳐졌을 때 갈라진다.
-     */
     @Test
     @DisplayName("재시도 값 검증은 재시도 정책에 맡긴다")
     fun delegateRetryValidationToPolicy() {

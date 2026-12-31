@@ -19,7 +19,7 @@ interface CandidateIndexPort {
     suspend fun deleteByStory(storyId: StoryId)
 
     /**
-     * [from]의 기사가 [to]를 가리키게 한다.
+     * [from]의 기사가 [to]를 가리키게 하는 함수.
      */
     suspend fun reassignStory(from: StoryId, to: StoryId)
 

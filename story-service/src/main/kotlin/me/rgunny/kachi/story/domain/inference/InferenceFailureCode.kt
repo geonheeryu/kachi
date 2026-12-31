@@ -2,9 +2,6 @@ package me.rgunny.kachi.story.domain.inference
 
 /**
  * story-service가 정의한 표준 추론 실패 코드.
- *
- * 코드마다 두 축을 갖는다.
- * [attribution]은 책임이 어디 있는가, [transient]는 다음 호출에서 저절로 풀리는가다.
  */
 enum class InferenceFailureCode(
     val code: String,
@@ -12,7 +9,7 @@ enum class InferenceFailureCode(
     val attribution: InferenceFailureAttribution,
     val transient: Boolean
 ) {
-    /** 400. 빈 입력. */
+    /** 400(빈 입력). */
     INFERENCE_INPUT_EMPTY(
         code = "INFERENCE_INPUT_EMPTY",
         defaultMessage = "inference input is empty",
@@ -20,7 +17,7 @@ enum class InferenceFailureCode(
         transient = false
     ),
 
-    /** 413. 요청 본문이 서버의 payload 상한을 넘었다. */
+    /** 413(서버의 payload 상한을 넘은 요청 본문). */
     INFERENCE_PAYLOAD_TOO_LARGE(
         code = "INFERENCE_PAYLOAD_TOO_LARGE",
         defaultMessage = "inference request payload is too large",
@@ -28,7 +25,7 @@ enum class InferenceFailureCode(
         transient = false
     ),
 
-    /** 422. 배치 크기 초과, 토큰 한도 초과, 토크나이저 오류. */
+    /** 422(배치 크기 초과, 토큰 한도 초과, 토크나이저 오류). */
     INFERENCE_INPUT_INVALID(
         code = "INFERENCE_INPUT_INVALID",
         defaultMessage = "inference server rejected the input",
@@ -36,7 +33,7 @@ enum class InferenceFailureCode(
         transient = false
     ),
 
-    /** 424. 추론 자체가 실패했다. */
+    /** 424(추론 자체의 실패). */
     INFERENCE_FAILED(
         code = "INFERENCE_FAILED",
         defaultMessage = "inference backend failed",
@@ -44,7 +41,7 @@ enum class InferenceFailureCode(
         transient = true
     ),
 
-    /** 429. 대기열이 찼다. */
+    /** 429(가득 찬 대기열). */
     INFERENCE_OVERLOADED(
         code = "INFERENCE_OVERLOADED",
         defaultMessage = "inference server is overloaded",
@@ -52,7 +49,7 @@ enum class InferenceFailureCode(
         transient = true
     ),
 
-    /** 503. 서버가 스스로 unhealthy라고 답했다. */
+    /** 503(서버가 스스로 알린 unhealthy). */
     INFERENCE_UNHEALTHY(
         code = "INFERENCE_UNHEALTHY",
         defaultMessage = "inference server is unhealthy",
@@ -82,7 +79,7 @@ enum class InferenceFailureCode(
         transient = true
     ),
 
-    /** 200이지만 차원·개수·값이 계약과 다르다. */
+    /** 차원·개수·값이 계약과 다른 200 응답. */
     INFERENCE_INVALID_RESPONSE(
         code = "INFERENCE_INVALID_RESPONSE",
         defaultMessage = "inference response does not match the expected contract",
@@ -90,7 +87,7 @@ enum class InferenceFailureCode(
         transient = false
     ),
 
-    /** 서킷이 호출 전에 막았다. */
+    /** 서킷이 호출 전에 막은 호출. */
     INFERENCE_NOT_PERMITTED(
         code = "INFERENCE_NOT_PERMITTED",
         defaultMessage = "inference call not permitted",

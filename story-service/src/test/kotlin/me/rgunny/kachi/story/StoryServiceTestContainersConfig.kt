@@ -18,9 +18,6 @@ import org.testcontainers.qdrant.QdrantContainer
 
 /**
  * 전체 컨텍스트 통합 테스트가 쓰는 인프라 컨테이너와 추론 서버 stub.
- *
- * 같은 설정을 import하는 테스트들이 컨텍스트 캐시를 공유하도록 Mongo·Kafka·Qdrant를 여기서 함께 띄운다.
- * 추론 서버는 실제 컨테이너 대신 `/info`에 고정 이미지의 실제 응답을 돌려주는 stub이다.
  */
 @TestConfiguration(proxyBeanMethods = false)
 class StoryServiceTestContainersConfig {
@@ -28,24 +25,24 @@ class StoryServiceTestContainersConfig {
     @Bean
     @ServiceConnection
     fun mongoContainer(): MongoDBContainer {
-        // transaction은 replica set에서만 동작한다.
+        // transaction이 동작하는 replica set
         return MongoDBContainer("mongo:7.0").withReplicaSet()
     }
 
     @Bean
     @ServiceConnection
     fun kafkaContainer(): KafkaContainer {
-        // 로컬 compose와 같은 이미지를 쓴다.
+        // 로컬 compose와 같은 이미지
         return TestKafkaContainer("apache/kafka:3.9.1")
     }
 
     @Bean
     fun qdrantContainer(): QdrantContainer {
-        // 로컬 compose와 같은 이미지를 쓴다.
+        // 로컬 compose와 같은 이미지
         return QdrantContainer("qdrant/qdrant:v1.19.1")
     }
 
-    /** test yaml의 자리표시 주소를 컨테이너 주소로 바꾼다. */
+    /** test yaml의 자리표시 주소를 컨테이너 주소로 바꾸는 registrar를 만드는 함수. */
     @Bean
     fun qdrantContainerProperties(qdrantContainer: QdrantContainer): DynamicPropertyRegistrar {
         return DynamicPropertyRegistrar { registry ->
@@ -68,7 +65,7 @@ class StoryServiceTestContainersConfig {
         }
     }
 
-    /** test yaml의 자리표시 주소를 stub 주소로 바꾼다. */
+    /** test yaml의 자리표시 주소를 stub 주소로 바꾸는 registrar를 만드는 함수. */
     @Bean
     fun teiStubProperties(
         @Qualifier("teiEmbeddingStub") embeddingStub: TestStubServer,

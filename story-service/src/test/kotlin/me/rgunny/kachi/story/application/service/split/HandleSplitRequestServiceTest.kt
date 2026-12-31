@@ -33,11 +33,6 @@ import me.rgunny.kachi.story.fixture.StoryTestFixture.unitEmbedding
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
 
-/**
- * 분리 요청 처리 규칙을 fake 포트로 검증한다.
- *
- * (1, 0)과 (0, 1)의 코사인은 0이고 (1, 0)과 (0.75, 0.25)의 코사인은 약 0.949다. θ_high는 0.70이다.
- */
 @DisplayName("HandleSplitRequestService")
 class HandleSplitRequestServiceTest {
     private val store = InMemoryStoryStore()
@@ -366,7 +361,7 @@ class HandleSplitRequestServiceTest {
     private fun rejectedEvents(): List<StorySplitRejectedEvent> = serializer.serialized.filterIsInstance<StorySplitRejectedEvent>()
 
     /**
-     * 주어진 기사들로 story 하나를 저장소와 색인에 심는다.
+     * 주어진 기사들로 story 하나를 저장소와 색인에 심는 함수.
      */
     private suspend fun seedStory(vararg seeds: StoryArticle): Story {
         val storyId = StoryId.newId()

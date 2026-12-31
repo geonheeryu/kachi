@@ -35,9 +35,7 @@ import org.testcontainers.kafka.KafkaContainer
 import tools.jackson.databind.json.JsonMapper
 
 /**
- * relay가 outbox 행을 실제 broker의 story topic으로 내보내는 계약을 본다.
- *
- * payload는 application 이벤트를 serializer로 굳힌 값이고, topic에서 읽은 레코드는 소비자 계약 타입(`story-contract`)으로 검증한다.
+ * relay가 outbox 행을 실제 broker의 story topic으로 내보내는지 보는 통합 테스트.
  */
 @ActiveProfiles("test")
 // scheduler tick이 테스트 사이에 끼어들지 않도록 첫 실행을 멀리 미루고, relay는 테스트가 직접 부른다.

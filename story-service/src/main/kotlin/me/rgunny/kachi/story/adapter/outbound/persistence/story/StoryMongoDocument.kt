@@ -17,10 +17,7 @@ import org.springframework.data.mongodb.core.query.Query
 import org.springframework.data.mongodb.core.query.Update
 
 /**
- * `stories` 컬렉션 문서.
- *
- * [centroid]는 double 배열이고 모델은 [centroidModel]에 따로 둔다.
- * [noMergeWith]는 병합 금지 상대 story의 id 목록이다.
+ * story의 MongoDB Document.
  */
 @Document(collection = "stories")
 @CompoundIndexes(
@@ -73,7 +70,7 @@ data class StoryMongoDocument(
     }
 
     /**
-     * 전이로 바뀌는 필드 전부를 쓰는 update. id·openedAt·parentStoryId는 바뀌지 않는다.
+     * 전이로 바뀌는 필드 전부를 쓰는 update를 만드는 함수.
      */
     fun toTransitionUpdate(): Update {
         return Update()
@@ -126,7 +123,7 @@ data class StoryMongoDocument(
             )
         }
 
-        /** 저장된 version이 [expectedVersion]인 story 하나를 고르는 조건. */
+        /** 저장된 version이 [expectedVersion]인 story 하나를 고르는 조회문을 만드는 함수. */
         fun versionQuery(id: StoryId, expectedVersion: Long): Query {
             return Query.query(
                 Criteria.where(FIELD_ID).`is`(id.value)

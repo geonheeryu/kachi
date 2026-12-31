@@ -19,11 +19,6 @@ import org.springframework.stereotype.Service
 
 /**
  * OPEN story에서 지정한 기사를 새 story로 떼어 내는 유스케이스.
- *
- * 새 story는 옮긴 기사에서, 원 story는 남은 기사에서 파생 상태를 다시 계산한다.
- * 쓰기는 원 story의 version 조건부라, 그 사이 story가 바뀌면 실패로 알린다.
- * `StorySplitEvent` outbox 행을 분리와 함께 쓰고, 두 story의 `noMergeWith`는 바꾸지 않는다.
- * 기사 사본이 임베딩을 갖고 있어 색인 이전에 재임베딩은 없다.
  */
 @Service
 class SplitStoryService(

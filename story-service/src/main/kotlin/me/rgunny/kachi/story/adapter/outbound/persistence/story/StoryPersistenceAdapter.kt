@@ -43,9 +43,6 @@ class StoryPersistenceAdapter(
         return findAll(query)
     }
 
-    /**
-     * 저장된 version이 [expectedVersion]일 때만 전이 결과를 쓴다.
-     */
     override suspend fun update(story: Story, expectedVersion: Long): Boolean {
         val query = StoryMongoDocument.versionQuery(story.id, expectedVersion)
         val update = StoryMongoDocument.fromDomain(story).toTransitionUpdate()

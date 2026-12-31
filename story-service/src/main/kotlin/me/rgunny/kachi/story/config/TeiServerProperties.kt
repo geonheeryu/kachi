@@ -4,8 +4,6 @@ import java.time.Duration
 
 /**
  * 추론 서버 하나의 주소와 시간 설정.
- *
- * [slowAfter]는 서킷 브레이커의 slow call duration threshold이고 [timeout]보다 짧아야 한다.
  */
 data class TeiServerProperties(
     val baseUrl: String,
