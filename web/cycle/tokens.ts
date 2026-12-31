@@ -5,7 +5,7 @@ const JWT = /eyJ[\w-]+\.eyJ[\w-]+/
 
 /** 브라우저에 닿은 토큰을 찾는 감시. */
 export interface TokenWatch {
-  /** 지금 화면이 받는 응답을 끝까지 읽는 함수. 다른 문서를 열면 앞 문서의 응답은 읽을 수 없다. */
+  /** 지금 화면이 받는 응답을 끝까지 읽는 함수. */
   readAll: () => Promise<void>
 
   /** 지금까지 토큰이 닿지 않았는지 확인하는 함수. */
@@ -18,7 +18,7 @@ export function watchTokens(page: Page): TokenWatch {
   const unread: string[] = []
   page.on('request', (request) => seen.push(Promise.resolve(request.url())))
   page.on('response', (response) => {
-    // redirect 응답에는 본문이 없다.
+    // 본문이 없는 redirect 응답
     const redirected = response.status() >= 300 && response.status() < 400
     if (!redirected) {
       seen.push(
