@@ -1,6 +1,5 @@
 package me.rgunny.kachi.user.fake
 
-import java.time.Clock
 import java.time.Instant
 import me.rgunny.kachi.user.application.port.outbound.auth.TokenPort
 import me.rgunny.kachi.user.application.token.IssuedToken
@@ -12,10 +11,8 @@ import me.rgunny.kachi.user.fixture.UserTestFixture
 
 /**
  * 발급한 토큰만 읽을 수 있는 메모리 토큰 포트.
- *
- * access token의 값은 사용자 id와 역할을 이은 문자열이다.
  */
-class FakeTokenPort(private val clock: Clock = UserTestFixture.CLOCK) : TokenPort {
+class FakeTokenPort : TokenPort {
 
     private val issued = mutableMapOf<String, ParsedToken>()
 
@@ -26,7 +23,7 @@ class FakeTokenPort(private val clock: Clock = UserTestFixture.CLOCK) : TokenPor
     override fun issueRefreshToken(userId: UserId): IssuedToken = error("사용자의 refresh token을 발급하지 않는다")
 
     override fun issueRefreshToken(userId: UserId, expiresAt: Instant): IssuedToken? {
-        if (!expiresAt.isAfter(Instant.now(clock))) {
+        if (!expiresAt.isAfter(UserTestFixture.NOW)) {
             return null
         }
 
