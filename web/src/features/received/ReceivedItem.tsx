@@ -5,7 +5,7 @@ import { splitMessage } from './message'
 
 const TIME = new Intl.DateTimeFormat('ko-KR', { dateStyle: 'medium', timeStyle: 'short' })
 
-/** 받은 요약 하나. 제목을 누르면 내용을 펼친다. */
+/** 제목을 누르면 내용을 펼치는 받은 요약 하나. */
 export function ReceivedItem({ notification }: { notification: ReceivedNotification }) {
   const [open, setOpen] = useState(false)
   const contentId = useId()
