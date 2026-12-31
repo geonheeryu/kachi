@@ -35,11 +35,6 @@ import org.springframework.stereotype.Service
 
 /**
  * 기사 한 건을 같은 사건의 story에 붙이거나 새 story를 여는 유스케이스.
- *
- * 한 기사의 처리는 "재전달 확인 -> 임베딩 -> 후보 검색·판정 -> 트랜잭션 쓰기 -> 색인 갱신" 순서다.
- * 쓰기가 story 갱신 경합으로 밀리면 임베딩은 두고 검색·판정부터 다시 하며, 한도를 넘기면 예외로 끝내 소비자의 재전달에 맡긴다.
- * 색인 갱신 전에 멈춘 기사는 재전달에서 저장된 기사를 찾아 색인만 다시 쓴다.
- * 흡수된 story를 가리키는 후보는 살아남은 story로 치환하고, 그 자리에서 낡은 색인 항목을 고친다.
  */
 @Service
 class AssembleStoryService(
@@ -57,13 +52,13 @@ class AssembleStoryService(
     override suspend fun assemble(command: AttachArticleCommand): AssembleStoryResult {
         val now = Instant.now(clock)
 
-        // 1. 이미 저장된 기사면 색인만 맞추고 끝낸다. 색인 갱신 전에 멈춘 재전달을 여기서 복구한다.
+        // 1. 이미 저장된 기사면 색인만 맞추고 끝낸다.
         storyArticlePersistencePort.findByNewsId(command.newsId)?.let { return replay(it) }
 
-        // 2. 임베딩은 기사당 한 번이다. 아래 경합 재시도에서 다시 부르지 않는다.
+        // 2. 임베딩은 경합 재시도 밖에서 기사당 한 번만 구한다.
         val embedding = embeddingPort.embed(listOf(command.embeddingText)).single()
 
-        // 3. 판정과 쓰기. story가 그 사이 바뀌었으면 후보 검색부터 다시 한다.
+        // 3. 판정하고 쓰며, story가 그사이 바뀌었으면 후보 검색부터 다시 한다.
         repeat(policy.maxCasRetries + 1) { attempt ->
             val placement = decide(command, embedding, now)
             val article = articleOf(command, embedding, placement, now)
@@ -107,9 +102,7 @@ class AssembleStoryService(
     }
 
     /**
-     * 후보 story를 점수순으로 세워 붙일 곳을 정한다.
-     *
-     * 병합 대상은 열려 있고 상한 아래인 story다. 그 밖의 story는 새 story의 부모를 고르는 데만 쓴다.
+     * 후보 story의 점수로 기사를 붙일 story나 새 story의 부모를 정하는 함수.
      */
     private suspend fun decide(command: AttachArticleCommand, embedding: Embedding, now: Instant): ArticlePlacement {
         val hits = candidateIndexPort.search(
@@ -143,7 +136,7 @@ class AssembleStoryService(
     }
 
     /**
-     * 회색 구간 후보 전부를 judge에 한 번에 넣고 가장 높은 판정을 받은 후보를 고른다.
+     * 회색 구간 후보 전부를 judge로 한 번에 채점해 가장 높은 후보로 정하는 함수.
      */
     private suspend fun judge(
         command: AttachArticleCommand,
@@ -182,7 +175,7 @@ class AssembleStoryService(
     }
 
     /**
-     * 검색 결과를 story 단위로 묶어 점수를 매기고 점수 내림차순으로 돌려준다.
+     * 검색 결과를 story 단위로 묶어 점수 내림차순으로 늘어놓는 함수.
      */
     private suspend fun score(hits: List<CandidateHit>, embedding: Embedding): List<CandidateStory> {
         if (hits.isEmpty()) {
@@ -196,9 +189,7 @@ class AssembleStoryService(
     }
 
     /**
-     * 흡수된 story를 살아남은 story로 치환하고, 치환 끝이 같은 story로 모인 후보 묶음은 하나로 합친다.
-     *
-     * 치환이 일어난 원 story의 색인 항목은 그 자리에서 살아남은 story로 고친다.
+     * 흡수된 story의 검색 결과를 살아남은 story로 모으고 낡은 색인 항목을 고치는 함수.
      */
     private suspend fun resolveMerged(hitsByStory: Map<StoryId, List<CandidateHit>>): List<Pair<Story, List<CandidateHit>>> {
         val storiesById = mutableMapOf<StoryId, Story>()
@@ -217,9 +208,7 @@ class AssembleStoryService(
     }
 
     /**
-     * `mergedInto` 를 끝까지 따라간다.
-     *
-     * story가 없으면 null이고, 호출한 쪽은 그 후보를 버린다.
+     * `mergedInto`를 끝까지 따라간 story를 찾는 함수(이어진 story가 저장소에 없으면 null).
      */
     private suspend fun followMergeChain(story: Story): Story? {
         var cursor = story
@@ -252,8 +241,6 @@ class AssembleStoryService(
 
     /**
      * 기사·story·outbox를 한 트랜잭션으로 쓰는 함수.
-     *
-     * [story]는 이 기사를 붙이거나 이 기사로 연 뒤의 story다.
      */
     private suspend fun write(placement: ArticlePlacement, story: Story, article: StoryArticle, now: Instant): AttachOutcome {
         val target = placement.target
@@ -268,7 +255,7 @@ class AssembleStoryService(
     }
 
     /**
-     * 실패해도 조립을 멈추지 않는다. 다음 읽기가 같은 항목을 다시 고친다.
+     * 흡수된 story의 색인 항목이 살아남은 story를 가리키게 고치는 함수.
      */
     private suspend fun healIndex(from: StoryId, to: StoryId) {
         runCatching { candidateIndexPort.reassignStory(from, to) }

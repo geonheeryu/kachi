@@ -7,8 +7,6 @@ import org.springframework.boot.context.properties.ConfigurationProperties
 
 /**
  * outbox relay 실행 설정.
- *
- * [enabled]가 false면 relay를 구성하는 빈이 아예 만들어지지 않고 이벤트는 발행 대기 상태로 쌓인다.
  */
 @ConfigurationProperties(prefix = StoryOutboxRelayProperties.PREFIX)
 data class StoryOutboxRelayProperties(
@@ -36,8 +34,6 @@ data class StoryOutboxRelayProperties(
 
     /**
      * outbox 발행 재시도 설정.
-     *
-     * 값 검증은 [StoryOutboxRetryPolicy]가 하고 여기서는 yaml 값을 옮기기만 한다.
      */
     data class Retry(
         val baseDelay: Duration,

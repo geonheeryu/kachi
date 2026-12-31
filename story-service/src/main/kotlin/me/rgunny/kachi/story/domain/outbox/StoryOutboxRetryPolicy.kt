@@ -23,7 +23,7 @@ class StoryOutboxRetryPolicy(
     }
 
     /**
-     * n번째 시도 뒤의 대기 시간. 지수는 overflow를 피하려고 30에서 자르고, 결과는 maxDelay로 막은 뒤 분산시킨다.
+     * [attempts]번째 시도 뒤의 대기 시간을 구하는 함수.
      */
     fun backoff(attempts: Int): Duration {
         require(attempts >= 1) { "outbox backoff는 1회 이상 시도한 뒤에만 계산할 수 있습니다" }
@@ -35,9 +35,6 @@ class StoryOutboxRetryPolicy(
         return Duration.ofMillis(applyJitter(capped).coerceAtLeast(MIN_DELAY_MILLIS))
     }
 
-    /**
-     * 계산된 대기 시간을 기준으로 ± jitterRatio 범위 안에서 분산한다.
-     */
     private fun applyJitter(delayMillis: Long): Long {
         if (jitterRatio == 0.0) {
             return delayMillis

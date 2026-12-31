@@ -50,9 +50,6 @@ import tools.jackson.databind.json.JsonMapper
 
 /**
  * 분리 요청 레코드에서 응답 레코드까지를 Kafka와 MongoDB로 잇는 통합 테스트.
- *
- * story와 기사는 저장소에 직접 심고, 요청은 producer 계약 타입(`ai-contract`)으로 만들어 `ai.story.split-requested`에 발행한다.
- * 응답은 소비자와 relay가 만든 레코드를 소비자 계약 타입(`story-contract`)으로 읽는다.
  */
 @ActiveProfiles("test")
 // scheduler tick이 테스트 사이에 끼어들지 않도록 첫 실행을 멀리 미루고, relay는 테스트가 직접 부른다.
@@ -304,9 +301,7 @@ class StorySplitRequestKafkaIntegrationTest {
     }
 
     /**
-     * [topic]을 처음부터 읽어 [matches]에 맞는 레코드를 [expected]건 이상 모은다.
-     *
-     * poll마다 그 앞에 relay를 한 번 실행한다.
+     * relay를 돌리며 [topic]을 처음부터 읽어 [matches]에 맞는 레코드를 [expected]건 이상 모으는 함수.
      */
     private fun recordsOf(
         topic: String,
@@ -335,7 +330,7 @@ class StorySplitRequestKafkaIntegrationTest {
     }
 
     /**
-     * [articles]로 이뤄진 OPEN story 하나를 Mongo와 색인에 심는다.
+     * [articles]로 이뤄진 OPEN story 하나를 Mongo와 색인에 심는 함수.
      */
     private fun seedStory(articles: List<StoryArticle>): Story {
         val openedAt = Instant.now()

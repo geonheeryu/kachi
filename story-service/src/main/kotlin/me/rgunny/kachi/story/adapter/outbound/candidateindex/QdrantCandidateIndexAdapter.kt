@@ -32,9 +32,6 @@ import me.rgunny.kachi.story.domain.StoryId
 
 /**
  * Qdrant 컬렉션으로 [CandidateIndexPort]를 구현하는 adapter.
- *
- * 쓰기는 전부 `wait = true`다.
- * 점의 id는 newsId이고 같은 newsId는 덮어쓴다.
  */
 class QdrantCandidateIndexAdapter(
     private val client: QdrantClient,

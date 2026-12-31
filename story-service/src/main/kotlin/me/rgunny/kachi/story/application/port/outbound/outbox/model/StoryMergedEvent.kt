@@ -31,7 +31,7 @@ data class StoryMergedEvent(
         const val SCHEMA_VERSION = 2
 
         /**
-         * [merged]는 흡수된 뒤의 상태이고 [survivor]는 흡수한 뒤의 상태다.
+         * 흡수가 끝난 뒤의 두 story로 이벤트를 만드는 함수.
          */
         fun from(merged: Story, survivor: Story): StoryMergedEvent {
             val target = requireNotNull(merged.mergedInto) { "흡수되지 않은 story입니다: ${merged.id}" }

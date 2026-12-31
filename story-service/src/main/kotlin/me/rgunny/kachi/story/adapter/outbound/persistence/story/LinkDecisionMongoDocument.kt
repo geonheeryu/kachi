@@ -9,9 +9,7 @@ import me.rgunny.kachi.story.domain.StoryId
 import me.rgunny.kachi.story.domain.StoryJudge
 
 /**
- * 기사 문서에 내장되는 판정 기록.
- *
- * 세 판정은 [type]으로 구분하고, 판정마다 쓰지 않는 필드는 null이다.
+ * 기사 document 안에 두는 판정 기록([type]의 판정이 쓰지 않는 필드는 null).
  */
 data class LinkDecisionMongoDocument(
     val type: String,

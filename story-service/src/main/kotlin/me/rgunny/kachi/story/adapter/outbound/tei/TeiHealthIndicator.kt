@@ -7,8 +7,6 @@ import reactor.core.publisher.Mono
 
 /**
  * 추론 서버 하나의 `/health`를 actuator health에 싣는 indicator.
- *
- * 서버가 200이면 up, 그 밖의 응답이나 연결 실패는 down이다.
  */
 class TeiHealthIndicator(
     private val webClient: WebClient,

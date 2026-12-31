@@ -15,9 +15,7 @@ import org.springframework.data.mongodb.core.index.CompoundIndexes
 import org.springframework.data.mongodb.core.mapping.Document
 
 /**
- * `story_articles` 컬렉션 문서.
- *
- * `_id`는 기사 id라 같은 기사는 한 번만 들어간다. [embedding]은 float32 little-endian 바이트열이고 모델은 [embeddingModel]에 따로 둔다.
+ * 기사 사본과 그 소속의 MongoDB Document.
  */
 @Document(collection = "story_articles")
 @CompoundIndexes(

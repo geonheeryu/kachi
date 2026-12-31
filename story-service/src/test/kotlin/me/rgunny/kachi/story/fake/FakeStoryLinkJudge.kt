@@ -6,9 +6,7 @@ import me.rgunny.kachi.story.domain.EmbeddingText
 import me.rgunny.kachi.story.domain.StoryJudge
 
 /**
- * 후보 텍스트마다 지정한 점수를 돌려주는 judge.
- *
- * 지정이 없으면 [defaultScore]다.
+ * 후보 텍스트마다 지정한 점수를 돌려주는 judge(지정이 없으면 [defaultScore]).
  */
 class FakeStoryLinkJudge(
     override val judge: StoryJudge = StoryJudge.BGE_RERANKER_V2_M3,

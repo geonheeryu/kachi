@@ -10,8 +10,6 @@ import org.springframework.stereotype.Component
 
 /**
  * 색인 정리 요청의 중복 실행을 막고 유스케이스를 호출하는 executor.
- *
- * lock의 결과를 이 진입점의 언어로 옮기는 일만 한다.
  */
 @Component
 class IndexCleanupExecutor(

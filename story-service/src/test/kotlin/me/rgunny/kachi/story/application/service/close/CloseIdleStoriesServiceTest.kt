@@ -23,9 +23,7 @@ import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
 
 /**
- * 닫기 규칙을 fake 포트로 검증한다.
- *
- * 기준은 close-after 48h이고, 조용한 story는 마지막 기사 발행이 49시간 전이다.
+ * 닫기 규칙을 fake 포트로 보는 테스트.
  */
 @DisplayName("CloseIdleStoriesService")
 class CloseIdleStoriesServiceTest {
@@ -124,7 +122,7 @@ class CloseIdleStoriesServiceTest {
         return StoryClosePolicy(closeAfter = Duration.ofHours(48), batchLimit = batchLimit)
     }
 
-    /** 마지막 기사 발행이 [quietFor] 전인 story를 저장하고 벡터도 색인에 넣는다. */
+    /** 마지막 기사 발행이 [quietFor] 전인 story를 저장소와 색인에 심는 함수. */
     private fun seedStory(storyId: StoryId, newsId: NewsId, quietFor: Duration): Story = runBlocking {
         val lastArticle: StoryArticle = article(
             newsId = newsId,

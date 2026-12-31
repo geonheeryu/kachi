@@ -329,7 +329,7 @@ class StoryReorganizePersistenceAdapterIntegrationTest : PersistenceAdapterInteg
         assertEquals(Duration.ofDays(30), index.expireAfter.orElse(null))
     }
 
-    /** 두 story와 기사 소속이 병합 전 그대로인지 본다. */
+    /** 두 story와 기사 소속이 병합 전 그대로인지 확인하는 함수. */
     private suspend fun assertUnchanged(target: Story, source: Story) {
         assertEquals(0, storyAdapter.findById(target.id)?.version)
         assertEquals(StoryStatus.OPEN, storyAdapter.findById(source.id)?.status)
@@ -352,7 +352,7 @@ class StoryReorganizePersistenceAdapterIntegrationTest : PersistenceAdapterInteg
     }
 
     /**
-     * 기사 둘이 붙은 story 하나를 저장한다.
+     * 기사 둘이 붙은 story 하나를 저장하는 함수.
      */
     private suspend fun openedStoryWithTwoArticles(): Triple<Story, StoryArticle, StoryArticle> {
         val storyId = StoryId.newId()
@@ -410,7 +410,7 @@ class StoryReorganizePersistenceAdapterIntegrationTest : PersistenceAdapterInteg
         return "split-rejected:$requestId:$reason"
     }
 
-    /** `story_split_requests`에 기록된 requestId 전부. */
+    /** `story_split_requests`에 기록된 requestId를 전부 읽는 함수. */
     private fun processedRequestIds(): List<String> {
         return mongoTemplate.findAll(StorySplitRequestMongoDocument::class.java)
             .collectList()

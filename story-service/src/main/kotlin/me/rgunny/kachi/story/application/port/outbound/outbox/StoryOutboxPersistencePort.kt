@@ -21,11 +21,11 @@ interface StoryOutboxPersistencePort {
      */
     suspend fun findPublishable(eventType: StoryOutboxEventType, now: Instant, batchSize: Int): List<StoryOutbox>
 
-    /** [threshold]보다 오래 PUBLISHING에 머문 행을 읽는다. */
+    /** [threshold]보다 오래 PUBLISHING에 머문 행을 읽는 함수. */
     suspend fun findStalePublishing(threshold: Instant, batchSize: Int): List<StoryOutbox>
 
     /**
-     * 상태의 행을 오래된 순으로 읽는다.
+     * [status]의 행을 오래된 순으로 읽는 함수.
      */
     suspend fun findByStatus(status: StoryOutboxStatus, batchSize: Int): List<StoryOutbox>
 
@@ -40,17 +40,19 @@ interface StoryOutboxPersistencePort {
     suspend fun countByStatus(status: StoryOutboxStatus): Long
 
     /**
-     * PENDING 행을 PUBLISHING으로 옮기고 소유권을 잡는다. 못 잡으면 null이다.
+     * 발행할 차례가 된 PENDING 행을 PUBLISHING으로 옮기고 소유권을 잡는 함수(잡지 못했으면 null).
      */
     suspend fun claimPublishing(id: StoryOutboxId, claimedBy: String, now: Instant): StoryOutbox?
 
     /**
-     * 소유권이 [expectedClaim] 그대로일 때만 발행 결과를 확정한다. [expectedClaim]은 [claimPublishing]이 돌려준 값이다.
+     * 소유권이 [expectedClaim] 그대로일 때만 발행 결과를 확정하는 함수(확정하지 못했으면 false).
+     *
+     * [expectedClaim]의 점유 시각은 저장 정밀도로 잘린 값이라 [claimPublishing]이 돌려준 것을 그대로 넘겨야 한다.
      */
     suspend fun finalize(outbox: StoryOutbox, expectedClaim: StoryOutboxClaim): Boolean
 
     /**
-     * DEAD 행일 때만 복구 결과를 저장한다.
+     * DEAD 행일 때만 복구 결과를 저장하는 함수(저장하지 못했으면 false).
      */
     suspend fun recoverDead(outbox: StoryOutbox): Boolean
 }

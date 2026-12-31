@@ -10,8 +10,6 @@ import me.rgunny.kachi.story.domain.StoryId
 
 /**
  * 메모리 map으로 후보 색인을 흉내 내는 포트.
- *
- * 검색은 코사인으로 정렬한다.
  */
 class InMemoryCandidateIndexPort : CandidateIndexPort {
 

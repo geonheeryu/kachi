@@ -6,8 +6,6 @@ import me.rgunny.kachi.story.domain.StoryArticle
 
 /**
  * story 구성 기사 한 건의 조회 응답.
- *
- * 발췌문과 임베딩은 싣지 않는다.
  */
 data class StoryArticleResponse(
     val newsId: UUID,

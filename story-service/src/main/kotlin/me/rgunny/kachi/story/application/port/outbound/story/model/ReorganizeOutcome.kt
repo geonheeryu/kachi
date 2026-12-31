@@ -5,12 +5,12 @@ package me.rgunny.kachi.story.application.port.outbound.story.model
  */
 enum class ReorganizeOutcome {
 
-    /** 관련 story·기사·outbox가 함께 저장됐다. */
+    /** 관련 story·기사·outbox를 함께 저장한 결과. */
     REORGANIZED,
 
-    /** story가 그 사이 바뀌어 아무것도 쓰지 않았다. */
+    /** story가 그사이 바뀌었거나 같은 병합이 이미 기록돼 아무것도 쓰지 않은 결과. */
     STORY_CHANGED,
 
-    /** 같은 요청을 이미 처리해 아무것도 쓰지 않았다. */
+    /** 같은 요청을 이미 처리해 아무것도 쓰지 않은 결과. */
     REQUEST_ALREADY_PROCESSED
 }

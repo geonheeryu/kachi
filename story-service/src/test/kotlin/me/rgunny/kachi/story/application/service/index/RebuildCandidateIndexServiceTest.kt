@@ -80,7 +80,7 @@ class RebuildCandidateIndexServiceTest {
     }
 
     /**
-     * 연속된 기사 id로 story 하나를 저장소에 심는다.
+     * 연속된 기사 id로 story 하나를 저장소에 심는 함수.
      */
     private fun seedStory(articleCount: Int, firstNewsIdOffset: Int = 0): Story {
         val storyId = StoryId.newId()

@@ -17,17 +17,17 @@ interface StoryPersistencePort {
     suspend fun findByIds(ids: Collection<StoryId>): List<Story>
 
     /**
-     * [expectedVersion]은 읽어 온 story의 version이다.
+     * 저장된 version이 [expectedVersion]일 때만 전이 결과를 쓰는 함수(쓰지 못했으면 false).
      */
     suspend fun update(story: Story, expectedVersion: Long): Boolean
 
     /**
-     * `lastArticleAt`이 [threshold] 이전인 OPEN story를 오래된 순으로 읽는다.
+     * `lastArticleAt`이 [threshold] 이전인 OPEN story를 오래된 순으로 읽는 함수.
      */
     suspend fun findOpenWithLastArticleBefore(threshold: Instant, limit: Int): List<Story>
 
     /**
-     * 상태와 시작 시각으로 story를 최근 순으로 읽는다.
+     * 상태와 시작 시각으로 story를 최근 순으로 읽는 함수(null인 조건은 거르지 않음).
      */
     suspend fun find(status: StoryStatus?, openedAfter: Instant?, limit: Int): List<Story>
 }

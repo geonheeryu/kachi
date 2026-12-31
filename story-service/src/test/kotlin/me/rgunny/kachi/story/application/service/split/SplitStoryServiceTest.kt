@@ -183,7 +183,7 @@ class SplitStoryServiceTest {
     }
 
     /**
-     * 주어진 기사들로 story 하나를 저장소와 색인에 심는다.
+     * 주어진 기사들로 story 하나를 저장소와 색인에 심는 함수.
      */
     private suspend fun seedStory(vararg seeds: StoryArticle): Pair<Story, List<StoryArticle>> {
         val storyId = StoryId.newId()

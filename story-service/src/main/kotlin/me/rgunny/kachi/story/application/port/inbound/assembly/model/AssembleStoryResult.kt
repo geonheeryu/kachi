@@ -5,10 +5,7 @@ import me.rgunny.kachi.story.domain.NewsId
 import me.rgunny.kachi.story.domain.StoryId
 
 /**
- * 기사가 어느 story에 어떤 판정으로 붙었는지.
- *
- * [storyArticleCount]는 조립 뒤 그 story의 기사 수다.
- * 재전달은 story를 읽지 않아 기사 수가 없다.
+ * 기사가 어느 story에 어떤 판정으로 붙었는지(재전달이면 [storyArticleCount]는 null).
  */
 data class AssembleStoryResult(
     val newsId: NewsId,

@@ -36,7 +36,7 @@ data class StorySplitEvent(
         const val SCHEMA_VERSION = 1
 
         /**
-         * [original]과 [newStory]는 분리한 뒤의 상태이고 [movedNewsIds]는 새 story로 옮긴 기사다.
+         * 분리가 끝난 뒤의 두 story와 새 story로 옮긴 기사로 이벤트를 만드는 함수.
          */
         fun from(original: Story, newStory: Story, movedNewsIds: List<NewsId>, splitAt: Instant): StorySplitEvent {
             require(original.id != newStory.id) { "원 story와 새 story가 같습니다: ${original.id}" }

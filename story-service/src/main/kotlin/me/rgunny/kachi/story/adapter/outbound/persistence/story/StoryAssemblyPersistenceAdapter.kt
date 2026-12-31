@@ -15,8 +15,6 @@ import org.springframework.transaction.reactive.executeAndAwait
 
 /**
  * 기사 한 건을 story에 붙이는 쓰기를 한 트랜잭션으로 묶는 출력 포트의 MongoDB 구현.
- *
- * 같은 기사의 unique 충돌은 트랜잭션 전체를 되돌리므로 story와 outbox 행도 남지 않는다.
  */
 @Component
 class StoryAssemblyPersistenceAdapter(
@@ -39,9 +37,6 @@ class StoryAssemblyPersistenceAdapter(
         }
     }
 
-    /**
-     * 기사 insert, story CAS update, outbox insert 순이다. CAS가 0건이면 트랜잭션을 되돌린다.
-     */
     override suspend fun attach(
         article: StoryArticle,
         story: Story,

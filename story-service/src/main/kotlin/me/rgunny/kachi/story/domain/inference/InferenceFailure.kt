@@ -2,8 +2,6 @@ package me.rgunny.kachi.story.domain.inference
 
 /**
  * 추론 서버 호출 실패를 책임·지속 두 축과 함께 보존하는 값.
- *
- * 두 축은 [code]에서 파생한다.
  */
 data class InferenceFailure(
     val code: InferenceFailureCode,
@@ -28,8 +26,6 @@ data class InferenceFailure(
 
     /**
      * 서킷 브레이커에 실패로 기록할 것인가.
-     *
-     * 실제 호출에서 나온 일시 실패만 표본이 된다.
      */
     val recordsInCircuit: Boolean
         get() = fromActualCall && transient

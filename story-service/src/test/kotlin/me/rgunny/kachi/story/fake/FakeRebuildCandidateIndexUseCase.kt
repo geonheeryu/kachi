@@ -6,8 +6,6 @@ import me.rgunny.kachi.story.application.port.inbound.index.model.RebuildCandida
 
 /**
  * gate가 열릴 때까지 멈춰 있다가 정해 둔 결과를 돌려주는 색인 재구축 유스케이스.
- *
- * 즉시 반환이 필요한 테스트는 gate를 미리 연다.
  */
 class FakeRebuildCandidateIndexUseCase : RebuildCandidateIndexUseCase {
     val gate = CompletableDeferred<Unit>()

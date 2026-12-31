@@ -15,8 +15,6 @@ import org.springframework.context.annotation.Configuration
 
 /**
  * 벡터 색인 호출 층을 조립하는 설정.
- *
- * 컬렉션은 임베딩 모델마다 하나이고 이름에 모델 code가 들어간다.
  */
 @Configuration
 @EnableConfigurationProperties(CandidateIndexProperties::class)
@@ -51,7 +49,7 @@ class CandidateIndexConfig {
         return QdrantCandidateIndexAdapter(client = client, collection = collection)
     }
 
-    /** 기동 시 컬렉션과 payload index를 만들고 벡터 차원을 대조한다. */
+    /** 기동 시 Qdrant 컬렉션을 준비하고 벡터 차원을 확인하는 runner를 만드는 함수. */
     @Bean
     fun candidateIndexStartupProbe(collection: QdrantCollection): ApplicationRunner {
         return ApplicationRunner {

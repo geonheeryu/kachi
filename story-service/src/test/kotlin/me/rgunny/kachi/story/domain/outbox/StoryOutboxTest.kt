@@ -17,7 +17,7 @@ import org.junit.jupiter.params.provider.EnumSource
 class StoryOutboxTest {
     private val now = StoryTestFixture.NOW
     private val later = now.plus(Duration.ofSeconds(30))
-    // backoff를 결정적으로 두려고 jitter를 끈다.
+    // 전이 결과만 보도록 jitter를 끈 재시도 정책
     private val retryPolicy = StoryOutboxRetryPolicy(
         baseDelay = Duration.ofSeconds(1),
         maxDelay = Duration.ofMinutes(1),

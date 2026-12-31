@@ -12,9 +12,6 @@ import org.springframework.stereotype.Service
 
 /**
  * 오래 조용한 OPEN story를 닫고 그 벡터를 색인에서 빼는 유스케이스.
- *
- * 닫기는 version 조건부 쓰기라, 그 사이 기사가 붙은 story는 건너뛴다.
- * 벡터 삭제는 닫기가 저장된 뒤에만 시도한다.
  */
 @Service
 class CloseIdleStoriesService(

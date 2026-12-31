@@ -4,18 +4,6 @@ import java.time.Instant
 
 /**
  * 발행해야 할 story 이벤트 1건과 그 발행 상태.
- *
- * ```
- * PENDING ──claim──▶ PUBLISHING ──publish ok──▶ PUBLISHED (terminal)
- *                        │
- *                        ├── retryable 실패 ──────▶ PENDING
- *                        └── non-retryable 실패 ──▶ DEAD
- * DEAD ──recover(운영자)──▶ PENDING
- * ```
- *
- * 불변이며 전이 메서드는 새 인스턴스를 반환한다.
- * 상태에 맞지 않는 전이는 예외다.
- * 늦은 결과는 저장소의 CAS가 거른다.
  */
 class StoryOutbox private constructor(
     val id: StoryOutboxId,
@@ -53,7 +41,7 @@ class StoryOutbox private constructor(
                 payload = payload,
                 status = StoryOutboxStatus.PENDING,
                 retryCount = 0,
-                // 생성 즉시 발행 대상이다.
+                // 첫 tick이 바로 집어 가는 시각
                 nextRetryAt = now,
                 lastError = null,
                 publishedAt = null,
@@ -109,7 +97,7 @@ class StoryOutbox private constructor(
         }
     }
 
-    /** 발행을 시작하며 소유권을 잡는다. */
+    /** 발행을 시작하며 소유권을 잡는 함수. */
     fun markPublishing(now: Instant, claimedBy: String): StoryOutbox {
         check(status == StoryOutboxStatus.PENDING) { "PENDING outbox만 발행을 시작할 수 있습니다: $status" }
 
@@ -170,7 +158,7 @@ class StoryOutbox private constructor(
         )
     }
 
-    /** DEAD를 다시 발행 대상으로 되돌린다. */
+    /** 운영자가 원인을 확인한 DEAD를 다시 발행 대상으로 되돌리는 함수. */
     fun recoverToPending(now: Instant): StoryOutbox {
         check(status == StoryOutboxStatus.DEAD) { "DEAD outbox만 복구할 수 있습니다: $status" }
 
@@ -185,9 +173,6 @@ class StoryOutbox private constructor(
         )
     }
 
-    /**
-     * 전이 결과 인스턴스를 만든다.
-     */
     private fun transition(
         status: StoryOutboxStatus = this.status,
         retryCount: Int = this.retryCount,

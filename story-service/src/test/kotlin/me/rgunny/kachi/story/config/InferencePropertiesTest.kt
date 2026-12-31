@@ -69,7 +69,6 @@ class InferencePropertiesTest {
         assertNull(judge.server)
     }
 
-    /** 운영 yaml의 값이 enum 키와 단축형 시간 표기 그대로 바인딩되는지 본다. */
     @Test
     @DisplayName("운영 application.yaml의 kachi.story.inference 값이 그대로 바인딩된다")
     fun bindProductionYaml() {

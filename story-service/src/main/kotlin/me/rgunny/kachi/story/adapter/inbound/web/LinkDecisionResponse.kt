@@ -7,9 +7,7 @@ import me.rgunny.kachi.story.domain.LinkDecision
 import me.rgunny.kachi.story.domain.NewStoryLinkDecision
 
 /**
- * 기사 한 건의 판정 기록 응답.
- *
- * [judge]·[judgeScore]는 judge를 거친 판정에만 있다.
+ * 기사 한 건의 판정 기록 응답(judge를 거치지 않은 판정이면 [judge]와 [judgeScore]는 null).
  */
 data class LinkDecisionResponse(
     val kind: String,

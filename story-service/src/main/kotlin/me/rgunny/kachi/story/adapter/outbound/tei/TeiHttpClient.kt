@@ -23,9 +23,6 @@ import reactor.core.publisher.Mono
 
 /**
  * 추론 서버 하나를 HTTP로 부르는 [TeiClient] 구현.
- *
- * [expectedDimension]은 임베딩 서버에만 있다.
- * 재시도하지 않는다.
  */
 class TeiHttpClient(
     private val webClient: WebClient,
@@ -89,7 +86,7 @@ class TeiHttpClient(
         return call { webClient.get().uri(INFO_PATH).exchangeToMono { response -> body(response, INFO_RESPONSE) } }
     }
 
-    /** 입력마다 토큰 수를 돌려준다. */
+    /** 입력마다 토큰 수를 세는 함수. */
     suspend fun countTokens(texts: List<String>): List<Int> {
         require(texts.isNotEmpty()) { "토큰화 입력은 하나 이상이어야 합니다" }
 
@@ -128,7 +125,7 @@ class TeiHttpClient(
         }
     }
 
-    /** status를 body보다 먼저 읽어 분류하고 본문 앞부분을 detail로 남긴다. */
+    /** 응답 본문을 읽고 오류 status는 분류한 실패로 바꾸는 함수. */
     private fun <T : Any> body(
         response: ClientResponse,
         responseType: ParameterizedTypeReference<T>
@@ -168,7 +165,7 @@ class TeiHttpClient(
         )
     }
 
-    /** 응답을 받지 못했거나 읽지 못한 실패를 분류한다. */
+    /** 응답을 받지 못했거나 읽지 못한 실패를 분류하는 함수. */
     private fun transportException(exception: Exception): InferenceException {
         val code = when {
             TeiHttpExceptionClassifier.isTimeout(exception) -> InferenceFailureCode.INFERENCE_TIMEOUT

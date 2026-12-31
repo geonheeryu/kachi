@@ -16,10 +16,7 @@ import tools.jackson.core.JacksonException
 import tools.jackson.databind.json.JsonMapper
 
 /**
- * ai.story.split-requested Kafka 인입 adapter.
- *
- * 계약을 읽어 분리 요청 명령으로 바꾸고 판정과 저장은 유스케이스에 맡긴다.
- * 읽을 수 없는 요청만 [InvalidSplitRequestedMessageException]으로 던지고, 그 밖의 실패는 그대로 던져 같은 레코드를 다시 처리하게 한다.
+ * ai.story.split-requested 이벤트를 분리 요청 명령으로 바꿔 유스케이스에 넘기는 Kafka 인입 adapter.
  */
 @Component
 @ConditionalOnProperty(prefix = "kachi.story.consumer.split-request", name = ["enabled"], havingValue = "true")
@@ -80,9 +77,6 @@ class SplitRequestedKafkaListener(
         return SplitRequestedEventMapper.toCommand(event)
     }
 
-    /**
-     * 같은 레코드를 다시 처리하게 될 실패를 남긴다.
-     */
     private fun retrying(command: HandleSplitRequestCommand, exception: Exception): Exception {
         log.warn(
             "story split request failed and will be retried requestId={} storyId={}",

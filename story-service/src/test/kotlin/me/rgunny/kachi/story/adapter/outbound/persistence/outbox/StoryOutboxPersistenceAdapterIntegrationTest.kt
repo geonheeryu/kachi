@@ -466,7 +466,7 @@ class StoryOutboxPersistenceAdapterIntegrationTest : PersistenceAdapterIntegrati
     }
 
     /**
-     * 정렬·조건 검증에 필요한 값 그대로 행을 만들어 저장한다.
+     * 행을 정렬·조건 검증에 필요한 값 그대로 저장하는 함수.
      */
     private suspend fun save(
         eventKey: String,
@@ -493,7 +493,7 @@ class StoryOutboxPersistenceAdapterIntegrationTest : PersistenceAdapterIntegrati
     }
 
     /**
-     * 상태 하나에 맞는 행을 그 상태가 요구하는 필드까지 채워 저장한다.
+     * [status]가 요구하는 필드까지 채운 행을 저장하는 함수.
      */
     private suspend fun saveWith(status: StoryOutboxStatus): StoryOutbox {
         return save(
@@ -513,7 +513,7 @@ class StoryOutboxPersistenceAdapterIntegrationTest : PersistenceAdapterIntegrati
     }
 
     /**
-     * PENDING 행을 PUBLISHING을 거치지 않고 PUBLISHED로 바꾼 사본. 상태가 어긋난 finalize 요청을 만들 때 쓴다.
+     * PENDING 행을 PUBLISHING을 거치지 않고 PUBLISHED로 바꾼 사본을 만드는 함수.
      */
     private fun publishedCopyOf(outbox: StoryOutbox): StoryOutbox {
         return StoryTestFixture.restoredOutbox(

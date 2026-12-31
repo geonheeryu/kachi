@@ -27,9 +27,7 @@ class Embedding private constructor(
         }
 
         /**
-         * 임베딩들의 산술 평균.
-         *
-         * [embeddings]는 하나 이상이고 모델이 모두 같아야 한다.
+         * 모델이 같은 임베딩들의 산술 평균을 구하는 함수.
          */
         fun meanOf(embeddings: List<Embedding>): Embedding {
             require(embeddings.isNotEmpty()) { "평균을 낼 임베딩은 하나 이상이어야 합니다" }
@@ -39,9 +37,7 @@ class Embedding private constructor(
     }
 
     /**
-     * 코사인 유사도.
-     *
-     * 어느 한쪽이 영벡터면 0이고, 부동소수 오차로 범위를 벗어난 값은 -1과 1로 자른다.
+     * 코사인 유사도를 구하는 함수(어느 한쪽이 영벡터면 0).
      */
     fun cosine(other: Embedding): Double {
         requireSameModel(other)
@@ -64,9 +60,7 @@ class Embedding private constructor(
     }
 
     /**
-     * 두 묶음 사이 벡터 쌍 코사인의 산술 평균을 계산하는 함수.
-     *
-     * 두 임베딩은 각각 단위 벡터들의 산술 평균이다.
+     * 각각 단위 벡터들의 산술 평균인 두 임베딩에서 두 묶음 사이 벡터 쌍 코사인의 평균을 구하는 함수.
      */
     fun meanPairCosine(other: Embedding): Double {
         requireSameModel(other)
@@ -80,7 +74,7 @@ class Embedding private constructor(
     }
 
     /**
-     * 가중 평균. 이 벡터가 [weight]개, [other]가 [otherWeight]개의 평균일 때 둘을 합친 평균이다.
+     * 이 벡터가 [weight]개, [other]가 [otherWeight]개의 평균일 때 둘을 합친 평균을 구하는 함수.
      */
     fun meanWith(other: Embedding, weight: Int, otherWeight: Int): Embedding {
         requireSameModel(other)

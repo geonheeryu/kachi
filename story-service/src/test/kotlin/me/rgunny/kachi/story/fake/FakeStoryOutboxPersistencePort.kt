@@ -23,14 +23,14 @@ class FakeStoryOutboxPersistencePort : StoryOutboxPersistencePort {
     val finalizeCalls: MutableList<Pair<StoryOutbox, StoryOutboxClaim>> = mutableListOf()
     val callOrder: MutableList<String> = mutableListOf()
 
-    /** null이면 저장된 행을 발행 중으로 옮겨 돌려준다. */
+    /** 소유권을 잡는 호출이 돌려줄 행(null이면 저장된 행을 발행 중으로 옮겨 돌려줌). */
     var claimResult: ((StoryOutboxId) -> StoryOutbox?)? = null
     var finalizeResult: Boolean = true
 
-    /** false로 두면 저장된 상태와 무관하게 복구가 밀린다. */
+    /** 복구 저장의 결과(false면 저장된 상태와 무관하게 밀림). */
     var recoverResult: Boolean = true
 
-    /** 호출 순서별 확정 실패. null 자리는 그 호출이 성공한다는 뜻이고, 비면 모두 성공한다. */
+    /** 호출 순서별 확정 실패(null 자리와 남은 호출은 성공). */
     val finalizeFailures: ArrayDeque<Throwable?> = ArrayDeque()
 
     fun store(vararg outboxes: StoryOutbox) {
@@ -103,7 +103,6 @@ class FakeStoryOutboxPersistencePort : StoryOutboxPersistencePort {
         return claimed
     }
 
-    /** 저장된 행이 아직 DEAD일 때만 복구 결과를 반영한다. */
     override suspend fun recoverDead(outbox: StoryOutbox): Boolean {
         recoverCalls.add(outbox)
 

@@ -9,8 +9,6 @@ import reactor.core.publisher.Mono
 
 /**
  * Qdrant의 health check를 actuator health에 싣는 indicator.
- *
- * 응답이 오면 up, 예외면 down이다.
  */
 class QdrantHealthIndicator(
     private val client: QdrantClient

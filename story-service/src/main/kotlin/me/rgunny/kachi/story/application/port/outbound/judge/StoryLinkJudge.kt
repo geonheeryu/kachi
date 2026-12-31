@@ -12,9 +12,7 @@ interface StoryLinkJudge {
     val judge: StoryJudge
 
     /**
-     * [candidates] 순서대로 0~1 점수를 돌려준다.
-     *
-     * 후보가 비면 빈 목록이다.
+     * [candidates] 순서대로 0~1 점수를 돌려주는 함수(후보가 비면 빈 목록).
      */
     suspend fun score(subject: EmbeddingText, candidates: List<JudgeCandidate>): List<Double>
 }

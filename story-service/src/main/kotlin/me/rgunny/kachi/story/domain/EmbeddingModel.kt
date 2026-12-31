@@ -16,7 +16,7 @@ enum class EmbeddingModel(
 
     companion object {
 
-        /** 저장된 code에서 모델을 되찾는다. */
+        /** 저장된 code에서 모델을 되찾는 함수. */
         fun ofCode(code: String): EmbeddingModel {
             return entries.firstOrNull { it.code == code }
                 ?: throw IllegalArgumentException("알 수 없는 임베딩 모델 code입니다: $code")

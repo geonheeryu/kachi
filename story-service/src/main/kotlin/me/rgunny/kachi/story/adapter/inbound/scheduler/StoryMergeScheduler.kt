@@ -11,8 +11,6 @@ import org.springframework.stereotype.Component
 
 /**
  * 설정된 주기마다 병합을 실행하는 scheduler.
- *
- * 중복 실행 방지와 유스케이스 호출은 [StoryMergeExecutor]에 위임한다.
  */
 @Component
 class StoryMergeScheduler(

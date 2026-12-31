@@ -2,8 +2,6 @@ package me.rgunny.kachi.story.adapter.inbound.web
 
 /**
  * story-service HTTP API Path Contract.
- *
- * Controller mapping은 리소스 경로만 선언하고, API version prefix는 ApiVersionConfig에서 붙인다.
  */
 object ApiPaths {
     const val ADMIN_ANY = "/admin/**"

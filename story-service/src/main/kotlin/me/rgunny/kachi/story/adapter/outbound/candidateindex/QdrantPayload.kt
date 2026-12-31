@@ -8,8 +8,6 @@ import me.rgunny.kachi.story.domain.StoryId
 
 /**
  * 점 하나에 붙는 payload의 필드 이름과 변환.
- *
- * `collectedAt`은 epoch millis 정수다.
  */
 object QdrantPayload {
     const val STORY_ID = "storyId"

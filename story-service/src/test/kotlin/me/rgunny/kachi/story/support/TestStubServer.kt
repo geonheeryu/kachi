@@ -11,17 +11,13 @@ import reactor.netty.http.server.HttpServer
 
 /**
  * 테스트 대상이 HTTP로 부르는 상대(추론 서버 등)를 대신하는 테스트 JVM 안의 서버.
- *
- * path마다 응답 큐를 둔다.
- * 큐가 비면 [respond]로 둔 고정 응답을 돌려주고, 그것도 없으면 404다.
- * 요청 path와 본문을 기록한다.
  */
 class TestStubServer : AutoCloseable {
     private val queuedResponses = ConcurrentHashMap<String, ConcurrentLinkedQueue<TestStubResponse>>()
     private val fixedResponses = ConcurrentHashMap<String, TestStubResponse>()
 
     private val server: DisposableServer = HttpServer.create()
-        // 0번 포트는 OS가 빈 포트를 고르게 한다. 병렬 실행이나 로컬 고정 포트와 충돌하지 않는다.
+        // 병렬 실행이나 로컬 고정 포트와 충돌하지 않게 OS가 고르는 빈 포트
         .port(0)
         .handle { request, response ->
             val path = request.uri().substringBefore("?")
@@ -44,12 +40,12 @@ class TestStubServer : AutoCloseable {
     val paths: MutableList<String> = Collections.synchronizedList(mutableListOf())
     val bodies: MutableMap<String, MutableList<String>> = ConcurrentHashMap()
 
-    /** 한 번만 쓰이는 응답을 path의 큐 뒤에 붙인다. */
+    /** 한 번만 쓰이는 응답을 path의 큐 뒤에 붙이는 함수. */
     fun enqueue(path: String, response: TestStubResponse) {
         queuedResponses.getOrPut(path) { ConcurrentLinkedQueue() } += response
     }
 
-    /** 큐가 비었을 때 계속 돌려줄 응답을 둔다. */
+    /** 큐가 비었을 때 계속 돌려줄 응답을 두는 함수. */
     fun respond(path: String, response: TestStubResponse) {
         fixedResponses[path] = response
     }
@@ -58,7 +54,7 @@ class TestStubServer : AutoCloseable {
         return synchronized(paths) { paths.count { it == path } }
     }
 
-    /** 다음 테스트가 이전 테스트의 응답과 기록을 물려받지 않도록 비운다. */
+    /** 응답 큐·고정 응답·요청 기록을 전부 비우는 함수. */
     fun reset() {
         queuedResponses.clear()
         fixedResponses.clear()

@@ -24,8 +24,7 @@ import org.springframework.test.context.ActiveProfiles
 /**
  * MongoDB 영속 adapter 통합 테스트의 공통 컨텍스트.
  *
- * 문서에 선언한 index는 reactive 자동 생성이 비동기라 첫 테스트보다 늦게 만들어질 수 있다.
- * 테스트마다 선언된 index를 직접 보장해 unique 검증이 시점에 따라 흔들리지 않게 한다.
+ * reactive index 자동 생성은 비동기라 첫 테스트보다 늦을 수 있어 테스트마다 선언된 index를 직접 만든다.
  */
 @ActiveProfiles("test")
 @DataMongoTest

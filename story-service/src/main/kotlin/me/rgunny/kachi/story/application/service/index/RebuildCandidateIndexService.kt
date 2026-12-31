@@ -16,8 +16,6 @@ import org.springframework.stereotype.Service
 
 /**
  * 저장된 임베딩으로 후보 색인을 다시 만드는 유스케이스.
- *
- * 색인을 비운 뒤 보관 창([AssemblyPolicy.candidateWindow]) 안의 기사를 페이징으로 읽어 OPEN story의 기사만 다시 넣는다.
  */
 @Service
 class RebuildCandidateIndexService(

@@ -48,9 +48,6 @@ class StoryServiceApplicationTest {
     @Qualifier("teiRerankerStub")
     private lateinit var rerankerStub: TestStubServer
 
-    /**
-     * 기동 probe가 stub의 실제 `/info` 응답으로 통과하고 Qdrant 컬렉션이 만들어진 채 뜨는지가 이 테스트의 뜻이다.
-     */
     @Test
     fun contextLoads() {
         assertEquals(EmbeddingModel.BGE_M3, context.getBean(EmbeddingPort::class.java).model)

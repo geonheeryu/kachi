@@ -241,7 +241,7 @@ class StoryArticlePersistenceAdapterIntegrationTest : PersistenceAdapterIntegrat
         return article
     }
 
-    /** 번호 순서가 곧 id 순서인 기사 id. */
+    /** 번호 순서가 곧 id 순서인 기사 id를 만드는 함수. */
     private fun newsId(sequence: Int): NewsId {
         return NewsId.of(UUID.fromString("018f0000-0000-7000-8000-%012x".format(sequence)))
     }

@@ -140,9 +140,7 @@ class StoryLatencyBucketTest {
     }
 
     /**
-     * [yamlResources]의 `management.metrics` 값을 묶는 함수.
-     *
-     * 뒤에 적은 파일의 같은 key가 앞의 값을 덮는다.
+     * [yamlResources]의 `management.metrics` 값을 묶는 함수(같은 key는 뒤에 적은 파일의 값).
      */
     private fun metricsProperties(vararg yamlResources: String): MetricsProperties {
         val sources = yamlResources.reversed().flatMap { YamlPropertySourceLoader().load(it, ClassPathResource(it)) }

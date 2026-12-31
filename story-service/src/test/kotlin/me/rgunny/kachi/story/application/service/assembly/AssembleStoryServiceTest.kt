@@ -45,9 +45,7 @@ import org.junit.jupiter.api.Nested
 import org.junit.jupiter.api.Test
 
 /**
- * 조립 규칙을 fake 포트로 검증한다.
- *
- * 새 기사의 벡터는 (1, 0)이고 후보 기사의 벡터는 그것과의 코사인이 θ 구간별로 다르게 잡혀 있다.
+ * 조립 규칙을 fake 포트로 보는 테스트.
  */
 @DisplayName("AssembleStoryService")
 class AssembleStoryServiceTest {
@@ -60,16 +58,16 @@ class AssembleStoryServiceTest {
     /** 새 기사. */
     private val incoming: Embedding = embedding(1f, 0f)
 
-    /** 코사인 약 0.949. θ_high 위. */
+    /** 코사인 약 0.949(θ_high 위). */
     private val high: Embedding = embedding(0.75f, 0.25f)
 
-    /** 코사인 약 0.650. 회색 구간. */
+    /** 코사인 약 0.650(회색 구간). */
     private val gray: Embedding = embedding(0.65f, 0.76f)
 
-    /** 코사인 약 0.620. 회색 구간. */
+    /** 코사인 약 0.620(회색 구간). */
     private val gray2: Embedding = embedding(0.62f, 0.785f)
 
-    /** 코사인 약 0.300. θ_low 아래. */
+    /** 코사인 약 0.300(θ_low 아래). */
     private val low: Embedding = embedding(0.3f, 0.954f)
 
     /** 코사인 0. */
@@ -462,7 +460,7 @@ class AssembleStoryServiceTest {
         }
 
         /**
-         * 병합 트랜잭션 커밋 뒤 색인 이전만 남은 상태를 만든다. 색인은 일부러 옛 storyId로 둔다.
+         * 병합 트랜잭션 커밋 뒤 색인 이전만 남은 상태를 만드는 함수.
          */
         private fun simulateMerge(source: Story, target: Story) {
             val storedSource = store.stories.getValue(source.id)
@@ -520,7 +518,7 @@ class AssembleStoryServiceTest {
     }
 
     /**
-     * 주어진 벡터의 기사들로 story 하나를 저장소와 색인에 심는다.
+     * 주어진 벡터의 기사들로 story 하나를 저장소와 색인에 심는 함수.
      */
     private suspend fun seedStory(vararg embeddings: Embedding): Story {
         val storyId = StoryId.newId()

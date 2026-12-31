@@ -10,8 +10,6 @@ import me.rgunny.kachi.story.domain.inference.InferenceTarget
 
 /**
  * 추론 서버 호출의 결과와 시간을 [StoryMetrics]로 기록하는 데코레이터.
- *
- * [GuardedTeiClient]의 바깥을 감싸야 서킷이 막은 호출도 기록된다.
  */
 class MeteredTeiClient(
     private val delegate: TeiClient,

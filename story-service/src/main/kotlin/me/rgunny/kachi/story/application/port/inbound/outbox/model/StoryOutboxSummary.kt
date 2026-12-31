@@ -8,9 +8,6 @@ import me.rgunny.kachi.story.domain.outbox.StoryOutboxStatus
 
 /**
  * 조회 응답이 쓰는 outbox 행 스냅샷.
- *
- * payload는 담지 않는다. 기사 내용 전체가 들어 있어 목록 조회에 맞지 않는다.
- * 소유권은 발행 중에 멈춘 행의 소유자를 확인하는 것이 조회 목적 중 하나라 풀어 담는다.
  */
 data class StoryOutboxSummary(
     val id: StoryOutboxId,

@@ -10,7 +10,7 @@ import org.junit.jupiter.api.Test
 import tools.jackson.databind.json.JsonMapper
 import tools.jackson.module.kotlin.KotlinModule
 
-/** 고정 이미지가 실제로 낸 `/info` JSON으로 DTO를 검증한다. */
+/** 고정 이미지가 실제로 낸 `/info` JSON을 DTO로 읽는 테스트. */
 @DisplayName("TeiInfoResponse")
 class TeiInfoResponseTest {
 

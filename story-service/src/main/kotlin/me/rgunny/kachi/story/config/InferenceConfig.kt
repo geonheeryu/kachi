@@ -27,22 +27,13 @@ import org.springframework.context.annotation.Configuration
 
 /**
  * 추론 서버 호출 층을 조립하는 설정.
- *
- * - 전략 패턴: judge는 [StoryLinkJudge]를 구현하는 adapter 중 설정이 고른 하나다.
- *   조립 유스케이스는 어느 judge인지 모른 채 다형성으로 부른다.
- *   judge가 늘면 상수와 adapter가 하나씩 늘고 [storyLinkJudge]의 `when`이 빠진 분기를 컴파일에서 잡는다.
- * - 데코레이터 패턴: HTTP 클라이언트를 같은 인터페이스로 감싸는 [GuardedTeiClient]를 씌운다.
- *   차단 정책이 바뀌어도 adapter는 그대로다.
- *   adapter에 넘기는 client는 [MeteredTeiClient]가 그 바깥을 한 번 더 감싸 호출 결과와 시간을 기록한다.
  */
 @Configuration
 @EnableConfigurationProperties(InferenceProperties::class)
 class InferenceConfig {
 
     /**
-     * 서버마다 자기 서킷 브레이커를 가진 가드를 씌우고 그 상태 gauge를 등록하는 함수.
-     *
-     * judge 서버는 원격 judge를 골랐을 때만 있다.
+     * 추론 서버마다 서킷 브레이커를 씌운 클라이언트를 만들고 그 상태 gauge를 등록하는 함수.
      */
     @Bean
     fun teiClients(properties: InferenceProperties, metrics: StoryMetrics): List<GuardedTeiClient> {
@@ -107,7 +98,7 @@ class InferenceConfig {
         }
     }
 
-    /** 기동 시 서버 둘의 정체를 확인한다. */
+    /** 기동 시 추론 서버의 모델과 임베딩 batch 한도를 확인하는 runner를 만드는 함수. */
     @Bean
     fun inferenceStartupProbe(
         properties: InferenceProperties,
@@ -163,7 +154,7 @@ class InferenceConfig {
         return healthIndicator(checkNotNull(properties.judge.server) { "원격 judge 서버 설정이 없습니다" })
     }
 
-    /** 실제 호출에서 나온 일시 실패만 회로를 여는 근거로 삼는다. */
+    /** 실제 호출에서 나온 일시 실패만 집계하는 서킷 브레이커 설정을 만드는 함수. */
     fun circuitBreakerConfig(
         properties: InferenceCircuitBreakerProperties,
         slowCallDurationThreshold: Duration

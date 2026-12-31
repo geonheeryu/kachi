@@ -42,9 +42,7 @@ object StoryTestFixture {
     val CLOCK: Clock = Clock.fixed(NOW, ZoneOffset.UTC)
 
     /**
-     * 이 인스턴스 안에서만 유효한 실행 lock.
-     *
-     * 테스트마다 새로 만들어 앞선 테스트가 쥔 lock이 다음 테스트에 남지 않게 한다.
+     * 이 인스턴스 안에서만 유효한 실행 lock을 만드는 함수.
      */
     fun executionLock(): ExecutionLockPort = InMemoryExecutionLockAdapter(CLOCK)
 
@@ -75,7 +73,7 @@ object StoryTestFixture {
     }
 
     /**
-     * 상태·재시도 횟수·소유권을 지정해 복원한 outbox.
+     * 저장소에 있던 것처럼 상태·재시도 횟수·소유권을 지정해 outbox를 복원하는 함수.
      */
     fun restoredOutbox(
         id: StoryOutboxId = StoryOutboxId.newId(),
@@ -194,7 +192,7 @@ object StoryTestFixture {
         )
     }
 
-    /** 재시도 정책. jitter는 기본으로 끈다. */
+    /** 기본으로 분산을 끈 재시도 정책을 만드는 함수. */
     fun retryPolicy(
         baseDelay: Duration = Duration.ofSeconds(1),
         maxDelay: Duration = Duration.ofMinutes(1),
@@ -214,13 +212,13 @@ object StoryTestFixture {
     val NEWS_ID: NewsId = NewsId.of(UUID.fromString("018f0000-0000-7000-8000-000000000009"))
     val STORY_ID: StoryId = StoryId.of(UUID.fromString("018f0000-0000-7000-8000-000000000001"))
 
-    /** 끝자리가 [sequence]인 결정적 기사 id. 정렬 순서가 sequence 순과 같다. */
+    /** 끝자리가 [sequence]인 기사 id를 만드는 함수(정렬 순서는 sequence 순). */
     fun newsId(sequence: Int): NewsId {
         return NewsId.of(UUID.fromString("018f0000-0000-7000-8000-%012x".format(sequence)))
     }
 
     /**
-     * 앞자리 몇 개만 준 벡터. 나머지는 0이라 코사인 값을 손으로 셀 수 있다.
+     * 앞자리 몇 개만 주고 나머지는 0인 벡터를 만드는 함수.
      */
     fun embedding(vararg leading: Float, model: EmbeddingModel = EmbeddingModel.BGE_M3): Embedding {
         val values = FloatArray(model.dimension)
@@ -270,7 +268,7 @@ object StoryTestFixture {
     }
 
     /**
-     * 첫 기사 하나로 연 story.
+     * 첫 기사 하나로 연 story를 만드는 함수.
      */
     fun story(
         first: StoryArticle = article(),
@@ -281,7 +279,7 @@ object StoryTestFixture {
     }
 
     /**
-     * 상태·병합 금지 상대·자동 분리 거부 표시를 지정해 복원한 story.
+     * 상태·병합 금지 상대·자동 분리 거부 표시를 지정해 story를 복원하는 함수.
      */
     fun restoredStory(
         id: StoryId = STORY_ID,
@@ -317,7 +315,7 @@ object StoryTestFixture {
 
     // ---- assembly ----
 
-    /** 운영 yaml과 같은 기본값의 조립 규칙. */
+    /** 운영 yaml과 같은 기본값의 조립 규칙을 만드는 함수. */
     fun assemblyPolicy(
         thetaHigh: Double = 0.70,
         thetaLow: Double = 0.60,
@@ -340,7 +338,7 @@ object StoryTestFixture {
         )
     }
 
-    /** [article]과 같은 값의 붙일 기사 명령. */
+    /** [article]과 같은 값의 붙일 기사 명령을 만드는 함수. */
     fun command(
         newsId: NewsId = NEWS_ID,
         title: String = "NVIDIA 실적 발표",

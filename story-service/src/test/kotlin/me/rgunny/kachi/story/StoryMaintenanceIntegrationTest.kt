@@ -50,8 +50,6 @@ import org.testcontainers.qdrant.QdrantContainer
 
 /**
  * 주기 작업을 실제 Mongo·Qdrant로 잇는 통합 테스트.
- *
- * 닫기 뒤 벡터 삭제, 병합 뒤 payload 이전과 MERGED outbox 행, 정리 뒤 옛 점 삭제, 재구축 왕복을 본다.
  */
 @DisplayName("story 유지보수 통합 테스트")
 class StoryMaintenanceIntegrationTest : PersistenceAdapterIntegrationTest() {
@@ -192,9 +190,7 @@ class StoryMaintenanceIntegrationTest : PersistenceAdapterIntegrationTest() {
     }
 
     /**
-     * 기사 하나로 story를 Mongo와 색인에 심는다.
-     *
-     * [autoMergedDecision]이면 merged 판정 기사로 만들어, 병합 뒤 소속이 갈라진 복원 경로도 함께 덮는다.
+     * 기사 하나로 연 story를 Mongo와 색인에 심는 함수([autoMergedDecision]이면 기존 story에 붙었다고 판정한 기사).
      */
     private suspend fun seedStory(embedding: Embedding, openedAt: Instant, autoMergedDecision: Boolean = false): Story {
         val storyId = StoryId.newId()
