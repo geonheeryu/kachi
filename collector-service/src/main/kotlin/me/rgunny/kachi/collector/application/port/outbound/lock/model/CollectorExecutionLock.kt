@@ -14,7 +14,7 @@ enum class CollectorExecutionLock(
     NEWS_COLLECTION("collector-service:news-collection", ExecutionLockScope.CLUSTER),
 
     /**
-     * 같은 인스턴스에서 한 번에 하나만 도는 outbox relay(중복 발행은 저장소의 조건부 쓰기가 막음).
+     * 같은 인스턴스에서 한 번에 하나만 도는 outbox relay.
      */
     OUTBOX_RELAY("collector-service:outbox-relay", ExecutionLockScope.INSTANCE)
 }
