@@ -47,7 +47,7 @@ class RelayAiOutboxServiceTest {
     @Test
     @DisplayName("소유권 확정에는 저장소가 돌려준 점유 시각을 그대로 쓴다")
     fun finalizeWithStoredClaim() = runBlocking {
-        // 저장소는 점유 시각을 밀리초로 자른다. relay가 자기 시계로 소유권을 다시 만들면 확정 조건이 영원히 어긋난다.
+        // 밀리초보다 잘게 잡은 시각(저장소는 점유 시각을 밀리초로 자름)
         val now = AiTestFixture.NOW.plusNanos(123_456)
         persistencePort.store(AiTestFixture.restoredOutbox())
 
@@ -345,7 +345,7 @@ class RelayAiOutboxServiceTest {
     }
 
     /**
-     * 발행 실패 하나가 어떤 사유로 기록되는지만 본다. fake는 호출을 누적하므로 호출마다 새로 만든다.
+     * 발행이 [error]로 실패한 행에 기록된 사유를 읽는 함수.
      */
     private suspend fun reasonOf(error: Throwable): String {
         val persistencePort = FakeAiOutboxPersistencePort()

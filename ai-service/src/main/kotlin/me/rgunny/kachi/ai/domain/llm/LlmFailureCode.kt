@@ -2,10 +2,6 @@ package me.rgunny.kachi.ai.domain.llm
 
 /**
  * ai-service가 정의한 표준 LLM 실패 코드.
- *
- * 코드마다 두 축을 갖는다. [attribution]은 책임이 어디 있는가, [transient]는 다음 tick이나 다음 후보에서 저절로 풀리는가다.
- * [LlmFailure]의 모든 판단은 이 두 축에서 파생되므로, 이 enum이 실패 분류의 유일한 기준이다.
- * provider 원문 코드는 우리 분류 체계와 섞지 않는다. 보존이 필요해지면 별도 필드로 추가한다.
  */
 enum class LlmFailureCode(
     val code: String,

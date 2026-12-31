@@ -8,9 +8,6 @@ import java.time.Duration
 
 /**
  * 제공자 하나의 연결을 쥐고 그 제공자의 모델마다 [OpenAiChatClient]를 만드는 factory.
- *
- * 제공자 WebClient는 생성할 때 한 번 만든다.
- * [create]가 주는 client들은 그 연결 설정을 함께 쓰고 응답 timeout만 따로 갖는다.
  */
 class OpenAiChatClientFactory(
     settings: LlmConnectionSettings

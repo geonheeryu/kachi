@@ -12,8 +12,6 @@ import me.rgunny.kachi.ai.application.port.inbound.article.model.StoryArticleSna
 
 /**
  * 기사 운영 유스케이스 셋의 호출을 동작 이름과 기사로 보관하는 fake.
- *
- * [failure]가 있으면 던지고, 없으면 [article]을 돌려준다.
  */
 class RecordingStoryArticleOperations(
     private val article: StoryArticleSnapshot

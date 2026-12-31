@@ -5,9 +5,6 @@ import org.springframework.boot.context.properties.ConfigurationProperties
 
 /**
  * outbox 이벤트를 Kafka topic으로 발행하는 설정.
- *
- * [enabled]는 발행 어댑터의 스위치다(relay의 스위치와 별개).
- * topic은 이벤트 종류마다 하나이며 [topicOf]가 고른다.
  */
 @ConfigurationProperties(prefix = AiEventsProperties.PREFIX)
 data class AiEventsProperties(

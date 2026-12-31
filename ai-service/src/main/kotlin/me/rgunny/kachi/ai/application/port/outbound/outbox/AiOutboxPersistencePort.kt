@@ -9,10 +9,6 @@ import me.rgunny.kachi.ai.domain.outbox.AiOutboxStatus
 
 /**
  * outbox 행 저장소 출력 포트.
- *
- * 상태 전이는 도메인이 계산하고 이 포트는 그 결과를 조건부로 저장한다.
- * [claimPublishing]과 [finalize]는 조건이 맞을 때만 쓰기가 일어나는 단일 문서 연산이라
- * 여러 인스턴스가 같은 행을 집어가도 하나만 성공한다.
  */
 interface AiOutboxPersistencePort {
 
@@ -26,12 +22,12 @@ interface AiOutboxPersistencePort {
     suspend fun findPublishable(eventType: AiOutboxEventType, now: Instant, batchSize: Int): List<AiOutbox>
 
     /**
-     * [threshold]보다 오래 PUBLISHING에 머문 행을 읽는다. 발행 도중 죽은 인스턴스가 남긴 행이다.
+     * [threshold]보다 오래 PUBLISHING에 머문 행을 읽는 함수.
      */
     suspend fun findStalePublishing(threshold: Instant, batchSize: Int): List<AiOutbox>
 
     /**
-     * 상태의 행을 오래된 순으로 읽는다.
+     * [status]의 행을 오래된 순으로 읽는 함수.
      */
     suspend fun findByStatus(status: AiOutboxStatus, batchSize: Int): List<AiOutbox>
 
@@ -46,25 +42,19 @@ interface AiOutboxPersistencePort {
     suspend fun countByStatus(status: AiOutboxStatus): Long
 
     /**
-     * 발행할 차례가 된 PENDING 행을 PUBLISHING으로 옮기고 소유권을 잡는다.
-     * 다른 인스턴스가 먼저 잡았거나 아직 차례가 아니면 null을 반환한다.
+     * 발행할 차례가 된 PENDING 행을 PUBLISHING으로 옮기고 소유권을 잡는 함수(잡지 못했으면 null).
      */
     suspend fun claimPublishing(id: AiOutboxId, claimedBy: String, now: Instant): AiOutbox?
 
     /**
-     * 소유권이 [expectedClaim] 그대로일 때만 발행 결과를 확정한다.
+     * 소유권이 [expectedClaim] 그대로일 때만 발행 결과를 확정하는 함수(소유권을 잃었으면 false).
      *
-     * 회수된 뒤 돌아온 늦은 결과는 조건에 걸려 저장되지 않는다. false는 그 사실을 알린다.
-     *
-     * [expectedClaim]은 반드시 [claimPublishing]이 돌려준 값을 그대로 넘긴다.
-     * 점유 시각은 저장 정밀도에 맞춰 잘린 값이므로, 호출자가 자기 시계로 같은 값을 다시 만들 수는 없다.
+     * [expectedClaim]의 점유 시각은 저장 정밀도로 잘린 값이라 [claimPublishing]이 돌려준 것을 그대로 넘겨야 한다.
      */
     suspend fun finalize(outbox: AiOutbox, expectedClaim: AiOutboxClaim): Boolean
 
     /**
-     * DEAD 행일 때만 복구 결과를 저장한다. false는 조회와 저장 사이에 다른 복구가 끝났다는 뜻이다.
-     *
-     * [outbox]는 `recoverToPending`이 계산한 PENDING 상태다.
+     * DEAD 행일 때만 복구 결과를 저장하는 함수(다른 복구가 먼저 끝났으면 false).
      */
     suspend fun recoverDead(outbox: AiOutbox): Boolean
 }

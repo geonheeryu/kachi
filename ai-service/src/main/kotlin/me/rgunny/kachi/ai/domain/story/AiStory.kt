@@ -7,8 +7,6 @@ import me.rgunny.kachi.ai.domain.summary.StoryDevelopmentKind
 
 /**
  * ai-service가 요약 대상으로 추적하는 story의 상태.
- *
- * 전이마다 [version]이 1씩 커진다(저장의 CAS 기대값).
  */
 class AiStory private constructor(
     val storyId: StoryId,
@@ -33,7 +31,11 @@ class AiStory private constructor(
     val round: SummaryRound?,
     /** 기사 수가 어긋나 라운드를 다시 연 연속 횟수. */
     val roundRestarts: Int,
-    /** 요약에서 제외했고 알리지 않은 기사. */
+    /**
+     * 요약에서 제외했고 알리지 않은 기사.
+     *
+     * 이 목록을 비운 상태를 저장하는 쪽이 비운 기사의 알림을 같은 트랜잭션에 싣지 않으면 그 알림은 유실된다.
+     */
     val unnotifiedExclusions: List<UUID>,
     /** 격리된 시각(격리 중이 아니면 null). */
     val quarantinedAt: Instant?,
@@ -69,16 +71,12 @@ class AiStory private constructor(
 
     /**
      * 알리지 않은 제외 기사를 지금 알려야 하는지.
-     *
-     * 라운드도 미요약 기사도 없으면 그 기사를 알릴 다음 라운드가 열리지 않는다.
      */
     val exclusionsDue: Boolean
         get() = round == null && pendingCount == 0 && unnotifiedExclusions.isNotEmpty()
 
     /**
      * 미요약 기사 하나를 [nextSeq]로 받은 상태를 만드는 함수.
-     *
-     * [snapshot]이 null이면 이 story의 상태가 실려 있지 않은 이벤트(흡수된 story로 온 기사)다.
      */
     fun accept(
         snapshot: StorySnapshot?,
@@ -98,9 +96,6 @@ class AiStory private constructor(
 
     /**
      * 같은 제목이 이미 있는 기사 하나를 [nextSeq]로 받은 상태를 만드는 함수.
-     *
-     * 미요약 수와 예정 시각은 바뀌지 않는다.
-     * [keywords]는 그 기사의 이벤트가 실어 온 키워드다.
      */
     fun acceptRepeated(keywords: List<AiKeyword>, snapshot: StorySnapshot?, now: Instant): AiStory {
         requireNotMerged()
@@ -111,8 +106,6 @@ class AiStory private constructor(
 
     /**
      * 만들었거나 만들 요약 버전에 실리지 않는 키워드가 [keywords]에 있는지 판정하는 함수.
-     *
-     * 미요약 기사 없이 병합으로 들어온 키워드는 흡수된 story의 버전에 실렸더라도 이 story의 버전에는 없다.
      */
     fun addsKeyword(keywords: List<AiKeyword>): Boolean {
         val covered = if (pendingCount > 0) this.keywords else summarizedKeywords
@@ -122,9 +115,6 @@ class AiStory private constructor(
 
     /**
      * [snapshot]의 키워드 가운데 이 story에 붙은 것으로 볼 키워드를 고르는 함수.
-     *
-     * 이미 반영한 상태보다 앞선 스냅샷에는 분리로 떠난 키워드가 남아 있을 수 있다.
-     * [snapshot]은 이 story의 것이어야 한다(버전은 story마다 따로 매긴다).
      */
     fun currentKeywordsOf(snapshot: StorySnapshot): List<AiKeyword> {
         return if (isNewer(snapshot)) snapshot.keywords else snapshot.keywords.filter(keywords::contains)
@@ -147,8 +137,6 @@ class AiStory private constructor(
 
     /**
      * 맡은 시한을 [expiresAt]으로 늦추고 미룬 횟수를 비운 상태를 만드는 함수.
-     *
-     * 묶음 하나의 결과를 반영한 전이에 이어 쓰므로 version은 그대로다.
      */
     fun extendClaim(expiresAt: Instant): AiStory {
         val held = checkNotNull(claim) { "맡은 워커가 없는 story입니다: ${storyId.value}" }
@@ -190,8 +178,6 @@ class AiStory private constructor(
 
     /**
      * 지금까지 붙은 미요약 기사를 다루는 라운드를 연 상태를 만드는 함수.
-     *
-     * [stepSize]는 한 묶음에 넣을 기사 수의 상한이다.
      */
     fun openRound(stepSize: Int, now: Instant): AiStory {
         requireNotMerged()
@@ -231,9 +217,6 @@ class AiStory private constructor(
 
     /**
      * 열린 라운드의 다음 묶음 [awaiting]을 분리 응답을 기다리는 기사로 두고 지나간 상태를 만드는 함수.
-     *
-     * 라운드의 초안은 그대로다.
-     * [remaining]은 [awaiting]을 뺀 미요약 기사다.
      */
     fun awaitSplit(awaiting: List<AiStoryArticle>, remaining: PendingArticles, now: Instant): AiStory {
         require(awaiting.isNotEmpty() && awaiting.all { it.storyId == storyId && it.awaitingSplit }) {
@@ -264,8 +247,6 @@ class AiStory private constructor(
 
     /**
      * 열린 라운드의 다음 기사 [article]을 요약에서 제외한 상태를 만드는 함수.
-     *
-     * [remaining]은 [article]을 뺀 미요약 기사다.
      */
     fun excludeArticle(article: AiStoryArticle, remaining: PendingArticles, now: Instant): AiStory {
         require(article.storyId == storyId) { "다른 story의 기사는 제외할 수 없습니다: ${article.newsId}" }
@@ -287,9 +268,6 @@ class AiStory private constructor(
 
     /**
      * 초안을 버리고 저장된 미요약 기사 [remaining]으로 라운드를 다시 연 상태를 만드는 함수.
-     *
-     * 남은 기사가 없으면 맡은 표시와 알리지 않은 제외 기사도 비운다.
-     * 비운 제외 기사는 이 상태를 저장하는 쪽이 함께 알린다.
      */
     fun restartRound(remaining: PendingArticles, now: Instant): AiStory {
         val inconsistent = openedRound()
@@ -317,10 +295,7 @@ class AiStory private constructor(
     }
 
     /**
-     * 요약을 멈추고 라운드와 초안을 버린 상태를 만드는 함수.
-     *
-     * 알리지 않은 제외 기사는 격리 알림이 싣는다.
-     * [remaining]은 저장된 미요약 기사다.
+     * 요약을 멈추고 라운드와 초안을 버린 격리 상태를 만드는 함수.
      */
     fun quarantine(remaining: PendingArticles, now: Instant): AiStory {
         requireNotMerged()
@@ -353,16 +328,11 @@ class AiStory private constructor(
 
     /**
      * 열린 라운드에 더 읽을 기사가 없음을 반영한 상태를 만드는 함수.
-     *
-     * 라운드의 끝이 요약에서 뺀 기사이거나 병합이 비운 번호이면 묶음만으로는 끝에 닿지 못한다.
      */
     fun finishRound(now: Instant): AiStory = copy(round = openedRound().finish(), now = now)
 
     /**
      * 열린 라운드의 끝으로 워터마크를 옮기고 라운드를 닫은 상태를 만드는 함수.
-     *
-     * 알리지 않은 제외 기사는 비워지므로 이 상태를 저장하는 쪽이 그 기사를 함께 알린다.
-     * [remaining]은 라운드의 끝 뒤에 남은 미요약 기사다.
      */
     fun closeRound(
         remaining: PendingArticles,
@@ -394,9 +364,6 @@ class AiStory private constructor(
 
     /**
      * [target]에 흡수된 상태로 바꾸는 함수.
-     *
-     * 미요약 기사는 흡수한 쪽이 [absorb]로 받는다.
-     * 알리지 않은 제외 기사는 비워지므로 이 상태를 저장하는 쪽이 그 기사를 함께 알린다.
      */
     fun mergeInto(target: StoryId, now: Instant): AiStory {
         check(!merged) { "이미 흡수된 story입니다: ${storyId.value}" }
@@ -420,8 +387,6 @@ class AiStory private constructor(
 
     /**
      * [absorbed]의 워터마크 위 기사와 분리 응답을 기다리는 기사 [splitPendingCount]건을 이어지는 일련번호로 받은 상태를 만드는 함수.
-     *
-     * [snapshot]이 null이면 이 story의 상태가 실려 있지 않은 이벤트(이 story를 흡수 체인으로 찾은 병합)다.
      */
     fun absorb(
         absorbed: AiStory,
@@ -447,17 +412,11 @@ class AiStory private constructor(
 
     /**
      * [absorbed]의 워터마크 위 기사를 받은 뒤의 마지막 일련번호를 구하는 함수.
-     *
-     * 분리 응답을 기다리는 기사의 새 번호는 이 값의 다음부터다.
      */
     fun lastSeqAfterPendingOf(absorbed: AiStory): Long = absorbed.lastSeq + seqOffsetOf(absorbed)
 
     /**
      * 기사 [leaving]이 다른 story로 떠난 상태를 만드는 함수.
-     *
-     * 열린 라운드가 이미 읽은 기사가 떠나면 초안을 버리고 라운드를 닫는다.
-     * 분리 응답을 기다리던 기사는 초안에 실린 적이 없다.
-     * [leaving]은 떠나기 전의 사본이고 [remaining]은 [leaving]을 뺀 미요약 기사다.
      */
     fun moveOut(
         leaving: List<AiStoryArticle>,
@@ -482,9 +441,6 @@ class AiStory private constructor(
 
     /**
      * 분리나 분리 거절로 들어온 기사 [arriving]을 받은 상태를 만드는 함수.
-     *
-     * [arriving]은 [nextSeq]부터 이어지는 일련번호를 받은 사본이다.
-     * [unnotified]는 그 가운데 앞 story가 알리지 않은 제외 기사다.
      */
     fun moveIn(
         arriving: List<AiStoryArticle>,
@@ -511,9 +467,6 @@ class AiStory private constructor(
 
     /**
      * 관리자가 미요약 기사 [excluding]을 요약에서 뺀 상태를 만드는 함수.
-     *
-     * 열린 라운드가 이미 읽은 기사면 초안을 버리고 라운드를 닫는다.
-     * [excluding]은 빼기 전의 사본이고 [remaining]은 [excluding]을 뺀 미요약 기사다.
      */
     fun excludeManually(
         excluding: AiStoryArticle,
@@ -528,8 +481,6 @@ class AiStory private constructor(
 
     /**
      * 제외했던 기사 [restored]를 다시 미요약 기사로 받은 상태를 만드는 함수.
-     *
-     * [restored]는 [nextSeq]를 받은 사본이다.
      */
     fun restoreArticle(restored: AiStoryArticle, schedule: SummarySchedulePolicy, now: Instant): AiStory {
         return copy(unnotifiedExclusions = unnotifiedExclusions - restored.newsId, version = version, now = now)
@@ -547,8 +498,6 @@ class AiStory private constructor(
 
     /**
      * 알리지 않은 제외 기사를 비운 상태를 만드는 함수.
-     *
-     * 이 상태를 저장하는 쪽이 그 기사를 함께 알린다.
      */
     fun clearExclusions(): AiStory = copy(unnotifiedExclusions = emptyList(), version = version, now = updatedAt)
 
@@ -692,8 +641,6 @@ class AiStory private constructor(
 
         /**
          * 기사 사본 없이 흡수 사실만 기록한 자리표시를 만드는 함수.
-         *
-         * attached 이벤트가 병합 이벤트보다 늦게 도착할 때 쓴다.
          */
         fun trackMerged(
             storyId: StoryId,

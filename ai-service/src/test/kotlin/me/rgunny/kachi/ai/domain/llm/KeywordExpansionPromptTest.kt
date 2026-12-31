@@ -9,7 +9,7 @@ import kotlin.test.assertTrue
 @DisplayName("KeywordExpansionPrompt")
 class KeywordExpansionPromptTest {
 
-    // 저장 키의 일부다. 값이 바뀌면 저장된 확장이 전부 재생성되므로 의도한 변경인지 이 테스트가 묻는다.
+    // 키워드 확장 저장 키의 일부(값이 바뀌면 저장된 확장이 전부 재생성됨)
     @Test
     @DisplayName("버전은 keyword-expansion-v2다")
     fun version() {

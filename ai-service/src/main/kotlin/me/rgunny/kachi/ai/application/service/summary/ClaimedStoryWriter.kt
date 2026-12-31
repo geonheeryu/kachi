@@ -22,12 +22,7 @@ class ClaimedStoryWriter(
 ) {
 
     /**
-     * [story]에서 계산한 전이를 [attempt]로 저장하는 함수.
-     *
-     * [attempt]는 받은 상태의 version이 저장된 것과 다르면 null을 돌려준다.
-     * 이미 받은 LLM 결과를 잃지 않도록 맡은 시한 안에서는 횟수를 세지 않고 저장만 다시 한다.
-     * 다른 워커가 맡았거나 맡은 시한이 지났으면 결과를 버리고 끝낸다.
-     * 읽은 라운드가 버려졌거나 묶음 [batch]의 기사가 떠났거나 상태가 바뀌었으면 결과를 버리고 저장된 story에서 잇는다.
+     * [story]의 전이를 [attempt]로 저장하고, 경합에서 져 null을 받으면 다시 읽어 저장만 다시 하는 함수.
      */
     suspend fun write(
         story: AiStory,

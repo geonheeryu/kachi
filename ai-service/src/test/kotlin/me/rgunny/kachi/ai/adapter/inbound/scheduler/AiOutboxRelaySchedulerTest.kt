@@ -67,7 +67,7 @@ class AiOutboxRelaySchedulerTest {
     }
 
     /**
-     * scheduler tick은 반환값이 없어 로그가 유일한 산출물이다.
+     * scheduler tick 한 번이 남긴 info 로그를 모으는 함수.
      */
     private suspend fun relayWithLogs(scheduler: AiOutboxRelayScheduler): List<String> {
         return RecordingLogAppender.attachTo(AiOutboxRelayScheduler::class).use { appender ->

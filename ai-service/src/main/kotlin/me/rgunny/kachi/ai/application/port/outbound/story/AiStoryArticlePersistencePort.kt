@@ -12,19 +12,16 @@ import me.rgunny.kachi.ai.domain.story.StoryTitleKey
 
 /**
  * 기사 사본 저장소 출력 포트.
- *
- * newsId는 전역 unique다.
- * 기사 한 건은 story 하나에만 속한다.
  */
 interface AiStoryArticlePersistencePort {
 
     /**
-     * 첫 기사와 새 story 상태를 한 트랜잭션으로 저장한다.
+     * 첫 기사와 새 story 상태를 한 트랜잭션으로 저장하는 함수.
      */
     suspend fun openStory(story: AiStory, article: AiStoryArticle): RecordStoryArticleOutcome
 
     /**
-     * 기사 insert와 story 상태 CAS 갱신을 한 트랜잭션으로 쓴다.
+     * 기사 insert와 story 상태 CAS 갱신을 한 트랜잭션으로 쓰는 함수.
      */
     suspend fun attach(
         article: AiStoryArticle,
@@ -48,9 +45,7 @@ interface AiStoryArticlePersistencePort {
     suspend fun countActive(storyId: StoryId, afterSeq: Long, throughSeq: Long): Int
 
     /**
-     * [newsIds]의 기사를 순서 없이 읽는 함수.
-     *
-     * 사본이 없는 기사는 결과에서 빠진다.
+     * [newsIds]의 기사 가운데 사본이 있는 것을 순서 없이 읽는 함수.
      */
     suspend fun findByNewsIds(newsIds: Collection<UUID>): List<AiStoryArticle>
 

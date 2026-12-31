@@ -28,8 +28,6 @@ import org.springframework.util.backoff.ExponentialBackOff
 
 /**
  * story 이벤트 listener의 error handler 조립을 보는 테스트.
- *
- * 메시지 결함은 재시도 없이 DLT, 그 밖의 실패는 상한 없는 backoff라는 분류가 여기서 정해진다.
  */
 @DisplayName("StoryEventConsumerKafkaConfig")
 class StoryEventConsumerKafkaConfigTest {

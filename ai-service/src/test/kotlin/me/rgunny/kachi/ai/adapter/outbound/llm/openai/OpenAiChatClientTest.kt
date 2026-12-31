@@ -390,9 +390,7 @@ class OpenAiChatClientTest {
     }
 
     /**
-     * client를 [PromptingLlmModel]에 끼운 것.
-     *
-     * 두 층이 맞물린 결과를 볼 때 쓴다.
+     * client를 [PromptingLlmModel]에 끼운 모델을 만드는 함수.
      */
     private fun modelOf(exchangeFunction: ExchangeFunction): PromptingLlmModel {
         return PromptingLlmModel(

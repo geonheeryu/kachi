@@ -41,7 +41,7 @@ class ApplyStorySplitService(
         repeat(MAX_CAS_ATTEMPTS) {
             val now = Instant.now(clock)
 
-            // 1. 분리한 기사의 사본과 그 기사가 놓인 story를 읽는다. 사본이 없는 기사가 있으면 재전달에 맡긴다.
+            // 1. 분리한 기사의 사본과 그 기사가 놓인 story를 읽는다.
             val articles = findArticles(command)
             val located = articles.map { it.storyId }.distinct().associateWith { findStory(it) }
 
@@ -60,7 +60,7 @@ class ApplyStorySplitService(
                     )
                 }
 
-            // 4. 떠나는 story와 도착한 story의 전이를 기사와 함께 쓴다. 경합에서 지면 다시 읽는다.
+            // 4. 떠나는 story와 도착한 story의 전이를 기사와 함께 쓴다.
             val origin = located[command.storyId] ?: aiStoryPersistencePort.findByStoryId(command.storyId)
             val changes = leavingChanges(command, moves, located, origin, target, now) +
                 listOfNotNull(
@@ -108,9 +108,6 @@ class ApplyStorySplitService(
 
     /**
      * 기사를 도착 story의 미요약 기사로 옮길지 정하는 함수.
-     *
-     * 워터마크 아래의 기사는 놓인 story의 알림으로 이미 나갔다.
-     * 분리 응답을 기다리는 기사는 어느 알림에도 실리지 않았으므로 도착 story가 놓인 story여도 새 일련번호를 받는다.
      */
     private fun isMovable(article: AiStoryArticle, story: AiStory, target: AiStory): Boolean {
         return when (article.status) {
@@ -159,8 +156,6 @@ class ApplyStorySplitService(
 
     /**
      * 처음 보는 원 story를 분리 뒤의 상태로 여는 전이를 만드는 함수.
-     *
-     * 원 story를 만든 앞의 분리가 늦게 와도 그 분리의 스냅샷이 떠난 키워드를 되살리지 못한다.
      */
     private fun openedOrigin(command: ApplyStorySplitCommand, now: Instant): StoryChange {
         return StoryChange(
@@ -202,7 +197,7 @@ class ApplyStorySplitService(
     }
 
     /**
-     * story마다 따로 매긴 버전의 스냅샷이라 그 story의 것(분리의 두 story가 아니면 null)만 고르는 함수.
+     * 분리의 두 story 가운데 [storyId]의 스냅샷을 고르는 함수(둘 다 아니면 null).
      */
     private fun snapshotOf(command: ApplyStorySplitCommand, storyId: StoryId): StorySnapshot? {
         return when (storyId) {

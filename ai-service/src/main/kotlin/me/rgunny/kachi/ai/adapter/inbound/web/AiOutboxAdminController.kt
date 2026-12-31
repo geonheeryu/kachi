@@ -17,8 +17,6 @@ import java.util.UUID
 
 /**
  * 관리자가 outbox를 조회하고 복구하는 API.
- *
- * 복구는 상태 전이까지만 하고, 발행은 relay가 한다.
  */
 @RestController
 class AiOutboxAdminController(

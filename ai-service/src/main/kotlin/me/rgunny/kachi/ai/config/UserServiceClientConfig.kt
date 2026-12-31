@@ -11,7 +11,7 @@ import org.springframework.web.reactive.function.client.WebClient
 class UserServiceClientConfig {
 
     /**
-     * user-service 내부 API 호출 전용 WebClient를 구성한다.
+     * user-service 내부 API 호출 전용 WebClient를 구성하는 함수.
      */
     @Bean
     fun userServiceWebClient(

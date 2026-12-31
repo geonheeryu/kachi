@@ -7,7 +7,7 @@ class FakeKeywordReaderPort : KeywordReaderPort {
     var keywords: List<AiKeyword> = emptyList()
     var readCount: Int = 0
 
-    /** 활성 키워드 조회 실패는 실행 전체를 실패시키므로 별도로 주입한다. */
+    /** 활성 키워드 조회에서 던질 예외(없으면 null). */
     var failure: Throwable? = null
 
     override suspend fun findActiveKeywords(): List<AiKeyword> {

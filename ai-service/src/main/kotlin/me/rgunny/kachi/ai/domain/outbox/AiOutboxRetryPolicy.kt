@@ -6,10 +6,6 @@ import kotlin.random.Random
 
 /**
  * outbox 발행 재시도의 backoff 간격.
- *
- * 재시도 구동은 relay tick이 맡고 이 정책은 "다음에 언제 다시 볼지"만 계산한다.
- * in-process 재시도 루프는 두지 않는다.
- * 같은 장애로 한 tick에 실패한 행들이 다음 tick에 한꺼번에 몰리지 않도록 jitter를 적용한다.
  */
 class AiOutboxRetryPolicy(
     val baseDelay: Duration,
@@ -27,7 +23,7 @@ class AiOutboxRetryPolicy(
     }
 
     /**
-     * n번째 시도 뒤의 대기 시간. 지수는 overflow를 피하려고 30에서 자르고, 결과는 maxDelay로 막은 뒤 분산시킨다.
+     * [attempts]번째 시도 뒤의 대기 시간을 구하는 함수.
      */
     fun backoff(attempts: Int): Duration {
         require(attempts >= 1) { "outbox backoff는 1회 이상 시도한 뒤에만 계산할 수 있습니다" }
@@ -39,9 +35,6 @@ class AiOutboxRetryPolicy(
         return Duration.ofMillis(applyJitter(capped).coerceAtLeast(MIN_DELAY_MILLIS))
     }
 
-    /**
-     * 계산된 대기 시간을 기준으로 ± jitterRatio 범위 안에서 분산한다.
-     */
     private fun applyJitter(delayMillis: Long): Long {
         if (jitterRatio == 0.0) {
             return delayMillis

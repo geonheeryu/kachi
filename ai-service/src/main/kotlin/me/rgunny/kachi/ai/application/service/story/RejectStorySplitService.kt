@@ -19,8 +19,6 @@ import org.springframework.stereotype.Service
 
 /**
  * 분리 요청의 거절을 받아 응답을 기다리던 기사를 놓여 있는 story의 새 일련번호로 되돌리는 유스케이스.
- *
- * 응답을 기다리는 기사는 병합이 함께 옮기므로 놓여 있는 story는 흡수되지 않은 story다.
  */
 @Service
 class RejectStorySplitService(
@@ -38,7 +36,7 @@ class RejectStorySplitService(
             val awaiting = aiStoryArticlePersistencePort.findByNewsIds(command.newsIds)
                 .filter { it.split.requestId == command.requestId }
 
-            // 2. 놓여 있는 story에서 새 일련번호를 주고 함께 쓴다. 경합에서 지면 다시 읽는다.
+            // 2. 놓여 있는 story에서 새 일련번호를 주고 함께 쓴다.
             if (awaiting.isNotEmpty() && !aiStoryPersistencePort.saveChanges(returnOf(awaiting, command.reason, now))) {
                 return@repeat
             }

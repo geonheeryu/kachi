@@ -6,9 +6,6 @@ import java.time.Instant
 
 /**
  * AI 실행 이력.
- *
- * 처리 결과는 성공/실패 둘로 나눈다.
- * requestedKeywords = succeededCount + failureCount 이다.
  */
 class AiRun private constructor(
     val id: AiRunId,

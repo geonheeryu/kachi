@@ -6,8 +6,6 @@ import org.springframework.stereotype.Component
 
 /**
  * 설정된 주기마다 story 요약 워커의 빈 자리를 깨우는 scheduler.
- *
- * 맡을 story를 claim으로 정하므로 실행 lock을 쓰지 않는다.
  */
 @Component
 @ConditionalOnProperty(prefix = StorySummaryWorkerSettings.PREFIX, name = ["enabled"], havingValue = "true")

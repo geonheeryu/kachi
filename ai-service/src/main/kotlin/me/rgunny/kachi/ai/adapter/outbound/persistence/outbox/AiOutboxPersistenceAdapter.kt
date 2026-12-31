@@ -19,8 +19,6 @@ import org.springframework.stereotype.Component
 
 /**
  * outbox 저장소 출력 포트의 MongoDB 구현.
- *
- * 소유권을 다투는 두 연산(claim, finalize)이 조건과 쓰기를 한 번의 명령으로 처리해야 해서 repository가 아니라 template을 쓴다.
  */
 @Component
 class AiOutboxPersistenceAdapter(
@@ -98,7 +96,7 @@ class AiOutboxPersistenceAdapter(
                 .and(FIELD_CLAIMED_BY).`is`(expectedClaim.claimedBy)
                 .and(FIELD_CLAIMED_AT).`is`(expectedClaim.claimedAt)
         )
-        // 확정과 함께 소유권을 비운다. null을 넣는 것은 필드를 지우는 것이 아니라 null로 두는 것이고, 복원은 그것을 소유권 없음으로 읽는다.
+        // 확정한 결과를 쓰고 소유권을 비우는 갱신
         val update = Update()
             .set(FIELD_STATUS, outbox.status.name)
             .set(FIELD_RETRY_COUNT, outbox.retryCount)
@@ -114,10 +112,6 @@ class AiOutboxPersistenceAdapter(
             .matchedCount == 1L
     }
 
-    /**
-     * 복구 결과를 DEAD 행에만 쓴다.
-     * 조건에 걸리지 않으면 반환 문서가 없고, 그것이 곧 복구 실패다.
-     */
     override suspend fun recoverDead(outbox: AiOutbox): Boolean {
         val query = Query.query(
             Criteria.where(FIELD_ID).`is`(outbox.id.value)
@@ -163,7 +157,7 @@ private const val FIELD_EVENT_TYPE = "eventType"
 private const val FIELD_NEXT_RETRY_AT = "nextRetryAt"
 private const val FIELD_CREATED_AT = "createdAt"
 
-// 오래 기다린 행이 먼저 나간다. 같은 시각이면 먼저 만들어진 행이 앞선다.
+// 오래 기다린 행부터, 같은 시각이면 먼저 만들어진 행부터 나가는 순서
 private val PUBLISH_ORDER: Sort = Sort.by(Sort.Direction.ASC, FIELD_NEXT_RETRY_AT, FIELD_CREATED_AT)
 
 /**

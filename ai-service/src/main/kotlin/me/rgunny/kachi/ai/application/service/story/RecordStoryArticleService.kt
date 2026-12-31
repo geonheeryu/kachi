@@ -18,9 +18,6 @@ import org.springframework.stereotype.Service
 
 /**
  * story에 붙은 기사를 사본으로 기록하는 유스케이스.
- *
- * 흡수된 story로 온 늦은 기사는 흡수한 story로 귀속을 옮겨 기록한다.
- * 같은 기사의 재전달은 newsId unique가 걸러낸다.
  */
 @Service
 class RecordStoryArticleService(
@@ -42,7 +39,7 @@ class RecordStoryArticleService(
             // 2. 기사에 다음 일련번호를 주고, 같은 제목이 이미 있으면 요약에서 뺀다.
             val article = articleOf(command, story)
 
-            // 3. 기사와 story의 전이를 한 트랜잭션으로 쓴다. 경합에서 지면 다시 읽는다.
+            // 3. 기사와 story의 전이를 한 트랜잭션으로 쓴다.
             val recorded = recordedStory(command, article, story, now)
             val outcome = if (tracked == null) {
                 aiStoryArticlePersistencePort.openStory(story = recorded, article = article)
@@ -86,8 +83,6 @@ class RecordStoryArticleService(
 
     /**
      * 기사를 받은 뒤의 story 상태를 만드는 함수.
-     *
-     * 흡수된 story로 온 기사의 스냅샷은 닫힌 story의 상태라 반영하지 않는다.
      */
     private fun recordedStory(
         command: RecordStoryArticleCommand,

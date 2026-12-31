@@ -91,10 +91,6 @@ class AiServiceApplicationTest {
         assertNotNull(transactionalOperator)
     }
 
-    /**
-     * 발행 계약의 형식은 컨텍스트가 조립한 JsonMapper가 결정한다.
-     * 자동 설정이 모듈이나 기본값을 바꾸면 payload 형식이 조용히 달라지므로 여기서 고정한다.
-     */
     @Test
     @DisplayName("컨텍스트의 serializer가 발행 계약대로 payload를 만든다")
     fun serializeOutboxEventWithContextSerializer() {
@@ -109,11 +105,6 @@ class AiServiceApplicationTest {
         assertEquals("2026-06-03T00:00:00Z", payload["createdAt"])
     }
 
-    /**
-     * test 프로파일의 기본값은 relay와 events 둘 다 꺼짐이다. 이 테스트는 그 기본값으로 컨텍스트를 띄운다.
-     * 켜서 검증하는 것은 각자 properties로 켜는 테스트의 몫이다 — 배선은 [AiOutboxRelayWiringTest], 실 broker 발행은 단계 G의 통합 테스트.
-     * 여기서 보는 것은 꺼진 상태에서 빈이 없다는 사실이다. 스위치를 빈 생성 조건에 둔 이유가 그것이라 검증 대상이다.
-     */
     @Test
     @DisplayName("relay가 꺼져 있으면 relay 빈이 만들어지지 않는다")
     fun skipRelayBeansWhenRelayIsDisabled() {
@@ -137,9 +128,6 @@ class AiServiceApplicationTest {
         assertTrue(applicationContext.getBeanNamesForType(AiOutboxPublisherPort::class.java).isEmpty())
     }
 
-    /**
-     * 켜지 않아도 운영 yaml의 topic 이름이 바인딩되는지 본다. 소비자가 같은 이름을 구독하므로 값 자체가 계약이다.
-     */
     @Test
     @DisplayName("events 설정은 운영 yaml의 topic 이름으로 바인딩된다")
     fun bindProductionEventTopics() {
@@ -148,10 +136,6 @@ class AiServiceApplicationTest {
         assertEquals("ai.story.quarantined", eventsProperties.topics.storyQuarantined)
     }
 
-    /**
-     * 운영 API의 진입점은 컨트롤러가 아니라 유스케이스 빈이다.
-     * 컨트롤러 슬라이스는 fake로 서기 때문에 실제 빈이 없어도 통과한다.
-     */
     @Test
     @DisplayName("운영 API가 쓰는 유스케이스 빈이 모두 등록된다")
     fun registerAdminApiUseCases() {
@@ -166,9 +150,6 @@ class AiServiceApplicationTest {
         }
     }
 
-    /**
-     * test 프로파일은 후보를 Ollama 하나로 덮는다. 참조되지 않은 클라우드 제공자는 클라이언트도 서킷도 없어야 한다.
-     */
     @Test
     @DisplayName("test 프로파일의 후보는 모든 용도에서 Ollama 모델 하나다")
     fun bindTestProfileCandidates() {

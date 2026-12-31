@@ -7,9 +7,6 @@ import me.rgunny.kachi.ai.domain.story.StorySnapshot
 
 /**
  * story 분리 사실을 사본 상태에 반영하라는 명령.
- *
- * [storyId]가 원 story, [newStoryId]가 [newsIds]의 기사로 연 story다.
- * [snapshot]과 [newSnapshot]은 분리한 뒤 두 story의 상태다.
  */
 data class ApplyStorySplitCommand(
     val storyId: StoryId,

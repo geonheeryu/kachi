@@ -9,10 +9,6 @@ import java.time.Duration
 
 /**
  * LLM 모델 호출에 적용할 서킷 브레이커와 registry 설정.
- *
- * failure rate·slow call rate·wait duration은 모델 전체가 공유하고, slow call duration threshold와 sliding window는 모델마다 갈린다.
- * registry에는 후보 모델마다 그 모델의 이름으로 설정을 등록해 두고, 조립이 같은 이름으로 인스턴스를 꺼낸다.
- * registry를 쓰는 이유는 이름으로 인스턴스를 꺼내 쓸 수 있고, metric 수집을 붙일 때의 진입점이기 때문이다.
  */
 @Configuration
 class LlmCircuitBreakerConfig {
@@ -28,9 +24,6 @@ class LlmCircuitBreakerConfig {
 
     /**
      * 실제 호출에서 나온 일시 실패만 실패로 세는 서킷 브레이커 설정을 만드는 함수.
-     *
-     * 응답 계약 위반은 모델이 살아 있다는 증거이고, 404나 402는 한 건으로 확정이라 비율이 아니라 hold로 다룬다.
-     * 호출량이 적어 시간 window에서는 비율이 흔들린다.
      */
     fun circuitBreakerConfig(
         properties: LlmCircuitBreakerProperties,

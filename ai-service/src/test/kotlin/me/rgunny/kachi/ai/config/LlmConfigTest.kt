@@ -25,8 +25,6 @@ import tools.jackson.databind.json.JsonMapper
 
 /**
  * 조립한 호출 포트로 보낸 호출이 지표로 기록되는지 보는 배선 테스트.
- *
- * LLM은 테스트 JVM 안의 stub이 받는다.
  */
 @DisplayName("LlmConfig의 지표 배선")
 class LlmConfigTest {

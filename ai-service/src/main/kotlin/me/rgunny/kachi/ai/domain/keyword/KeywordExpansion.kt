@@ -9,9 +9,9 @@ class KeywordExpansion private constructor(
     val keyword: AiKeyword,
     val expandedKeywords: List<ExpandedKeyword>,
     val provider: LlmProvider,
-    /** 확장을 만든 모델. 응답이 보고한 모델이고, 보고가 없으면 요청한 모델이다. */
+    /** 확장을 만든 모델(응답이 보고하지 않으면 요청한 모델). */
     val model: String,
-    /** 요청에 실은 모델. [model]과 다르면 제공자가 다른 모델로 대신 답한 것이다. */
+    /** 요청에 실은 모델. */
     val requestedModel: String,
     val promptVersion: PromptVersion,
     val createdAt: Instant

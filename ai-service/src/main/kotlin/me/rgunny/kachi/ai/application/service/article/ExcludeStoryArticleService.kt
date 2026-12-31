@@ -25,8 +25,6 @@ import org.springframework.stereotype.Service
 
 /**
  * 요약을 기다리는 기사를 관리자가 직접 요약에서 빼는 유스케이스.
- *
- * 뺀 기사는 알리지 않는다.
  */
 @Service
 class ExcludeStoryArticleService(
@@ -55,7 +53,7 @@ class ExcludeStoryArticleService(
                 return@repeat
             }
 
-            // 2. 기사를 빼고 남은 미요약을 story에 반영해 함께 쓴다. 경합에서 지면 다시 읽는다.
+            // 2. 기사를 빼고 남은 미요약을 story에 반영해 함께 쓴다.
             val excluded = article.exclude(ArticleExclusion.manual(now))
             val changes = changesOf(story, article, excluded, now)
             if (aiStoryPersistencePort.saveChanges(changes)) {

@@ -12,9 +12,6 @@ import tools.jackson.databind.json.JsonMapper
 
 /**
  * 고정 응답을 돌려주면서 보낸 요청을 보관하는 ExchangeFunction.
- *
- * adapter가 어떤 경로/헤더/본문으로 호출했는지까지 확인해야 할 때 쓴다.
- * 요청 본문은 inserter라 바로 읽을 수 없으므로 mock 요청에 써 넣은 뒤 문자열로 꺼낸다.
  */
 class CapturingExchangeFunction(
     private val responseBody: String,
@@ -24,7 +21,7 @@ class CapturingExchangeFunction(
     lateinit var request: ClientRequest
     private var sentBodyText: String = ""
 
-    /** 보낸 요청 본문을 JSON으로 읽은 것. 본문이 없었으면 빈 트리다. */
+    /** 보낸 요청 본문을 JSON으로 읽은 것(본문이 없었으면 빈 트리). */
     val sentBody: JsonNode
         get() = JSON.readTree(sentBodyText.ifBlank { "{}" })
 

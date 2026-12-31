@@ -16,7 +16,7 @@ class AiKeywordExpansionExecutor(
     private val executionLock: ExecutionLockPort
 ) {
     suspend fun execute(command: ExpandKeywordsCommand): AiKeywordExpansionExecutionResult {
-        // 1. lock을 얻은 요청만 확장 유스케이스를 실행한다. 해제는 포트가 보장한다.
+        // 1. lock을 얻은 요청만 확장 유스케이스를 실행한다.
         val outcome = executionLock.withLock(AiExecutionLock.KEYWORD_EXPANSION) {
             expandKeywordsUseCase.expand(command)
         }

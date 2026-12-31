@@ -50,9 +50,6 @@ class OpenAiWebClientsTest {
         assertFalse(server.requestHeaders.single().containsKey("authorization"))
     }
 
-    /**
-     * 같은 제공자 WebClient에서 나온 두 모델 WebClient 중 timeout이 짧은 쪽만 실패해야 한다.
-     */
     @Test
     @DisplayName("모델 WebClient는 제공자의 연결 설정을 물려받고 응답 timeout만 자기 값으로 갖는다")
     fun responseTimeoutPerModel() {
@@ -61,7 +58,7 @@ class OpenAiWebClientsTest {
         val impatient = OpenAiWebClients.forModel(provider, responseTimeout = Duration.ofMillis(150))
         val patient = OpenAiWebClients.forModel(provider, responseTimeout = Duration.ofSeconds(5))
 
-        // block()은 TimeoutException을 ReactiveException으로 감싼다. client가 보는 것은 cause 체인이고, classifier도 체인을 훑는다.
+        // block()이 ReactiveException으로 감싼 TimeoutException
         val exception = assertFailsWith<RuntimeException> {
             impatient.get().uri(PATH).retrieve().bodyToMono<String>().block()
         }

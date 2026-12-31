@@ -4,9 +4,6 @@ import me.rgunny.kachi.ai.application.port.outbound.llm.model.LlmProbeResult
 
 /**
  * 운영자가 지정한 모델 하나에 실제 요청을 한 번 보낸 결과의 응답.
- *
- * [model]은 상수명이고 [requestedModel]은 요청에 실은 wire id, [servedModel]은 응답이 보고한 모델이다.
- * [billing]이 과금 계정이면 이 호출은 과금됐다. [latencyMillis]는 가드 통과부터 응답 파싱까지다.
  */
 data class LlmProbeResponse(
     val model: String,

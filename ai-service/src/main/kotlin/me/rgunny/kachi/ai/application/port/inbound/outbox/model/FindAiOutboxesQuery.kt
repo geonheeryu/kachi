@@ -4,9 +4,6 @@ import me.rgunny.kachi.ai.domain.outbox.AiOutboxStatus
 
 /**
  * outbox 조회 조건.
- *
- * 이 API를 여는 계기가 DEAD 알림이라 기본 상태는 DEAD다.
- * 발행을 켜기 전 밀린 양을 볼 때만 PENDING을 지정한다.
  */
 data class FindAiOutboxesQuery(
     val status: AiOutboxStatus = DEFAULT_STATUS,

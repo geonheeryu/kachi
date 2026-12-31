@@ -39,8 +39,6 @@ data class ArticleSplit(
 
     /**
      * 기다리던 요청이 거절된 기록을 만드는 함수.
-     *
-     * 소속이 어긋난 거절은 두 번째부터 다시 요청하지 않을 기사로 본다.
      */
     fun reject(reason: SplitRejectionReason): ArticleSplit {
         val counted = if (reason.conclusive) mismatches else mismatches + 1
@@ -68,8 +66,6 @@ data class ArticleSplit(
 
         /**
          * [splitAt]의 분리로 다른 story에 옮긴 기록을 만드는 함수.
-         *
-         * 앞 story에서 받은 거절은 옮긴 story에 이어지지 않는다.
          */
         fun moved(splitAt: Instant): ArticleSplit = NONE.copy(splitAt = splitAt.truncatedTo(ChronoUnit.MILLIS))
     }

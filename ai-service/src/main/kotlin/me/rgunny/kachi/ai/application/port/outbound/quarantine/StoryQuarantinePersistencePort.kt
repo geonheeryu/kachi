@@ -9,9 +9,6 @@ import me.rgunny.kachi.ai.domain.story.StoryId
 
 /**
  * story 격리 기록 저장소 출력 포트.
- *
- * 격리와 해제는 story의 전이와 한 트랜잭션으로 쓴다.
- * 저장된 story의 version이 기대값과 다르면 아무것도 쓰지 않고 false를 돌려준다.
  */
 interface StoryQuarantinePersistencePort {
 
@@ -30,7 +27,7 @@ interface StoryQuarantinePersistencePort {
     ): List<StoryQuarantine>
 
     /**
-     * 새 격리 기록과 격리된 [story], 발행 대기 이벤트를 쓰는 함수.
+     * 새 격리 기록과 격리된 [story], 발행 대기 이벤트를 한 트랜잭션으로 쓰는 함수(story의 version이 다르면 false).
      */
     suspend fun saveQuarantined(
         quarantine: StoryQuarantine,
@@ -40,7 +37,7 @@ interface StoryQuarantinePersistencePort {
     ): Boolean
 
     /**
-     * 닫힌 격리 기록과 격리가 풀린 [story]를 쓰는 함수.
+     * 닫힌 격리 기록과 격리가 풀린 [story]를 한 트랜잭션으로 쓰는 함수(story의 version이 다르면 false).
      */
     suspend fun saveClosed(
         quarantine: StoryQuarantine,

@@ -41,8 +41,6 @@ data class StoryQuarantinedEvent(
 
         /**
          * 격리 기록과 그 기록이 가리키는 기사로 이벤트를 만드는 함수.
-         *
-         * [article]은 격리를 일으킨 기사, [excludedArticles]는 격리 전에 제외했고 알리지 않은 기사다.
          */
         fun from(
             quarantine: StoryQuarantine,

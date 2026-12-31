@@ -4,9 +4,6 @@ import me.rgunny.kachi.ai.domain.keyword.AiKeyword
 
 /**
  * 키워드 확장 프롬프트.
- *
- * 입력은 원본 키워드와 최대 개수이고, 응답은 keywords 배열을 가진 JSON 객체 하나다.
- * 키워드는 사용자가 등록한 외부 입력이라 system이 그것을 인용 데이터로 선언한다.
  */
 object KeywordExpansionPrompt : LlmPrompt {
     override val use: LlmUse = LlmUse.KEYWORD_EXPANSION

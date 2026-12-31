@@ -12,8 +12,6 @@ import org.springframework.stereotype.Component
 
 /**
  * 설정된 주기마다 활성 키워드 확장을 자동 실행하는 scheduler.
- *
- * 중복 실행 방지와 유스케이스 호출은 AiKeywordExpansionExecutor에 위임한다.
  */
 @Component
 class AiKeywordExpansionScheduler(
@@ -76,7 +74,7 @@ class AiKeywordExpansionScheduler(
                     )
             }
         }.onFailure { error ->
-            // 4. scheduler 루프가 중단되지 않도록 예외는 로그로 남기고 삼킨다.
+            // 5. scheduler 루프가 중단되지 않도록 예외는 로그로 남기고 삼킨다.
             log.warn("Scheduled keyword expansion failed", error)
         }
     }

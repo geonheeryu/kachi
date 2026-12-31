@@ -26,9 +26,6 @@ import me.rgunny.kachi.ai.domain.summary.StorySummary
 
 /**
  * story 상태·기사 사본·요약 버전 포트 셋을 한 저장 상태로 구현하는 fake.
- *
- * [beforeWrite]는 워커가 맡은 story를 저장하기 직전에, [beforeFindStory]는 story 하나를 읽기 직전에 불린다.
- * [attachOutcomeOverride]·[saveVersionResult]·[mergeResult]가 있으면 저장 상태와 무관하게 그 값을 돌려준다.
  */
 class InMemoryStoryStore :
     AiStoryPersistencePort,

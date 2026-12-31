@@ -21,8 +21,6 @@ import org.springframework.stereotype.Component
 
 /**
  * 빈 자리마다 요약할 시각이 된 story를 이어서 맡는 워커.
- *
- * 유예 안에 끝나지 않은 요약은 취소하고, 그 story는 맡은 시한이 지난 뒤 다른 워커가 저장된 초안부터 잇는다.
  */
 @Component
 @ConditionalOnProperty(prefix = StorySummaryWorkerSettings.PREFIX, name = ["enabled"], havingValue = "true")
@@ -85,8 +83,6 @@ class StorySummaryWorker(
 
     /**
      * 맡을 story가 없을 때까지 이어서 요약하는 함수.
-     *
-     * 일시 실패로 미룬 뒤에는 다음 story도 같은 까닭으로 실패하기 쉬워 다음 주기에 맡긴다.
      */
     private suspend fun drain() {
         while (accepting) {

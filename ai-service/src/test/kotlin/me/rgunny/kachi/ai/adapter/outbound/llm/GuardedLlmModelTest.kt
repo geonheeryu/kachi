@@ -887,8 +887,7 @@ class GuardedLlmModelTest {
     }
 
     /**
-     * `LlmCircuitBreakerConfig`로 서킷 브레이커를 만들되 창을 좁혀 두 번의 실패로 열리게 한다.
-     * open 대기는 길게 잡아 시간이 아니라 명시적 전이로만 half-open이 되게 한다.
+     * 두 번의 실패로 열리고 명시적 전이로만 half-open이 되는 서킷 브레이커를 만드는 함수.
      */
     private fun circuitBreaker(
         slidingWindowSize: Int = 2,

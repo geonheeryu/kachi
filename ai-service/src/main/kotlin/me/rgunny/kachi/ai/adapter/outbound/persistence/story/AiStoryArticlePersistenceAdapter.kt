@@ -26,9 +26,6 @@ import org.springframework.transaction.reactive.executeAndAwait
 
 /**
  * 기사 사본 출력 포트의 MongoDB 구현.
- *
- * 기사 insert와 story 상태 쓰기를 한 트랜잭션으로 묶는다.
- * newsId(_id) 충돌은 재전달 복구로, story version 어긋남은 경합으로 구분해 돌려준다.
  */
 @Component
 class AiStoryArticlePersistenceAdapter(

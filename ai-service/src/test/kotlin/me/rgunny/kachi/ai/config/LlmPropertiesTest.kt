@@ -158,9 +158,6 @@ class LlmPropertiesTest {
         }
     }
 
-    /**
-     * `application.yaml`의 값이 enum 키와 단축형 시간 표기 그대로 바인딩되는지 본다.
-     */
     @Test
     @DisplayName("application.yaml의 kachi.ai.llm 값이 그대로 바인딩된다")
     fun bindProductionYaml() {

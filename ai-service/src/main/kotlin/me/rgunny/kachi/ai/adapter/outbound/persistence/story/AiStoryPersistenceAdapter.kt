@@ -31,8 +31,6 @@ import org.springframework.transaction.reactive.executeAndAwait
 
 /**
  * story 상태 사본 출력 포트의 MongoDB 구현.
- *
- * 갱신은 _id와 version을 함께 조건으로 거는 교체다. version이 다르면 아무것도 바꾸지 않는다.
  */
 @Component
 class AiStoryPersistenceAdapter(
@@ -179,8 +177,6 @@ internal fun dueQuery(now: Instant): Query {
 
 /**
  * 예정 시각이 [now]까지 왔고 맡은 워커가 없거나 맡은 시한이 지난 story를 고르는 조건을 만드는 함수.
- *
- * 흡수되거나 격리된 story의 summaryDueAt은 null이다.
  */
 internal fun dueCriteria(now: Instant): Criteria {
     return Criteria.where("summaryDueAt").lte(now)
@@ -197,8 +193,6 @@ internal fun quarantinedCriteria(): Criteria = Criteria.where("quarantinedAt").n
 
 /**
  * 격리되지 않은 story 가운데 가장 오래 기다린 미요약 기사를 가진 하나를 찾는 조회문을 만드는 함수.
- *
- * 미요약 기사가 없거나 흡수된 story의 oldestPendingAt은 null이다.
  */
 internal fun oldestPendingQuery(): Query {
     return Query(

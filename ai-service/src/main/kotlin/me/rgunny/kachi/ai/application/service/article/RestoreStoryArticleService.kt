@@ -18,8 +18,6 @@ import org.springframework.stereotype.Service
 
 /**
  * 요약에서 제외한 기사를 새 일련번호의 미요약 기사로 되돌리는 유스케이스.
- *
- * 앞 일련번호는 워터마크 아래라 그대로 되돌리면 어느 라운드도 읽지 않는다.
  */
 @Service
 class RestoreStoryArticleService(
@@ -41,7 +39,7 @@ class RestoreStoryArticleService(
                 "기사가 놓인 story 상태가 없습니다: ${article.storyId.value}"
             }
 
-            // 2. 새 일련번호를 주고 story의 전이와 함께 쓴다. 경합에서 지면 다시 읽는다.
+            // 2. 새 일련번호를 주고 story의 전이와 함께 쓴다.
             val restored = article.restoreTo(storyId = story.storyId, seq = story.nextSeq)
             val saved = aiStoryPersistencePort.saveChanges(
                 StoryArticleChanges(

@@ -7,8 +7,6 @@ import me.rgunny.kachi.ai.domain.story.StoryId
 
 /**
  * story를 한 번 격리한 기록.
- *
- * 다시 격리하면 새 기록을 만든다.
  */
 class StoryQuarantine private constructor(
     val id: StoryQuarantineId,

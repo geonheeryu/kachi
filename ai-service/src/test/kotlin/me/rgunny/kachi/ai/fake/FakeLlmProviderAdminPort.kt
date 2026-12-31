@@ -8,9 +8,6 @@ import me.rgunny.kachi.ai.fixture.AiTestFixture
 
 /**
  * 지정한 모델 상태를 돌려주는 admin 포트 fake.
- *
- * [resetModels]와 [probedModels]에 요청을 순서대로 기록한다. 목록에 없는 모델은 되돌리기는 false, probe는 null이다.
- * [probeFailure]를 두면 목록에 있는 모델의 probe가 그 예외로 끝난다.
  */
 class FakeLlmProviderAdminPort : LlmProviderAdminPort {
     var statuses: List<LlmModelStatus> = emptyList()
