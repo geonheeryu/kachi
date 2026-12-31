@@ -3,6 +3,7 @@ package me.rgunny.kachi.ai.application.port.outbound.story
 import me.rgunny.kachi.ai.application.port.outbound.story.model.RecordStoryArticleOutcome
 import me.rgunny.kachi.ai.domain.story.AiStory
 import me.rgunny.kachi.ai.domain.story.AiStoryArticle
+import me.rgunny.kachi.ai.domain.story.PendingArticles
 import me.rgunny.kachi.ai.domain.story.StoryId
 import me.rgunny.kachi.ai.domain.story.StoryTitleKey
 
@@ -29,12 +30,22 @@ interface AiStoryArticlePersistencePort {
     ): RecordStoryArticleOutcome
 
     /**
-     * 미요약 기사를 attachedAt 오름차순으로 읽는다.
+     * 일련번호가 [afterSeq]보다 크고 [throughSeq] 이하인 요약할 기사를 일련번호 순으로 읽는 함수.
      */
-    suspend fun findPendingByStory(storyId: StoryId, limit: Int): List<AiStoryArticle>
+    suspend fun findActive(
+        storyId: StoryId,
+        afterSeq: Long,
+        throughSeq: Long,
+        limit: Int
+    ): List<AiStoryArticle>
 
     /**
-     * story에 지금 속한 기사 가운데 제목이 같은 것이 있는지 확인하는 함수.
+     * [afterSeq] 뒤에서 요약을 기다리는 기사를 세는 함수.
+     */
+    suspend fun measurePending(storyId: StoryId, afterSeq: Long): PendingArticles
+
+    /**
+     * story에 지금 속한 요약했거나 요약할 기사 가운데 제목이 같은 것이 있는지 확인하는 함수.
      */
     suspend fun existsTitle(storyId: StoryId, titleKey: StoryTitleKey): Boolean
 }

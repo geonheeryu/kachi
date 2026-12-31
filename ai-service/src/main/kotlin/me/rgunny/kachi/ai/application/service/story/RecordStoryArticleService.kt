@@ -1,7 +1,7 @@
 package me.rgunny.kachi.ai.application.service.story
 
-import java.time.Instant
 import java.time.Clock
+import java.time.Instant
 import me.rgunny.kachi.ai.application.exception.StoryRecordConflictException
 import me.rgunny.kachi.ai.application.port.inbound.story.RecordStoryArticleUseCase
 import me.rgunny.kachi.ai.application.port.inbound.story.model.RecordStoryArticleCommand
@@ -11,7 +11,9 @@ import me.rgunny.kachi.ai.application.port.outbound.story.AiStoryPersistencePort
 import me.rgunny.kachi.ai.application.port.outbound.story.model.RecordStoryArticleOutcome
 import me.rgunny.kachi.ai.domain.story.AiStory
 import me.rgunny.kachi.ai.domain.story.AiStoryArticle
+import me.rgunny.kachi.ai.domain.story.AiStoryArticleStatus
 import me.rgunny.kachi.ai.domain.story.StoryId
+import me.rgunny.kachi.ai.domain.story.SummarySchedulePolicy
 import org.springframework.stereotype.Service
 
 /**
@@ -24,32 +26,44 @@ import org.springframework.stereotype.Service
 class RecordStoryArticleService(
     private val aiStoryPersistencePort: AiStoryPersistencePort,
     private val aiStoryArticlePersistencePort: AiStoryArticlePersistencePort,
+    private val schedule: SummarySchedulePolicy,
     private val clock: Clock
 ) : RecordStoryArticleUseCase {
 
     override suspend fun record(command: RecordStoryArticleCommand): RecordStoryArticleResult {
         repeat(MAX_CAS_ATTEMPTS) {
             val now = Instant.now(clock)
-            val story = resolveTarget(command.storyId)
-            val targetStoryId = story?.storyId ?: command.storyId
 
-            val article = articleOf(command, story, targetStoryId)
+            // 1. 흡수 체인의 끝에서 기사가 속할 story를 찾고, 처음 보는 story면 연다.
+            val tracked = resolveTarget(command.storyId)
+            val story = tracked ?: AiStory.open(storyId = command.storyId, snapshot = command.snapshot, now = now)
 
-            val replayed = when (recordArticle(command, article, story, now)) {
+            // 2. 기사에 다음 일련번호를 주고, 같은 제목이 이미 있으면 요약에서 뺀다.
+            val article = articleOf(command, story)
+
+            // 3. 기사와 story의 전이를 한 트랜잭션으로 쓴다. 경합에서 지면 다시 읽는다.
+            val recorded = recordedStory(command, article, story, now)
+            val outcome = if (tracked == null) {
+                aiStoryArticlePersistencePort.openStory(story = recorded, article = article)
+            } else {
+                aiStoryArticlePersistencePort.attach(
+                    article = article,
+                    story = recorded,
+                    expectedVersion = tracked.version
+                )
+            }
+            val replayed = when (outcome) {
                 RecordStoryArticleOutcome.RECORDED -> false
                 RecordStoryArticleOutcome.DUPLICATED -> true
                 RecordStoryArticleOutcome.STORY_CHANGED -> return@repeat
             }
 
-            return RecordStoryArticleResult(storyId = targetStoryId, replayed = replayed)
+            return RecordStoryArticleResult(storyId = story.storyId, replayed = replayed)
         }
 
         throw StoryRecordConflictException(storyId = command.storyId, attempts = MAX_CAS_ATTEMPTS)
     }
 
-    /**
-     * 흡수 체인을 따라가 기사가 실제로 귀속될 story를 찾는다.
-     */
     private suspend fun resolveTarget(storyId: StoryId): AiStory? {
         var current = aiStoryPersistencePort.findByStoryId(storyId) ?: return null
         val visited = mutableSetOf(storyId)
@@ -57,67 +71,17 @@ class RecordStoryArticleService(
         while (true) {
             val next = current.mergedInto ?: return current
             check(visited.add(next)) { "story 흡수 체인에 순환이 있습니다: ${next.value}" }
-            current = aiStoryPersistencePort.findByStoryId(next)
-                ?: return null
+            current = checkNotNull(aiStoryPersistencePort.findByStoryId(next)) {
+                "흡수 체인의 story 상태가 없습니다: ${next.value}"
+            }
         }
     }
 
-    private suspend fun recordArticle(
-        command: RecordStoryArticleCommand,
-        article: AiStoryArticle,
-        story: AiStory?,
-        now: Instant
-    ): RecordStoryArticleOutcome {
-        return if (story == null) {
-            aiStoryArticlePersistencePort.openStory(
-                story = AiStory.open(
-                    storyId = article.storyId,
-                    keywords = command.storyKeywords,
-                    articleCount = command.storyArticleCount,
-                    attachedAt = command.attachedAt,
-                    now = now
-                ),
-                article = article
-            )
-        } else {
-            aiStoryArticlePersistencePort.attach(
-                article = article,
-                story = accepted(command, article, story, now),
-                expectedVersion = story.version
-            )
-        }
-    }
-
-    private fun accepted(
-        command: RecordStoryArticleCommand,
-        article: AiStoryArticle,
-        story: AiStory,
-        now: Instant
-    ): AiStory {
-        return if (article.repeated) {
-            story.acceptRepeated(
-                keywords = command.storyKeywords,
-                articleCount = command.storyArticleCount,
-                now = now
-            )
-        } else {
-            story.accept(
-                keywords = command.storyKeywords,
-                articleCount = command.storyArticleCount,
-                attachedAt = command.attachedAt,
-                now = now
-            )
-        }
-    }
-
-    private suspend fun articleOf(
-        command: RecordStoryArticleCommand,
-        story: AiStory?,
-        targetStoryId: StoryId
-    ): AiStoryArticle {
+    private suspend fun articleOf(command: RecordStoryArticleCommand, story: AiStory): AiStoryArticle {
         val article = AiStoryArticle.create(
             newsId = command.newsId,
-            storyId = targetStoryId,
+            storyId = story.storyId,
+            seq = story.nextSeq,
             source = command.source,
             title = command.title,
             excerpt = command.excerpt,
@@ -126,11 +90,38 @@ class RecordStoryArticleService(
             collectedAt = command.collectedAt,
             attachedAt = command.attachedAt
         )
-        val titleRepeated = story != null &&
-            !story.addsKeyword(command.storyKeywords) &&
-            aiStoryArticlePersistencePort.existsTitle(targetStoryId, article.titleKey)
+        val titleRepeated = !story.addsKeyword(command.snapshot.keywords) &&
+            aiStoryArticlePersistencePort.existsTitle(story.storyId, article.titleKey)
 
         return if (titleRepeated) article.markRepeated() else article
+    }
+
+    /**
+     * 기사를 받은 뒤의 story 상태를 만드는 함수.
+     *
+     * 흡수된 story로 온 기사의 스냅샷은 닫힌 story의 상태라 반영하지 않는다.
+     */
+    private fun recordedStory(
+        command: RecordStoryArticleCommand,
+        article: AiStoryArticle,
+        story: AiStory,
+        now: Instant
+    ): AiStory {
+        val snapshot = command.snapshot.takeIf { story.storyId == command.storyId }
+
+        return when (article.status) {
+            AiStoryArticleStatus.ACTIVE -> story.accept(
+                snapshot = snapshot,
+                attachedAt = command.attachedAt,
+                schedule = schedule,
+                now = now
+            )
+            AiStoryArticleStatus.REPEATED -> story.acceptRepeated(
+                keywords = command.snapshot.keywords,
+                snapshot = snapshot,
+                now = now
+            )
+        }
     }
 
     private companion object {

@@ -3,7 +3,6 @@ package me.rgunny.kachi.ai.adapter.inbound.messaging
 import java.time.Instant
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
-import me.rgunny.kachi.ai.domain.keyword.AiKeyword
 import me.rgunny.kachi.ai.fixture.AiTestFixture
 import me.rgunny.kachi.story.contract.StoryArticleAttachedEvent
 import me.rgunny.kachi.story.contract.StoryArticleSource
@@ -45,8 +44,7 @@ class StoryEventMapperTest {
         assertEquals(AiTestFixture.STORY_ID, command.storyId)
         assertEquals(AiTestFixture.NEWS_ID, command.newsId)
         assertEquals("NAVER", command.source)
-        assertEquals(listOf(AiKeyword.of("NVIDIA"), AiKeyword.of("GPU")), command.storyKeywords)
-        assertEquals(2, command.storyArticleCount)
+        assertEquals(AiTestFixture.storySnapshot(1, listOf("NVIDIA", "GPU"), 2), command.snapshot)
         assertEquals(AiTestFixture.NOW.minusSeconds(60), command.collectedAt)
         assertEquals(AiTestFixture.NOW, command.attachedAt)
     }
@@ -76,6 +74,7 @@ class StoryEventMapperTest {
 
         assertEquals(AiTestFixture.STORY_ID, command.storyId)
         assertEquals(AiTestFixture.OTHER_STORY_ID, command.mergedStoryId)
+        assertEquals(AiTestFixture.storySnapshot(2, listOf("NVIDIA", "GPU"), 3), command.snapshot)
         assertEquals(AiTestFixture.NOW, command.mergedAt)
     }
 

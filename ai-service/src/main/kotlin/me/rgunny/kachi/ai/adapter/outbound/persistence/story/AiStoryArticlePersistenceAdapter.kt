@@ -6,11 +6,14 @@ import me.rgunny.kachi.ai.application.port.outbound.story.AiStoryArticlePersiste
 import me.rgunny.kachi.ai.application.port.outbound.story.model.RecordStoryArticleOutcome
 import me.rgunny.kachi.ai.domain.story.AiStory
 import me.rgunny.kachi.ai.domain.story.AiStoryArticle
+import me.rgunny.kachi.ai.domain.story.AiStoryArticleStatus
+import me.rgunny.kachi.ai.domain.story.PendingArticles
 import me.rgunny.kachi.ai.domain.story.StoryId
 import me.rgunny.kachi.ai.domain.story.StoryTitleKey
 import org.springframework.dao.DuplicateKeyException
 import org.springframework.data.domain.Sort
 import org.springframework.data.mongodb.core.ReactiveMongoTemplate
+import org.springframework.data.mongodb.core.aggregation.Aggregation
 import org.springframework.data.mongodb.core.query.Criteria
 import org.springframework.data.mongodb.core.query.Query
 import org.springframework.stereotype.Component
@@ -70,9 +73,14 @@ class AiStoryArticlePersistenceAdapter(
         }
     }
 
-    override suspend fun findPendingByStory(storyId: StoryId, limit: Int): List<AiStoryArticle> {
-        val query = Query(AiStoryArticleMongoDocument.pendingOf(storyId))
-            .with(Sort.by(Sort.Direction.ASC, "attachedAt"))
+    override suspend fun findActive(
+        storyId: StoryId,
+        afterSeq: Long,
+        throughSeq: Long,
+        limit: Int
+    ): List<AiStoryArticle> {
+        val query = Query(AiStoryArticleMongoDocument.activeAfter(storyId, afterSeq).lte(throughSeq))
+            .with(Sort.by(Sort.Direction.ASC, "seq"))
             .limit(limit)
 
         return mongoTemplate.find(query, AiStoryArticleMongoDocument::class.java)
@@ -81,10 +89,29 @@ class AiStoryArticlePersistenceAdapter(
             .map { it.toDomain() }
     }
 
+    override suspend fun measurePending(storyId: StoryId, afterSeq: Long): PendingArticles {
+        // 수와 시각이 같은 기사들에서 나오게 하는 한 번의 조회(두 번으로 나누면 그 사이에 붙거나 떠난 기사로 어긋남)
+        val aggregation = Aggregation.newAggregation(
+            Aggregation.match(AiStoryArticleMongoDocument.activeAfter(storyId, afterSeq)),
+            Aggregation.group().count().`as`("count").min("attachedAt").`as`("oldestAttachedAt")
+        )
+
+        return mongoTemplate.aggregate(
+            aggregation,
+            AiStoryArticleMongoDocument::class.java,
+            PendingArticlesDocument::class.java
+        )
+            .next()
+            .awaitSingleOrNull()
+            ?.let { PendingArticles(count = it.count, oldestAttachedAt = it.oldestAttachedAt) }
+            ?: PendingArticles.NONE
+    }
+
     override suspend fun existsTitle(storyId: StoryId, titleKey: StoryTitleKey): Boolean {
         val query = Query(
             Criteria.where("storyId").`is`(storyId.value)
                 .and("titleKey").`is`(titleKey.value)
+                .and("status").`is`(AiStoryArticleStatus.ACTIVE.name)
         )
 
         return mongoTemplate.exists(query, AiStoryArticleMongoDocument::class.java).awaitSingle()

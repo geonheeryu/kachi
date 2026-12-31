@@ -1,0 +1,12 @@
+package me.rgunny.kachi.ai.domain.story
+
+/**
+ * story 기사 사본을 요약에서 다루는 상태.
+ */
+enum class AiStoryArticleStatus {
+    /** 요약에 싣는 기사(워터마크 위면 미요약, 아래면 요약됨). */
+    ACTIVE,
+
+    /** 같은 story에 같은 제목이 이미 있어 저장만 하는 기사. */
+    REPEATED
+}

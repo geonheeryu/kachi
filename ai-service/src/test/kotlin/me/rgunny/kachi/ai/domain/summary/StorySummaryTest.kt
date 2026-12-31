@@ -19,7 +19,8 @@ class StorySummaryTest {
 
         assertEquals(2, summary.version)
         assertEquals(5, summary.sourceNewsCount)
-        assertEquals(listOf(AiTestFixture.NEWS_ID), summary.newNewsIds)
+        assertEquals(1, summary.newArticleCount)
+        assertEquals(1L..1L, summary.fromSeq..summary.throughSeq)
     }
 
     @ParameterizedTest
@@ -47,10 +48,13 @@ class StorySummaryTest {
     }
 
     @Test
-    @DisplayName("새 기사 없는 버전은 만들 수 없다")
-    fun rejectEmptyNewNewsIds() {
+    @DisplayName("새 기사가 없거나 일련번호 범위보다 많은 버전은 만들 수 없다")
+    fun rejectNewArticleCountOutOfRange() {
         assertFailsWith<IllegalArgumentException> {
-            AiTestFixture.storySummary(newNewsIds = emptyList(), sourceNewsCount = 1)
+            AiTestFixture.storySummary(newArticleCount = 0, sourceNewsCount = 1)
+        }
+        assertFailsWith<IllegalArgumentException> {
+            AiTestFixture.storySummary(fromSeq = 3, throughSeq = 4, newArticleCount = 3)
         }
     }
 

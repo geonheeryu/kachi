@@ -26,14 +26,16 @@ interface AiStoryPersistencePort {
     suspend fun findOldestPendingAt(excluded: Set<StoryId>): Instant?
 
     /**
-     * 흡수된 story와 흡수한 story의 전이, 미요약 기사의 소속 이동을 한 트랜잭션으로 쓴다.
+     * 흡수된 story와 흡수한 story의 전이, 기사의 소속 이동을 한 트랜잭션으로 쓰는 함수.
      *
+     * 흡수된 story의 워터마크 위에서 요약할 기사만 옮기고, 일련번호에 [seqOffset]을 더한다.
      * 두 story 중 하나라도 CAS에 실패하면 아무것도 쓰지 않고 false를 돌려준다.
      */
     suspend fun merge(
         absorbed: AiStory,
         expectedAbsorbedVersion: Long,
         absorbing: AiStory,
-        expectedAbsorbingVersion: Long
+        expectedAbsorbingVersion: Long,
+        seqOffset: Long
     ): Boolean
 }

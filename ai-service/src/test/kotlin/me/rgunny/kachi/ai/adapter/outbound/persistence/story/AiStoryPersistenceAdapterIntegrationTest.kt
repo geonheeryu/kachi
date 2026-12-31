@@ -1,6 +1,7 @@
 package me.rgunny.kachi.ai.adapter.outbound.persistence.story
 
 import java.time.Duration
+import java.time.Instant
 import java.util.UUID
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -11,6 +12,10 @@ import me.rgunny.kachi.ai.adapter.outbound.persistence.PersistenceAdapterIntegra
 import me.rgunny.kachi.ai.application.port.outbound.story.model.RecordStoryArticleOutcome
 import me.rgunny.kachi.ai.domain.keyword.AiKeyword
 import me.rgunny.kachi.ai.domain.story.AiStory
+import me.rgunny.kachi.ai.domain.story.AiStoryArticle
+import me.rgunny.kachi.ai.domain.story.AiStoryArticleStatus
+import me.rgunny.kachi.ai.domain.story.PendingArticles
+import me.rgunny.kachi.ai.domain.story.StoryId
 import me.rgunny.kachi.ai.domain.story.StoryTitleKey
 import me.rgunny.kachi.ai.fixture.AiTestFixture
 import me.rgunny.kachi.ai.support.MongoIndexes
@@ -35,6 +40,7 @@ class AiStoryPersistenceAdapterIntegrationTest : PersistenceAdapterIntegrationTe
     private lateinit var mongoTemplate: ReactiveMongoTemplate
 
     private val now = AiTestFixture.NOW
+    private val schedule = AiTestFixture.SCHEDULE
 
     @BeforeEach
     fun cleanUp() {
@@ -43,6 +49,31 @@ class AiStoryPersistenceAdapterIntegrationTest : PersistenceAdapterIntegrationTe
     }
 
     private fun newsId(index: Int): UUID = UUID.fromString("018f0000-0000-7000-8000-00000000050$index")
+
+    private suspend fun findActive(storyId: StoryId, afterSeq: Long = 0): List<AiStoryArticle> {
+        return articleAdapter.findActive(storyId = storyId, afterSeq = afterSeq, throughSeq = Long.MAX_VALUE, limit = 10)
+    }
+
+    /**
+     * 저장된 story에 기사 하나를 더 붙이고 바뀐 story를 돌려주는 함수.
+     */
+    private suspend fun attachNext(story: AiStory, newsId: UUID, attachedAt: Instant = now): AiStory {
+        val accepted = story.accept(null, attachedAt, schedule, now)
+        val outcome = articleAdapter.attach(
+            article = AiTestFixture.storyArticle(
+                newsId = newsId,
+                storyId = story.storyId,
+                seq = story.nextSeq,
+                title = "기사 $newsId",
+                attachedAt = attachedAt
+            ),
+            story = accepted,
+            expectedVersion = story.version
+        )
+        assertEquals(RecordStoryArticleOutcome.RECORDED, outcome)
+
+        return accepted
+    }
 
     @Nested
     @DisplayName("openStory()와 attach()")
@@ -55,7 +86,7 @@ class AiStoryPersistenceAdapterIntegrationTest : PersistenceAdapterIntegrationTe
 
             assertEquals(RecordStoryArticleOutcome.RECORDED, outcome)
             assertEquals(1, storyAdapter.findByStoryId(AiTestFixture.STORY_ID)?.pendingCount)
-            assertEquals(1, articleAdapter.findPendingByStory(AiTestFixture.STORY_ID, 10).size)
+            assertEquals(1, findActive(AiTestFixture.STORY_ID).size)
         }
 
         @Test
@@ -81,16 +112,16 @@ class AiStoryPersistenceAdapterIntegrationTest : PersistenceAdapterIntegrationTe
         fun rollbackArticleOnCasMiss() = runBlocking {
             val story = AiTestFixture.aiStory()
             articleAdapter.openStory(story, AiTestFixture.storyArticle())
-            val accepted = story.accept(listOf(AiKeyword.of("NVIDIA")), 2, now, now)
+            val accepted = story.accept(null, now, schedule, now)
 
             val outcome = articleAdapter.attach(
-                article = AiTestFixture.storyArticle(newsId = newsId(1)),
+                article = AiTestFixture.storyArticle(newsId = newsId(1), seq = 2),
                 story = accepted,
                 expectedVersion = story.version + 7
             )
 
             assertEquals(RecordStoryArticleOutcome.STORY_CHANGED, outcome)
-            assertEquals(1, articleAdapter.findPendingByStory(AiTestFixture.STORY_ID, 10).size)
+            assertEquals(1, findActive(AiTestFixture.STORY_ID).size)
             assertEquals(story.version, storyAdapter.findByStoryId(AiTestFixture.STORY_ID)?.version)
         }
 
@@ -99,10 +130,15 @@ class AiStoryPersistenceAdapterIntegrationTest : PersistenceAdapterIntegrationTe
         fun attachArticle() = runBlocking {
             val story = AiTestFixture.aiStory()
             articleAdapter.openStory(story, AiTestFixture.storyArticle(attachedAt = now))
-            val accepted = story.accept(listOf(AiKeyword.of("GPU")), 2, now.plusSeconds(60), now.plusSeconds(60))
+            val accepted = story.accept(
+                snapshot = AiTestFixture.storySnapshot(2, listOf("NVIDIA", "GPU"), 2),
+                attachedAt = now.plusSeconds(60),
+                schedule = schedule,
+                now = now.plusSeconds(60)
+            )
 
             val outcome = articleAdapter.attach(
-                article = AiTestFixture.storyArticle(newsId = newsId(1), attachedAt = now.plusSeconds(60)),
+                article = AiTestFixture.storyArticle(newsId = newsId(1), seq = 2, attachedAt = now.plusSeconds(60)),
                 story = accepted,
                 expectedVersion = story.version
             )
@@ -111,9 +147,62 @@ class AiStoryPersistenceAdapterIntegrationTest : PersistenceAdapterIntegrationTe
             val saved = storyAdapter.findByStoryId(AiTestFixture.STORY_ID)
             assertEquals(2, saved?.pendingCount)
             assertEquals(listOf(AiKeyword.of("NVIDIA"), AiKeyword.of("GPU")), saved?.keywords)
-            val pending = articleAdapter.findPendingByStory(AiTestFixture.STORY_ID, 10)
+            assertEquals(2, saved?.sourceVersion)
+            assertEquals(2, saved?.lastSeq)
+            assertEquals(accepted.summaryDueAt, saved?.summaryDueAt)
+            val pending = findActive(AiTestFixture.STORY_ID)
+            assertEquals(listOf(1L, 2L), pending.map { it.seq })
             assertEquals(listOf(now, now.plusSeconds(60)), pending.map { it.attachedAt })
             assertEquals(listOf(now.minusSeconds(60), now), pending.map { it.collectedAt })
+        }
+    }
+
+    @Nested
+    @DisplayName("findActive()와 measurePending()")
+    inner class ReadBySeq {
+
+        @Test
+        @DisplayName("일련번호 범위 안의 기사를 순서대로 건수까지 읽는다")
+        fun readRange() = runBlocking {
+            val opened = AiTestFixture.aiStory()
+            articleAdapter.openStory(opened, AiTestFixture.storyArticle())
+            (1..4).fold(opened) { story, index -> attachNext(story, newsId(index)) }
+
+            val batch = articleAdapter.findActive(AiTestFixture.STORY_ID, afterSeq = 1, throughSeq = 4, limit = 2)
+
+            assertEquals(listOf(2L, 3L), batch.map { it.seq })
+            assertEquals(listOf(2L, 3L, 4L), articleAdapter.findActive(AiTestFixture.STORY_ID, 1, 4, 10).map { it.seq })
+        }
+
+        @Test
+        @DisplayName("워터마크 뒤의 기사만 세고 가장 이른 붙은 시각을 돌려준다")
+        fun measureAfterWatermark() = runBlocking {
+            val opened = AiTestFixture.aiStory()
+            articleAdapter.openStory(opened, AiTestFixture.storyArticle())
+            val second = attachNext(opened, newsId(1), attachedAt = now.plusSeconds(60))
+            attachNext(second, newsId(2), attachedAt = now.plusSeconds(30))
+
+            assertEquals(
+                PendingArticles(count = 2, oldestAttachedAt = now.plusSeconds(30)),
+                articleAdapter.measurePending(AiTestFixture.STORY_ID, afterSeq = 1)
+            )
+            assertEquals(PendingArticles.NONE, articleAdapter.measurePending(AiTestFixture.STORY_ID, afterSeq = 3))
+        }
+
+        @Test
+        @DisplayName("한 story에 같은 일련번호의 기사는 하나만 저장된다")
+        fun rejectDuplicateSeq() = runBlocking {
+            val story = AiTestFixture.aiStory()
+            articleAdapter.openStory(story, AiTestFixture.storyArticle())
+
+            val outcome = articleAdapter.attach(
+                article = AiTestFixture.storyArticle(newsId = newsId(1), seq = 1),
+                story = story.accept(null, now, schedule, now),
+                expectedVersion = story.version
+            )
+
+            assertEquals(RecordStoryArticleOutcome.STORY_CHANGED, outcome)
+            assertEquals(1, findActive(AiTestFixture.STORY_ID).size)
         }
     }
 
@@ -128,18 +217,19 @@ class AiStoryPersistenceAdapterIntegrationTest : PersistenceAdapterIntegrationTe
             articleAdapter.openStory(story, AiTestFixture.storyArticle())
 
             val outcome = articleAdapter.attach(
-                article = AiTestFixture.storyArticle(newsId = newsId(1)).markRepeated(),
-                story = story.acceptRepeated(story.keywords, 2, now),
+                article = AiTestFixture.storyArticle(newsId = newsId(1), seq = 2).markRepeated(),
+                story = story.acceptRepeated(story.keywords, null, now),
                 expectedVersion = story.version
             )
 
             assertEquals(RecordStoryArticleOutcome.RECORDED, outcome)
             assertEquals(
                 listOf(AiTestFixture.NEWS_ID),
-                articleAdapter.findPendingByStory(AiTestFixture.STORY_ID, 10).map { it.newsId }
+                findActive(AiTestFixture.STORY_ID).map { it.newsId }
             )
             val stored = mongoTemplate.findById(newsId(1), AiStoryArticleMongoDocument::class.java).block()!!.toDomain()
-            assertTrue(stored.repeated)
+            assertEquals(AiStoryArticleStatus.REPEATED, stored.status)
+            assertEquals(2, stored.seq)
         }
 
         @Test
@@ -163,11 +253,12 @@ class AiStoryPersistenceAdapterIntegrationTest : PersistenceAdapterIntegrationTe
         fun casUpdate() = runBlocking {
             val story = AiTestFixture.aiStory()
             storyAdapter.save(story)
-            val summarized = story.summarized(1, null, now)
+            val summarized = story.summarized(1, PendingArticles.NONE, schedule, now)
 
             assertTrue(storyAdapter.update(summarized, expectedVersion = story.version))
             assertFalse(storyAdapter.update(summarized, expectedVersion = story.version))
             assertEquals(1, storyAdapter.findByStoryId(AiTestFixture.STORY_ID)?.latestVersion)
+            assertEquals(1, storyAdapter.findByStoryId(AiTestFixture.STORY_ID)?.summarizedThroughSeq)
             assertEquals(story.keywords, storyAdapter.findByStoryId(story.storyId)?.summarizedKeywords)
         }
     }
@@ -203,7 +294,7 @@ class AiStoryPersistenceAdapterIntegrationTest : PersistenceAdapterIntegrationTe
         @Test
         @DisplayName("요약이 끝난 story와 흡수된 story만 있으면 null이다")
         fun returnNullWithoutPending() = runBlocking {
-            storyAdapter.save(AiTestFixture.aiStory().summarized(1, null, now))
+            storyAdapter.save(AiTestFixture.aiStory().summarized(1, PendingArticles.NONE, schedule, now))
             storyAdapter.save(AiStory.trackMerged(AiTestFixture.OTHER_STORY_ID, AiTestFixture.STORY_ID, now))
 
             assertNull(storyAdapter.findOldestPendingAt(excluded = emptySet()))
@@ -230,23 +321,25 @@ class AiStoryPersistenceAdapterIntegrationTest : PersistenceAdapterIntegrationTe
     inner class Merge {
 
         @Test
-        @DisplayName("두 story의 전이와 미요약 기사 이동을 함께 쓴다")
+        @DisplayName("워터마크 위의 기사만 이어지는 일련번호로 옮기고 두 story의 전이를 함께 쓴다")
         fun mergeMovesArticles() = runBlocking {
-            val absorbed = AiTestFixture.aiStory(storyId = AiTestFixture.OTHER_STORY_ID)
+            val opened = AiTestFixture.aiStory(storyId = AiTestFixture.OTHER_STORY_ID)
+            articleAdapter.openStory(opened, AiTestFixture.storyArticle(newsId = newsId(1), storyId = AiTestFixture.OTHER_STORY_ID))
+            val summarized = opened.summarized(1, PendingArticles.NONE, schedule, now)
+            storyAdapter.update(summarized, expectedVersion = opened.version)
+            val absorbed = attachNext(attachNext(summarized, newsId(2)), newsId(3))
             val absorbing = AiTestFixture.aiStory()
-            articleAdapter.openStory(absorbed, AiTestFixture.storyArticle(newsId = newsId(1), storyId = AiTestFixture.OTHER_STORY_ID))
-            articleAdapter.openStory(absorbing, AiTestFixture.storyArticle(newsId = newsId(2)))
+            articleAdapter.openStory(absorbing, AiTestFixture.storyArticle(newsId = newsId(4)))
 
-            val applied = storyAdapter.merge(
-                absorbed = absorbed.mergeInto(absorbing.storyId, now),
-                expectedAbsorbedVersion = absorbed.version,
-                absorbing = absorbing.absorb(1, absorbed.oldestPendingAt, absorbed.keywords, now),
-                expectedAbsorbingVersion = absorbing.version
-            )
+            assertTrue(merge(absorbed, absorbing))
 
-            assertTrue(applied)
             assertTrue(storyAdapter.findByStoryId(AiTestFixture.OTHER_STORY_ID)!!.merged)
-            assertEquals(2, articleAdapter.findPendingByStory(AiTestFixture.STORY_ID, 10).size)
+            assertEquals(3, storyAdapter.findByStoryId(AiTestFixture.STORY_ID)?.lastSeq)
+            assertEquals(
+                listOf(newsId(4) to 1L, newsId(2) to 2L, newsId(3) to 3L),
+                findActive(AiTestFixture.STORY_ID).map { it.newsId to it.seq }
+            )
+            assertEquals(listOf(newsId(1)), findActive(AiTestFixture.OTHER_STORY_ID).map { it.newsId })
         }
 
         @Test
@@ -254,25 +347,24 @@ class AiStoryPersistenceAdapterIntegrationTest : PersistenceAdapterIntegrationTe
         fun leaveRepeatedArticle() = runBlocking {
             val opened = AiTestFixture.aiStory(storyId = AiTestFixture.OTHER_STORY_ID)
             articleAdapter.openStory(opened, AiTestFixture.storyArticle(newsId = newsId(1), storyId = AiTestFixture.OTHER_STORY_ID))
-            val absorbed = opened.acceptRepeated(opened.keywords, 2, now)
+            val absorbed = opened.acceptRepeated(opened.keywords, null, now)
             articleAdapter.attach(
-                article = AiTestFixture.storyArticle(newsId = newsId(3), storyId = AiTestFixture.OTHER_STORY_ID).markRepeated(),
+                article = AiTestFixture.storyArticle(
+                    newsId = newsId(3),
+                    storyId = AiTestFixture.OTHER_STORY_ID,
+                    seq = 2
+                ).markRepeated(),
                 story = absorbed,
                 expectedVersion = opened.version
             )
             val absorbing = AiTestFixture.aiStory()
             articleAdapter.openStory(absorbing, AiTestFixture.storyArticle(newsId = newsId(2)))
 
-            storyAdapter.merge(
-                absorbed = absorbed.mergeInto(absorbing.storyId, now),
-                expectedAbsorbedVersion = absorbed.version,
-                absorbing = absorbing.absorb(1, absorbed.oldestPendingAt, absorbed.keywords, now),
-                expectedAbsorbingVersion = absorbing.version
-            )
+            assertTrue(merge(absorbed, absorbing))
 
             val repeated = mongoTemplate.findById(newsId(3), AiStoryArticleMongoDocument::class.java).block()!!
             assertEquals(AiTestFixture.OTHER_STORY_ID.value, repeated.storyId)
-            assertEquals(2, articleAdapter.findPendingByStory(AiTestFixture.STORY_ID, 10).size)
+            assertEquals(2, findActive(AiTestFixture.STORY_ID).size)
         }
 
         @Test
@@ -283,16 +375,24 @@ class AiStoryPersistenceAdapterIntegrationTest : PersistenceAdapterIntegrationTe
             articleAdapter.openStory(absorbed, AiTestFixture.storyArticle(newsId = newsId(1), storyId = AiTestFixture.OTHER_STORY_ID))
             articleAdapter.openStory(absorbing, AiTestFixture.storyArticle(newsId = newsId(2)))
 
-            val applied = storyAdapter.merge(
+            assertFalse(merge(absorbed, absorbing, expectedAbsorbingVersion = absorbing.version + 5))
+
+            assertNull(storyAdapter.findByStoryId(AiTestFixture.OTHER_STORY_ID)?.mergedInto)
+            assertEquals(1, findActive(AiTestFixture.OTHER_STORY_ID).size)
+        }
+
+        private suspend fun merge(
+            absorbed: AiStory,
+            absorbing: AiStory,
+            expectedAbsorbingVersion: Long = absorbing.version
+        ): Boolean {
+            return storyAdapter.merge(
                 absorbed = absorbed.mergeInto(absorbing.storyId, now),
                 expectedAbsorbedVersion = absorbed.version,
-                absorbing = absorbing.absorb(1, absorbed.oldestPendingAt, absorbed.keywords, now),
-                expectedAbsorbingVersion = absorbing.version + 5
+                absorbing = absorbing.absorb(absorbed, null, schedule, now),
+                expectedAbsorbingVersion = expectedAbsorbingVersion,
+                seqOffset = absorbing.seqOffsetOf(absorbed)
             )
-
-            assertFalse(applied)
-            assertNull(storyAdapter.findByStoryId(AiTestFixture.OTHER_STORY_ID)?.mergedInto)
-            assertEquals(1, articleAdapter.findPendingByStory(AiTestFixture.OTHER_STORY_ID, 10).size)
         }
     }
 }

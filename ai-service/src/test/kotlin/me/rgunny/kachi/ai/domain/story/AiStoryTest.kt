@@ -1,5 +1,6 @@
 package me.rgunny.kachi.ai.domain.story
 
+import java.time.Duration
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
@@ -15,30 +16,25 @@ import org.junit.jupiter.api.Test
 class AiStoryTest {
 
     private val now = AiTestFixture.NOW
+    private val schedule = AiTestFixture.SCHEDULE
 
     @Nested
     @DisplayName("open()")
     inner class Open {
 
         @Test
-        @DisplayName("첫 기사로 미요약 1건짜리 상태를 연다")
-        fun openWithFirstArticle() {
-            val story = AiTestFixture.aiStory(attachedAt = now)
+        @DisplayName("기사 없이 스냅샷의 상태로 연다")
+        fun openWithoutArticle() {
+            val story = AiStory.open(AiTestFixture.STORY_ID, AiTestFixture.storySnapshot(sourceVersion = 4), now)
 
-            assertEquals(1, story.pendingCount)
-            assertEquals(now, story.oldestPendingAt)
-            assertEquals(0, story.latestVersion)
-            assertNull(story.latestVersionAt)
-            assertEquals(1, story.version)
+            assertEquals(4, story.sourceVersion)
+            assertEquals(listOf(AiKeyword.of("NVIDIA")), story.keywords)
+            assertEquals(0, story.pendingCount)
+            assertEquals(0, story.lastSeq)
+            assertEquals(1, story.nextSeq)
             assertEquals(1, story.nextVersion)
-        }
-
-        @Test
-        @DisplayName("키워드 없는 story는 열 수 없다")
-        fun rejectEmptyKeywords() {
-            assertFailsWith<IllegalArgumentException> {
-                AiTestFixture.aiStory(keywords = emptyList())
-            }
+            assertNull(story.latestVersionAt)
+            assertNull(story.summaryDueAt)
         }
     }
 
@@ -47,37 +43,66 @@ class AiStoryTest {
     inner class Accept {
 
         @Test
-        @DisplayName("스냅샷 키워드를 합집합으로 더하고 미요약 수를 올린다")
-        fun acceptUnionsKeywordsAndCountsPending() {
-            val story = AiTestFixture.aiStory(keywords = listOf("NVIDIA"), articleCount = 1, attachedAt = now)
+        @DisplayName("기사마다 일련번호와 미요약 수가 1씩 오르고 첫 요약의 예정 시각이 생긴다")
+        fun numberArticles() {
+            val story = AiTestFixture.aiStory(attachedAt = now)
 
-            val accepted = story.accept(
-                keywords = listOf(AiKeyword.of("NVIDIA"), AiKeyword.of("GPU")),
-                articleCount = 2,
-                attachedAt = now.plusSeconds(60),
-                now = now.plusSeconds(60)
-            )
+            val accepted = story.accept(null, now.plusSeconds(60), schedule, now.plusSeconds(60))
 
-            assertEquals(listOf(AiKeyword.of("NVIDIA"), AiKeyword.of("GPU")), accepted.keywords)
-            assertEquals(2, accepted.articleCount)
+            assertEquals(1, story.lastSeq)
+            assertEquals(2, accepted.lastSeq)
             assertEquals(2, accepted.pendingCount)
             assertEquals(now, accepted.oldestPendingAt)
+            assertEquals(now.plus(Duration.ofMinutes(10)), accepted.summaryDueAt)
             assertEquals(story.version + 1, accepted.version)
+        }
+
+        @Test
+        @DisplayName("정본의 첫 버전 0으로 연 story에 버전 1의 스냅샷이 반영된다")
+        fun reflectAfterFirstVersion() {
+            val story = AiStory.open(AiTestFixture.STORY_ID, AiTestFixture.storySnapshot(sourceVersion = 0), now)
+
+            val accepted = story.accept(AiTestFixture.storySnapshot(1, listOf("NVIDIA", "GPU"), 2), now, schedule, now)
+
+            assertEquals(1, accepted.sourceVersion)
+            assertEquals(2, accepted.articleCount)
+            assertEquals(listOf(AiKeyword.of("NVIDIA"), AiKeyword.of("GPU")), accepted.keywords)
+        }
+
+        @Test
+        @DisplayName("더 높은 버전의 스냅샷만 키워드와 기사 수를 바꾼다")
+        fun reflectOnlyNewerSnapshot() {
+            val story = AiTestFixture.aiStory()
+                .accept(AiTestFixture.storySnapshot(5, listOf("NVIDIA", "GPU"), 5), now, schedule, now)
+
+            val late = story.accept(AiTestFixture.storySnapshot(3, listOf("NVIDIA"), 3), now, schedule, now)
+
+            assertEquals(5, late.sourceVersion)
+            assertEquals(listOf(AiKeyword.of("NVIDIA"), AiKeyword.of("GPU")), late.keywords)
+            assertEquals(5, late.articleCount)
+            assertEquals(3, late.pendingCount)
         }
 
         @Test
         @DisplayName("먼저 붙은 기사가 늦게 도착해도 기준 시각은 더 이른 값을 지킨다")
         fun keepEarliestPendingAt() {
-            val story = AiTestFixture.aiStory(attachedAt = now)
-
-            val accepted = story.accept(
-                keywords = listOf(AiKeyword.of("NVIDIA")),
-                articleCount = 2,
-                attachedAt = now.minusSeconds(120),
-                now = now
-            )
+            val accepted = AiTestFixture.aiStory(attachedAt = now)
+                .accept(null, now.minusSeconds(120), schedule, now)
 
             assertEquals(now.minusSeconds(120), accepted.oldestPendingAt)
+        }
+
+        @Test
+        @DisplayName("기사가 모이면 예정 시각이 앞당겨지고, 더 붙어도 늦춰지지 않는다")
+        fun hastenOnly() {
+            val gathered = AiTestFixture.aiStory()
+                .accept(null, now, schedule, now.plusSeconds(1))
+                .accept(null, now, schedule, now.plusSeconds(2))
+
+            val more = gathered.accept(null, now, schedule, now.plusSeconds(90))
+
+            assertEquals(now.plusSeconds(2), gathered.summaryDueAt)
+            assertEquals(now.plusSeconds(2), more.summaryDueAt)
         }
 
         @Test
@@ -85,9 +110,49 @@ class AiStoryTest {
         fun rejectMergedStory() {
             val merged = AiTestFixture.aiStory().mergeInto(AiTestFixture.OTHER_STORY_ID, now)
 
-            assertFailsWith<IllegalArgumentException> {
-                merged.accept(listOf(AiKeyword.of("NVIDIA")), 2, now, now)
-            }
+            assertFailsWith<IllegalStateException> { merged.accept(null, now, schedule, now) }
+        }
+    }
+
+    @Nested
+    @DisplayName("acceptRepeated()")
+    inner class AcceptRepeated {
+
+        @Test
+        @DisplayName("같은 제목의 기사는 일련번호만 쓰고 미요약 수와 예정 시각을 그대로 둔다")
+        fun keepPending() {
+            val story = AiTestFixture.aiStory(attachedAt = now)
+
+            val accepted = story.acceptRepeated(
+                keywords = story.keywords,
+                snapshot = AiTestFixture.storySnapshot(2, articleCount = 2),
+                now = now.plusSeconds(10)
+            )
+
+            assertEquals(1, story.lastSeq)
+            assertEquals(2, accepted.lastSeq)
+            assertEquals(2, accepted.articleCount)
+            assertEquals(1, accepted.pendingCount)
+            assertEquals(now, accepted.oldestPendingAt)
+            assertEquals(story.summaryDueAt, accepted.summaryDueAt)
+            assertEquals(now.plusSeconds(10), accepted.updatedAt)
+            assertEquals(story.version + 1, accepted.version)
+        }
+
+        @Test
+        @DisplayName("흡수된 story는 거부한다")
+        fun rejectMerged() {
+            val merged = AiTestFixture.aiStory().mergeInto(AiTestFixture.OTHER_STORY_ID, now)
+
+            assertFailsWith<IllegalStateException> { merged.acceptRepeated(merged.keywords, null, now) }
+        }
+
+        @Test
+        @DisplayName("새 키워드가 붙은 기사는 거부한다")
+        fun rejectNewKeyword() {
+            val story = AiTestFixture.aiStory()
+
+            assertFailsWith<IllegalArgumentException> { story.acceptRepeated(listOf(AiKeyword.of("GPU")), null, now) }
         }
     }
 
@@ -96,56 +161,74 @@ class AiStoryTest {
     inner class Summarized {
 
         @Test
-        @DisplayName("전부 요약되면 미요약이 0이 되고 버전이 오른다")
-        fun summarizeAllPending() {
-            val story = AiTestFixture.aiStory(attachedAt = now)
+        @DisplayName("끝까지 요약하면 워터마크가 마지막 일련번호가 되고 예정 시각이 비워진다")
+        fun summarizeAll() {
+            val story = AiTestFixture.aiStory()
 
             val summarized = story.summarized(
-                summarizedCount = 1,
-                remainingOldestPendingAt = null,
+                throughSeq = 1,
+                remaining = PendingArticles.NONE,
+                schedule = schedule,
                 now = now.plusSeconds(10)
             )
 
+            assertEquals(0, story.latestVersion)
+            assertEquals(1, story.pendingCount)
             assertEquals(1, summarized.latestVersion)
             assertEquals(now.plusSeconds(10), summarized.latestVersionAt)
+            assertEquals(1, summarized.summarizedThroughSeq)
             assertEquals(0, summarized.pendingCount)
             assertNull(summarized.oldestPendingAt)
+            assertNull(summarized.summaryDueAt)
         }
 
         @Test
-        @DisplayName("일부만 요약되면 남은 기사의 기준 시각이 필요하다")
-        fun keepRemainingPending() {
-            val story = AiTestFixture.aiStory(attachedAt = now)
-                .accept(listOf(AiKeyword.of("NVIDIA")), 2, now.plusSeconds(30), now.plusSeconds(30))
+        @DisplayName("요약하는 사이 붙은 기사가 남으면 새 버전 시각으로 예정 시각을 다시 계산한다")
+        fun rescheduleRemaining() {
+            val story = AiTestFixture.aiStory()
+                .accept(null, now.plusSeconds(30), schedule, now.plusSeconds(30))
 
             val summarized = story.summarized(
-                summarizedCount = 1,
-                remainingOldestPendingAt = now.plusSeconds(30),
+                throughSeq = 1,
+                remaining = PendingArticles(count = 1, oldestAttachedAt = now.plusSeconds(30)),
+                schedule = schedule,
                 now = now.plusSeconds(60)
             )
 
             assertEquals(1, summarized.pendingCount)
             assertEquals(now.plusSeconds(30), summarized.oldestPendingAt)
+            assertEquals(now.plusSeconds(60).plus(Duration.ofMinutes(60)), summarized.summaryDueAt)
         }
 
         @Test
-        @DisplayName("남은 수와 기준 시각이 어긋나면 거부한다")
-        fun rejectInconsistentRemaining() {
-            val story = AiTestFixture.aiStory(attachedAt = now)
+        @DisplayName("워터마크를 되돌리거나 마지막 일련번호를 넘는 요약은 거부한다")
+        fun rejectOutOfRange() {
+            val summarized = AiTestFixture.aiStory().summarized(1, PendingArticles.NONE, schedule, now)
 
-            assertFailsWith<IllegalArgumentException> {
-                story.summarized(summarizedCount = 1, remainingOldestPendingAt = now, now = now)
-            }
+            assertFailsWith<IllegalArgumentException> { summarized.summarized(1, PendingArticles.NONE, schedule, now) }
+            assertFailsWith<IllegalArgumentException> { summarized.summarized(2, PendingArticles.NONE, schedule, now) }
         }
+    }
+
+    @Nested
+    @DisplayName("addsKeyword()")
+    inner class AddsKeyword {
 
         @Test
-        @DisplayName("미요약 수를 넘는 요약은 거부한다")
-        fun rejectOverCount() {
-            val story = AiTestFixture.aiStory(attachedAt = now)
+        @DisplayName("병합으로 들어온 키워드는 버전에 실리기 전까지 새 키워드다")
+        fun treatMergedKeywordAsNewUntilSummarized() {
+            val gpu = AiKeyword.of("GPU")
+            val placeholder = AiStory.trackMerged(AiTestFixture.OTHER_STORY_ID, AiTestFixture.STORY_ID, now)
+            val absorbing = AiTestFixture.aiStory()
+                .summarized(1, PendingArticles.NONE, schedule, now)
+                .absorb(placeholder, AiTestFixture.storySnapshot(2, listOf("NVIDIA", "GPU"), 2), schedule, now)
 
-            assertFailsWith<IllegalArgumentException> {
-                story.summarized(summarizedCount = 2, remainingOldestPendingAt = null, now = now)
-            }
+            assertTrue(absorbing.addsKeyword(listOf(gpu)))
+            assertFalse(absorbing.addsKeyword(listOf(AiKeyword.of("NVIDIA"))))
+
+            val pending = absorbing.accept(null, now, schedule, now)
+            assertFalse(pending.addsKeyword(listOf(gpu)))
+            assertFalse(pending.summarized(2, PendingArticles.NONE, schedule, now).addsKeyword(listOf(gpu)))
         }
     }
 
@@ -154,25 +237,48 @@ class AiStoryTest {
     inner class Merge {
 
         @Test
-        @DisplayName("흡수된 쪽은 미요약이 비워지고 흡수한 쪽이 넘겨받는다")
+        @DisplayName("흡수한 쪽이 워터마크 위 기사를 이어지는 일련번호로 받고 흡수된 쪽은 비워진다")
         fun mergeMovesPending() {
-            val absorbed = AiTestFixture.aiStory(storyId = AiTestFixture.OTHER_STORY_ID, keywords = listOf("tesla"), attachedAt = now)
+            val absorbed = AiTestFixture.aiStory(storyId = AiTestFixture.OTHER_STORY_ID, attachedAt = now)
+                .summarized(1, PendingArticles.NONE, schedule, now)
+                .accept(null, now, schedule, now)
+                .accept(null, now, schedule, now)
             val absorbing = AiTestFixture.aiStory(attachedAt = now.plusSeconds(60))
 
-            val mergedAbsorbed = absorbed.mergeInto(absorbing.storyId, now.plusSeconds(90))
-            val mergedAbsorbing = absorbing.absorb(
-                movedPendingCount = absorbed.pendingCount,
-                movedOldestPendingAt = absorbed.oldestPendingAt,
-                mergedKeywords = absorbed.keywords,
+            val closed = absorbed.mergeInto(absorbing.storyId, now.plusSeconds(90))
+            val merged = absorbing.absorb(
+                absorbed = absorbed,
+                snapshot = AiTestFixture.storySnapshot(2, listOf("NVIDIA", "tesla"), 4),
+                schedule = schedule,
                 now = now.plusSeconds(90)
             )
 
-            assertTrue(mergedAbsorbed.merged)
-            assertEquals(0, mergedAbsorbed.pendingCount)
-            assertNull(mergedAbsorbed.oldestPendingAt)
-            assertEquals(2, mergedAbsorbing.pendingCount)
-            assertEquals(now, mergedAbsorbing.oldestPendingAt)
-            assertEquals(listOf(AiKeyword.of("NVIDIA"), AiKeyword.of("tesla")), mergedAbsorbing.keywords)
+            assertFalse(absorbed.merged)
+            assertEquals(2, absorbed.pendingCount)
+            assertTrue(closed.merged)
+            assertEquals(0, closed.pendingCount)
+            assertNull(closed.oldestPendingAt)
+            assertNull(closed.summaryDueAt)
+            assertEquals(1, absorbing.lastSeq)
+            assertEquals(3, merged.lastSeq)
+            assertEquals(3, merged.pendingCount)
+            assertEquals(now, merged.oldestPendingAt)
+            assertEquals(now.plusSeconds(90), merged.summaryDueAt)
+            assertEquals(listOf(AiKeyword.of("NVIDIA"), AiKeyword.of("tesla")), merged.keywords)
+            assertEquals(4, merged.articleCount)
+        }
+
+        @Test
+        @DisplayName("옮기는 기사의 일련번호는 흡수한 story의 마지막 번호 바로 뒤부터 이어진다")
+        fun offsetFollowsLastSeq() {
+            val absorbed = AiTestFixture.aiStory(storyId = AiTestFixture.OTHER_STORY_ID)
+                .summarized(1, PendingArticles.NONE, schedule, now)
+                .accept(null, now, schedule, now)
+            val absorbing = AiTestFixture.aiStory().accept(null, now, schedule, now)
+
+            val movedSeq = absorbed.lastSeq + absorbing.seqOffsetOf(absorbed)
+
+            assertEquals(absorbing.lastSeq + 1, movedSeq)
         }
 
         @Test
@@ -195,55 +301,6 @@ class AiStoryTest {
             assertTrue(placeholder.merged)
             assertEquals(0, placeholder.pendingCount)
             assertEquals(AiTestFixture.STORY_ID, placeholder.mergedInto)
-        }
-    }
-
-    @Nested
-    @DisplayName("acceptRepeated()")
-    inner class AcceptRepeated {
-
-        @Test
-        @DisplayName("같은 제목의 기사는 기사 수만 올리고 미요약 수와 기준 시각을 그대로 둔다")
-        fun keepPending() {
-            val story = AiTestFixture.aiStory(attachedAt = now)
-
-            val accepted = story.acceptRepeated(listOf(AiKeyword.of("NVIDIA")), 2, now.plusSeconds(10))
-
-            assertEquals(2, accepted.articleCount)
-            assertEquals(1, accepted.pendingCount)
-            assertEquals(now, accepted.oldestPendingAt)
-            assertEquals(now.plusSeconds(10), accepted.updatedAt)
-            assertEquals(story.version + 1, accepted.version)
-            assertEquals(1, story.articleCount)
-        }
-
-        @Test
-        @DisplayName("병합으로 들어온 키워드는 버전에 실리기 전까지 새 키워드다")
-        fun treatMergedKeywordAsNewUntilSummarized() {
-            val gpu = AiKeyword.of("GPU")
-            val absorbed = AiTestFixture.aiStory()
-                .summarized(1, null, now)
-                .absorb(0, null, listOf(gpu), now)
-
-            assertTrue(absorbed.addsKeyword(listOf(gpu)))
-            assertFalse(absorbed.addsKeyword(listOf(AiKeyword.of("NVIDIA"))))
-
-            val pending = absorbed.accept(listOf(gpu), 2, now, now)
-            assertFalse(pending.addsKeyword(listOf(gpu)))
-            assertFalse(pending.summarized(1, null, now).addsKeyword(listOf(gpu)))
-        }
-
-        @Test
-        @DisplayName("새 키워드가 붙은 기사와 흡수된 story는 거부한다")
-        fun rejectNewKeywordOrMerged() {
-            val story = AiTestFixture.aiStory()
-
-            assertFailsWith<IllegalArgumentException> {
-                story.acceptRepeated(listOf(AiKeyword.of("NVIDIA"), AiKeyword.of("GPU")), 2, now)
-            }
-            assertFailsWith<IllegalArgumentException> {
-                story.mergeInto(AiTestFixture.OTHER_STORY_ID, now).acceptRepeated(listOf(AiKeyword.of("NVIDIA")), 2, now)
-            }
         }
     }
 }

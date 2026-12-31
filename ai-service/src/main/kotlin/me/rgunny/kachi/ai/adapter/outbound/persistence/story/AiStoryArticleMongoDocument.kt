@@ -3,6 +3,7 @@ package me.rgunny.kachi.ai.adapter.outbound.persistence.story
 import java.time.Instant
 import java.util.UUID
 import me.rgunny.kachi.ai.domain.story.AiStoryArticle
+import me.rgunny.kachi.ai.domain.story.AiStoryArticleStatus
 import me.rgunny.kachi.ai.domain.story.StoryId
 import org.springframework.data.annotation.Id
 import org.springframework.data.mongodb.core.index.CompoundIndex
@@ -14,13 +15,20 @@ import org.springframework.data.mongodb.core.query.Criteria
  * 기사 사본의 MongoDB Document.
  *
  * _id는 newsId이며 기사 한 건은 story 하나에만 속한다.
- * pending index는 story의 미요약 기사 조회(attachedAt 오름차순)에, title index는 같은 제목의 조회에 쓰인다.
+ * seq index는 한 story에서 같은 일련번호가 두 번 매겨지지 않게 한다.
+ * status index는 요약할 기사 조회(seq 오름차순)에, title index는 같은 제목의 조회에 쓰인다.
  */
 @Document(collection = "story_articles")
 @CompoundIndexes(
     CompoundIndex(
-        name = "ix_story_articles_story_repeated_pending_attached_at",
-        def = "{'storyId': 1, 'repeated': 1, 'summarizedInVersion': 1, 'attachedAt': 1}"
+        name = "ux_story_articles_story_seq",
+        def = "{'storyId': 1, 'seq': 1}",
+        unique = true
+    ),
+    // equality(storyId, status) 뒤 range와 sort(seq) 순서(ESR)
+    CompoundIndex(
+        name = "ix_story_articles_story_status_seq",
+        def = "{'storyId': 1, 'status': 1, 'seq': 1}"
     ),
     CompoundIndex(
         name = "ix_story_articles_story_title_key",
@@ -31,6 +39,7 @@ data class AiStoryArticleMongoDocument(
     @Id
     val id: UUID,
     val storyId: UUID,
+    val seq: Long,
     val source: String,
     val title: String,
     val excerpt: String,
@@ -38,8 +47,7 @@ data class AiStoryArticleMongoDocument(
     val publishedAt: Instant,
     val collectedAt: Instant,
     val attachedAt: Instant,
-    val summarizedInVersion: Long?,
-    val repeated: Boolean,
+    val status: AiStoryArticleStatus,
     val titleKey: String
 ) {
 
@@ -47,6 +55,7 @@ data class AiStoryArticleMongoDocument(
         return AiStoryArticle.restore(
             newsId = id,
             storyId = StoryId.of(storyId),
+            seq = seq,
             source = source,
             title = title,
             excerpt = excerpt,
@@ -54,8 +63,7 @@ data class AiStoryArticleMongoDocument(
             publishedAt = publishedAt,
             collectedAt = collectedAt,
             attachedAt = attachedAt,
-            summarizedInVersion = summarizedInVersion,
-            repeated = repeated
+            status = status
         )
     }
 
@@ -64,6 +72,7 @@ data class AiStoryArticleMongoDocument(
             return AiStoryArticleMongoDocument(
                 id = article.newsId,
                 storyId = article.storyId.value,
+                seq = article.seq,
                 source = article.source,
                 title = article.title,
                 excerpt = article.excerpt,
@@ -71,19 +80,18 @@ data class AiStoryArticleMongoDocument(
                 publishedAt = article.publishedAt,
                 collectedAt = article.collectedAt,
                 attachedAt = article.attachedAt,
-                summarizedInVersion = article.summarizedInVersion,
-                repeated = article.repeated,
+                status = article.status,
                 titleKey = article.titleKey.value
             )
         }
 
         /**
-         * story의 미요약 기사를 고르는 조건을 만드는 함수.
+         * story에서 [afterSeq] 뒤의 요약할 기사를 고르는 조건을 만드는 함수.
          */
-        fun pendingOf(storyId: StoryId): Criteria {
+        fun activeAfter(storyId: StoryId, afterSeq: Long): Criteria {
             return Criteria.where("storyId").`is`(storyId.value)
-                .and("repeated").`is`(false)
-                .and("summarizedInVersion").isNull()
+                .and("status").`is`(AiStoryArticleStatus.ACTIVE.name)
+                .and("seq").gt(afterSeq)
         }
     }
 }
