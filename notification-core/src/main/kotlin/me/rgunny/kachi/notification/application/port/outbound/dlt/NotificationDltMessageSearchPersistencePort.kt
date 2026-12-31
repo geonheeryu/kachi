@@ -10,10 +10,7 @@ import me.rgunny.kachi.notification.domain.NotificationDltMessage
 interface NotificationDltMessageSearchPersistencePort {
 
     /**
-     * [filter]에 모두 드는 DLT 메시지를 최근에 들어온 순으로 찾는 함수.
-     *
-     * 시각이 같으면 식별자의 내림차순이다.
-     * 이 순서에서 [after] 다음 행부터 돌려주고, null이면 처음부터 돌려준다.
+     * [filter]에 모두 드는 DLT 메시지를 [after] 다음부터(null이면 처음부터) 최근에 들어온 순으로 찾는 함수.
      */
     suspend fun search(
         filter: NotificationDltMessageSearchFilter,

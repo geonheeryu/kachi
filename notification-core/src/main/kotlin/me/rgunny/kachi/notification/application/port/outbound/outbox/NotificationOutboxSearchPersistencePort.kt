@@ -10,10 +10,7 @@ import me.rgunny.kachi.notification.domain.NotificationOutbox
 interface NotificationOutboxSearchPersistencePort {
 
     /**
-     * [filter]에 모두 드는 outbox를 최근에 만든 순으로 찾는 함수.
-     *
-     * 시각이 같으면 식별자의 내림차순이다.
-     * 이 순서에서 [after] 다음 행부터 돌려주고, null이면 처음부터 돌려준다.
+     * [filter]에 모두 드는 outbox를 [after] 다음부터(null이면 처음부터) 최근에 만든 순으로 찾는 함수.
      */
     suspend fun search(
         filter: NotificationOutboxSearchFilter,
