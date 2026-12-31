@@ -1,7 +1,7 @@
 package me.rgunny.kachi.notification.routing.adapter.outbound.recipient.dto
 
 /**
- * 구독 수신자 조회 요청 body([cursor]가 null이면 첫 페이지).
+ * 구독 수신자 조회 요청 body.
  */
 data class UserServiceRecipientSearchRequest(
     val keywords: List<String>,

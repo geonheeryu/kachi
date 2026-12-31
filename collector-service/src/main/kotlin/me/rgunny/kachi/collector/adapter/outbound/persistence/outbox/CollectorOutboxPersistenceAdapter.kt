@@ -100,13 +100,13 @@ class CollectorOutboxPersistenceAdapter(
                 .and(FIELD_CLAIMED_BY).`is`(expectedClaim.claimedBy)
                 .and(FIELD_CLAIMED_AT).`is`(expectedClaim.claimedAt)
         )
-        // 확정과 함께 비우는 소유권
         val update = Update()
             .set(FIELD_STATUS, outbox.status.name)
             .set(FIELD_RETRY_COUNT, outbox.retryCount)
             .set(FIELD_NEXT_RETRY_AT, outbox.nextRetryAt)
             .set(FIELD_LAST_ERROR, outbox.lastError)
             .set(FIELD_PUBLISHED_AT, outbox.publishedAt)
+            // 확정과 함께 비우는 소유권
             .set(FIELD_CLAIMED_BY, null)
             .set(FIELD_CLAIMED_AT, null)
             .set(FIELD_UPDATED_AT, outbox.updatedAt)

@@ -14,7 +14,7 @@ enum class CollectorExecutionLock(
     NEWS_COLLECTION("collector-service:news-collection", ExecutionLockScope.CLUSTER),
 
     /**
-     * 앞선 tick이 끝나기 전에 다음 tick이 같은 행을 다시 조회하지 않게 막는 outbox relay.
+     * 두 tick이 같은 행을 함께 조회하지 않게 한 번에 하나만 돌아야 하는 outbox relay.
      */
     OUTBOX_RELAY("collector-service:outbox-relay", ExecutionLockScope.INSTANCE)
 }

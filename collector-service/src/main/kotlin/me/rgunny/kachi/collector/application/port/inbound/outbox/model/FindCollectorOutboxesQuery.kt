@@ -3,7 +3,7 @@ package me.rgunny.kachi.collector.application.port.inbound.outbox.model
 import me.rgunny.kachi.collector.domain.outbox.CollectorOutboxStatus
 
 /**
- * outbox 조회 조건(상태를 정하지 않으면 DEAD).
+ * outbox 조회 조건.
  */
 data class FindCollectorOutboxesQuery(
     val status: CollectorOutboxStatus = DEFAULT_STATUS,

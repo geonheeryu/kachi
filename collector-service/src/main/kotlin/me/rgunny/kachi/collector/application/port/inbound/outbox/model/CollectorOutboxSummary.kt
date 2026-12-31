@@ -7,7 +7,7 @@ import me.rgunny.kachi.collector.domain.outbox.CollectorOutboxStatus
 import java.time.Instant
 
 /**
- * 조회 응답이 쓰는 outbox 행 스냅샷(payload는 담지 않음).
+ * 조회 응답이 쓰는 outbox 행 스냅샷.
  */
 data class CollectorOutboxSummary(
     val id: CollectorOutboxId,

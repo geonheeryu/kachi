@@ -1,7 +1,7 @@
 package me.rgunny.kachi.notification.routing.adapter.outbound.recipient.dto
 
 /**
- * 구독 수신자 조회 응답 data([nextCursor]가 null이면 마지막 페이지).
+ * 구독 수신자 조회 응답 data.
  */
 data class UserServiceRecipientPageResponse(
     val keywords: List<UserServiceRecipientKeywordResponse>,

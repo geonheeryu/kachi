@@ -91,7 +91,7 @@ class RoutingJob private constructor(
     }
 
     /**
-     * 한 페이지를 끝내고 다음 페이지 위치로 옮기는 함수(STARTED --> STARTED).
+     * 한 페이지를 끝내고 다음 페이지 위치로 옮기는 함수(STARTED -> STARTED).
      */
     fun advance(
         cursor: String,
@@ -116,7 +116,7 @@ class RoutingJob private constructor(
     }
 
     /**
-     * 마지막 페이지의 수를 더하고 라우팅을 끝내는 함수(STARTED --> COMPLETED).
+     * 마지막 페이지의 수를 더하고 라우팅을 끝내는 함수(STARTED -> COMPLETED).
      */
     fun complete(
         targetDelta: Int,

@@ -3,7 +3,7 @@ package me.rgunny.kachi.collector.adapter.outbound.news
 import org.springframework.web.util.HtmlUtils
 
 /**
- * provider가 HTML로 준 제목·설명을 평문으로 바꾸는 변환기.
+ * provider가 HTML로 준 제목·설명을 평문으로 바꾸는 객체.
  */
 object HtmlText {
     private val TAG = Regex("<[^>]+>")
