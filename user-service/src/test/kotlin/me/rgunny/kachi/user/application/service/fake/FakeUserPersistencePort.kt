@@ -8,9 +8,7 @@ import me.rgunny.kachi.user.domain.User
 import me.rgunny.kachi.user.domain.UserId
 
 /**
- * 메모리 사용자 저장소.
- *
- * `findByAuthProviderAndProviderUserId`와 `existsByEmail`은 호출되지 않으므로 빈 응답이다.
+ * 메모리 사용자 저장소(`findByAuthProviderAndProviderUserId`와 `existsByEmail`은 늘 빈 응답).
  */
 class FakeUserPersistencePort(
     users: Map<UserId, User>

@@ -8,9 +8,7 @@ import me.rgunny.kachi.user.domain.SubscriptionChannel
 import me.rgunny.kachi.user.domain.UserId
 
 /**
- * 채널 바인딩 저장소 출력 포트.
- *
- * 저장소가 돌려주는 주소는 복호화된 평문이다. 암호화는 저장소 구현의 책임이다.
+ * 채널 바인딩 저장소 출력 포트(돌려주는 주소는 복호화된 평문).
  */
 interface ChannelBindingPersistencePort {
     fun findById(id: ChannelBindingId): ChannelBinding?
@@ -20,9 +18,7 @@ interface ChannelBindingPersistencePort {
     fun findAllByUserId(userId: UserId): List<ChannelBinding>
 
     /**
-     * [userIds]의 ACTIVE 바인딩 `(userId, channel)`.
-     *
-     * 주소를 읽지도 복호화하지도 않는다. 순서는 정하지 않는다.
+     * 주소를 읽지 않고 [userIds]의 ACTIVE 바인딩을 찾는 함수(순서는 정하지 않음).
      */
     fun findAllActiveByUserIds(userIds: Set<UserId>): List<ActiveChannelBinding>
 

@@ -4,7 +4,7 @@ import me.rgunny.kachi.user.domain.SubscriptionChannel
 import me.rgunny.kachi.user.domain.UserId
 
 /**
- * 구독 채널로 쓰려면 그 채널의 바인딩이 ACTIVE여야 하는데, 없거나 PENDING·REVOKED다.
+ * 구독하려는 채널의 바인딩이 없거나 ACTIVE가 아닐 때의 예외.
  */
 class ChannelBindingNotActiveException(
     val userId: UserId,

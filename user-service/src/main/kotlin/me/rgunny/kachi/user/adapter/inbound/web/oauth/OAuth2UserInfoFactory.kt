@@ -3,7 +3,7 @@ package me.rgunny.kachi.user.adapter.inbound.web.oauth
 import me.rgunny.kachi.user.domain.AuthProvider
 
 /**
- * Spring Security registrationId에 맞는 OAuth2UserInfo 구현체를 선택한다.
+ * Spring Security registrationId에 맞는 OAuth2UserInfo 구현을 고르는 factory.
  */
 object OAuth2UserInfoFactory {
 

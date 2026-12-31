@@ -1,9 +1,7 @@
 package me.rgunny.kachi.user.domain
 
 /**
- * 비밀번호의 해시.
- *
- * 앞에 알고리즘의 이름이 붙는다(예: `{bcrypt}$2a$12$...`).
+ * 알고리즘의 이름이 앞에 붙은 비밀번호의 해시(예: `{bcrypt}$2a$12$...`).
  */
 class PasswordHash private constructor(
     val value: String

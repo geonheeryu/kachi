@@ -19,10 +19,7 @@ import me.rgunny.kachi.user.domain.SubscriptionChannel
 import me.rgunny.kachi.user.domain.UserId
 
 /**
- * `channel_bindings` 테이블.
- *
- * 주소는 암호문으로만 두고 어느 키로 만들었는지 [keyVersion]에 남긴다.
- * 도메인과의 변환에는 cipher가 필요하다.
+ * `channel_bindings` 테이블(주소는 암호문으로만 두고 그 키의 번호를 [keyVersion]에 남김).
  */
 @Entity
 @Table(

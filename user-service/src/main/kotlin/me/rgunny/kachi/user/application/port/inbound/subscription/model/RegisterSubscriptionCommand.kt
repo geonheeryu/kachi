@@ -4,9 +4,8 @@ import me.rgunny.kachi.user.domain.SubscriptionChannel
 import me.rgunny.kachi.user.domain.UserId
 
 /**
- * [name]은 사용자가 입력한 원문이다.
- * 정규화는 서비스가 한다.
- * */
+ * 키워드 구독 등록 요청([name]은 사용자가 입력한 원문).
+ */
 data class RegisterSubscriptionCommand(
     val userId: UserId,
     val name: String,

@@ -11,8 +11,7 @@ import org.springframework.context.annotation.Configuration
 import java.time.Clock
 
 /**
- * 채널 바인딩 설정값을 필요한 빈에 옮긴다.
- * 서비스가 설정 타입을 직접 알지 않게 하기 위해서다.
+ * 채널 바인딩 설정값을 필요한 빈에 옮기는 구성.
  */
 @Configuration
 @EnableConfigurationProperties(ChannelBindingProperties::class, TelegramProperties::class)

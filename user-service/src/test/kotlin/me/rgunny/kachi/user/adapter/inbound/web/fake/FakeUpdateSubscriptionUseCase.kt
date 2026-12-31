@@ -9,10 +9,7 @@ import me.rgunny.kachi.user.fixture.UserTestFixture
 import java.time.Duration
 
 /**
- * 구독 수정 유스케이스 대역.
- *
- * 커맨드의 채널·활성 값을 결과에 반영하고 비활성화면 [DISABLED_AT]을 채운다.
- * 키워드 이름은 고정값이다.
+ * 커맨드의 채널과 활성 값을 결과에 반영하는 구독 수정 유스케이스 대역.
  */
 class FakeUpdateSubscriptionUseCase : UpdateSubscriptionUseCase {
     var exception: RuntimeException? = null

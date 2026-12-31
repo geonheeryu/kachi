@@ -27,13 +27,7 @@ import java.time.Clock
 import java.time.Instant
 
 /**
- * 구독 등록·수정·삭제.
- *
- * 등록은 원문을 정규화해 canonical 키워드를 찾거나 만들고, 그 키워드에 사용자의 구독을 건다.
- * 키워드 생성과 구독 저장이 한 트랜잭션이라 키워드만 남고 구독이 없는 상태가 생기지 않는다.
- * 같은 사용자의 같은 canonical 키워드는 한 번만 구독된다.
- * 구독 채널은 등록·변경 시점에 그 사용자의 바인딩이 ACTIVE여야 한다.
- * 바인딩이 나중에 해지돼도 구독은 그대로 두고, 수신처 조회가 그 채널을 걸러낸다.
+ * 구독을 등록·수정·삭제하는 서비스.
  */
 @Service
 @Transactional
@@ -55,7 +49,7 @@ class SubscriptionCommandService(
         // 2. 표기가 달라도 정규화 값이 같으면 같은 키워드다.
         val keyword = findOrCreateKeyword(displayName, now)
 
-        // 3. 중복 판정은 canonical 키워드 id 기준이다. 메시지에는 사용자가 알아볼 최초 등록 원문을 싣는다.
+        // 3. 중복은 canonical 키워드 id로 판정한다.
         if (subscriptionPersistencePort.existsByUserIdAndKeywordId(command.userId, keyword.id)) {
             throw DuplicateSubscriptionException(command.userId, keyword.displayName)
         }
@@ -72,8 +66,6 @@ class SubscriptionCommandService(
 
     /**
      * 구독의 채널과 활성 여부를 각각 바꾸는 함수.
-     *
-     * 응답에 이름을 싣기 위해 키워드를 다시 읽는다.
      */
     override fun update(command: UpdateSubscriptionCommand): SubscriptionResult {
         val subscription = getOwnedForUpdate(command.subscriptionId, command.userId)
@@ -109,7 +101,7 @@ class SubscriptionCommandService(
     /**
      * 사용자가 소유한 구독을 바꾸려고 읽는 함수.
      *
-     * 구독보다 사용자를 먼저 잠가야, 겹친 요청이 지운 구독을 옛 값으로 읽지 않는다.
+     * 구독보다 사용자를 먼저 잠가야 겹친 요청이 지운 구독을 옛 값으로 읽지 않는다.
      */
     private fun getOwnedForUpdate(subscriptionId: SubscriptionId, userId: UserId): Subscription {
         activeUserValidator.getForUpdate(userId)

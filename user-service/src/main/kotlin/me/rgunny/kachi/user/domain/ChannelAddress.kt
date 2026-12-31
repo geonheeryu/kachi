@@ -1,10 +1,7 @@
 package me.rgunny.kachi.user.domain
 
 /**
- * 채널 발송 주소 평문.
- *
- * URL 주소는 그 자체가 발송 권한이라 채널별로 허용 host prefix를 검증하고, `toString()`은 마스킹한 값을 돌려줘
- * 로그에 원문이 남는 경로를 타입에서 막는다. 원문은 [value]로만 꺼낸다.
+ * 채널 발송 주소의 평문(원문은 [value]로만 꺼내고 `toString()`은 마스킹한 값).
  */
 class ChannelAddress private constructor(
     val channel: SubscriptionChannel,
@@ -52,7 +49,7 @@ class ChannelAddress private constructor(
         }
     }
 
-    /** URL은 host까지, 그 외는 끝 두 글자만 남긴다. 어느 주소인지 알아볼 수는 있고 복원할 수는 없는 정도다. */
+    /** URL은 host까지, 그 외는 끝 두 글자만 남긴 표기를 만드는 함수. */
     fun masked(): String {
         val pathStart = value.indexOf('/', startIndex = value.indexOf("://") + 3)
 

@@ -6,7 +6,6 @@ import java.time.Instant
 
 /**
  * 구독 응답.
- * [id]는 구독 id이고 [name]은 키워드의 최초 등록 원문이다.
  */
 data class SubscriptionResponse(
     val id: String,

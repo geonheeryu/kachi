@@ -4,7 +4,7 @@ import me.rgunny.kachi.user.application.port.inbound.binding.model.TelegramLinkR
 import java.time.Instant
 
 /**
- * 연결 링크 응답. 사용자가 열 링크와 그 만료 시각이다.
+ * 사용자가 열 연결 링크와 그 만료 시각.
  */
 data class TelegramLinkResponse(
     val linkUrl: String,

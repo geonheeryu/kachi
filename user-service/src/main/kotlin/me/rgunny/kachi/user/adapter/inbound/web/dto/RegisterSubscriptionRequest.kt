@@ -7,7 +7,6 @@ import me.rgunny.kachi.user.domain.SubscriptionChannel
 
 /**
  * 구독 등록 요청.
- * 채널은 하나 이상이어야 한다.
  */
 data class RegisterSubscriptionRequest(
 

@@ -9,12 +9,6 @@ import org.springframework.data.repository.query.Param
 
 /**
  * `subscriptions` 테이블 Spring Data 저장소.
- *
- * 사용자 기준 목록, 키워드 기준 enabled 사용자 keyset 조회, (user, keyword) 존재 여부를 제공한다.
- * 채널 컬렉션은 엔티티가 함께 적재한다.
- *
- * userId keyset 조회는 `(keyword_id, enabled, user_id)` 인덱스를 user_id 순으로 읽고 [Limit]에서 멈춘다.
- * user_id 비교와 정렬은 `BINARY(16)`의 부호 없는 바이트 순이다.
  */
 interface SubscriptionJpaRepository : JpaRepository<SubscriptionJpaEntity, UUID> {
     fun findAllByUserId(userId: UUID): List<SubscriptionJpaEntity>
@@ -44,7 +38,7 @@ interface SubscriptionJpaRepository : JpaRepository<SubscriptionJpaEntity, UUID>
         limit: Limit
     ): List<UUID>
 
-    /** 채널 컬렉션을 fetch join으로 함께 적재한 enabled 구독. */
+    /** 채널 컬렉션을 함께 적재한 enabled 구독을 읽는 함수. */
     @Query(
         """
         select distinct s from SubscriptionJpaEntity s

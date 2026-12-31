@@ -16,7 +16,7 @@ import java.time.Clock
 import java.time.Instant
 
 /**
- * OAuth2 provider 사용자 정보로 기존 User를 찾고, 없으면 신규 User를 등록한다.
+ * OAuth2 provider의 사용자 정보로 기존 사용자를 찾거나 새로 등록하는 서비스.
  */
 @Service
 class OAuthUserService(

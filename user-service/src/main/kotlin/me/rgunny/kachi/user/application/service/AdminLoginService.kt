@@ -15,8 +15,7 @@ import org.springframework.stereotype.Service
 /**
  * 관리자의 비밀번호를 확인하고 access token을 발급하는 서비스.
  *
- * 트랜잭션 밖에서 부르는 것이 전제다.
- * 부르는 쪽의 트랜잭션에 합류하면 실패할 때 시도 횟수도 롤백된다.
+ * 부르는 쪽의 트랜잭션에 합류하면 실패할 때 시도 횟수도 롤백되므로 트랜잭션 밖에서 불러야 한다.
  */
 @Service
 class AdminLoginService(
@@ -29,7 +28,7 @@ class AdminLoginService(
         // 1. 로그인 아이디가 다르거나 거부 중이면 해시를 계산하지 않고 거부한다.
         val loginId = loginIdOf(command)?.takeIf(adminLoginRecorder::canAttempt) ?: throw AdminLoginFailedException()
 
-        // 2. 비밀번호를 비교하기 전에 시도 한 번을 센다. 그 사이에 거부가 시작됐으면 거부한다.
+        // 2. 비밀번호를 비교하기 전에 시도 한 번을 센다.
         val admin = adminLoginRecorder.recordAttempt(loginId) ?: throw AdminLoginFailedException()
 
         // 3. 비밀번호를 확인한다.

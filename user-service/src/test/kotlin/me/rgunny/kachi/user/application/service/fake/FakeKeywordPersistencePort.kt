@@ -6,12 +6,7 @@ import me.rgunny.kachi.user.domain.Keyword
 import me.rgunny.kachi.user.domain.KeywordId
 
 /**
- * 메모리 canonical 키워드 저장소.
- *
- * 서비스 테스트에서 DB 없이 find-or-create 분기를 보기 위한 것이다.
- * [savedKeywords]로 새 키워드가 만들어졌는지 확인한다.
- * `findAllWithEnabledSubscription`은 구독 테이블을 조인하지 않고 [keywordIdsWithEnabledSubscription]으로 결과를 정한다.
- * 조인 자체는 통합 테스트가 검증한다.
+ * 메모리 canonical 키워드 저장소(구독이 걸린 키워드는 [keywordIdsWithEnabledSubscription]으로 정함).
  */
 class FakeKeywordPersistencePort(
     keywords: List<Keyword> = emptyList(),

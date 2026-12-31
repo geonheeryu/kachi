@@ -9,7 +9,7 @@ import org.springframework.security.authentication.InternalAuthenticationService
 import org.springframework.stereotype.Component
 
 /**
- * Spring Security가 조회한 OAuth2 attributes를 내부 인증 사용자로 변환한다.
+ * Spring Security가 조회한 OAuth2 attributes를 내부 인증 사용자로 변환하는 component.
  */
 @Component
 class OAuth2UserResolver(

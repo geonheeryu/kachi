@@ -7,7 +7,7 @@ import me.rgunny.kachi.user.domain.KeywordId
 import org.springframework.stereotype.Repository
 
 /**
- * canonical 키워드 저장소. 도메인과 JPA 엔티티 사이 변환만 담당한다.
+ * canonical 키워드 저장소.
  */
 @Repository
 class KeywordPersistenceAdapter(

@@ -12,9 +12,7 @@ import me.rgunny.kachi.user.domain.PasswordHash
 import me.rgunny.kachi.user.domain.UserId
 
 /**
- * `admins` 테이블.
- *
- * 행을 하나로 제한하는 `singleton` 컬럼은 DB의 기본값으로 채운다.
+ * `admins` 테이블(행을 하나로 제한하는 `singleton` 컬럼은 DB의 기본값으로 채움).
  */
 @Entity
 @Table(name = "admins")

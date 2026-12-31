@@ -8,10 +8,7 @@ import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.RestController
 
 /**
- * 활성 키워드 internal API.
- *
- * 수집·요약 서비스가 기동 주기마다 호출한다.
- * 사용자 정보는 내보내지 않는다.
+ * 활성 키워드 internal API(사용자 정보는 내보내지 않음).
  */
 @RestController
 class InternalKeywordController(

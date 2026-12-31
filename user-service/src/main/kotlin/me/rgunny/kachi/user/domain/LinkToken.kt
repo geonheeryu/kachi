@@ -6,10 +6,7 @@ import java.time.Instant
 import java.util.Base64
 
 /**
- * 연결 토큰 원문.
- *
- * 사용자에게 한 번 돌려주는 값이며 저장은 [hash]로만 한다.
- * 무작위 32바이트를 base64url로 표기한다.
+ * 연결 토큰의 원문(저장은 [hash]로만 함).
  */
 class LinkToken private constructor(
     val value: String,

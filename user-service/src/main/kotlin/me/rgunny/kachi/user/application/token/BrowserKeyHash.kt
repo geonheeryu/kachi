@@ -4,9 +4,7 @@ import java.security.MessageDigest
 import java.util.Base64
 
 /**
- * 로그인한 브라우저의 쿠키에 있는 난수의 SHA-256 해시.
- *
- * 표기는 padding 없는 base64url이다.
+ * 로그인한 브라우저의 쿠키에 있는 난수의 SHA-256 해시(padding 없는 base64url 표기).
  */
 @JvmInline
 value class BrowserKeyHash private constructor(

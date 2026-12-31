@@ -9,8 +9,7 @@ import org.springframework.data.redis.core.script.RedisScript
 class RedisScriptConfig {
 
     /**
-     * refresh token rotation을 Redis 단일 명령처럼 원자적으로 실행하기 위한 Lua script.
-     * Bean으로 등록하면 Spring Data Redis가 script SHA1을 재사용할 수 있다.
+     * refresh token의 회전을 원자적으로 실행하는 Lua script를 만드는 함수.
      */
     @Bean
     fun rotateRefreshTokenScript(): RedisScript<Long> {

@@ -11,8 +11,7 @@ import org.springframework.data.repository.query.Param
 /**
  * `kakao_unlink_requests` 테이블 Spring Data 저장소.
  *
- * 행의 lock은 primary key로만 잡는다.
- * unique index로도 잡으면 연결 해제와 재가입이 같은 행을 지울 때 deadlock이 난다.
+ * 행의 lock을 unique index로도 잡으면 연결 해제와 재가입이 같은 행을 지울 때 deadlock이 나므로 primary key로만 잡는다.
  */
 interface KakaoUnlinkRequestJpaRepository : JpaRepository<KakaoUnlinkRequestJpaEntity, UUID> {
 

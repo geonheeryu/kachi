@@ -336,7 +336,7 @@ class SubscriptionCommandServiceTest {
         }
     }
 
-    /** 기본값은 사용자가 SLACK·DISCORD 바인딩을 모두 가진 상태다. 바인딩 검증 시나리오만 [bindings]를 바꾼다. */
+    /** [bindings]를 지정하지 않으면 SLACK과 DISCORD 바인딩이 모두 ACTIVE인 서비스를 만드는 함수. */
     private fun service(
         keywordPort: FakeKeywordPersistencePort,
         subscriptionPort: FakeSubscriptionPersistencePort,

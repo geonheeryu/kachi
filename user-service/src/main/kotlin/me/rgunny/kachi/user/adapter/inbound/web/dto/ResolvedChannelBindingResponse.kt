@@ -6,7 +6,7 @@ import me.rgunny.kachi.user.domain.SubscriptionChannel
 
 /**
  * 바인딩 조회 internal API 응답.
- * [address]는 평문이며 ACTIVE일 때만 있다.
+ *
  * 이 응답은 발송자 외에 노출되면 안 된다.
  */
 data class ResolvedChannelBindingResponse(

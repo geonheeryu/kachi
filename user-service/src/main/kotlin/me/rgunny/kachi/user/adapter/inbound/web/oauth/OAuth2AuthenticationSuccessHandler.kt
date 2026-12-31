@@ -33,8 +33,6 @@ class OAuth2AuthenticationSuccessHandler(
 
     /**
      * [userId]의 로그인 코드를 요청에 실린 난수의 해시에 묶어 발급하는 함수.
-     *
-     * Spring Security의 로그인 필터는 AuthenticationException만 실패 처리로 넘긴다.
      */
     private fun issueCode(userId: UserId, request: HttpServletRequest): LoginCode {
         return try {

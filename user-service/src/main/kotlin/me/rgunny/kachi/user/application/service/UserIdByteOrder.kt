@@ -4,8 +4,6 @@ import me.rgunny.kachi.user.domain.UserId
 
 /**
  * userId를 부호 없는 16바이트 순으로 비교하는 Comparator.
- *
- * 상위 64비트, 하위 64비트를 차례로 부호 없는 정수로 비교한다.
  */
 object UserIdByteOrder : Comparator<UserId> {
 

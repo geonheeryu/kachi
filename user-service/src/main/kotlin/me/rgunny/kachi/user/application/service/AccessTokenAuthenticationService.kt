@@ -8,8 +8,6 @@ import org.springframework.stereotype.Service
 
 /**
  * access token을 검증해 요청 사용자를 식별하는 서비스.
- *
- * refresh token은 재발급 용도라 인증에 쓰지 않는다.
  */
 @Service
 class AccessTokenAuthenticationService(

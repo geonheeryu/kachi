@@ -9,11 +9,7 @@ import java.nio.ByteBuffer
 import java.util.Arrays
 
 /**
- * 메모리 구독 저장소.
- *
- * 초기 구독을 넣어 두고 서비스가 저장한 결과를 [savedSubscriptions]로 확인한다.
- * [existsCalled]는 사용자 검증 실패 시 저장소에 손대지 않았음을 단언하기 위한 것이다.
- * userId keyset 조회는 `BINARY(16)` 컬럼처럼 userId의 16바이트를 부호 없이 비교한다.
+ * 메모리 구독 저장소(userId는 `BINARY(16)` 컬럼처럼 부호 없는 바이트 순으로 비교).
  */
 class FakeSubscriptionPersistencePort(
     subscriptions: List<Subscription> = emptyList()

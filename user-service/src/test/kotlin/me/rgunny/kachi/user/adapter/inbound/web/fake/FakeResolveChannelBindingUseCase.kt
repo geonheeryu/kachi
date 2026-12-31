@@ -7,10 +7,7 @@ import me.rgunny.kachi.user.domain.ChannelBindingStatus
 import me.rgunny.kachi.user.domain.SubscriptionChannel
 
 /**
- * 바인딩 주소 조회 유스케이스 대역.
- *
- * ACTIVE SLACK 주소를 돌려주고 질의를 [query]에 남긴다.
- * [exception]을 넣으면 그 예외를 던진다.
+ * ACTIVE SLACK 주소를 돌려주고 질의를 [query]에 남기는 바인딩 주소 조회 유스케이스 대역.
  */
 class FakeResolveChannelBindingUseCase : ResolveChannelBindingUseCase {
     var exception: RuntimeException? = null

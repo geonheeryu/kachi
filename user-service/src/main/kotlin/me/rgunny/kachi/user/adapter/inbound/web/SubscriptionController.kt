@@ -29,7 +29,6 @@ import java.util.UUID
 
 /**
  * 인증 사용자의 키워드 구독 API.
- * 경로는 `/me/keywords`를 유지하되 인입은 구독이다.
  */
 @RestController
 class SubscriptionController(

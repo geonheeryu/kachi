@@ -12,8 +12,7 @@ import me.rgunny.kachi.user.domain.UserId
 import org.springframework.stereotype.Repository
 
 /**
- * 채널 바인딩 저장소.
- * 도메인과 JPA 엔티티 사이 변환을 담당하며, 주소는 저장 시 암호화하고 읽을 때 복호화한다.
+ * 주소를 저장할 때 암호화하고 읽을 때 복호화하는 채널 바인딩 저장소.
  */
 @Repository
 class ChannelBindingPersistenceAdapter(

@@ -7,9 +7,7 @@ import me.rgunny.kachi.user.fixture.UserTestFixture
 import java.time.Duration
 
 /**
- * 연결 링크 발급 유스케이스 대역.
- *
- * 고정 링크를 돌려준다.
+ * 고정 링크를 돌려주는 연결 링크 발급 유스케이스 대역.
  */
 class FakeIssueTelegramLinkUseCase : IssueTelegramLinkUseCase {
     var exception: RuntimeException? = null
