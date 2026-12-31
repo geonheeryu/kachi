@@ -1,32 +1,15 @@
 package me.rgunny.kachi.gateway.adapter.inbound.web
 
-import java.net.URI
-import java.net.http.HttpClient
-import java.net.http.HttpRequest
-import java.net.http.HttpResponse
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import me.rgunny.kachi.gateway.support.FakeUserService
-import org.junit.jupiter.api.BeforeEach
+import me.rgunny.kachi.gateway.support.GatewayIntegrationTest
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.ValueSource
-import org.springframework.boot.test.context.SpringBootTest
-import org.springframework.boot.test.web.server.LocalServerPort
-import org.springframework.test.context.DynamicPropertyRegistry
-import org.springframework.test.context.DynamicPropertySource
 
-@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
-class UserServiceRoutesTest {
-
-    @LocalServerPort
-    private var port: Int = 0
-
-    @BeforeEach
-    fun setUp() {
-        userService.reset()
-    }
+class UserServiceRoutesIntegrationTest : GatewayIntegrationTest() {
 
     @ParameterizedTest
     @ValueSource(
@@ -45,10 +28,11 @@ class UserServiceRoutesTest {
     )
     fun `정해 둔 경로와 method는 받은 그대로 전달한다`(request: String) {
         val (method, uri) = request.split(" ")
+        val headers = loggedInHeaders()
 
-        val response = send(method, uri)
+        val response = send(method, uri, headers)
 
-        assertEquals(200, response.statusCode())
+        assertEquals(if ("oauth2" in uri) 302 else 200, response.statusCode())
         assertEquals(FakeUserService.BODY, response.body())
         assertEquals(listOf(method to uri), userService.received.map { it.method to it.uri })
     }
@@ -82,11 +66,19 @@ class UserServiceRoutesTest {
     )
     fun `정하지 않은 경로는 404이고 어디로도 전달하지 않는다`(request: String) {
         val (method, uri) = request.split(" ")
+        val headers = loggedInHeaders()
 
-        val response = send(method, uri)
+        val response = send(method, uri, headers)
 
         assertEquals(404, response.statusCode())
         assertEquals(emptyList(), userService.received)
+    }
+
+    @Test
+    fun `로그인하지 않아도 정하지 않은 경로를 읽으면 404다`() {
+        for (uri in listOf("/api/v1/internal/keywords/active", "/notifications", "/actuator/health")) {
+            assertEquals(404, send("GET", uri).statusCode(), uri)
+        }
     }
 
     @ParameterizedTest
@@ -102,8 +94,9 @@ class UserServiceRoutesTest {
     )
     fun `정한 경로를 다르게 적은 요청은 어디로도 전달하지 않는다`(request: String) {
         val (method, uri) = request.split(" ")
+        val headers = loggedInHeaders()
 
-        val response = send(method, uri)
+        val response = send(method, uri, headers)
 
         assertTrue(response.statusCode() in 400..499, "status=${response.statusCode()}")
         assertEquals(emptyList(), userService.received)
@@ -113,7 +106,7 @@ class UserServiceRoutesTest {
     fun `요청 본문과 응답 상태를 그대로 전한다`() {
         userService.status = 409
 
-        val response = send("POST", "/api/v1/me/keywords", body = """{"name":"환율"}""")
+        val response = send("POST", "/api/v1/me/keywords", loggedInHeaders(), """{"name":"환율"}""")
 
         assertEquals(409, response.statusCode())
         val received = userService.received.single()
@@ -123,6 +116,8 @@ class UserServiceRoutesTest {
 
     @Test
     fun `브라우저가 넣은 인증 header와 쿠키를 서비스로 넘기지 않는다`() {
+        val session = login()
+
         send(
             "GET",
             "/api/v1/me",
@@ -132,7 +127,7 @@ class UserServiceRoutesTest {
                 "X-Forwarded-For" to "1.2.3.4",
                 "X-Forwarded-Host" to "evil.example",
                 "Forwarded" to "host=evil.example",
-                "Cookie" to "session=s; __Host-Http-oauth2-request=r"
+                "Cookie" to "$session; __Host-Http-oauth2-request=r"
             )
         )
 
@@ -160,7 +155,6 @@ class UserServiceRoutesTest {
 
     @Test
     fun `소셜 로그인의 redirect와 쿠키를 브라우저로 넘긴다`() {
-        userService.status = 302
         userService.responseHeaders = mapOf(
             "Location" to "https://accounts.google.com/o/oauth2/v2/auth?state=s",
             "Set-Cookie" to "__Host-Http-oauth2-request=signed; HttpOnly"
@@ -179,32 +173,7 @@ class UserServiceRoutesTest {
         )
     }
 
-    private fun send(
-        method: String,
-        uri: String,
-        headers: Map<String, String> = emptyMap(),
-        body: String? = null
-    ): HttpResponse<String> {
-        val publisher = body?.let(HttpRequest.BodyPublishers::ofString) ?: HttpRequest.BodyPublishers.noBody()
-        val request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:$port$uri")).method(method, publisher)
-        headers.forEach(request::header)
-        if (body != null) {
-            request.header("Content-Type", "application/json")
-        }
-
-        return client.send(request.build(), HttpResponse.BodyHandlers.ofString())
-    }
-
     companion object {
-
         private const val ID = "0198f2a1-7c3e-7a10-9d2b-3f4c5d6e7f80"
-        private val client = HttpClient.newHttpClient()
-        private val userService = FakeUserService()
-
-        @JvmStatic
-        @DynamicPropertySource
-        fun properties(registry: DynamicPropertyRegistry) {
-            registry.add("kachi.gateway.user-service-url", userService::url)
-        }
     }
 }

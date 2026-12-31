@@ -31,12 +31,6 @@ object UpstreamFailureResponse {
 
         return ServerResponse.status(status)
             .contentType(MediaType.APPLICATION_JSON)
-            .body(BODY)
+            .body(GatewayError.UPSTREAM_UNAVAILABLE.body)
     }
-
-    private val BODY = mapOf(
-        "success" to false,
-        "data" to null,
-        "error" to mapOf("code" to "UPSTREAM_UNAVAILABLE", "message" to "서비스가 응답하지 않습니다")
-    )
 }

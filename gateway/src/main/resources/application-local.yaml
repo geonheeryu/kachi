@@ -5,6 +5,13 @@ management:
   server:
     address: 127.0.0.1
 
+spring:
+  data:
+    redis:
+      host: localhost
+      port: 6379
+      password: ${REDIS_PASSWORD}
+
 kachi:
   gateway:
     user-service-url: ${KACHI_USER_SERVICE_BASE_URL:http://localhost:8080}

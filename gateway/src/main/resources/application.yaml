@@ -12,6 +12,17 @@ spring:
       read-timeout: 15s
       # 소셜 로그인의 redirect를 gateway가 따라가지 않고 브라우저로 넘기는 값
       redirects: dont-follow
+  data:
+    redis:
+      connect-timeout: 1s
+      # 답하지 않는 Redis를 기다리는 시간(기본값 60초)
+      timeout: 2s
+  session:
+    # user-service의 refresh token 수명(쓸 때마다 다시 세는 값)
+    timeout: 14d
+    data:
+      redis:
+        namespace: gateway:session
 
 server:
   port: 8088
@@ -29,3 +40,4 @@ management:
 kachi:
   gateway:
     user-service-url: ${KACHI_USER_SERVICE_BASE_URL:}
+    service-token: ${KACHI_SERVICE_TOKEN_GATEWAY:}

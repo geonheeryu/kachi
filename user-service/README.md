@@ -397,7 +397,7 @@ provider가 확인하지 않은 이메일로는 새로 가입할 수 없다. Nav
 
 브라우저는 gateway를 거쳐 로그인한다. 로그인 코드를 토큰으로 바꾸는 API는 위의 Internal에 있다.
 
-`/login/oauth2/code/{registrationId}` 요청에는 `X-Login-Browser-Key-Hash` header가 있어야 한다. 값은 코드를 교환할 때 `browserKey`로 보낼 난수의 SHA-256을 padding 없는 base64url로 적은 것이다. header가 없거나 형식이 틀리면 `login_failed`로 실패한다. gateway에는 이 header를 붙이는 기능이 없다.
+`/login/oauth2/code/{registrationId}` 요청에는 `X-Login-Browser-Key-Hash` header가 있어야 한다. 값은 코드를 교환할 때 `browserKey`로 보낼 난수의 SHA-256을 padding 없는 base64url로 적은 것이다. header가 없거나 형식이 틀리면 `login_failed`로 실패한다. gateway가 이 header를 붙인다.
 
 실패하면 `/login/callback`에 `code` 대신 `error`로 사유를 보낸다.
 
