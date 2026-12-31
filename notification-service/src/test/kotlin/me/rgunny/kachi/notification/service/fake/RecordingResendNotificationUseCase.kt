@@ -1,5 +1,6 @@
 package me.rgunny.kachi.notification.service.fake
 
+import java.util.UUID
 import me.rgunny.kachi.notification.application.port.inbound.admin.ResendNotificationUseCase
 import me.rgunny.kachi.notification.application.port.inbound.admin.model.ResendNotificationCommand
 import me.rgunny.kachi.notification.application.port.inbound.admin.model.ResendNotificationResult
@@ -16,5 +17,9 @@ class RecordingResendNotificationUseCase : ResendNotificationUseCase {
         commands += command
         failure?.let { throw it }
         return requireNotNull(result)
+    }
+
+    override suspend fun resend(command: ResendNotificationCommand, adminId: UUID): ResendNotificationResult {
+        throw UnsupportedOperationException("controller does not record operations")
     }
 }
