@@ -181,9 +181,9 @@ class KachiInfrastructure : AutoCloseable {
         private const val EXPORTER_SCRIPT_PATH = "/docker-entrypoint-initdb.d/exporter-account.sh"
         private const val REDIS_SCRIPT_PATH = "/usr/local/bin/start-with-accounts.sh"
         private val EXPIRE_ACCESS_TOKEN_SCRIPT = """
-            local tokens = redis.call('HGET', KEYS[1], 'sessionAttr:loginTokens')
-            local expired, replaced = string.gsub(tokens, '\n[^\n]+\n', '\n1970-01-01T00:00:00Z\n')
-            redis.call('HSET', KEYS[1], 'sessionAttr:loginTokens', expired)
+            local login = redis.call('HGET', KEYS[1], 'sessionAttr:userLogin')
+            local expired, replaced = string.gsub(login, '\n[^\n]+\n', '\n1970-01-01T00:00:00Z\n')
+            redis.call('HSET', KEYS[1], 'sessionAttr:userLogin', expired)
             return replaced
         """.trimIndent()
     }

@@ -141,7 +141,7 @@ class LoginSessionIntegrationTest : GatewayIntegrationTest() {
 
         val values = redis.template.opsForHash<String, String>().entries(key)
         assertEquals(
-            setOf("creationTime", "lastAccessedTime", "maxInactiveInterval", "sessionAttr:loginTokens", "sessionAttr:csrfToken"),
+            setOf("creationTime", "lastAccessedTime", "maxInactiveInterval", "sessionAttr:userLogin", "sessionAttr:csrfToken"),
             values.keys
         )
         assertTrue(values.values.all { it.first() in "sli" })

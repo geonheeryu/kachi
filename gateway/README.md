@@ -41,7 +41,7 @@
 
 ## 토큰 재발급
 
-access token이 끝나기 전에 refresh token으로 새 토큰을 받아 세션에 저장한다. user-service가 refresh token을 거절하면 세션을 지우고 401 `LOGIN_REQUIRED`로 답한다. 다른 브라우저에서 탈퇴한 사용자의 세션도 이때 지워진다.
+access token이 끝나기 전에 refresh token으로 새 토큰을 받아 세션에 저장한다. user-service가 refresh token을 거절하면 세션을 지우고 401 `LOGIN_REQUIRED`로 답한다. 다른 브라우저에서 탈퇴한 사용자의 세션도 이때 지워진다. 로그인한 지 30일이 된 세션도 쓰고 있더라도 지우고 401 `LOGIN_REQUIRED`로 답한다.
 
 ## gateway의 오류 응답
 

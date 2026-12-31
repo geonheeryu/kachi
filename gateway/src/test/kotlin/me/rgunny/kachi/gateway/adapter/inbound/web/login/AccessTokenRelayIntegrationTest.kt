@@ -6,7 +6,7 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
-import me.rgunny.kachi.gateway.fixture.LoginTokensFixture
+import me.rgunny.kachi.gateway.fixture.UserLoginFixture
 import me.rgunny.kachi.gateway.support.GatewayIntegrationTest
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
@@ -64,8 +64,23 @@ class AccessTokenRelayIntegrationTest : GatewayIntegrationTest() {
         assertTrue("Max-Age=0" in setCookie(response, SESSION_COOKIE))
         assertTrue(userService.received.isEmpty())
 
-        clock.now = LoginTokensFixture.NOW
+        clock.now = UserLoginFixture.NOW
         assertEquals(401, send("GET", "/api/v1/me", headers).statusCode())
+    }
+
+    @Test
+    fun `로그인한 지 30일이 된 세션은 지우고 401로 답한다`() {
+        val headers = loggedInHeaders()
+        userService.clearAuthReceived()
+        clock.now = UserLoginFixture.NOW + Duration.ofDays(30)
+
+        val response = send("GET", "/api/v1/me", headers)
+
+        assertEquals(401, response.statusCode())
+        assertTrue("LOGIN_REQUIRED" in response.body())
+        assertTrue("Max-Age=0" in setCookie(response, SESSION_COOKIE))
+        assertEquals(listOf("refresh-1"), revokedTokens())
+        assertTrue(userService.received.isEmpty())
     }
 
     @ParameterizedTest
@@ -133,14 +148,14 @@ class AccessTokenRelayIntegrationTest : GatewayIntegrationTest() {
 
     private fun expiredLogin(): Map<String, String> {
         val headers = loggedInHeaders()
-        clock.now = LoginTokensFixture.EXPIRES_AT
+        clock.now = UserLoginFixture.EXPIRES_AT
         userService.clearAuthReceived()
 
         return headers
     }
 
     private fun issueNext() {
-        userService.issueNext("access-2", LoginTokensFixture.EXPIRES_AT + Duration.ofMinutes(15), "refresh-2")
+        userService.issueNext("access-2", UserLoginFixture.EXPIRES_AT + Duration.ofMinutes(15), "refresh-2")
     }
 
     private fun holdAuthResponse(): CountDownLatch {
