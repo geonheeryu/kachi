@@ -33,12 +33,20 @@ data class StoryEventConsumerProperties(
 
     data class Topics(
         val storyArticleAttached: String,
-        val storyMerged: String
+        val storyMerged: String,
+        val storySplit: String,
+        val storySplitRejected: String
     ) {
         init {
             require(storyArticleAttached.isNotBlank()) { "story-article-attached topic은 비어 있을 수 없습니다" }
             require(storyMerged.isNotBlank()) { "story-merged topic은 비어 있을 수 없습니다" }
+            require(storySplit.isNotBlank()) { "story-split topic은 비어 있을 수 없습니다" }
+            require(storySplitRejected.isNotBlank()) { "story-split-rejected topic은 비어 있을 수 없습니다" }
         }
+
+        /** 이 consumer가 읽는 topic 전부. */
+        val all: Set<String>
+            get() = setOf(storyArticleAttached, storyMerged, storySplit, storySplitRejected)
     }
 
     data class Dlt(

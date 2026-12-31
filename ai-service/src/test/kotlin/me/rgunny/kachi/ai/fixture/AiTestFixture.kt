@@ -16,6 +16,7 @@ import me.rgunny.kachi.ai.application.port.outbound.llm.model.LlmHold
 import me.rgunny.kachi.ai.application.port.outbound.llm.model.LlmProbeResult
 import me.rgunny.kachi.ai.adapter.outbound.llm.LlmHoldSettings
 import me.rgunny.kachi.ai.config.LlmProperties
+import me.rgunny.kachi.ai.config.StoryEventConsumerProperties
 import me.rgunny.kachi.ai.domain.keyword.AiKeyword
 import me.rgunny.kachi.ai.domain.keyword.ExpandedKeyword
 import me.rgunny.kachi.ai.domain.keyword.KeywordExpansion
@@ -212,20 +213,26 @@ object AiTestFixture {
     const val EVENT_TOPIC_STORY_SPLIT_REQUESTED: String = "ai.story.split-requested"
     const val EVENT_TOPIC_STORY_QUARANTINED: String = "ai.story.quarantined"
     const val EVENT_TOPIC_STORY_ARTICLE_ATTACHED: String = "story.article.attached"
+    const val EVENT_TOPIC_STORY_ARTICLES_EXCLUDED: String = "ai.story.articles-excluded"
     const val EVENT_TOPIC_STORY_MERGED: String = "story.merged"
+    const val EVENT_TOPIC_STORY_SPLIT: String = "story.split"
+    const val EVENT_TOPIC_STORY_SPLIT_REJECTED: String = "story.split-rejected"
+    const val SPLIT_REQUEST_ID: String = "split:018f0000-0000-7000-8000-0000000000aa:1"
 
     fun eventsProperties(
         enabled: Boolean = true,
         summaryCreatedTopic: String = EVENT_TOPIC_SUMMARY_CREATED,
         storySplitRequestedTopic: String = EVENT_TOPIC_STORY_SPLIT_REQUESTED,
-        storyQuarantinedTopic: String = EVENT_TOPIC_STORY_QUARANTINED
+        storyQuarantinedTopic: String = EVENT_TOPIC_STORY_QUARANTINED,
+        storyArticlesExcludedTopic: String = EVENT_TOPIC_STORY_ARTICLES_EXCLUDED
     ): AiEventsProperties {
         return AiEventsProperties(
             enabled = enabled,
             topics = AiEventsProperties.Topics(
                 summaryCreated = summaryCreatedTopic,
                 storySplitRequested = storySplitRequestedTopic,
-                storyQuarantined = storyQuarantinedTopic
+                storyQuarantined = storyQuarantinedTopic,
+                storyArticlesExcluded = storyArticlesExcludedTopic
             )
         )
     }
@@ -538,6 +545,20 @@ object AiTestFixture {
 
         return AiStory.open(storyId = storyId, snapshot = snapshot, now = now)
             .accept(snapshot = snapshot, attachedAt = attachedAt, schedule = SCHEDULE, now = now)
+    }
+
+    /** story 이벤트를 읽는 topic 넷. */
+    fun consumerTopics(
+        storyArticleAttached: String = EVENT_TOPIC_STORY_ARTICLE_ATTACHED,
+        storySplit: String = EVENT_TOPIC_STORY_SPLIT,
+        storySplitRejected: String = EVENT_TOPIC_STORY_SPLIT_REJECTED
+    ): StoryEventConsumerProperties.Topics {
+        return StoryEventConsumerProperties.Topics(
+            storyArticleAttached = storyArticleAttached,
+            storyMerged = EVENT_TOPIC_STORY_MERGED,
+            storySplit = storySplit,
+            storySplitRejected = storySplitRejected
+        )
     }
 
     fun storyArticle(

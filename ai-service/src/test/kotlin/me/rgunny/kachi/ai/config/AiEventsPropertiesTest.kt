@@ -18,6 +18,7 @@ class AiEventsPropertiesTest {
         assertFailsWith<IllegalArgumentException> { AiTestFixture.eventsProperties(summaryCreatedTopic = " ") }
         assertFailsWith<IllegalArgumentException> { AiTestFixture.eventsProperties(storySplitRequestedTopic = " ") }
         assertFailsWith<IllegalArgumentException> { AiTestFixture.eventsProperties(storyQuarantinedTopic = "") }
+        assertFailsWith<IllegalArgumentException> { AiTestFixture.eventsProperties(storyArticlesExcludedTopic = "") }
     }
 
     @ParameterizedTest
@@ -30,6 +31,7 @@ class AiEventsPropertiesTest {
             AiOutboxEventType.SUMMARY_CREATED -> AiTestFixture.EVENT_TOPIC_SUMMARY_CREATED
             AiOutboxEventType.STORY_SPLIT_REQUESTED -> AiTestFixture.EVENT_TOPIC_STORY_SPLIT_REQUESTED
             AiOutboxEventType.STORY_QUARANTINED -> AiTestFixture.EVENT_TOPIC_STORY_QUARANTINED
+            AiOutboxEventType.STORY_ARTICLES_EXCLUDED -> AiTestFixture.EVENT_TOPIC_STORY_ARTICLES_EXCLUDED
         }
         assertEquals(expected, properties.topicOf(eventType))
     }

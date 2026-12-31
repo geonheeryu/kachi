@@ -7,6 +7,9 @@ import me.rgunny.kachi.ai.fixture.AiTestFixture
 import me.rgunny.kachi.story.contract.StoryArticleAttachedEvent
 import me.rgunny.kachi.story.contract.StoryArticleSource
 import me.rgunny.kachi.story.contract.StoryMergedEvent
+import me.rgunny.kachi.story.contract.StorySplitEvent
+import me.rgunny.kachi.story.contract.StorySplitRejectedEvent
+import me.rgunny.kachi.story.contract.StorySplitRejectionReason
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
@@ -33,6 +36,31 @@ class StoryEventMapperTest {
             storyKeywords = listOf("NVIDIA", "GPU"),
             storyArticleCount = 2,
             attachedAt = AiTestFixture.NOW
+        )
+    }
+
+    private fun splitEvent(): StorySplitEvent {
+        return StorySplitEvent(
+            storyId = AiTestFixture.STORY_ID.value.toString(),
+            newStoryId = AiTestFixture.OTHER_STORY_ID.value.toString(),
+            newsIds = listOf(AiTestFixture.NEWS_ID.toString()),
+            storyVersion = 4,
+            storyKeywords = listOf("NVIDIA"),
+            storyArticleCount = 3,
+            newStoryVersion = 0,
+            newStoryKeywords = listOf("GPU"),
+            newStoryArticleCount = 1,
+            splitAt = AiTestFixture.NOW
+        )
+    }
+
+    private fun splitRejectedEvent(): StorySplitRejectedEvent {
+        return StorySplitRejectedEvent(
+            requestId = AiTestFixture.SPLIT_REQUEST_ID,
+            storyId = AiTestFixture.STORY_ID.value.toString(),
+            newsIds = listOf(AiTestFixture.NEWS_ID.toString()),
+            reason = StorySplitRejectionReason.TOO_SIMILAR,
+            rejectedAt = AiTestFixture.NOW
         )
     }
 
@@ -79,6 +107,31 @@ class StoryEventMapperTest {
     }
 
     @Test
+    @DisplayName("분리 이벤트를 두 story의 스냅샷이 든 명령으로 옮긴다")
+    fun mapSplitEvent() {
+        val command = StoryEventMapper.toSplitCommand(splitEvent())
+
+        assertEquals(AiTestFixture.STORY_ID, command.storyId)
+        assertEquals(AiTestFixture.OTHER_STORY_ID, command.newStoryId)
+        assertEquals(listOf(AiTestFixture.NEWS_ID), command.newsIds)
+        assertEquals(AiTestFixture.storySnapshot(4, listOf("NVIDIA"), 3), command.snapshot)
+        assertEquals(AiTestFixture.storySnapshot(0, listOf("GPU"), 1), command.newSnapshot)
+        assertEquals(AiTestFixture.NOW, command.splitAt)
+    }
+
+    @ParameterizedTest
+    @EnumSource(StorySplitRejectionReason::class)
+    @DisplayName("계약의 거절 사유는 값마다 이름으로 짝지어진다")
+    fun mapEveryRejectionReason(reason: StorySplitRejectionReason) {
+        val command = StoryEventMapper.toRejectCommand(splitRejectedEvent().copy(reason = reason))
+
+        assertEquals(reason.name, command.reason.name)
+        assertEquals(AiTestFixture.STORY_ID, command.storyId)
+        assertEquals(AiTestFixture.SPLIT_REQUEST_ID, command.requestId)
+        assertEquals(listOf(AiTestFixture.NEWS_ID), command.newsIds)
+    }
+
+    @Test
     @DisplayName("모르는 schemaVersion은 거부한다")
     fun rejectUnknownSchemaVersion() {
         assertFailsWith<IllegalArgumentException> {
@@ -96,6 +149,15 @@ class StoryEventMapperTest {
                     mergedAt = AiTestFixture.NOW
                 )
             )
+        }
+    }
+
+    @Test
+    @DisplayName("분리와 거절도 모르는 schemaVersion은 거부한다")
+    fun rejectUnknownSplitSchemaVersion() {
+        assertFailsWith<IllegalArgumentException> { StoryEventMapper.toSplitCommand(splitEvent().copy(schemaVersion = 9)) }
+        assertFailsWith<IllegalArgumentException> {
+            StoryEventMapper.toRejectCommand(splitRejectedEvent().copy(schemaVersion = 9))
         }
     }
 

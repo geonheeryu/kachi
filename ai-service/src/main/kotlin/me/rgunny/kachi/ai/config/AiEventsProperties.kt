@@ -21,12 +21,14 @@ data class AiEventsProperties(
     data class Topics(
         val summaryCreated: String,
         val storySplitRequested: String,
-        val storyQuarantined: String
+        val storyQuarantined: String,
+        val storyArticlesExcluded: String
     ) {
         init {
             require(summaryCreated.isNotBlank()) { "summary-created topic은 비어 있을 수 없습니다" }
             require(storySplitRequested.isNotBlank()) { "story-split-requested topic은 비어 있을 수 없습니다" }
             require(storyQuarantined.isNotBlank()) { "story-quarantined topic은 비어 있을 수 없습니다" }
+            require(storyArticlesExcluded.isNotBlank()) { "story-articles-excluded topic은 비어 있을 수 없습니다" }
         }
     }
 
@@ -35,6 +37,7 @@ data class AiEventsProperties(
             AiOutboxEventType.SUMMARY_CREATED -> topics.summaryCreated
             AiOutboxEventType.STORY_SPLIT_REQUESTED -> topics.storySplitRequested
             AiOutboxEventType.STORY_QUARANTINED -> topics.storyQuarantined
+            AiOutboxEventType.STORY_ARTICLES_EXCLUDED -> topics.storyArticlesExcluded
         }
     }
 }

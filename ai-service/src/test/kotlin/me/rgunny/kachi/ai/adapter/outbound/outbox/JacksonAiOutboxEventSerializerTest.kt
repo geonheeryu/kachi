@@ -1,6 +1,7 @@
 package me.rgunny.kachi.ai.adapter.outbound.outbox
 
 import java.util.UUID
+import me.rgunny.kachi.ai.application.port.outbound.outbox.model.StoryArticlesExcludedEvent
 import me.rgunny.kachi.ai.application.port.outbound.outbox.model.StoryQuarantinedEvent
 import me.rgunny.kachi.ai.application.port.outbound.outbox.model.StorySplitRequestedEvent
 import me.rgunny.kachi.ai.application.port.outbound.outbox.model.StorySummaryCreatedEvent
@@ -71,6 +72,31 @@ class JacksonAiOutboxEventSerializerTest {
         assertEquals(AiTestFixture.STORY_ID.value.toString(), payload["storyId"])
         assertEquals(listOf(AiTestFixture.NEWS_ID.toString()), payload["newsIds"])
         assertEquals("2026-06-03T00:00:00Z", payload["requestedAt"])
+    }
+
+    @Test
+    @DisplayName("기사 제외 이벤트를 schemaVersion 1 계약대로 직렬화한다")
+    fun serializeStoryArticlesExcluded() {
+        val excluded = AiTestFixture.storyArticle().exclude(AiTestFixture.articleExclusion())
+        val event = StoryArticlesExcludedEvent.from(
+            story = AiTestFixture.aiStory(),
+            cutSeq = 7,
+            articles = listOf(excluded),
+            occurredAt = AiTestFixture.NOW
+        )
+
+        val payload = parse(serializer.serialize(event))
+
+        assertEquals(setOf("schemaVersion", "storyId", "cutSeq", "keywords", "articles", "pendingArticleCount",
+            "occurredAt"), payload.keys)
+        assertEquals(StoryArticlesExcludedEvent.SCHEMA_VERSION, payload["schemaVersion"])
+        assertEquals(AiTestFixture.STORY_ID.value.toString(), payload["storyId"])
+        assertEquals(7, payload["cutSeq"])
+        assertEquals(1, payload["pendingArticleCount"])
+        assertEquals("2026-06-03T00:00:00Z", payload["occurredAt"])
+        val article = (payload["articles"] as List<*>).single() as Map<*, *>
+        assertEquals(excluded.newsId.toString(), article["newsId"])
+        assertEquals("INPUT_FAILURE", article["reason"])
     }
 
     @Test

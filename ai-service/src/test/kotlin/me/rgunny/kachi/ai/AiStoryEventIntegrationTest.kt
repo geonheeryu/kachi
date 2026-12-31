@@ -23,6 +23,7 @@ import me.rgunny.kachi.ai.contract.AiSummaryCreatedEvent
 import me.rgunny.kachi.ai.domain.llm.LlmModel
 import me.rgunny.kachi.ai.domain.outbox.AiOutboxClaim
 import me.rgunny.kachi.ai.domain.outbox.AiOutboxStatus
+import me.rgunny.kachi.ai.domain.story.AiStoryArticleStatus
 import me.rgunny.kachi.ai.domain.story.StoryId
 import me.rgunny.kachi.ai.fixture.AiTestFixture
 import me.rgunny.kachi.ai.support.AiOutboxCollection
@@ -30,6 +31,9 @@ import me.rgunny.kachi.ai.support.TestLlmServer
 import me.rgunny.kachi.story.contract.StoryArticleAttachedEvent
 import me.rgunny.kachi.story.contract.StoryArticleSource
 import me.rgunny.kachi.story.contract.StoryMergedEvent
+import me.rgunny.kachi.story.contract.StorySplitEvent
+import me.rgunny.kachi.story.contract.StorySplitRejectedEvent
+import me.rgunny.kachi.story.contract.StorySplitRejectionReason
 import org.apache.kafka.clients.consumer.ConsumerConfig
 import org.apache.kafka.clients.consumer.ConsumerRecord
 import org.apache.kafka.clients.consumer.KafkaConsumer
@@ -42,6 +46,8 @@ import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.context.annotation.Import
 import org.springframework.data.mongodb.core.ReactiveMongoTemplate
+import org.springframework.data.mongodb.core.query.Criteria
+import org.springframework.data.mongodb.core.query.Query
 import org.springframework.kafka.core.KafkaTemplate
 import org.springframework.test.context.ActiveProfiles
 import org.springframework.test.context.DynamicPropertyRegistry
@@ -228,6 +234,56 @@ class AiStoryEventIntegrationTest {
     }
 
     @Test
+    @DisplayName("분리 이벤트는 기사를 새 story로 옮기고 거절 이벤트는 기다리던 기사를 새 번호로 되돌린다")
+    fun applySplitAndRejection() = runBlocking {
+        val origin = UUID.randomUUID()
+        val newStory = UUID.randomUUID()
+        publishAttached(origin, count = 3, keywords = listOf("nvidia"))
+        awaitCondition("기사 3건 소비") { articlesOf(origin).size == 3 }
+        val (split, waiting) = articlesOf(origin).sortedBy { it.seq }
+        val requestId = "split:$origin:${waiting.seq}"
+        mongoTemplate.save(
+            AiStoryArticleMongoDocument.fromDomain(waiting.toDomain().awaitSplit(requestId, AiTestFixture.NOW))
+        ).block()
+
+        send(
+            AiTestFixture.EVENT_TOPIC_STORY_SPLIT,
+            origin,
+            StorySplitEvent(
+                storyId = origin.toString(),
+                newStoryId = newStory.toString(),
+                newsIds = listOf(split.id.toString()),
+                storyVersion = 9,
+                storyKeywords = listOf("nvidia"),
+                storyArticleCount = 2,
+                newStoryVersion = 0,
+                newStoryKeywords = listOf("gpu"),
+                newStoryArticleCount = 1,
+                splitAt = AiTestFixture.NOW
+            )
+        )
+        send(
+            AiTestFixture.EVENT_TOPIC_STORY_SPLIT_REJECTED,
+            origin,
+            StorySplitRejectedEvent(
+                requestId = requestId,
+                storyId = origin.toString(),
+                newsIds = listOf(waiting.id.toString()),
+                reason = StorySplitRejectionReason.TOO_SIMILAR,
+                rejectedAt = AiTestFixture.NOW
+            )
+        )
+
+        awaitCondition("분리와 거절 반영") {
+            articlesOf(newStory).size == 1 && articlesOf(origin).none { it.status == AiStoryArticleStatus.SPLIT_PENDING }
+        }
+        assertEquals(split.id, articlesOf(newStory).single().id)
+        assertEquals(listOf("gpu"), storyOf(newStory)?.keywords)
+        assertEquals(4, articlesOf(origin).single { it.id == waiting.id }.seq)
+        assertEquals(9, storyOf(origin)?.sourceVersion)
+    }
+
+    @Test
     @DisplayName("계약에 맞지 않는 메시지는 재시도 없이 DLT로 가고 DLT 수가 1 오른다")
     fun sendInvalidMessageToDlt() = runBlocking {
         val key = UUID.randomUUID().toString()
@@ -268,6 +324,16 @@ class AiStoryEventIntegrationTest {
                 jsonMapper.writeValueAsString(event)
             ).get()
         }
+    }
+
+    private fun send(topic: String, key: UUID, event: Any) {
+        kafkaTemplate.send(topic, key.toString(), jsonMapper.writeValueAsString(event)).get()
+    }
+
+    private fun articlesOf(storyId: UUID): List<AiStoryArticleMongoDocument> {
+        val query = Query(Criteria.where("storyId").`is`(storyId))
+
+        return mongoTemplate.find(query, AiStoryArticleMongoDocument::class.java).collectList().block()!!
     }
 
     private fun dltCount(): Double {

@@ -2,6 +2,7 @@ package me.rgunny.kachi.ai.config
 
 import java.time.Duration
 import kotlin.test.assertFailsWith
+import me.rgunny.kachi.ai.fixture.AiTestFixture
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
 
@@ -23,10 +24,7 @@ class StoryEventConsumerPropertiesTest {
             autoOffsetReset = "earliest",
             concurrency = concurrency,
             maxPollRecords = maxPollRecords,
-            topics = StoryEventConsumerProperties.Topics(
-                storyArticleAttached = attachedTopic,
-                storyMerged = "story.merged"
-            ),
+            topics = AiTestFixture.consumerTopics(storyArticleAttached = attachedTopic),
             dlt = StoryEventConsumerProperties.Dlt(topic = dltTopic),
             retry = StoryEventConsumerProperties.Retry(
                 initialBackoff = initialBackoff,

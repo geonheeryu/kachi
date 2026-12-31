@@ -23,16 +23,22 @@ class AiStoryArticle private constructor(
     val collectedAt: Instant,
     val attachedAt: Instant,
     val status: AiStoryArticleStatus,
-    val exclusion: ArticleExclusion?
+    val exclusion: ArticleExclusion?,
+    val split: ArticleSplit
 ) {
     init {
         require((status == AiStoryArticleStatus.EXCLUDED) == (exclusion != null)) {
             "제외 상태와 제외 기록이 맞지 않습니다: $newsId ($status)"
         }
+        require(awaitingSplit == split.awaiting) { "분리 대기 상태와 분리 기록이 맞지 않습니다: $newsId ($status)" }
     }
 
     val titleKey: StoryTitleKey
         get() = StoryTitleKey.of(title)
+
+    /** 분리 요청의 응답을 기다리는지. */
+    val awaitingSplit: Boolean
+        get() = status == AiStoryArticleStatus.SPLIT_PENDING
 
     /**
      * 같은 제목이 이미 있는 기사로 표시한 사본을 만드는 함수.
@@ -40,7 +46,7 @@ class AiStoryArticle private constructor(
     fun markRepeated(): AiStoryArticle {
         requireActive()
 
-        return copy(status = AiStoryArticleStatus.REPEATED, exclusion = null)
+        return copy(status = AiStoryArticleStatus.REPEATED)
     }
 
     /**
@@ -52,11 +58,54 @@ class AiStoryArticle private constructor(
         return copy(status = AiStoryArticleStatus.EXCLUDED, exclusion = exclusion)
     }
 
+    /**
+     * 분리 요청 [requestId]의 응답을 기다리는 사본을 만드는 함수.
+     */
+    fun awaitSplit(requestId: String, now: Instant): AiStoryArticle {
+        requireActive()
+
+        return copy(status = AiStoryArticleStatus.SPLIT_PENDING, split = split.request(requestId, now))
+    }
+
+    /**
+     * [splitAt]의 분리로 [storyId]에 옮긴 사본을 만드는 함수.
+     *
+     * 응답을 기다리던 기사는 요약할 기사로 돌아간다.
+     */
+    fun moveBySplit(storyId: StoryId, seq: Long, splitAt: Instant): AiStoryArticle {
+        return copy(
+            storyId = storyId,
+            seq = seq,
+            status = if (awaitingSplit) AiStoryArticleStatus.ACTIVE else status,
+            split = ArticleSplit.moved(splitAt)
+        )
+    }
+
+    /**
+     * 분리가 거절되어 [seq]의 요약할 기사로 돌아온 사본을 만드는 함수.
+     */
+    fun returnFromSplit(seq: Long, reason: SplitRejectionReason): AiStoryArticle {
+        check(awaitingSplit) { "분리 응답을 기다리지 않는 기사입니다: $newsId ($status)" }
+
+        return copy(seq = seq, status = AiStoryArticleStatus.ACTIVE, split = split.reject(reason))
+    }
+
+    /**
+     * 병합으로 [storyId]에 옮긴 사본을 만드는 함수.
+     */
+    fun moveByMerge(storyId: StoryId, seq: Long): AiStoryArticle = copy(storyId = storyId, seq = seq)
+
     private fun requireActive() {
         check(status == AiStoryArticleStatus.ACTIVE) { "요약에 싣는 기사만 요약에서 뺄 수 있습니다: $newsId ($status)" }
     }
 
-    private fun copy(status: AiStoryArticleStatus, exclusion: ArticleExclusion?): AiStoryArticle {
+    private fun copy(
+        storyId: StoryId = this.storyId,
+        seq: Long = this.seq,
+        status: AiStoryArticleStatus = this.status,
+        exclusion: ArticleExclusion? = this.exclusion,
+        split: ArticleSplit = this.split
+    ): AiStoryArticle {
         return AiStoryArticle(
             newsId = newsId,
             storyId = storyId,
@@ -69,7 +118,8 @@ class AiStoryArticle private constructor(
             collectedAt = collectedAt,
             attachedAt = attachedAt,
             status = status,
-            exclusion = exclusion
+            exclusion = exclusion,
+            split = split
         )
     }
 
@@ -105,7 +155,8 @@ class AiStoryArticle private constructor(
                 collectedAt = collectedAt,
                 attachedAt = attachedAt,
                 status = AiStoryArticleStatus.ACTIVE,
-                exclusion = null
+                exclusion = null,
+                split = ArticleSplit.NONE
             )
         }
 
@@ -121,7 +172,8 @@ class AiStoryArticle private constructor(
             collectedAt: Instant,
             attachedAt: Instant,
             status: AiStoryArticleStatus,
-            exclusion: ArticleExclusion?
+            exclusion: ArticleExclusion?,
+            split: ArticleSplit
         ): AiStoryArticle {
             return AiStoryArticle(
                 newsId = newsId,
@@ -135,7 +187,8 @@ class AiStoryArticle private constructor(
                 collectedAt = collectedAt,
                 attachedAt = attachedAt,
                 status = status,
-                exclusion = exclusion
+                exclusion = exclusion,
+                split = split
             )
         }
     }

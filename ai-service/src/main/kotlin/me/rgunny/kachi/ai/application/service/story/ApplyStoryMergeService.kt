@@ -2,11 +2,17 @@ package me.rgunny.kachi.ai.application.service.story
 
 import java.time.Clock
 import java.time.Instant
+import me.rgunny.kachi.ai.application.exception.StoryMergeCycleException
 import me.rgunny.kachi.ai.application.exception.StoryRecordConflictException
 import me.rgunny.kachi.ai.application.port.inbound.story.ApplyStoryMergeUseCase
 import me.rgunny.kachi.ai.application.port.inbound.story.model.ApplyStoryMergeCommand
 import me.rgunny.kachi.ai.application.port.inbound.story.model.ApplyStoryMergeResult
+import me.rgunny.kachi.ai.application.port.outbound.quarantine.StoryQuarantinePersistencePort
+import me.rgunny.kachi.ai.application.port.outbound.story.AiStoryArticlePersistencePort
 import me.rgunny.kachi.ai.application.port.outbound.story.AiStoryPersistencePort
+import me.rgunny.kachi.ai.application.port.outbound.story.model.StoryArticleChange
+import me.rgunny.kachi.ai.application.port.outbound.story.model.StoryChange
+import me.rgunny.kachi.ai.application.port.outbound.story.model.StoryMerge
 import me.rgunny.kachi.ai.domain.story.AiStory
 import me.rgunny.kachi.ai.domain.story.StoryId
 import me.rgunny.kachi.ai.domain.story.StorySnapshot
@@ -20,6 +26,10 @@ import org.springframework.stereotype.Service
 @Service
 class ApplyStoryMergeService(
     private val aiStoryPersistencePort: AiStoryPersistencePort,
+    private val aiStoryArticlePersistencePort: AiStoryArticlePersistencePort,
+    private val storyQuarantinePersistencePort: StoryQuarantinePersistencePort,
+    private val mergedStoryResolver: MergedStoryResolver,
+    private val excludedArticleNotifier: ExcludedArticleNotifier,
     private val schedule: SummarySchedulePolicy,
     private val clock: Clock
 ) : ApplyStoryMergeUseCase {
@@ -42,18 +52,7 @@ class ApplyStoryMergeService(
             val applied = if (absorbed == null) {
                 trackMerged(command.mergedStoryId, absorbing, snapshot, now)
             } else {
-                aiStoryPersistencePort.merge(
-                    absorbed = absorbed.mergeInto(target = absorbing.storyId, now = now),
-                    expectedAbsorbedVersion = absorbed.version,
-                    absorbing = absorbing.absorb(
-                        absorbed = absorbed,
-                        snapshot = snapshot,
-                        schedule = schedule,
-                        now = now
-                    ),
-                    expectedAbsorbingVersion = absorbing.version,
-                    seqOffset = absorbing.seqOffsetOf(absorbed)
-                )
+                merge(absorbed, absorbing, snapshot, now)
             }
             if (!applied) {
                 return@repeat
@@ -80,19 +79,62 @@ class ApplyStoryMergeService(
      * 흡수한 story를 처음 보면 스냅샷으로 연다.
      */
     private suspend fun resolveAbsorbing(command: ApplyStoryMergeCommand, now: Instant): AiStory {
-        var current = aiStoryPersistencePort.findByStoryId(command.storyId)
+        val absorbing = mergedStoryResolver.resolve(command.storyId)
             ?: aiStoryPersistencePort.save(
                 AiStory.open(storyId = command.storyId, snapshot = command.snapshot, now = now)
             )
-        val visited = mutableSetOf(command.mergedStoryId, command.storyId)
-
-        while (true) {
-            val next = current.mergedInto ?: return current
-            check(visited.add(next)) { "story 흡수 체인에 순환이 있습니다: ${next.value}" }
-            current = checkNotNull(aiStoryPersistencePort.findByStoryId(next)) {
-                "흡수 체인의 story 상태가 없습니다: ${next.value}"
-            }
+        if (absorbing.storyId == command.mergedStoryId) {
+            throw StoryMergeCycleException(command.mergedStoryId)
         }
+
+        return absorbing
+    }
+
+    /**
+     * 흡수된 story의 기사를 옮기고, 그 story의 격리 기록과 알리지 않은 제외 기사를 함께 정리하는 함수.
+     *
+     * 흡수된 story는 라운드를 다시 열지 않아 제외한 기사를 알릴 다른 시점이 없다.
+     */
+    private suspend fun merge(
+        absorbed: AiStory,
+        absorbing: AiStory,
+        snapshot: StorySnapshot?,
+        now: Instant
+    ): Boolean {
+        val quarantine = if (absorbed.quarantined) storyQuarantinePersistencePort.findLatest(absorbed.storyId) else null
+        // 두 조회 사이에 격리가 닫히거나 새로 생긴 경우
+        if (quarantine?.quarantinedAt != absorbed.quarantinedAt) {
+            return false
+        }
+        val closed = absorbed.mergeInto(target = absorbing.storyId, now = now)
+        val firstSplitPendingSeq = absorbing.lastSeqAfterPendingOf(absorbed) + 1
+        val splitPendings = aiStoryArticlePersistencePort.findSplitPending(absorbed.storyId)
+            .mapIndexed { index, article ->
+                StoryArticleChange(
+                    before = article,
+                    after = article.moveByMerge(absorbing.storyId, firstSplitPendingSeq + index)
+                )
+            }
+
+        return aiStoryPersistencePort.merge(
+            StoryMerge(
+                absorbed = StoryChange(story = closed, expectedVersion = absorbed.version),
+                absorbing = StoryChange(
+                    story = absorbing.absorb(
+                        absorbed = absorbed,
+                        splitPendingCount = splitPendings.size,
+                        snapshot = snapshot,
+                        schedule = schedule,
+                        now = now
+                    ),
+                    expectedVersion = absorbing.version
+                ),
+                seqOffset = absorbing.seqOffsetOf(absorbed),
+                splitPendings = splitPendings,
+                closedQuarantine = quarantine?.closeByMerge(now),
+                exclusionNotice = excludedArticleNotifier.noticeOf(closed, absorbed.unnotifiedExclusions, now)
+            )
+        )
     }
 
     /**
@@ -108,7 +150,13 @@ class ApplyStoryMergeService(
     ): Boolean {
         val placeholder = AiStory.trackMerged(storyId = mergedStoryId, mergedInto = absorbing.storyId, now = now)
         val updated = aiStoryPersistencePort.update(
-            story = absorbing.absorb(absorbed = placeholder, snapshot = snapshot, schedule = schedule, now = now),
+            story = absorbing.absorb(
+                absorbed = placeholder,
+                splitPendingCount = 0,
+                snapshot = snapshot,
+                schedule = schedule,
+                now = now
+            ),
             expectedVersion = absorbing.version
         )
         if (updated) {

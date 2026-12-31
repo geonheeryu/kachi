@@ -11,6 +11,14 @@ import kotlinx.coroutines.runBlocking
 import me.rgunny.kachi.ai.adapter.outbound.persistence.PersistenceAdapterIntegrationTest
 import me.rgunny.kachi.ai.application.port.outbound.story.model.RecordStoryArticleOutcome
 import me.rgunny.kachi.ai.domain.keyword.AiKeyword
+import me.rgunny.kachi.ai.adapter.outbound.persistence.outbox.AiOutboxMongoDocument
+import me.rgunny.kachi.ai.adapter.outbound.persistence.quarantine.StoryQuarantineMongoDocument
+import me.rgunny.kachi.ai.application.port.outbound.story.model.StoryArticleChange
+import me.rgunny.kachi.ai.application.port.outbound.story.model.StoryArticleChanges
+import me.rgunny.kachi.ai.application.port.outbound.story.model.StoryChange
+import me.rgunny.kachi.ai.application.port.outbound.story.model.StoryMerge
+import me.rgunny.kachi.ai.domain.outbox.AiOutbox
+import me.rgunny.kachi.ai.domain.quarantine.StoryQuarantine
 import me.rgunny.kachi.ai.domain.story.AiStory
 import me.rgunny.kachi.ai.domain.story.AiStoryArticle
 import me.rgunny.kachi.ai.domain.story.AiStoryArticleStatus
@@ -46,6 +54,8 @@ class AiStoryPersistenceAdapterIntegrationTest : PersistenceAdapterIntegrationTe
     fun cleanUp() {
         mongoTemplate.remove(Query(), AiStoryMongoDocument::class.java).block()
         mongoTemplate.remove(Query(), AiStoryArticleMongoDocument::class.java).block()
+        mongoTemplate.remove(Query(), StoryQuarantineMongoDocument::class.java).block()
+        mongoTemplate.remove(Query(), AiOutboxMongoDocument::class.java).block()
     }
 
     private fun newsId(index: Int): UUID = UUID.fromString("018f0000-0000-7000-8000-00000000050$index")
@@ -403,6 +413,37 @@ class AiStoryPersistenceAdapterIntegrationTest : PersistenceAdapterIntegrationTe
         }
 
         @Test
+        @DisplayName("제외한 기사와 분리 응답을 기다리는 기사를 상태 그대로 옮기고 격리 기록과 이벤트를 함께 쓴다")
+        fun mergeMovesHeldArticles() = runBlocking {
+            val opened = AiTestFixture.aiStory(storyId = AiTestFixture.OTHER_STORY_ID)
+            articleAdapter.openStory(opened, AiTestFixture.storyArticle(newsId = newsId(1), storyId = AiTestFixture.OTHER_STORY_ID))
+            val absorbed = attachNext(opened, newsId(2))
+            val excluded = checkNotNull(findArticle(newsId(1))).exclude(AiTestFixture.articleExclusion())
+            val waiting = checkNotNull(findArticle(newsId(2))).awaitSplit(AiTestFixture.SPLIT_REQUEST_ID, now)
+            saveArticles(excluded, waiting)
+            val absorbing = AiTestFixture.aiStory()
+            articleAdapter.openStory(absorbing, AiTestFixture.storyArticle(newsId = newsId(3)))
+            val quarantine = AiTestFixture.storyQuarantine(storyId = AiTestFixture.OTHER_STORY_ID).closeByMerge(now)
+
+            val merged = merge(
+                absorbed = absorbed,
+                absorbing = absorbing,
+                splitPendings = listOf(StoryArticleChange(waiting, waiting.moveByMerge(AiTestFixture.STORY_ID, 4))),
+                closedQuarantine = quarantine,
+                exclusionNotice = AiTestFixture.outbox(eventKey = "excluded")
+            )
+
+            assertTrue(merged)
+            assertEquals(4, storyAdapter.findByStoryId(AiTestFixture.STORY_ID)?.lastSeq)
+            assertEquals(2, findArticle(newsId(1))?.seq)
+            assertEquals(excluded.exclusion, findArticle(newsId(1))?.exclusion)
+            assertEquals(listOf(newsId(2) to 4L), articleAdapter.findSplitPending(AiTestFixture.STORY_ID).map { it.newsId to it.seq })
+            assertEquals(waiting.split, findArticle(newsId(2))?.split)
+            assertEquals(1, mongoTemplate.findAll(StoryQuarantineMongoDocument::class.java).collectList().block()!!.size)
+            assertEquals(1, mongoTemplate.findAll(AiOutboxMongoDocument::class.java).collectList().block()!!.size)
+        }
+
+        @Test
         @DisplayName("한쪽 CAS라도 어긋나면 아무것도 바꾸지 않는다")
         fun rollbackOnAnyCasMiss() = runBlocking {
             val absorbed = AiTestFixture.aiStory(storyId = AiTestFixture.OTHER_STORY_ID)
@@ -419,15 +460,90 @@ class AiStoryPersistenceAdapterIntegrationTest : PersistenceAdapterIntegrationTe
         private suspend fun merge(
             absorbed: AiStory,
             absorbing: AiStory,
-            expectedAbsorbingVersion: Long = absorbing.version
+            expectedAbsorbingVersion: Long = absorbing.version,
+            splitPendings: List<StoryArticleChange> = emptyList(),
+            closedQuarantine: StoryQuarantine? = null,
+            exclusionNotice: AiOutbox? = null
         ): Boolean {
             return storyAdapter.merge(
-                absorbed = absorbed.mergeInto(absorbing.storyId, now),
-                expectedAbsorbedVersion = absorbed.version,
-                absorbing = absorbing.absorb(absorbed, null, schedule, now),
-                expectedAbsorbingVersion = expectedAbsorbingVersion,
-                seqOffset = absorbing.seqOffsetOf(absorbed)
+                StoryMerge(
+                    absorbed = StoryChange(absorbed.mergeInto(absorbing.storyId, now), absorbed.version),
+                    absorbing = StoryChange(
+                        absorbing.absorb(absorbed, splitPendings.size, null, schedule, now),
+                        expectedAbsorbingVersion
+                    ),
+                    seqOffset = absorbing.seqOffsetOf(absorbed),
+                    splitPendings = splitPendings,
+                    closedQuarantine = closedQuarantine,
+                    exclusionNotice = exclusionNotice
+                )
             )
         }
+    }
+
+    @Nested
+    @DisplayName("saveChanges()")
+    inner class SaveChanges {
+
+        private val source = AiTestFixture.aiStory()
+        private val target = AiStory.open(AiTestFixture.OTHER_STORY_ID, AiTestFixture.storySnapshot(0, listOf("GPU")), now)
+        private val article = AiTestFixture.storyArticle(newsId = newsId(1))
+        private val moved = article.moveBySplit(AiTestFixture.OTHER_STORY_ID, seq = 1, splitAt = now)
+
+        @Test
+        @DisplayName("새 story를 열고 기사와 이벤트를 함께 쓴다")
+        fun openStoryWithMovedArticle() = runBlocking {
+            articleAdapter.openStory(source, article)
+
+            assertTrue(storyAdapter.saveChanges(moves()))
+
+            assertEquals(moved.split, findArticle(newsId(1))?.split)
+            assertEquals(listOf(newsId(1)), findActive(AiTestFixture.OTHER_STORY_ID).map { it.newsId })
+            assertEquals(0, storyAdapter.findByStoryId(AiTestFixture.STORY_ID)?.pendingCount)
+            assertEquals(1, storyAdapter.findByStoryId(AiTestFixture.OTHER_STORY_ID)?.pendingCount)
+            assertEquals(1, mongoTemplate.findAll(AiOutboxMongoDocument::class.java).collectList().block()!!.size)
+        }
+
+        @Test
+        @DisplayName("읽은 뒤에 기사의 상태가 바뀌었으면 아무것도 쓰지 않는다")
+        fun writeNothingWhenArticleChanged() = runBlocking {
+            articleAdapter.openStory(source, article)
+            saveArticles(article.awaitSplit(AiTestFixture.SPLIT_REQUEST_ID, now))
+
+            assertFalse(storyAdapter.saveChanges(moves()))
+
+            assertEquals(source.version, storyAdapter.findByStoryId(AiTestFixture.STORY_ID)?.version)
+            assertNull(storyAdapter.findByStoryId(AiTestFixture.OTHER_STORY_ID))
+            assertEquals(AiTestFixture.STORY_ID, findArticle(newsId(1))?.storyId)
+        }
+
+        @Test
+        @DisplayName("새로 열 story가 그사이 생겼으면 아무것도 쓰지 않는다")
+        fun writeNothingWhenStoryOpenedMeanwhile() = runBlocking {
+            articleAdapter.openStory(source, article)
+            storyAdapter.save(target)
+
+            assertFalse(storyAdapter.saveChanges(moves()))
+
+            assertEquals(source.version, storyAdapter.findByStoryId(AiTestFixture.STORY_ID)?.version)
+            assertEquals(0, storyAdapter.findByStoryId(AiTestFixture.OTHER_STORY_ID)?.pendingCount)
+        }
+
+        private fun moves(): StoryArticleChanges {
+            return StoryArticleChanges(
+                stories = listOf(
+                    StoryChange(source.moveOut(listOf(article), PendingArticles.NONE, null, schedule, now), source.version),
+                    StoryChange(target.moveIn(listOf(moved), emptyList(), null, schedule, now), expectedVersion = null)
+                ),
+                articles = listOf(StoryArticleChange(before = article, after = moved)),
+                outboxes = listOf(AiTestFixture.outbox())
+            )
+        }
+    }
+
+    private suspend fun findArticle(newsId: UUID): AiStoryArticle? = articleAdapter.findByNewsIds(listOf(newsId)).singleOrNull()
+
+    private fun saveArticles(vararg articles: AiStoryArticle) {
+        articles.forEach { mongoTemplate.save(AiStoryArticleMongoDocument.fromDomain(it)).block() }
     }
 }

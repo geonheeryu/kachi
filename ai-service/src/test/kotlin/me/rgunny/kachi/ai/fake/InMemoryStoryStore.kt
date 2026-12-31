@@ -5,8 +5,13 @@ import java.util.UUID
 import me.rgunny.kachi.ai.application.port.outbound.story.AiStoryArticlePersistencePort
 import me.rgunny.kachi.ai.application.port.outbound.story.AiStoryPersistencePort
 import me.rgunny.kachi.ai.application.port.outbound.story.model.RecordStoryArticleOutcome
+import me.rgunny.kachi.ai.application.port.outbound.story.model.StoryArticleChange
+import me.rgunny.kachi.ai.application.port.outbound.story.model.StoryArticleChanges
+import me.rgunny.kachi.ai.application.port.outbound.story.model.StoryChange
+import me.rgunny.kachi.ai.application.port.outbound.story.model.StoryMerge
 import me.rgunny.kachi.ai.application.port.outbound.summary.StorySummaryPersistencePort
 import me.rgunny.kachi.ai.domain.outbox.AiOutbox
+import me.rgunny.kachi.ai.domain.quarantine.StoryQuarantine
 import me.rgunny.kachi.ai.domain.story.AiStory
 import me.rgunny.kachi.ai.domain.story.AiStoryArticle
 import me.rgunny.kachi.ai.domain.story.AiStoryArticleStatus
@@ -30,6 +35,7 @@ class InMemoryStoryStore :
     val articles = mutableMapOf<UUID, AiStoryArticle>()
     val summaries = mutableListOf<StorySummary>()
     val outboxes = mutableListOf<AiOutbox>()
+    val closedQuarantines = mutableListOf<StoryQuarantine>()
     var attachOutcomeOverride: RecordStoryArticleOutcome? = null
     var saveVersionResult: Boolean? = null
     var mergeResult: Boolean? = null
@@ -59,30 +65,35 @@ class InMemoryStoryStore :
             .minOrNull()
     }
 
-    override suspend fun merge(
-        absorbed: AiStory,
-        expectedAbsorbedVersion: Long,
-        absorbing: AiStory,
-        expectedAbsorbingVersion: Long,
-        seqOffset: Long
-    ): Boolean {
+    override suspend fun merge(merge: StoryMerge): Boolean {
         mergeResult?.let { return it }
-        if (stories[absorbed.storyId]?.version != expectedAbsorbedVersion) {
-            return false
-        }
-        if (stories[absorbing.storyId]?.version != expectedAbsorbingVersion) {
+        val absorbed = merge.absorbed.story
+        val absorbing = merge.absorbing.story
+        if (!matches(merge.absorbed) || !matches(merge.absorbing) || !merge.splitPendings.all(::matches)) {
             return false
         }
 
         stories[absorbed.storyId] = absorbed
         stories[absorbing.storyId] = absorbing
+        merge.splitPendings.forEach { articles[it.after.newsId] = it.after }
         articles.replaceAll { _, article ->
-            if (article.activeIn(absorbed.storyId, absorbed.summarizedThroughSeq)) {
-                article.moved(absorbing.storyId, article.seq + seqOffset)
-            } else {
-                article
-            }
+            if (article.movesByMerge(absorbed)) article.moveByMerge(absorbing.storyId, article.seq + merge.seqOffset) else article
         }
+        merge.closedQuarantine?.let(closedQuarantines::add)
+        merge.exclusionNotice?.let(outboxes::add)
+
+        return true
+    }
+
+    override suspend fun saveChanges(changes: StoryArticleChanges): Boolean {
+        mergeResult?.let { return it }
+        if (!changes.stories.all(::matches) || !changes.articles.all(::matches)) {
+            return false
+        }
+
+        changes.stories.forEach { stories[it.story.storyId] = it.story }
+        changes.articles.forEach { articles[it.after.newsId] = it.after }
+        outboxes += changes.outboxes
 
         return true
     }
@@ -130,8 +141,20 @@ class InMemoryStoryStore :
             .take(limit)
     }
 
-    override suspend fun measurePending(storyId: StoryId, afterSeq: Long): PendingArticles {
-        val pending = articles.values.filter { it.activeIn(storyId, afterSeq) }
+    override suspend fun findByNewsIds(newsIds: Collection<UUID>): List<AiStoryArticle> {
+        return articles.values.filter { it.newsId in newsIds }
+    }
+
+    override suspend fun findSplitPending(storyId: StoryId): List<AiStoryArticle> {
+        return articles.values.filter { it.storyId == storyId && it.awaitingSplit }.sortedBy { it.seq }
+    }
+
+    override suspend fun measurePending(
+        storyId: StoryId,
+        afterSeq: Long,
+        excluding: Collection<UUID>
+    ): PendingArticles {
+        val pending = articles.values.filter { it.activeIn(storyId, afterSeq) && it.newsId !in excluding }
 
         return PendingArticles(count = pending.size, oldestAttachedAt = pending.minOfOrNull { it.attachedAt })
     }
@@ -182,20 +205,17 @@ class InMemoryStoryStore :
         return this.storyId == storyId && status == AiStoryArticleStatus.ACTIVE && seq > afterSeq
     }
 
-    private fun AiStoryArticle.moved(storyId: StoryId, seq: Long): AiStoryArticle {
-        return AiStoryArticle.restore(
-            newsId = newsId,
-            storyId = storyId,
-            seq = seq,
-            source = source,
-            title = title,
-            excerpt = excerpt,
-            url = url,
-            publishedAt = publishedAt,
-            collectedAt = collectedAt,
-            attachedAt = attachedAt,
-            status = status,
-            exclusion = exclusion
-        )
+    private fun AiStoryArticle.movesByMerge(absorbed: AiStory): Boolean {
+        return storyId == absorbed.storyId &&
+            status in setOf(AiStoryArticleStatus.ACTIVE, AiStoryArticleStatus.EXCLUDED) &&
+            seq > absorbed.summarizedThroughSeq
+    }
+
+    private fun matches(change: StoryChange): Boolean = stories[change.story.storyId]?.version == change.expectedVersion
+
+    private fun matches(change: StoryArticleChange): Boolean {
+        val saved = articles[change.before.newsId] ?: return false
+
+        return saved.storyId == change.before.storyId && saved.seq == change.before.seq && saved.status == change.before.status
     }
 }

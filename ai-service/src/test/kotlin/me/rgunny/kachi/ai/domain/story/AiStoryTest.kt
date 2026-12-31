@@ -198,6 +198,7 @@ class AiStoryTest {
             val accepted = opened.accept(null, openedAt, schedule, openedAt).accept(null, openedAt, schedule, openedAt)
             val absorbed = opened.absorb(
                 absorbed = AiTestFixture.aiStory(storyId = AiTestFixture.OTHER_STORY_ID),
+                splitPendingCount = 0,
                 snapshot = null,
                 schedule = schedule,
                 now = openedAt
@@ -323,7 +324,7 @@ class AiStoryTest {
             val absorbing = AiTestFixture.aiStory().openRound(stepSize = 5, now = now)
 
             assertNull(absorbed.mergeInto(absorbing.storyId, now).round)
-            assertEquals(absorbing.round, absorbing.absorb(absorbed, null, schedule, now).round)
+            assertEquals(absorbing.round, absorbing.absorb(absorbed, 0, null, schedule, now).round)
         }
     }
 
@@ -469,6 +470,104 @@ class AiStoryTest {
     }
 
     @Nested
+    @DisplayName("moveOut()과 moveIn()")
+    inner class Move {
+
+        @Test
+        @DisplayName("읽은 기사가 떠나면 라운드를 버리고 남은 기사로 예정 시각을 다시 계산한다")
+        fun moveOutReadArticle() {
+            val read = AiTestFixture.storyArticle(seq = 1)
+            val opened = AiTestFixture.aiStory()
+                .accept(null, now, schedule, now)
+                .openRound(stepSize = 4, now = now)
+                .applyStep(AiTestFixture.summaryStep(1), now)
+
+            val left = opened.moveOut(listOf(read), PendingArticles(count = 1, oldestAttachedAt = now), null, schedule, now)
+
+            assertNotNull(opened.round)
+            assertEquals(2, opened.pendingCount)
+            assertNull(left.round)
+            assertEquals(1, left.pendingCount)
+            assertNotNull(left.summaryDueAt)
+        }
+
+        @Test
+        @DisplayName("분리 응답을 기다리던 기사가 떠나면 라운드를 이어 간다")
+        fun keepRoundWhenWaitingArticleLeaves() {
+            val waiting = AiTestFixture.storyArticle(seq = 1).awaitSplit(AiTestFixture.SPLIT_REQUEST_ID, now)
+            val opened = AiTestFixture.aiStory()
+                .accept(null, now, schedule, now)
+                .openRound(stepSize = 4, now = now)
+                .applyStep(AiTestFixture.summaryStep(1), now)
+
+            val left = opened.moveOut(listOf(waiting), PendingArticles(count = 1, oldestAttachedAt = now), null, schedule, now)
+
+            assertEquals(opened.round, left.round)
+        }
+
+        @Test
+        @DisplayName("떠난 제외 기사는 알릴 목록에서 빠진다")
+        fun moveOutUnnotifiedExclusion() {
+            val excluded = AiTestFixture.storyArticle(seq = 1).exclude(AiTestFixture.articleExclusion())
+            val story = AiTestFixture.aiStory()
+                .openRound(stepSize = 4, now = now)
+                .excludeArticle(excluded, PendingArticles.NONE, now)
+
+            val left = story.moveOut(listOf(excluded), PendingArticles.NONE, null, schedule, now)
+
+            assertEquals(listOf(excluded.newsId), story.unnotifiedExclusions)
+            assertTrue(left.unnotifiedExclusions.isEmpty())
+        }
+
+        @Test
+        @DisplayName("받은 기사는 이어지는 일련번호로 미요약에 더하고 알리지 않은 제외 기사는 알릴 목록에 더한다")
+        fun moveInArticles() {
+            val story = AiTestFixture.aiStory()
+            val active = AiTestFixture.storyArticle(seq = 2, attachedAt = now.minusSeconds(60))
+            val excluded = AiTestFixture.storyArticle(seq = 3)
+                .exclude(AiTestFixture.articleExclusion())
+
+            val received = story.moveIn(listOf(active, excluded), listOf(excluded.newsId), null, schedule, now)
+
+            assertEquals(1, story.lastSeq)
+            assertEquals(1, story.pendingCount)
+            assertEquals(3, received.lastSeq)
+            assertEquals(2, received.pendingCount)
+            assertEquals(now.minusSeconds(60), received.oldestPendingAt)
+            assertEquals(listOf(excluded.newsId), received.unnotifiedExclusions)
+        }
+
+        @Test
+        @DisplayName("다른 story의 기사는 떠날 수 없고 일련번호가 이어지지 않는 기사는 받을 수 없다")
+        fun rejectForeignOrGappedArticles() {
+            val story = AiTestFixture.aiStory()
+            val foreign = AiTestFixture.storyArticle(storyId = AiTestFixture.OTHER_STORY_ID, seq = 2)
+            val gapped = AiTestFixture.storyArticle(seq = 5)
+
+            assertFailsWith<IllegalArgumentException> {
+                story.moveOut(listOf(foreign), PendingArticles.NONE, null, schedule, now)
+            }
+            assertFailsWith<IllegalArgumentException> { story.moveIn(listOf(foreign), emptyList(), null, schedule, now) }
+            assertFailsWith<IllegalArgumentException> { story.moveIn(listOf(gapped), emptyList(), null, schedule, now) }
+        }
+
+        @Test
+        @DisplayName("알릴 목록을 비워도 version은 그대로다")
+        fun clearExclusions() {
+            val excluded = AiTestFixture.storyArticle(seq = 1).exclude(AiTestFixture.articleExclusion())
+            val story = AiTestFixture.aiStory()
+                .openRound(stepSize = 4, now = now)
+                .excludeArticle(excluded, PendingArticles.NONE, now)
+
+            val cleared = story.clearExclusions()
+
+            assertEquals(listOf(excluded.newsId), story.unnotifiedExclusions)
+            assertTrue(cleared.unnotifiedExclusions.isEmpty())
+            assertEquals(story.version, cleared.version)
+        }
+    }
+
+    @Nested
     @DisplayName("addsKeyword()")
     inner class AddsKeyword {
 
@@ -478,7 +577,7 @@ class AiStoryTest {
             val gpu = AiKeyword.of("GPU")
             val placeholder = AiStory.trackMerged(AiTestFixture.OTHER_STORY_ID, AiTestFixture.STORY_ID, now)
             val absorbing = AiTestFixture.summarized(AiTestFixture.aiStory())
-                .absorb(placeholder, AiTestFixture.storySnapshot(2, listOf("NVIDIA", "GPU"), 2), schedule, now)
+                .absorb(placeholder, 0, AiTestFixture.storySnapshot(2, listOf("NVIDIA", "GPU"), 2), schedule, now)
 
             assertTrue(absorbing.addsKeyword(listOf(gpu)))
             assertFalse(absorbing.addsKeyword(listOf(AiKeyword.of("NVIDIA"))))
@@ -504,6 +603,7 @@ class AiStoryTest {
             val closed = absorbed.mergeInto(absorbing.storyId, now.plusSeconds(90))
             val merged = absorbing.absorb(
                 absorbed = absorbed,
+                splitPendingCount = 0,
                 snapshot = AiTestFixture.storySnapshot(2, listOf("NVIDIA", "tesla"), 4),
                 schedule = schedule,
                 now = now.plusSeconds(90)

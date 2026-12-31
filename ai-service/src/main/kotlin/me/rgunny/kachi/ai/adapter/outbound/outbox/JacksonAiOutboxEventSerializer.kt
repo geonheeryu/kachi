@@ -5,6 +5,7 @@ import me.rgunny.kachi.ai.application.port.outbound.outbox.model.AiOutboxEvent
 import me.rgunny.kachi.ai.application.port.outbound.outbox.model.ExcludedStoryArticle
 import me.rgunny.kachi.ai.application.port.outbound.outbox.model.FailedLlmAttempt
 import me.rgunny.kachi.ai.application.port.outbound.outbox.model.FailedStoryArticle
+import me.rgunny.kachi.ai.application.port.outbound.outbox.model.StoryArticlesExcludedEvent
 import me.rgunny.kachi.ai.application.port.outbound.outbox.model.StoryQuarantinedEvent
 import me.rgunny.kachi.ai.application.port.outbound.outbox.model.StorySplitRequestedEvent
 import me.rgunny.kachi.ai.application.port.outbound.outbox.model.StorySummaryCreatedEvent
@@ -13,6 +14,7 @@ import me.rgunny.kachi.ai.contract.AiExcludedStoryArticle
 import me.rgunny.kachi.ai.contract.AiFailedStoryArticle
 import me.rgunny.kachi.ai.contract.AiLlmAttempt
 import me.rgunny.kachi.ai.contract.AiStoryArticleExclusionReason
+import me.rgunny.kachi.ai.contract.AiStoryArticlesExcludedEvent
 import me.rgunny.kachi.ai.contract.AiStoryQuarantineReason
 import me.rgunny.kachi.ai.contract.AiStoryQuarantinedEvent
 import me.rgunny.kachi.ai.contract.AiStorySplitRequestedEvent
@@ -38,6 +40,7 @@ class JacksonAiOutboxEventSerializer(
             is StorySummaryCreatedEvent -> toContract(event)
             is StorySplitRequestedEvent -> toContract(event)
             is StoryQuarantinedEvent -> toContract(event)
+            is StoryArticlesExcludedEvent -> toContract(event)
         }
 
         return jsonMapper.writeValueAsString(contract)
@@ -85,6 +88,18 @@ class JacksonAiOutboxEventSerializer(
             oldestPendingAt = event.oldestPendingAt,
             excludedArticles = event.excludedArticles.map(::toContract),
             quarantinedAt = event.quarantinedAt
+        )
+    }
+
+    private fun toContract(event: StoryArticlesExcludedEvent): AiStoryArticlesExcludedEvent {
+        return AiStoryArticlesExcludedEvent(
+            schemaVersion = event.schemaVersion,
+            storyId = event.storyId.toString(),
+            cutSeq = event.cutSeq,
+            keywords = event.keywords,
+            articles = event.articles.map(::toContract),
+            pendingArticleCount = event.pendingArticleCount,
+            occurredAt = event.occurredAt
         )
     }
 

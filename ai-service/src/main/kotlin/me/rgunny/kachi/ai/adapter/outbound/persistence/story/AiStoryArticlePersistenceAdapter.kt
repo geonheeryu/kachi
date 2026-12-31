@@ -1,5 +1,6 @@
 package me.rgunny.kachi.ai.adapter.outbound.persistence.story
 
+import java.util.UUID
 import kotlinx.coroutines.reactor.awaitSingle
 import kotlinx.coroutines.reactor.awaitSingleOrNull
 import me.rgunny.kachi.ai.application.port.outbound.story.AiStoryArticlePersistencePort
@@ -80,16 +81,30 @@ class AiStoryArticlePersistenceAdapter(
             .with(Sort.by(Sort.Direction.ASC, "seq"))
             .limit(limit)
 
-        return mongoTemplate.find(query, AiStoryArticleMongoDocument::class.java)
-            .collectList()
-            .awaitSingle()
-            .map { it.toDomain() }
+        return find(query)
     }
 
-    override suspend fun measurePending(storyId: StoryId, afterSeq: Long): PendingArticles {
+    override suspend fun findByNewsIds(newsIds: Collection<UUID>): List<AiStoryArticle> {
+        return find(Query(Criteria.where("_id").`in`(newsIds)))
+    }
+
+    override suspend fun findSplitPending(storyId: StoryId): List<AiStoryArticle> {
+        val query = Query(
+            Criteria.where("storyId").`is`(storyId.value)
+                .and("status").`is`(AiStoryArticleStatus.SPLIT_PENDING.name)
+        ).with(Sort.by(Sort.Direction.ASC, "seq"))
+
+        return find(query)
+    }
+
+    override suspend fun measurePending(
+        storyId: StoryId,
+        afterSeq: Long,
+        excluding: Collection<UUID>
+    ): PendingArticles {
         // 수와 시각이 같은 기사들에서 나오게 하는 한 번의 조회(두 번으로 나누면 그 사이에 붙거나 떠난 기사로 어긋남)
         val aggregation = Aggregation.newAggregation(
-            Aggregation.match(AiStoryArticleMongoDocument.activeAfter(storyId, afterSeq)),
+            Aggregation.match(AiStoryArticleMongoDocument.activeAfter(storyId, afterSeq).and("_id").nin(excluding)),
             Aggregation.group().count().`as`("count").min("attachedAt").`as`("oldestAttachedAt")
         )
 
@@ -112,6 +127,13 @@ class AiStoryArticlePersistenceAdapter(
         )
 
         return mongoTemplate.exists(query, AiStoryArticleMongoDocument::class.java).awaitSingle()
+    }
+
+    private suspend fun find(query: Query): List<AiStoryArticle> {
+        return mongoTemplate.find(query, AiStoryArticleMongoDocument::class.java)
+            .collectList()
+            .awaitSingle()
+            .map { it.toDomain() }
     }
 
     /**

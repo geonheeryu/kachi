@@ -23,6 +23,7 @@ object AiMetricContract {
     const val STORY_QUARANTINE_COUNT = "kachi.ai.story.quarantine.count"
     const val STORY_QUARANTINE_OLDEST_AGE = "kachi.ai.story.quarantine.oldest.age"
     const val STORY_BACKLOG_LAST_SUCCESS_TIMESTAMP = "kachi.ai.story.backlog.last.success.timestamp"
+    const val STORY_CONSUMER_RETRY_OLDEST_AGE = "kachi.ai.story.consumer.retry.oldest.age"
     const val DLT = "kachi.ai.dlt"
     const val OUTBOX_PENDING_OLDEST_AGE = "kachi.ai.outbox.pending.oldest.age"
     const val OUTBOX_DEAD_COUNT = "kachi.ai.outbox.dead.count"
@@ -34,6 +35,7 @@ object AiMetricContract {
     const val TAG_FAILURE_CODE = "failure_code"
     const val TAG_TYPE = "type"
     const val TAG_REASON = "reason"
+    const val TAG_TOPIC = "topic"
 
     /** 저장한 버전의 종류. */
     const val TAG_KIND = "kind"

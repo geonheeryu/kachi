@@ -10,6 +10,7 @@ import org.springframework.data.mongodb.core.index.CompoundIndex
 import org.springframework.data.mongodb.core.index.CompoundIndexes
 import org.springframework.data.mongodb.core.mapping.Document
 import org.springframework.data.mongodb.core.query.Criteria
+import org.springframework.data.mongodb.core.query.Query
 
 /**
  * 기사 사본의 MongoDB Document.
@@ -49,6 +50,7 @@ data class AiStoryArticleMongoDocument(
     val attachedAt: Instant,
     val status: AiStoryArticleStatus,
     val exclusion: ArticleExclusionMongoDocument?,
+    val split: ArticleSplitMongoDocument,
     val titleKey: String
 ) {
 
@@ -65,7 +67,8 @@ data class AiStoryArticleMongoDocument(
             collectedAt = collectedAt,
             attachedAt = attachedAt,
             status = status,
-            exclusion = exclusion?.toDomain()
+            exclusion = exclusion?.toDomain(),
+            split = split.toDomain()
         )
     }
 
@@ -84,6 +87,7 @@ data class AiStoryArticleMongoDocument(
                 attachedAt = article.attachedAt,
                 status = article.status,
                 exclusion = article.exclusion?.let(ArticleExclusionMongoDocument::fromDomain),
+                split = ArticleSplitMongoDocument.fromDomain(article.split),
                 titleKey = article.titleKey.value
             )
         }
@@ -95,6 +99,27 @@ data class AiStoryArticleMongoDocument(
             return Criteria.where("storyId").`is`(storyId.value)
                 .and("status").`is`(AiStoryArticleStatus.ACTIVE.name)
                 .and("seq").gt(afterSeq)
+        }
+
+        /**
+         * 병합이 story에서 함께 옮기는 [afterSeq] 뒤의 기사(요약할 기사와 제외한 기사)를 고르는 조건을 만드는 함수.
+         */
+        fun movedByMergeAfter(storyId: StoryId, afterSeq: Long): Criteria {
+            return Criteria.where("storyId").`is`(storyId.value)
+                .and("status").`in`(AiStoryArticleStatus.ACTIVE.name, AiStoryArticleStatus.EXCLUDED.name)
+                .and("seq").gt(afterSeq)
+        }
+
+        /**
+         * 저장된 기사가 [article]을 읽은 때와 같은 자리와 상태일 때만 고르는 CAS 조회문을 만드는 함수.
+         */
+        fun casQuery(article: AiStoryArticle): Query {
+            return Query(
+                Criteria.where("_id").`is`(article.newsId)
+                    .and("storyId").`is`(article.storyId.value)
+                    .and("seq").`is`(article.seq)
+                    .and("status").`is`(article.status.name)
+            )
         }
     }
 }

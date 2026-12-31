@@ -59,6 +59,34 @@ class AiOutboxEventTest {
     }
 
     @Nested
+    @DisplayName("StoryArticlesExcluded")
+    inner class StoryArticlesExcluded {
+        private val story = AiTestFixture.aiStory()
+        private val excluded = AiTestFixture.storyArticle().exclude(AiTestFixture.articleExclusion())
+
+        @Test
+        @DisplayName("story와 끝 일련번호가 이벤트 키이고 제외한 기사를 옮긴다")
+        fun mapFromStory() {
+            val event = StoryArticlesExcludedEvent.from(story, cutSeq = 7, articles = listOf(excluded), occurredAt = now)
+
+            assertEquals(AiOutboxEventType.STORY_ARTICLES_EXCLUDED, event.type)
+            assertEquals("excluded:${AiTestFixture.STORY_ID.value}:7", event.eventKey)
+            assertEquals(AiTestFixture.STORY_ID.value.toString(), event.partitionKey)
+            assertEquals(listOf("NVIDIA"), event.keywords)
+            assertEquals(excluded.newsId, event.articles.single().newsId)
+            assertEquals(1, event.pendingArticleCount)
+        }
+
+        @Test
+        @DisplayName("기사 없이 만들 수 없다")
+        fun rejectWithoutArticles() {
+            assertFailsWith<IllegalArgumentException> {
+                StoryArticlesExcludedEvent.from(story, cutSeq = 7, articles = emptyList(), occurredAt = now)
+            }
+        }
+    }
+
+    @Nested
     @DisplayName("StoryQuarantined")
     inner class StoryQuarantined {
         private val story = AiTestFixture.aiStory(attachedAt = now.minusSeconds(60))
