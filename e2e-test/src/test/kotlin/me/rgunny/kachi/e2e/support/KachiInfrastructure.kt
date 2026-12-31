@@ -111,11 +111,7 @@ class KachiInfrastructure : AutoCloseable {
         return result.stdout.lines().filter { it.isNotBlank() }
     }
 
-    /**
-     * 로그인 세션의 access token 만료 시각을 지난 시각으로 바꾸는 함수.
-     *
-     * 세션의 토큰은 access token, 만료 시각, refresh token을 줄바꿈으로 이은 문자열이다.
-     */
+    /** 로그인 세션의 access token 만료 시각을 지난 시각으로 바꾸는 함수. */
     fun expireAccessToken(sessionId: String) {
         val replaced = redis.execInContainer("redis-cli", "EVAL", EXPIRE_ACCESS_TOKEN_SCRIPT, "1", loginSessionKey(sessionId)).stdout.trim()
         check(replaced == "1") { "세션의 만료 시각을 바꾸지 못했다: $replaced" }

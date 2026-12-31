@@ -9,8 +9,6 @@ import java.util.UUID
 
 /**
  * 브라우저와 gateway의 역할을 함께 해 사용자의 access token을 얻는 HTTP 클라이언트.
- *
- * gateway는 토큰을 브라우저에 주지 않는다.
  */
 class OAuthLoginBrowser(
     private val userServiceUrl: String,

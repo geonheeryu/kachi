@@ -8,16 +8,6 @@ import java.util.Base64
 
 /**
  * e2e 전체가 공유하는 실행 환경: 인프라 다섯 개, 테스트 JVM 안의 외부 vendor stub 다섯, 서비스 컨테이너 여덟 개.
- *
- * stub은 Google News RSS, Google OAuth2, LLM, TEI 임베딩 서버, TEI judge 서버다.
- * 발송 vendor는 worker의 mock sender다.
- * Slack·Discord 주소는 user-service가 실제 vendor 접두사를 강제해 stub URL을 바인딩에 넣을 수 없다(ADR 029).
- * 서비스는 local 프로파일로 뜨고, 환경변수로 덮는 것은 인프라·stub 주소, gateway의 management 주소, 비밀번호와 키, 관리자의 이메일, 주기 작업의 대기 시간, 요약의 간격과 제외 상한,
- * 시나리오 밖에서 stub을 부르는 주기 작업의 스위치, 관리자의 채널 주소다.
- *
- * user-service가 seed 데이터를 심고 뜬 뒤 나머지 일곱이 함께 뜬다.
- * JVM 하나에 한 번 뜬다.
- * [shared]의 첫 호출이 띄우고 JVM 종료 hook이 내린다.
  */
 class KachiCluster private constructor() : AutoCloseable {
     val infrastructure = KachiInfrastructure()
