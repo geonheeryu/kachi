@@ -24,6 +24,7 @@ import me.rgunny.kachi.notification.routing.support.RoutingTestFixture.CLOCK
 import me.rgunny.kachi.notification.routing.support.RoutingTestFixture.NOW
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
+import kotlin.random.Random
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertNotEquals
@@ -39,6 +40,9 @@ class RouteNotificationServiceTest {
     private val tsmc = SubscribedKeyword("tsmc", "TSMC")
     private val storyKeywords = setOf("nvidia", "tsmc")
     private val summaryEventKey = "story-1:1"
+    private val manyKeywords = (1..101).map { "k%03d".format(it) }
+    private val firstBatch = manyKeywords.take(100).toSet()
+    private val secondBatch = manyKeywords.drop(100).toSet()
 
     @Test
     @DisplayName("페이지가 둘이면 첫 페이지 뒤 advance, 둘째 페이지 뒤 complete를 차례로 저장하고 누계를 더한다")
@@ -58,7 +62,7 @@ class RouteNotificationServiceTest {
         assertEquals(listOf<Pair<Set<String>, String?>>(storyKeywords to null, storyKeywords to "user-2"), reader.subscriberRequests)
         assertEquals(3, publisher.published.size)
         assertEquals(listOf(RoutingJobStatus.STARTED, RoutingJobStatus.COMPLETED), jobs.saved.map { it.status })
-        assertEquals("user-2", jobs.saved[0].cursor)
+        assertEquals("0:user-2", jobs.saved[0].cursor)
         assertEquals(2, jobs.saved[0].targetCount)
         assertEquals(2, jobs.saved[0].publishedCount)
         assertNull(jobs.saved[1].cursor)
@@ -117,7 +121,7 @@ class RouteNotificationServiceTest {
 
         val stored = jobs.findByEventKey(summaryEventKey)!!
         assertEquals(RoutingJobStatus.STARTED, stored.status)
-        assertEquals("user-1", stored.cursor)
+        assertEquals("0:user-1", stored.cursor)
         assertEquals(1, stored.targetCount)
         assertEquals(listOf(RoutingJobStatus.STARTED), jobs.saved.map { it.status })
     }
@@ -126,7 +130,7 @@ class RouteNotificationServiceTest {
     @DisplayName("STARTED이고 cursor가 있는 job은 새로 만들지 않고 그 cursor로 조회를 시작한다")
     fun resumeFromCursor() = runBlocking {
         val started = RoutingJob.start(summaryEventKey, RoutingJobKind.SUMMARY, "story-1", now.minusSeconds(60))
-            .advance("user-5", targetDelta = 4, publishedDelta = 4, now = now.minusSeconds(30))
+            .advance("0:user-5", targetDelta = 4, publishedDelta = 4, now = now.minusSeconds(30))
         val jobs = FakeRoutingJobPersistencePort().also { it.put(started) }
         val reader = FakeRecipientReaderPort(listOf(page(null, recipient("user-6", NotificationChannel.SLACK))))
         val publisher = FakeNotificationRequestPublisherPort()
@@ -155,7 +159,7 @@ class RouteNotificationServiceTest {
         val result = service(jobs, reader, publisher).routeSummary(summaryCommand())
 
         assertEquals(listOf<Pair<Set<String>, String?>>(storyKeywords to null, storyKeywords to "user-3"), reader.subscriberRequests)
-        assertEquals(listOf("user-3", null), jobs.saved.map { it.cursor })
+        assertEquals(listOf("0:user-3", null), jobs.saved.map { it.cursor })
         assertEquals(0, jobs.saved[0].targetCount)
         assertEquals(1, result.targetCount)
         assertEquals(1, publisher.published.size)
@@ -258,7 +262,7 @@ class RouteNotificationServiceTest {
     @DisplayName("nextCursor가 저장된 cursor와 같으면 진행하지 않고 실패한다")
     fun rejectStalledCursor() = runBlocking {
         val started = RoutingJob.start(summaryEventKey, RoutingJobKind.SUMMARY, "story-1", now.minusSeconds(60))
-            .advance("user-5", 1, 1, now.minusSeconds(30))
+            .advance("0:user-5", 1, 1, now.minusSeconds(30))
         val jobs = FakeRoutingJobPersistencePort().also { it.put(started) }
         val reader = FakeRecipientReaderPort(listOf(page("user-5", recipient("user-6", NotificationChannel.SLACK))))
 
@@ -267,6 +271,83 @@ class RouteNotificationServiceTest {
         }
 
         assertTrue(jobs.saved.isEmpty())
+    }
+
+    @Test
+    @DisplayName("키워드가 100개를 넘으면 canonicalKey 순으로 100개씩 묶어 묶음마다 끝까지 읽는다")
+    fun readKeywordBatches() = runBlocking {
+        val jobs = FakeRoutingJobPersistencePort()
+        val reader = FakeRecipientReaderPort(
+            listOf(
+                page("user-1", recipient("user-1", NotificationChannel.SLACK)),
+                page(null, recipient("user-2", NotificationChannel.SLACK)),
+                page(null, recipient("user-3", NotificationChannel.SLACK)),
+            )
+        )
+        val publisher = FakeNotificationRequestPublisherPort()
+
+        val result = service(jobs, reader, publisher).routeSummary(summaryCommand(keywords = manyKeywords.shuffled(Random(1))))
+
+        assertEquals(
+            listOf<Pair<Set<String>, String?>>(firstBatch to null, firstBatch to "user-1", secondBatch to null),
+            reader.subscriberRequests,
+        )
+        assertEquals(listOf("0:user-1", "1:", null), jobs.saved.map { it.cursor })
+        assertEquals(listOf("user-1", "user-2", "user-3"), publisher.published.map { it.recipientId })
+        assertEquals(3, result.targetCount)
+    }
+
+    @Test
+    @DisplayName("둘째 묶음에서 실패한 이벤트를 다시 받으면 첫 묶음을 다시 읽지 않고 둘째 묶음부터 잇는다")
+    fun resumeFromSecondBatch() = runBlocking {
+        val jobs = FakeRoutingJobPersistencePort()
+        val failing = FakeNotificationRequestPublisherPort().also { it.failAt = 1 }
+        val pages = listOf(
+            page(null, recipient("user-1", NotificationChannel.SLACK)),
+            page(null, recipient("user-2", NotificationChannel.SLACK)),
+        )
+        assertFailsWith<IllegalStateException> {
+            service(jobs, FakeRecipientReaderPort(pages), failing).routeSummary(summaryCommand(keywords = manyKeywords))
+        }
+        val reader = FakeRecipientReaderPort(pages.drop(1))
+        val publisher = FakeNotificationRequestPublisherPort()
+
+        val result = service(jobs, reader, publisher).routeSummary(summaryCommand(keywords = manyKeywords))
+
+        assertEquals(listOf<Pair<Set<String>, String?>>(secondBatch to null), reader.subscriberRequests)
+        assertEquals(listOf("user-2"), publisher.published.map { it.recipientId })
+        assertEquals(2, result.targetCount)
+    }
+
+    @Test
+    @DisplayName("두 묶음에 걸린 수신자의 두 요청은 requestId가 같다")
+    fun sameRequestIdAcrossBatches() = runBlocking {
+        val pages = listOf(
+            page(null, recipient("user-1", NotificationChannel.SLACK, nvidia)),
+            page(null, recipient("user-1", NotificationChannel.SLACK, tsmc)),
+        )
+        val publisher = FakeNotificationRequestPublisherPort()
+
+        service(FakeRoutingJobPersistencePort(), FakeRecipientReaderPort(pages), publisher)
+            .routeSummary(summaryCommand(keywords = manyKeywords))
+
+        assertEquals(
+            listOf("sum:story-1:1:u:user-1:c:SLACK", "sum:story-1:1:u:user-1:c:SLACK"),
+            publisher.published.map { it.requestId },
+        )
+    }
+
+    @Test
+    @DisplayName("키워드가 정확히 100개면 한 묶음으로 읽고 끝낸다")
+    fun singleFullBatch() = runBlocking {
+        val jobs = FakeRoutingJobPersistencePort()
+        val reader = FakeRecipientReaderPort(listOf(page(null, recipient("user-1", NotificationChannel.SLACK))))
+
+        service(jobs, reader, FakeNotificationRequestPublisherPort())
+            .routeSummary(summaryCommand(keywords = firstBatch.toList()))
+
+        assertEquals(listOf<Pair<Set<String>, String?>>(firstBatch to null), reader.subscriberRequests)
+        assertEquals(RoutingJobStatus.COMPLETED, jobs.saved.single().status)
     }
 
     @Test
@@ -400,12 +481,12 @@ class RouteNotificationServiceTest {
         return SubscribedRecipient(recipientId, channel, keywords.toList().ifEmpty { listOf(nvidia) })
     }
 
-    private fun summaryCommand(version: Long = 1): RouteSummaryCommand {
+    private fun summaryCommand(version: Long = 1, keywords: List<String> = listOf("nvidia", "tsmc")): RouteSummaryCommand {
         return RouteSummaryCommand(
             summaryId = "summary-1",
             storyId = "story-1",
             version = version,
-            keywords = listOf("nvidia", "tsmc"),
+            keywords = keywords,
             title = "NVIDIA and TSMC expand partnership",
             content = "NVIDIA and TSMC announced a new plant.",
             sentiment = SummarySentiment.POSITIVE,

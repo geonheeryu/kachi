@@ -30,7 +30,7 @@ fun jsonExchangeFunction(
 }
 
 /**
- * 고정 응답을 돌려주면서 보낸 요청과 본문을 보관하는 ExchangeFunction.
+ * 고정 응답을 돌려주면서 보낸 요청과 본문, 요청 수를 보관하는 ExchangeFunction.
  *
  * 요청 본문은 mock 요청에 써 넣은 뒤 문자열로 꺼낸다.
  */
@@ -41,6 +41,8 @@ class CapturingExchangeFunction(
 
     lateinit var request: ClientRequest
     private var sentBodyText: String = ""
+    var requestCount = 0
+        private set
 
     /** 보낸 요청 본문을 JSON으로 읽은 것. 본문이 없었으면 빈 객체다. */
     val sentBody: JsonNode
@@ -48,6 +50,7 @@ class CapturingExchangeFunction(
 
     override fun exchange(request: ClientRequest): Mono<ClientResponse> {
         this.request = request
+        requestCount += 1
         val sink = MockClientHttpRequest(request.method(), request.url())
 
         return request.writeTo(sink, ExchangeStrategies.withDefaults())

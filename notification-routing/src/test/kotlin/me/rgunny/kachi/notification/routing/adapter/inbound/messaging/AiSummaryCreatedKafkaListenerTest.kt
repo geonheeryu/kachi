@@ -71,12 +71,10 @@ class AiSummaryCreatedKafkaListenerTest {
     }
 
     @Test
-    @DisplayName("keywords가 100개를 넘으면 invalid ai event 예외로 분류한다")
-    fun rejectTooManyKeywords() {
-        val keywords = (1..101).joinToString(", ") { "\"k$it\"" }
-
+    @DisplayName("keywords가 비면 invalid ai event 예외로 분류한다")
+    fun rejectEmptyKeywords() {
         assertFailsWith<InvalidAiEventMessageException> {
-            listener.consume(RoutingTestFixture.SUMMARY_CREATED_JSON.replace("[\"nvidia\", \"tsmc\"]", "[$keywords]"))
+            listener.consume(RoutingTestFixture.SUMMARY_CREATED_JSON.replace("[\"nvidia\", \"tsmc\"]", "[]"))
         }
 
         assertNull(useCase.lastCommand)
