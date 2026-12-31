@@ -256,7 +256,7 @@
             "uid": "prometheus"
           },
           "editorMode": "code",
-          "expr": "sum(increase(logback_events_total{level=\"error\", job=~\".+-(service|worker|routing)\"}[10m]))",
+          "expr": "sum(increase(logback_events_total{level=\"error\", job=~\"gateway|.+-(service|worker|routing)\"}[10m]))",
           "legendFormat": "__auto",
           "refId": "A",
           "instant": true,
@@ -334,7 +334,7 @@
             "uid": "prometheus"
           },
           "editorMode": "code",
-          "expr": "max(jvm_memory_usage_after_gc{job=~\".+-(service|worker|routing)\"})",
+          "expr": "max(jvm_memory_usage_after_gc{job=~\"gateway|.+-(service|worker|routing)\"})",
           "legendFormat": "__auto",
           "refId": "A",
           "instant": true,
@@ -751,6 +751,21 @@
                 }
               }
             ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "gateway"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#c2410c"
+                }
+              }
+            ]
           }
         ]
       },
@@ -780,7 +795,7 @@
             "uid": "prometheus"
           },
           "editorMode": "code",
-          "expr": "min by (job) (process_uptime_seconds{job=~\".+-(service|worker|routing)\"})",
+          "expr": "min by (job) (process_uptime_seconds{job=~\"gateway|.+-(service|worker|routing)\"})",
           "legendFormat": "{{job}}",
           "refId": "A",
           "range": true
@@ -934,6 +949,21 @@
                 }
               }
             ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "gateway"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#c2410c"
+                }
+              }
+            ]
           }
         ]
       },
@@ -964,7 +994,7 @@
             "uid": "prometheus"
           },
           "editorMode": "code",
-          "expr": "sum by (job) (increase(logback_events_total{level=~\"warn|error\", job=~\".+-(service|worker|routing)\"}[10m]))",
+          "expr": "sum by (job) (increase(logback_events_total{level=~\"warn|error\", job=~\"gateway|.+-(service|worker|routing)\"}[10m]))",
           "legendFormat": "{{job}}",
           "refId": "A",
           "range": true
@@ -1117,6 +1147,21 @@
                 }
               }
             ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "gateway"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#c2410c"
+                }
+              }
+            ]
           }
         ]
       },
@@ -1146,7 +1191,7 @@
             "uid": "prometheus"
           },
           "editorMode": "code",
-          "expr": "max by (job) (process_cpu_usage{job=~\".+-(service|worker|routing)\"})",
+          "expr": "max by (job) (process_cpu_usage{job=~\"gateway|.+-(service|worker|routing)\"})",
           "legendFormat": "{{job}}",
           "refId": "A",
           "range": true
@@ -2209,6 +2254,21 @@
                 }
               }
             ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "gateway"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#c2410c"
+                }
+              }
+            ]
           }
         ]
       },
@@ -2238,7 +2298,7 @@
             "uid": "prometheus"
           },
           "editorMode": "code",
-          "expr": "sum by (job) (jvm_memory_used_bytes{area=\"heap\", job=~\".+-(service|worker|routing)\"})",
+          "expr": "sum by (job) (jvm_memory_used_bytes{area=\"heap\", job=~\"gateway|.+-(service|worker|routing)\"})",
           "legendFormat": "{{job}}",
           "refId": "A",
           "range": true
@@ -2395,6 +2455,21 @@
                 }
               }
             ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "gateway"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#c2410c"
+                }
+              }
+            ]
           }
         ]
       },
@@ -2424,7 +2499,7 @@
             "uid": "prometheus"
           },
           "editorMode": "code",
-          "expr": "sum by (job) (rate(jvm_gc_pause_seconds_sum{job=~\".+-(service|worker|routing)\"}[5m]))",
+          "expr": "sum by (job) (rate(jvm_gc_pause_seconds_sum{job=~\"gateway|.+-(service|worker|routing)\"}[5m]))",
           "legendFormat": "{{job}}",
           "refId": "A",
           "range": true
@@ -2578,6 +2653,21 @@
                 }
               }
             ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "gateway"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#c2410c"
+                }
+              }
+            ]
           }
         ]
       },
@@ -2607,7 +2697,7 @@
             "uid": "prometheus"
           },
           "editorMode": "code",
-          "expr": "max by (job) (jvm_threads_live_threads{job=~\".+-(service|worker|routing)\"})",
+          "expr": "max by (job) (jvm_threads_live_threads{job=~\"gateway|.+-(service|worker|routing)\"})",
           "legendFormat": "{{job}}",
           "refId": "A",
           "range": true
@@ -3010,7 +3100,7 @@
         "type": "prometheus",
         "uid": "prometheus"
       },
-      "description": "서비스가 잰 명령 하나의 평균 시간. 발송 중복 확인, 수신 주소 cache, 로그인 token이 Redis를 쓴다. 오르면 발송과 로그인이 함께 느려진다.",
+      "description": "서비스가 잰 명령 하나의 평균 시간. 발송 중복 확인, 수신 주소 cache, 로그인 token, 로그인 세션이 Redis를 쓴다. 오르면 발송과 로그인이 함께 느려진다.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -3146,6 +3236,21 @@
                 "value": {
                   "mode": "fixed",
                   "fixedColor": "#9887ef"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "gateway"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#c2410c"
                 }
               }
             ]
@@ -4286,6 +4391,242 @@
         "x": 0,
         "y": 118
       },
+      "id": 45,
+      "panels": [],
+      "title": "gateway",
+      "type": "row"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "description": "상태 코드의 앞자리로 나눈 초당 요청 수. 화면 파일의 요청도 센다. 경로와 상태 코드마다 처음 수집되기 전의 요청은 나오지 않는다. SERVER_ERROR가 보이면 gateway 로그와 아래 user-service의 \"요청\"을 본다.",
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "fillOpacity": 0,
+            "showPoints": "never",
+            "spanNulls": false,
+            "stacking": {
+              "group": "A",
+              "mode": "none"
+            },
+            "thresholdsStyle": {
+              "mode": "off"
+            }
+          },
+          "unit": "reqps",
+          "mappings": [],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "transparent",
+                "value": null
+              }
+            ]
+          },
+          "min": 0
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "SUCCESS"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#338ced"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "REDIRECTION"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#8e8e8e"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "CLIENT_ERROR"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#fbb315"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "SERVER_ERROR"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#dc3c3d"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 119
+      },
+      "id": 46,
+      "options": {
+        "legend": {
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ],
+          "displayMode": "table",
+          "placement": "right",
+          "showLegend": true,
+          "sortBy": "Max",
+          "sortDesc": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "editorMode": "code",
+          "expr": "sum by (outcome) (rate(http_server_requests_seconds_count{job=\"gateway\", uri!~\"/actuator.*\"}[5m]))",
+          "legendFormat": "{{outcome}}",
+          "refId": "A",
+          "range": true
+        }
+      ],
+      "title": "브라우저의 요청",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "description": "경로마다 요청 하나의 평균 시간 가운데 긴 것 다섯. 시점마다 다시 고르므로 선은 다섯보다 많을 수 있다. 서비스가 답하기를 기다린 시간도 포함하므로 아래 \"느린 API 다섯\"의 같은 경로와 함께 본다.",
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "fillOpacity": 0,
+            "showPoints": "never",
+            "spanNulls": false,
+            "stacking": {
+              "group": "A",
+              "mode": "none"
+            },
+            "thresholdsStyle": {
+              "mode": "off"
+            }
+          },
+          "unit": "s",
+          "mappings": [],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "transparent",
+                "value": null
+              }
+            ]
+          },
+          "min": 0
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 119
+      },
+      "id": 47,
+      "options": {
+        "legend": {
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ],
+          "displayMode": "table",
+          "placement": "right",
+          "showLegend": true,
+          "sortBy": "Max",
+          "sortDesc": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "editorMode": "code",
+          "expr": "topk(5, sum by (method, uri) (rate(http_server_requests_seconds_sum{job=\"gateway\", uri!~\"/actuator.*\"}[5m])) / sum by (method, uri) (rate(http_server_requests_seconds_count{job=\"gateway\", uri!~\"/actuator.*\"}[5m])))",
+          "legendFormat": "{{method}} {{uri}}",
+          "refId": "A",
+          "range": true
+        }
+      ],
+      "title": "느린 요청 다섯",
+      "type": "timeseries"
+    },
+    {
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 127
+      },
       "id": 31,
       "panels": [],
       "title": "user-service",
@@ -4397,7 +4738,7 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 119
+        "y": 128
       },
       "id": 32,
       "options": {
@@ -4478,7 +4819,7 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 119
+        "y": 128
       },
       "id": 33,
       "options": {

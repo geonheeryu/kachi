@@ -18,7 +18,7 @@ class KachiServiceContainer(
     val port: Int,
     network: Network,
     environment: Map<String, String>,
-    private val managementPort: Int = port
+    val managementPort: Int = port
 ) : GenericContainer<KachiServiceContainer>(BASE_IMAGE) {
 
     init {

@@ -36,6 +36,10 @@ management:
     web:
       exposure:
         include: health,prometheus
+  metrics:
+    enable:
+      # 끄는 근거(호출한 경로가 지표의 tag에 실림)
+      "[http.client.requests]": false
 
 kachi:
   gateway:
