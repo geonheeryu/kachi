@@ -31,11 +31,7 @@ class FakeError extends Error {
   }
 }
 
-/**
- * gateway 없이 화면을 띄우는 개발 서버용 가짜 gateway.
- *
- * gateway, user-service, notification-service의 응답 형식과 오류 코드를 따르고, 데이터는 메모리에만 둔다.
- */
+/** gateway 없이 화면을 띄우는 개발 서버용 가짜 gateway. */
 export function fakeGateway(): Plugin {
   const sessions = new Map<string, FakeSession>()
 
