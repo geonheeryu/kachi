@@ -20,12 +20,6 @@ import java.time.Duration
 
 /**
  * 어느 후보가 호출됐는지 이름으로 식별할 수 있는 LLM 호출 fake.
- *
- * 응답 metadata의 requestedModel과 model은 [name]이다.
- * 한 번에 [fittingArticles]건까지 넣을 수 있다고 답한다.
- * [failures]에 넣은 예외를 호출 순서대로 하나씩 던진다.
- * [failures]가 비면 성공한다.
- * 호출마다 [callLog]에 [name]을 남기고, [gate]가 있으면 완료까지 기다린 뒤 [callDelay]만큼 지연한다.
  */
 open class NamedLlmProviderPort(
     val name: String,

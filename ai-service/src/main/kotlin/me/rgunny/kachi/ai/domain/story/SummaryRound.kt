@@ -7,8 +7,6 @@ import me.rgunny.kachi.ai.domain.summary.StoryDevelopmentKind
 /**
  * 미요약 기사를 묶음으로 나눠 요약 버전 하나를 만드는 작업의 진행 상태.
  *
- * 범위는 여는 시점에 정해져 그 뒤에 붙은 기사는 다음 라운드가 싣는다.
- *
  * @property cutSeq 이 라운드가 다루는 마지막 기사 일련번호
  * @property cursorSeq 읽기를 마친 마지막 기사 일련번호
  * @property maxStepSize 묶음 하나에 넣을 기사 수의 처음 상한
@@ -82,8 +80,6 @@ data class SummaryRound(
 
     /**
      * 기사 [articleCount]건을 넣은 호출이 입력 탓으로 실패했을 때 할 일을 정하는 함수.
-     *
-     * [throughSeq]는 그 묶음의 마지막 기사 일련번호다.
      */
     fun reactionToInputFailure(
         throughSeq: Long,
@@ -102,8 +98,6 @@ data class SummaryRound(
 
     /**
      * 기사 [articleCount]건을 넣은 호출이 실패해 묶음의 상한을 그 절반으로 줄인 라운드를 만드는 함수.
-     *
-     * token 예산이 묶음을 상한보다 작게 잘랐으면 상한을 반으로 줄여도 같은 묶음이 나온다.
      */
     fun shrink(articleCount: Int): SummaryRound {
         requireStepArticles(articleCount)
@@ -138,8 +132,6 @@ data class SummaryRound(
 
     /**
      * 분리 응답을 기다리게 된 묶음을 [throughSeq]까지 싣지 않고 지나간 라운드를 만드는 함수.
-     *
-     * 줄어 있던 묶음의 상한은 처음 값으로 돌아간다.
      */
     fun skipAwaiting(throughSeq: Long): SummaryRound {
         requireUnread(throughSeq)
@@ -149,8 +141,6 @@ data class SummaryRound(
 
     /**
      * 범위에 더 읽을 기사가 없을 때 초안을 그대로 두고 읽은 자리를 끝으로 옮긴 라운드를 만드는 함수.
-     *
-     * 끝까지 실을 기사가 남아 있지 않다는 것은 부르는 쪽이 저장된 기사에서 확인한다.
      */
     fun finish(): SummaryRound = copy(cursorSeq = cutSeq)
 

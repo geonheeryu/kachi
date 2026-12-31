@@ -14,10 +14,6 @@ import java.time.Instant
 
 /**
  * 가용성을 직접 지정할 수 있는 failover 후보 fake.
- *
- * 이름은 모델의 qualified code다.
- * [blockedBy]에 사유가 있으면 차단 상태다.
- * 차단 중에는 호출을 세지 않고 [LlmFailureCode.LLM_NOT_PERMITTED]로 실패한다.
  */
 class FakeLlmProviderCandidate(
     override val model: LlmModel

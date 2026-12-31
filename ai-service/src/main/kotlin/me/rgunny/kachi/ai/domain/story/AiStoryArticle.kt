@@ -6,8 +6,6 @@ import java.util.UUID
 /**
  * story에 붙은 기사의 사본.
  *
- * source·title·excerpt·url은 non-blank만 요구한다.
- *
  * @property seq story 안에서 기사에 매긴 일련번호
  * @property exclusion 요약에서 제외한 기록(제외된 기사가 아니면 null)
  */
@@ -91,8 +89,6 @@ class AiStoryArticle private constructor(
 
     /**
      * [splitAt]의 분리로 [storyId]에 옮긴 사본을 만드는 함수.
-     *
-     * 응답을 기다리던 기사는 요약할 기사로 돌아간다.
      */
     fun moveBySplit(storyId: StoryId, seq: Long, splitAt: Instant): AiStoryArticle {
         return copy(

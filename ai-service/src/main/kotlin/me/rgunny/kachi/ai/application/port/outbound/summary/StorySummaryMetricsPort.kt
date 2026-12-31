@@ -8,7 +8,7 @@ import me.rgunny.kachi.ai.domain.summary.StoryDevelopmentKind
 /**
  * story 요약에서 저장을 마친 일을 세는 출력 포트.
  *
- * 저장에 성공한 뒤에만 부르고, 구현은 예외를 던지지 않는다.
+ * 이미 저장한 요약이 실패로 처리되지 않게 구현은 예외를 던지지 않아야 한다.
  */
 interface StorySummaryMetricsPort {
 
@@ -18,9 +18,7 @@ interface StorySummaryMetricsPort {
     fun recordStep(kind: StoryDevelopmentKind, articleCount: Int)
 
     /**
-     * 요약 버전 하나를 세는 함수.
-     *
-     * [judged]는 LLM이 판정한 종류이고 [delay]는 가장 오래 기다린 미요약 기사가 붙은 때부터의 시간이다.
+     * 요약 버전 하나를 쓴 종류, LLM이 판정한 종류, 대기 시간과 함께 세는 함수.
      */
     fun recordVersion(kind: StoryDevelopmentKind, judged: StoryDevelopmentKind, delay: Duration)
 

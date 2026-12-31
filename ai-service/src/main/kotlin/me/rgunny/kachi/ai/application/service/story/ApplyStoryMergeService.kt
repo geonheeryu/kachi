@@ -51,7 +51,7 @@ class ApplyStoryMergeService(
             val absorbing = resolveAbsorbing(command, now)
             val snapshot = command.snapshot.takeIf { absorbing.storyId == command.storyId }
 
-            // 3. 병합을 반영한다. 경합에서 지면 다시 읽는다.
+            // 3. 병합을 반영한다.
             val applied = if (absorbed == null) {
                 trackMerged(command.mergedStoryId, absorbing, snapshot, now)
             } else {
@@ -81,8 +81,6 @@ class ApplyStoryMergeService(
 
     /**
      * 흡수한 story의 흡수 체인을 끝까지 따라가 목적지 story를 찾는 함수.
-     *
-     * 흡수한 story를 처음 보면 스냅샷으로 연다.
      */
     private suspend fun resolveAbsorbing(command: ApplyStoryMergeCommand, now: Instant): AiStory {
         val absorbing = mergedStoryResolver.resolve(command.storyId)
@@ -98,8 +96,6 @@ class ApplyStoryMergeService(
 
     /**
      * 흡수된 story의 기사를 옮기고, 그 story의 격리 기록과 알리지 않은 제외 기사를 함께 정리하는 함수.
-     *
-     * 흡수된 story는 라운드를 다시 열지 않아 제외한 기사를 알릴 다른 시점이 없다.
      */
     private suspend fun merge(
         absorbed: AiStory,
@@ -146,7 +142,7 @@ class ApplyStoryMergeService(
     /**
      * 처음 보는 story의 흡수를 늦게 올 기사를 위해 자리표시로 남기는 함수.
      *
-     * 자리표시가 재전달을 거르는 표지라 흡수한 story의 갱신 뒤에 쓴다.
+     * 자리표시가 있으면 재전달된 병합을 건너뛰므로 흡수한 story의 갱신보다 먼저 쓰면 병합이 유실된다.
      */
     private suspend fun trackMerged(
         mergedStoryId: StoryId,

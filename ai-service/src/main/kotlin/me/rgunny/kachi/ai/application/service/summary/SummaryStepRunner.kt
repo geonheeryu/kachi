@@ -34,8 +34,6 @@ import org.springframework.stereotype.Component
 
 /**
  * 열린 라운드에서 기사 묶음 하나를 요약해 초안에 반영하는 component.
- *
- * 입력 탓이 아닌 [LlmProviderException]은 그대로 던진다.
  */
 @Component
 class SummaryStepRunner(
@@ -56,7 +54,7 @@ class SummaryStepRunner(
     suspend fun run(story: AiStory): SummaryProgress {
         val round = checkNotNull(story.round) { "열린 라운드가 없습니다: ${story.storyId.value}" }
 
-        // 1. 읽지 않은 기사를 읽는다. 남은 기사가 없으면 라운드를 닫는다.
+        // 1. 읽지 않은 기사를 읽고, 남은 기사가 없으면 라운드를 닫는다.
         val unread = aiStoryArticlePersistencePort.findActive(
             storyId = story.storyId,
             afterSeq = round.cursorSeq,
@@ -111,8 +109,6 @@ class SummaryStepRunner(
 
     /**
      * 한 번에 넣을 기사를 앞에서부터 고르는 함수.
-     *
-     * 분리가 거절된 기사는 다른 사건이라는 판정을 다르게 다루므로 나머지 기사와 함께 넣지 않는다.
      */
     private fun batchOf(
         story: AiStory,
@@ -126,8 +122,6 @@ class SummaryStepRunner(
 
     /**
      * LLM의 판정을 이 묶음에 쓸 종류로 바꾸는 함수.
-     *
-     * 분리가 거절된 기사는 다시 요청해도 답이 같으므로 이 story의 전개로 싣는다.
      */
     private fun kindOf(
         story: AiStory,

@@ -25,12 +25,6 @@ import tools.jackson.databind.json.JsonMapper
 
 /**
  * 모델 하나를 용도의 프롬프트로 부르고 응답을 용도의 결과로 옮기는 adapter.
- *
- * 프롬프트 입력을 JSON으로 직렬화해 [client]에 보내고, 받은 텍스트에서 JSON 객체를 꺼내 검증한다.
- * 전송과 API 규격은 [client]가 맡는다.
- * 응답이 용도의 계약에 맞지 않으면 [LlmFailureCode.LLM_INVALID_RESPONSE],
- * 출력이 상한에서 끊겼으면 [LlmFailureCode.LLM_OUTPUT_TRUNCATED],
- * 서버가 입력을 자른 것으로 보이면 [LlmFailureCode.LLM_INPUT_TOO_LARGE]의 [LlmProviderException]을 던진다.
  */
 class PromptingLlmModel(
     private val client: LlmCompletionClient,
@@ -41,8 +35,6 @@ class PromptingLlmModel(
 
     /**
      * 가장 긴 직전 요약과 가장 긴 기사 한 건이 입력 token 예산에 들어가는지 확인하는 함수.
-     *
-     * 직전 요약도 이 프롬프트의 출력이므로 그 길이의 상한은 출력 token 상한이다.
      */
     fun requireStorySummaryFits() {
         val chars = StorySummaryPrompt.system.length + LONGEST_ONE_ARTICLE_INPUT.serializedLength()
@@ -122,7 +114,7 @@ class PromptingLlmModel(
     }
 
     /**
-     * 프롬프트의 system 메시지와 JSON으로 직렬화한 [input]을 user 메시지로 보낸다.
+     * 프롬프트와 [input]으로 생성을 요청하고 잘린 입력이나 출력을 실패로 바꾸는 함수.
      */
     private suspend fun complete(
         use: LlmUse,
@@ -212,10 +204,7 @@ class PromptingLlmModel(
     }
 
     /**
-     * content에서 첫 `{`부터 마지막 `}`까지를 JSON 객체로 잘라 낸다.
-     *
-     * 일부 provider는 JSON 모드에서도 markdown code fence나 설명 문장을 덧붙인다.
-     * 없으면 [missingMessage]로 [LlmProviderException]을 던진다.
+     * content에서 첫 `{`부터 마지막 `}`까지를 JSON 객체로 잘라 내는 함수.
      */
     private fun extractJsonObject(
         content: String,

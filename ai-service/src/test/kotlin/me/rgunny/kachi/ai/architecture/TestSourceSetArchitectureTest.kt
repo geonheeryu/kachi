@@ -11,8 +11,6 @@ import com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses
 
 /**
  * test 소스셋 클래스의 환경 변수 읽기와 시스템 환경을 싣는 Spring Environment 생성을 막는 ArchUnit 테스트.
- *
- * `OnlyIncludeTests`는 `build/classes/<언어>/test` 경로의 클래스만 읽으므로 `src/realTest` 출력은 검사하지 않는다.
  */
 @AnalyzeClasses(
     packages = ["me.rgunny.kachi.ai"],

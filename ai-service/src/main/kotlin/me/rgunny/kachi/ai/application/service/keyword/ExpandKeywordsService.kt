@@ -78,10 +78,7 @@ class ExpandKeywordsService(
     }
 
     /**
-     * 키워드 하나를 확장하고 이번 실행에 쓰인 생성 metadata를 돌려준다.
-     *
-     * 같은 keyword/promptVersion의 확장이 이미 있으면 LLM을 호출하지 않는다.
-     * 저장 키에 model이 없으므로 다른 provider가 만든 확장도 그대로 재사용한다.
+     * 키워드 하나의 확장을 재사용하거나 새로 만들고 그 생성 metadata를 돌려주는 함수.
      */
     private suspend fun expandKeyword(
         keyword: AiKeyword,
@@ -97,7 +94,7 @@ class ExpandKeywordsService(
     }
 
     /**
-     * 기존 확장을 재사용하면 이번 실행에서는 LLM을 호출하지 않으므로 token 사용량도 0으로 남긴다.
+     * 재사용한 확장의 생성 metadata를 token 사용량 0으로 만드는 함수.
      */
     private fun reuseMetadata(existingExpansion: KeywordExpansion): LlmGenerationMetadata {
         return LlmGenerationMetadata(

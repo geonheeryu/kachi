@@ -4,8 +4,6 @@ import me.rgunny.kachi.ai.domain.keyword.AiKeyword
 
 /**
  * story 이벤트가 실어 온 한 시점의 story 상태.
- *
- * [sourceVersion]은 story의 정본이 0부터 매긴 버전이고 값이 클수록 뒤의 상태다.
  */
 data class StorySnapshot(
     val sourceVersion: Long,

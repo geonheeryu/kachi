@@ -4,21 +4,6 @@ import java.time.Instant
 
 /**
  * 발행해야 할 도메인 이벤트 1건과 그 발행 상태.
- *
- * 도메인 상태 변경과 이벤트 기록을 한 트랜잭션에 묶어, 상태는 바뀌었는데 알림이 없는 경우를 없앤다.
- *
- * ```
- * PENDING ──claim──▶ PUBLISHING ──publish ok──▶ PUBLISHED (terminal)
- *                        │
- *                        ├── retryable 실패 ──────▶ PENDING
- *                        └── non-retryable 실패 ──▶ DEAD
- * DEAD ──recover(운영자)──▶ PENDING
- * ```
- *
- * 불변이므로 전이 메서드는 새 인스턴스를 반환한다.
- * 상태에 맞지 않는 전이 요청은 예외를 던진다.
- * "이미 PUBLISHED면 무시" 같은 관대한 처리는 두지 않는다.
- * 늦은 결과를 거르는 것은 저장소의 CAS 몫이다.
  */
 class AiOutbox private constructor(
     val id: AiOutboxId,
@@ -56,7 +41,7 @@ class AiOutbox private constructor(
                 payload = payload,
                 status = AiOutboxStatus.PENDING,
                 retryCount = 0,
-                // 생성 즉시 발행 대상이다. 첫 tick이 바로 집어가도록 now로 둔다.
+                // 첫 tick이 바로 집어 가는 시각
                 nextRetryAt = now,
                 lastError = null,
                 publishedAt = null,
@@ -113,7 +98,7 @@ class AiOutbox private constructor(
     }
 
     /**
-     * 발행을 시작하며 소유권을 잡는다. 실제 상호배제는 저장소의 CAS가 하고 여기서는 상태만 옮긴다.
+     * 발행을 시작하며 소유권을 잡는 함수.
      */
     fun markPublishing(now: Instant, claimedBy: String): AiOutbox {
         check(status == AiOutboxStatus.PENDING) { "PENDING outbox만 발행을 시작할 수 있습니다: $status" }
@@ -176,7 +161,7 @@ class AiOutbox private constructor(
     }
 
     /**
-     * 운영자가 원인을 확인한 뒤 DEAD를 다시 발행 대상으로 되돌린다. 자동 복구는 두지 않는다.
+     * 운영자가 원인을 확인한 DEAD를 다시 발행 대상으로 되돌리는 함수.
      */
     fun recoverToPending(now: Instant): AiOutbox {
         check(status == AiOutboxStatus.DEAD) { "DEAD outbox만 복구할 수 있습니다: $status" }
@@ -192,12 +177,6 @@ class AiOutbox private constructor(
         )
     }
 
-    /**
-     * 전이 결과 인스턴스를 만든다.
-     *
-     * 전이해도 바뀌지 않는 식별자·이벤트·payload·생성 시각은 인자로 받지 않고, [updatedAt]은 기본값을 두지 않는다.
-     * 전이는 항상 갱신 시각을 남긴다.
-     */
     private fun transition(
         status: AiOutboxStatus = this.status,
         retryCount: Int = this.retryCount,

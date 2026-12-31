@@ -15,8 +15,6 @@ import org.springframework.data.mongodb.core.mapping.Document
 
 /**
  * story 격리 기록의 MongoDB Document.
- *
- * status index는 상태별 목록에, storyId index는 한 story의 가장 최근 격리를 찾는 조회에 쓰인다.
  */
 @Document(collection = "ai_story_quarantines")
 @CompoundIndexes(

@@ -34,7 +34,7 @@ class KeywordExpansionPersistenceAdapter(
         return try {
             save(keywordExpansion)
         } catch (error: DuplicateKeyException) {
-            // 선조회와 저장 사이에 같은 확장이 저장된 동시 실행은 기존 문서를 반환해 idempotent하게 처리한다.
+            // 선조회와 저장 사이에 같은 확장이 저장된 동시 실행은 기존 확장을 반환해 idempotent하게 처리한다.
             findByUniqueKey(
                 keyword = keywordExpansion.keyword,
                 promptVersion = keywordExpansion.promptVersion

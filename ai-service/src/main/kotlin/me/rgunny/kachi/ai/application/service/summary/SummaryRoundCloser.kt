@@ -27,8 +27,6 @@ import org.springframework.stereotype.Component
 
 /**
  * 더 읽을 기사가 없는 라운드를 요약 버전으로 확정하는 component.
- *
- * 초안에 실은 기사 수가 저장된 기사 수와 다르면 확정하지 않고 라운드를 다시 연다.
  */
 @Component
 class SummaryRoundCloser(
@@ -123,8 +121,6 @@ class SummaryRoundCloser(
 
     /**
      * 초안을 버리고 저장된 기사로 라운드를 다시 여는 함수.
-     *
-     * 남은 기사가 없으면 라운드를 열지 않고 끝낸다.
      */
     private suspend fun restart(story: AiStory, round: SummaryRound, active: Int, now: Instant): SummaryProgress? {
         val remaining = aiStoryArticlePersistencePort.measurePending(story.storyId, story.summarizedThroughSeq)

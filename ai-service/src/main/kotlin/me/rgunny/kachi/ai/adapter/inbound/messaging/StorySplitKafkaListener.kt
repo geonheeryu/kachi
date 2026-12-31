@@ -14,10 +14,7 @@ import org.springframework.stereotype.Component
 import tools.jackson.databind.json.JsonMapper
 
 /**
- * story.split Kafka 인입 adapter.
- *
- * 계약을 읽어 분리 반영 명령으로 바꾸고 기사 이동은 유스케이스에 맡긴다.
- * 메시지 자체의 결함은 [InvalidStoryEventMessageException]으로 던지고, 그 밖의 실패는 그대로 던진다.
+ * story.split 이벤트를 분리 반영 명령으로 바꿔 유스케이스에 넘기는 Kafka 인입 adapter.
  */
 @Component
 class StorySplitKafkaListener(

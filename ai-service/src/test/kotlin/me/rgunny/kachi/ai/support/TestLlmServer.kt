@@ -4,10 +4,6 @@ import tools.jackson.databind.json.JsonMapper
 
 /**
  * OpenAI 호환 chat completions API를 흉내 내는 LLM provider stub.
- *
- * [TestStubServer] 위에서 `/chat/completions` 한 path만 다룬다.
- * 요약 응답은 provider가 파싱하는 JSON(title·content·sentiment, story 요약은 developmentKind까지)을 content 문자열에 담아 돌려준다.
- * 실패는 status와 `Retry-After`만으로 표현한다.
  */
 class TestLlmServer : AutoCloseable {
     private val server = TestStubServer()
@@ -31,7 +27,7 @@ class TestLlmServer : AutoCloseable {
         server.enqueue(CHAT_COMPLETIONS_PATH, completion(summaryJson))
     }
 
-    /** 큐가 비었을 때 계속 돌려줄 요약 응답을 둔다. */
+    /** 큐가 비었을 때 계속 돌려줄 요약 응답을 두는 함수. */
     fun respondSummary(
         title: String = "요약 제목",
         content: String = "요약 본문",

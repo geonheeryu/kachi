@@ -4,8 +4,6 @@ import java.time.Duration
 
 /**
  * 일시 실패로 미룬 요약을 다시 시도하는 간격.
- *
- * 연속으로 실패할 때마다 [baseDelay]에서 두 배씩 늘어 [maxDelay]에서 멈춘다.
  */
 data class SummaryRetryPolicy(
     val baseDelay: Duration,

@@ -7,15 +7,13 @@ import me.rgunny.kachi.ai.domain.summary.StorySummary
 
 /**
  * story 요약 버전 저장소 출력 포트.
- *
- * (storyId, version) unique index가 버전 하나당 문서 하나 계약을 보장한다.
  */
 interface StorySummaryPersistencePort {
 
     suspend fun findLatest(storyId: StoryId): StorySummary?
 
     /**
-     * story의 요약 버전을 최신 순으로 읽는다.
+     * story의 요약 버전을 최신 순으로 읽는 함수.
      */
     suspend fun findByStory(storyId: StoryId, limit: Int): List<StorySummary>
 
@@ -23,10 +21,7 @@ interface StorySummaryPersistencePort {
     suspend fun findLatestDevelopment(storyId: StoryId): StorySummary?
 
     /**
-     * 요약 버전, story 상태 CAS, 발행 대기 이벤트를 한 트랜잭션으로 쓰는 함수.
-     *
-     * (storyId, version) unique 충돌이나 story CAS 실패면 아무것도 쓰지 않고 false를 돌려준다.
-     * false는 다른 실행이 같은 버전을 먼저 저장했다는 뜻이다.
+     * 요약 버전, story 상태 CAS, 발행 대기 이벤트를 한 트랜잭션으로 쓰는 함수(그사이 story가 바뀌었거나 같은 버전이 이미 있으면 false).
      */
     suspend fun saveVersion(
         summary: StorySummary,

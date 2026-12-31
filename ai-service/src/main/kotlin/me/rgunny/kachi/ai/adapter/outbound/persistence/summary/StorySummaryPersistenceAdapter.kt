@@ -22,9 +22,6 @@ import org.springframework.transaction.reactive.executeAndAwait
 
 /**
  * story 요약 버전 출력 포트의 MongoDB 구현.
- *
- * 버전 저장은 요약 insert, story CAS 교체, outbox insert를 한 트랜잭션으로 묶는다.
- * unique 충돌이나 CAS 실패가 나면 전부 되돌린다.
  */
 @Component
 class StorySummaryPersistenceAdapter(

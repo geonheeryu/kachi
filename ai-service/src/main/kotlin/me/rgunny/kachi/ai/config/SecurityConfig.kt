@@ -20,8 +20,6 @@ import reactor.netty.http.client.HttpClient
 
 /**
  * 운영 API의 관리자 인증 설정.
- *
- * 받아 둔 공개 키는 모르는 키로 서명한 토큰이 올 때까지 쓰므로, 토큰을 서명하는 개인 키가 새면 이 서비스를 다시 띄워야 한다.
  */
 @Configuration
 @EnableConfigurationProperties(JwkSetProperties::class)

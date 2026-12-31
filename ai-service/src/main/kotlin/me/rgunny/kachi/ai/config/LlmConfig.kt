@@ -27,30 +27,18 @@ import java.time.Instant
 
 /**
  * LLM 호출 층을 조립하는 설정.
- *
- * - 전략 패턴: 후보 모델마다 그 제공자의 API 규격에 맞는 [LlmCompletionClient]를 만들어 [PromptingLlmModel]에 넣는다.
- *   전송은 규격마다 구현이 하나이고 프롬프트·파싱·검증은 규격을 모른다. 규격이 늘면 [clientSource]의 분기와 client가 하나씩 는다.
- * - 데코레이터 패턴: [PromptingLlmModel]을 같은 포트로 감싸는 [GuardedLlmModel]을 씌운다. 차단 정책이 바뀌어도 감싸인 쪽은 그대로다.
- *   호출 결과와 시간은 가드의 바깥에서 [MeteredLlmModel]이, token은 전송 client의 바깥에서 [MeteredLlmCompletionClient]가 기록한다.
- * - 컴포지트 패턴: 같은 포트의 후보 여럿을 묶는 [RoutingLlmProvider]를 호출 포트로 등록한다. 후보를 어떻게 쓰는지는
- *   용도마다 설정 순서대로 시도하는 순차 failover 정책이다. application 서비스는 후보가 몇 개인지, 어느 순서인지 모른다.
- *
- * 호출 경로와 운영 조회가 같은 차단 상태를 봐야 하므로 가드 목록을 빈으로 두고 양쪽이 주입받는다.
  */
 @Configuration
 class LlmConfig {
 
     /**
-     * 제공자 보류는 계정의 상태라 같은 제공자의 가드들이 한 곳을 봐야 한다.
+     * 같은 제공자의 가드들이 함께 볼 제공자 보류 registry를 만드는 함수.
      */
     @Bean
     fun providerHoldRegistry(): ProviderHoldRegistry = ProviderHoldRegistry()
 
     /**
      * 후보 모델마다 자기 서킷 브레이커를 가진 가드를 씌우는 함수.
-     *
-     * 서킷 브레이커를 모델 단위로 두어야 한 모델의 장애가 나머지 모델의 호출을 막지 않고, slow call duration threshold도 그 모델의 값이 된다.
-     * 연결 자원은 후보 제공자마다 한 번 만들고, 모델마다 응답 timeout만 따로 준다.
      */
     @Bean
     fun guardedLlmModels(
@@ -144,10 +132,7 @@ class LlmConfig {
     }
 
     /**
-     * 제공자의 API 규격에 맞는 전송 전략을 고르고, 그 제공자의 모델과 응답 timeout으로 client를 만드는 함수를 돌려준다.
-     *
-     * 선택 키는 [LlmApi]이고 분기는 여기 한 곳뿐이다. 규격이 늘면 상수가 하나 늘고 이 `when`이 빠진 분기를 컴파일에서 잡는다.
-     * 규격의 factory는 제공자의 연결 자원을 한 번 만들어 쥔다.
+     * 제공자의 API 규격에 맞는 전송 client의 생성 방법을 고르는 함수.
      */
     private fun clientSource(
         provider: LlmProvider,

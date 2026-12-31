@@ -24,12 +24,6 @@ import java.util.concurrent.atomic.AtomicReference
 
 /**
  * 모델 하나의 차단 상태를 두고 [LlmProviderPort] 위임 호출을 거르는 데코레이터.
- *
- * 차단 장치는 서킷 브레이커, rate limit cooldown, 모델 hold(404, 더 줄일 수 없는 입력의 한도 초과), 제공자 hold(401·402·403) 넷이다.
- * 제공자 hold는 같은 제공자의 가드들이 [providerHolds]로 공유한다.
- * 하나라도 걸려 있으면 위임 대상을 호출하지 않고 [LlmFailureCode.LLM_NOT_PERMITTED]로 실패한다.
- * hold는 한 건으로 걸리고 대기 시각이 지나면 호출 한 번이 통과한다.
- * 재시도는 하지 않는다.
  */
 class GuardedLlmModel(
     private val delegate: LlmProviderPort,
@@ -43,9 +37,7 @@ class GuardedLlmModel(
 ) : LlmProviderCandidate {
 
     /**
-     * rate limit cooldown 종료 시각.
-     *
-     * 걸려 있지 않으면 null이다.
+     * rate limit cooldown 종료 시각(걸려 있지 않으면 null).
      */
     private val cooldownUntil = AtomicReference<Instant?>(null)
     private val modelHold = AtomicReference<LlmHold?>(null)
@@ -86,17 +78,10 @@ class GuardedLlmModel(
         }
     }
 
-    /**
-     * [exclusionReason]으로 본 호출 가능 여부.
-     *
-     * 호출 시점의 permission 판정과 다를 수 있다.
-     */
     override fun isLikelyAvailable(now: Instant): Boolean = exclusionReason(now) == null
 
     /**
-     * 지금 이 모델이 어떤 상태인지의 스냅샷.
-     *
-     * cooldown 종료 시각과 hold는 걸려 있을 때만 담고, 아니면 null이다.
+     * [now]에 이 모델에 걸린 차단과 서킷 브레이커 집계의 스냅샷을 만드는 함수.
      */
     fun status(now: Instant): LlmModelStatus {
         val metrics = circuitBreaker.metrics
@@ -118,8 +103,6 @@ class GuardedLlmModel(
 
     /**
      * 서킷 브레이커·cooldown·모델 hold·제공자 hold를 전부 푸는 함수.
-     *
-     * 이미 닫힌 서킷 브레이커는 전이하지 않는다(Resilience4j는 CLOSED -> CLOSED 전이 요청을 거부함).
      */
     fun reset() {
         if (circuitBreaker.state != CircuitBreaker.State.CLOSED) {
@@ -131,9 +114,7 @@ class GuardedLlmModel(
     }
 
     /**
-     * 후보에서 빠질 이유.
-     *
-     * 빠질 이유가 없으면 null이다.
+     * 후보에서 빠질 이유를 고르는 함수(빠질 이유가 없으면 null).
      */
     fun exclusionReason(now: Instant): String? {
         providerHolds.holdOf(model.provider, now)?.let { return providerHoldReason(it) }
@@ -159,23 +140,15 @@ class GuardedLlmModel(
         }
     }
 
-    /**
-     * 호출되지 못한 이유.
-     *
-     * 상태로 특정되지 않으면(half-open의 probe 초과) [NOT_PERMITTED]다.
-     */
     override fun blockedReason(now: Instant): String = exclusionReason(now) ?: NOT_PERMITTED
 
     /**
-     * 호출을 hold·cooldown 판정과 서킷 브레이커 집계로 감싼다.
-     *
-     * 취소는 집계에서 빼고 permission을 돌려준다(Resilience4j wrapper는 취소를 성공으로 셈).
-     * [smallestInput]은 더 줄일 수 없는 입력이라는 뜻이다.
+     * 호출을 hold·cooldown 판정과 서킷 브레이커 집계로 감싸는 함수.
      */
     private suspend fun <T : Any> guarded(smallestInput: Boolean, call: suspend () -> T): T {
         val now = Instant.now(clock)
 
-        // 1. hold와 cooldown은 서킷 브레이커에 닿기 전에 막는다. 이 차단은 집계에 넣지 않는다.
+        // 1. hold와 cooldown이 걸려 있으면 서킷 브레이커에 닿기 전에 막는다.
         providerHolds.holdOf(model.provider, now)?.let { throw notPermitted(providerHoldReason(it)) }
         activeModelHold(now)?.let { throw notPermitted(modelHoldReason(it)) }
         coolingDownUntil(now)?.let { throw notPermitted(cooldownReason(it)) }
@@ -185,7 +158,7 @@ class GuardedLlmModel(
             throw notPermitted(blockedReason(Instant.now(clock)))
         }
 
-        // 3. 호출하고 걸린 시간과 함께 결과를 집계한다. 무엇을 실패로 셀지는 서킷 브레이커 설정의 predicate가 가른다.
+        // 3. 호출하고 걸린 시간과 함께 결과를 집계한다.
         val start = circuitBreaker.currentTimestamp
         val timestampUnit = circuitBreaker.timestampUnit
 
@@ -220,10 +193,7 @@ class GuardedLlmModel(
     private fun providerHoldReason(hold: LlmHold): String = "provider-hold(code=${hold.code.code}, until=${hold.until})"
 
     /**
-     * rate limit 응답을 받으면 제공자가 지시한 시간만큼 쉰다.
-     *
-     * 헤더가 없으면 [cooldown]의 기본값, 있으면 최대치까지 지시한 시간이다.
-     * 이미 쉬는 중이면 더 늦은 시각만 반영한다.
+     * rate limit 응답을 받은 모델에 cooldown을 거는 함수.
      */
     private fun holdIfRateLimited(failure: LlmFailure) {
         if (failure.code != LlmFailureCode.LLM_RATE_LIMITED) {
@@ -247,10 +217,7 @@ class GuardedLlmModel(
     }
 
     /**
-     * 한 건으로 확정되는 구성상 장애는 재탐색 시각까지 후보에서 뺀다.
-     *
-     * 모델 탓이면 이 모델만, 제공자 탓이면 그 제공자의 모든 모델을 뺀다. 갱신은 더 늦은 시각만 반영한다.
-     * 더 줄일 수 없는 입력도 넘치면 예산이나 서버의 컨텍스트 설정이 틀린 것이라 모델 탓으로 다룬다.
+     * 한 건으로 확정되는 구성상 장애에 모델이나 제공자의 hold를 거는 함수.
      */
     private fun holdIfBroken(failure: LlmFailure, smallestInput: Boolean) {
         val until = Instant.now(clock).plus(hold.reprobeAfter)

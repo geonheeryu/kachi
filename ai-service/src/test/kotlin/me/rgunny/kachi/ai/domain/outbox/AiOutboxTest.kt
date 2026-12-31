@@ -17,7 +17,7 @@ import kotlin.test.assertNull
 class AiOutboxTest {
     private val now = AiTestFixture.NOW
     private val later = now.plus(Duration.ofSeconds(30))
-    // 전이 결과만 보는 테스트라 backoff를 결정적으로 두려고 jitter를 끈다. jitter 자체는 AiOutboxRetryPolicyTest가 본다.
+    // 전이 결과만 보도록 jitter를 끈 재시도 정책
     private val retryPolicy = AiOutboxRetryPolicy(
         baseDelay = Duration.ofSeconds(1),
         maxDelay = Duration.ofMinutes(1),

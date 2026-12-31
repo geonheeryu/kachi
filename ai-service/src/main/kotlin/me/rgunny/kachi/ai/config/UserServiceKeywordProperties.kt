@@ -5,8 +5,6 @@ import java.time.Duration
 
 /**
  * user-service 활성 키워드 조회의 설정.
- *
- * data class면 toString에 [token]이 드러난다.
  */
 @ConfigurationProperties(prefix = UserServiceKeywordProperties.PREFIX)
 class UserServiceKeywordProperties(

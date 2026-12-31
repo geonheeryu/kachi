@@ -17,9 +17,6 @@ import org.springframework.web.server.ServerWebInputException
 
 /**
  * 운영 API가 던진 예외를 `ApiResponse` 오류 응답으로 옮기는 예외 핸들러.
- *
- * application 예외는 전부 [AiException]이고 [AiErrorCode]를 가지므로 타입이 아니라 코드로 분기한다.
- * HTTP status는 application이 아니라 web [ErrorCode]가 갖는다.
  */
 @RestControllerAdvice
 class AdminApiExceptionHandler {
@@ -40,8 +37,6 @@ class AdminApiExceptionHandler {
 
     /**
      * 타입이 맞지 않는 파라미터의 오류를 `ApiResponse` 오류 응답으로 옮기는 함수.
-     *
-     * 여기서 잡지 않으면 WebFlux가 자체 형식의 body로 응답한다.
      */
     @ExceptionHandler(ServerWebInputException::class)
     fun handleInvalidInput(exception: ServerWebInputException): ResponseEntity<ApiResponse<Unit>> {

@@ -6,8 +6,6 @@ import me.rgunny.kachi.ai.domain.outbox.AiOutboxEventType
 
 /**
  * 요약 판정이 다른 사건으로 본 기사들의 분리를 요청하는 사건.
- *
- * [firstSeq]는 그 기사들 가운데 가장 작은 일련번호다.
  */
 data class StorySplitRequestedEvent(
     val storyId: UUID,

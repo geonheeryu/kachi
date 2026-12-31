@@ -4,8 +4,6 @@ import java.time.Duration
 
 /**
  * 모델별 서킷 브레이커가 공유하는 failure rate·slow call rate·wait duration 정책.
- *
- * slow call duration threshold는 모델마다 다르므로 여기 없다. 모델 설정의 `slow-after`가 그 값이다.
  */
 data class LlmCircuitBreakerProperties(
     val slidingWindowSize: Int,

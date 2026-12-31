@@ -16,11 +16,6 @@ import java.time.Instant
 
 /**
  * 용도마다 정해진 후보 순서대로 모델을 호출하는 LLM 라우터.
- *
- * 후보 하나가 실패하면 실패의 종류를 가리지 않고 다음 후보로 넘긴다.
- * 한 번의 호출에서 후보 하나는 최대 한 번만 시도한다.
- * 순서는 설정 그대로다.
- * 후보 하나의 호출 가능 여부는 [LlmProviderCandidate]가 판단한다.
  */
 class RoutingLlmProvider(
     val candidates: Map<LlmUse, List<LlmProviderCandidate>>,
@@ -33,11 +28,6 @@ class RoutingLlmProvider(
         }
     }
 
-    /**
-     * 후보 가운데 가장 적게 받는 모델의 기사 수를 고르는 함수.
-     *
-     * 어느 후보가 답하든 같은 묶음을 읽어야 다음 묶음의 시작이 정해진다.
-     */
     override fun fittingArticleCount(
         keywords: List<AiKeyword>,
         previousSummary: PreviousStorySummary?,
@@ -65,11 +55,7 @@ class RoutingLlmProvider(
     }
 
     /**
-     * 후보를 순서대로 한 번씩만 호출하고, 처음 성공한 결과를 돌려준다.
-     *
-     * 후보를 모두 쓰고도 성공하지 못하면 [LlmProviderException]을 던진다.
-     * 실제 호출의 실패가 있으면 마지막 실패를 대표로, 실제 호출 전부를 attempts에 싣는다.
-     * 실제 호출이 한 건도 없으면 [LlmFailureCode.LLM_NOT_PERMITTED]다.
+     * 후보를 순서대로 한 번씩만 호출해 처음 성공한 결과를 돌려주는 함수.
      */
     suspend fun <T> callWithFailover(
         order: List<LlmProviderCandidate>,
@@ -117,9 +103,7 @@ class RoutingLlmProvider(
     }
 
     /**
-     * 실제 호출이 한 건도 나가지 않은 실패.
-     *
-     * 모델은 null이고, 메시지에 후보마다 빠진 사유를 열거한다.
+     * 실제 호출이 한 건도 나가지 않은 실패를 만드는 함수.
      */
     private fun noCandidateAvailable(order: List<LlmProviderCandidate>): LlmProviderException {
         val now = Instant.now(clock)

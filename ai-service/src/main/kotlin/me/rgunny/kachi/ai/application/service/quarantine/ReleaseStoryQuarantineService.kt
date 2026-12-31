@@ -44,7 +44,7 @@ class ReleaseStoryQuarantineService(
                 return@repeat
             }
 
-            // 2. 기록을 닫고 story를 요약 대상으로 되돌린다. 경합에서 지면 다시 읽는다.
+            // 2. 기록을 닫고 story를 요약 대상으로 되돌린다.
             val released = quarantine.release(now)
             val saved = storyQuarantinePersistencePort.saveClosed(
                 quarantine = released,

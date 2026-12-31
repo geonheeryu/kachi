@@ -6,8 +6,6 @@ import kotlin.math.floor
 /**
  * 모델 하나에 한 번에 보낼 수 있는 입력의 크기와, 글자 수로 token 수를 어림하는 계수.
  *
- * 글자 수는 system prompt와 사용자 메시지를 더한 [String.length]다.
- *
  * @property maxInputTokens system prompt, 직전 요약, 기사를 합한 입력 token의 상한(채팅 형식이 더하는 token과 출력의 몫은 제외)
  * @property tokensPerCharMin 글자당 token의 하한. 보고된 입력 token이 이보다 적으면 서버가 입력을 자른 것으로 본다
  * @property tokensPerCharMax 글자당 token의 상한. 묶음의 크기는 이 값으로 어림한다

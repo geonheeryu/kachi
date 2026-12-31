@@ -17,8 +17,6 @@ import org.springframework.stereotype.Service
 
 /**
  * 요약할 시각이 된 story 하나를 맡아 라운드를 열고 닫힐 때까지 묶음을 진행하는 유스케이스.
- *
- * 도중에 멈추면 맡은 시한이 지난 뒤 다른 워커가 저장된 초안부터 잇는다.
  */
 @Service
 class SummarizeDueStoryService(
@@ -38,8 +36,6 @@ class SummarizeDueStoryService(
 
     /**
      * 요약할 시각이 가장 이른 story를 맡는 함수.
-     *
-     * 고른 story를 다른 워커가 먼저 맡았으면 다음 story를 고른다.
      */
     private suspend fun claimNext(): AiStory? {
         repeat(MAX_CLAIM_ATTEMPTS) {

@@ -6,10 +6,7 @@ import me.rgunny.kachi.ai.domain.llm.ReasoningEffort
 import me.rgunny.kachi.ai.domain.llm.Thinking
 
 /**
- * 모델의 요청 옵션을 이 규격의 철자로 옮긴 것.
- *
- * `OMIT`은 null이 되어 요청에서 빠진다. 값 이름은 소문자로 싣는다.
- * 새 옵션이 [LlmRequestOptions]에 생기면 여기에 그 규격 철자를 더한다.
+ * 모델의 요청 옵션을 OpenAI 규격의 철자로 옮긴 값.
  */
 data class OpenAiRequestOptions(
     val reasoningEffort: String?,

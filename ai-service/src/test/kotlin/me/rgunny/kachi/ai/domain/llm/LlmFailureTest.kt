@@ -38,7 +38,7 @@ class LlmFailureTest {
         assertTrue(failure(code).recordsInCircuit)
     }
 
-    // 위 목록과 같은 값을 쓴다. 한쪽만 고치면 새 코드가 이 테스트로 넘어와 바로 실패한다.
+    // 위 목록을 뺀 나머지 코드(두 목록을 함께 고쳐야 함)
     @ParameterizedTest
     @EnumSource(value = LlmFailureCode::class, mode = EnumSource.Mode.EXCLUDE, names = [
         "LLM_RATE_LIMITED",

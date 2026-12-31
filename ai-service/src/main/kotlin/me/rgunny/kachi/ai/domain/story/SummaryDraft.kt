@@ -6,8 +6,6 @@ import me.rgunny.kachi.ai.domain.summary.NewsSummarySentiment
 
 /**
  * 버전으로 확정하기 전의 요약.
- *
- * [model]은 응답이 보고한 모델이고 [requestedModel]은 요청에 실은 모델이다.
  */
 data class SummaryDraft(
     val title: String,

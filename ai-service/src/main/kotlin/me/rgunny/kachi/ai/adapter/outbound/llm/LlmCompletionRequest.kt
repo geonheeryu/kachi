@@ -4,9 +4,6 @@ import me.rgunny.kachi.ai.domain.llm.LlmUse
 
 /**
  * 생성 요청 하나의 내용.
- *
- * [use]는 지표에만 쓰고 LLM에 보내지 않는다.
- * [user]는 입력 데이터를 직렬화한 JSON 문자열이다.
  */
 data class LlmCompletionRequest(
     val use: LlmUse,

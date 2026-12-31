@@ -79,7 +79,7 @@ object AiTestFixture {
     val CLOCK: Clock = Clock.fixed(NOW, ZoneOffset.UTC)
 
     /**
-     * 이 인스턴스 안에서만 유효한 실행 lock을 만든다.
+     * 이 인스턴스 안에서만 유효한 실행 lock을 만드는 함수.
      */
     fun executionLock(): ExecutionLockPort = InMemoryExecutionLockAdapter(CLOCK)
 
@@ -126,10 +126,7 @@ object AiTestFixture {
     }
 
     /**
-     * 저장소에 있던 것처럼 상태·재시도 횟수·소유권을 지정해 복원한 outbox.
-     *
-     * 기본값은 [outbox]와 같은 PENDING 행이다.
-     * 발행 중이거나 실패가 쌓인 행([outbox]로는 만들 수 없는 상태)도 만든다.
+     * 저장소에 있던 것처럼 상태·재시도 횟수·소유권을 지정해 outbox를 복원하는 함수.
      */
     fun restoredOutbox(
         id: AiOutboxId = AiOutboxId.newId(),
@@ -164,9 +161,7 @@ object AiTestFixture {
     }
 
     /**
-     * 재시도 정책을 만든다.
-     *
-     * [jitterRatio] 기본값은 0이다(분산이 있으면 다음 차례 시각을 단언할 수 없음).
+     * 기본으로 분산을 끈 재시도 정책을 만드는 함수.
      */
     fun retryPolicy(
         baseDelay: Duration = Duration.ofSeconds(1),
@@ -329,7 +324,7 @@ object AiTestFixture {
     }
 
     /**
-     * 분류된 LLM 실패를 만든다.
+     * 분류된 LLM 실패를 만드는 함수.
      */
     fun llmFailure(
         code: LlmFailureCode,
@@ -350,9 +345,7 @@ object AiTestFixture {
     }
 
     /**
-     * 후보 여럿을 거친 뒤의 실패를 만든다.
-     *
-     * 대표 실패는 마지막 시도이고 [codes]가 호출 순서다.
+     * 후보 여럿을 [codes]의 순서로 거친 뒤의 실패를 만드는 함수.
      */
     fun llmProviderException(vararg codes: LlmFailureCode): LlmProviderException {
         require(codes.isNotEmpty())
@@ -402,9 +395,7 @@ object AiTestFixture {
     }
 
     /**
-     * 429 응답 실패를 만든다.
-     *
-     * [retryAfterMillis]가 null이면 Retry-After 헤더가 없는 응답이다.
+     * 429 응답 실패를 만드는 함수([retryAfterMillis]가 null이면 Retry-After 헤더 없음).
      */
     fun rateLimitedException(retryAfterMillis: Long?): LlmProviderException {
         return LlmProviderException(
@@ -461,8 +452,6 @@ object AiTestFixture {
 
     /**
      * 글자 하나를 token 하나로 어림하는 입력 예산을 만드는 함수.
-     *
-     * 하한은 stub 응답의 적은 token 수를 잘린 입력으로 보지 않게 낮다.
      */
     fun inputBudget(
         maxInputTokens: Int = 8_192,
@@ -477,7 +466,7 @@ object AiTestFixture {
     }
 
     /**
-     * 클라우드 둘을 후보로 두고 Ollama는 정의만 있는 설정을 만든다.
+     * 클라우드 둘을 후보로 두고 Ollama는 정의만 있는 설정을 만드는 함수.
      */
     fun llmProperties(
         providers: Map<LlmProvider, LlmProperties.ProviderProperties> = mapOf(

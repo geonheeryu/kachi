@@ -20,10 +20,6 @@ import org.springframework.util.backoff.ExponentialBackOff
 
 /**
  * story 이벤트를 읽는 listener 전용 Kafka runtime 설정.
- *
- * 메시지 자체의 결함과 흡수 체인의 순환은 다시 처리해도 같으므로 즉시 DLT로 보내고 offset을 커밋한다.
- * 저장소·경합 실패는 상한 없는 backoff로 같은 offset을 다시 처리하며, 메시지는 DLT로 빠지지 않고 lag로 쌓인다.
- * offset은 레코드마다 커밋한다.
  */
 @Configuration
 class StoryEventConsumerKafkaConfig {
@@ -74,8 +70,6 @@ class StoryEventConsumerKafkaConfig {
 
     /**
      * DLT 발행이 끝난 레코드를 세는 recoverer를 만드는 함수.
-     *
-     * [DeadLetterPublishingRecoverer]는 broker가 발행을 받지 못하면 예외를 던진다.
      */
     fun dltCountingRecoverer(delegate: ConsumerAwareRecordRecoverer, metrics: DltMetrics): ConsumerAwareRecordRecoverer {
         return ConsumerAwareRecordRecoverer { record, consumer, exception ->
@@ -85,9 +79,7 @@ class StoryEventConsumerKafkaConfig {
     }
 
     /**
-     * 상한 없는 지수 backoff.
-     *
-     * `maxElapsedTime`은 기본값(무제한)이다(상한에 닿으면 recoverer로 넘어감).
+     * 상한 없는 지수 backoff를 만드는 함수.
      */
     fun storyEventConsumerBackOff(retry: StoryEventConsumerProperties.Retry): ExponentialBackOff {
         return ExponentialBackOff(retry.initialBackoff.toMillis(), retry.multiplier).apply {

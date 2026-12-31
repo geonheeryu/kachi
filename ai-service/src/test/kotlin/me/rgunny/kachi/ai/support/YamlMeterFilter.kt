@@ -15,8 +15,6 @@ object YamlMeterFilter {
 
     /**
      * [yamlResources]를 순서대로 읽어 filter 하나로 묶는 함수.
-     *
-     * 뒤에 읽은 파일의 같은 key가 앞의 값을 덮는다.
      */
     fun of(vararg yamlResources: String): MeterFilter {
         val factory = YamlPropertiesFactoryBean()

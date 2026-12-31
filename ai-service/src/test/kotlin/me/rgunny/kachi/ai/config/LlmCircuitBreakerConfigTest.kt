@@ -54,10 +54,7 @@ class LlmCircuitBreakerConfigTest {
         assertTrue(predicate.test(AiTestFixture.llmProviderException(code)))
     }
 
-    // 위 목록과 같은 값을 쓴다. 기록 대상이 늘었는데 한쪽만 고치면 그 코드가 이 테스트로 넘어와 바로 실패한다.
-    // LLM_NOT_PERMITTED도 여기 들어온다. 차단이 만든 실패라 실제로는 predicate까지 오지 않지만,
-    // 그 호출 순서가 바뀌어도 차단 실패가 서킷 브레이커를 다시 여는 근거가 되지 않도록 판정을 고정해 둔다.
-    // 404·401·402·403은 한 건으로 확정이라 hold로 다루고 비율에 넣지 않는다.
+    // 위 목록을 뺀 나머지 코드(두 목록을 함께 고쳐야 함)
     @ParameterizedTest
     @EnumSource(value = LlmFailureCode::class, mode = EnumSource.Mode.EXCLUDE, names = [
         "LLM_TIMEOUT",

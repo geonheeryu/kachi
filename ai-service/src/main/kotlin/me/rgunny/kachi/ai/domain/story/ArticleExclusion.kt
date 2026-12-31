@@ -18,8 +18,6 @@ data class ArticleExclusion(
 
     /**
      * 확인한 기록을 만드는 함수.
-     *
-     * 이미 확인한 기록이면 처음 확인한 시각을 그대로 둔다.
      */
     fun acknowledge(now: Instant): ArticleExclusion = if (acknowledgedAt == null) copy(acknowledgedAt = now) else this
 
@@ -27,8 +25,6 @@ data class ArticleExclusion(
 
         /**
          * 관리자가 직접 뺀 기록을 만드는 함수.
-         *
-         * 뺀 사람이 관리자라 따로 확인할 것이 없다.
          */
         fun manual(now: Instant): ArticleExclusion {
             return ArticleExclusion(

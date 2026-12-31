@@ -11,8 +11,6 @@ import org.springframework.stereotype.Component
 
 /**
  * 요약, 격리, 분리 응답, 제외 확인의 대기 현황을 마지막 측정값에서 [AiMetricContract]대로 내는 gauge recorder.
- *
- * 0은 대상이 없다는 뜻이므로 측정에 성공하기 전에는 값을 내지 않는다(ADR 056).
  */
 @Component
 class StoryBacklogMetrics(

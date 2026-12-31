@@ -13,10 +13,7 @@ import org.springframework.stereotype.Component
 import tools.jackson.databind.json.JsonMapper
 
 /**
- * story.merged Kafka 인입 adapter.
- *
- * 계약을 읽어 병합 반영 명령으로 바꾸고 상태 이동은 유스케이스에 맡긴다.
- * 메시지 자체의 결함은 [InvalidStoryEventMessageException]으로 던지고, 그 밖의 실패는 그대로 던진다.
+ * story.merged 이벤트를 병합 반영 명령으로 바꿔 유스케이스에 넘기는 Kafka 인입 adapter.
  */
 @Component
 class StoryMergedKafkaListener(
@@ -54,9 +51,6 @@ class StoryMergedKafkaListener(
         )
     }
 
-    /**
-     * 실패를 warn 로그로 남기고 그대로 돌려준다.
-     */
     private fun retrying(command: ApplyStoryMergeCommand, exception: Exception): Exception {
         log.warn(
             "story merge apply failed and will be retried mergedStoryId={} storyId={}",

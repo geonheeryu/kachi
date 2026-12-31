@@ -5,10 +5,6 @@ import java.time.Instant
 
 /**
  * story 요약 프롬프트.
- *
- * 입력은 story 키워드, 직전 버전 요약(없으면 null), 새로 붙은 기사의 제목·발췌문이다.
- * 응답은 title·content·sentiment·developmentKind를 가진 JSON 객체 하나다.
- * 기사와 키워드는 개수 상한까지, 기사 필드와 키워드는 문자 수 상한까지 잘려 실린다(외부 입력).
  */
 object StorySummaryPrompt : LlmPrompt {
     override val use: LlmUse = LlmUse.STORY_SUMMARY
@@ -62,8 +58,6 @@ object StorySummaryPrompt : LlmPrompt {
 
     /**
      * 직전 버전 요약.
-     *
-     * 첫 버전에는 없다.
      */
     data class PreviousSummary(
         val title: String,
@@ -72,8 +66,6 @@ object StorySummaryPrompt : LlmPrompt {
 
     /**
      * 프롬프트에 싣는 기사 한 건.
-     *
-     * [input]이 각 문자열 필드를 문자 수 상한까지 자른다.
      */
     data class Article(
         val source: String,

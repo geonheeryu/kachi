@@ -26,8 +26,6 @@ class StoryArticleMetrics(
 
     /**
      * 이미 기록되어 버린 기사 하나를 세는 함수.
-     *
-     * [otherStory]는 그 기사가 이벤트의 story와 다른 story에 놓여 있는지다.
      */
     fun recordDuplicated(otherStory: Boolean) {
         (if (otherStory) movedCounter else replayedCounter).increment()

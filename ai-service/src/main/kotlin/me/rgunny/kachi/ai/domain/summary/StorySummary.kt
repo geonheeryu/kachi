@@ -10,11 +10,6 @@ import java.time.Instant
 
 /**
  * story 하나의 요약 버전 하나.
- *
- * (storyId, version)이 멱등 키다.
- * 버전은 1부터 시작해 1씩 커진다.
- * [fromSeq]부터 [throughSeq]까지가 이 버전이 실은 기사의 일련번호 범위이고, 그 가운데 실린 기사는 [newArticleCount]건이다.
- * [sourceNewsCount]는 이 버전까지 반영된 기사 수 누적이다.
  */
 class StorySummary private constructor(
     val id: StorySummaryId,
@@ -60,8 +55,6 @@ class StorySummary private constructor(
 
         /**
          * [story]의 열린 라운드가 만든 초안을 다음 버전으로 확정하는 함수.
-         *
-         * [latest]는 최신 버전, [latestDevelopment]는 가장 최근 `DEVELOPMENT` 버전이다(없으면 null).
          */
         fun ofRound(
             story: AiStory,

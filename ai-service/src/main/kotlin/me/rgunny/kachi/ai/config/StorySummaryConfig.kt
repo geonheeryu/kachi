@@ -45,9 +45,6 @@ class StorySummaryConfig {
 
     /**
      * 워커가 story를 맡는 기준을 만드는 함수.
-     *
-     * 후보 모델을 차례로 부르므로 묶음 하나가 후보의 timeout을 모두 더한 만큼 걸릴 수 있다.
-     * 맡은 시한이 그보다 짧으면 부르는 도중에 다른 워커가 같은 묶음을 또 부른다.
      */
     @Bean
     fun summaryWorkerPolicy(properties: StorySummaryProperties, llmProperties: LlmProperties): SummaryWorkerPolicy {
@@ -67,8 +64,6 @@ class StorySummaryConfig {
 
     /**
      * 워커의 실행 설정을 만드는 함수.
-     *
-     * 종료 유예가 Spring의 종료 단계 상한보다 길면 유예가 끝나기 전에 저장소 연결이 닫힌다.
      */
     @Bean
     fun storySummaryWorkerSettings(

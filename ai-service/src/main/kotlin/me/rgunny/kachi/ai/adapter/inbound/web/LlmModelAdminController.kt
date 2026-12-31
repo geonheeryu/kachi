@@ -41,8 +41,6 @@ class LlmModelAdminController(
 
     /**
      * 지정한 모델 하나를 실제로 호출해 보는 함수.
-     *
-     * 과금되는 제공자의 모델이면 호출마다 비용이 든다.
      */
     @PostMapping(ApiPaths.ADMIN_LLM_MODEL_PROBE, version = ApiVersions.V1)
     suspend fun probe(

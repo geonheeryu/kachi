@@ -13,8 +13,6 @@ import org.springframework.stereotype.Component
 
 /**
  * 설정된 주기마다 outbox relay를 실행하는 scheduler.
- *
- * 발행 여부를 가리는 조건은 유스케이스가 저장된 상태에서 읽으므로 이 계층은 주기와 운영 로그만 맡는다.
  */
 @Component
 @ConditionalOnProperty(

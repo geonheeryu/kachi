@@ -9,8 +9,6 @@ import me.rgunny.kachi.ai.fixture.AiTestFixture
 
 /**
  * 전달받은 command를 그대로 보관하는 story 격리 해제 유스케이스 fake.
- *
- * [failure]를 걸면 그 실패를 던진다.
  */
 class RecordingReleaseStoryQuarantineUseCase : ReleaseStoryQuarantineUseCase {
     var invokeCount = 0

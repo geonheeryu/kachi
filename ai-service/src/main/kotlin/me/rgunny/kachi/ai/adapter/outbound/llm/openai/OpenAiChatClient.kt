@@ -23,11 +23,6 @@ import reactor.core.publisher.Mono
 
 /**
  * OpenAI chat completions 규격으로 모델 하나를 부르는 client.
- *
- * 요청을 system·user 메시지로 옮기고, 응답에서 content·모델 이름·token 사용량·끊김 여부를 꺼내고, HTTP status를 [LlmFailureCode]로 옮긴다.
- * 어느 제공자의 어느 모델을 부르는지는 [model]이, 주소·인증·timeout은 [webClient]가 정한다.
- * JSON 모드(`response_format`)는 항상 켠다.
- * 호출 실패는 전부 [LlmProviderException]이며 재시도는 하지 않는다.
  */
 class OpenAiChatClient(
     private val webClient: WebClient,
@@ -75,7 +70,7 @@ class OpenAiChatClient(
     }
 
     /**
-     * 응답을 [LlmCompletion]으로 옮기고 응답이 주지 않은 값을 채운다.
+     * 응답을 [LlmCompletion]으로 옮기고 응답이 주지 않은 값을 채우는 함수.
      */
     private fun completionOf(response: OpenAiChatResponse): LlmCompletion {
         val choice = response.choices.firstOrNull()
@@ -103,7 +98,7 @@ class OpenAiChatClient(
     }
 
     /**
-     * 오류 응답의 status와 header를 body보다 먼저 읽어 분류에 사용한다.
+     * 오류 응답의 status, header, body를 분류한 실패로 바꾸는 함수.
      */
     private fun errorResponse(response: ClientResponse): Mono<OpenAiChatResponse> {
         val statusCode = response.statusCode().value()
@@ -146,9 +141,7 @@ class OpenAiChatClient(
     }
 
     /**
-     * 응답을 받지 못했거나 읽지 못한 실패를 분류한다.
-     *
-     * timeout은 예외 체인 전체에서 찾는다(최상위 타입만으로는 판별 불가).
+     * 응답을 받지 못했거나 읽지 못한 실패를 분류하는 함수.
      */
     private fun transportException(exception: Exception): LlmProviderException {
         val code = when {

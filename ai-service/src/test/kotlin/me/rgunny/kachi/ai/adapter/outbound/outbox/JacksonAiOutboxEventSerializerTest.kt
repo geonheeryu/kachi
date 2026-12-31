@@ -18,8 +18,6 @@ import tools.jackson.databind.json.JsonMapper
 
 /**
  * payload 형식을 발행 계약으로 고정하는 테스트.
- *
- * outbox 행의 키(type, eventKey, partitionKey)는 payload에 들어가지 않는다.
  */
 @DisplayName("JacksonAiOutboxEventSerializer")
 class JacksonAiOutboxEventSerializerTest {

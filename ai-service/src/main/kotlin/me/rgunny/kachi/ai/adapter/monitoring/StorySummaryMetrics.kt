@@ -52,9 +52,6 @@ class StorySummaryMetrics(
         stepArticles.record(articleCount.toDouble())
     }
 
-    /**
-     * [delay]의 두 시각은 다른 프로세스의 시계에서 오므로 차이가 음수일 수 있다.
-     */
     override fun recordVersion(kind: StoryDevelopmentKind, judged: StoryDevelopmentKind, delay: Duration) {
         versionCounter(kind, judged).increment()
         delayTimer.record(delay.coerceAtLeast(Duration.ZERO))
