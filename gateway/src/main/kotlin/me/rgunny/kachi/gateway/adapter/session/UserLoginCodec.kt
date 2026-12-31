@@ -6,8 +6,6 @@ import me.rgunny.kachi.gateway.domain.UserLogin
 
 /**
  * 로그인과 세션 속성 문자열 사이의 codec.
- *
- * JWT와 refresh token에는 줄바꿈이 없다.
  */
 object UserLoginCodec {
 
