@@ -103,15 +103,15 @@ class PublishNotificationDispatchService(
             processed = processed + staleRecovered,
             published = published,
             failed = failed,
-            publishTickCompletedAt = now,
+            publishTickCompletedAt = Instant.now(clock),
         )
     }
 
     /**
      * claim을 잃어 버려진 결과를 남긴다.
      *
-     * 이 행은 다른 tick이 이미 회수했으므로 여기서 되돌릴 것은 없다. 발행이 visibility timeout보다
-     * 오래 걸리고 있다는 신호이므로 자주 보이면 timeout이나 batch 크기를 조정해야 한다.
+     * 이 행은 다른 tick이 이미 회수했으므로 여기서 되돌릴 것은 없다.
+     * 자주 보이면 행 하나의 발행이 visibility timeout보다 오래 걸린다는 신호다.
      */
     private fun warnDiscardedFinalize(outbox: NotificationOutbox, claimedAt: Instant, claimedBy: String) {
         log.warn(

@@ -180,11 +180,12 @@ class PublishNotificationDispatchServiceTest {
         val outboxPersistence = FakeOutboxPersistencePort(publishable = listOf(outbox(), outbox()))
         val publisher = FakeDispatchPublisher(onPublish = { clock.advance(publishTime) })
 
-        service(outboxPersistence, publisher, clock = clock).publishPending()
+        val result = service(outboxPersistence, publisher, clock = clock).publishPending()
 
         val firstDone = now.plus(publishTime)
         assertEquals(listOf(now to "publisher-1", firstDone to "publisher-1"), outboxPersistence.finalizeExpectedClaims)
         assertEquals(firstDone, outboxPersistence.saved.first().publishedAt)
+        assertEquals(firstDone.plus(publishTime), result.publishTickCompletedAt)
     }
 
     @Test
