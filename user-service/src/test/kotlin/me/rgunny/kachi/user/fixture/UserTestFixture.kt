@@ -1,5 +1,7 @@
 package me.rgunny.kachi.user.fixture
 
+import me.rgunny.kachi.user.config.SeedChannelAddressProperties
+import me.rgunny.kachi.user.config.UserSeedProperties
 import me.rgunny.kachi.user.domain.AuthProvider
 import me.rgunny.kachi.user.domain.ChannelAddress
 import me.rgunny.kachi.user.domain.ChannelBinding
@@ -65,6 +67,13 @@ object UserTestFixture {
     /** 주소가 있는 ACTIVE 바인딩을 만드는 함수. */
     fun activeBinding(userId: UserId, channel: SubscriptionChannel, boundAt: Instant = NOW): ChannelBinding {
         return ChannelBinding.createWithAddress(userId = userId, address = address(channel), createdAt = boundAt)
+    }
+
+    /** 구독자와 관리자의 모든 채널에 [address]를 넣은 시드 설정을 만드는 함수. */
+    fun seedProperties(address: String): UserSeedProperties {
+        val addresses = SeedChannelAddressProperties(slack = address, discord = address, telegram = address)
+
+        return UserSeedProperties(subscriberAddresses = addresses, adminAddresses = addresses)
     }
 
     /** 활성 구독을 만드는 함수. */

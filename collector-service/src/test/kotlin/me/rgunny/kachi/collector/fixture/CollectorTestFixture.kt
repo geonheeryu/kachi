@@ -1,6 +1,7 @@
 package me.rgunny.kachi.collector.fixture
 
 import me.rgunny.kachi.collector.adapter.outbound.lock.InMemoryExecutionLockAdapter
+import me.rgunny.kachi.collector.adapter.outbound.news.finnhub.FinnhubNewsSettings
 import me.rgunny.kachi.collector.application.port.inbound.collection.model.CollectionRunResult
 import me.rgunny.kachi.collector.application.port.inbound.collection.model.ProviderRunResult
 import me.rgunny.kachi.collector.application.port.inbound.outbox.model.CollectorOutboxBacklog
@@ -11,6 +12,7 @@ import me.rgunny.kachi.collector.application.service.outbox.CollectorOutboxRelay
 import me.rgunny.kachi.collector.config.CollectorEventsProperties
 import me.rgunny.kachi.collector.config.CollectorOutboxRelayProperties
 import me.rgunny.kachi.collector.config.CollectorOutboxRetryProperties
+import me.rgunny.kachi.collector.config.FinnhubNewsProperties
 import me.rgunny.kachi.collector.config.NaverNewsProperties
 import me.rgunny.kachi.collector.domain.CollectedKeyword
 import me.rgunny.kachi.collector.domain.CollectionRunId
@@ -73,6 +75,25 @@ object CollectorTestFixture {
             maxInMemorySize = 512 * 1024,
             excludedPressCodes = excludedPressCodes
         )
+    }
+
+    fun finnhubNewsProperties(apiKey: String = "api-key"): FinnhubNewsProperties {
+        return FinnhubNewsProperties(
+            enabled = true,
+            baseUrl = "https://finnhub.io",
+            companyNewsPath = "/api/v1/company-news",
+            apiKey = apiKey,
+            lookbackDays = 7,
+            connectTimeout = Duration.ofSeconds(2),
+            responseTimeout = Duration.ofSeconds(5),
+            readTimeout = Duration.ofSeconds(5),
+            writeTimeout = Duration.ofSeconds(5),
+            maxInMemorySize = 512 * 1024
+        )
+    }
+
+    fun finnhubNewsSettings(apiKey: String): FinnhubNewsSettings {
+        return FinnhubNewsSettings(companyNewsPath = "/api/v1/company-news", apiKey = apiKey, lookbackDays = 7)
     }
 
     fun news(

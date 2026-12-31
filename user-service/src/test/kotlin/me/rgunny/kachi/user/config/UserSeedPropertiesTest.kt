@@ -1,6 +1,7 @@
 package me.rgunny.kachi.user.config
 
 import me.rgunny.kachi.user.domain.SubscriptionChannel
+import me.rgunny.kachi.user.fixture.UserTestFixture
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
@@ -18,7 +19,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNull
 
 /**
- * [UserSeedProperties]와 [SeedChannelAddressProperties]의 기본값, 주소 정규화, `application-local.yaml`의 환경변수 연결을 보는 단위 테스트.
+ * [UserSeedProperties]와 [SeedChannelAddressProperties]의 기본값, 주소 정규화, `application-local.yaml`의 환경변수 연결, 문자열에 수신 주소가 없는 것을 보는 단위 테스트.
  */
 @DisplayName("UserSeedProperties")
 class UserSeedPropertiesTest {
@@ -96,10 +97,9 @@ class UserSeedPropertiesTest {
     @Test
     @DisplayName("수신 주소가 주소 설정과 전체 설정의 문자열에 나오지 않는다")
     fun hideAddresses() {
-        val addresses = SeedChannelAddressProperties(slack = ADDRESS, discord = ADDRESS, telegram = ADDRESS)
-        val properties = UserSeedProperties(subscriberAddresses = addresses, adminAddresses = addresses)
+        val properties = UserTestFixture.seedProperties(ADDRESS)
 
-        assertFalse(addresses.toString().contains(ADDRESS))
+        assertFalse(properties.subscriberAddresses.toString().contains(ADDRESS))
         assertFalse(properties.toString().contains(ADDRESS))
     }
 
