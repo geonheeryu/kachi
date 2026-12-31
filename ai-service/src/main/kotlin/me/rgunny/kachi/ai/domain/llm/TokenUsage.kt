@@ -10,4 +10,15 @@ data class TokenUsage(
     }
 
     val totalTokens: Int = inputTokens + outputTokens
+
+    operator fun plus(other: TokenUsage): TokenUsage {
+        return TokenUsage(
+            inputTokens = inputTokens + other.inputTokens,
+            outputTokens = outputTokens + other.outputTokens
+        )
+    }
+
+    companion object {
+        val NONE = TokenUsage(inputTokens = 0, outputTokens = 0)
+    }
 }

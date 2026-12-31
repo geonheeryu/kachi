@@ -42,6 +42,7 @@ data class AiStoryMongoDocument(
     val pendingCount: Int,
     val oldestPendingAt: Instant?,
     val summaryDueAt: Instant?,
+    val round: SummaryRoundMongoDocument?,
     val mergedInto: UUID?,
     val version: Long,
     val updatedAt: Instant
@@ -61,6 +62,7 @@ data class AiStoryMongoDocument(
             pendingCount = pendingCount,
             oldestPendingAt = oldestPendingAt,
             summaryDueAt = summaryDueAt,
+            round = round?.toDomain(),
             mergedInto = mergedInto?.let(StoryId::of),
             version = version,
             updatedAt = updatedAt
@@ -82,6 +84,7 @@ data class AiStoryMongoDocument(
                 pendingCount = story.pendingCount,
                 oldestPendingAt = story.oldestPendingAt,
                 summaryDueAt = story.summaryDueAt,
+                round = story.round?.let(SummaryRoundMongoDocument::fromDomain),
                 mergedInto = story.mergedInto?.value,
                 version = story.version,
                 updatedAt = story.updatedAt

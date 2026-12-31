@@ -58,7 +58,7 @@ story.merged -> StoryMergedKafkaListener
   -> ApplyStoryMergeUseCase: 흡수된 story의 미요약 기사를 흡수한 story로 이동, 병합 뒤의 스냅샷 반영
 ```
 
-요약 예정 시각은 `kachi.ai.story-summary`로 정한다.
+요약 예정 시각과 묶음의 크기는 `kachi.ai.story-summary`로 정한다.
 
 | 키 | 뜻 | 기본값 |
 | --- | --- | --- |
@@ -66,6 +66,7 @@ story.merged -> StoryMergedKafkaListener
 | `min-interval` | 버전 사이의 최소 간격 | `30m` |
 | `first-max-wait` | 첫 버전의 대기 상한 | `10m` |
 | `max-wait` | 다음 버전의 대기 상한 | `60m` |
+| `max-articles-per-llm-call` | LLM 호출 한 번에 넣는 기사 수의 상한 | `20` |
 
 소비 설정은 `kachi.ai.consumer` 아래에 있다.
 

@@ -41,9 +41,12 @@ import me.rgunny.kachi.ai.domain.run.AiRun
 import me.rgunny.kachi.ai.domain.run.AiRunTargetType
 import me.rgunny.kachi.ai.domain.story.AiStory
 import me.rgunny.kachi.ai.domain.story.AiStoryArticle
+import me.rgunny.kachi.ai.domain.story.PendingArticles
 import me.rgunny.kachi.ai.domain.story.StoryId
 import me.rgunny.kachi.ai.domain.story.StorySnapshot
+import me.rgunny.kachi.ai.domain.story.SummaryDraft
 import me.rgunny.kachi.ai.domain.story.SummarySchedulePolicy
+import me.rgunny.kachi.ai.domain.story.SummaryStep
 import me.rgunny.kachi.ai.domain.summary.NewsSummarySentiment
 import me.rgunny.kachi.ai.domain.summary.StoryDevelopmentKind
 import me.rgunny.kachi.ai.domain.summary.StorySummary
@@ -488,6 +491,9 @@ object AiTestFixture {
 
     const val DEFAULT_QUARANTINE_FAILURE_THRESHOLD = 3
 
+    /** 한 묶음에 넣을 기사 수의 상한. */
+    const val STEP_SIZE: Int = 20
+
     /** 요약 예정 시각을 정하는 정책. */
     val SCHEDULE: SummarySchedulePolicy = SummarySchedulePolicy(
         minNewArticles = 3,
@@ -544,6 +550,46 @@ object AiTestFixture {
             collectedAt = collectedAt,
             attachedAt = attachedAt
         )
+    }
+
+    fun summaryDraft(content: String = "story 요약 본문"): SummaryDraft {
+        return SummaryDraft(
+            title = "story 요약",
+            content = content,
+            sentiment = NewsSummarySentiment.NEUTRAL,
+            provider = PROVIDER,
+            model = MODEL,
+            requestedModel = REQUESTED_MODEL,
+            promptVersion = STORY_SUMMARY_PROMPT_VERSION
+        )
+    }
+
+    fun summaryStep(
+        throughSeq: Long,
+        articleCount: Int = 1,
+        kind: StoryDevelopmentKind = StoryDevelopmentKind.DEVELOPMENT,
+        earliestCollectedAt: Instant = NOW,
+        draft: SummaryDraft = summaryDraft(),
+        afterSeq: Long = throughSeq - articleCount
+    ): SummaryStep {
+        return SummaryStep(
+            afterSeq = afterSeq,
+            throughSeq = throughSeq,
+            articleCount = articleCount,
+            earliestCollectedAt = earliestCollectedAt,
+            kind = kind,
+            draft = draft,
+            tokenUsage = TOKEN_USAGE
+        )
+    }
+
+    /**
+     * 붙은 기사를 모두 묶음 하나로 요약해 라운드를 닫은 story를 만드는 함수.
+     */
+    fun summarized(story: AiStory, now: Instant = NOW): AiStory {
+        return story.openRound(stepSize = STEP_SIZE, now = now)
+            .applyStep(summaryStep(throughSeq = story.lastSeq, afterSeq = story.summarizedThroughSeq), now)
+            .closeRound(remaining = PendingArticles.NONE, schedule = SCHEDULE, now = now)
     }
 
     fun storySummary(

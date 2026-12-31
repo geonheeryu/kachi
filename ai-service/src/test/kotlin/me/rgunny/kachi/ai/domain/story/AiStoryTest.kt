@@ -7,6 +7,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import me.rgunny.kachi.ai.domain.keyword.AiKeyword
+import me.rgunny.kachi.ai.domain.summary.StoryDevelopmentKind
 import me.rgunny.kachi.ai.fixture.AiTestFixture
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Nested
@@ -157,56 +158,171 @@ class AiStoryTest {
     }
 
     @Nested
-    @DisplayName("summarized()")
-    inner class Summarized {
+    @DisplayName("요약 라운드")
+    inner class Round {
 
         @Test
-        @DisplayName("끝까지 요약하면 워터마크가 마지막 일련번호가 되고 예정 시각이 비워진다")
-        fun summarizeAll() {
+        @DisplayName("여는 시점까지의 기사만 범위로 삼고 그 뒤에 붙은 기사는 담지 않는다")
+        fun fixRangeOnOpen() {
+            val opened = AiTestFixture.aiStory().openRound(stepSize = 5, now = now)
+
+            val accepted = opened.accept(null, now, schedule, now)
+
+            assertEquals(opened.version + 1, accepted.version)
+            assertEquals(1, accepted.round?.cutSeq)
+            assertEquals(0, accepted.round?.cursorSeq)
+            assertEquals(2, accepted.lastSeq)
+        }
+
+        @Test
+        @DisplayName("예정 시각은 라운드를 연 시각이 된다")
+        fun openRoundSetsDueAt() {
+            val openedAt = now.plusSeconds(90)
             val story = AiTestFixture.aiStory()
 
-            val summarized = story.summarized(
-                throughSeq = 1,
-                remaining = PendingArticles.NONE,
+            val opened = story.openRound(stepSize = 5, now = openedAt)
+
+            assertEquals(openedAt, opened.summaryDueAt)
+            assertNull(story.round)
+        }
+
+        @Test
+        @DisplayName("열려 있는 동안 기사가 붙거나 병합이 들어와도 예정 시각은 연 시각이다")
+        fun keepDueAtWhileOpen() {
+            val openedAt = now.plus(Duration.ofMinutes(60))
+            val opened = AiTestFixture.summarized(AiTestFixture.aiStory())
+                .accept(null, now, schedule, now)
+                .openRound(stepSize = 5, now = openedAt)
+
+            val accepted = opened.accept(null, openedAt, schedule, openedAt).accept(null, openedAt, schedule, openedAt)
+            val absorbed = opened.absorb(
+                absorbed = AiTestFixture.aiStory(storyId = AiTestFixture.OTHER_STORY_ID),
+                snapshot = null,
                 schedule = schedule,
-                now = now.plusSeconds(10)
+                now = openedAt
             )
 
-            assertEquals(0, story.latestVersion)
-            assertEquals(1, story.pendingCount)
-            assertEquals(1, summarized.latestVersion)
-            assertEquals(now.plusSeconds(10), summarized.latestVersionAt)
-            assertEquals(1, summarized.summarizedThroughSeq)
-            assertEquals(0, summarized.pendingCount)
-            assertNull(summarized.oldestPendingAt)
-            assertNull(summarized.summaryDueAt)
+            assertEquals(3, accepted.pendingCount)
+            assertEquals(openedAt, accepted.summaryDueAt)
+            assertEquals(openedAt, absorbed.summaryDueAt)
+        }
+
+        @Test
+        @DisplayName("범위를 모두 읽기 전에는 닫을 수 없다")
+        fun rejectCloseBeforeCut() {
+            val opened = AiTestFixture.aiStory().openRound(stepSize = 5, now = now)
+
+            assertFailsWith<IllegalStateException> { opened.closeRound(PendingArticles.NONE, schedule, now) }
+        }
+
+        @Test
+        @DisplayName("이미 열린 라운드가 있거나 미요약 기사가 없으면 열 수 없다")
+        fun rejectOpen() {
+            val opened = AiTestFixture.aiStory().openRound(stepSize = 5, now = now)
+
+            assertFailsWith<IllegalStateException> { opened.openRound(stepSize = 5, now = now) }
+            assertFailsWith<IllegalStateException> {
+                AiTestFixture.summarized(AiTestFixture.aiStory()).openRound(stepSize = 5, now = now)
+            }
+        }
+
+        @Test
+        @DisplayName("견줄 요약이 없는 첫 묶음은 판정과 무관하게 새 전개다")
+        fun firstStepIsDevelopment() {
+            val opened = AiTestFixture.aiStory().openRound(stepSize = 5, now = now)
+
+            StoryDevelopmentKind.entries.forEach { judged ->
+                assertEquals(StoryDevelopmentKind.DEVELOPMENT, opened.stepKindOf(judged))
+            }
+            assertFailsWith<IllegalArgumentException> {
+                opened.applyStep(AiTestFixture.summaryStep(1, kind = StoryDevelopmentKind.NO_CHANGE), now)
+            }
+        }
+
+        @Test
+        @DisplayName("초안이나 직전 버전이 있으면 판정을 그대로 쓴다")
+        fun laterStepKeepsJudged() {
+            val opened = AiTestFixture.aiStory()
+                .accept(null, now, schedule, now)
+                .openRound(stepSize = 1, now = now)
+            val drafted = opened.applyStep(AiTestFixture.summaryStep(1), now)
+            val versioned = AiTestFixture.summarized(AiTestFixture.aiStory())
+                .accept(null, now, schedule, now)
+                .openRound(stepSize = 1, now = now)
+
+            StoryDevelopmentKind.entries.forEach { judged ->
+                assertEquals(judged, drafted.stepKindOf(judged))
+                assertEquals(judged, versioned.stepKindOf(judged))
+            }
+            assertNull(opened.round?.draft)
+        }
+
+        @Test
+        @DisplayName("닫으면 라운드의 끝까지 요약된 새 버전이 되고 예정 시각이 비워진다")
+        fun closeWithVersion() {
+            val closed = AiTestFixture.summarized(AiTestFixture.aiStory(), now.plusSeconds(10))
+
+            assertEquals(1, closed.latestVersion)
+            assertEquals(now.plusSeconds(10), closed.latestVersionAt)
+            assertEquals(closed.keywords, closed.summarizedKeywords)
+            assertEquals(1, closed.summarizedThroughSeq)
+            assertEquals(0, closed.pendingCount)
+            assertNull(closed.oldestPendingAt)
+            assertNull(closed.summaryDueAt)
+            assertNull(closed.round)
         }
 
         @Test
         @DisplayName("요약하는 사이 붙은 기사가 남으면 새 버전 시각으로 예정 시각을 다시 계산한다")
         fun rescheduleRemaining() {
-            val story = AiTestFixture.aiStory()
-                .accept(null, now.plusSeconds(30), schedule, now.plusSeconds(30))
+            val attachedAt = now.plusSeconds(30)
 
-            val summarized = story.summarized(
-                throughSeq = 1,
-                remaining = PendingArticles(count = 1, oldestAttachedAt = now.plusSeconds(30)),
-                schedule = schedule,
-                now = now.plusSeconds(60)
-            )
+            val closed = AiTestFixture.aiStory()
+                .openRound(stepSize = 5, now = now)
+                .accept(null, attachedAt, schedule, attachedAt)
+                .applyStep(AiTestFixture.summaryStep(1), now.plusSeconds(60))
+                .closeRound(PendingArticles(count = 1, oldestAttachedAt = attachedAt), schedule, now.plusSeconds(60))
 
-            assertEquals(1, summarized.pendingCount)
-            assertEquals(now.plusSeconds(30), summarized.oldestPendingAt)
-            assertEquals(now.plusSeconds(60).plus(Duration.ofMinutes(60)), summarized.summaryDueAt)
+            assertEquals(1, closed.summarizedThroughSeq)
+            assertEquals(1, closed.pendingCount)
+            assertEquals(attachedAt, closed.oldestPendingAt)
+            assertEquals(now.plusSeconds(60).plus(Duration.ofMinutes(60)), closed.summaryDueAt)
         }
 
         @Test
-        @DisplayName("워터마크를 되돌리거나 마지막 일련번호를 넘는 요약은 거부한다")
-        fun rejectOutOfRange() {
-            val summarized = AiTestFixture.aiStory().summarized(1, PendingArticles.NONE, schedule, now)
+        @DisplayName("초안에 반영한 기사가 없으면 버전 없이 워터마크만 옮긴다")
+        fun closeWithoutVersion() {
+            val opened = AiTestFixture.aiStory().openRound(stepSize = 5, now = now)
+            val finished = opened.finishRound(now.plusSeconds(60))
 
-            assertFailsWith<IllegalArgumentException> { summarized.summarized(1, PendingArticles.NONE, schedule, now) }
-            assertFailsWith<IllegalArgumentException> { summarized.summarized(2, PendingArticles.NONE, schedule, now) }
+            val closed = finished.closeRound(PendingArticles.NONE, schedule, now.plusSeconds(60))
+
+            assertEquals(0, opened.round?.cursorSeq)
+            assertEquals(1, finished.round?.cursorSeq)
+            assertEquals(0, finished.summarizedThroughSeq)
+            assertEquals(0, closed.latestVersion)
+            assertNull(closed.latestVersionAt)
+            assertEquals(1, closed.summarizedThroughSeq)
+            assertNull(closed.round)
+        }
+
+        @Test
+        @DisplayName("열린 라운드가 없으면 묶음을 반영하거나 닫을 수 없다")
+        fun rejectWithoutRound() {
+            val story = AiTestFixture.aiStory()
+
+            assertFailsWith<IllegalStateException> { story.applyStep(AiTestFixture.summaryStep(1), now) }
+            assertFailsWith<IllegalStateException> { story.closeRound(PendingArticles.NONE, schedule, now) }
+        }
+
+        @Test
+        @DisplayName("흡수된 story의 라운드는 버려지고 흡수한 story의 라운드는 이어진다")
+        fun mergeKeepsAbsorbingRound() {
+            val absorbed = AiTestFixture.aiStory(storyId = AiTestFixture.OTHER_STORY_ID).openRound(stepSize = 5, now = now)
+            val absorbing = AiTestFixture.aiStory().openRound(stepSize = 5, now = now)
+
+            assertNull(absorbed.mergeInto(absorbing.storyId, now).round)
+            assertEquals(absorbing.round, absorbing.absorb(absorbed, null, schedule, now).round)
         }
     }
 
@@ -219,8 +335,7 @@ class AiStoryTest {
         fun treatMergedKeywordAsNewUntilSummarized() {
             val gpu = AiKeyword.of("GPU")
             val placeholder = AiStory.trackMerged(AiTestFixture.OTHER_STORY_ID, AiTestFixture.STORY_ID, now)
-            val absorbing = AiTestFixture.aiStory()
-                .summarized(1, PendingArticles.NONE, schedule, now)
+            val absorbing = AiTestFixture.summarized(AiTestFixture.aiStory())
                 .absorb(placeholder, AiTestFixture.storySnapshot(2, listOf("NVIDIA", "GPU"), 2), schedule, now)
 
             assertTrue(absorbing.addsKeyword(listOf(gpu)))
@@ -228,7 +343,7 @@ class AiStoryTest {
 
             val pending = absorbing.accept(null, now, schedule, now)
             assertFalse(pending.addsKeyword(listOf(gpu)))
-            assertFalse(pending.summarized(2, PendingArticles.NONE, schedule, now).addsKeyword(listOf(gpu)))
+            assertFalse(AiTestFixture.summarized(pending).addsKeyword(listOf(gpu)))
         }
     }
 
@@ -239,8 +354,7 @@ class AiStoryTest {
         @Test
         @DisplayName("흡수한 쪽이 워터마크 위 기사를 이어지는 일련번호로 받고 흡수된 쪽은 비워진다")
         fun mergeMovesPending() {
-            val absorbed = AiTestFixture.aiStory(storyId = AiTestFixture.OTHER_STORY_ID, attachedAt = now)
-                .summarized(1, PendingArticles.NONE, schedule, now)
+            val absorbed = AiTestFixture.summarized(AiTestFixture.aiStory(storyId = AiTestFixture.OTHER_STORY_ID, attachedAt = now))
                 .accept(null, now, schedule, now)
                 .accept(null, now, schedule, now)
             val absorbing = AiTestFixture.aiStory(attachedAt = now.plusSeconds(60))
@@ -271,8 +385,7 @@ class AiStoryTest {
         @Test
         @DisplayName("옮기는 기사의 일련번호는 흡수한 story의 마지막 번호 바로 뒤부터 이어진다")
         fun offsetFollowsLastSeq() {
-            val absorbed = AiTestFixture.aiStory(storyId = AiTestFixture.OTHER_STORY_ID)
-                .summarized(1, PendingArticles.NONE, schedule, now)
+            val absorbed = AiTestFixture.summarized(AiTestFixture.aiStory(storyId = AiTestFixture.OTHER_STORY_ID))
                 .accept(null, now, schedule, now)
             val absorbing = AiTestFixture.aiStory().accept(null, now, schedule, now)
 

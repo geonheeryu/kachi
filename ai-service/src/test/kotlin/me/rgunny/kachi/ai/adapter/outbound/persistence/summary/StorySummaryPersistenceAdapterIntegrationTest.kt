@@ -13,7 +13,6 @@ import me.rgunny.kachi.ai.adapter.outbound.persistence.story.AiStoryArticlePersi
 import me.rgunny.kachi.ai.adapter.outbound.persistence.story.AiStoryMongoDocument
 import me.rgunny.kachi.ai.adapter.outbound.persistence.story.AiStoryPersistenceAdapter
 import me.rgunny.kachi.ai.domain.story.AiStory
-import me.rgunny.kachi.ai.domain.story.PendingArticles
 import me.rgunny.kachi.ai.domain.summary.StoryDevelopmentKind
 import me.rgunny.kachi.ai.domain.summary.StorySummary
 import me.rgunny.kachi.ai.fixture.AiTestFixture
@@ -73,7 +72,7 @@ class StorySummaryPersistenceAdapterIntegrationTest : PersistenceAdapterIntegrat
 
         val saved = adapter.saveVersion(
             summary = summary,
-            story = story.summarized(1, PendingArticles.NONE, AiTestFixture.SCHEDULE, AiTestFixture.NOW),
+            story = AiTestFixture.summarized(story),
             expectedStoryVersion = story.version,
             outboxes = listOf(AiTestFixture.outbox(eventKey = "${summary.storyId.value}:1"))
         )
@@ -91,7 +90,7 @@ class StorySummaryPersistenceAdapterIntegrationTest : PersistenceAdapterIntegrat
         val story = seedStoryWithArticle()
         val first = adapter.saveVersion(
             summary = AiTestFixture.storySummary(),
-            story = story.summarized(1, PendingArticles.NONE, AiTestFixture.SCHEDULE, AiTestFixture.NOW),
+            story = AiTestFixture.summarized(story),
             expectedStoryVersion = story.version,
             outboxes = emptyList()
         )
@@ -109,7 +108,7 @@ class StorySummaryPersistenceAdapterIntegrationTest : PersistenceAdapterIntegrat
 
         val second = adapter.saveVersion(
             summary = AiTestFixture.storySummary(fromSeq = 2),
-            story = current.summarized(2, PendingArticles.NONE, AiTestFixture.SCHEDULE, AiTestFixture.NOW),
+            story = AiTestFixture.summarized(current),
             expectedStoryVersion = current.version,
             outboxes = emptyList()
         )
@@ -125,7 +124,7 @@ class StorySummaryPersistenceAdapterIntegrationTest : PersistenceAdapterIntegrat
 
         val saved = adapter.saveVersion(
             summary = AiTestFixture.storySummary(),
-            story = story.summarized(1, PendingArticles.NONE, AiTestFixture.SCHEDULE, AiTestFixture.NOW),
+            story = AiTestFixture.summarized(story),
             expectedStoryVersion = story.version + 7,
             outboxes = emptyList()
         )
@@ -141,7 +140,7 @@ class StorySummaryPersistenceAdapterIntegrationTest : PersistenceAdapterIntegrat
         val story = seedStoryWithArticle()
         adapter.saveVersion(
             summary = AiTestFixture.storySummary(),
-            story = story.summarized(1, PendingArticles.NONE, AiTestFixture.SCHEDULE, AiTestFixture.NOW),
+            story = AiTestFixture.summarized(story),
             expectedStoryVersion = story.version,
             outboxes = emptyList()
         )
@@ -151,7 +150,7 @@ class StorySummaryPersistenceAdapterIntegrationTest : PersistenceAdapterIntegrat
         articleAdapter.attach(AiTestFixture.storyArticle(newsId = newsId2, seq = 2), accepted, v1.version)
         adapter.saveVersion(
             summary = AiTestFixture.storySummary(version = 2, fromSeq = 2, sourceNewsCount = 2),
-            story = accepted.summarized(2, PendingArticles.NONE, AiTestFixture.SCHEDULE, AiTestFixture.NOW),
+            story = AiTestFixture.summarized(accepted),
             expectedStoryVersion = accepted.version,
             outboxes = emptyList()
         )
@@ -180,11 +179,11 @@ class StorySummaryPersistenceAdapterIntegrationTest : PersistenceAdapterIntegrat
     }
 
     @Test
-    @DisplayName("뒤 버전이 NO_CHANGE·NEW_STORY면 그 앞의 DEVELOPMENT 버전을 읽는다")
+    @DisplayName("뒤 버전이 NO_CHANGE면 그 앞의 DEVELOPMENT 버전을 읽는다")
     fun findLatestDevelopmentSkippingOtherKinds() = runBlocking {
         val development = seedVersion(AiTestFixture.storySummary(version = 1))
         seedVersion(AiTestFixture.storySummary(version = 2, developmentKind = StoryDevelopmentKind.NO_CHANGE))
-        seedVersion(AiTestFixture.storySummary(version = 3, developmentKind = StoryDevelopmentKind.NEW_STORY))
+        seedVersion(AiTestFixture.storySummary(version = 3, developmentKind = StoryDevelopmentKind.NO_CHANGE))
 
         val found = adapter.findLatestDevelopment(AiTestFixture.STORY_ID)!!
 

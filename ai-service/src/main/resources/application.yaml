@@ -66,6 +66,7 @@ kachi:
       min-interval: 30m
       first-max-wait: 10m
       max-wait: 60m
+      max-articles-per-llm-call: 20
     consumer:
       group-id: ai-service
       auto-offset-reset: earliest
