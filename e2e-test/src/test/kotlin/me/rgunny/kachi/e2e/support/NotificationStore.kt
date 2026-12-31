@@ -77,7 +77,7 @@ class NotificationStore(mongoUri: String, database: String) : AutoCloseable {
         return notifications.countDocuments(Filters.regex("requestId", "^${Regex.escape(requestIdPrefix)}"))
     }
 
-    /** 알림의 발송 이벤트를 발행할 수 있게 되는 시각. */
+    /** 알림의 발송 이벤트를 발행할 수 있게 되는 시각을 읽는 함수. */
     fun publishableAt(notificationId: String): Instant {
         val outbox = outboxes.find(Filters.eq("notificationId", notificationId)).toList().single()
         return outbox.getDate("nextRetryAt").toInstant()

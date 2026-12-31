@@ -49,7 +49,6 @@ class NotificationResendE2ETest : KachiCycleE2ETestBase() {
         users.bindSlack(user)
         val originalIds = List(2) { sendNotification(user, "e2e-bulk-resend-${UUID.randomUUID()}") }
         val missingId = UUID.randomUUID().toString()
-        val from = Instant.now()
 
         val results = resendAll(originalIds + missingId).results()
         val repeated = resendAll(originalIds).results()
@@ -58,7 +57,9 @@ class NotificationResendE2ETest : KachiCycleE2ETestBase() {
         assertEquals(listOf("ACCEPTED", "ACCEPTED", "NOT_FOUND"), results.map { it.path("outcome").asString() })
         assertEquals(listOf("COUNT_MISMATCH", "COUNT_MISMATCH"), repeated.map { it.path("outcome").asString() })
         originalIds.forEach { notifications.awaitStatus("resend:$it:1", NotificationStore.STATUS_SENT) }
-        val operations = operationsBetween(from, Instant.now()).filter { it.path("targetId").asString() in originalIds }
+        val resentAt = notifications.findByRecipient(user.userId, "resend:").map { it.getDate("requestedAt").toInstant() }
+        val operations = operationsBetween(resentAt.min().minusSeconds(1), resentAt.max().plusSeconds(1))
+            .filter { it.path("targetId").asString() in originalIds }
         assertEquals(
             results.take(2).associate { it.path("originalId").asString() to it.path("notificationId").asString() },
             operations.associate { it.path("targetId").asString() to it.path("createdNotificationId").asString() },
@@ -81,7 +82,7 @@ class NotificationResendE2ETest : KachiCycleE2ETestBase() {
         assertTrue(gap >= PUBLISH_INTERVAL, "발행 간격 $gap")
     }
 
-    /** 새 알림을 접수해 도착할 때까지 기다리고 그 식별자를 돌려준다. */
+    /** 새 알림을 접수해 도착할 때까지 기다리고 그 식별자를 돌려주는 함수. */
     private fun sendNotification(user: RegisteredUser, requestId: String): String {
         http.post(
             "${cluster.notificationService.baseUrl}/api/v1/notifications",
