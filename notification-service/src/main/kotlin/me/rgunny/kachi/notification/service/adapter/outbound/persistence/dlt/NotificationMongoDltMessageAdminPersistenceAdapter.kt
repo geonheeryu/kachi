@@ -6,8 +6,11 @@ import me.rgunny.kachi.notification.application.port.outbound.dlt.NotificationDl
 import me.rgunny.kachi.notification.domain.NotificationDltMessage
 import me.rgunny.kachi.notification.domain.NotificationDltMessageId
 import me.rgunny.kachi.notification.domain.NotificationDltMessageStatus
+import me.rgunny.kachi.notification.domain.NotificationOperation
 import me.rgunny.kachi.notification.service.adapter.outbound.persistence.dlt.NotificationDltMessageDocument
 import me.rgunny.kachi.notification.service.adapter.outbound.persistence.dlt.NotificationDltMessageDocumentMapper
+import me.rgunny.kachi.notification.service.adapter.outbound.persistence.operation.NotificationOperationDocumentMapper
+import me.rgunny.kachi.notification.service.adapter.outbound.persistence.retryOnWriteConflict
 import org.springframework.data.domain.Sort
 import org.springframework.data.mongodb.core.FindAndModifyOptions
 import org.springframework.data.mongodb.core.ReactiveMongoTemplate
@@ -15,6 +18,8 @@ import org.springframework.data.mongodb.core.query.Criteria
 import org.springframework.data.mongodb.core.query.Query
 import org.springframework.data.mongodb.core.query.Update
 import org.springframework.stereotype.Repository
+import org.springframework.transaction.reactive.TransactionalOperator
+import org.springframework.transaction.reactive.executeAndAwait
 
 /**
  * notification dispatch DLT 메시지 운영 조회 MongoDB 구현.
@@ -23,6 +28,8 @@ import org.springframework.stereotype.Repository
 class NotificationMongoDltMessageAdminPersistenceAdapter(
     private val mongoTemplate: ReactiveMongoTemplate,
     private val mapper: NotificationDltMessageDocumentMapper,
+    private val operationMapper: NotificationOperationDocumentMapper,
+    private val transactionalOperator: TransactionalOperator,
 ) : NotificationDltMessageAdminPersistencePort {
 
     /**
@@ -72,6 +79,22 @@ class NotificationMongoDltMessageAdminPersistenceAdapter(
             // 2. 조건 불일치면 null을 반환해 caller가 stale 운영 요청으로 판단하게 한다.
             .map(mapper::toDomain)
             .awaitSingleOrNull()
+    }
+
+    override suspend fun discardIfPending(
+        message: NotificationDltMessage,
+        operation: NotificationOperation,
+    ): NotificationDltMessage? {
+        // 겹친 폐기의 재시도(진 쪽은 이미 닫힌 메시지를 보고 null 반환).
+        return retryOnWriteConflict {
+            transactionalOperator.executeAndAwait {
+                val discarded = discardIfPending(message)
+                if (discarded != null) {
+                    mongoTemplate.insert(operationMapper.toDocument(operation)).awaitSingle()
+                }
+                discarded
+            }
+        }
     }
 
     private companion object {

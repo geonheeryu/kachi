@@ -8,10 +8,12 @@ import me.rgunny.kachi.notification.application.port.outbound.notification.model
 import me.rgunny.kachi.notification.application.port.outbound.notification.model.StalledNotificationCursor
 import me.rgunny.kachi.notification.domain.Notification
 import me.rgunny.kachi.notification.domain.NotificationId
+import me.rgunny.kachi.notification.domain.NotificationOperation
 import me.rgunny.kachi.notification.domain.NotificationOutbox
 import me.rgunny.kachi.notification.domain.NotificationOutboxStatus
 import me.rgunny.kachi.notification.domain.NotificationStatus
 import me.rgunny.kachi.notification.service.adapter.outbound.persistence.isMongoWriteConflict
+import me.rgunny.kachi.notification.service.adapter.outbound.persistence.operation.NotificationOperationDocumentMapper
 import me.rgunny.kachi.notification.service.adapter.outbound.persistence.outbox.NotificationOutboxDocument
 import me.rgunny.kachi.notification.service.adapter.outbound.persistence.outbox.NotificationOutboxDocumentMapper
 import org.springframework.dao.DataAccessException
@@ -32,6 +34,7 @@ class NotificationMongoRepublishPersistenceAdapter(
     private val mongoTemplate: ReactiveMongoTemplate,
     private val notificationMapper: NotificationDocumentMapper,
     private val outboxMapper: NotificationOutboxDocumentMapper,
+    private val operationMapper: NotificationOperationDocumentMapper,
     private val transactionalOperator: TransactionalOperator,
 ) : NotificationRepublishPersistencePort {
 
@@ -70,30 +73,21 @@ class NotificationMongoRepublishPersistenceAdapter(
         previous: Notification,
         outbox: NotificationOutbox,
     ): Boolean {
+        return saveInTransaction { updateRequested(notification, previous, outbox) }
+    }
+
+    override suspend fun saveRequested(
+        notification: Notification,
+        previous: Notification,
+        outbox: NotificationOutbox,
+        operation: NotificationOperation,
+    ): Boolean {
         return saveInTransaction {
-            // 1. 메시지를 만들 outbox가 이미 있거나, 되살릴 행이 다른 것이거나 이미 발행됐으면 아무것도 바꾸지 않는다.
-            val outboxes = findOutboxesOf(previous.id)
-            val unpublished = outboxes.filter { !it.isPublished() }
-            val existing = outboxes.find { it.id == outbox.id.id.toString() }
-            val revivable = existing != null && existing.isDead()
-            val insertable = existing == null && unpublished.isEmpty()
-            if (unpublished.any { !it.isDead() } || (!revivable && !insertable)) {
-                return@saveInTransaction false
+            val updated = updateRequested(notification, previous, outbox)
+            if (updated) {
+                mongoTemplate.insert(operationMapper.toDocument(operation)).awaitSingle()
             }
-
-            // 2. 알림이 조회한 때와 같을 때만 상태를 바꾼다.
-            if (!updateIfUnchanged(notification, previous)) {
-                return@saveInTransaction false
-            }
-            insertUncommittedHistories(notification)
-
-            // 3. DEAD 행을 되살리거나 새 행을 넣는다.
-            if (revivable) {
-                reviveDeadOutbox(outbox)
-            } else {
-                mongoTemplate.insert(outboxMapper.toDocument(outbox)).awaitSingle()
-            }
-            true
+            updated
         }
     }
 
@@ -122,6 +116,37 @@ class NotificationMongoRepublishPersistenceAdapter(
             }
             false
         }
+    }
+
+    private suspend fun updateRequested(
+        notification: Notification,
+        previous: Notification,
+        outbox: NotificationOutbox,
+    ): Boolean {
+        // 1. 메시지를 만들 outbox가 이미 있거나, 되살릴 행이 다른 것이거나 이미 발행됐으면 아무것도 바꾸지 않는다.
+        val outboxes = findOutboxesOf(previous.id)
+        val unpublished = outboxes.filter { !it.isPublished() }
+        val existing = outboxes.find { it.id == outbox.id.id.toString() }
+        val revivable = existing != null && existing.isDead()
+        val insertable = existing == null && unpublished.isEmpty()
+        if (unpublished.any { !it.isDead() } || (!revivable && !insertable)) {
+            return false
+        }
+
+        // 2. 알림이 조회한 때와 같을 때만 상태를 바꾼다.
+        if (!updateIfUnchanged(notification, previous)) {
+            return false
+        }
+        insertUncommittedHistories(notification)
+
+        // 3. DEAD 행을 되살리거나 새 행을 넣는다.
+        if (revivable) {
+            reviveDeadOutbox(outbox)
+        } else {
+            mongoTemplate.insert(outboxMapper.toDocument(outbox)).awaitSingle()
+        }
+
+        return true
     }
 
     private suspend fun findRepublishCounts(notificationIds: List<String>): Map<String, Int> {
