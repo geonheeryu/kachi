@@ -9,7 +9,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
-import me.rgunny.kachi.user.application.token.StoredAdminRefreshToken
+import me.rgunny.kachi.user.application.port.outbound.auth.model.StoredAdminRefreshToken
 import me.rgunny.kachi.user.application.token.StoredRefreshToken
 import me.rgunny.kachi.user.config.RedisScriptConfig
 import me.rgunny.kachi.user.domain.UserId

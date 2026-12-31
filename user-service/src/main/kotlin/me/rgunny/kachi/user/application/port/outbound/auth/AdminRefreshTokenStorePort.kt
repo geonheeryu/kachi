@@ -1,6 +1,6 @@
 package me.rgunny.kachi.user.application.port.outbound.auth
 
-import me.rgunny.kachi.user.application.token.StoredAdminRefreshToken
+import me.rgunny.kachi.user.application.port.outbound.auth.model.StoredAdminRefreshToken
 import me.rgunny.kachi.user.domain.UserId
 
 /**
@@ -21,6 +21,5 @@ interface AdminRefreshTokenStorePort {
      */
     fun rotate(oldTokenId: String, newToken: StoredAdminRefreshToken): Boolean
 
-    /** 토큰을 지우는 함수. */
     fun revoke(adminId: UserId, tokenId: String)
 }

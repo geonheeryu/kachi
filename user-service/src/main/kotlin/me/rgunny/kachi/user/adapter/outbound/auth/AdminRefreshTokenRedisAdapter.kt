@@ -4,7 +4,7 @@ import java.time.Clock
 import java.time.Duration
 import java.time.Instant
 import me.rgunny.kachi.user.application.port.outbound.auth.AdminRefreshTokenStorePort
-import me.rgunny.kachi.user.application.token.StoredAdminRefreshToken
+import me.rgunny.kachi.user.application.port.outbound.auth.model.StoredAdminRefreshToken
 import me.rgunny.kachi.user.domain.UserId
 import org.springframework.data.redis.core.StringRedisTemplate
 import org.springframework.data.redis.core.script.RedisScript
