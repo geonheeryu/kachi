@@ -42,8 +42,7 @@ object NotificationMessageRenderer {
     fun renderQuarantine(command: RouteQuarantineCommand): String {
         val message = buildString {
             append("[story 격리] '").append(command.storyId).append("'")
-            append(" — 연속 실패 ").append(command.consecutiveFailures).append("회")
-            append(", 사유 ").append(command.lastFailureReason)
+            append(", 사유 ").append(command.reason)
             append(", ").append(command.quarantinedAt)
         }
         return truncate(message, "eventKey=${command.eventKey}")

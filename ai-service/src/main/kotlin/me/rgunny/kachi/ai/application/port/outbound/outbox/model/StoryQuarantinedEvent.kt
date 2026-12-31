@@ -2,7 +2,7 @@ package me.rgunny.kachi.ai.application.port.outbound.outbox.model
 
 import me.rgunny.kachi.ai.domain.outbox.AiOutboxEventType
 import me.rgunny.kachi.ai.domain.quarantine.StoryQuarantine
-import me.rgunny.kachi.ai.domain.run.AiFailureReason
+import me.rgunny.kachi.ai.domain.story.AiStory
 import java.time.Instant
 import java.util.UUID
 
@@ -12,10 +12,12 @@ import java.util.UUID
 data class StoryQuarantinedEvent(
     val quarantineId: UUID,
     val storyId: UUID,
-    val consecutiveFailures: Int,
-    val lastFailureReason: AiFailureReason,
+    val keywords: List<String>,
+    val pendingArticleCount: Int,
+    /** 가장 오래된 미요약 기사가 붙은 시각(미요약 기사가 없으면 null). */
+    val oldestPendingAt: Instant?,
     val quarantinedAt: Instant,
-    override val schemaVersion: Int = AiOutboxEvent.CURRENT_SCHEMA_VERSION
+    override val schemaVersion: Int = SCHEMA_VERSION
 ) : AiOutboxEvent {
 
     override val type: AiOutboxEventType
@@ -31,23 +33,25 @@ data class StoryQuarantinedEvent(
         get() = storyId.toString()
 
     companion object {
+        const val SCHEMA_VERSION = 2
 
-        fun from(quarantine: StoryQuarantine): StoryQuarantinedEvent {
+        fun from(quarantine: StoryQuarantine, story: AiStory): StoryQuarantinedEvent {
+            require(quarantine.storyId == story.storyId) {
+                "격리 기록과 story가 다릅니다: ${quarantine.storyId.value}, ${story.storyId.value}"
+            }
             require(quarantine.isQuarantined) {
                 "격리 상태가 아닌 기록으로는 격리 이벤트를 만들 수 없습니다: ${quarantine.status}"
             }
             val quarantinedAt = requireNotNull(quarantine.quarantinedAt) {
                 "격리 기록에 격리 시각이 없습니다"
             }
-            val lastFailureReason = requireNotNull(quarantine.lastFailureReason) {
-                "격리 기록에 마지막 실패 원인이 없습니다"
-            }
 
             return StoryQuarantinedEvent(
                 quarantineId = quarantine.id.value,
                 storyId = quarantine.storyId.value,
-                consecutiveFailures = quarantine.consecutiveFailures,
-                lastFailureReason = lastFailureReason,
+                keywords = story.keywords.map { it.value },
+                pendingArticleCount = story.pendingCount,
+                oldestPendingAt = story.oldestPendingAt,
                 quarantinedAt = quarantinedAt
             )
         }

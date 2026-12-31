@@ -1,7 +1,11 @@
 package me.rgunny.kachi.notification.routing.support
 
 import me.rgunny.kachi.ai.contract.AiDevelopmentKind
-import me.rgunny.kachi.ai.contract.AiFailureReason
+import me.rgunny.kachi.ai.contract.AiExcludedStoryArticle
+import me.rgunny.kachi.ai.contract.AiFailedStoryArticle
+import me.rgunny.kachi.ai.contract.AiLlmAttempt
+import me.rgunny.kachi.ai.contract.AiStoryArticleExclusionReason
+import me.rgunny.kachi.ai.contract.AiStoryQuarantineReason
 import me.rgunny.kachi.ai.contract.AiStoryQuarantinedEvent
 import me.rgunny.kachi.ai.contract.AiSummaryCreatedEvent
 import me.rgunny.kachi.ai.contract.AiSummarySentiment
@@ -86,9 +90,35 @@ object RoutingTestFixture {
             schemaVersion = schemaVersion,
             quarantineId = quarantineId,
             storyId = storyId,
-            consecutiveFailures = 3,
-            lastFailureReason = AiFailureReason.INVALID_RESPONSE,
+            reason = AiStoryQuarantineReason.REPEATED_INPUT_FAILURE,
+            keywords = listOf("nvidia", "tsmc"),
+            article = AiFailedStoryArticle(
+                newsId = "news-4",
+                title = "NVIDIA plant delayed",
+                source = "NAVER",
+                url = "https://news.example.com/4",
+                attempts = listOf(AiLlmAttempt(model = "llama", failureCode = "LLM_REQUEST_REJECTED", httpStatus = 400)),
+            ),
+            pendingArticleCount = 5,
+            oldestPendingAt = NOW.minusSeconds(3600),
+            excludedArticles = listOf(excludedArticle()),
             quarantinedAt = NOW,
+        )
+    }
+
+    fun excludedArticle(
+        newsId: String = "news-1",
+        title: String = "TSMC earnings",
+        attempts: List<AiLlmAttempt> = listOf(AiLlmAttempt(model = "llama", failureCode = "LLM_INVALID_RESPONSE", httpStatus = 200)),
+    ): AiExcludedStoryArticle {
+        return AiExcludedStoryArticle(
+            newsId = newsId,
+            title = title,
+            source = "GOOGLE",
+            url = "https://news.example.com/1",
+            reason = AiStoryArticleExclusionReason.INPUT_FAILURE,
+            excludedAt = NOW.minusSeconds(120),
+            attempts = attempts,
         )
     }
 
@@ -114,11 +144,31 @@ object RoutingTestFixture {
 
     const val STORY_QUARANTINED_JSON = """
         {
-          "schemaVersion": 1,
+          "schemaVersion": 2,
           "quarantineId": "quarantine-1",
           "storyId": "story-1",
-          "consecutiveFailures": 3,
-          "lastFailureReason": "INVALID_RESPONSE",
+          "reason": "REPEATED_INPUT_FAILURE",
+          "keywords": ["nvidia", "tsmc"],
+          "article": {
+            "newsId": "news-4",
+            "title": "NVIDIA plant delayed",
+            "source": "NAVER",
+            "url": "https://news.example.com/4",
+            "attempts": [{"model": "llama", "failureCode": "LLM_REQUEST_REJECTED", "httpStatus": 400}]
+          },
+          "pendingArticleCount": 5,
+          "oldestPendingAt": "2026-06-12T23:00:00Z",
+          "excludedArticles": [
+            {
+              "newsId": "news-1",
+              "title": "TSMC earnings",
+              "source": "GOOGLE",
+              "url": "https://news.example.com/1",
+              "reason": "INPUT_FAILURE",
+              "excludedAt": "2026-06-12T23:58:00Z",
+              "attempts": [{"model": "llama", "failureCode": "LLM_INVALID_RESPONSE", "httpStatus": 200}]
+            }
+          ],
           "quarantinedAt": "2026-06-13T00:00:00Z"
         }
     """

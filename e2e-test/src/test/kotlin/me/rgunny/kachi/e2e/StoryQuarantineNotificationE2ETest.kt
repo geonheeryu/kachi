@@ -1,6 +1,6 @@
 package me.rgunny.kachi.e2e
 
-import me.rgunny.kachi.ai.contract.AiFailureReason
+import me.rgunny.kachi.ai.contract.AiStoryQuarantineReason
 import me.rgunny.kachi.ai.contract.AiStoryQuarantinedEvent
 import me.rgunny.kachi.e2e.support.KafkaSupport
 import org.junit.jupiter.api.DisplayName
@@ -26,8 +26,12 @@ class StoryQuarantineNotificationE2ETest : KachiCycleE2ETestBase() {
         val event = AiStoryQuarantinedEvent(
             quarantineId = UUID.randomUUID().toString(),
             storyId = UUID.randomUUID().toString(),
-            consecutiveFailures = 3,
-            lastFailureReason = AiFailureReason.CLIENT_ERROR,
+            reason = AiStoryQuarantineReason.REPEATED_INPUT_FAILURE,
+            keywords = listOf("nvidia"),
+            article = null,
+            pendingArticleCount = 1,
+            oldestPendingAt = null,
+            excludedArticles = emptyList(),
             quarantinedAt = Instant.now()
         )
 

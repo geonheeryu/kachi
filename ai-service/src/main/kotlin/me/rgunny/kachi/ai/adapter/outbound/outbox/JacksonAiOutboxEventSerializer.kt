@@ -6,7 +6,7 @@ import me.rgunny.kachi.ai.application.port.outbound.outbox.model.StoryQuarantine
 import me.rgunny.kachi.ai.application.port.outbound.outbox.model.StorySplitRequestedEvent
 import me.rgunny.kachi.ai.application.port.outbound.outbox.model.StorySummaryCreatedEvent
 import me.rgunny.kachi.ai.contract.AiDevelopmentKind
-import me.rgunny.kachi.ai.contract.AiFailureReason
+import me.rgunny.kachi.ai.contract.AiStoryQuarantineReason
 import me.rgunny.kachi.ai.contract.AiStoryQuarantinedEvent
 import me.rgunny.kachi.ai.contract.AiStorySplitRequestedEvent
 import me.rgunny.kachi.ai.contract.AiSummaryCreatedEvent
@@ -15,7 +15,6 @@ import me.rgunny.kachi.ai.domain.summary.NewsSummarySentiment
 import me.rgunny.kachi.ai.domain.summary.StoryDevelopmentKind
 import org.springframework.stereotype.Component
 import tools.jackson.databind.json.JsonMapper
-import me.rgunny.kachi.ai.domain.run.AiFailureReason as DomainFailureReason
 
 /**
  * application 이벤트를 계약 객체로 옮긴 뒤 JSON으로 쓰는 serializer.
@@ -70,8 +69,12 @@ class JacksonAiOutboxEventSerializer(
             schemaVersion = event.schemaVersion,
             quarantineId = event.quarantineId.toString(),
             storyId = event.storyId.toString(),
-            consecutiveFailures = event.consecutiveFailures,
-            lastFailureReason = toContract(event.lastFailureReason),
+            reason = AiStoryQuarantineReason.REPEATED_INPUT_FAILURE,
+            keywords = event.keywords,
+            article = null,
+            pendingArticleCount = event.pendingArticleCount,
+            oldestPendingAt = event.oldestPendingAt,
+            excludedArticles = emptyList(),
             quarantinedAt = event.quarantinedAt
         )
     }
@@ -90,22 +93,6 @@ class JacksonAiOutboxEventSerializer(
             NewsSummarySentiment.NEUTRAL -> AiSummarySentiment.NEUTRAL
             NewsSummarySentiment.NEGATIVE -> AiSummarySentiment.NEGATIVE
             NewsSummarySentiment.UNKNOWN -> AiSummarySentiment.UNKNOWN
-        }
-    }
-
-    private fun toContract(reason: DomainFailureReason): AiFailureReason {
-        return when (reason) {
-            DomainFailureReason.TIMEOUT -> AiFailureReason.TIMEOUT
-            DomainFailureReason.RATE_LIMITED -> AiFailureReason.RATE_LIMITED
-            DomainFailureReason.CLIENT_ERROR -> AiFailureReason.CLIENT_ERROR
-            DomainFailureReason.SERVER_ERROR -> AiFailureReason.SERVER_ERROR
-            DomainFailureReason.NETWORK_ERROR -> AiFailureReason.NETWORK_ERROR
-            DomainFailureReason.INVALID_RESPONSE -> AiFailureReason.INVALID_RESPONSE
-            DomainFailureReason.PROVIDER_UNAVAILABLE -> AiFailureReason.PROVIDER_UNAVAILABLE
-            // 4xx 계열(격리 이벤트에 실리지 않는 코드)
-            DomainFailureReason.MODEL_NOT_FOUND,
-            DomainFailureReason.ACCOUNT_ERROR -> AiFailureReason.CLIENT_ERROR
-            DomainFailureReason.UNKNOWN -> AiFailureReason.UNKNOWN
         }
     }
 }

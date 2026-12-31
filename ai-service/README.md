@@ -80,7 +80,7 @@ key는 storyId다.
 | --- | --- | --- |
 | `SUMMARY_CREATED` | `ai.summary.created` | `AiSummaryCreatedEvent`(schemaVersion 2) |
 | `STORY_SPLIT_REQUESTED` | `ai.story.split-requested` | `AiStorySplitRequestedEvent`(schemaVersion 2) |
-| `STORY_QUARANTINED` | `ai.story.quarantined` | `AiStoryQuarantinedEvent` |
+| `STORY_QUARANTINED` | `ai.story.quarantined` | `AiStoryQuarantinedEvent`(schemaVersion 2) |
 
 outbox 행은 요약 버전이나 격리 전이와 같은 트랜잭션에서 쓴다.
 

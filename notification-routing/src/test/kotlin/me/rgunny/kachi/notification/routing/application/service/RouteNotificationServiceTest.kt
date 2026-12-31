@@ -331,7 +331,7 @@ class RouteNotificationServiceTest {
             publisher.published.map { it.requestId },
         )
         val first = publisher.published.first()
-        assertEquals("[story 격리] 'story-1' — 연속 실패 3회, 사유 INVALID_RESPONSE, 2026-06-13T00:00:00Z", first.message)
+        assertEquals("[story 격리] 'story-1', 사유 REPEATED_INPUT_FAILURE, 2026-06-13T00:00:00Z", first.message)
         assertEquals(
             NotificationRequestOrigin(
                 summaryId = null,
@@ -419,8 +419,7 @@ class RouteNotificationServiceTest {
         return RouteQuarantineCommand(
             eventKey = "quarantine-1:1700000000000",
             storyId = "story-1",
-            consecutiveFailures = 3,
-            lastFailureReason = "INVALID_RESPONSE",
+            reason = "REPEATED_INPUT_FAILURE",
             quarantinedAt = now,
         )
     }

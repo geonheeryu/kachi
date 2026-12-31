@@ -12,7 +12,7 @@ import kotlin.test.assertFailsWith
 class AiStoryQuarantinedEventMapperTest {
 
     @Test
-    @DisplayName("eventKey는 quarantineId와 격리 시각 epoch millis를 합친 값이고 storyId와 실패 정보를 옮긴다")
+    @DisplayName("eventKey는 quarantineId와 격리 시각 epoch millis를 합친 값이고 storyId와 사유를 옮긴다")
     fun toCommand() {
         val command = AiStoryQuarantinedEventMapper.toCommand(RoutingTestFixture.storyQuarantinedEvent())
 
@@ -20,8 +20,7 @@ class AiStoryQuarantinedEventMapperTest {
             RouteQuarantineCommand(
                 eventKey = "quarantine-1:${NOW.toEpochMilli()}",
                 storyId = "story-1",
-                consecutiveFailures = 3,
-                lastFailureReason = "INVALID_RESPONSE",
+                reason = "REPEATED_INPUT_FAILURE",
                 quarantinedAt = NOW,
             ),
             command,
@@ -32,7 +31,7 @@ class AiStoryQuarantinedEventMapperTest {
     @DisplayName("schemaVersion이 다르면 거부한다")
     fun rejectSchemaVersion() {
         assertFailsWith<IllegalArgumentException> {
-            AiStoryQuarantinedEventMapper.toCommand(RoutingTestFixture.storyQuarantinedEvent(schemaVersion = 2))
+            AiStoryQuarantinedEventMapper.toCommand(RoutingTestFixture.storyQuarantinedEvent(schemaVersion = 1))
         }
     }
 
