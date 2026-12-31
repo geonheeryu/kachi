@@ -4,6 +4,7 @@ import io.jsonwebtoken.JwtBuilder
 import io.jsonwebtoken.Jwts
 import io.jsonwebtoken.security.SecureDigestAlgorithm
 import me.rgunny.kachi.user.application.token.TokenRole
+import me.rgunny.kachi.user.application.token.TokenType
 import me.rgunny.kachi.user.domain.UserId
 import me.rgunny.kachi.user.fixture.UserTestFixture
 import me.rgunny.kachi.user.support.TestRsaKeys
@@ -206,6 +207,14 @@ class JwtTokenProviderTest {
         }
 
         @Test
+        @DisplayName("만료 시각이 없으면 null이다")
+        fun missingExpiration() {
+            val token = tokenBuilder().expiration(null).signWith(KEYS.signingKey, Jwts.SIG.RS256).compact()
+
+            assertNull(tokenProvider.parseToken(token))
+        }
+
+        @Test
         @DisplayName("access token에 role claim이 없으면 null이다")
         fun accessTokenWithoutRoleClaim() {
             val token = createSignedToken(claims = mapOf("type" to JwtTokenType.ACCESS.name))
@@ -227,6 +236,28 @@ class JwtTokenProviderTest {
             val secondToken = tokenProvider.issueRefreshToken(userId)
 
             assertNotEquals(firstToken.id, secondToken.id)
+        }
+
+        @Test
+        @DisplayName("받은 시각에 만료되는 refresh token을 발급한다")
+        fun issueUntil() {
+            val userId = UserId.newId()
+            val expiresAt = issuedAt.plus(Duration.ofHours(12))
+
+            val token = assertNotNull(tokenProvider.issueRefreshToken(userId, expiresAt))
+
+            val parsed = assertNotNull(tokenProvider.parseToken(token.value))
+            assertEquals(expiresAt, token.expiresAt)
+            assertEquals(expiresAt, parsed.expiresAt)
+            assertEquals(TokenType.REFRESH, parsed.type)
+            assertEquals(userId, parsed.userId)
+        }
+
+        @Test
+        @DisplayName("이미 지난 시각으로는 refresh token을 발급하지 않는다")
+        fun rejectPastExpiry() {
+            assertNull(tokenProvider.issueRefreshToken(UserId.newId(), issuedAt))
+            assertNull(tokenProvider.issueRefreshToken(UserId.newId(), issuedAt.minusMillis(1)))
         }
     }
 
