@@ -10,8 +10,12 @@ class FakeCollectorOutboxPublisherPort : CollectorOutboxPublisherPort {
     val published: MutableList<CollectorOutbox> = mutableListOf()
     var failure: Throwable? = null
 
+    /** 발행을 시도할 때마다 부르는 동작. */
+    var onPublish: () -> Unit = {}
+
     override suspend fun publish(outbox: CollectorOutbox) {
         published.add(outbox)
+        onPublish()
 
         failure?.let { throw it }
     }
