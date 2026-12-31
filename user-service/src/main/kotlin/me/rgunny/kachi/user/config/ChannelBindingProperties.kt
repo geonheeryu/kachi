@@ -4,7 +4,7 @@ import org.springframework.boot.context.properties.ConfigurationProperties
 import java.time.Duration
 
 /**
- * 채널 바인딩 설정. 주소 암호화 키와 연결 토큰 만료 시간.
+ * 채널 바인딩의 주소 암호화 키와 연결 토큰 만료 시간 설정.
  */
 @ConfigurationProperties(prefix = "kachi.user.binding")
 data class ChannelBindingProperties(

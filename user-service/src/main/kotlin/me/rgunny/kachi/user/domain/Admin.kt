@@ -54,8 +54,6 @@ class Admin private constructor(
 
     /**
      * 비밀번호를 확인하기 전에 시도 한 번을 세는 함수.
-     *
-     * 비밀번호를 확인하기 전에 저장해야 동시에 온 요청도 모두 횟수에 들어간다.
      */
     fun attempt(now: Instant): Admin {
         check(!isLocked(now)) { "로그인을 거부하는 동안에는 시도를 셀 수 없습니다" }

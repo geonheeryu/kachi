@@ -26,10 +26,6 @@ import org.springframework.web.bind.annotation.RestController
 
 /**
  * 인증 사용자의 채널 바인딩 API.
- *
- * PUT은 채널의 연결 방식에 따라 갈린다.
- * 주소를 직접 받는 채널은 본문의 URL로 바로 ACTIVE가 되고,
- * 연결 링크 방식 채널은 본문 없이 링크를 돌려받는다.
  */
 @RestController
 class ChannelBindingController(

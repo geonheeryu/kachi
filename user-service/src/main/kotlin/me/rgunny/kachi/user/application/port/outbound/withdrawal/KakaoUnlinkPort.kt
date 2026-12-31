@@ -9,9 +9,7 @@ import me.rgunny.kachi.user.domain.ProviderUserId
 interface KakaoUnlinkPort {
 
     /**
-     * 회원번호 하나의 연결 해제를 요청하는 함수.
-     *
-     * 카카오가 응답하지 않거나 오류로 응답해도 예외를 던지지 않는다.
+     * 회원번호 하나의 연결 해제를 요청하는 함수(카카오가 응답하지 않거나 오류로 응답해도 예외를 던지지 않음).
      */
     fun unlink(kakaoMemberId: ProviderUserId): KakaoUnlinkResult
 }

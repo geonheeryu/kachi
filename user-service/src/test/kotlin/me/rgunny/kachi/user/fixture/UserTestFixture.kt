@@ -20,22 +20,18 @@ import java.time.Instant
 import java.time.ZoneOffset
 
 /**
- * user-service 테스트가 공유하는 고정 시간과 도메인 객체 팩토리.
- *
- * 가입·로그인·토큰 만료의 선후 관계를 테스트마다 다시 세우면 기준 시각이 조금씩 어긋난다.
- * 시나리오 고유 시각은 이 상수의 상대값([NOW].plus 등)으로 표현한다.
- * 팩토리는 시나리오와 무관한 필드를 기본값으로 채워 테스트가 관심 있는 값만 드러내게 한다.
+ * user-service 테스트가 공유하는 고정 시간과 도메인 객체의 팩토리.
  */
 object UserTestFixture {
     val NOW: Instant = Instant.parse("2026-05-20T00:00:00Z")
     val CLOCK: Clock = Clock.fixed(NOW, ZoneOffset.UTC)
 
-    /** [NOW]에서 [offset]만큼 지난 시각에 고정된 Clock. */
+    /** [NOW]에서 [offset]만큼 지난 시각에 고정한 Clock을 만드는 함수. */
     fun clockAfter(offset: Duration): Clock {
         return Clock.fixed(NOW.plus(offset), ZoneOffset.UTC)
     }
 
-    /** 이메일·닉네임·provider가 시나리오와 무관한 사용자. [status]만 바꿔 활성·비활성 분기를 만든다. */
+    /** 이메일, 닉네임, provider를 고정값으로 채운 사용자를 만드는 함수. */
     fun user(id: UserId = UserId.newId(), status: UserStatus = UserStatus.ACTIVE): User {
         return User.restore(
             id = id,
@@ -50,12 +46,12 @@ object UserTestFixture {
         )
     }
 
-    /** 원문 [name]으로 만든 canonical 키워드. canonicalKey는 정규화 결과다. */
+    /** 원문 [name]으로 canonical 키워드를 만드는 함수. */
     fun keyword(name: String, createdAt: Instant = NOW): Keyword {
         return Keyword.create(displayName = KeywordName.of(name), createdAt = createdAt)
     }
 
-    /** 채널별로 형식이 맞는 주소. 바인딩 시나리오에서 주소 값 자체는 관심사가 아니다. */
+    /** 채널의 형식에 맞는 주소를 만드는 함수. */
     fun address(channel: SubscriptionChannel): ChannelAddress {
         val value = when (channel) {
             SubscriptionChannel.SLACK -> "https://hooks.slack.com/services/T000/B000/XXXX"
@@ -66,12 +62,12 @@ object UserTestFixture {
         return ChannelAddress.of(channel, value)
     }
 
-    /** 주소가 있는 ACTIVE 바인딩. */
+    /** 주소가 있는 ACTIVE 바인딩을 만드는 함수. */
     fun activeBinding(userId: UserId, channel: SubscriptionChannel, boundAt: Instant = NOW): ChannelBinding {
         return ChannelBinding.createWithAddress(userId = userId, address = address(channel), createdAt = boundAt)
     }
 
-    /** 활성 구독. 채널을 지정하지 않으면 SLACK 하나다. */
+    /** 활성 구독을 만드는 함수(채널을 지정하지 않으면 SLACK 하나). */
     fun subscription(
         userId: UserId,
         keywordId: KeywordId,

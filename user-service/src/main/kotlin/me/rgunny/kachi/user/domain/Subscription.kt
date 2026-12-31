@@ -3,10 +3,7 @@ package me.rgunny.kachi.user.domain
 import java.time.Instant
 
 /**
- * 사용자의 키워드 구독.
- *
- * 사용자·키워드당 하나이며 채널을 하나 이상 가진다.
- * 비활성화하면 수집·알림 대상에서 빠지고 다시 활성화할 수 있다.
+ * 사용자의 키워드 구독(사용자·키워드당 하나).
  */
 class Subscription private constructor(
     val id: SubscriptionId,

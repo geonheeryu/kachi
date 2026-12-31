@@ -4,10 +4,7 @@ import me.rgunny.kachi.user.application.port.inbound.internal.model.Subscription
 import me.rgunny.kachi.user.domain.SubscriptionChannel
 
 /**
- * 구독 수신자 조회 응답의 수신자 한 건.
- *
- * 주소와 키워드 문자열은 싣지 않는다.
- * [keywordIndexes]는 같은 응답 `keywords`의 위치이며 오름차순이다.
+ * 주소 없이 싣는 구독 수신자 조회 응답의 수신자 한 건([keywordIndexes]는 같은 응답 `keywords`의 위치).
  */
 data class SubscriptionRecipientResponse(
     val userId: String,

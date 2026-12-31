@@ -3,11 +3,7 @@ package me.rgunny.kachi.user.domain
 import java.time.Instant
 
 /**
- * canonical 키워드.
- *
- * 정규화 값 [canonicalKey] 하나에 행 하나이며 사용자와 무관하다.
- * 사용자별 관심은 [Subscription]이 가진다.
- * [displayName]은 최초 등록 원문이다. 이름이 다르면 다른 키워드이므로 변경 행위가 없다.
+ * 정규화 값 [canonicalKey]마다 하나이고 사용자와 무관한 canonical 키워드([displayName]은 최초 등록 원문).
  */
 class Keyword private constructor(
     val id: KeywordId,

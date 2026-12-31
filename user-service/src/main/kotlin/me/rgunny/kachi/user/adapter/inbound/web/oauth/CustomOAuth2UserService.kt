@@ -6,7 +6,7 @@ import org.springframework.security.oauth2.core.user.OAuth2User
 import org.springframework.stereotype.Service
 
 /**
- * Spring Security OAuth2 Client가 provider에서 사용자 정보를 조회한 뒤 내부 사용자로 변환한다.
+ * provider에서 조회한 사용자 정보를 내부 사용자로 변환하는 Spring Security OAuth2 사용자 서비스.
  */
 @Service
 class CustomOAuth2UserService(

@@ -4,9 +4,7 @@ import java.security.MessageDigest
 import java.util.HexFormat
 
 /**
- * 서비스 토큰의 해시로 호출자를 찾는 타입.
- *
- * 해시는 토큰 문자열의 SHA-256을 16진수로 적은 값이다.
+ * 서비스 토큰의 SHA-256 해시(16진수)로 호출자를 찾는 타입.
  */
 class ServiceTokenCallers(
     hashes: Map<ServiceCaller, List<String>>

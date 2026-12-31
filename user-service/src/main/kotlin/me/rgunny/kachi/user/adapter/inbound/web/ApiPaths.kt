@@ -1,10 +1,7 @@
 package me.rgunny.kachi.user.adapter.inbound.web
 
 /**
- * user-service HTTP API Path Contract.
- *
- * Spring Framework 7 API Versioning을 기준으로 버전별 경로를 구성한다.
- * Controller mapping과 Security matcher가 같은 경로를 참조하도록 관리한다.
+ * user-service HTTP API의 버전별 경로.
  */
 object ApiPaths {
     /** 버전 접두사가 붙지 않는 표준 경로(RFC 8615). */

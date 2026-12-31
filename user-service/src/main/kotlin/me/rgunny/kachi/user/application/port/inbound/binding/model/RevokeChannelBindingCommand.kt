@@ -4,7 +4,7 @@ import me.rgunny.kachi.user.domain.SubscriptionChannel
 import me.rgunny.kachi.user.domain.UserId
 
 /**
- * 해지할 바인딩은 사용자·채널로 특정한다. 사용자·채널당 하나라 id가 필요 없다.
+ * 해지할 바인딩의 사용자와 채널.
  */
 data class RevokeChannelBindingCommand(
     val userId: UserId,

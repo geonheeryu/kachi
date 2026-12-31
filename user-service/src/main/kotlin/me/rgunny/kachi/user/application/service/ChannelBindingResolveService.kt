@@ -9,8 +9,7 @@ import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 
 /**
- * 수신자와 채널로 수신 주소를 푼다.
- * 바인딩이 없으면 예외이고, 있는데 ACTIVE가 아니면 주소 없이 상태만 돌려준다.
+ * 수신자와 채널로 수신 주소를 찾는 서비스(바인딩이 없으면 예외, ACTIVE가 아니면 주소 없이 상태만).
  */
 @Service
 @Transactional(readOnly = true)

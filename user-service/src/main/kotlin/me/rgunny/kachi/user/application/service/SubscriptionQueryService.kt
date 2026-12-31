@@ -8,9 +8,7 @@ import me.rgunny.kachi.user.application.port.outbound.subscription.SubscriptionP
 import org.springframework.stereotype.Service
 
 /**
- * 내 구독 목록 조회.
- *
- * 구독은 keywordId만 가지므로 응답에 이름·canonicalKey를 싣기 위해 키워드를 한 번에 읽어 짝짓는다.
+ * 내 구독 목록을 조회하는 서비스.
  */
 @Service
 class SubscriptionQueryService(

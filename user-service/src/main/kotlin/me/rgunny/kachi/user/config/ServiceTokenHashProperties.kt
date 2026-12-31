@@ -4,9 +4,8 @@ import me.rgunny.kachi.user.adapter.inbound.web.security.ServiceCaller
 import org.springframework.boot.context.properties.ConfigurationProperties
 
 /**
- * internal API를 부르는 호출자마다의 서비스 토큰 해시.
+ * internal API를 부르는 호출자마다의 서비스 토큰 해시(토큰을 바꾸는 동안에는 새 토큰과 옛 토큰의 해시 둘).
  *
- * 값을 바꾸는 동안에는 새 토큰과 옛 토큰의 해시를 함께 둔다.
  * data class면 toString에 해시가 드러난다.
  */
 @ConfigurationProperties(prefix = ServiceTokenHashProperties.PREFIX)
@@ -49,8 +48,6 @@ class ServiceTokenHashProperties(
 
         /**
          * 빈 문자열의 SHA-256.
-         *
-         * 설정에 있으면 값이 빈 헤더가 그 호출자로 인증된다.
          */
         private const val EMPTY_TOKEN_HASH = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
         private val HASH = Regex("[0-9a-fA-F]{64}")

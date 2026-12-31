@@ -20,8 +20,6 @@ import org.springframework.test.context.ActiveProfiles
 
 /**
  * Testcontainers MySQL 위에서 persistence adapter를 검증하는 공통 베이스.
- *
- * 실제 스키마(Flyway)와 제약을 그대로 쓰므로 unique·FK·collation 동작을 여기서 본다.
  */
 @ActiveProfiles("test")
 @DataJpaTest
@@ -42,7 +40,7 @@ abstract class PersistenceAdapterIntegrationTest {
     @Autowired
     protected lateinit var entityManager: EntityManager
 
-    /** 영속성 컨텍스트를 비워 다음 조회가 1차 캐시가 아니라 DB를 읽게 한다. unique 위반은 flush 시점에 드러난다. */
+    /** 영속성 컨텍스트를 비워 다음 조회가 DB를 읽게 하는 함수(unique 위반도 여기서 드러남). */
     protected fun flushAndClear() {
         entityManager.flush()
         entityManager.clear()
@@ -51,7 +49,7 @@ abstract class PersistenceAdapterIntegrationTest {
     @TestConfiguration(proxyBeanMethods = false)
     class CipherTestConfig {
 
-        /** DataJpaTest 슬라이스는 config 빈을 올리지 않으므로 바인딩 저장소가 쓸 cipher만 고정 키로 직접 만든다. */
+        /** 바인딩 저장소가 쓸 cipher를 고정 키로 만드는 함수. */
         @Bean
         fun addressCipherPort(): AddressCipherPort {
             return AesGcmAddressCipher(base64Key = "dGVzdC1iaW5kaW5nLWtleS10ZXN0LWJpbmRpbmctMzI=")

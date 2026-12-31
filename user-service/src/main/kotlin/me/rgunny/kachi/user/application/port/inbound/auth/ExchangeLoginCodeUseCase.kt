@@ -9,9 +9,7 @@ import me.rgunny.kachi.user.application.port.inbound.auth.model.IssueAuthTokensR
 interface ExchangeLoginCodeUseCase {
 
     /**
-     * 로그인 코드를 access token과 refresh token으로 바꾸는 함수.
-     *
-     * 교환에 실패해도 코드는 다시 쓸 수 없다.
+     * 로그인 코드를 access token과 refresh token으로 바꾸는 함수(교환에 실패해도 코드는 다시 쓸 수 없음).
      */
     fun exchange(command: ExchangeLoginCodeCommand): IssueAuthTokensResult
 }

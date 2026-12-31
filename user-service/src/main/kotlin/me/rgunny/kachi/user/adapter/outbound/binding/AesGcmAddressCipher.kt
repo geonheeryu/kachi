@@ -9,12 +9,7 @@ import javax.crypto.spec.SecretKeySpec
 /**
  * AES-256-GCM 주소 암호화.
  *
- * 키는 base64로 표기한 32바이트 하나를 받는다.
- *
- * IV(Initialization Vector, 초기화 벡터)는 암호화마다 새로 뽑는 12바이트 무작위 값이다.
- * 같은 키·같은 평문이 매번 다른 암호문이 되게 해, 저장된 암호문끼리 비교해 같은 주소인지 알아내는 것을 막는다.
- * 비밀은 아니며 암호문 앞에 붙여 저장하므로 별도 컬럼이 없다. GCM은 같은 키로 IV를 재사용하면 안 되므로 무작위로 뽑는다.
- * 다른 키로 만든 암호문은 GCM 태그 검증에서 실패한다.
+ * GCM은 같은 키로 IV를 재사용하면 안 되므로 암호화할 때마다 새로 뽑는다.
  */
 class AesGcmAddressCipher(
     base64Key: String,
@@ -34,7 +29,7 @@ class AesGcmAddressCipher(
 
         encryptor = AesBytesEncryptor(
             SecretKeySpec(key, "AES"),
-            // IV 생성기. 암호화마다 호출되어 새 IV를 만든다.
+            // 암호화마다 새 IV를 만드는 생성기
             KeyGenerators.secureRandom(IV_BYTES),
             AesBytesEncryptor.CipherAlgorithm.GCM
         )

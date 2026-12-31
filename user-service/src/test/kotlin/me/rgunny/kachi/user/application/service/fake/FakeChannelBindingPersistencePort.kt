@@ -9,9 +9,7 @@ import me.rgunny.kachi.user.domain.SubscriptionChannel
 import me.rgunny.kachi.user.domain.UserId
 
 /**
- * 메모리 채널 바인딩 저장소.
- *
- * 초기 바인딩을 넣어 두고 서비스가 저장한 결과를 [savedBindings]로 확인한다. 주소는 평문 그대로 둔다.
+ * 메모리 채널 바인딩 저장소(주소는 평문 그대로 둠).
  */
 class FakeChannelBindingPersistencePort(
     bindings: List<ChannelBinding> = emptyList()

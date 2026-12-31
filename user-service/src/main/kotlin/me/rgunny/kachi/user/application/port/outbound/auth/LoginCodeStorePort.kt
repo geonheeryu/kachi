@@ -12,10 +12,7 @@ interface LoginCodeStorePort {
     fun save(code: String, loginCode: StoredLoginCode, ttl: Duration)
 
     /**
-     * 코드에 묶인 값을 읽으면서 코드를 지우는 함수.
-     *
-     * 같은 코드의 요청이 겹쳐도 하나만 값을 받는다.
-     * 없거나 만료됐거나 이미 쓴 코드면 null이다.
+     * 코드에 묶인 값을 읽으면서 코드를 지우는 함수(겹친 요청은 하나만 값을 받고, 없거나 만료됐거나 이미 쓴 코드면 null).
      */
     fun consume(code: String): StoredLoginCode?
 }

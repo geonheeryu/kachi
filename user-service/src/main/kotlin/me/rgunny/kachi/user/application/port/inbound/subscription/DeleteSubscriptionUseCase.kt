@@ -9,8 +9,6 @@ interface DeleteSubscriptionUseCase {
 
     /**
      * 소유자의 구독 한 건을 지우는 함수.
-     *
-     * 다시 알림을 받으려면 새로 등록한다.
      */
     fun delete(command: DeleteSubscriptionCommand)
 }

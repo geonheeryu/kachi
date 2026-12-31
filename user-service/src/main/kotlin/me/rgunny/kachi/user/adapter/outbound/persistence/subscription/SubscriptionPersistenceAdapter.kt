@@ -10,7 +10,6 @@ import org.springframework.stereotype.Repository
 
 /**
  * 구독 저장소.
- * 도메인과 JPA 엔티티 사이 변환만 담당한다.
  */
 @Repository
 class SubscriptionPersistenceAdapter(

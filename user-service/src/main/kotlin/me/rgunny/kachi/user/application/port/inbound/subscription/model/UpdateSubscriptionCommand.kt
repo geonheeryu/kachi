@@ -5,7 +5,7 @@ import me.rgunny.kachi.user.domain.SubscriptionId
 import me.rgunny.kachi.user.domain.UserId
 
 /**
- * null인 필드는 변경하지 않는다. 둘 다 null이면 의미 없는 요청이라 거부한다.
+ * 구독 수정 요청(null인 필드는 변경하지 않음).
  */
 data class UpdateSubscriptionCommand(
     val subscriptionId: SubscriptionId,

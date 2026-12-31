@@ -4,8 +4,7 @@ import me.rgunny.kachi.user.application.port.inbound.internal.model.UserChannels
 import me.rgunny.kachi.user.domain.SubscriptionChannel
 
 /**
- * 역할별 수신자 internal API 응답 한 건.
- * [channels]는 ACTIVE 바인딩이 있는 채널이며 주소는 싣지 않는다.
+ * 역할별 수신자 internal API 응답 한 건(주소 없이 ACTIVE 바인딩이 있는 채널만 담음).
  */
 data class UserChannelsResponse(
     val userId: String,

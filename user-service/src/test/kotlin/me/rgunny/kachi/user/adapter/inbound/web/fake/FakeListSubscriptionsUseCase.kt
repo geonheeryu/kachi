@@ -9,8 +9,7 @@ import me.rgunny.kachi.user.domain.SubscriptionId
 import me.rgunny.kachi.user.fixture.UserTestFixture
 
 /**
- * 구독 목록 유스케이스 대역.
- * 질의의 userId로 구독 한 건을 돌려주고 질의를 [query]에 남긴다.
+ * 질의한 사용자의 구독 한 건을 돌려주고 질의를 [query]에 남기는 구독 목록 유스케이스 대역.
  */
 class FakeListSubscriptionsUseCase : ListSubscriptionsUseCase {
     var exception: RuntimeException? = null

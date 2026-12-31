@@ -33,23 +33,14 @@ import org.springframework.context.annotation.Configuration
 import org.springframework.context.annotation.Profile
 
 /**
- * 로컬 개발용 시드 데이터.
- *
- * `local` 프로파일에서 기동할 때 시드 키워드와 시드 구독자를 심고, 구독자와 관리자의 채널 바인딩을 맞춘다.
- * 구독자(`subscriber@kachi.local`, USER)는 [UserSeedProperties.subscriberAddresses]에 주소가 설정된 채널의 바인딩을 갖고, 그 채널들로 시드 키워드를 구독한다.
- * 관리자([AdminConfig]가 먼저 만든 계정)는 [UserSeedProperties.adminAddresses]에 주소가 설정된 채널의 바인딩만 갖고, 시드는 관리자의 구독을 만들거나 고치지 않는다.
- * 재기동하면 구독자와 관리자의 바인딩을 각자의 설정에 다시 맞춘다.
- * 주소가 바뀐 채널은 새 주소로 바꾸고, 주소를 비운 채널은 바인딩을 해지한다.
- * 구독자의 구독은 주소가 설정된 채널로 맞추고, 그런 채널이 없으면 비활성화한다.
- * 키워드와 구독자는 find-or-create라 재기동해도 중복이 생기지 않는다.
- * 유스케이스를 거치지 않고 JPA repository를 직접 쓴다.
+ * 로컬 개발용 시드 키워드와 구독자를 심고 구독자와 관리자의 채널 바인딩을 설정에 맞추는 구성.
  */
 @Configuration
 @Profile("local")
 @EnableConfigurationProperties(UserSeedProperties::class)
 class LocalSeedDataConfig {
 
-    /** 주소 형식 검증 -> canonical 키워드 -> 구독자의 바인딩과 구독 -> 관리자의 바인딩 순으로 맞추고 결과를 한 줄 남긴다. */
+    /** 시드 키워드, 구독자의 바인딩과 구독, 관리자의 바인딩을 차례로 맞추는 runner를 만드는 함수. */
     @Bean
     fun localSeedDataInitializer(
         userJpaRepository: UserJpaRepository,
@@ -94,7 +85,6 @@ class LocalSeedDataConfig {
         }
     }
 
-    /** 이름을 정규화해 canonical 키워드를 찾고 없으면 원문을 displayName으로 만든다. */
     private fun findOrCreateKeyword(
         keywordJpaRepository: KeywordJpaRepository,
         name: String,
@@ -111,7 +101,6 @@ class LocalSeedDataConfig {
         return keywordJpaRepository.save(KeywordJpaEntity.from(keyword)).toDomain()
     }
 
-    /** 사용자를 이메일로 찾고 없으면 [newUser]가 만든 사용자를 저장한다. */
     private fun findOrCreateUser(userJpaRepository: UserJpaRepository, email: String, newUser: () -> User): User {
         val existingUser = userJpaRepository.findByEmail(email)
         if (existingUser != null) {
@@ -122,9 +111,7 @@ class LocalSeedDataConfig {
     }
 
     /**
-     * 사용자의 채널 바인딩을 [addresses]에 맞추고 주소가 설정된 채널을 돌려준다.
-     *
-     * [addresses]에 있는 채널은 그 주소로 ACTIVE가 되고, 나머지 채널의 바인딩은 해지된다.
+     * 사용자의 채널 바인딩을 [addresses]에 맞추고 주소가 설정된 채널을 돌려주는 함수(나머지 채널의 바인딩은 해지).
      */
     private fun syncBindings(
         channelBindingJpaRepository: ChannelBindingJpaRepository,
@@ -145,8 +132,7 @@ class LocalSeedDataConfig {
     }
 
     /**
-     * 사용자의 채널 바인딩을 찾고, 없으면 만들고, 해지돼 있거나 주소가 다르면 이 주소로 ACTIVE가 되게 한다.
-     * 활성이고 주소도 같으면 저장하지 않는다.
+     * 사용자의 채널 바인딩을 찾거나 만들어 이 주소로 ACTIVE가 되게 하는 함수.
      */
     private fun findOrCreateBinding(
         channelBindingJpaRepository: ChannelBindingJpaRepository,
@@ -171,7 +157,6 @@ class LocalSeedDataConfig {
         return channelBindingJpaRepository.save(ChannelBindingJpaEntity.from(binding, addressCipherPort)).toDomain(addressCipherPort)
     }
 
-    /** 사용자의 채널 바인딩이 있고 해지되지 않았으면 해지한다. */
     private fun revokeBinding(
         channelBindingJpaRepository: ChannelBindingJpaRepository,
         addressCipherPort: AddressCipherPort,
@@ -190,10 +175,7 @@ class LocalSeedDataConfig {
     }
 
     /**
-     * 사용자의 구독을 [channels]에 맞춘다.
-     *
-     * [channels]가 비어 있으면 있는 구독을 비활성화하고 null을 돌려준다.
-     * 그렇지 않으면 없는 구독은 만들고, 있는 구독은 채널이 다르거나 비활성화돼 있을 때만 고쳐 저장한다.
+     * 사용자의 구독을 [channels]에 맞추는 함수([channels]가 비어 있으면 있는 구독을 비활성화하고 null).
      */
     private fun syncSubscription(
         subscriptionJpaRepository: SubscriptionJpaRepository,
@@ -228,9 +210,7 @@ class LocalSeedDataConfig {
     }
 
     /**
-     * 주소가 설정된 채널의 주소를 돌려준다.
-     *
-     * 형식이 틀린 주소가 있으면 [IllegalArgumentException]을 던진다.
+     * 주소가 설정된 채널의 주소를 읽는 함수(형식이 틀린 주소가 있으면 [IllegalArgumentException]을 던짐).
      */
     private fun configuredAddresses(addresses: SeedChannelAddressProperties): List<ChannelAddress> {
         return SubscriptionChannel.entries.mapNotNull { channel ->

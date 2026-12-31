@@ -9,8 +9,7 @@ import me.rgunny.kachi.user.domain.ChannelBindingStatus
 import me.rgunny.kachi.user.fixture.UserTestFixture
 
 /**
- * webhook 바인딩 등록 유스케이스 대역.
- * 받은 커맨드를 [command]에 남기고 그 주소를 마스킹한 ACTIVE 결과를 돌려준다.
+ * 받은 커맨드를 [command]에 남기고 그 주소를 마스킹한 ACTIVE 결과를 돌려주는 webhook 바인딩 등록 유스케이스 대역.
  */
 class FakeRegisterWebhookBindingUseCase : RegisterWebhookBindingUseCase {
     var exception: RuntimeException? = null

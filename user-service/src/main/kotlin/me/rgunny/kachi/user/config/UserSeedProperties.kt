@@ -3,9 +3,7 @@ package me.rgunny.kachi.user.config
 import org.springframework.boot.context.properties.ConfigurationProperties
 
 /**
- * 로컬 시드 설정.
- *
- * [subscriberAddresses]는 시드 구독자, [adminAddresses]는 관리자의 채널별 수신 주소다.
+ * 시드 구독자와 관리자의 채널별 수신 주소를 담는 로컬 시드 설정.
  */
 @ConfigurationProperties(prefix = "kachi.user.seed")
 data class UserSeedProperties(

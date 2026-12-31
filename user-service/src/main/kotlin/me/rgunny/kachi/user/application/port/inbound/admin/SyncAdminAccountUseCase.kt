@@ -10,7 +10,7 @@ interface SyncAdminAccountUseCase {
     /**
      * 관리자를 만들거나 로그인 아이디와 비밀번호를 설정으로 바꾸는 함수.
      *
-     * 함께 뜬 다른 인스턴스가 관리자를 먼저 만들면 저장소 제약 위반으로 실패하고, 다시 부르면 그 관리자를 맞춘다.
+     * 함께 뜬 다른 인스턴스가 관리자를 먼저 만들면 저장소의 제약 위반이나 deadlock으로 실패하므로 다시 불러야 한다.
      */
     fun sync(command: SyncAdminAccountCommand)
 }

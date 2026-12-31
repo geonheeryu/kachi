@@ -12,7 +12,7 @@ import me.rgunny.kachi.user.domain.Keyword
 import me.rgunny.kachi.user.domain.KeywordId
 import me.rgunny.kachi.user.domain.KeywordName
 
-/** `keywords` 테이블. `canonical_key`는 binary collation unique라 동등성 판단이 코드의 정규화와 같다. */
+/** `keywords` 테이블(`canonical_key`는 binary collation unique). */
 @Entity
 @Table(
     name = "keywords",

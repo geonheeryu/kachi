@@ -26,11 +26,7 @@ import java.time.Duration
 import java.time.Instant
 
 /**
- * 채널 바인딩 등록·연결·해지.
- *
- * 사용자·채널당 바인딩이 하나이므로 모든 명령은 "있으면 그 행을 전이, 없으면 새로 만든다"로 끝난다.
- * 연결 링크 방식은 토큰 원문을 사용자에게 한 번 돌려주고 해시만 남긴다.
- * 토큰이 돌아오면 해시로 바인딩을 찾아 ACTIVE로 만든다.
+ * 채널 바인딩을 등록·연결·해지하는 서비스.
  */
 @Transactional
 class ChannelBindingCommandService(

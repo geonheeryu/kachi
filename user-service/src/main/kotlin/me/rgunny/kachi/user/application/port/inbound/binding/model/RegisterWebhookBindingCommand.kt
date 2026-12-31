@@ -4,8 +4,7 @@ import me.rgunny.kachi.user.domain.SubscriptionChannel
 import me.rgunny.kachi.user.domain.UserId
 
 /**
- * [webhookUrl]은 사용자가 입력한 원문이다.
- * 채널별 형식 검증은 서비스가 한다.
+ * 주소를 직접 받는 채널의 바인딩 등록 요청([webhookUrl]은 사용자가 입력한 원문).
  */
 data class RegisterWebhookBindingCommand(
     val userId: UserId,

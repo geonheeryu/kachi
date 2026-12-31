@@ -1,10 +1,7 @@
 package me.rgunny.kachi.user.domain
 
 /**
- * 정규화된 키워드 문자열.
- *
- * 표기가 다른 원문(`Tesla`, ` TESLA `, `Ｔｅｓｌａ`)이 같은 값으로 모이는 canonical 키워드의 identity이며,
- * 구독과 수집·요약이 키워드를 맞춰 보는 join key다. 정규화 규칙은 [KeywordNormalizer]에 있다.
+ * 정규화된 키워드 문자열(구독, 수집, 요약이 키워드를 맞춰 보는 join key).
  */
 @JvmInline
 value class CanonicalKey private constructor(

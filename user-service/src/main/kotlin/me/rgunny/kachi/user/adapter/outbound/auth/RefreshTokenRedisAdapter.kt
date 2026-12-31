@@ -11,10 +11,7 @@ import java.time.Duration
 import java.time.Instant
 
 /**
- * refresh token jti를 Redis에 저장하고, 재발급 시 기존 token을 새 token으로 회전하는 출력 어댑터.
- *
- * Key 형식은 `refresh_token:{userId}:{jti}`이며, value는 존재 여부 확인용 고정 문자열만 저장한다.
- * 사용자 정보는 JWT와 DB에서 조회하고 Redis는 refresh token의 생존 여부만 판단한다.
+ * refresh token의 생존 여부를 Redis에 저장하고 재발급 때 새 token으로 회전하는 출력 어댑터.
  */
 @Component
 class RefreshTokenRedisAdapter(
@@ -23,10 +20,6 @@ class RefreshTokenRedisAdapter(
     private val clock: Clock
 ) : RefreshTokenStorePort {
 
-    /**
-     * 최초 로그인처럼 refresh token을 새로 발급하는 흐름에서 호출한다.
-     * Redis TTL은 JWT refresh token 만료 시각과 맞춘다.
-     */
     override fun save(token: StoredRefreshToken) {
         val ttl = ttlUntil(token.expiresAt)
         if (ttl.isNegative || ttl.isZero) {
@@ -40,16 +33,14 @@ class RefreshTokenRedisAdapter(
         )
     }
 
-    /**
-     * JWT 서명과 만료 검증을 통과한 refresh token이 서버 저장소에도 남아 있는지 확인한다.
-     */
     override fun exists(userId: UserId, tokenId: String): Boolean {
         return redisTemplate.hasKey(key(userId, tokenId)) ?: false
     }
 
     /**
-     * refresh token 재발급 시 기존 jti를 폐기하고 새 jti를 저장한다.
-     * Lua script를 사용해 삭제와 저장 사이에 다른 요청이 끼어드는 것을 막는다. (원자적 실행)
+     * 기존 jti를 지우고 새 jti를 저장하는 함수(회전하지 못했으면 false).
+     *
+     * 삭제와 저장 사이에 다른 요청이 끼어들지 못하게 Lua script 하나로 실행한다.
      */
     override fun rotate(userId: UserId, oldTokenId: String, newToken: StoredRefreshToken): Boolean {
         val ttl = ttlUntil(newToken.expiresAt)
@@ -67,9 +58,6 @@ class RefreshTokenRedisAdapter(
         return result == 1L
     }
 
-    /**
-     * 로그아웃 시 해당 refresh token jti를 삭제해 추가 재발급을 막는다.
-     */
     override fun revoke(userId: UserId, tokenId: String) {
         redisTemplate.delete(key(userId, tokenId))
     }

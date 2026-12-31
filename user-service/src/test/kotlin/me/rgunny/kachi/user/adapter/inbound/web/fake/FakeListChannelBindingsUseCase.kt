@@ -9,9 +9,7 @@ import me.rgunny.kachi.user.domain.SubscriptionChannel
 import me.rgunny.kachi.user.fixture.UserTestFixture
 
 /**
- * 바인딩 목록 유스케이스 대역.
- *
- * ACTIVE SLACK 하나를 돌려주고 질의를 [query]에 남긴다.
+ * ACTIVE SLACK 하나를 돌려주고 질의를 [query]에 남기는 바인딩 목록 유스케이스 대역.
  */
 class FakeListChannelBindingsUseCase : ListChannelBindingsUseCase {
     var exception: RuntimeException? = null

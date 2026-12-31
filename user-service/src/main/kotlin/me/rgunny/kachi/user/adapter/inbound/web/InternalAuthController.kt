@@ -19,8 +19,6 @@ import org.springframework.web.bind.annotation.RestController
 
 /**
  * 로그인 토큰 internal API.
- *
- * gateway가 브라우저 대신 토큰을 받고, 다시 발급받고, 폐기할 때 호출한다.
  */
 @RestController
 class InternalAuthController(

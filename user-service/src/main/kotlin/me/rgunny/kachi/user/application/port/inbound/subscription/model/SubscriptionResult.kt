@@ -10,8 +10,6 @@ import java.time.Instant
 
 /**
  * 구독 유스케이스의 공통 결과.
- *
- * 구독 자체와 그 구독이 가리키는 키워드의 이름·정규화 값을 함께 담는다. 등록·수정·목록이 같은 모양을 돌려준다.
  */
 data class SubscriptionResult(
     val id: SubscriptionId,

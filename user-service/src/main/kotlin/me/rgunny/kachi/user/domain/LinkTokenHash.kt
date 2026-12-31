@@ -3,8 +3,7 @@ package me.rgunny.kachi.user.domain
 import java.security.MessageDigest
 
 /**
- * 연결 토큰의 SHA-256 해시.
- * 저장소에는 이것만 남는다.
+ * 연결 토큰의 SHA-256 해시(저장소에는 이것만 남음).
  */
 class LinkTokenHash private constructor(
     val value: ByteArray
