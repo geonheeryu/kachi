@@ -40,7 +40,7 @@ class NaverNewsSearchProvider(
         // 2. 제외 목록에 있는 언론사의 item을 뺀다.
         val items = receivedItems.filterNot { pressFilter.excludes(it) }
 
-        // 3. 제목·URL·발췌문·발행 시각 중 하나라도 없는 item은 adapter 안에서 제외한다. 도메인 News는 넷을 모두 요구한다.
+        // 3. 제목·URL·발췌문·발행 시각 중 하나라도 없는 item은 adapter 안에서 제외한다.
         val articles = items.mapNotNull { toCollectedArticleOrNull(it) }
 
         // 4. 뺀 item 수를 이유별로 센다.
@@ -71,7 +71,7 @@ class NaverNewsSearchProvider(
     }
 
     /**
-     * Naver Search API pubDate를 Instant로 변환한다. 파싱할 수 없으면 null이고 그 item은 제외된다.
+     * Naver Search API pubDate를 Instant로 바꾸는 함수(값이 없거나 파싱할 수 없으면 null).
      */
     private fun parsePublishedAt(pubDate: String): Instant? {
         if (pubDate.isBlank()) return null

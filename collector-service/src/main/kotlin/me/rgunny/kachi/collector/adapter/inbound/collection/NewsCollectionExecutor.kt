@@ -12,8 +12,6 @@ import java.time.Duration
 
 /**
  * scheduler와 운영 API에서 들어온 뉴스 수집 요청을 받아 중복 실행을 막고 수집 유스케이스를 호출하는 executor.
- *
- * 무엇을 보호하는지는 [CollectorExecutionLock.NEWS_COLLECTION]이 말하고, 그 규칙을 무엇이 지키는지는 알지 않는다.
  */
 @Component
 class NewsCollectionExecutor(
@@ -24,7 +22,7 @@ class NewsCollectionExecutor(
     suspend fun execute(command: CollectNewsCommand): NewsCollectionExecutionResult {
         val startedAt = System.nanoTime()
 
-        // 1. lock을 얻은 요청만 수집 유스케이스를 실행한다. 해제는 포트가 보장한다.
+        // 1. lock을 얻은 요청만 수집 유스케이스를 실행한다.
         val outcome = try {
             executionLock.withLock(CollectorExecutionLock.NEWS_COLLECTION) {
                 collectNewsUseCase.collect(command)

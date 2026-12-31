@@ -40,9 +40,6 @@ import tools.jackson.databind.json.JsonMapper
 
 /**
  * `ai.summary.created`(schemaVersion 2), `ai.story.quarantined`, `ai.story.articles-excluded`를 소비해 `notification.requested`로 발행하는 계약의 통합 테스트.
- *
- * 입력은 producer 계약 타입(`ai-contract`)으로 만들어 발행하고, 출력은 소비자 계약 타입(`notification-contract`)으로 읽는다.
- * user-service는 테스트 JVM 안의 stub이 받는다. broker 경계에서 key·payload가 계약과 맞는지만 본다.
  */
 @SpringBootTest
 @Import(RoutingTestContainersConfig::class)

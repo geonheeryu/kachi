@@ -75,8 +75,7 @@ class NewsCollectionAdminController(
     private fun CollectNewsRequest?.toCommand(): CollectNewsCommand {
         val requestOrDefault = this ?: CollectNewsRequest()
 
-        // 요청 body가 없으면 전체 활성 키워드 수집으로 본다.
-        // keywords가 비어 있으면 CollectNewsService가 user-service에서 활성 키워드를 조회한다.
+        // 요청 body나 keywords가 비어 있으면 활성 키워드 전체를 수집하는 command
         return CollectNewsCommand(
             keywords = requestOrDefault.keywords.map(CollectedKeyword::of),
             sources = requestOrDefault.sources.map { NewsSource.valueOf(it.trim().uppercase()) }.toSet()

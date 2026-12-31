@@ -6,8 +6,6 @@ import me.rgunny.kachi.collector.domain.NewsSource
 
 /**
  * keyword cursor를 메모리에 두는 저장소 fake.
- *
- * [failure]를 걸면 읽기와 쓰기가 그 실패를 던진다.
  */
 class FakeProviderKeywordCursorPersistencePort : ProviderKeywordCursorPersistencePort {
 

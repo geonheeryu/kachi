@@ -3,7 +3,7 @@ package me.rgunny.kachi.notification.routing.application.port.inbound.routing.mo
 import me.rgunny.kachi.notification.routing.domain.RoutingJobId
 
 /**
- * 라우팅 결과. 카운트는 이번 호출이 아니라 job에 기록된 최종값이다.
+ * 이번 호출이 아니라 job에 기록된 최종값으로 센 라우팅 결과.
  */
 data class RouteNotificationResult(
     val jobId: RoutingJobId,

@@ -8,9 +8,6 @@ import java.util.UUID
 
 /**
  * 기사 한 건이 저장된 사건.
- *
- * 기사는 저장 후 바뀌지 않으므로 이벤트 키와 파티션 키가 모두 기사 id다.
- * topic이 기사 id로 compaction되면 기사당 최신 1건이 남아 전체 재처리가 가능하다.
  */
 data class NewsCollectedEvent(
     val newsId: UUID,

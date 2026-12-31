@@ -9,10 +9,7 @@ import org.springframework.kafka.core.KafkaTemplate
 import tools.jackson.databind.json.JsonMapper
 
 /**
- * 알림 요청을 `NotificationRequestedEvent`로 직렬화해 접수 topic에 발행한다.
- *
- * key는 requestId다. 발행 성공의 근거는 broker ack이며 어댑터 자체 timeout은 두지 않는다.
- * producer의 delivery timeout이 future를 닫는다.
+ * 알림 요청을 `NotificationRequestedEvent`로 직렬화해 접수 topic에 발행하는 adapter.
  */
 class KafkaNotificationRequestPublisher(
     private val kafkaTemplate: KafkaTemplate<String, String>,

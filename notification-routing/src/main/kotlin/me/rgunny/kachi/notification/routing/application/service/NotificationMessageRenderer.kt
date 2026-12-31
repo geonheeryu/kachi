@@ -13,9 +13,6 @@ import java.time.format.DateTimeFormatter
 
 /**
  * 라우팅 입력을 사람이 읽을 알림 본문으로 옮기는 renderer.
- *
- * 채널별 포맷은 없다.
- * 본문이 [MAX_LENGTH]를 넘으면 끝을 잘라 [MAX_LENGTH]자로 맞추고 경고를 남긴다.
  */
 object NotificationMessageRenderer {
 
@@ -27,10 +24,7 @@ object NotificationMessageRenderer {
     private val log = LoggerFactory.getLogger(NotificationMessageRenderer::class.java)
 
     /**
-     * 수신자 한 명의 요약 본문을 만든다.
-     *
-     * 머리에는 그 수신자가 구독한 키워드의 displayName을 canonicalKey 순으로 ", "로 이어 붙인다.
-     * 꼬리의 시각은 한국 표준시의 `yyyy-MM-dd HH:mm`이다.
+     * 수신자 한 명의 요약 본문을 만드는 함수.
      */
     fun renderSummary(command: RouteSummaryCommand, subscribedKeywords: List<SubscribedKeyword>): String {
         val message = buildString {
@@ -47,8 +41,6 @@ object NotificationMessageRenderer {
 
     /**
      * story 격리 본문을 만드는 함수.
-     *
-     * 길이가 정해지지 않은 키워드와 기사는 운영 API 경로보다 뒤에 둔다.
      */
     fun renderQuarantine(command: RouteQuarantineCommand): String {
         val message = buildList {
@@ -75,8 +67,6 @@ object NotificationMessageRenderer {
 
     /**
      * 기사 제외 본문을 만드는 함수.
-     *
-     * 길이가 정해지지 않은 키워드와 기사는 운영 API 경로보다 뒤에 둔다.
      */
     fun renderExclusion(command: RouteExclusionCommand): String {
         val message = buildList {

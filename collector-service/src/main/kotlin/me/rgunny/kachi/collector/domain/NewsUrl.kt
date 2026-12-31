@@ -4,18 +4,14 @@ import java.net.URI
 import java.security.MessageDigest
 
 /**
- * 수집 기사의 URL.
- *
- * `value`는 provider가 준 원문 그대로이고, `hash`는 정규화한 URL의 SHA-256이다.
- * 같은 페이지를 가리키는 변형(대소문자, 기본 포트, fragment, 추적 파라미터, 파라미터 순서, 끝 슬래시, AMP)은 같은 hash를 낸다.
- * 정규화 규칙은 이 클래스 안에만 있고, 저장소는 결과값만 갖는다.
+ * 수집 기사의 URL([value]는 provider가 준 원문, [hash]는 정규화한 URL의 SHA-256).
  */
 @JvmInline
 value class NewsUrl private constructor(
     val value: String
 ) {
     /**
-     * 같은 페이지의 URL 변형을 하나로 모은 값. hash의 입력이다.
+     * 같은 페이지의 URL 변형을 하나로 모은 값([hash]의 입력).
      */
     val canonical: String
         get() = canonicalize(value)
@@ -43,7 +39,7 @@ value class NewsUrl private constructor(
         private val AMP_PATH_SUFFIX = Regex("/amp/?$", RegexOption.IGNORE_CASE)
 
         /**
-         * 파싱할 수 없는 URL은 손대지 않는다. 그런 URL끼리는 원문이 같을 때만 같은 hash가 된다.
+         * URL을 정규화하는 함수(파싱할 수 없거나 scheme이나 host가 없으면 원문 그대로).
          */
         private fun canonicalize(raw: String): String {
             val uri = runCatching { URI(raw) }.getOrNull() ?: return raw

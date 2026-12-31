@@ -10,9 +10,6 @@ import me.rgunny.kachi.collector.fixture.CollectorTestFixture
 
 /**
  * 전달받은 command를 그대로 보관하는 outbox 복구 유스케이스 fake.
- *
- * [failure]를 걸면 그 실패를 던진다.
- * 오류 응답 규약은 컨트롤러가 아니라 advice가 만들므로 실패 경로도 유스케이스 쪽에서 만들어 준다.
  */
 class RecordingRecoverCollectorOutboxUseCase : RecoverCollectorOutboxUseCase {
     var invokeCount = 0

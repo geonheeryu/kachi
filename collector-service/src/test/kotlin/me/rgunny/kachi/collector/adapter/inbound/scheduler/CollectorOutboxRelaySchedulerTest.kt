@@ -67,7 +67,7 @@ class CollectorOutboxRelaySchedulerTest {
     }
 
     /**
-     * scheduler tick은 반환값이 없어 로그가 유일한 산출물이다.
+     * relay tick을 한 번 돌리고 그동안 남은 INFO 로그를 모으는 함수.
      */
     private suspend fun relayWithLogs(scheduler: CollectorOutboxRelayScheduler): List<String> {
         return RecordingLogAppender.attachTo(CollectorOutboxRelayScheduler::class).use { appender ->

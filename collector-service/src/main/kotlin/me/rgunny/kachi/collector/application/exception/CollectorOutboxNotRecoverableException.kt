@@ -4,9 +4,7 @@ import me.rgunny.kachi.collector.domain.outbox.CollectorOutboxId
 import me.rgunny.kachi.collector.domain.outbox.CollectorOutboxStatus
 
 /**
- * DEAD가 아닌 행을 복구하려 했을 때의 실패.
- *
- * 조회 시점에는 DEAD였어도 저장 조건에 걸려 실패할 수 있다. 그때는 다른 복구가 먼저 끝났다는 뜻이다.
+ * DEAD가 아니거나 그사이 다른 복구가 끝난 행을 복구하려 했을 때의 실패.
  */
 class CollectorOutboxNotRecoverableException(
     id: CollectorOutboxId,

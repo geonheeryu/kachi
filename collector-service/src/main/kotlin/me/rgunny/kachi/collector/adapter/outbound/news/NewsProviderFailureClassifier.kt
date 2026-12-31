@@ -23,9 +23,7 @@ import java.util.concurrent.TimeoutException
 object NewsProviderFailureClassifier {
 
     /**
-     * [block]을 실행하고, 던져진 예외를 [NewsProviderException]으로 바꿔 던진다.
-     *
-     * coroutine 취소는 바꾸지 않고 그대로 던진다.
+     * [block]이 던진 예외를 [NewsProviderException]으로 바꿔 던지는 함수(coroutine 취소는 그대로 던짐).
      */
     inline fun <T> classifying(source: NewsSource, block: () -> T): T {
         return try {

@@ -15,10 +15,7 @@ import tools.jackson.databind.json.JsonMapper
 import java.time.Duration
 
 /**
- * ai.story.quarantined Kafka 인입 adapter.
- *
- * story 격리 계약을 읽어 routing command로 바꾸고, 관리자 x 채널 라우팅은 use case에 맡긴다.
- * 읽을 수 없거나 command로 옮길 수 없는 payload는 InvalidAiEventMessageException으로 던진다.
+ * ai.story.quarantined 이벤트를 routing command로 바꿔 유스케이스에 넘기는 Kafka 인입 adapter.
  */
 @Component
 class AiStoryQuarantinedKafkaListener(

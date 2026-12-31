@@ -35,18 +35,13 @@ import java.time.ZoneOffset
 
 /**
  * collector-service 테스트가 공유하는 고정 시간과 도메인 픽스처.
- *
- * 테스트마다 다른 시각을 세우면 수집 시각과 조회 구간의 선후 관계를 테스트별로 다시 읽어야 한다.
- * 시나리오 고유 시각은 이 상수의 상대값([NOW].plus 등)으로 표현한다.
  */
 object CollectorTestFixture {
     val NOW: Instant = Instant.parse("2026-05-30T00:00:00Z")
     val CLOCK: Clock = Clock.fixed(NOW, ZoneOffset.UTC)
 
     /**
-     * 이 인스턴스 안에서만 유효한 실행 lock.
-     *
-     * 테스트마다 새로 만들어 앞선 테스트가 쥔 lock이 다음 테스트에 남지 않게 한다.
+     * 이 인스턴스 안에서만 유효한 실행 lock을 만드는 함수.
      */
     fun executionLock(): ExecutionLockPort = InMemoryExecutionLockAdapter(CLOCK)
 
@@ -163,10 +158,7 @@ object CollectorTestFixture {
     }
 
     /**
-     * 저장소에 있던 것처럼 상태·재시도 횟수·소유권을 지정해 복원한 outbox.
-     *
-     * [outbox]는 생성 직후만 만들 수 있으므로 발행 중이거나 실패가 쌓인 행은 여기서 만든다.
-     * 기본값은 [outbox]와 같은 PENDING 행이다.
+     * 저장소에 있던 것처럼 상태·재시도 횟수·소유권을 지정해 outbox를 복원하는 함수.
      */
     fun restoredOutbox(
         id: CollectorOutboxId = CollectorOutboxId.newId(),
@@ -201,7 +193,7 @@ object CollectorTestFixture {
     }
 
     /**
-     * 재시도 정책. 분산값은 기본으로 끈다. 켜 두면 다음 차례 시각을 단언할 수 없다.
+     * 기본으로 분산을 끈 재시도 정책을 만드는 함수.
      */
     fun retryPolicy(
         baseDelay: Duration = Duration.ofSeconds(1),

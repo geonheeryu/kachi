@@ -12,9 +12,6 @@ import java.util.concurrent.TimeUnit
 
 /**
  * notification-routing runtime metric recorder.
- *
- * application 계층은 Micrometer를 모르게 두고, 어댑터가 use case 결과를 metric으로 변환한다.
- * 값 1로 처음 생긴 counter 시리즈의 첫 건은 Prometheus `increase()`가 세지 못한다.
  */
 @Component
 class NotificationRoutingMetrics(
@@ -51,8 +48,6 @@ class NotificationRoutingMetrics(
 
     /**
      * 요약 생성부터 라우팅 완료까지 걸린 시간을 기록하는 함수.
-     *
-     * 두 시각은 다른 프로세스의 시계에서 오므로 [delay]가 음수일 수 있다.
      */
     fun recordRoutingDelay(delay: Duration) {
         registry.timer(NotificationRoutingMetricContract.Names.ROUTING_DELAY).record(delay.coerceAtLeast(Duration.ZERO))
@@ -63,10 +58,9 @@ class NotificationRoutingMetrics(
     }
 
     /**
-     * 재시도 중인 이벤트의 나이를 내는 gauge를 등록하는 함수.
+     * 재시도 중인 이벤트의 나이(그런 이벤트가 없으면 0)를 내는 gauge를 등록하는 함수.
      *
-     * [age]는 지표를 읽을 때마다 불린다.
-     * 재시도 중인 이벤트가 없으면 0을 돌려준다.
+     * Prometheus가 읽을 때마다 [age]를 부르므로 메모리의 상태만 읽어야 한다.
      */
     fun registerRetryOldestAge(kind: RoutingJobKind, age: () -> Duration) {
         TimeGauge.builder(NotificationRoutingMetricContract.Names.ROUTING_RETRY_OLDEST_AGE, { age().toMillis() }, TimeUnit.MILLISECONDS)

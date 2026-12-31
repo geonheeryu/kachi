@@ -10,8 +10,6 @@ import reactor.core.publisher.Mono
 
 /**
  * 요청의 Bearer 토큰에서 서명한 JWT의 모양인 것만 넘기는 converter.
- *
- * Spring Security의 decoder는 암호화한 JWT의 모양에 401이 아닌 500으로 끝난다.
  */
 class SignedTokenConverter : ServerAuthenticationConverter {
     private val bearerTokenConverter = ServerBearerTokenAuthenticationConverter()

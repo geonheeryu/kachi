@@ -21,10 +21,6 @@ import org.springframework.util.backoff.ExponentialBackOff
 
 /**
  * ai.* topic을 읽는 routing listener 전용 Kafka runtime 설정.
- *
- * 읽을 수 없는 payload나 지원하지 않는 schemaVersion은 다시 받아도 같으므로 즉시 DLT로 보낸다.
- * user-service·MySQL·접수 topic 발행 장애와 RoutingJob 저장의 경합은 상한 없는 backoff로 같은 offset을 다시 처리한다.
- * 라우팅 도중 실패해도 RoutingJob이 STARTED로 남아 저장된 cursor부터 다시 발행되고, 접수 쪽 requestId 멱등이 중복을 거른다.
  */
 @Configuration
 class NotificationRoutingKafkaConfig {
@@ -83,8 +79,6 @@ class NotificationRoutingKafkaConfig {
 
     /**
      * 처리에 실패할 때마다 원인을 로그로 남기는 listener를 만드는 함수.
-     *
-     * [DefaultErrorHandler]는 레코드를 재시도할 때 원인을 남기지 않는다.
      */
     fun failureLoggingListener(): RetryListener {
         return RetryListener { record, exception, attempt ->
@@ -97,8 +91,6 @@ class NotificationRoutingKafkaConfig {
 
     /**
      * 상한 없는 지수 backoff를 만드는 함수.
-     *
-     * [ExponentialBackOff]에 시간이나 횟수의 상한을 정하면 상한에 닿은 레코드가 DLT로 간다.
      */
     fun unboundedBackOff(retry: NotificationRoutingProperties.Retry): ExponentialBackOff {
         return ExponentialBackOff(retry.initialBackoff.toMillis(), retry.multiplier).apply {
@@ -108,9 +100,6 @@ class NotificationRoutingKafkaConfig {
 
     /**
      * backoff의 최대 간격과 처리 시간의 여유를 더한 값이 `max.poll.interval.ms`보다 짧은지 확인하는 함수.
-     *
-     * 소비 스레드는 레코드를 처리하고 backoff를 기다리는 동안 poll하지 않는다.
-     * 그 시간이 더 길면 재시도할 때마다 파티션을 잃는다.
      */
     fun requireBackoffWithinPollInterval(
         retry: NotificationRoutingProperties.Retry,
@@ -126,8 +115,6 @@ class NotificationRoutingKafkaConfig {
 
     /**
      * DLT 발행이 끝난 레코드를 세는 recoverer를 만드는 함수.
-     *
-     * [DeadLetterPublishingRecoverer]는 broker가 발행을 받지 못하면 예외를 던진다.
      */
     fun dltCountingRecoverer(
         delegate: ConsumerAwareRecordRecoverer,

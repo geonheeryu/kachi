@@ -18,9 +18,7 @@ object ArticleTitleMatcher {
         Regex("""(?<!\d)\.|\.(?!\d)|(?<![A-Za-z])-(?!\d)|[⋯|│\p{Sk}]|[^\p{L}\p{N}\p{S}.\-]""")
 
     /**
-     * [naverTitle]이 [title]과 같은 제목인지 판정하는 함수.
-     *
-     * Naver는 긴 제목을 `...`로 줄인다.
+     * [title]과 끝이 `...`로 줄어 있을 수 있는 [naverTitle]이 같은 제목인지 판정하는 함수.
      */
     fun matches(title: String, naverTitle: String): Boolean {
         val truncated = naverTitle.endsWith("...") || naverTitle.endsWith("…")

@@ -64,7 +64,7 @@ class CollectNewsService(
             )
         )
 
-        // 3. provider별 수집 결과를 만든다. 일부 provider 실패는 전체 예외로 올리지 않고, 취소는 그대로 올린다.
+        // 3. provider별 수집 결과를 만들고, 일부 provider의 실패는 전체 예외로 올리지 않는다.
         val budgets = newsProviderPorts.associate { it.source to RequestBudget(it.maxRequestsPerRun) }
         val excerptFiller = NewsExcerptFiller(
             newsExcerptPort = newsExcerptPort,
@@ -103,9 +103,7 @@ class CollectNewsService(
     }
 
     /**
-     * [budget]이 허락하는 키워드까지만 수집하는 함수.
-     *
-     * [rotates]가 `false`면(키워드를 지정한 수집, 제한이 없는 provider) 다음 실행이 이어서 부를 키워드를 남기지 않는다.
+     * [budget]이 허락하는 키워드까지만 수집하는 함수([rotates]가 `false`면 다음 실행이 이어서 부를 키워드를 남기지 않음).
      */
     private suspend fun collectWithinBudget(
         provider: NewsProviderPort,
@@ -165,11 +163,10 @@ class CollectNewsService(
         var savedCount = 0
         var duplicateCount = batchDuplicateCount + (mergedCandidates.size - newCandidates.size)
 
-        // 5. 발췌문을 주지 않는 provider의 기사는 저장하기 직전에 발췌문을 채운다.
-        // 6. 저장 중 unique 충돌이 나면 실패가 아니라 중복으로 집계한다.
+        // 5. 저장하기 직전에 발췌문을 채우고, 저장 중 난 unique 충돌은 중복으로 집계한다.
         for (candidate in newCandidates) {
             val news = if (provider.providesExcerpt) candidate else excerptFiller.fill(candidate)
-            // 기사 저장과 발행 대기 행 기록이 한 트랜잭션이다. 소비자는 이 행의 payload만으로 기사를 안다.
+            // 기사와 한 트랜잭션으로 저장할 발행 대기 행
             val event = NewsCollectedEvent.from(news)
             val outbox = event.toOutbox(payload = eventSerializer.serialize(event), now = Instant.now(clock))
 
@@ -205,7 +202,7 @@ class CollectNewsService(
         }
     }
 
-    // 저장 전 후보만 병합한다. News.create()로 새 id가 생기므로 저장된 News 병합에는 사용하지 않는다.
+    // 저장 전 후보끼리의 병합 (새 id가 생기므로 저장된 News에는 쓸 수 없음)
     private fun mergeCandidatesByUrl(candidates: List<News>): List<News> {
         return candidates.groupBy { it.source to it.urlHash }
             .values

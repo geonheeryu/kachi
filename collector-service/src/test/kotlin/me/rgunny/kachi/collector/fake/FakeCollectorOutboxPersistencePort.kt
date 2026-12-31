@@ -10,9 +10,6 @@ import me.rgunny.kachi.collector.domain.outbox.CollectorOutboxStatus
 
 /**
  * outbox 저장소를 메모리로 대신하면서 조회 인자와 호출 순서를 남기는 fake.
- *
- * relay는 조회 조건과 확정 조건을 정확히 넘기는 것이 책임이라 결과뿐 아니라 인자와 순서도 관찰 대상이다.
- * 소유권 점유 시각은 실제 저장소처럼 밀리초로 자른다. relay가 자기 시계로 소유권을 다시 만들면 확정 조건이 어긋난다는 사실을 fake도 그대로 재현한다.
  */
 class FakeCollectorOutboxPersistencePort : CollectorOutboxPersistencePort {
     val outboxes: MutableMap<CollectorOutboxId, CollectorOutbox> = linkedMapOf()
@@ -25,14 +22,14 @@ class FakeCollectorOutboxPersistencePort : CollectorOutboxPersistencePort {
     val finalizeCalls: MutableList<Pair<CollectorOutbox, CollectorOutboxClaim>> = mutableListOf()
     val callOrder: MutableList<String> = mutableListOf()
 
-    /** null이면 저장된 행을 발행 중으로 옮겨 돌려준다. */
+    /** 소유권을 잡는 결과를 정하는 함수(null이면 저장된 행을 발행 중으로 옮겨 돌려줌). */
     var claimResult: ((CollectorOutboxId) -> CollectorOutbox?)? = null
     var finalizeResult: Boolean = true
 
-    /** false로 두면 저장된 상태와 무관하게 복구가 밀린다. 동시 복구를 재현하는 데 쓴다. */
+    /** 복구 저장의 성공 여부(`false`면 저장된 상태와 무관하게 실패). */
     var recoverResult: Boolean = true
 
-    /** 호출 순서별 확정 실패. null 자리는 그 호출이 성공한다는 뜻이고, 비면 모두 성공한다. */
+    /** 호출 순서별 확정 실패(null 자리의 호출과 목록이 빈 뒤의 호출은 성공). */
     val finalizeFailures: ArrayDeque<Throwable?> = ArrayDeque()
 
     fun store(vararg outboxes: CollectorOutbox) {
@@ -105,9 +102,6 @@ class FakeCollectorOutboxPersistencePort : CollectorOutboxPersistencePort {
         return claimed
     }
 
-    /**
-     * 저장된 행이 아직 DEAD일 때만 복구 결과를 반영한다. 조건부 쓰기를 그대로 재현한다.
-     */
     override suspend fun recoverDead(outbox: CollectorOutbox): Boolean {
         recoverCalls.add(outbox)
 

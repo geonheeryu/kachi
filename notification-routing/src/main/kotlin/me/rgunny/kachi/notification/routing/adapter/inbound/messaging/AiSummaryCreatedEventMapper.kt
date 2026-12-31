@@ -7,8 +7,6 @@ import me.rgunny.kachi.notification.routing.application.port.inbound.routing.mod
 
 /**
  * story 요약 생성 계약을 routing command로 옮기는 Mapper.
- *
- * schemaVersion이 [AiSummaryCreatedEvent.CURRENT_SCHEMA_VERSION]이 아니거나 command 규칙을 어기면 IllegalArgumentException을 던진다.
  */
 object AiSummaryCreatedEventMapper {
 

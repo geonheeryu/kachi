@@ -24,7 +24,7 @@ import java.util.concurrent.TimeUnit
 class FinnhubNewsConfig {
 
     /**
-     * Finnhub News API 호출 전용 WebClient를 구성한다.
+     * Finnhub News API 호출 전용 WebClient를 만드는 함수.
      */
     @Bean
     @ConditionalOnProperty(
@@ -78,7 +78,7 @@ class FinnhubNewsConfig {
     }
 
     /**
-     * Finnhub API는 credential이 없으면 모든 호출이 실패하므로 bean 생성 시점에 설정 오류를 드러낸다.
+     * Finnhub 설정이 잘못되면 기동을 실패시키는 함수.
      */
     private fun validateProperties(properties: FinnhubNewsProperties) {
         require(properties.apiKey.isNotBlank()) { "Finnhub News provider apiKey is required" }
@@ -101,7 +101,7 @@ class FinnhubNewsConfig {
     }
 
     /**
-     * Reactor Netty 기반 HTTP client에 연결/응답/read/write timeout을 적용한다.
+     * 연결/응답/read/write timeout을 적용한 Reactor Netty HTTP client를 만드는 함수.
      */
     private fun finnhubNewsHttpClient(properties: FinnhubNewsProperties): HttpClient {
         return HttpClient.create()
@@ -114,16 +114,10 @@ class FinnhubNewsConfig {
             }
     }
 
-    /**
-     * 연결 후 응답 body read가 멈췄을 때 대기 시간을 제한한다.
-     */
     private fun readTimeoutHandler(properties: FinnhubNewsProperties): ReadTimeoutHandler {
         return ReadTimeoutHandler(properties.readTimeout.toMillis(), TimeUnit.MILLISECONDS)
     }
 
-    /**
-     * 요청 write가 멈췄을 때 대기 시간을 제한한다.
-     */
     private fun writeTimeoutHandler(properties: FinnhubNewsProperties): WriteTimeoutHandler {
         return WriteTimeoutHandler(properties.writeTimeout.toMillis(), TimeUnit.MILLISECONDS)
     }

@@ -19,10 +19,7 @@ import org.springframework.core.ParameterizedTypeReference
 import org.springframework.web.reactive.function.client.WebClient
 
 /**
- * user-service 수신자 조회 internal API 클라이언트. 구독자는 키워드 페이지로, 관리자는 역할로 묻는다.
- *
- * 재시도와 서킷 브레이커는 두지 않는다. 실패는 RecipientReaderException으로 나가고 재시도는 호출자(Kafka consumer)가 한다.
- * 구독자 응답의 범위 밖 keywordIndexes, 빈 keywordIndexes, 모르는 채널은 USER_SERVICE_RESPONSE_INVALID다.
+ * user-service 수신자 조회 internal API 클라이언트.
  */
 class UserServiceRecipientReaderAdapter(
     private val webClient: WebClient,

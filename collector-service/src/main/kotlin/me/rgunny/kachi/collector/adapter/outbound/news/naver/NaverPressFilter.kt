@@ -15,9 +15,7 @@ class NaverPressFilter(
     }
 
     /**
-     * Naver 뉴스 link에서 언론사 코드(oid)를 읽는 함수.
-     *
-     * link의 형식이 바뀌면 null이 되어 제외 목록이 적용되지 않는다.
+     * Naver 뉴스 link에서 언론사 코드(oid)를 읽는 함수(link의 형식이 다르면 null이고 제외 목록이 적용되지 않음).
      */
     private fun pressCodeOf(link: String): String? {
         val uri = runCatching { URI(link.trim()) }.getOrNull() ?: return null

@@ -11,7 +11,7 @@ interface NewsPersistencePort {
     suspend fun findExistingUrlHashes(source: NewsSource, urlHashes: Set<String>): Set<String>
 
     /**
-     * 기사와 그 기사의 발행 대기 행을 한 트랜잭션으로 저장한다. 같은 출처·URL이 이미 있으면 둘 다 저장하지 않는다.
+     * 기사와 그 기사의 발행 대기 행을 한 트랜잭션으로 저장하는 함수(같은 출처·URL이 이미 있으면 둘 다 저장하지 않음).
      */
     suspend fun save(news: News, outbox: CollectorOutbox): SaveNewsResult
 }

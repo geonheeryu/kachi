@@ -2,8 +2,6 @@ package me.rgunny.kachi.collector.application.exception
 
 /**
  * outbox 이벤트 발행과 운영 개입의 에러 코드.
- *
- * 재시도 여부는 코드가 아니라 [CollectorOutboxPublishException.retryable]이 가르고, 코드는 그 실패가 무엇이었는지를 로그와 운영 조회에 남긴다.
  */
 enum class CollectorOutboxErrorCode(
     override val code: String,
