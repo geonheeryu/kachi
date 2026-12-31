@@ -266,7 +266,7 @@ class NaverNewsSearchProviderTest {
                         "" to "https://n.news.naver.com/mnews/article/077/0001234567?sid=104"
                     )
                 ),
-                properties.copy(excludedPressCodes = emptyList())
+                CollectorTestFixture.naverNewsProperties(excludedPressCodes = emptyList())
             )
 
             val articles = provider.collect(keyword)

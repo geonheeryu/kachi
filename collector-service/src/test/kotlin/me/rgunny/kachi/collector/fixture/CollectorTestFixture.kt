@@ -50,24 +50,28 @@ object CollectorTestFixture {
     const val RELAY_PUBLISHER_ID: String = "relay-test"
     const val EVENT_TOPIC_NEWS_COLLECTED: String = "collector.news.collected"
 
-    fun naverNewsProperties(): NaverNewsProperties {
+    fun naverNewsProperties(
+        clientSecret: String = "client-secret",
+        requestInterval: Duration = Duration.ofMillis(100),
+        excludedPressCodes: List<String> = listOf("077", "091")
+    ): NaverNewsProperties {
         return NaverNewsProperties(
             enabled = true,
             baseUrl = "https://openapi.naver.com",
             newsSearchPath = "/v1/search/news.json",
             clientId = "client-id",
-            clientSecret = "client-secret",
+            clientSecret = clientSecret,
             display = 100,
             start = 1,
             sort = "date",
-            requestInterval = Duration.ofMillis(100),
+            requestInterval = requestInterval,
             maxRequestsPerRun = 31,
             connectTimeout = Duration.ofSeconds(2),
             responseTimeout = Duration.ofSeconds(5),
             readTimeout = Duration.ofSeconds(5),
             writeTimeout = Duration.ofSeconds(5),
             maxInMemorySize = 512 * 1024,
-            excludedPressCodes = listOf("077", "091")
+            excludedPressCodes = excludedPressCodes
         )
     }
 

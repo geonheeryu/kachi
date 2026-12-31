@@ -4,8 +4,10 @@ import me.rgunny.kachi.user.domain.SubscriptionChannel
 
 /**
  * 시드 사용자 한 명에게 심을 채널별 수신 주소(비어 있는 채널에는 바인딩을 심지 않음).
+ *
+ * data class면 toString에 수신 주소가 드러난다.
  */
-data class SeedChannelAddressProperties(
+class SeedChannelAddressProperties(
     val slack: String = "",
     val discord: String = "",
     val telegram: String = ""

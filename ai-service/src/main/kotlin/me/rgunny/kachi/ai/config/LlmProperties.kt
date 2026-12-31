@@ -50,8 +50,10 @@ data class LlmProperties(
 
     /**
      * 제공자 하나에 붙는 환경 값.
+     *
+     * data class면 toString에 API 키가 드러난다.
      */
-    data class ProviderProperties(
+    class ProviderProperties(
         val baseUrl: String,
         val apiKey: String = "",
         val billing: LlmBilling,
