@@ -18,6 +18,7 @@ import org.springframework.data.mongodb.core.query.Query
  * _id는 newsId이며 기사 한 건은 story 하나에만 속한다.
  * seq index는 한 story에서 같은 일련번호가 두 번 매겨지지 않게 한다.
  * status index는 요약할 기사 조회(seq 오름차순)에, title index는 같은 제목의 조회에 쓰인다.
+ * excluded index는 제외한 기사의 목록에 쓰인다.
  */
 @Document(collection = "story_articles")
 @CompoundIndexes(
@@ -34,6 +35,11 @@ import org.springframework.data.mongodb.core.query.Query
     CompoundIndex(
         name = "ix_story_articles_story_title_key",
         def = "{'storyId': 1, 'titleKey': 1}"
+    ),
+    CompoundIndex(
+        name = "ix_story_articles_excluded",
+        def = "{'exclusion.acknowledged': 1, 'exclusion.excludedAt': -1, '_id': -1}",
+        partialFilter = "{'status': 'EXCLUDED'}"
     )
 )
 data class AiStoryArticleMongoDocument(
@@ -111,7 +117,7 @@ data class AiStoryArticleMongoDocument(
         }
 
         /**
-         * 저장된 기사가 [article]을 읽은 때와 같은 자리와 상태일 때만 고르는 CAS 조회문을 만드는 함수.
+         * 저장된 기사가 [article]을 읽은 때와 자리, 상태, 제외의 확인 여부가 같을 때만 고르는 CAS 조회문을 만드는 함수.
          */
         fun casQuery(article: AiStoryArticle): Query {
             return Query(
@@ -119,6 +125,7 @@ data class AiStoryArticleMongoDocument(
                     .and("storyId").`is`(article.storyId.value)
                     .and("seq").`is`(article.seq)
                     .and("status").`is`(article.status.name)
+                    .and("exclusion.acknowledged").`is`(article.exclusion?.let { it.acknowledgedAt != null })
             )
         }
     }

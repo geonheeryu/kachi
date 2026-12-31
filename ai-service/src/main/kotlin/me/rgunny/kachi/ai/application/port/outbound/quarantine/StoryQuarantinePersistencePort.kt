@@ -1,5 +1,6 @@
 package me.rgunny.kachi.ai.application.port.outbound.quarantine
 
+import me.rgunny.kachi.ai.application.port.outbound.quarantine.model.StoryQuarantineCursor
 import me.rgunny.kachi.ai.domain.outbox.AiOutbox
 import me.rgunny.kachi.ai.domain.quarantine.StoryQuarantine
 import me.rgunny.kachi.ai.domain.quarantine.StoryQuarantineStatus
@@ -19,7 +20,16 @@ interface StoryQuarantinePersistencePort {
      */
     suspend fun findLatest(storyId: StoryId): StoryQuarantine?
 
-    suspend fun findAll(status: StoryQuarantineStatus?): List<StoryQuarantine>
+    suspend fun findAll(status: StoryQuarantineStatus): List<StoryQuarantine>
+
+    /**
+     * 상태가 [status]인 기록을 [after] 다음부터 최근에 격리한 순으로 읽는 함수.
+     */
+    suspend fun findPage(
+        status: StoryQuarantineStatus,
+        after: StoryQuarantineCursor?,
+        limit: Int
+    ): List<StoryQuarantine>
 
     /**
      * 새 격리 기록과 격리된 [story], 발행 대기 이벤트를 쓰는 함수.

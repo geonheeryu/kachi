@@ -2,6 +2,7 @@ package me.rgunny.kachi.ai.domain.story
 
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import me.rgunny.kachi.ai.fixture.AiTestFixture
 import org.junit.jupiter.api.DisplayName
@@ -139,5 +140,33 @@ class AiStoryArticleTest {
         assertEquals(9, moved.seq)
         assertEquals(waiting.split, moved.split)
         assertTrue(moved.awaitingSplit)
+    }
+
+    @Test
+    @DisplayName("제외한 기사만 새 자리의 요약할 기사로 되돌리고 제외 기록을 지운다")
+    fun restoreExcluded() {
+        val excluded = AiTestFixture.storyArticle(seq = 3).exclude(AiTestFixture.articleExclusion())
+
+        val restored = excluded.restoreTo(AiTestFixture.OTHER_STORY_ID, 9)
+
+        assertEquals(AiStoryArticleStatus.EXCLUDED, excluded.status)
+        assertEquals(3, excluded.seq)
+        assertEquals(AiStoryArticleStatus.ACTIVE, restored.status)
+        assertEquals(AiTestFixture.OTHER_STORY_ID, restored.storyId)
+        assertEquals(9, restored.seq)
+        assertNull(restored.exclusion)
+        assertFailsWith<IllegalStateException> { restored.restoreTo(AiTestFixture.STORY_ID, 10) }
+    }
+
+    @Test
+    @DisplayName("제외를 두 번 확인해도 처음 확인한 시각이 남는다")
+    fun acknowledgeOnce() {
+        val excluded = AiTestFixture.storyArticle().exclude(AiTestFixture.articleExclusion())
+
+        val acknowledged = excluded.acknowledgeExclusion(now).acknowledgeExclusion(now.plusSeconds(60))
+
+        assertNull(excluded.exclusion?.acknowledgedAt)
+        assertEquals(now, acknowledged.exclusion?.acknowledgedAt)
+        assertFailsWith<IllegalStateException> { AiTestFixture.storyArticle().acknowledgeExclusion(now) }
     }
 }

@@ -3,7 +3,7 @@ package me.rgunny.kachi.ai.application.exception
 /**
  * story 격리 운영 에러 코드.
  *
- * 해제 요청이 대상 기록을 찾지 못했거나, 찾은 기록이 해제할 수 있는 상태가 아닐 때 쓴다.
+ * 운영 요청이 대상 기록을 찾지 못했거나, 찾은 기록이 해제할 수 있는 상태가 아닐 때 쓴다.
  */
 enum class AiStoryQuarantineErrorCode(
     override val code: String,

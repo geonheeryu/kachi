@@ -10,12 +10,18 @@ import kotlin.test.assertTrue
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import me.rgunny.kachi.ai.application.port.inbound.article.model.ExcludeStoryArticleCommand
+import me.rgunny.kachi.ai.application.port.inbound.article.model.RestoreStoryArticleCommand
 import me.rgunny.kachi.ai.application.port.inbound.summary.model.StorySummaryOutcome
 import me.rgunny.kachi.ai.application.port.outbound.outbox.model.StoryArticlesExcludedEvent
 import me.rgunny.kachi.ai.application.port.outbound.outbox.model.StoryQuarantinedEvent
 import me.rgunny.kachi.ai.application.port.outbound.outbox.model.StorySplitRequestedEvent
 import me.rgunny.kachi.ai.application.port.outbound.outbox.model.StorySummaryCreatedEvent
+import me.rgunny.kachi.ai.application.service.article.ExcludeStoryArticleService
+import me.rgunny.kachi.ai.application.service.article.RestoreStoryArticleService
+import me.rgunny.kachi.ai.application.service.article.StoryArticleFinder
 import me.rgunny.kachi.ai.application.service.story.ExcludedArticleNotifier
+import me.rgunny.kachi.ai.application.service.story.MergedStoryResolver
 import me.rgunny.kachi.ai.domain.llm.LlmFailureCode
 import me.rgunny.kachi.ai.domain.quarantine.StoryQuarantineReason
 import me.rgunny.kachi.ai.domain.story.AiStory
@@ -34,6 +40,8 @@ import me.rgunny.kachi.ai.fixture.AiTestFixture
 import me.rgunny.kachi.ai.support.MutableClock
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.ValueSource
 
 @DisplayName("SummarizeDueStoryService")
 class SummarizeDueStoryServiceTest {
@@ -47,6 +55,16 @@ class SummarizeDueStoryServiceTest {
     private val serializer = FakeAiOutboxEventSerializer()
     private val quarantines = FakeStoryQuarantinePersistencePort(store)
     private val service = service(AiTestFixture.WORKER_POLICY)
+    private val articleFinder = StoryArticleFinder(store, store)
+    private val restoreService = RestoreStoryArticleService(store, articleFinder, MergedStoryResolver(store), schedule, clock)
+    private val excludeService = ExcludeStoryArticleService(
+        aiStoryPersistencePort = store,
+        aiStoryArticlePersistencePort = store,
+        storyArticleFinder = articleFinder,
+        excludedArticleNotifier = ExcludedArticleNotifier(store, serializer),
+        schedule = schedule,
+        clock = clock
+    )
 
     private fun service(workerPolicy: SummaryWorkerPolicy): SummarizeDueStoryService {
         val roundPolicy = AiTestFixture.ROUND_POLICY
@@ -263,6 +281,30 @@ class SummarizeDueStoryServiceTest {
         assertNull(service.summarizeNext())
     }
 
+    @ParameterizedTest(name = "되돌린 뒤 직접 뺌={0}")
+    @ValueSource(booleans = [false, true])
+    @DisplayName("격리로 이어지는 호출 사이 관리자가 제외한 기사를 되돌려도 LLM을 다시 부르지 않고 남은 제외 기사만 실어 격리한다")
+    fun quarantineAfterArticleRestored(excludedAgain: Boolean) = runBlocking {
+        givenStory(count = 4)
+        var lastArticleCalls = 0
+        llm.beforeStoryReply = { articles ->
+            if (articles.map { it.title } == listOf("뉴스 4") && ++lastArticleCalls == AiTestFixture.ROUND_POLICY.singleFailureThreshold) {
+                restoreService.restore(RestoreStoryArticleCommand(newsId(1)))
+                if (excludedAgain) excludeService.exclude(ExcludeStoryArticleCommand(newsId(1)))
+            }
+            throw AiTestFixture.llmProviderException(LlmFailureCode.LLM_REQUEST_REJECTED)
+        }
+
+        assertEquals(StorySummaryOutcome.QUARANTINED, outcome())
+
+        assertEquals(AiTestFixture.ROUND_POLICY.singleFailureThreshold, lastArticleCalls)
+        assertEquals(listOf(newsId(2), newsId(3)), quarantines.quarantines.values.single().excludedNewsIds)
+        val event = serializer.serialized.filterIsInstance<StoryQuarantinedEvent>().single()
+        assertEquals(listOf(newsId(2), newsId(3)), event.excludedArticles.map { it.newsId })
+        assertEquals(if (excludedAgain) 1 else 2, story().pendingCount)
+        assertEquals(0, story().retryAttempts)
+    }
+
     @Test
     @DisplayName("입력의 양이 한도를 넘으면 묶음만 줄이고, 기사 한 건도 넘으면 미룬다")
     fun shrinkTooLargeInput() = runBlocking {
@@ -459,6 +501,21 @@ class SummarizeDueStoryServiceTest {
                 )
                 put(leaving.moveBySplit(AiTestFixture.OTHER_STORY_ID, seq = 1, splitAt = now))
             }
+        }
+
+        assertEquals(StorySummaryOutcome.VERSION_CREATED, outcome())
+
+        assertEquals(2, llm.summarizeStoryCallCount)
+        assertEquals(listOf("뉴스 1", "뉴스 3"), llm.lastStoryArticles.map { it.title })
+        assertEquals(2, store.summaries.single().newArticleCount)
+    }
+
+    @Test
+    @DisplayName("부르는 동안 관리자가 묶음의 기사를 빼면 그 결과를 버리고 남은 기사로 다시 부른다")
+    fun discardResultWhenArticleExcluded() = runBlocking {
+        givenStory()
+        llm.beforeStoryReply = {
+            if (llm.summarizeStoryCallCount == 1) excludeService.exclude(ExcludeStoryArticleCommand(newsId(2)))
         }
 
         assertEquals(StorySummaryOutcome.VERSION_CREATED, outcome())

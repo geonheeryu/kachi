@@ -18,5 +18,17 @@ enum class AiStoryErrorCode(
     STORY_ARTICLE_NOT_RECORDED(
         code = "STORY_ARTICLE_NOT_RECORDED",
         message = "분리할 기사의 사본이 없습니다"
+    ),
+    STORY_ARTICLE_NOT_FOUND(
+        code = "STORY_ARTICLE_NOT_FOUND",
+        message = "story 기사가 없습니다"
+    ),
+    STORY_ARTICLE_NOT_EXCLUDED(
+        code = "STORY_ARTICLE_NOT_EXCLUDED",
+        message = "요약에서 제외한 기사가 아닙니다"
+    ),
+    STORY_ARTICLE_NOT_EXCLUDABLE(
+        code = "STORY_ARTICLE_NOT_EXCLUDABLE",
+        message = "요약을 기다리는 기사가 아니라 뺄 수 없습니다"
     )
 }

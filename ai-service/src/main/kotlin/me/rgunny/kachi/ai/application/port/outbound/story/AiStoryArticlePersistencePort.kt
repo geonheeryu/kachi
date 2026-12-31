@@ -1,6 +1,7 @@
 package me.rgunny.kachi.ai.application.port.outbound.story
 
 import java.util.UUID
+import me.rgunny.kachi.ai.application.port.outbound.story.model.ExcludedArticleCursor
 import me.rgunny.kachi.ai.application.port.outbound.story.model.RecordStoryArticleOutcome
 import me.rgunny.kachi.ai.domain.story.AiStory
 import me.rgunny.kachi.ai.domain.story.AiStoryArticle
@@ -65,6 +66,11 @@ interface AiStoryArticlePersistencePort {
         afterSeq: Long,
         excluding: Collection<UUID> = emptyList()
     ): PendingArticles
+
+    /**
+     * 확인 여부가 [acknowledged]인 제외 기사를 [after] 다음부터 최근에 제외한 순으로 읽는 함수.
+     */
+    suspend fun findExcluded(acknowledged: Boolean, after: ExcludedArticleCursor?, limit: Int): List<AiStoryArticle>
 
     /**
      * story에 지금 속한 요약했거나 요약할 기사 가운데 제목이 같은 것이 있는지 확인하는 함수.

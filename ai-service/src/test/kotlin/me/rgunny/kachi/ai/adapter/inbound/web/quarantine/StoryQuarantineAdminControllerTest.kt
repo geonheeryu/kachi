@@ -1,12 +1,21 @@
-package me.rgunny.kachi.ai.adapter.inbound.web
+package me.rgunny.kachi.ai.adapter.inbound.web.quarantine
 
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+import me.rgunny.kachi.ai.adapter.inbound.web.ApiPaths
 import me.rgunny.kachi.ai.adapter.inbound.web.response.ErrorCode
 import me.rgunny.kachi.ai.application.exception.AiStoryQuarantineErrorCode
 import me.rgunny.kachi.ai.application.exception.StoryQuarantineNotFoundException
 import me.rgunny.kachi.ai.application.exception.StoryQuarantineNotReleasableException
+import me.rgunny.kachi.ai.application.port.inbound.article.model.StoryArticleSnapshot
+import me.rgunny.kachi.ai.application.port.inbound.quarantine.model.FindStoryQuarantinesQuery
+import me.rgunny.kachi.ai.application.port.inbound.quarantine.model.FindStoryQuarantinesResult
+import me.rgunny.kachi.ai.application.port.inbound.quarantine.model.StoryQuarantineDetail
 import me.rgunny.kachi.ai.application.port.inbound.quarantine.model.StoryQuarantineSnapshot
+import me.rgunny.kachi.ai.application.port.outbound.quarantine.model.StoryQuarantineCursor
 import me.rgunny.kachi.ai.config.ApiVersionConfig
 import me.rgunny.kachi.ai.domain.quarantine.StoryQuarantineStatus
+import me.rgunny.kachi.ai.fake.RecordingFindStoryQuarantineDetailUseCase
 import me.rgunny.kachi.ai.fake.RecordingFindStoryQuarantinesUseCase
 import me.rgunny.kachi.ai.fake.RecordingReleaseStoryQuarantineUseCase
 import me.rgunny.kachi.ai.fixture.AiTestFixture
@@ -21,8 +30,7 @@ import org.springframework.boot.webflux.test.autoconfigure.WebFluxTest
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Import
 import org.springframework.test.web.reactive.server.WebTestClient
-import kotlin.test.assertEquals
-import kotlin.test.assertTrue
+import tools.jackson.databind.JsonNode
 
 /**
  * story 격리 조회·해제 API의 요청 변환과 오류 응답 규약을 보는 컨트롤러 슬라이스 테스트.
@@ -42,46 +50,76 @@ class StoryQuarantineAdminControllerTest {
     private lateinit var findUseCase: RecordingFindStoryQuarantinesUseCase
 
     @Autowired
+    private lateinit var detailUseCase: RecordingFindStoryQuarantineDetailUseCase
+
+    @Autowired
     private lateinit var releaseUseCase: RecordingReleaseStoryQuarantineUseCase
 
     @BeforeEach
     fun resetUseCases() {
         // 테스트끼리 공유하는 컨트롤러 슬라이스 컨텍스트의 호출 기록 초기화
-        findUseCase.invokeCount = 0
         findUseCase.lastQuery = null
-        findUseCase.quarantines = emptyList()
+        detailUseCase.detail = null
         releaseUseCase.invokeCount = 0
         releaseUseCase.lastCommand = null
         releaseUseCase.failure = null
     }
 
     @Test
-    @DisplayName("격리 기록 목록을 응답으로 옮기고 상태 조건을 그대로 전달한다")
+    @DisplayName("격리 기록 한 페이지를 응답으로 옮기고, 받은 nextCursor로 그다음 위치를 요청한다")
     fun findQuarantines() {
-        findUseCase.quarantines = listOf(
-            StoryQuarantineSnapshot.from(AiTestFixture.storyQuarantine())
+        val quarantine = AiTestFixture.storyQuarantine()
+        val next = StoryQuarantineCursor(quarantinedAt = quarantine.quarantinedAt, quarantineId = quarantine.id)
+        findUseCase.result = FindStoryQuarantinesResult(listOf(StoryQuarantineSnapshot.from(quarantine)), next)
+
+        val data = get(ApiPaths.V1_ADMIN_AI_STORY_QUARANTINES).get("data")
+        val first = findUseCase.lastQuery
+        val cursor = data.get("nextCursor").asString()
+        get("${ApiPaths.V1_ADMIN_AI_STORY_QUARANTINES}?status=RELEASED&size=5&cursor=$cursor")
+
+        val row = data.get("quarantines").get(0)
+        assertEquals(AiTestFixture.STORY_ID.value.toString(), row.get("storyId").asString())
+        assertEquals("REPEATED_INPUT_FAILURE", row.get("reason").asString())
+        assertEquals(AiTestFixture.NEWS_ID.toString(), row.get("articleNewsId").asString())
+        assertEquals(FindStoryQuarantinesQuery(StoryQuarantineStatus.QUARANTINED, after = null, size = 20), first)
+        assertEquals(FindStoryQuarantinesQuery(StoryQuarantineStatus.RELEASED, after = next, size = 5), findUseCase.lastQuery)
+    }
+
+    @Test
+    @DisplayName("상세에 모델별 시도와 원인 기사, 요약을 기다리는 기사를 싣는다")
+    fun findDetail() {
+        val article = StoryArticleSnapshot.from(AiTestFixture.storyArticle())
+        detailUseCase.detail = StoryQuarantineDetail(
+            quarantine = StoryQuarantineSnapshot.from(AiTestFixture.storyQuarantine()),
+            attempts = listOf(AiTestFixture.llmAttempt()),
+            article = article,
+            excludedArticles = emptyList(),
+            pendingCount = 1,
+            pendingArticles = listOf(article)
         )
 
-        val body = webTestClient.get()
-            .uri { builder ->
-                builder.path(ApiPaths.V1_ADMIN_AI_STORY_QUARANTINES)
-                    .queryParam("status", StoryQuarantineStatus.QUARANTINED.name)
-                    .build()
-            }
-            .exchange()
-            .expectStatus().isOk
-            .expectBody(String::class.java)
-            .returnResult()
-            .responseBody
+        val data = get("${ApiPaths.V1_ADMIN_AI_STORY_QUARANTINES}/${AiTestFixture.STORY_ID.value}").get("data")
 
-        val json = JsonBody.parse(body)
-        assertTrue(json.get("success").asBoolean())
-        val quarantine = json.get("data").get(0)
-        assertEquals(AiTestFixture.STORY_ID.value.toString(), quarantine.get("storyId").asString())
-        assertEquals(StoryQuarantineStatus.QUARANTINED.name, quarantine.get("status").asString())
-        assertEquals("REPEATED_INPUT_FAILURE", quarantine.get("reason").asString())
-        assertEquals(AiTestFixture.NEWS_ID.toString(), quarantine.get("articleNewsId").asString())
-        assertEquals(StoryQuarantineStatus.QUARANTINED, requireNotNull(findUseCase.lastQuery).status)
+        assertEquals("응답 앞부분", data.get("attempts").get(0).get("responseExcerpt").asString())
+        assertEquals("NVIDIA news", data.get("article").get("title").asString())
+        assertEquals(1, data.get("pendingArticles").size())
+    }
+
+    @Test
+    @DisplayName("격리한 적이 없는 story의 상세는 404다")
+    fun findMissingDetail() {
+        webTestClient.get()
+            .uri(ApiPaths.V1_ADMIN_AI_STORY_QUARANTINE, AiTestFixture.STORY_ID.value)
+            .exchange()
+            .expectStatus().isNotFound
+    }
+
+    private fun get(uri: String): JsonNode {
+        return JsonBody.parse(
+            webTestClient.get().uri(uri).exchange()
+                .expectStatus().isOk
+                .expectBody(String::class.java).returnResult().responseBody
+        )
     }
 
     @Test
@@ -149,6 +187,9 @@ class StoryQuarantineAdminControllerTest {
 
         @Bean
         fun recordingFindStoryQuarantinesUseCase() = RecordingFindStoryQuarantinesUseCase()
+
+        @Bean
+        fun recordingFindStoryQuarantineDetailUseCase() = RecordingFindStoryQuarantineDetailUseCase()
 
         @Bean
         fun recordingReleaseStoryQuarantineUseCase() = RecordingReleaseStoryQuarantineUseCase()

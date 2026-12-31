@@ -1,18 +1,20 @@
 package me.rgunny.kachi.ai.adapter.outbound.outbox
 
 import java.util.UUID
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import me.rgunny.kachi.ai.application.port.outbound.outbox.model.StoryArticlesExcludedEvent
 import me.rgunny.kachi.ai.application.port.outbound.outbox.model.StoryQuarantinedEvent
 import me.rgunny.kachi.ai.application.port.outbound.outbox.model.StorySplitRequestedEvent
 import me.rgunny.kachi.ai.application.port.outbound.outbox.model.StorySummaryCreatedEvent
 import me.rgunny.kachi.ai.domain.quarantine.StoryQuarantine
+import me.rgunny.kachi.ai.domain.story.ArticleExclusion
 import me.rgunny.kachi.ai.fixture.AiTestFixture
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
 import tools.jackson.databind.json.JsonMapper
-import kotlin.test.assertEquals
-import kotlin.test.assertFalse
-import kotlin.test.assertNull
 
 /**
  * payload 형식을 발행 계약으로 고정하는 테스트.
@@ -97,6 +99,15 @@ class JacksonAiOutboxEventSerializerTest {
         val article = (payload["articles"] as List<*>).single() as Map<*, *>
         assertEquals(excluded.newsId.toString(), article["newsId"])
         assertEquals("INPUT_FAILURE", article["reason"])
+    }
+
+    @Test
+    @DisplayName("관리자가 뺀 기사는 이벤트에 실을 수 없다")
+    fun rejectManualExclusion() {
+        val excluded = AiTestFixture.storyArticle().exclude(ArticleExclusion.manual(AiTestFixture.NOW))
+        val event = StoryArticlesExcludedEvent.from(AiTestFixture.aiStory(), 7, listOf(excluded), AiTestFixture.NOW)
+
+        assertFailsWith<IllegalStateException> { serializer.serialize(event) }
     }
 
     @Test

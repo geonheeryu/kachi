@@ -9,6 +9,7 @@ import kotlinx.coroutines.runBlocking
 import me.rgunny.kachi.ai.adapter.outbound.persistence.PersistenceAdapterIntegrationTest
 import me.rgunny.kachi.ai.adapter.outbound.persistence.story.AiStoryMongoDocument
 import me.rgunny.kachi.ai.adapter.outbound.persistence.story.AiStoryPersistenceAdapter
+import me.rgunny.kachi.ai.application.port.outbound.quarantine.model.StoryQuarantineCursor
 import me.rgunny.kachi.ai.domain.quarantine.StoryQuarantine
 import me.rgunny.kachi.ai.domain.quarantine.StoryQuarantineStatus
 import me.rgunny.kachi.ai.domain.story.StoryId
@@ -20,7 +21,6 @@ import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.data.mongodb.core.ReactiveMongoTemplate
-import org.springframework.data.mongodb.core.query.Criteria
 import org.springframework.data.mongodb.core.query.Query
 
 @DisplayName("StoryQuarantinePersistenceAdapter 통합 테스트")
@@ -110,21 +110,37 @@ class StoryQuarantinePersistenceAdapterIntegrationTest : PersistenceAdapterInteg
         val second = quarantineStory(AiTestFixture.STORY_ID, now)
 
         assertEquals(second.id, adapter.findLatest(AiTestFixture.STORY_ID)?.id)
-        assertEquals(2, adapter.findAll(status = null).size)
         assertEquals(listOf(second.id), adapter.findAll(status = StoryQuarantineStatus.QUARANTINED).map { it.id })
+        assertEquals(listOf(first.id), adapter.findAll(status = StoryQuarantineStatus.RELEASED).map { it.id })
     }
 
     @Test
-    @DisplayName("상태 조건의 조회는 status index를 쓴다")
+    @DisplayName("한 상태의 기록을 최근에 격리한 순으로 읽고, 격리 시각이 같은 기록도 빠지거나 겹치지 않는다")
+    fun readByPage() = runBlocking {
+        val stories = listOf(AiTestFixture.STORY_ID, AiTestFixture.OTHER_STORY_ID, StoryId.of(AiTestFixture.NEWS_ID))
+        val ids = stories.map { quarantineStory(it, now).id }.sortedByDescending { it.value }
+
+        val first = adapter.findPage(StoryQuarantineStatus.QUARANTINED, after = null, limit = 2)
+        val after = StoryQuarantineCursor(first.last().quarantinedAt, first.last().id)
+        val second = adapter.findPage(StoryQuarantineStatus.QUARANTINED, after = after, limit = 2)
+
+        assertEquals(ids, (first + second).map { it.id })
+        assertTrue(adapter.findPage(StoryQuarantineStatus.RELEASED, after = null, limit = 2).isEmpty())
+    }
+
+    @Test
+    @DisplayName("첫 페이지도 다음 페이지도 상태와 격리 시각의 index로 정렬 없이 읽는다")
     fun useStatusIndex() = runBlocking {
         val indexes = MongoIndexes(mongoTemplate)
+        val cursor = StoryQuarantineCursor(now, AiTestFixture.storyQuarantine().id)
 
-        val chosen = indexes.chosenFor(
-            StoryQuarantineMongoDocument::class,
-            Query(Criteria.where("status").`is`(StoryQuarantineStatus.QUARANTINED.name))
-        )
+        listOf(null, cursor).forEach { after ->
+            val query = quarantinePageQuery(StoryQuarantineStatus.QUARANTINED, after, limit = 5)
 
-        assertEquals(listOf("ix_ai_story_quarantines_status"), chosen)
+            val names = indexes.chosenFor(StoryQuarantineMongoDocument::class, query)
+            assertEquals(setOf("ix_ai_story_quarantines_status_quarantined_at"), names.toSet())
+            assertFalse("SORT" in indexes.stagesFor(StoryQuarantineMongoDocument::class, query))
+        }
     }
 
     @Test

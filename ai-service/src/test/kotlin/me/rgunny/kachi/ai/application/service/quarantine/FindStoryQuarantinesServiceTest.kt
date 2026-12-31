@@ -1,6 +1,7 @@
 package me.rgunny.kachi.ai.application.service.quarantine
 
 import kotlin.test.assertEquals
+import kotlin.test.assertNull
 import kotlinx.coroutines.runBlocking
 import me.rgunny.kachi.ai.application.port.inbound.quarantine.model.FindStoryQuarantinesQuery
 import me.rgunny.kachi.ai.domain.quarantine.StoryQuarantineStatus
@@ -13,19 +14,22 @@ import org.junit.jupiter.api.Test
 @DisplayName("FindStoryQuarantinesService")
 class FindStoryQuarantinesServiceTest {
 
+    private val now = AiTestFixture.NOW
     private val port = FakeStoryQuarantinePersistencePort(InMemoryStoryStore())
     private val service = FindStoryQuarantinesService(storyQuarantinePersistencePort = port)
 
     @Test
-    @DisplayName("상태 조건 없이 전체를, 상태를 주면 그 상태만 돌려준다")
-    fun findByStatus() = runBlocking {
-        port.put(AiTestFixture.storyQuarantine())
-        port.put(AiTestFixture.storyQuarantine(storyId = AiTestFixture.OTHER_STORY_ID).release(AiTestFixture.NOW))
+    @DisplayName("한 상태의 기록만 최근에 격리한 순으로 나눠 읽는다")
+    fun readByPage() = runBlocking {
+        val recent = AiTestFixture.storyQuarantine()
+        val old = AiTestFixture.storyQuarantine(storyId = AiTestFixture.OTHER_STORY_ID, quarantinedAt = now.minusSeconds(60))
+        listOf(recent, old, AiTestFixture.storyQuarantine().release(now)).forEach(port::put)
 
-        val all = service.find(FindStoryQuarantinesQuery(status = null))
-        val quarantined = service.find(FindStoryQuarantinesQuery(status = StoryQuarantineStatus.QUARANTINED))
+        val first = service.find(FindStoryQuarantinesQuery(StoryQuarantineStatus.QUARANTINED, after = null, size = 1))
+        val second = service.find(FindStoryQuarantinesQuery(StoryQuarantineStatus.QUARANTINED, after = first.next, size = 1))
 
-        assertEquals(2, all.quarantines.size)
-        assertEquals(listOf(AiTestFixture.STORY_ID), quarantined.quarantines.map { it.storyId })
+        assertEquals(listOf(recent.id), first.quarantines.map { it.id })
+        assertEquals(listOf(old.id), second.quarantines.map { it.id })
+        assertNull(second.next)
     }
 }

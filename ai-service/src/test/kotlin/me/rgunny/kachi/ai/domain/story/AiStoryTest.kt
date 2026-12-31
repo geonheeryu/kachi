@@ -374,6 +374,49 @@ class AiStoryTest {
         }
 
         @Test
+        @DisplayName("관리자가 라운드가 읽지 않은 기사를 빼면 라운드를 이어 가고, 읽은 기사를 빼면 초안을 버린다")
+        fun excludeManually() {
+            val drafted = opened.applyStep(AiTestFixture.summaryStep(1), now)
+
+            val unread = drafted.excludeManually(AiTestFixture.storyArticle(seq = 2), remaining, schedule, now)
+            val read = drafted.excludeManually(AiTestFixture.storyArticle(seq = 1), remaining, schedule, now)
+
+            assertNotNull(drafted.round?.draft)
+            assertEquals(2, drafted.pendingCount)
+            assertEquals(drafted.round, unread.round)
+            assertNull(read.round)
+            assertEquals(listOf(1, 1), listOf(unread.pendingCount, read.pendingCount))
+            assertTrue(unread.unnotifiedExclusions.isEmpty())
+        }
+
+        @Test
+        @DisplayName("이미 요약한 기사는 관리자도 뺄 수 없다")
+        fun rejectExcludingSummarized() {
+            val summarized = AiTestFixture.summarized(AiTestFixture.aiStory())
+
+            assertFalse(summarized.isPending(AiTestFixture.storyArticle()))
+            assertFailsWith<IllegalArgumentException> {
+                summarized.excludeManually(AiTestFixture.storyArticle(), PendingArticles.NONE, schedule, now)
+            }
+        }
+
+        @Test
+        @DisplayName("되돌린 기사는 다음 일련번호의 미요약이 되고 알릴 목록에서 빠지며 version은 한 번만 오른다")
+        fun restoreArticle() {
+            val story = opened.excludeArticle(excluded, remaining, now)
+
+            val restored = story.restoreArticle(excluded.restoreTo(story.storyId, story.nextSeq), schedule, now)
+
+            assertEquals(2, story.lastSeq)
+            assertEquals(1, story.pendingCount)
+            assertEquals(listOf(excluded.newsId), story.unnotifiedExclusions)
+            assertEquals(3, restored.lastSeq)
+            assertEquals(2, restored.pendingCount)
+            assertTrue(restored.unnotifiedExclusions.isEmpty())
+            assertEquals(story.version + 1, restored.version)
+        }
+
+        @Test
         @DisplayName("모든 기사를 제외한 라운드는 버전 없이 닫히고 알릴 목록이 비워진다")
         fun closeAfterExcludingAll() {
             val closed = AiTestFixture.aiStory()

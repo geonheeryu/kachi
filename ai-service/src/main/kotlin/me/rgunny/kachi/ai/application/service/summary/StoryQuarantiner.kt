@@ -59,9 +59,13 @@ class StoryQuarantiner(
 
     private suspend fun save(story: AiStory, quarantine: StoryQuarantine, article: AiStoryArticle?): SummaryProgress? {
         val now = quarantine.quarantinedAt
+        val excluded = aiStoryArticlePersistencePort.findByNewsIds(quarantine.excludedNewsIds).associateBy { it.newsId }
+        // LLM을 부르는 사이 관리자가 제외한 기사를 되돌린 경우
+        if (!excluded.values.all { it.excludedAutomatically }) {
+            return null
+        }
         val remaining = aiStoryArticlePersistencePort.measurePending(story.storyId, story.summarizedThroughSeq)
         val quarantined = story.quarantine(remaining = remaining, now = now)
-        val excluded = aiStoryArticlePersistencePort.findByNewsIds(quarantine.excludedNewsIds).associateBy { it.newsId }
         val event = StoryQuarantinedEvent.from(
             quarantine = quarantine,
             story = quarantined,
