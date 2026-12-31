@@ -66,9 +66,9 @@ ADR 번호의 원장이다. `docs/decisions/`에 있는 ADR과 `geonheeryu/kachi
 | [064. 알림 저장소는 JDBC를 전용 platform thread로 부름](064-알림-저장소는-JDBC를-전용-platform-thread로-부름.md) | R2DBC와 virtual thread를 재서 견준 결과, 취소했을 때의 안전, HikariCP `autoCommit`을 끄는 까닭 |
 | [065. 탈퇴하면 사용자 행을 지우고 사용자 id와 탈퇴 시각만 저장](065-탈퇴하면-사용자-행을-지우고-사용자-id와-탈퇴-시각만-저장.md) | `withdrawn_users`가 파기 기록을 겸함, 재가입은 새 사용자 id, 이메일을 암호화해 보관하는 안과 세 컬럼을 비우는 안을 고르지 않은 이유(일부 ADR 074로 대체) |
 | [066. 카카오 연결 해제는 대기 행을 저장하고 뒤에서 호출](066-카카오-연결-해제는-대기-행을-저장하고-뒤에서-호출.md) | 카카오 장애와 관계없이 탈퇴가 끝남, 회원번호는 최대 5일 보관, 탈퇴 요청 안에서 부르는 안을 고르지 않은 이유 |
-| [067. 로그인 토큰은 user-service의 개인 키로 서명](067-로그인-토큰은-user-service의-개인-키로-서명.md) | RSA 개인 키는 user-service만 갖고 검증하는 서비스는 공개 키를 주소로 받음, `kid`·`iss`·`aud` 확인, 키를 바꾸는 순서 |
-| [068. 서비스 간 호출은 호출자마다 다른 토큰으로 인증](068-서비스-간-호출은-호출자마다-다른-토큰으로-인증.md) | 호출자마다 다른 `X-Internal-Token`과 허락한 경로, 받는 서비스는 해시만 가짐, 모두 같은 값과 짧은 토큰과 mTLS를 고르지 않은 이유 |
-| [069. 운영 API는 /admin 아래에 두고 서비스마다 관리자 토큰을 확인](069-운영-API는-admin-아래에-두고-서비스마다-관리자-토큰을-확인.md) | 사람이 부르는 API는 `/admin`, 서비스가 부르는 API는 `/internal`, 서비스마다 `ADMIN` 역할을 확인하고 적지 않은 경로는 거부 |
+| [067. 로그인 토큰은 user-service의 개인 키로 서명](https://github.com/geonheeryu/kachi-adr-archive/blob/main/067-로그인-토큰은-user-service의-개인-키로-서명.md) | RSA 개인 키는 user-service만 갖고 검증하는 서비스는 공개 키를 주소로 받음, `kid`·`iss`·`aud` 확인, 키를 바꾸는 순서 |
+| [068. 서비스 간 호출은 호출자마다 다른 토큰으로 인증](https://github.com/geonheeryu/kachi-adr-archive/blob/main/068-서비스-간-호출은-호출자마다-다른-토큰으로-인증.md) | 호출자마다 다른 `X-Internal-Token`과 허락한 경로, 받는 서비스는 해시만 가짐, 모두 같은 값과 짧은 토큰과 mTLS를 고르지 않은 이유 |
+| [069. 운영 API는 /admin 아래에 두고 서비스마다 관리자 토큰을 확인](https://github.com/geonheeryu/kachi-adr-archive/blob/main/069-운영-API는-admin-아래에-두고-서비스마다-관리자-토큰을-확인.md) | 사람이 부르는 API는 `/admin`, 서비스가 부르는 API는 `/internal`, 서비스마다 `ADMIN` 역할을 확인하고 적지 않은 경로는 거부 |
 | [070. 관리자는 이메일과 비밀번호로 로그인](https://github.com/geonheeryu/kachi-adr-archive/blob/main/070-관리자는-이메일과-비밀번호로-로그인.md) | `users`의 `LOCAL` 계정과 `admin_credentials`, 설정의 이메일과 비밀번호로 기동할 때 계정을 맞춤, 연속으로 실패하면 거부(일부 ADR 074로 대체)(일부 ADR 075로 대체)(일부 ADR 087로 대체)(일부 ADR 089로 대체) |
 | [071. 발행 48시간을 넘긴 기사는 수집하지 않음](https://github.com/geonheeryu/kachi-adr-archive/blob/main/071-발행-48시간을-넘긴-기사는-수집하지-않음.md) | 수집할 때 거름, story를 닫는 기준과 같은 값, 24시간과 story-service에서 거르는 안을 고르지 않은 이유 |
 | [072. 사진 설명만 내는 언론사의 Naver 기사는 언론사 코드로 거름](https://github.com/geonheeryu/kachi-adr-archive/blob/main/072-사진-설명만-내는-언론사의-Naver-기사는-언론사-코드로-거름.md) | Naver 뉴스 주소의 언론사 코드 077과 091을 제외, 제목의 언어와 길이로 거르는 안을 고르지 않은 이유 |
