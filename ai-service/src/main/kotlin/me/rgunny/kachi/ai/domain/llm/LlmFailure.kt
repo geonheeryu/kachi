@@ -29,7 +29,7 @@ data class LlmFailure(
     val provider: LlmProvider?
         get() = model?.provider
 
-    /** 로그와 메시지에 쓰는 제공자 code(호출이 나가지 않은 실패면 [NO_PROVIDER]). */
+    /** 로그와 메시지에 쓰는 제공자 code(모델이 정해지지 않은 실패면 [NO_PROVIDER]). */
     val providerCode: String
         get() = provider?.code ?: NO_PROVIDER
 
@@ -60,7 +60,7 @@ data class LlmFailure(
     val holdsProvider: Boolean
         get() = attribution == LlmFailureAttribution.PROVIDER && !transient
 
-    /** [responseExcerpt]의 내용을 뺀 문자열. */
+    /** [responseExcerpt]를 빼고 문자열로 바꾸는 함수. */
     override fun toString(): String {
         return "LlmFailure(code=$code, model=$model, message=$message, statusCode=$statusCode, retryAfterMillis=$retryAfterMillis)"
     }

@@ -74,6 +74,8 @@ class LlmMetrics(
 
     /**
      * 모델 하나의 차단 상태 gauge를 이유마다 등록하는 함수.
+     *
+     * Prometheus가 읽을 때마다 [blockReasons]를 부르므로 메모리의 상태만 읽어야 한다.
      */
     fun registerModelBlocked(model: LlmModel, blockReasons: () -> Set<LlmBlockReason>) {
         LlmBlockReason.entries.forEach { reason ->
@@ -86,6 +88,8 @@ class LlmMetrics(
 
     /**
      * 용도 하나에서 지금 호출할 수 있는 후보 수의 gauge를 등록하는 함수.
+     *
+     * Prometheus가 읽을 때마다 [count]를 부르므로 메모리의 상태만 읽어야 한다.
      */
     fun registerCandidatesAvailable(use: LlmUse, count: () -> Int) {
         Gauge.builder(AiMetricContract.LLM_CANDIDATES_AVAILABLE) { count() }

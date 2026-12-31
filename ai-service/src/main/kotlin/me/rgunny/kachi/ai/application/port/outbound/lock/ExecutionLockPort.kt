@@ -6,7 +6,7 @@ import me.rgunny.kachi.ai.application.port.outbound.lock.model.ExecutionLockTarg
 /**
  * 같은 작업이 동시에 두 번 실행되지 않게 하는 실행 lock의 출력 포트.
  *
- * 소유자가 살아 있는 동안에는 임대 시간이 지나도 lock이 유지되어야 한다(풀리면 같은 작업이 중복 실행됨).
+ * lock을 얻은 작업이 끝날 때까지 구현이 lock을 유지해야 한다(풀리면 같은 작업이 중복 실행됨).
  */
 interface ExecutionLockPort {
 

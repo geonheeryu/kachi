@@ -21,7 +21,7 @@ interface StorySummaryPersistencePort {
     suspend fun findLatestDevelopment(storyId: StoryId): StorySummary?
 
     /**
-     * 요약 버전, story 상태 CAS, 발행 대기 이벤트를 한 트랜잭션으로 쓰는 함수(다른 실행이 같은 버전을 먼저 저장했으면 false).
+     * 요약 버전, story 상태 CAS, 발행 대기 이벤트를 한 트랜잭션으로 쓰는 함수(그사이 story가 바뀌었거나 같은 버전이 이미 있으면 false).
      */
     suspend fun saveVersion(
         summary: StorySummary,

@@ -22,7 +22,7 @@ data class LlmAttemptMongoDocument(
         )
     }
 
-    /** [responseExcerpt]의 내용을 뺀 문자열. */
+    /** [responseExcerpt]를 빼고 문자열로 바꾸는 함수. */
     override fun toString(): String {
         return "LlmAttemptMongoDocument(model=$model, failureCode=$failureCode, httpStatus=$httpStatus)"
     }

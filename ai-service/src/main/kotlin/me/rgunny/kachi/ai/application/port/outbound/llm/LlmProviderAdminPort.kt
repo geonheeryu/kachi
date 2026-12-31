@@ -18,6 +18,8 @@ interface LlmProviderAdminPort {
 
     /**
      * 지정한 모델 하나를 실제로 한 번 호출해 응답 여부를 확인하는 함수(후보에 없는 모델이면 null).
+     *
+     * 차단 중인 모델은 호출하지 않고 [me.rgunny.kachi.ai.application.exception.LlmProviderException]을 던져야 한다.
      */
     suspend fun probe(model: LlmModel): LlmProbeResult?
 }

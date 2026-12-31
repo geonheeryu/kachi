@@ -87,7 +87,7 @@ class RelayAiOutboxService(
     }
 
     /**
-     * 행을 발행할 소유권을 잡는 함수(다른 인스턴스가 먼저 잡았으면 null).
+     * 행을 발행할 소유권을 잡는 함수(잡지 못했으면 null).
      */
     private suspend fun claim(outbox: AiOutbox): AiOutbox? {
         return catchingRow(outbox) {

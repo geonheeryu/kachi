@@ -54,7 +54,10 @@ class LlmConfig {
             .distinct()
             .associateWith { provider -> clientSource(provider, properties) }
 
-        // 같은 포트로 감싸 차단 장치를 씌운 후보 모델(Decorator)
+        // Decorator Pattern
+        // PromptingLlmModel을 같은 포트 LlmProviderPort로 감싼다. GuardedLlmModel은 호출을 받으면 서킷·cooldown·hold를 검사하고
+        // 통과하면 delegate에 그대로 넘긴다. 감싸인 쪽은 그 사실을 모르고, 라우터는 감싼 것을 같은 포트로 본다.
+        // 그래서 차단 장치를 더하거나 빼도 PromptingLlmModel과 라우터는 바뀌지 않는다.
         val guardedModels = properties.candidateModels.map { model ->
             val modelProperties = properties.modelOf(model)
             val prompting = PromptingLlmModel(
@@ -113,7 +116,10 @@ class LlmConfig {
             }
         }
 
-        // 후보 여럿을 포트 하나로 묶는 라우터(Composite)
+        // Composite Pattern
+        // 같은 포트 LlmProviderPort를 구현하는 가드 여럿을 RoutingLlmProvider 하나로 묶고, 그 하나를 다시 같은 포트로 내보낸다.
+        // application 서비스는 포트 하나를 부를 뿐 뒤에 후보가 몇 개인지 모른다.
+        // 묶은 후보를 설정 순서대로 시도하는 failover는 RoutingLlmProvider의 정책이지 패턴의 일부가 아니다.
         return RoutingLlmProvider(candidates = candidates, clock = clock)
     }
 
@@ -139,7 +145,10 @@ class LlmConfig {
             connectTimeout = providerProperties.connectTimeout
         )
 
-        // 규격마다 하나인 전송 client 구현(Strategy)
+        // Strategy Pattern
+        // LlmCompletionClient가 전략의 공통 계약이고, 규격마다 그것을 구현한 client가 구체 전략이다.
+        // 어느 전략을 쓸지는 provider.api 하나로 여기서 고른다. PromptingLlmModel과 위 층은 계약만 보므로
+        // 규격이 늘어도 바뀌지 않고, 새 LlmApi 상수에 분기가 빠지면 이 when이 컴파일에서 잡는다.
         return when (provider.api) {
             LlmApi.OPENAI_CHAT_COMPLETIONS -> OpenAiChatClientFactory(settings)::create
         }
