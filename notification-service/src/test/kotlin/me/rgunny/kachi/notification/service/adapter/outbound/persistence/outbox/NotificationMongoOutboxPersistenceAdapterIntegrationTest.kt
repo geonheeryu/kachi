@@ -151,7 +151,7 @@ class NotificationMongoOutboxPersistenceAdapterIntegrationTest : PersistenceAdap
             val query = oldestCreatedQuery(UNPUBLISHED)
 
             assertEquals(
-                setOf("idx_notification_outboxes_status_created_at"),
+                setOf("idx_notification_outboxes_status_created_at_id"),
                 indexes.chosenFor(NotificationOutboxDocument::class, query).toSet(),
             )
             assertFalse("SORT" in indexes.stagesFor(NotificationOutboxDocument::class, query))
