@@ -32,9 +32,9 @@
 
 ## 사용자 가입과 로그인
 
-모든 시나리오의 사용자는 Google OAuth2 stub으로 로그인해 가입한다. `OAuthLoginE2ETest`의 `WebBrowser`는 gateway에 접속해 세션 쿠키와 CSRF token으로 요청한다.
+모든 시나리오의 사용자는 Google OAuth2 stub으로 로그인해 가입한다. `OAuthLoginE2ETest`와 `DashboardE2ETest`의 `WebBrowser`는 gateway에 접속해 세션 쿠키와 CSRF token으로 요청한다.
 
-다른 시나리오는 user-service가 발급한 access token을 쓴다. `OAuthLoginBrowser`가 gateway의 역할도 해, 브라우저 난수의 해시를 콜백에 싣고 받은 로그인 코드를 토큰으로 바꾼다. 토큰의 서명, claim, 발급 순서가 바뀌어도 테스트가 따로 흉내 낼 것이 없다.
+그 밖의 요청은 user-service가 발급한 access token을 쓴다. `OAuthLoginBrowser`가 gateway의 역할도 해, 브라우저 난수의 해시를 콜백에 싣고 받은 로그인 코드를 토큰으로 바꾼다. 토큰의 서명, claim, 발급 순서가 바뀌어도 테스트가 따로 흉내 낼 것이 없다.
 
 - 반려한 안: user-service에 넘긴 키로 테스트가 access token을 만든다. 로그인을 거치지 않아 빠르지만, 토큰의 모양이 바뀔 때마다 테스트도 고쳐야 하고 로그인이 깨져도 드러나지 않는다.
 - 반려한 안: 테스트용 로그인 API를 user-service에 둔다. 토큰을 쉽게 받지만, 인증을 건너뛰는 경로가 배포하는 코드에 들어간다.
@@ -56,7 +56,7 @@
 
 | 서비스 | 환경변수 | 값 | 이유 |
 | --- | --- | --- | --- |
-| gateway | `MANAGEMENT_SERVER_ADDRESS` | `0.0.0.0` | 테스트 JVM이 컨테이너 밖에서 management 포트의 health를 확인한다. |
+| gateway | `MANAGEMENT_SERVER_ADDRESS` | `0.0.0.0` | gateway 컨테이너 밖에서 테스트 JVM이 health를, Prometheus가 지표를 읽는다. |
 | collector-service | `KACHI_COLLECTOR_PROVIDERS_NAVER_ENABLED`, `..._FINNHUB_ENABLED` | `false` | credential이 없으면 기동에 실패하는 provider다. |
 | collector-service | `KACHI_COLLECTOR_SCHEDULER_NEWS_ENABLED` | `false` | 수집은 테스트가 운영 API로 일으킨다. 스케줄러 실행과 겹치면 API가 409를 돌려준다. |
 | collector, story, ai | `KACHI_*_OUTBOX_RELAY_INITIALDELAY`, `..._FIXEDDELAY` | `1s` | 기본값은 15s와 5s다. |
