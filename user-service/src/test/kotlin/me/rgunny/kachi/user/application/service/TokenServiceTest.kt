@@ -28,6 +28,7 @@ import org.junit.jupiter.api.Nested
 import org.junit.jupiter.api.Test
 import java.time.Clock
 import java.time.Duration
+import java.time.Instant
 import java.time.ZoneOffset
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -285,6 +286,10 @@ class TokenServiceTest {
             )
         }
 
+        override fun issueRefreshToken(userId: UserId, expiresAt: Instant): IssuedToken? {
+            throw UnsupportedOperationException("사용자의 토큰은 만료 시각을 정해 발급하지 않는다")
+        }
+
         override fun parseToken(token: String): ParsedToken? {
             parsedToken = token
             if (!valid) {
@@ -295,7 +300,8 @@ class TokenServiceTest {
                 id = "refresh-token-id",
                 userId = userId,
                 type = tokenType,
-                role = null
+                role = null,
+                expiresAt = UserTestFixture.NOW.plus(Duration.ofDays(14))
             )
         }
     }

@@ -31,21 +31,21 @@ class JwtTokenProvider(
         userId: UserId,
         role: TokenRole
     ): JwtToken {
+        val issuedAt = Instant.now(clock)
+
         return createToken(
             userId = userId,
             type = JwtTokenType.ACCESS,
-            ttl = accessTokenTtl,
+            issuedAt = issuedAt,
+            expiresAt = issuedAt.plus(accessTokenTtl),
             claims = mapOf(ROLE_CLAIM to role.name)
         )
     }
 
     fun createRefreshToken(userId: UserId): JwtToken {
-        return createToken(
-            userId = userId,
-            type = JwtTokenType.REFRESH,
-            ttl = refreshTokenTtl,
-            claims = emptyMap()
-        )
+        val issuedAt = Instant.now(clock)
+
+        return createRefreshToken(userId, issuedAt, issuedAt.plus(refreshTokenTtl))
     }
 
     override fun issueAccessToken(userId: UserId, role: TokenRole): IssuedToken {
@@ -54,6 +54,15 @@ class JwtTokenProvider(
 
     override fun issueRefreshToken(userId: UserId): IssuedToken {
         return createRefreshToken(userId).toIssuedToken()
+    }
+
+    override fun issueRefreshToken(userId: UserId, expiresAt: Instant): IssuedToken? {
+        val issuedAt = Instant.now(clock)
+        if (!expiresAt.isAfter(issuedAt)) {
+            return null
+        }
+
+        return createRefreshToken(userId, issuedAt, expiresAt).toIssuedToken()
     }
 
     override fun parseToken(token: String): ParsedToken? {
@@ -69,7 +78,8 @@ class JwtTokenProvider(
             id = claims.id,
             userId = claims.userId,
             type = TokenType.valueOf(claims.type.name),
-            role = claims.role
+            role = claims.role,
+            expiresAt = claims.expiresAt
         )
     }
 
@@ -94,7 +104,8 @@ class JwtTokenProvider(
             id = requiredClaim(claims.id, "jti"),
             userId = UserId.of(UUID.fromString(requiredClaim(claims.subject, "sub"))),
             type = type,
-            role = role
+            role = role,
+            expiresAt = requiredClaim(claims.expiration, "exp").toInstant()
         )
     }
 
@@ -106,16 +117,25 @@ class JwtTokenProvider(
         )
     }
 
+    private fun createRefreshToken(userId: UserId, issuedAt: Instant, expiresAt: Instant): JwtToken {
+        return createToken(
+            userId = userId,
+            type = JwtTokenType.REFRESH,
+            issuedAt = issuedAt,
+            expiresAt = expiresAt,
+            claims = emptyMap()
+        )
+    }
+
     private fun createToken(
         userId: UserId,
         type: JwtTokenType,
-        ttl: Duration,
+        issuedAt: Instant,
+        expiresAt: Instant,
         claims: Map<String, Any>
     ): JwtToken {
-        require(!ttl.isNegative && !ttl.isZero) { "JWT 만료 시간은 0보다 커야 합니다" }
+        require(expiresAt.isAfter(issuedAt)) { "JWT 만료 시각은 발급 시각보다 뒤여야 합니다" }
 
-        val issuedAt = Instant.now(clock)
-        val expiresAt = issuedAt.plus(ttl)
         val tokenId = UUID.randomUUID().toString()
         val token = Jwts.builder()
             .header().keyId(keys.signingKeyId).and()
@@ -149,10 +169,10 @@ class JwtTokenProvider(
         private const val TYPE_CLAIM = "type"
         private const val ROLE_CLAIM = "role"
 
-        private fun requiredClaim(
-            value: String?,
+        private fun <T : Any> requiredClaim(
+            value: T?,
             name: String
-        ): String {
+        ): T {
             return requireNotNull(value) { "JWT $name claim이 필요합니다" }
         }
     }

@@ -435,6 +435,7 @@ MySQL:
 Redis:
 
 - `refresh_token:{userId}:{jti}`
+- `refresh_token:admin:{adminId}:{jti}` (관리자의 refresh token과 로그인 정보의 버전. 미사용)
 - `login_code:{code}` (소셜 로그인 결과를 gateway에 넘기는 일회용 코드)
 
 Schema 변경은 Flyway migration으로 관리하고, JPA `ddl-auto`는 `validate`로 둔다.

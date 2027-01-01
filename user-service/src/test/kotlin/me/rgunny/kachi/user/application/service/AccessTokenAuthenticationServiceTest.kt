@@ -6,8 +6,10 @@ import me.rgunny.kachi.user.application.token.ParsedToken
 import me.rgunny.kachi.user.application.token.TokenRole
 import me.rgunny.kachi.user.application.token.TokenType
 import me.rgunny.kachi.user.domain.UserId
+import me.rgunny.kachi.user.fixture.UserTestFixture
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
+import java.time.Instant
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
@@ -75,6 +77,10 @@ class AccessTokenAuthenticationServiceTest {
             throw UnsupportedOperationException("인증 판정은 token을 발급하지 않는다")
         }
 
+        override fun issueRefreshToken(userId: UserId, expiresAt: Instant): IssuedToken? {
+            throw UnsupportedOperationException("인증 판정은 token을 발급하지 않는다")
+        }
+
         override fun parseToken(token: String): ParsedToken? {
             if (!valid) {
                 return null
@@ -84,7 +90,8 @@ class AccessTokenAuthenticationServiceTest {
                 id = "token-id",
                 userId = userId,
                 type = tokenType,
-                role = role
+                role = role,
+                expiresAt = UserTestFixture.NOW
             )
         }
     }
