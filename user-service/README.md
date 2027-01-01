@@ -252,7 +252,7 @@ X-Internal-Token: {서비스 토큰}
 }
 ```
 
-응답의 `data`에는 `accessToken`과 `accessTokenExpiresAt`만 온다. 만료되면 다시 로그인한다.
+응답의 `data`에는 `accessToken`과 `accessTokenExpiresAt`만 온다. 만료되면 다시 로그인한다. 로그인할 때 refresh token을 저장하므로 Redis가 떠 있어야 한다.
 
 - 아이디나 비밀번호가 맞지 않으면 `401 ADMIN_LOGIN_FAILED`다.
 - 이어서 실패해 [로그인이 거부된 동안](../docs/도메인모델-user.md)에는 맞는 비밀번호에도 같은 401로 답한다.
@@ -413,7 +413,7 @@ provider가 확인하지 않은 이메일로는 새로 가입할 수 없다. Nav
 | 토큰 | 기본 TTL | 저장소 | 용도 |
 | --- | --- | --- | --- |
 | Access Token | 15분 | 저장하지 않음 | API 요청 인증 |
-| Refresh Token | 14일 | Redis | access token 재발급 |
+| Refresh Token | 사용자는 14일, 관리자는 로그인한 지 12시간까지 | Redis | access token 재발급 |
 
 토큰은 RS256으로 서명한다. header에 `kid`, claim에 `iss`(`kachi-user-service`), `aud`(`kachi-api`), `jti`, `sub`, `type`을 넣고, access token에는 `role`도 넣는다. `role`은 소셜 로그인이면 `USER`, 관리자 로그인이면 `ADMIN`이다.
 Refresh token은 Redis에 저장되며, 재발급 시 기존 token을 폐기하고 새 token으로 회전한다.
@@ -435,7 +435,7 @@ MySQL:
 Redis:
 
 - `refresh_token:{userId}:{jti}`
-- `refresh_token:admin:{adminId}:{jti}` (관리자의 refresh token과 로그인 정보의 버전. 미사용)
+- `refresh_token:admin:{adminId}:{jti}` (관리자의 refresh token과 로그인 정보의 버전)
 - `login_code:{code}` (소셜 로그인 결과를 gateway에 넘기는 일회용 코드)
 
 Schema 변경은 Flyway migration으로 관리하고, JPA `ddl-auto`는 `validate`로 둔다.

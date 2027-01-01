@@ -9,10 +9,12 @@ import me.rgunny.kachi.user.application.exception.AdminLoginFailedException
 import me.rgunny.kachi.user.application.port.inbound.admin.model.LoginAdminCommand
 import me.rgunny.kachi.user.application.port.inbound.admin.model.LoginAdminResult
 import me.rgunny.kachi.user.application.port.outbound.auth.AdminPersistencePort
+import me.rgunny.kachi.user.application.port.outbound.auth.model.StoredAdminRefreshToken
 import me.rgunny.kachi.user.domain.Admin
 import me.rgunny.kachi.user.domain.AdminLoginId
 import me.rgunny.kachi.user.domain.AdminPassword
 import me.rgunny.kachi.user.fake.FakeAdminPersistencePort
+import me.rgunny.kachi.user.fake.FakeAdminRefreshTokenStorePort
 import me.rgunny.kachi.user.fake.FakePasswordHashPort
 import me.rgunny.kachi.user.fake.FakeTokenPort
 import me.rgunny.kachi.user.fixture.UserTestFixture
@@ -29,6 +31,7 @@ class AdminLoginServiceTest {
     private val passwordHash = FakePasswordHashPort(onMatch = { attemptCountsAtMatch += attemptCount() })
     private val admin = Admin.create(AdminLoginId.of(LOGIN_ID), passwordHash.hash(AdminPassword.of(PASSWORD)))
     private val admins = FakeAdminPersistencePort(admin)
+    private val adminTokens = FakeAdminRefreshTokenStorePort()
 
     @ParameterizedTest
     @ValueSource(strings = [LOGIN_ID, " Kachi-Ops "])
@@ -40,6 +43,21 @@ class AdminLoginServiceTest {
 
         assertEquals("${admin.id}:ADMIN", result.accessToken)
         assertEquals(0, attemptCount())
+    }
+
+    @Test
+    @DisplayName("로그인이 실패하면 refresh token을 저장하지 않고, 성공하면 응답한 토큰 하나를 저장한다")
+    fun saveRefreshTokenOnlyWhenSucceeded() {
+        assertFailsWith<AdminLoginFailedException> { login(password = WRONG_PASSWORD) }
+        assertEquals(0, adminTokens.tokens.size)
+
+        val result = login()
+
+        val expiresAt = UserTestFixture.NOW.plus(Admin.LOGIN_DURATION)
+        val stored = adminTokens.tokens.single()
+        assertEquals("${admin.id}:${stored.id}", result.refreshToken)
+        assertEquals(expiresAt, result.refreshTokenExpiresAt)
+        assertEquals(StoredAdminRefreshToken(stored.id, admin.id, admin.loginVersion, expiresAt), stored)
     }
 
     @Test
@@ -66,9 +84,9 @@ class AdminLoginServiceTest {
         val unlockable = object : AdminPersistencePort by admins {
             override fun findForUpdate(): Admin = error("row lock requested")
         }
-        val service = AdminLoginService(AdminLoginRecorder(unlockable, UserTestFixture.CLOCK), passwordHash, FakeTokenPort())
+        val recorder = AdminLoginRecorder(unlockable, UserTestFixture.CLOCK)
 
-        assertFailsWith<AdminLoginFailedException> { service.login(LoginAdminCommand("other-ops", PASSWORD)) }
+        assertFailsWith<AdminLoginFailedException> { service(recorder).login(LoginAdminCommand("other-ops", PASSWORD)) }
     }
 
     @ParameterizedTest
@@ -104,7 +122,7 @@ class AdminLoginServiceTest {
         val recorder = AdminLoginRecorder(lockedAfterCheck, UserTestFixture.CLOCK)
 
         assertFailsWith<AdminLoginFailedException> {
-            AdminLoginService(recorder, passwordHash, FakeTokenPort()).login(LoginAdminCommand(LOGIN_ID, PASSWORD))
+            service(recorder).login(LoginAdminCommand(LOGIN_ID, PASSWORD))
         }
 
         assertEquals(0, passwordHash.matchCount)
@@ -117,7 +135,7 @@ class AdminLoginServiceTest {
             admins.save((1..Admin.MAX_ATTEMPTS).fold(admin) { attempted, _ -> attempted.attempt(UserTestFixture.NOW) })
         })
 
-        AdminLoginService(recorder(), lockWhileMatching, FakeTokenPort()).login(LoginAdminCommand(LOGIN_ID, PASSWORD))
+        service(recorder(), lockWhileMatching).login(LoginAdminCommand(LOGIN_ID, PASSWORD))
 
         assertEquals(0, attemptCount())
     }
@@ -144,12 +162,30 @@ class AdminLoginServiceTest {
         assertFalse(PASSWORD in text)
     }
 
+    @Test
+    @DisplayName("로그인 결과를 문자열로 바꿔도 토큰이 드러나지 않는다")
+    fun hideResult() {
+        val result = login()
+
+        val text = result.toString()
+
+        assertFalse(result.accessToken in text)
+        assertFalse(result.refreshToken in text)
+    }
+
     private fun login(
         loginId: String = LOGIN_ID,
         password: String = PASSWORD,
         after: Duration = Duration.ZERO
     ): LoginAdminResult {
-        return AdminLoginService(recorder(after), passwordHash, FakeTokenPort()).login(LoginAdminCommand(loginId, password))
+        return service(recorder(after)).login(LoginAdminCommand(loginId, password))
+    }
+
+    private fun service(
+        recorder: AdminLoginRecorder,
+        passwordHash: FakePasswordHashPort = this.passwordHash
+    ): AdminLoginService {
+        return AdminLoginService(recorder, passwordHash, FakeTokenPort(), adminTokens, UserTestFixture.CLOCK)
     }
 
     private fun recorder(after: Duration = Duration.ZERO): AdminLoginRecorder {

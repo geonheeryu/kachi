@@ -27,6 +27,8 @@ class Admin private constructor(
     companion object {
         const val MAX_ATTEMPTS = 10
         val LOCK_DURATION: Duration = Duration.ofMinutes(15)
+        /** 로그인한 뒤 토큰을 재발급받을 수 있는 시간. */
+        val LOGIN_DURATION: Duration = Duration.ofHours(12)
 
         fun create(loginId: AdminLoginId, passwordHash: PasswordHash): Admin {
             return Admin(
