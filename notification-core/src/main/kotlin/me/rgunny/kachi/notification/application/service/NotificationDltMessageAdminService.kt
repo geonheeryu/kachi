@@ -6,10 +6,7 @@ import java.util.UUID
 import me.rgunny.kachi.notification.application.port.inbound.dlt.NotificationDltMessageAdminUseCase
 import me.rgunny.kachi.notification.application.port.inbound.dlt.model.DiscardNotificationDltMessageCommand
 import me.rgunny.kachi.notification.application.port.inbound.dlt.model.DiscardNotificationDltMessageResult
-import me.rgunny.kachi.notification.application.port.inbound.dlt.model.NotificationDltMessageAdminResult
 import me.rgunny.kachi.notification.application.port.inbound.dlt.model.NotificationDltMessageDetail
-import me.rgunny.kachi.notification.application.port.inbound.dlt.model.NotificationDltMessageQuery
-import me.rgunny.kachi.notification.application.port.inbound.dlt.model.NotificationDltMessageSummary
 import me.rgunny.kachi.notification.application.port.outbound.dlt.NotificationDltMessageAdminPersistencePort
 import me.rgunny.kachi.notification.domain.NotificationDltMessageId
 import me.rgunny.kachi.notification.domain.NotificationOperation
@@ -23,16 +20,6 @@ class NotificationDltMessageAdminService(
     private val persistencePort: NotificationDltMessageAdminPersistencePort,
     private val clock: Clock,
 ) : NotificationDltMessageAdminUseCase {
-
-    /**
-     * 운영자가 처리 대상을 고를 수 있도록 상태별 DLT 메시지 summary를 조회한다.
-     */
-    override suspend fun find(query: NotificationDltMessageQuery): NotificationDltMessageAdminResult {
-        val messages = persistencePort.findByStatus(query.status, query.batchSize)
-            .map(NotificationDltMessageSummary::from)
-
-        return NotificationDltMessageAdminResult(messages)
-    }
 
     /**
      * 운영자가 원본 payload까지 확인할 수 있도록 DLT 메시지 상세를 조회한다.

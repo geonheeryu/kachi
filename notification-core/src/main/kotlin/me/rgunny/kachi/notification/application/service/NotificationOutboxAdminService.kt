@@ -4,8 +4,6 @@ import java.time.Clock
 import java.time.Instant
 import java.util.UUID
 import me.rgunny.kachi.notification.application.port.inbound.outbox.NotificationOutboxAdminUseCase
-import me.rgunny.kachi.notification.application.port.inbound.outbox.model.DeadNotificationOutboxQuery
-import me.rgunny.kachi.notification.application.port.inbound.outbox.model.NotificationOutboxAdminResult
 import me.rgunny.kachi.notification.application.port.inbound.outbox.model.NotificationOutboxSummary
 import me.rgunny.kachi.notification.application.port.inbound.outbox.model.RecoverNotificationOutboxCommand
 import me.rgunny.kachi.notification.application.port.inbound.outbox.model.RecoverNotificationOutboxResult
@@ -30,13 +28,6 @@ class NotificationOutboxAdminService(
     private val republishPersistencePort: NotificationRepublishPersistencePort,
     private val clock: Clock,
 ) : NotificationOutboxAdminUseCase {
-
-    override suspend fun findDead(query: DeadNotificationOutboxQuery): NotificationOutboxAdminResult {
-        val outboxes = outboxPersistencePort.findDead(query.batchSize)
-            .map(NotificationOutboxSummary::from)
-
-        return NotificationOutboxAdminResult(outboxes)
-    }
 
     /**
      * 발행에 실패해 끝난 outbox와 그 알림을 다시 발행할 상태로 되돌리는 함수.

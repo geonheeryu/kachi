@@ -61,8 +61,9 @@ abstract class AdminApiTestBase {
         return webTestClient.get()
             .uri { builder ->
                 builder.path(path)
-                parameters.forEach { (name, value) -> builder.queryParam(name, value) }
-                builder.build()
+                parameters.forEach { (name, _) -> builder.queryParam(name, "{value}") }
+                // 주소에서 공백으로 읽히는 `+`까지 인코딩하는 변수 치환
+                builder.build(*parameters.map { it.second }.toTypedArray())
             }
             .send(expected, adminToken())
     }

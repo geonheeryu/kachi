@@ -1,19 +1,21 @@
 package me.rgunny.kachi.notification.service.adapter.inbound.web.admin.response
 
-import me.rgunny.kachi.notification.application.port.inbound.outbox.model.NotificationOutboxAdminResult
+import me.rgunny.kachi.notification.application.port.inbound.outbox.model.NotificationOutboxSummary
 
 /**
- * Outbox 운영 목록 응답.
+ * 관리자가 찾은 outbox 한 페이지의 응답.
  *
- * 운영자가 실패 원인과 재시도 상태를 판단하는 데 필요한 메타데이터만 노출한다.
+ * @property nextCursor 다음 페이지를 요청할 때 `cursor`에 넣는 값(마지막 페이지면 null).
  */
 data class NotificationOutboxAdminListResponse(
     val outboxes: List<NotificationOutboxAdminResponse>,
+    val nextCursor: String?,
 ) {
     companion object {
-        fun from(result: NotificationOutboxAdminResult): NotificationOutboxAdminListResponse {
+        fun from(outboxes: List<NotificationOutboxSummary>, nextCursor: String?): NotificationOutboxAdminListResponse {
             return NotificationOutboxAdminListResponse(
-                outboxes = result.outboxes.map(NotificationOutboxAdminResponse::from)
+                outboxes = outboxes.map(NotificationOutboxAdminResponse::from),
+                nextCursor = nextCursor,
             )
         }
     }

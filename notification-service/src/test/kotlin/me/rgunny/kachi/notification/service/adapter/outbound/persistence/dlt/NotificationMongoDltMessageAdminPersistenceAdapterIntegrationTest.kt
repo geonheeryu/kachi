@@ -60,26 +60,6 @@ class NotificationMongoDltMessageAdminPersistenceAdapterIntegrationTest : Persis
     }
 
     @Test
-    @DisplayName("PENDING DLT 메시지를 실패 시각 최신순으로 조회한다")
-    fun findByStatus() = runBlocking {
-        val older = dltMessageDocument(originalOffset = 100, deadLetteredAt = NOW.minusSeconds(60))
-        val newer = dltMessageDocument(originalOffset = 101, deadLetteredAt = NOW)
-        val discarded = dltMessageDocument(
-            originalOffset = 102,
-            deadLetteredAt = NOW.plusSeconds(60),
-            status = NotificationDltMessageStatus.DISCARDED,
-            discardedAt = NOW.plusSeconds(70),
-            discardReason = "operator discard",
-        )
-        mongoTemplate.insertAll(listOf(older, newer, discarded)).collectList().block()
-
-        val result = adapter.findByStatus(NotificationDltMessageStatus.PENDING, batchSize = 10)
-
-        assertEquals(listOf(101L, 100L), result.map { it.originalOffset })
-        assertEquals(listOf(NotificationDltMessageStatus.PENDING, NotificationDltMessageStatus.PENDING), result.map { it.status })
-    }
-
-    @Test
     @DisplayName("DLT 메시지를 id로 조회한다")
     fun findById() = runBlocking {
         val document = dltMessageDocument(originalOffset = 100, deadLetteredAt = NOW)

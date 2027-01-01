@@ -47,10 +47,6 @@ class FakeOutboxPersistencePort(
         return storedById[outboxId]
     }
 
-    override suspend fun findDead(batchSize: Int): List<NotificationOutbox> {
-        return dead.take(batchSize)
-    }
-
     override suspend fun findOldestCreatedAt(statuses: Set<NotificationOutboxStatus>): Instant? {
         return storedById.values.filter { it.outboxStatus in statuses }.minOfOrNull { it.createdAt }
     }

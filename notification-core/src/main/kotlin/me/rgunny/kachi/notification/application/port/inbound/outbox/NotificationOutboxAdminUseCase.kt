@@ -1,8 +1,6 @@
 package me.rgunny.kachi.notification.application.port.inbound.outbox
 
 import java.util.UUID
-import me.rgunny.kachi.notification.application.port.inbound.outbox.model.DeadNotificationOutboxQuery
-import me.rgunny.kachi.notification.application.port.inbound.outbox.model.NotificationOutboxAdminResult
 import me.rgunny.kachi.notification.application.port.inbound.outbox.model.RecoverNotificationOutboxCommand
 import me.rgunny.kachi.notification.application.port.inbound.outbox.model.RecoverNotificationOutboxResult
 
@@ -10,8 +8,6 @@ import me.rgunny.kachi.notification.application.port.inbound.outbox.model.Recove
  * 발행을 끝내 실패한 dispatch outbox의 운영 use case.
  */
 interface NotificationOutboxAdminUseCase {
-
-    suspend fun findDead(query: DeadNotificationOutboxQuery): NotificationOutboxAdminResult
 
     /**
      * `DEAD` outbox를 `PENDING`으로, 그 알림을 `REQUESTED`로 되돌리고 [adminId]가 한 조작의 기록을 함께 저장하는 함수.

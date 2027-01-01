@@ -16,11 +16,6 @@ interface NotificationOutboxPersistencePort {
 
     suspend fun findById(outboxId: NotificationOutboxId): NotificationOutbox?
 
-    /**
-     * 자동 publish retry가 종료된 운영자 복구 대상 outbox 조회.
-     */
-    suspend fun findDead(batchSize: Int): List<NotificationOutbox>
-
     /** [statuses]의 행 가운데 가장 이른 생성 시각(그런 행이 없으면 null)을 찾는 함수. */
     suspend fun findOldestCreatedAt(statuses: Set<NotificationOutboxStatus>): Instant?
 
