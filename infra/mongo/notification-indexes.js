@@ -79,11 +79,11 @@ database.notification_outboxes.createIndex(
   }
 );
 
-// 가장 오래된 미발행 행 조회의 인덱스
+// 가장 오래된 미발행 행 조회와 관리자가 outbox를 최근 순으로 찾는 조회의 인덱스
 database.notification_outboxes.createIndex(
-  { outboxStatus: 1, createdAt: 1 },
+  { outboxStatus: 1, createdAt: 1, _id: 1 },
   {
-    name: "idx_notification_outboxes_status_created_at",
+    name: "idx_notification_outboxes_status_created_at_id",
     background: true
   }
 );
@@ -92,6 +92,25 @@ database.notification_outboxes.createIndex(
   { notificationId: 1 },
   {
     name: "idx_notification_outboxes_notification_id",
+    background: true
+  }
+);
+
+// 같은 원본 메시지를 한 번만 저장하는 인덱스
+database.notification_dlt_messages.createIndex(
+  { originalTopic: 1, originalPartition: 1, originalOffset: 1 },
+  {
+    name: "ux_notification_dlt_original_position",
+    unique: true,
+    background: true
+  }
+);
+
+// 관리자가 DLT 메시지를 최근 순으로 찾는 조회의 인덱스
+database.notification_dlt_messages.createIndex(
+  { status: 1, deadLetteredAt: -1, _id: -1 },
+  {
+    name: "idx_notification_dlt_status_dead_lettered_at_id",
     background: true
   }
 );

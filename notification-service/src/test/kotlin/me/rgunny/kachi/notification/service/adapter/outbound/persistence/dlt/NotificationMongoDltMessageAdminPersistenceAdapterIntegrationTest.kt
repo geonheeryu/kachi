@@ -1,7 +1,6 @@
 package me.rgunny.kachi.notification.service.adapter.outbound.persistence.dlt
 
 import java.time.Duration
-import java.time.Instant
 import java.util.UUID
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -25,6 +24,7 @@ import me.rgunny.kachi.notification.service.adapter.outbound.persistence.operati
 import me.rgunny.kachi.notification.service.adapter.outbound.persistence.operation.NotificationOperationDocumentMapper
 import me.rgunny.kachi.notification.service.fixture.NotificationServiceTestFixture.ADMIN_ID
 import me.rgunny.kachi.notification.service.fixture.NotificationServiceTestFixture.NOW
+import me.rgunny.kachi.notification.service.fixture.NotificationServiceTestFixture.dltMessageDocument
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
@@ -62,9 +62,9 @@ class NotificationMongoDltMessageAdminPersistenceAdapterIntegrationTest : Persis
     @Test
     @DisplayName("PENDING DLT 메시지를 실패 시각 최신순으로 조회한다")
     fun findByStatus() = runBlocking {
-        val older = document(originalOffset = 100, deadLetteredAt = NOW.minusSeconds(60))
-        val newer = document(originalOffset = 101, deadLetteredAt = NOW)
-        val discarded = document(
+        val older = dltMessageDocument(originalOffset = 100, deadLetteredAt = NOW.minusSeconds(60))
+        val newer = dltMessageDocument(originalOffset = 101, deadLetteredAt = NOW)
+        val discarded = dltMessageDocument(
             originalOffset = 102,
             deadLetteredAt = NOW.plusSeconds(60),
             status = NotificationDltMessageStatus.DISCARDED,
@@ -82,7 +82,7 @@ class NotificationMongoDltMessageAdminPersistenceAdapterIntegrationTest : Persis
     @Test
     @DisplayName("DLT 메시지를 id로 조회한다")
     fun findById() = runBlocking {
-        val document = document(originalOffset = 100, deadLetteredAt = NOW)
+        val document = dltMessageDocument(originalOffset = 100, deadLetteredAt = NOW)
         mongoTemplate.insert(document).block()
 
         val result = adapter.findById(NotificationDltMessageId.of(UUID.fromString(document.id)))
@@ -103,7 +103,7 @@ class NotificationMongoDltMessageAdminPersistenceAdapterIntegrationTest : Persis
     @Test
     @DisplayName("PENDING DLT 메시지를 DISCARDED로 조건부 갱신한다")
     fun discardIfPending() = runBlocking {
-        val document = document(originalOffset = 100, deadLetteredAt = NOW)
+        val document = dltMessageDocument(originalOffset = 100, deadLetteredAt = NOW)
         mongoTemplate.insert(document).block()
         val message = adapter.findById(NotificationDltMessageId.of(UUID.fromString(document.id)))
         assertNotNull(message)
@@ -120,7 +120,7 @@ class NotificationMongoDltMessageAdminPersistenceAdapterIntegrationTest : Persis
     @Test
     @DisplayName("PENDING 조건이 불일치하면 DLT 메시지를 폐기하지 않는다")
     fun discardIfPendingMismatch() = runBlocking {
-        val document = document(
+        val document = dltMessageDocument(
             originalOffset = 100,
             deadLetteredAt = NOW,
             status = NotificationDltMessageStatus.DISCARDED,
@@ -253,7 +253,7 @@ class NotificationMongoDltMessageAdminPersistenceAdapterIntegrationTest : Persis
     }
 
     private suspend fun savedPending(): NotificationDltMessage {
-        val document = document(originalOffset = 100, deadLetteredAt = NOW)
+        val document = dltMessageDocument(originalOffset = 100, deadLetteredAt = NOW)
         mongoTemplate.insert(document).block()
 
         return assertNotNull(adapter.findById(NotificationDltMessageId.of(UUID.fromString(document.id))))
@@ -261,39 +261,6 @@ class NotificationMongoDltMessageAdminPersistenceAdapterIntegrationTest : Persis
 
     private fun operationIds(): List<String> {
         return mongoTemplate.findAll(NotificationOperationDocument::class.java).map { it.id }.collectList().block().orEmpty()
-    }
-
-    private fun document(
-        originalOffset: Long,
-        deadLetteredAt: Instant,
-        status: NotificationDltMessageStatus = NotificationDltMessageStatus.PENDING,
-        discardedAt: Instant? = null,
-        discardReason: String? = null,
-        reprocessedAt: Instant? = null,
-        reprocessReason: String? = null,
-    ): NotificationDltMessageDocument {
-        return NotificationDltMessageDocument(
-            id = UUID.nameUUIDFromBytes("notification.dispatch:0:$originalOffset".toByteArray()).toString(),
-            originalTopic = "notification.dispatch",
-            originalPartition = 0,
-            originalOffset = originalOffset,
-            originalTimestamp = deadLetteredAt.minusSeconds(1),
-            dltTopic = "notification.dispatch.dlt",
-            dltPartition = 0,
-            dltOffset = originalOffset + 100,
-            consumerGroup = "notification-worker",
-            messageKey = "key-$originalOffset",
-            payload = """{"notificationId":"n$originalOffset"}""",
-            exceptionFqcn = "java.net.SocketTimeoutException",
-            exceptionMessage = "timeout",
-            deadLetteredAt = deadLetteredAt,
-            storedAt = deadLetteredAt.plusSeconds(1),
-            discardedAt = discardedAt,
-            discardReason = discardReason,
-            reprocessedAt = reprocessedAt,
-            reprocessReason = reprocessReason,
-            status = status.name,
-        )
     }
 
     private companion object {

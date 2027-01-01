@@ -19,8 +19,8 @@ import org.springframework.data.mongodb.core.mapping.Document
         unique = true
     ),
     CompoundIndex(
-        name = "idx_notification_dlt_status_dead_lettered_at",
-        def = "{'status': 1, 'deadLetteredAt': -1}"
+        name = "idx_notification_dlt_status_dead_lettered_at_id",
+        def = "{'status': 1, 'deadLetteredAt': -1, '_id': -1}"
     )
 )
 data class NotificationDltMessageDocument(
