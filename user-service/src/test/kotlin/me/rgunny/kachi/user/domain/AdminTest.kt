@@ -4,6 +4,7 @@ import me.rgunny.kachi.user.fixture.UserTestFixture
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
 import java.time.Duration
+import java.time.Instant
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
@@ -87,10 +88,40 @@ class AdminTest {
     @Test
     @DisplayName("거부 끝 시각은 시도 횟수를 다 쓴 관리자에게만 있다")
     fun requireLockOnlyAfterTenAttempts() {
-        assertEquals(10, Admin.restore(admin.id, loginId, hash, attemptCount = 10, lockedUntil = now).attemptCount)
-        assertFailsWith<IllegalArgumentException> { Admin.restore(admin.id, loginId, hash, attemptCount = 10, lockedUntil = null) }
-        assertFailsWith<IllegalArgumentException> { Admin.restore(admin.id, loginId, hash, attemptCount = 9, lockedUntil = now) }
-        assertFailsWith<IllegalArgumentException> { Admin.restore(admin.id, loginId, hash, attemptCount = 11, lockedUntil = now) }
+        assertEquals(10, restore(attemptCount = 10, lockedUntil = now).attemptCount)
+        assertFailsWith<IllegalArgumentException> { restore(attemptCount = 10, lockedUntil = null) }
+        assertFailsWith<IllegalArgumentException> { restore(attemptCount = 9, lockedUntil = now) }
+        assertFailsWith<IllegalArgumentException> { restore(attemptCount = 11, lockedUntil = now) }
+    }
+
+    @Test
+    @DisplayName("로그인 아이디나 비밀번호를 바꿀 때마다 버전이 1씩 오른다")
+    fun raiseVersionOnLoginChange() {
+        val loginIdChanged = admin.changeLogin(AdminLoginId.of("kachi-ops-2"), hash)
+        val passwordChanged = loginIdChanged.changeLogin(loginIdChanged.loginId, PasswordHash.of("{bcrypt}second"))
+
+        assertEquals(0, admin.loginVersion)
+        assertEquals(1, loginIdChanged.loginVersion)
+        assertEquals(2, passwordChanged.loginVersion)
+    }
+
+    @Test
+    @DisplayName("로그인 시도와 성공은 버전을 바꾸지 않는다")
+    fun keepVersionOnLogin() {
+        val changed = admin.changeLogin(loginId, PasswordHash.of("{bcrypt}second"))
+
+        assertEquals(1, changed.attempt(now).loginVersion)
+        assertEquals(1, changed.attempt(now).succeed().loginVersion)
+    }
+
+    @Test
+    @DisplayName("로그인 정보의 버전은 음수일 수 없다")
+    fun rejectNegativeVersion() {
+        assertFailsWith<IllegalArgumentException> { restore(loginVersion = -1) }
+    }
+
+    private fun restore(loginVersion: Int = 0, attemptCount: Int = 0, lockedUntil: Instant? = null): Admin {
+        return Admin.restore(admin.id, loginId, hash, loginVersion, attemptCount, lockedUntil)
     }
 
     private fun attempt(admin: Admin, times: Int): Admin {

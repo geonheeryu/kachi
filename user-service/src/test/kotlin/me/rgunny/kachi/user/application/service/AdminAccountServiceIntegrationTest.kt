@@ -100,6 +100,20 @@ class AdminAccountServiceIntegrationTest @Autowired constructor(
         assertEquals(true, passwordHashPort.matches(configuredPassword, admin().passwordHash))
     }
 
+    @Test
+    @DisplayName("서로 다른 설정으로 함께 바꿔도 버전이 두 번 오른다")
+    fun raiseVersionForEachConcurrentChange() {
+        val before = admin()
+
+        Executors.newFixedThreadPool(2).use { executor ->
+            executor.invokeAll(List(2) { index ->
+                Callable { sync(AdminLoginId.of("changed-admin-$index"), AdminPassword.of("changed-admin-password-$index")) }
+            }).forEach { it.get() }
+        }
+
+        assertEquals(before.loginVersion + 2, admin().loginVersion)
+    }
+
     private fun sync(loginId: AdminLoginId, password: AdminPassword) {
         adminAccountService.sync(SyncAdminAccountCommand(loginId, password))
     }
