@@ -8,6 +8,7 @@ data class NotificationServiceProperties(
     val request: Request,
     val dispatch: Dispatch,
     val outbox: Outbox,
+    val resend: Resend,
 ){
 
     data class Request(
@@ -54,5 +55,9 @@ data class NotificationServiceProperties(
         )
 
     }
+
+    data class Resend(
+        val publishInterval: Duration,
+    )
 
 }

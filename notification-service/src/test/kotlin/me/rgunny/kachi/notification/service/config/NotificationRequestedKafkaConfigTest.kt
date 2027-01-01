@@ -83,6 +83,7 @@ class NotificationRequestedKafkaConfigTest {
                 ),
                 scheduler = NotificationServiceProperties.Outbox.Scheduler(enabled = false),
             ),
+            resend = NotificationServiceProperties.Resend(publishInterval = Duration.ofSeconds(2)),
         )
     }
 

@@ -22,7 +22,7 @@
 - `OAuthLoginE2ETest`: 브라우저가 gateway로 하는 가입과 로그인, 채널 연결과 키워드 등록, 토큰 재발급, 로그아웃.
 - `ServiceTokenE2ETest`: 서비스 토큰이 없거나 허락되지 않은 호출의 거부.
 - `AdminApiAuthenticationE2ETest`: 관리자 토큰이 없는 운영 API 호출의 거부.
-- `NotificationResendE2ETest`: 도착한 알림의 운영자 재발송과, 이미 다시 보낸 횟수를 보지 못한 요청의 거부.
+- `NotificationResendE2ETest`: 도착한 알림의 운영자 재발송과, 이미 다시 보낸 횟수를 보지 못한 요청의 거부. 여러 건 재발송의 접수와 조작 기록, 같은 수신자에게 띄운 발행 시각.
 - `NotificationDatabaseE2ETest`: 알림용 MySQL 데이터베이스 둘과 서비스 계정 셋의 권한.
 - `RedisAccountE2ETest`: 서비스마다의 Redis 계정이 자기 key만 읽고 쓰는지.
 - `support/KachiCluster`, `KachiInfrastructure`, `KachiServiceContainer`: 인프라 컨테이너(MySQL, Redis, MongoDB, Kafka, Qdrant)와 서비스 컨테이너. 클러스터는 JVM 하나에 한 번 뜨고 모든 테스트 클래스가 공유한다.

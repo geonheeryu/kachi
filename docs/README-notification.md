@@ -30,6 +30,8 @@ kachi의 notification 컨텍스트를 한곳에서 읽는 문서다. 핵심만 �
 
 `notification.dispatch`는 수신자가 파티션 키라 한 수신자의 메시지는 발행된 순서대로 소비된다. 발행에 실패해 다시 시도한 알림은 뒤에 접수한 알림보다 늦게 발행될 수 있고, 수신자가 다른 알림 사이의 순서는 보장하지 않는다.
 
+여러 건 재발송은 수신자와 채널이 같은 알림의 발행을 2초씩 띄운다. 그래서 미뤄 둔 재발송은 같은 수신자에게 나중에 접수한 알림보다 늦게 나갈 수 있다.
+
 ---
 
 ## 2. 기술 스택
@@ -202,6 +204,7 @@ notification-service만 HTTP API를 갖는다. 경로 앞에 `/api/v1`이 붙는
 | GET | `/admin/notifications` | 관리자의 알림 검색. 조건은 표 아래에 있다 |
 | GET | `/admin/notifications/{notificationId}/histories` | 알림 한 건의 상태 전이 이력 |
 | POST | `/admin/notifications/{notificationId}/resend` | 원래 알림의 상태에 관계없이 같은 내용의 새 알림을 접수, `202`. 화면에서 본 횟수(`seenResendCount`)와 사유(`reason`, 500자까지)가 필수이고, 횟수가 저장된 값과 다르면 `409`와 저장된 횟수 |
+| POST | `/admin/notifications/resend` | 고른 알림을 100건까지 한 사유로 다시 접수. 알림마다의 결과를 `200`으로 돌려준다 |
 | GET | `/admin/notification-outboxes` | DEAD outbox 목록 |
 | POST | `/admin/notification-outboxes/{outboxId}/recover` | DEAD outbox와 그 알림을 다시 발행하도록 복구. 사유(`reason`, 500자까지)가 필수이고, 알림이 발송 중이거나 끝났으면 `409` |
 | GET | `/admin/notification-dlt-messages` | DLT 메시지 목록 |
@@ -224,7 +227,19 @@ notification-service만 HTTP API를 갖는다. 경로 앞에 `/api/v1`이 붙는
 
 `requestId`를 적으면 그 요청의 알림 한 건을 찾는다. 다른 값과 함께 적으면 `400`이고, 없으면 빈 목록이다.
 
-재발송이 `500`으로 끝나면 접수됐을 수도 있다. 같은 본문으로 다시 요청하면 되고, 이미 접수됐으면 `409`가 온다.
+알림 한 건의 재발송이 `500`으로 끝나면 접수됐을 수도 있다. 같은 본문으로 다시 요청하면 되고, 이미 접수됐으면 `409`가 온다.
+
+여러 건 재발송(`POST /admin/notifications/resend`)의 본문은 `targets`(알림마다 `notificationId`와 화면에서 본 횟수 `seenResendCount`)와 `reason`(500자까지)이다. 응답의 `results`는 고른 순서대로 알림마다 하나이고, `originalId`와 `outcome`을 담는다.
+
+| `outcome` | 뜻 | 함께 오는 값 |
+| --- | --- | --- |
+| `ACCEPTED` | 새 알림으로 접수함 | `notificationId`, `resendCount` |
+| `NOT_FOUND` | 고른 알림이 없음 | 없음 |
+| `COUNT_MISMATCH` | 다른 재발송이 먼저 접수됨 | `resendCount`(저장된 횟수) |
+| `UNKNOWN` | 접수됐는지 알 수 없음 | 없음 |
+| `NOT_ATTEMPTED` | 앞 알림이 `UNKNOWN`이라 시도하지 않음 | 없음 |
+
+`UNKNOWN`과 `NOT_ATTEMPTED`인 알림은 본 횟수를 그대로 두고 다시 요청한다. 응답을 받지 못했으면 같은 본문으로 다시 요청한다. 이미 접수된 알림은 `COUNT_MISMATCH`로 오고 나머지는 접수된다.
 
 ---
 

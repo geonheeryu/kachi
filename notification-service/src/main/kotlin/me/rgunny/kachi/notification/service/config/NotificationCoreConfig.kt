@@ -11,6 +11,7 @@ import me.rgunny.kachi.notification.application.port.inbound.outbox.MeasureNotif
 import me.rgunny.kachi.notification.application.port.inbound.outbox.NotificationOutboxAdminUseCase
 import me.rgunny.kachi.notification.application.port.inbound.received.ListReceivedNotificationsUseCase
 import me.rgunny.kachi.notification.application.port.inbound.request.RequestNotificationUseCase
+import me.rgunny.kachi.notification.application.port.inbound.resend.ResendNotificationsUseCase
 import me.rgunny.kachi.notification.application.port.inbound.search.SearchNotificationsUseCase
 import me.rgunny.kachi.notification.application.port.outbound.dlt.NotificationDltMessageAdminPersistencePort
 import me.rgunny.kachi.notification.application.port.outbound.idempotency.NotificationDeduplicationPort
@@ -38,6 +39,8 @@ import me.rgunny.kachi.notification.application.service.backlog.MeasureNotificat
 import me.rgunny.kachi.notification.application.service.outbox.MeasureNotificationOutboxBacklogService
 import me.rgunny.kachi.notification.application.service.operation.ListNotificationOperationsService
 import me.rgunny.kachi.notification.application.service.received.ListReceivedNotificationsService
+import me.rgunny.kachi.notification.application.service.resend.ResendNotificationsPolicy
+import me.rgunny.kachi.notification.application.service.resend.ResendNotificationsService
 import me.rgunny.kachi.notification.application.service.search.SearchNotificationsService
 import me.rgunny.kachi.notification.domain.retry.RetryPolicy
 import org.springframework.boot.context.properties.EnableConfigurationProperties
@@ -194,6 +197,26 @@ class NotificationCoreConfig {
             eventSerializer = eventSerializer,
             policy = requestNotificationPolicy,
             clock = clock,
+        )
+    }
+
+    @Bean
+    fun resendNotificationsPolicy(
+        properties: NotificationServiceProperties,
+    ): ResendNotificationsPolicy {
+        return ResendNotificationsPolicy(publishInterval = properties.resend.publishInterval)
+    }
+
+    @Bean
+    fun resendNotificationsUseCase(
+        notificationPersistencePort: NotificationPersistencePort,
+        resendNotificationUseCase: ResendNotificationUseCase,
+        resendNotificationsPolicy: ResendNotificationsPolicy,
+    ): ResendNotificationsUseCase {
+        return ResendNotificationsService(
+            notificationPersistencePort = notificationPersistencePort,
+            resendNotificationUseCase = resendNotificationUseCase,
+            policy = resendNotificationsPolicy,
         )
     }
 
