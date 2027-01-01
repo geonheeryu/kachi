@@ -22,7 +22,12 @@ interface ChannelBindingPersistencePort {
      */
     fun findAllActiveByUserIds(userIds: Set<UserId>): List<ActiveChannelBinding>
 
-    fun findByLinkTokenHash(linkTokenHash: LinkTokenHash): ChannelBinding?
+    fun findUserIdByLinkTokenHash(linkTokenHash: LinkTokenHash): UserId?
+
+    /**
+     * 트랜잭션이 끝날 때까지 바인딩의 lock을 잡고 먼저 커밋된 상태에서 [linkTokenHash]를 가진 바인딩을 돌려주는 조회 함수.
+     */
+    fun findByLinkTokenHashForUpdate(linkTokenHash: LinkTokenHash): ChannelBinding?
 
     fun save(binding: ChannelBinding): ChannelBinding
 

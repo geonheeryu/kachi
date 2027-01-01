@@ -207,6 +207,24 @@ class ChannelBindingCommandServiceTest {
         }
 
         @Test
+        @DisplayName("탈퇴했거나 없는 사용자의 토큰은 모르는 토큰과 같게 거부한다")
+        fun rejectTokenOfMissingUser() {
+            val token = LinkToken.issue(now, ttl)
+            val pending = ChannelBinding.createPending(userId, SubscriptionChannel.TELEGRAM, token, now)
+
+            listOf(mapOf(userId to user(userId, UserStatus.DELETED)), emptyMap()).forEach { users ->
+                val port = FakeChannelBindingPersistencePort(listOf(pending))
+                val service = service(port, users)
+
+                assertFailsWith<LinkTokenInvalidException> {
+                    service.complete(CompleteTelegramLinkCommand(token.value, "987654321"))
+                }
+
+                assertTrue(port.savedBindings.isEmpty())
+            }
+        }
+
+        @Test
         @DisplayName("chat id가 숫자가 아니면 거부한다")
         fun rejectInvalidChatId() {
             val token = LinkToken.issue(now, ttl)
@@ -245,6 +263,21 @@ class ChannelBindingCommandServiceTest {
 
             assertFailsWith<ChannelBindingNotFoundException> {
                 service.revoke(RevokeChannelBindingCommand(userId, SubscriptionChannel.SLACK))
+            }
+        }
+
+        @Test
+        @DisplayName("탈퇴했거나 없는 사용자의 해지는 바인딩이 없다고 답한다")
+        fun rejectMissingUser() {
+            listOf(mapOf(userId to user(userId, UserStatus.DELETED)), emptyMap()).forEach { users ->
+                val port = FakeChannelBindingPersistencePort(listOf(activeBinding(userId, SubscriptionChannel.SLACK)))
+                val service = service(port, users)
+
+                assertFailsWith<ChannelBindingNotFoundException> {
+                    service.revoke(RevokeChannelBindingCommand(userId, SubscriptionChannel.SLACK))
+                }
+
+                assertTrue(port.savedBindings.isEmpty())
             }
         }
 

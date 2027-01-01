@@ -1,8 +1,10 @@
 package me.rgunny.kachi.user.application.service
 
 import me.rgunny.kachi.user.application.exception.ChannelBindingNotFoundException
+import me.rgunny.kachi.user.application.exception.InactiveUserException
 import me.rgunny.kachi.user.application.exception.InvalidChannelAddressException
 import me.rgunny.kachi.user.application.exception.LinkTokenInvalidException
+import me.rgunny.kachi.user.application.exception.UserNotFoundException
 import me.rgunny.kachi.user.application.port.inbound.binding.CompleteTelegramLinkUseCase
 import me.rgunny.kachi.user.application.port.inbound.binding.IssueTelegramLinkUseCase
 import me.rgunny.kachi.user.application.port.inbound.binding.RegisterWebhookBindingUseCase
@@ -73,8 +75,17 @@ class ChannelBindingCommandService(
     }
 
     override fun complete(command: CompleteTelegramLinkCommand) {
-        // 없는 토큰과 만료된 토큰을 같은 예외로 응답해 토큰 존재 여부를 밖에서 알 수 없게 한다.
-        val binding = channelBindingPersistencePort.findByLinkTokenHash(LinkTokenHash.of(command.token))
+        // 토큰 존재 여부가 드러나지 않게 없는 토큰, 만료된 토큰, 활성이 아닌 사용자를 모두 같은 예외로 응답
+        val tokenHash = LinkTokenHash.of(command.token)
+        val userId = channelBindingPersistencePort.findUserIdByLinkTokenHash(tokenHash)
+            ?: throw LinkTokenInvalidException()
+
+        if (!lockActiveUser(userId)) {
+            throw LinkTokenInvalidException()
+        }
+
+        // lock을 기다리는 동안 해지되거나 다시 발급된 토큰의 거부
+        val binding = channelBindingPersistencePort.findByLinkTokenHashForUpdate(tokenHash)
             ?: throw LinkTokenInvalidException()
         val now = Instant.now(clock)
 
@@ -88,10 +99,25 @@ class ChannelBindingCommandService(
     }
 
     override fun revoke(command: RevokeChannelBindingCommand) {
+        if (!lockActiveUser(command.userId)) {
+            throw ChannelBindingNotFoundException(command.userId, command.channel)
+        }
+
         val binding = channelBindingPersistencePort.findByUserIdAndChannel(command.userId, command.channel)
             ?: throw ChannelBindingNotFoundException(command.userId, command.channel)
 
         channelBindingPersistencePort.save(binding.revoke(Instant.now(clock)))
+    }
+
+    private fun lockActiveUser(userId: UserId): Boolean {
+        return try {
+            activeUserValidator.getForUpdate(userId)
+            true
+        } catch (_: UserNotFoundException) {
+            false
+        } catch (_: InactiveUserException) {
+            false
+        }
     }
 
     private fun address(channel: SubscriptionChannel, raw: String): ChannelAddress {

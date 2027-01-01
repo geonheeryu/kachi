@@ -63,9 +63,10 @@ class ChannelBindingPersistenceAdapterIntegrationTest : PersistenceAdapterIntegr
             channelBindingPersistenceAdapter.save(pending)
             flushAndClear()
 
-            val found = channelBindingPersistenceAdapter.findByLinkTokenHash(token.hash())
+            val found = channelBindingPersistenceAdapter.findByLinkTokenHashForUpdate(token.hash())
 
             assertNotNull(found)
+            assertEquals(pending.userId, channelBindingPersistenceAdapter.findUserIdByLinkTokenHash(token.hash()))
             assertEquals(pending.id, found.id)
             assertEquals(token.expiresAt, found.linkTokenExpiresAt)
             assertNull(found.address)
