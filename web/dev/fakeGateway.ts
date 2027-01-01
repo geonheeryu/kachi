@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { Plugin } from 'vite'
-import type { Channel, ChannelBinding, Me, Subscription } from '../src/api/types'
+import type { Channel, ChannelBinding, Me, ReceivedNotification, Subscription } from '../src/api/types'
 
 const SESSION_COOKIE = 'fake-session'
 const CSRF_HEADER = 'X-CSRF-TOKEN'
@@ -16,6 +16,7 @@ interface FakeSession {
   csrfToken: string
   bindings: ChannelBinding[]
   subscriptions: Subscription[]
+  received: ReceivedNotification[]
 }
 
 /** 응답으로 내보낼 오류. */
@@ -30,11 +31,7 @@ class FakeError extends Error {
   }
 }
 
-/**
- * gateway 없이 화면을 띄우는 개발 서버용 가짜 gateway.
- *
- * gateway와 user-service의 응답 형식과 오류 코드를 따르고, 데이터는 메모리에만 둔다.
- */
+/** gateway 없이 화면을 띄우는 개발 서버용 가짜 gateway. */
 export function fakeGateway(): Plugin {
   const sessions = new Map<string, FakeSession>()
 
@@ -109,7 +106,7 @@ function route(
   path: string,
   body: Record<string, unknown>,
 ): { status: number; data?: unknown } {
-  const [, resource, id] = /^\/api\/v1\/me(?:\/(keywords|channel-bindings)(?:\/([^/]+))?)?$/.exec(path) ?? []
+  const [, resource, id] = /^\/api\/v1\/me(?:\/(keywords|channel-bindings|notifications)(?:\/([^/]+))?)?$/.exec(path) ?? []
 
   switch (`${method} ${resource ?? 'me'}${id === undefined ? '' : '/id'}`) {
     case 'GET me':
@@ -133,6 +130,8 @@ function route(
     case 'DELETE channel-bindings/id':
       revoke(session, id as Channel)
       return { status: 204 }
+    case 'GET notifications':
+      return { status: 200, data: { notifications: session.received, nextCursor: null } }
   }
   if (path === '/csrf') {
     return { status: 200, data: { headerName: CSRF_HEADER, token: session.csrfToken } }
@@ -166,7 +165,19 @@ function register(session: FakeSession, body: Record<string, unknown>): Subscrip
     disabledAt: null,
   }
   session.subscriptions.push(subscription)
+  session.received.unshift(...channels.map((channel) => summaryOf(subscription, channel)))
   return subscription
+}
+
+/** 등록한 키워드의 첫 요약이 [channel]로 간 것처럼 만든 알림을 돌려주는 함수. */
+function summaryOf(subscription: Subscription, channel: Channel): ReceivedNotification {
+  return {
+    notificationId: randomUUID(),
+    channel,
+    keywords: [subscription.canonicalKey],
+    message: `[${subscription.name}] ${subscription.name} 소식\n\n${subscription.name}의 요약입니다.\n\n감성 중립 · 기사 3건`,
+    requestedAt: new Date().toISOString(),
+  }
 }
 
 function update(session: FakeSession, subscription: Subscription, body: Record<string, unknown>): Subscription {
@@ -240,6 +251,7 @@ function newSession(provider: string): FakeSession {
     csrfToken: randomUUID(),
     bindings: [],
     subscriptions: [],
+    received: [],
   }
 }
 

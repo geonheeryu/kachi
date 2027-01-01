@@ -198,6 +198,9 @@ test('화면 크기가 휴대폰이어도 가로로 넘치지 않는다', async 
   await register(page, '가'.repeat(100))
   await expect(page.getByRole('switch')).toBeVisible()
   await expectNoOverflow(page)
+  await page.goto('/received')
+  await page.getByRole('listitem').getByRole('button').click()
+  await expectNoOverflow(page)
 })
 
 test('다른 창에서 채널을 끊은 뒤 등록하면 채널을 다시 받고 입력을 남긴다', async ({ page, context }) => {
@@ -300,6 +303,67 @@ test('요청이 끝날 때까지 그 키워드의 다른 조작을 막는다', a
   await expect(channels.getByRole('checkbox', { name: 'Discord' })).not.toBeChecked()
 })
 
+test('받은 요약의 제목을 눌러 내용을 읽고 접는다', async ({ page }) => {
+  await login(page)
+  await page.goto('/channels')
+  await connect(page, 'Slack', SLACK_URL)
+  await connect(page, 'Discord', DISCORD_URL)
+  await page.goto('/')
+  await register(page, '환율')
+  await expect(page.getByRole('heading', { name: '환율' })).toBeVisible()
+
+  await page.getByRole('link', { name: '받은 요약' }).click()
+  const items = page.getByRole('listitem')
+  await expect(items).toHaveCount(2)
+  const slack = items.filter({ hasText: 'Slack' })
+  const title = slack.getByRole('button', { name: '[환율] 환율 소식' })
+  await expect(title).toHaveAttribute('aria-expanded', 'false')
+  await expect(slack.getByText('환율의 요약입니다.')).toBeHidden()
+
+  await title.click()
+  await expect(slack.getByText('환율의 요약입니다.')).toBeVisible()
+  await expect(items.filter({ hasText: 'Discord' }).getByText('환율의 요약입니다.')).toBeHidden()
+
+  await title.click()
+  await expect(slack.getByText('환율의 요약입니다.')).toBeHidden()
+})
+
+test('받은 요약이 없으면 알린다', async ({ page }) => {
+  await login(page)
+
+  await page.getByRole('link', { name: '받은 요약' }).click()
+
+  await expect(page.getByText('받은 요약이 없습니다')).toBeVisible()
+  await expect(page.getByRole('button', { name: '더 보기' })).toHaveCount(0)
+})
+
+test('더 보기에 실패하면 읽던 목록을 두고 알리고 다시 누르면 이어서 읽는다', async ({ page }) => {
+  await login(page)
+  let lastPageStatus = 400
+  await page.route(
+    (url) => url.pathname === '/api/v1/me/notifications',
+    async (route) => {
+      const params = new URL(route.request().url()).searchParams
+      const cursor = params.get('cursor')
+      if (params.get('size') !== '20') return route.fulfill({ status: 400 })
+      if (cursor === null) return route.fulfill({ json: received('최근 소식', 'next+page/1') })
+      if (lastPageStatus !== 200 || cursor !== 'next+page/1') return route.fulfill({ status: lastPageStatus })
+      return route.fulfill({ json: received('지난 소식', null) })
+    },
+  )
+  await page.getByRole('link', { name: '받은 요약' }).click()
+
+  await page.getByRole('button', { name: '더 보기' }).click()
+  await expect(page.getByRole('alert')).toContainText('다시 시도해 주세요')
+  await expect(page.getByRole('heading', { name: '최근 소식' })).toBeVisible()
+  lastPageStatus = 200
+  await page.getByRole('button', { name: '더 보기' }).click()
+
+  await expect(page.getByRole('listitem')).toHaveText([/최근 소식/, /지난 소식/])
+  await expect(page.getByRole('alert')).toHaveCount(0)
+  await expect(page.getByRole('button', { name: '더 보기' })).toHaveCount(0)
+})
+
 test('형식이 다른 webhook 주소는 연결하지 않는다', async ({ page }) => {
   await login(page)
   await page.goto('/channels')
@@ -395,6 +459,18 @@ async function register(page: Page, name: string): Promise<void> {
 async function removeKeyword(page: Page, name: string): Promise<void> {
   await page.getByRole('button', { name: `${name} 삭제` }).click()
   await page.getByRole('button', { name: '삭제하기' }).click()
+}
+
+/** 알림 한 건이 담긴 받은 알림 응답을 만드는 함수. */
+function received(message: string, nextCursor: string | null) {
+  const notification = {
+    notificationId: message,
+    channel: 'SLACK',
+    keywords: ['환율'],
+    message,
+    requestedAt: '2026-07-13T00:00:00Z',
+  }
+  return { success: true, data: { notifications: [notification], nextCursor }, error: null }
 }
 
 async function expectNoOverflow(page: Page): Promise<void> {
