@@ -115,6 +115,13 @@ class ServiceEnvironmentTest(unittest.TestCase):
         self.assertLessEqual({"SPRING_PROFILES_ACTIVE", "REDIS_PORT"}, received)
         self.assertEqual("Not passed to ai-service, remove from the env file or list in scripts/env-keys.txt: SPRING_MONGODB_URI UNLISTED_SECRET\n", self.stderr)
 
+    def test_passes_the_telegram_switch_of_the_file_to_the_worker(self):
+        (self.root / ".env.local").write_text("KACHI_NOTIFICATION_SENDER_TELEGRAM_ENABLED=false\n", encoding="utf-8")
+
+        received = self.received("notification-worker", {"NOTIFICATION_WORKER_REDIS_PASSWORD": "value"})
+
+        self.assertIn("KACHI_NOTIFICATION_SENDER_TELEGRAM_ENABLED", received)
+
     def test_does_not_start_without_the_key_list(self):
         (self.root / "scripts/env-keys.txt").unlink()
 
