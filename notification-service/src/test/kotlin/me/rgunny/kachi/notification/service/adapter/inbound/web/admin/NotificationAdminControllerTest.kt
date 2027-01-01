@@ -1,14 +1,10 @@
 package me.rgunny.kachi.notification.service.adapter.inbound.web.admin
 
 import kotlinx.coroutines.runBlocking
-import me.rgunny.kachi.notification.application.port.inbound.admin.model.NotificationAdminResult
 import me.rgunny.kachi.notification.application.port.inbound.admin.model.NotificationHistoryQuery
 import me.rgunny.kachi.notification.application.port.inbound.admin.model.NotificationHistoryResult
 import me.rgunny.kachi.notification.application.port.inbound.admin.model.NotificationHistorySummary
-import me.rgunny.kachi.notification.application.port.inbound.admin.model.NotificationSummary
-import me.rgunny.kachi.notification.application.port.inbound.admin.model.UnresolvedNotificationQuery
 import me.rgunny.kachi.notification.application.port.inbound.admin.NotificationAdminUseCase
-import me.rgunny.kachi.notification.domain.NotificationChannel
 import me.rgunny.kachi.notification.domain.NotificationHistoryId
 import me.rgunny.kachi.notification.domain.NotificationId
 import me.rgunny.kachi.notification.domain.NotificationStatus
@@ -23,20 +19,6 @@ class NotificationAdminControllerTest {
 
     private val useCase = CapturingNotificationAdminUseCase()
     private val controller = NotificationAdminController(useCase)
-
-    @Test
-    @DisplayName("운영자가 확인할 알림의 목록을 조회한다")
-    fun findUnresolved() = runBlocking {
-        val response = controller.findUnresolved(limit = 20)
-
-        assertEquals(20, useCase.lastUnresolvedQuery?.batchSize)
-        val body = assertNotNull(response.body)
-        val data = assertNotNull(body.data)
-        assertEquals(true, body.success)
-        assertEquals(1, data.notifications.size)
-        assertEquals(NotificationStatus.DEAD.name, data.notifications.single().status)
-        assertEquals(2, data.notifications.single().resendCount)
-    }
 
     @Test
     @DisplayName("notification 상태 전이 history를 조회한다")
@@ -55,15 +37,8 @@ class NotificationAdminControllerTest {
     private class CapturingNotificationAdminUseCase : NotificationAdminUseCase {
         val now: Instant = Instant.parse("2026-07-13T00:00:00Z")
         val notificationId: NotificationId = NotificationId.newId()
-        var lastUnresolvedQuery: UnresolvedNotificationQuery? = null
-            private set
         var lastHistoryQuery: NotificationHistoryQuery? = null
             private set
-
-        override suspend fun findUnresolved(query: UnresolvedNotificationQuery): NotificationAdminResult {
-            lastUnresolvedQuery = query
-            return NotificationAdminResult(listOf(notificationSummary(NotificationStatus.DEAD)))
-        }
 
         override suspend fun findHistories(query: NotificationHistoryQuery): NotificationHistoryResult {
             lastHistoryQuery = query
@@ -78,23 +53,6 @@ class NotificationAdminControllerTest {
                         createdAt = now,
                     )
                 )
-            )
-        }
-
-        private fun notificationSummary(status: NotificationStatus): NotificationSummary {
-            return NotificationSummary(
-                notificationId = notificationId,
-                requestId = "request-1",
-                requester = "collector-service",
-                channel = NotificationChannel.SLACK,
-                recipientId = "user-1",
-                status = status,
-                failureReason = "invalid recipient",
-                dispatchAttempts = 3,
-                resendCount = 2,
-                requestedAt = now.minusSeconds(300),
-                updatedAt = now,
-                lastTransitionAt = now,
             )
         }
     }

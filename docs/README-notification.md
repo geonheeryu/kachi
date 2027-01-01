@@ -199,7 +199,7 @@ notification-service만 HTTP API를 갖는다. 경로 앞에 `/api/v1`이 붙는
 | --- | --- | --- |
 | POST | `/notifications` | 알림 요청 접수. `requestId`로 멱등, `202`. 같은 요청을 저장하는 중이면 `409` |
 | GET | `/me/notifications` | 로그인한 사용자가 받은 알림. 최근에 접수한 순이고 `size`(기본 20, 100까지)와 `cursor`(앞 응답의 `nextCursor`)로 나눠 읽는다 |
-| GET | `/admin/notifications` | 운영자가 확인할 알림(`DEAD`, `OUTCOME_UNKNOWN`) 목록. 다시 보낸 알림은 빠진다 |
+| GET | `/admin/notifications` | 관리자의 알림 검색. 조건은 표 아래에 있다 |
 | GET | `/admin/notifications/{notificationId}/histories` | 알림 한 건의 상태 전이 이력 |
 | POST | `/admin/notifications/{notificationId}/resend` | 원래 알림의 상태에 관계없이 같은 내용의 새 알림을 접수, `202`. 화면에서 본 횟수(`seenResendCount`)와 사유(`reason`, 500자까지)가 필수이고, 횟수가 저장된 값과 다르면 `409`와 저장된 횟수 |
 | GET | `/admin/notification-outboxes` | DEAD outbox 목록 |
@@ -208,6 +208,21 @@ notification-service만 HTTP API를 갖는다. 경로 앞에 `/api/v1`이 붙는
 | GET | `/admin/notification-dlt-messages/{messageId}` | DLT 메시지 상세 |
 | POST | `/admin/notification-dlt-messages/{messageId}/discard` | DLT 메시지 폐기. 사유(`reason`, 500자까지)가 필수이고, 이미 처리한 메시지면 `409` |
 | GET | `/admin/notification-operations` | 재발송, outbox 복구, DLT 폐기의 기록. 최근 순이고, 기간(`from` 포함, `until` 제외)은 필수, 종류(`type`)는 선택이며 `size`(기본 20, 100까지)와 `cursor`(앞 응답의 `nextCursor`)로 나눠 읽는다 |
+
+`GET /admin/notifications`는 최근에 접수한 순으로 나눠 돌려준다. 빠진 조건은 거르지 않고, 값이 빈 조건은 `400`이다.
+
+| 이름 | 뜻 | 빠졌을 때 |
+| --- | --- | --- |
+| `from`, `until` | 접수 시각의 기간(`from` 포함, `until` 제외) | `400` |
+| `status` | 상태. 여러 번 적을 수 있다 | 모든 상태 |
+| `channel` | 발송 채널 하나 | 모든 채널 |
+| `recipientId` | 수신자 하나 | 모든 수신자 |
+| `failureReason` | 실패 사유에 든 글자, 200자까지. 대소문자를 구분한다 | 사유로 거르지 않음 |
+| `excludeResent` | 이미 다시 보낸 알림을 뺄지 | `false` |
+| `cursor` | 앞 응답의 `nextCursor` | 첫 페이지 |
+| `size` | 한 번에 읽는 건수, 100까지 | `20` |
+
+`requestId`를 적으면 그 요청의 알림 한 건을 찾는다. 다른 값과 함께 적으면 `400`이고, 없으면 빈 목록이다.
 
 재발송이 `500`으로 끝나면 접수됐을 수도 있다. 같은 본문으로 다시 요청하면 되고, 이미 접수됐으면 `409`가 온다.
 
@@ -222,16 +237,14 @@ notification-service만 HTTP API를 갖는다. 경로 앞에 `/api/v1`이 붙는
 | P1 | 회수 전 재전달 시 `RETRY_WAIT` 잔류 가능성 | worker가 claim 뒤 죽고 회수 전에 같은 메시지가 재전달되면 소비 선점이 남아 중복으로 ack된다 | 재현 테스트를 먼저 쓰고, `RETRY_WAIT`를 다시 투입하는 경로를 둔다 |
 | P2 | 발송 재시도 간격 | 고정 1초 간격 3회, 같은 토픽에서 제자리 재시도 | 재시도 전용 토픽 분리, `Retry-After`와 jitter 반영 |
 | P2 | 복구 순간의 트래픽 제어 | vendor별 호출 차단, 동시 호출 제한, 재시도 총량 제한이 없다 | vendor별 서킷 브레이커와 동시 호출 제한부터 적용한다 |
-| P2 | 목록 조회 페이징 | `limit`만 받고 조건도 상태 하나뿐이다 | 아래 |
+| P2 | 발송 DLT와 알림 outbox 목록의 페이징 | `limit`만 받고 기간으로 거를 수 없다. outbox 목록은 상태로도 거를 수 없다 | 아래 |
 | P2 | 조회 캐싱 | 모든 조회가 매번 MongoDB를 읽는다 | 아래 |
 | P2 | DB 읽기·쓰기 분리 | 모든 읽기와 쓰기가 primary 하나로 간다 | 아래 |
 | P2 | 성능 수치 없음 | 부하 테스트와 SLO가 없다 | fan-out 지연, relay 처리량, 접수~발송 지연의 기준선을 측정한다 |
 
-### 목록 조회 페이징
+### 발송 DLT와 알림 outbox 목록의 페이징
 
-운영 목록에 할 일이다.
-
-offset이 아니라 커서로 넘긴다. 만든 뒤 바뀌지 않는 `requestedAt`과 `_id`를 묶은 커서를 쓰면 뒤쪽 구간에서도 읽는 양이 일정하고, 조회 도중 새 알림이 들어와도 겹치지 않는다. 운영 목록에 수신자·채널·기간 조건을 추가한다.
+두 목록을 상태와 기간으로 거르고, offset이 아니라 커서로 넘긴다. 만든 뒤 바뀌지 않는 시각과 `_id`를 묶은 커서를 쓰면 뒤쪽 구간에서도 읽는 양이 일정하고, 조회 도중 새 항목이 들어와도 겹치지 않는다.
 
 ### DB 읽기·쓰기 분리
 

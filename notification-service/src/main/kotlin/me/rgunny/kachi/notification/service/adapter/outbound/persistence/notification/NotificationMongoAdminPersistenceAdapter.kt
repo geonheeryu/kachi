@@ -2,13 +2,8 @@ package me.rgunny.kachi.notification.service.adapter.outbound.persistence.notifi
 
 import kotlinx.coroutines.reactor.awaitSingle
 import me.rgunny.kachi.notification.application.port.outbound.notification.NotificationAdminPersistencePort
-import me.rgunny.kachi.notification.domain.Notification
 import me.rgunny.kachi.notification.domain.NotificationHistory
 import me.rgunny.kachi.notification.domain.NotificationId
-import me.rgunny.kachi.notification.domain.NotificationStatus
-import me.rgunny.kachi.notification.service.adapter.outbound.persistence.notification.NotificationDocument
-import me.rgunny.kachi.notification.service.adapter.outbound.persistence.notification.NotificationDocumentMapper
-import me.rgunny.kachi.notification.service.adapter.outbound.persistence.notification.NotificationHistoryDocument
 import org.springframework.data.domain.Sort
 import org.springframework.data.mongodb.core.ReactiveMongoTemplate
 import org.springframework.data.mongodb.core.query.Criteria
@@ -16,23 +11,13 @@ import org.springframework.data.mongodb.core.query.Query
 import org.springframework.stereotype.Repository
 
 /**
- * 운영자가 확인할 알림과 상태 전이 history의 운영 조회 MongoDB 구현.
+ * 알림의 상태 전이 history를 읽는 운영 조회 MongoDB 구현.
  */
 @Repository
 class NotificationMongoAdminPersistenceAdapter(
     private val mongoTemplate: ReactiveMongoTemplate,
     private val notificationMapper: NotificationDocumentMapper,
 ) : NotificationAdminPersistencePort {
-
-    override suspend fun findUnresolved(batchSize: Int): List<Notification> {
-        return mongoTemplate.find(
-            unresolvedQuery(batchSize),
-            NotificationDocument::class.java,
-        )
-            .map(notificationMapper::toDomain)
-            .collectList()
-            .awaitSingle()
-    }
 
     override suspend fun findHistories(
         notificationId: NotificationId,
@@ -53,12 +38,4 @@ class NotificationMongoAdminPersistenceAdapter(
         const val FIELD_NOTIFICATION_ID = "notificationId"
         const val FIELD_CREATED_AT = "createdAt"
     }
-}
-
-private val UNRESOLVED_STATUSES = listOf(NotificationStatus.DEAD.name, NotificationStatus.OUTCOME_UNKNOWN.name)
-
-internal fun unresolvedQuery(batchSize: Int): Query {
-    return Query.query(Criteria.where("status").`in`(UNRESOLVED_STATUSES).and("resendCount").`is`(0))
-        .with(Sort.by(Sort.Direction.DESC, "updatedAt"))
-        .limit(batchSize)
 }
