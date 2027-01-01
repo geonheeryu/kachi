@@ -17,7 +17,11 @@ import org.springframework.context.annotation.Import
 // 아무도 듣지 않는 포트(1번)
 @SpringBootTest(
     webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
-    properties = ["kachi.gateway.user-service-url=http://127.0.0.1:1", "kachi.gateway.service-token=t"]
+    properties = [
+        "kachi.gateway.user-service-url=http://127.0.0.1:1",
+        "kachi.gateway.notification-service-url=http://127.0.0.1:1",
+        "kachi.gateway.service-token=t"
+    ]
 )
 @Import(RedisTestContainersConfig::class)
 class UserServiceDownIntegrationTest {

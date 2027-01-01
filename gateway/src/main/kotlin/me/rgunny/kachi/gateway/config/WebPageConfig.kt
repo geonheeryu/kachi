@@ -39,6 +39,6 @@ class WebPageConfig : WebMvcConfigurer {
     }
 
     private companion object {
-        val PAGE_PATHS = listOf("/", "/login", "/channels", "/me")
+        val PAGE_PATHS = listOf("/", "/login", "/channels", "/received", "/me")
     }
 }

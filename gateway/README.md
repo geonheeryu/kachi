@@ -17,7 +17,7 @@
 
 | 경로 | 하는 일 |
 | --- | --- |
-| `GET /`, `/login`, `/channels`, `/me` | [web](../web/README.md)의 화면을 줌 |
+| `GET /`, `/login`, `/channels`, `/received`, `/me` | [web](../web/README.md)의 화면을 줌 |
 | `GET /assets/**`, `/favicon.svg` | 화면이 쓰는 파일을 줌 |
 | `GET /login/callback` | 로그인 코드를 토큰으로 바꾸고 세션을 만듦 |
 | `GET /csrf` | 쓰기 요청에 넣을 CSRF token의 header 이름과 값을 줌 |
@@ -34,6 +34,7 @@
 | `/api/v1/me/keywords/{id}` | PATCH, DELETE | user-service |
 | `/api/v1/me/channel-bindings` | GET | user-service |
 | `/api/v1/me/channel-bindings/{SLACK, DISCORD}` | PUT, DELETE | user-service |
+| `/api/v1/me/notifications` | GET | notification-service |
 | `/oauth2/authorization/{google, kakao, naver}` | GET | user-service |
 | `/login/oauth2/code/{google, kakao, naver}` | GET | user-service |
 
@@ -58,6 +59,7 @@ access token이 끝나기 전에 refresh token으로 새 토큰을 받아 세션
 | 키 | 뜻 |
 | --- | --- |
 | `kachi.gateway.user-service-url` | 경로가 없는 user-service의 주소. `KACHI_USER_SERVICE_BASE_URL`로 넣고, local 프로파일의 기본값은 `http://localhost:8080` |
+| `kachi.gateway.notification-service-url` | 경로가 없는 notification-service의 주소. `KACHI_NOTIFICATION_SERVICE_BASE_URL`로 넣고, local 프로파일의 기본값은 `http://localhost:8084` |
 | `kachi.gateway.service-token` | user-service의 internal 인증 API를 부르는 서비스 토큰. `KACHI_SERVICE_TOKEN_GATEWAY`로 넣고, 비어 있으면 기동하지 않는다 |
 | `spring.data.redis.*` | 세션을 저장하는 Redis의 접속 정보. local 프로파일은 계정 `gateway`의 비밀번호를 `GATEWAY_REDIS_PASSWORD`로 넣는다 |
 | `spring.data.redis.connect-timeout`, `spring.data.redis.timeout` | Redis에 연결하고 답을 기다리는 제한 시간 |
@@ -77,4 +79,4 @@ access token이 끝나기 전에 refresh token으로 새 토큰을 받아 세션
 ./scripts/app.sh gateway start
 ```
 
-user-service에 필요한 것은 [user-service README](../user-service/README.md)에 있다.
+user-service에 필요한 것은 [user-service README](../user-service/README.md)에 있다. 받은 알림을 조회하려면 [notification-service](../docs/README-notification.md)도 띄운다.

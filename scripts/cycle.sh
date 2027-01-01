@@ -43,7 +43,6 @@ PROMETHEUS_URL="http://localhost:9094"
 GRAFANA_URL="http://localhost:3000"
 
 # user-service 다음에 띄우는 서비스.
-# gateway·collector·ai·routing·worker는 user-service를 호출하고, story-service와 notification-service는 호출하지 않는다.
 FOLLOWERS=(gateway collector-service story-service ai-service notification-routing notification-service notification-worker)
 
 usage() {

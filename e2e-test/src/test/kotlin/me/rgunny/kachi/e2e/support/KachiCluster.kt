@@ -88,18 +88,6 @@ class KachiCluster private constructor() : AutoCloseable {
         userService.start()
 
         val userServiceUrl = userService.urlInNetwork
-        gateway = service(
-            module = "gateway",
-            port = 8088,
-            environment = commonEnvironment() + mapOf(
-                "GATEWAY_REDIS_PASSWORD" to KachiInfrastructure.GATEWAY_REDIS_PASSWORD,
-                "KACHI_USER_SERVICE_BASE_URL" to userServiceUrl,
-                "KACHI_SERVICE_TOKEN_GATEWAY" to serviceTokens.gateway,
-                // 컨테이너 밖에서 오는 health 확인을 받는 주소
-                "MANAGEMENT_SERVER_ADDRESS" to "0.0.0.0"
-            ),
-            managementPort = 8089
-        )
         collector = service(
             module = "collector-service",
             port = 8082,
@@ -166,6 +154,19 @@ class KachiCluster private constructor() : AutoCloseable {
                     "KACHI_USER_SERVICE_BASE_URL" to userServiceUrl,
                     "NOTIFICATION_SERVICE_REDIS_PASSWORD" to KachiInfrastructure.NOTIFICATION_SERVICE_REDIS_PASSWORD
                 )
+        )
+        gateway = service(
+            module = "gateway",
+            port = 8088,
+            environment = commonEnvironment() + mapOf(
+                "GATEWAY_REDIS_PASSWORD" to KachiInfrastructure.GATEWAY_REDIS_PASSWORD,
+                "KACHI_USER_SERVICE_BASE_URL" to userServiceUrl,
+                "KACHI_NOTIFICATION_SERVICE_BASE_URL" to notificationService.urlInNetwork,
+                "KACHI_SERVICE_TOKEN_GATEWAY" to serviceTokens.gateway,
+                // 컨테이너 밖에서 오는 health 확인을 받는 주소
+                "MANAGEMENT_SERVER_ADDRESS" to "0.0.0.0"
+            ),
+            managementPort = 8089
         )
         worker = service(
             module = "notification-worker",

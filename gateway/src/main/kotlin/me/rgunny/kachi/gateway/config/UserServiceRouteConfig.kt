@@ -18,7 +18,6 @@ import org.springframework.web.servlet.function.ServerResponse
 /**
  * user-service로 전달하는 경로와 method의 목록.
  *
- * 여기에 없는 요청은 어느 서비스로도 가지 않는다.
  * 경로의 변수는 형식까지 적어, 인코딩한 `/`나 `..`로 다른 경로를 부르지 못하게 한다.
  */
 @Configuration

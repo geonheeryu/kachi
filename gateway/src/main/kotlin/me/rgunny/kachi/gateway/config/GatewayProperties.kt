@@ -11,16 +11,23 @@ import org.springframework.boot.context.properties.ConfigurationProperties
 @ConfigurationProperties("kachi.gateway")
 class GatewayProperties(
     val userServiceUrl: URI,
+    val notificationServiceUrl: URI,
     val serviceToken: String
 ) {
 
     init {
-        require(userServiceUrl.scheme in SCHEMES && userServiceUrl.host != null && userServiceUrl.path in ROOT_PATHS) { INVALID_URL_MESSAGE }
+        require(isServiceUrl(userServiceUrl)) { INVALID_USER_SERVICE_URL_MESSAGE }
+        require(isServiceUrl(notificationServiceUrl)) { INVALID_NOTIFICATION_SERVICE_URL_MESSAGE }
         require(serviceToken.isNotBlank()) { BLANK_TOKEN_MESSAGE }
     }
 
+    private fun isServiceUrl(url: URI): Boolean = url.scheme in SCHEMES && url.host != null && url.path in ROOT_PATHS
+
     companion object {
-        const val INVALID_URL_MESSAGE = "`kachi.gateway.user-service-url`은 `http://`나 `https://`로 시작하고 경로가 없는 주소여야 합니다"
+        const val INVALID_NOTIFICATION_SERVICE_URL_MESSAGE =
+            "`kachi.gateway.notification-service-url`은 `http://`나 `https://`로 시작하고 경로가 없는 주소여야 합니다"
+        const val INVALID_USER_SERVICE_URL_MESSAGE =
+            "`kachi.gateway.user-service-url`은 `http://`나 `https://`로 시작하고 경로가 없는 주소여야 합니다"
         const val BLANK_TOKEN_MESSAGE = "`kachi.gateway.service-token`(`KACHI_SERVICE_TOKEN_GATEWAY`)이 비어 있습니다"
         private val SCHEMES = setOf("http", "https")
         private val ROOT_PATHS = setOf("", "/")

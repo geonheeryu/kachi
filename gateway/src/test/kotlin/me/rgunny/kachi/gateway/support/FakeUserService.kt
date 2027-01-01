@@ -1,6 +1,5 @@
 package me.rgunny.kachi.gateway.support
 
-import com.sun.net.httpserver.HttpExchange
 import com.sun.net.httpserver.HttpServer
 import java.net.InetSocketAddress
 import java.time.Instant
@@ -40,19 +39,19 @@ class FakeUserService {
     private val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
         executor = Executors.newVirtualThreadPerTaskExecutor()
         createContext("/") { exchange ->
-            received += read(exchange)
+            received += exchange.readRequest()
             receivedSignal.release()
             responseGate.await()
             responseHeaders.forEach(exchange.responseHeaders::add)
             val social = "oauth2" in exchange.requestURI.path
-            respond(exchange, if (social) socialLoginStatus else status, BODY)
+            exchange.respond(if (social) socialLoginStatus else status, BODY)
         }
         createContext("/api/v1/internal/auth/") { exchange ->
-            authReceived += read(exchange)
+            authReceived += exchange.readRequest()
             authReceivedSignal.release()
             authResponseGate.await()
             exchange.responseHeaders.add("Content-Type", "application/json")
-            respond(exchange, authStatus, authBody)
+            exchange.respond(authStatus, authBody)
         }
         start()
     }
@@ -98,20 +97,6 @@ class FakeUserService {
     fun issueNext(accessToken: String, expiresAt: Instant, refreshToken: String) {
         authStatus = 200
         authBody = tokensBody(accessToken, expiresAt, refreshToken)
-    }
-
-    private fun read(exchange: HttpExchange): ReceivedRequest {
-        return ReceivedRequest(
-            method = exchange.requestMethod,
-            uri = exchange.requestURI.toString(),
-            headers = exchange.requestHeaders.mapKeys { it.key.lowercase() },
-            body = exchange.requestBody.readAllBytes().decodeToString()
-        )
-    }
-
-    private fun respond(exchange: HttpExchange, status: Int, body: String) {
-        exchange.sendResponseHeaders(status, 0)
-        exchange.responseBody.use { it.write(body.toByteArray()) }
     }
 
     companion object {
