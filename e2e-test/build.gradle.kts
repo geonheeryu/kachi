@@ -54,15 +54,22 @@ tasks.jar { enabled = false }
 tasks.test { enabled = false }
 
 tasks.register<Test>("e2eTest") {
-    description = "서비스 컨테이너 여덟 개로 수집부터 발송까지 전체 사이클을 돈다. Docker가 필요하다."
+    description = "서비스 컨테이너 여덟 개로 수집부터 발송까지 전체 사이클을 돈다. Docker, Node.js, Google Chrome이 필요하다."
     group = "verification"
     testClassesDirs = sourceSets.test.get().output.classesDirs
     classpath = sourceSets.test.get().runtimeClasspath
     useJUnitPlatform()
+    // Chrome 시험을 관측용 컨테이너를 지우는 시험보다 먼저 실행(지우는 때와 겹치면 localhost 요청이 ERR_NETWORK_CHANGED로 끊김)
+    systemProperty("junit.jupiter.testclass.order.default", "org.junit.jupiter.api.ClassOrderer\$OrderAnnotation")
     outputs.upToDateWhen { false }
     val infra = rootProject.file("infra")
     inputs.dir(infra)
     systemProperty("kachi.e2e.infra", infra.absolutePath)
+    // gateway의 bootJar를 만들 때 npm 패키지가 설치되는 폴더
+    val web = rootProject.file("web")
+    inputs.dir(web.resolve("cycle"))
+    inputs.file(web.resolve("playwright.cycle.config.ts"))
+    systemProperty("kachi.e2e.web", web.absolutePath)
 
     serviceModules.forEach { module ->
         dependsOn(":$module:bootJar")

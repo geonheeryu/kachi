@@ -1,6 +1,6 @@
 # e2e-test
 
-서비스 여덟 개의 bootJar를 컨테이너로 실행해 기사 수집, story 조립, 요약, 라우팅, 발송 사이클을 끝까지 확인하는 모듈이다. 외부 vendor인 Google News RSS, Google OAuth2, LLM, TEI 추론 서버 둘은 테스트 JVM 안의 stub이 받고, 발송 vendor는 worker의 mock sender다. 다른 모듈은 이 모듈에 의존하지 않고, 이 모듈은 각 서비스의 bootJar와 계약 모듈만 사용한다.
+서비스 여덟 개의 bootJar를 컨테이너로 실행해 기사 수집, story 조립, 요약, 라우팅, 발송 사이클을 끝까지 확인하는 모듈이다. 외부 vendor인 Google News RSS, Google OAuth2, LLM, TEI 추론 서버 둘은 테스트 JVM 안의 stub이 받고, 발송 vendor는 worker의 mock sender다. 다른 모듈은 이 모듈에 의존하지 않고, 이 모듈은 각 서비스의 bootJar, 계약 모듈, `web` 모듈의 화면 시험(`web/cycle/`)만 사용한다.
 
 ## 실행
 
@@ -8,7 +8,7 @@
 ./gradlew :e2e-test:e2eTest
 ```
 
-`./gradlew test`와 `check`에 포함되지 않는다. Docker Desktop과 `DOCKER_HOST`가 필요하며 조건은 `docs/user-intervention.md` 2번에 있다. 테스트 분류와 정책은 `docs/테스트전략.md`에 있다.
+`./gradlew test`와 `check`에 포함되지 않는다. Docker Desktop과 `DOCKER_HOST`가 필요하며 조건은 `docs/user-intervention.md` 2번에 있다. Node.js와 Google Chrome도 필요하다(같은 문서 10번). 테스트 분류와 정책은 `docs/테스트전략.md`에 있다.
 
 통과 여부는 `build/test-results/e2eTest/`의 XML로 본다. 테스트가 실패하면 서비스 컨테이너마다 로그 끝 120줄이 그 테스트의 `system-out`에 남는다.
 
@@ -20,6 +20,7 @@
 - `StoryArticleExclusionNotificationE2ETest`: LLM이 받지 않는 기사를 뺀 요약과 관리자 알림.
 - `StoryQuarantineNotificationE2ETest`: story 격리 알림의 관리자 채널 발송.
 - `OAuthLoginE2ETest`: 브라우저가 gateway로 하는 가입과 로그인, 채널 연결과 키워드 등록, 토큰 재발급, 로그아웃.
+- `BrowserCycleE2ETest`: 설치된 Chrome으로 가입해 채널과 키워드를 등록하고, 그 키워드의 요약을 화면에서 읽는 전체 흐름. 화면을 조작하는 시험 파일은 `web/cycle/`에 있다.
 - `ServiceTokenE2ETest`: 서비스 토큰이 없거나 허락되지 않은 호출의 거부.
 - `AdminApiAuthenticationE2ETest`: 관리자 토큰이 없는 운영 API 호출의 거부.
 - `NotificationResendE2ETest`: 도착한 알림의 운영자 재발송과, 이미 다시 보낸 횟수를 보지 못한 요청의 거부. 여러 건 재발송의 접수와 조작 기록, 같은 수신자에게 띄운 발행 시각.
@@ -34,7 +35,7 @@
 
 ## 사용자 가입과 로그인
 
-모든 시나리오의 사용자는 Google OAuth2 stub으로 로그인해 가입한다. `OAuthLoginE2ETest`와 `DashboardE2ETest`의 `WebBrowser`는 gateway에 접속해 세션 쿠키와 CSRF token으로 요청한다.
+모든 시나리오의 사용자는 Google OAuth2 stub으로 로그인해 가입한다. 브라우저의 요청을 일으키는 시나리오는 gateway에 접속한다. `BrowserCycleE2ETest`는 설치된 Chrome으로 로그인하고, `OAuthLoginE2ETest`, `ReceivedNotificationE2ETest`, `DashboardE2ETest`는 `WebBrowser`가 세션 쿠키와 CSRF token으로 요청한다.
 
 사용자로 부르는 그 밖의 요청은 user-service가 발급한 access token을 쓴다. `OAuthLoginBrowser`가 gateway의 역할도 해, 브라우저 난수의 해시를 콜백에 싣고 받은 로그인 코드를 토큰으로 바꾼다. 토큰의 서명, claim, 발급 순서가 바뀌어도 테스트가 따로 흉내 낼 것이 없다.
 
@@ -54,7 +55,7 @@
 
 ## 덮어쓰는 설정
 
-서비스는 `local` 프로파일로 뜨고, 인프라·stub·user-service 주소, 비밀번호와 키, 아래 값을 환경변수로 덮는다.
+서비스는 `local` 프로파일로 뜨고, 인프라·stub·user-service·notification-service 주소, 브라우저가 접속할 gateway의 주소, 비밀번호와 키, 아래 값을 환경변수로 덮는다.
 
 | 서비스 | 환경변수 | 값 | 이유 |
 | --- | --- | --- | --- |
