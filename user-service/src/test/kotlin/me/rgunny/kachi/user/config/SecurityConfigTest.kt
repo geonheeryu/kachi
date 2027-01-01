@@ -559,6 +559,8 @@ class SecurityConfigTest @Autowired constructor(
         const val TOKEN_REFRESH = "/api/v1/internal/auth/token/refresh"
         const val LOGOUT = "/api/v1/internal/auth/logout"
         const val ADMIN_LOGIN = "/api/v1/internal/auth/admin/login"
+        const val ADMIN_TOKEN_REFRESH = "/api/v1/internal/auth/admin/token/refresh"
+        const val ADMIN_LOGOUT = "/api/v1/internal/auth/admin/logout"
 
         /** internal API와 그 API를 부를 수 있는 호출자. */
         val INTERNAL_APIS = mapOf(
@@ -570,7 +572,9 @@ class SecurityConfigTest @Autowired constructor(
             (HttpMethod.POST to LOGIN_CODE_EXCHANGE) to setOf(ServiceCaller.GATEWAY),
             (HttpMethod.POST to TOKEN_REFRESH) to setOf(ServiceCaller.GATEWAY),
             (HttpMethod.POST to LOGOUT) to setOf(ServiceCaller.GATEWAY),
-            (HttpMethod.POST to ADMIN_LOGIN) to setOf(ServiceCaller.GATEWAY)
+            (HttpMethod.POST to ADMIN_LOGIN) to setOf(ServiceCaller.GATEWAY),
+            (HttpMethod.POST to ADMIN_TOKEN_REFRESH) to setOf(ServiceCaller.GATEWAY),
+            (HttpMethod.POST to ADMIN_LOGOUT) to setOf(ServiceCaller.GATEWAY)
         )
         val INTERNAL_BODIES = mapOf(
             RECIPIENTS_SEARCH to """{"keywords": ["tesla"], "cursor": null}""",
@@ -578,7 +582,9 @@ class SecurityConfigTest @Autowired constructor(
             LOGIN_CODE_EXCHANGE to """{"code": "login-code", "browserKey": "browser-key"}""",
             TOKEN_REFRESH to """{"refreshToken": "refresh-token"}""",
             LOGOUT to """{"refreshToken": "refresh-token"}""",
-            ADMIN_LOGIN to """{"loginId": "kachi-ops", "password": "correct-admin-password"}"""
+            ADMIN_LOGIN to """{"loginId": "kachi-ops", "password": "correct-admin-password"}""",
+            ADMIN_TOKEN_REFRESH to """{"refreshToken": "refresh-token"}""",
+            ADMIN_LOGOUT to """{"refreshToken": "refresh-token"}"""
         )
     }
 

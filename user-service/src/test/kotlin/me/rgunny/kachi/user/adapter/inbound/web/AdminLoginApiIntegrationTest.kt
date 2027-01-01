@@ -56,12 +56,15 @@ class AdminLoginApiIntegrationTest @Autowired constructor(
     }
 
     @Test
-    @DisplayName("설정의 로그인 아이디와 비밀번호로 로그인하면 access token만 받는다")
+    @DisplayName("설정의 로그인 아이디와 비밀번호로 로그인하면 access token과 refresh token을 받는다")
     fun loginAdmin() {
         val response = login(adminProperties.loginId, adminProperties.password)
 
         assertEquals(200, response.status)
-        assertEquals(setOf("accessToken", "accessTokenExpiresAt"), json(response).get("data").propertyNames().toSet())
+        assertEquals(
+            setOf("accessToken", "accessTokenExpiresAt", "refreshToken", "refreshTokenExpiresAt"),
+            json(response).get("data").propertyNames().toSet()
+        )
     }
 
     @Test

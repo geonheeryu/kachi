@@ -12,7 +12,11 @@ REPO = Path(__file__).resolve().parents[3]
 LOGIN_ID = "kachi-ops"
 PASSWORD = 'pa"ss\\word$HOME`x`='
 SERVICE_TOKEN = "test-gateway-token"
-SUCCESS = {"success": True, "data": {"accessToken": "access-token", "accessTokenExpiresAt": "2026-05-20T00:15:00Z"}, "error": None}
+TOKENS = {
+    "accessToken": "access-token", "accessTokenExpiresAt": "2026-05-20T00:15:00Z",
+    "refreshToken": "refresh-token", "refreshTokenExpiresAt": "2026-05-20T12:00:00Z",
+}
+SUCCESS = {"success": True, "data": TOKENS, "error": None}
 FAILURE = {"success": False, "data": None, "error": {"code": "ADMIN_LOGIN_FAILED", "message": "아이디나 비밀번호가 올바르지 않습니다"}}
 
 CURL = """#!/bin/sh
