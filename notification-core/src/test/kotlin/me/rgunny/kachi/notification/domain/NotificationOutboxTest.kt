@@ -43,6 +43,14 @@ class NotificationOutboxTest {
     }
 
     @Test
+    @DisplayName("처음 발행할 시각이 생성 시각보다 이르면 거부한다")
+    fun rejectFirstPublishBeforeCreation() {
+        assertFailsWith<IllegalArgumentException> {
+            NotificationOutbox.create(NotificationId.newId(), "topic", "recipient", "{}", now, now.minusMillis(1))
+        }
+    }
+
+    @Test
     @DisplayName("발행 claim 후 성공 처리하면 PUBLISHED로 전이하고 claim 정보를 지운다")
     fun publish() {
         val outbox = outbox()

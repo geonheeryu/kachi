@@ -1,5 +1,6 @@
 package me.rgunny.kachi.notification.application.service.admin
 
+import java.time.Duration
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertNotNull
@@ -76,6 +77,28 @@ class ResendNotificationServiceTest {
         assertEquals(DISPATCH_TOPIC, outbox.topic)
         assertEquals(RECIPIENT_ID, outbox.partitionKey)
         assertEquals("payload-${created.requestId}", outbox.eventPayload)
+    }
+
+    @Test
+    @DisplayName("발행을 미루지 않으면 접수한 시각에 바로 발행한다")
+    fun publishImmediately() = runSuspend {
+        val original = sentNotification().also(notifications::put)
+
+        service.resend(command(original.id), ADMIN_ID)
+
+        assertEquals(NOW, resendPersistence.outboxes.single().nextRetryAt)
+    }
+
+    @Test
+    @DisplayName("발행을 미루면 그만큼 뒤에 처음 발행한다")
+    fun publishAfterDelay() = runSuspend {
+        val original = sentNotification().also(notifications::put)
+
+        service.resend(command(original.id).copy(publishDelay = Duration.ofSeconds(4)), ADMIN_ID)
+
+        val outbox = resendPersistence.outboxes.single()
+        assertEquals(NOW.plusSeconds(4), outbox.nextRetryAt)
+        assertEquals(NOW, outbox.createdAt)
     }
 
     @Test

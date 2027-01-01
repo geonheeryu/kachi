@@ -36,16 +36,19 @@ class NotificationOutbox private constructor(
 ) {
     companion object {
 
+        /** [firstPublishAt]부터 발행할 outbox를 만드는 함수. */
         fun create(
             notificationId: NotificationId,
             topic: String,
             partitionKey: String,
             eventPayload: String,
             now: Instant,
+            firstPublishAt: Instant = now,
         ): NotificationOutbox {
             requireNonBlankForCreate(topic, "topic")
             requireNonBlankForCreate(partitionKey, "partitionKey")
             requireNonBlankForCreate(eventPayload, "eventPayload")
+            require(firstPublishAt >= now) { "firstPublishAt must not be before creation" }
 
             return NotificationOutbox(
                 id = NotificationOutboxId.newId(),
@@ -56,7 +59,7 @@ class NotificationOutbox private constructor(
                 createdAt = now,
                 outboxStatus = NotificationOutboxStatus.PENDING,
                 retryCount = 0,
-                nextRetryAt = now,
+                nextRetryAt = firstPublishAt,
                 lastError = null,
                 publishedAt = null,
                 claimedAt = null,
