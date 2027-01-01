@@ -1,6 +1,7 @@
 package me.rgunny.kachi.user.config
 
 import me.rgunny.kachi.user.domain.SubscriptionChannel
+import me.rgunny.kachi.user.fixture.UserTestFixture
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
@@ -14,10 +15,11 @@ import org.springframework.core.env.MapPropertySource
 import org.springframework.core.env.MutablePropertySources
 import org.springframework.core.io.ClassPathResource
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
 
 /**
- * [UserSeedProperties]와 [SeedChannelAddressProperties]의 기본값, 주소 정규화, `application-local.yaml`의 환경변수 연결을 보는 단위 테스트.
+ * [UserSeedProperties]와 [SeedChannelAddressProperties]의 기본값, 주소 정규화, `application-local.yaml`의 환경변수 연결, 문자열에 수신 주소가 없는 것을 보는 단위 테스트.
  */
 @DisplayName("UserSeedProperties")
 class UserSeedPropertiesTest {
@@ -75,21 +77,30 @@ class UserSeedPropertiesTest {
         )
 
         assertEquals(
-            SeedChannelAddressProperties(
-                slack = "https://hooks.slack.com/services/T/B/subscriber",
-                discord = "https://discord.com/api/webhooks/1/subscriber",
-                telegram = "111111"
+            mapOf(
+                SubscriptionChannel.SLACK to "https://hooks.slack.com/services/T/B/subscriber",
+                SubscriptionChannel.DISCORD to "https://discord.com/api/webhooks/1/subscriber",
+                SubscriptionChannel.TELEGRAM to "111111"
             ),
-            properties.subscriberAddresses
+            addressesOf(properties.subscriberAddresses)
         )
         assertEquals(
-            SeedChannelAddressProperties(
-                slack = "https://hooks.slack.com/services/T/B/admin",
-                discord = "https://discord.com/api/webhooks/2/admin",
-                telegram = "222222"
+            mapOf(
+                SubscriptionChannel.SLACK to "https://hooks.slack.com/services/T/B/admin",
+                SubscriptionChannel.DISCORD to "https://discord.com/api/webhooks/2/admin",
+                SubscriptionChannel.TELEGRAM to "222222"
             ),
-            properties.adminAddresses
+            addressesOf(properties.adminAddresses)
         )
+    }
+
+    @Test
+    @DisplayName("수신 주소가 주소 설정과 전체 설정의 문자열에 나오지 않는다")
+    fun hideAddresses() {
+        val properties = UserTestFixture.seedProperties(ADDRESS)
+
+        assertFalse(properties.subscriberAddresses.toString().contains(ADDRESS))
+        assertFalse(properties.toString().contains(ADDRESS))
     }
 
     @ParameterizedTest
@@ -102,6 +113,10 @@ class UserSeedPropertiesTest {
         assertNull(properties.adminAddresses.of(channel))
     }
 
+    private fun addressesOf(properties: SeedChannelAddressProperties): Map<SubscriptionChannel, String?> {
+        return SubscriptionChannel.entries.associateWith { properties.of(it) }
+    }
+
     /** [variables]를 유일한 환경변수 출처로 두고 `application-local.yaml`의 `kachi.user.seed`를 바인딩하는 함수. */
     private fun bindLocalSeed(variables: Map<String, Any>): UserSeedProperties {
         val sources = MutablePropertySources()
@@ -112,5 +127,9 @@ class UserSeedPropertiesTest {
         return Binder(ConfigurationPropertySources.from(sources), PropertySourcesPlaceholdersResolver(sources))
             .bind("kachi.user.seed", Bindable.of(UserSeedProperties::class.java))
             .orElseGet { UserSeedProperties() }
+    }
+
+    private companion object {
+        const val ADDRESS = "address-value"
     }
 }

@@ -5,7 +5,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.reactor.awaitSingle
 import kotlinx.coroutines.runBlocking
-import me.rgunny.kachi.collector.fixture.CollectorTestFixture
+import me.rgunny.kachi.collector.fixture.CollectorTestFixture.naverNewsProperties
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Nested
 import org.junit.jupiter.api.Test
@@ -23,8 +23,6 @@ import kotlin.test.assertEquals
 
 @DisplayName("NaverNewsConfig")
 class NaverNewsConfigTest {
-
-    private val properties = CollectorTestFixture.naverNewsProperties()
 
     @Nested
     @DisplayName("naverNewsWebClient()")
@@ -47,7 +45,7 @@ class NaverNewsConfigTest {
         @DisplayName("동시에 부른 요청은 차례를 기다려 모두 보낸다")
         fun waitForTurn() = runBlocking {
             val exchange = CountingExchangeFunction()
-            val webClient = webClientOf(exchange, requestInterval = properties.requestInterval)
+            val webClient = webClientOf(exchange, requestInterval = Duration.ofMillis(100))
 
             List(REQUESTS) { async { webClient.get().uri("/").retrieve().toBodilessEntity().awaitSingle() } }
                 .awaitAll()
@@ -59,7 +57,7 @@ class NaverNewsConfigTest {
         @DisplayName("요청 간격이 0이면 만들지 못한다")
         fun rejectZeroRequestInterval() {
             assertThrows<IllegalArgumentException> {
-                NaverNewsConfig().naverNewsWebClient(properties.copy(requestInterval = Duration.ZERO))
+                NaverNewsConfig().naverNewsWebClient(naverNewsProperties(requestInterval = Duration.ZERO))
             }
         }
 
@@ -68,7 +66,7 @@ class NaverNewsConfigTest {
         fun rejectMalformedPressCodes() {
             listOf("77", "0077", "07a").forEach { code ->
                 assertThrows<IllegalArgumentException> {
-                    NaverNewsConfig().naverNewsWebClient(properties.copy(excludedPressCodes = listOf("077", code)))
+                    NaverNewsConfig().naverNewsWebClient(naverNewsProperties(excludedPressCodes = listOf("077", code)))
                 }
             }
         }
@@ -77,13 +75,13 @@ class NaverNewsConfigTest {
         @DisplayName("빈 목록과 숫자 3자리 코드 목록을 받는다")
         fun acceptEmptyAndWellFormedPressCodes() {
             listOf(emptyList(), listOf("077", "091")).forEach { codes ->
-                assertDoesNotThrow { NaverNewsConfig().naverNewsWebClient(properties.copy(excludedPressCodes = codes)) }
+                assertDoesNotThrow { NaverNewsConfig().naverNewsWebClient(naverNewsProperties(excludedPressCodes = codes)) }
             }
         }
     }
 
     private fun webClientOf(exchange: ExchangeFunction, requestInterval: Duration): WebClient {
-        return NaverNewsConfig().naverNewsWebClient(properties.copy(requestInterval = requestInterval)).mutate()
+        return NaverNewsConfig().naverNewsWebClient(naverNewsProperties(requestInterval = requestInterval)).mutate()
             .exchangeFunction(exchange)
             .build()
     }

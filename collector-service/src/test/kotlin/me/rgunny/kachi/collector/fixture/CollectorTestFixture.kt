@@ -1,6 +1,7 @@
 package me.rgunny.kachi.collector.fixture
 
 import me.rgunny.kachi.collector.adapter.outbound.lock.InMemoryExecutionLockAdapter
+import me.rgunny.kachi.collector.adapter.outbound.news.finnhub.FinnhubNewsSettings
 import me.rgunny.kachi.collector.application.port.inbound.collection.model.CollectionRunResult
 import me.rgunny.kachi.collector.application.port.inbound.collection.model.ProviderRunResult
 import me.rgunny.kachi.collector.application.port.inbound.outbox.model.CollectorOutboxBacklog
@@ -11,6 +12,7 @@ import me.rgunny.kachi.collector.application.service.outbox.CollectorOutboxRelay
 import me.rgunny.kachi.collector.config.CollectorEventsProperties
 import me.rgunny.kachi.collector.config.CollectorOutboxRelayProperties
 import me.rgunny.kachi.collector.config.CollectorOutboxRetryProperties
+import me.rgunny.kachi.collector.config.FinnhubNewsProperties
 import me.rgunny.kachi.collector.config.NaverNewsProperties
 import me.rgunny.kachi.collector.domain.CollectedKeyword
 import me.rgunny.kachi.collector.domain.CollectionRunId
@@ -50,25 +52,48 @@ object CollectorTestFixture {
     const val RELAY_PUBLISHER_ID: String = "relay-test"
     const val EVENT_TOPIC_NEWS_COLLECTED: String = "collector.news.collected"
 
-    fun naverNewsProperties(): NaverNewsProperties {
+    fun naverNewsProperties(
+        clientSecret: String = "client-secret",
+        requestInterval: Duration = Duration.ofMillis(100),
+        excludedPressCodes: List<String> = listOf("077", "091")
+    ): NaverNewsProperties {
         return NaverNewsProperties(
             enabled = true,
             baseUrl = "https://openapi.naver.com",
             newsSearchPath = "/v1/search/news.json",
             clientId = "client-id",
-            clientSecret = "client-secret",
+            clientSecret = clientSecret,
             display = 100,
             start = 1,
             sort = "date",
-            requestInterval = Duration.ofMillis(100),
+            requestInterval = requestInterval,
             maxRequestsPerRun = 31,
             connectTimeout = Duration.ofSeconds(2),
             responseTimeout = Duration.ofSeconds(5),
             readTimeout = Duration.ofSeconds(5),
             writeTimeout = Duration.ofSeconds(5),
             maxInMemorySize = 512 * 1024,
-            excludedPressCodes = listOf("077", "091")
+            excludedPressCodes = excludedPressCodes
         )
+    }
+
+    fun finnhubNewsProperties(apiKey: String = "api-key"): FinnhubNewsProperties {
+        return FinnhubNewsProperties(
+            enabled = true,
+            baseUrl = "https://finnhub.io",
+            companyNewsPath = "/api/v1/company-news",
+            apiKey = apiKey,
+            lookbackDays = 7,
+            connectTimeout = Duration.ofSeconds(2),
+            responseTimeout = Duration.ofSeconds(5),
+            readTimeout = Duration.ofSeconds(5),
+            writeTimeout = Duration.ofSeconds(5),
+            maxInMemorySize = 512 * 1024
+        )
+    }
+
+    fun finnhubNewsSettings(apiKey: String): FinnhubNewsSettings {
+        return FinnhubNewsSettings(companyNewsPath = "/api/v1/company-news", apiKey = apiKey, lookbackDays = 7)
     }
 
     fun news(

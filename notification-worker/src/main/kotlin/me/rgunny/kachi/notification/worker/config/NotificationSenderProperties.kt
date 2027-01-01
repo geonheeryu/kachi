@@ -59,7 +59,12 @@ data class NotificationSenderProperties(
         val maxInMemorySize: Int,
     )
 
-    data class Telegram(
+    /**
+     * Telegram Bot API sender 설정.
+     *
+     * data class면 toString에 봇 토큰이 드러난다.
+     */
+    class Telegram(
         /**
          * Telegram Bot API sender 활성화 여부.
          * true이면 mock sender가 TELEGRAM을 지원하도록 설정되어 있어도 worker config가 mock TELEGRAM 지원을 자동 제외한다.

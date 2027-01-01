@@ -13,10 +13,12 @@ object NotificationSenderPropertiesFixture {
      *
      * @param telegramBaseUrl Telegram WebClient의 baseUrl
      * @param responseTimeout 세 sender에 같이 거는 응답 timeout
+     * @param telegramBotToken Telegram 봇 토큰
      */
     fun senderProperties(
         telegramBaseUrl: String,
         responseTimeout: Duration = Duration.ofSeconds(5),
+        telegramBotToken: String = TELEGRAM_BOT_TOKEN,
     ): NotificationSenderProperties {
         return NotificationSenderProperties(
             mock = NotificationSenderProperties.Mock(
@@ -43,7 +45,7 @@ object NotificationSenderPropertiesFixture {
             telegram = NotificationSenderProperties.Telegram(
                 enabled = true,
                 baseUrl = telegramBaseUrl,
-                botToken = TELEGRAM_BOT_TOKEN,
+                botToken = telegramBotToken,
                 sendMessagePath = "/sendMessage",
                 connectTimeout = CONNECT_TIMEOUT,
                 responseTimeout = responseTimeout,

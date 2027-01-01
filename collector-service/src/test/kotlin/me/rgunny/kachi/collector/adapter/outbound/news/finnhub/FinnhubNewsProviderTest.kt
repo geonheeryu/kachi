@@ -10,7 +10,6 @@ import me.rgunny.kachi.collector.domain.CollectedKeyword
 import me.rgunny.kachi.collector.domain.NewsSource
 import me.rgunny.kachi.collector.fixture.CollectorTestFixture
 import me.rgunny.kachi.collector.config.FinnhubNewsConfig
-import me.rgunny.kachi.collector.config.FinnhubNewsProperties
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Nested
 import org.junit.jupiter.api.Test
@@ -29,18 +28,7 @@ import kotlin.test.assertEquals
 @DisplayName("FinnhubNewsProvider")
 class FinnhubNewsProviderTest {
 
-    private val properties = FinnhubNewsProperties(
-        enabled = true,
-        baseUrl = "https://finnhub.io",
-        companyNewsPath = "/api/v1/company-news",
-        apiKey = "api-key",
-        lookbackDays = 7,
-        connectTimeout = java.time.Duration.ofSeconds(2),
-        responseTimeout = java.time.Duration.ofSeconds(5),
-        readTimeout = java.time.Duration.ofSeconds(5),
-        writeTimeout = java.time.Duration.ofSeconds(5),
-        maxInMemorySize = 512 * 1024,
-    )
+    private val properties = CollectorTestFixture.finnhubNewsProperties()
 
     private val clock = CollectorTestFixture.CLOCK
     private val keyword = CollectedKeyword.of(" nvda ")
