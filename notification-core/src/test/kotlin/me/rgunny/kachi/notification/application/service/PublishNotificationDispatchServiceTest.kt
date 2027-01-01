@@ -10,8 +10,10 @@ import me.rgunny.kachi.notification.fixture.NotificationTestFixture.CLOCK
 import me.rgunny.kachi.notification.fixture.NotificationTestFixture.DISPATCH_TOPIC
 import me.rgunny.kachi.notification.fixture.NotificationTestFixture.NOW
 import me.rgunny.kachi.notification.fixture.NotificationTestFixture.RECIPIENT_ID
+import me.rgunny.kachi.notification.support.MutableClock
 import org.junit.jupiter.api.DisplayName
 import org.junit.jupiter.api.Test
+import java.time.Clock
 import java.time.Duration
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -19,7 +21,6 @@ import kotlin.test.assertTrue
 @DisplayName("PublishNotificationDispatchService")
 class PublishNotificationDispatchServiceTest {
     private val now = NOW
-    private val clock = CLOCK
 
     @Test
     @DisplayName("publishable outbox 발행 성공 시 claim 조건으로 outbox를 발행 완료로 확정한다")
@@ -171,10 +172,43 @@ class PublishNotificationDispatchServiceTest {
         assertEquals(NotificationOutboxStatus.DEAD, outboxPersistence.saved.last().outboxStatus)
     }
 
+    @Test
+    @DisplayName("앞 행의 발행이 오래 걸려도 다음 행은 claim한 때의 시각으로 점유한다")
+    fun claimEachRowAtItsOwnTime() = runSuspend {
+        val clock = MutableClock(now)
+        val publishTime = Duration.ofSeconds(31)
+        val outboxPersistence = FakeOutboxPersistencePort(publishable = listOf(outbox(), outbox()))
+        val publisher = FakeDispatchPublisher(onPublish = { clock.advance(publishTime) })
+
+        val result = service(outboxPersistence, publisher, clock = clock).publishPending()
+
+        val firstDone = now.plus(publishTime)
+        assertEquals(listOf(now to "publisher-1", firstDone to "publisher-1"), outboxPersistence.finalizeExpectedClaims)
+        assertEquals(firstDone, outboxPersistence.saved.first().publishedAt)
+        assertEquals(firstDone.plus(publishTime), result.publishTickCompletedAt)
+    }
+
+    @Test
+    @DisplayName("다음 차례는 발행이 실패로 끝난 시각부터 센다")
+    fun scheduleRetryFromFailureTime() = runSuspend {
+        val clock = MutableClock(now)
+        val publishTime = Duration.ofSeconds(31)
+        val outboxPersistence = FakeOutboxPersistencePort(publishable = listOf(outbox()))
+        val publisher = FakeDispatchPublisher(
+            failure = IllegalStateException("broker-down"),
+            onPublish = { clock.advance(publishTime) },
+        )
+
+        service(outboxPersistence, publisher, clock = clock).publishPending()
+
+        assertEquals(now.plus(publishTime).plusSeconds(10), outboxPersistence.saved.single().nextRetryAt)
+    }
+
     private fun service(
         outboxPersistence: FakeOutboxPersistencePort,
         publisher: FakeDispatchPublisher,
         maxAttempts: Int = 3,
+        clock: Clock = CLOCK,
     ): PublishNotificationDispatchService {
         return PublishNotificationDispatchService(
             outboxPersistencePort = outboxPersistence,

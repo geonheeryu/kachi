@@ -24,7 +24,7 @@ class RelayCollectorOutboxService(
 ) : RelayCollectorOutboxUseCase {
 
     override suspend fun relay(): RelayCollectorOutboxResult {
-        // 1. 조회 기준과 전이 시각을 한 tick 안에서 일치시키기 위해 시작 시각을 한 번만 읽는다.
+        // 1. 회수와 발행 대상을 고르는 기준은 tick의 시작 시각이다.
         val now = Instant.now(clock)
 
         // 2. 발행 중에 멈춘 인스턴스가 남긴 행을 먼저 회수한다.
@@ -39,10 +39,10 @@ class RelayCollectorOutboxService(
             now = now,
             batchSize = policy.batchSize
         ).mapNotNull { outbox ->
-            val claimed = claim(outbox, now) ?: return@mapNotNull null
+            val claimed = claim(outbox) ?: return@mapNotNull null
             claimedCount += 1
 
-            publish(claimed, now)
+            publish(claimed)
         }
 
         // 4. 이번 tick의 결과를 센다.
@@ -79,9 +79,9 @@ class RelayCollectorOutboxService(
     /**
      * 저장소의 조건부 쓰기로 소유권을 잡는 함수(잡지 못했으면 null).
      */
-    private suspend fun claim(outbox: CollectorOutbox, now: Instant): CollectorOutbox? {
+    private suspend fun claim(outbox: CollectorOutbox): CollectorOutbox? {
         return catchingRow(outbox) {
-            val claimed = outboxPersistencePort.claimPublishing(outbox.id, policy.publisherId, now)
+            val claimed = outboxPersistencePort.claimPublishing(outbox.id, policy.publisherId, Instant.now(clock))
             if (claimed == null) {
                 log.debug("Skipping outbox already taken by another relay: id={}", outbox.id.value)
             }
@@ -93,7 +93,7 @@ class RelayCollectorOutboxService(
     /**
      * 소유권을 잡은 행을 내보내고 그 결과를 확정하는 함수(확정하지 못했으면 null).
      */
-    private suspend fun publish(outbox: CollectorOutbox, now: Instant): CollectorOutbox? {
+    private suspend fun publish(outbox: CollectorOutbox): CollectorOutbox? {
         val next = try {
             publisherPort.publish(outbox)
             log.info(
@@ -104,17 +104,18 @@ class RelayCollectorOutboxService(
                 outbox.retryCount
             )
 
-            outbox.markPublished(now)
+            outbox.markPublished(Instant.now(clock))
         } catch (error: CancellationException) {
             throw error
         } catch (error: Exception) {
-            failed(outbox, error, now)
+            failed(outbox, error)
         }
 
         return catchingRow(outbox) { finalize(next, claimOf(outbox)) }
     }
 
-    private fun failed(outbox: CollectorOutbox, error: Exception, now: Instant): CollectorOutbox {
+    private fun failed(outbox: CollectorOutbox, error: Exception): CollectorOutbox {
+        val now = Instant.now(clock)
         val reason = reasonOf(error)
 
         if (error is CollectorOutboxPublishException && !error.retryable) {

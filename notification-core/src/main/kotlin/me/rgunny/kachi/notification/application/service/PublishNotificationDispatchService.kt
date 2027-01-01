@@ -52,7 +52,7 @@ class PublishNotificationDispatchService(
             val claimedOutbox = outboxPersistencePort.claimPublishing(
                 outboxId = outbox.id,
                 claimedBy = policy.publisherId,
-                now = now,
+                now = Instant.now(clock),
             ) ?: return@forEach
 
             processed += 1
@@ -61,6 +61,7 @@ class PublishNotificationDispatchService(
             val publishFailure = runCatching {
                 dispatchPublisher.publish(claimedOutbox)
             }.exceptionOrNull()
+            val finishedAt = Instant.now(clock)
 
             if (publishFailure != null) {
                 // 6. Kafka publish 실패는 retry 가능한 outbox 상태로 보정한다.
@@ -68,7 +69,7 @@ class PublishNotificationDispatchService(
                 val reason = publishFailure.message?.takeIf { it.isNotBlank() }
                     ?: publishFailure::class.simpleName
                     ?: PUBLISH_FAILURE_FALLBACK_REASON
-                val failedOutbox = claimedOutbox.recordFailure(reason, policy.retryPolicy, now)
+                val failedOutbox = claimedOutbox.recordFailure(reason, policy.retryPolicy, finishedAt)
                 val finalized = outboxPersistencePort.finalizePublishing(
                     outbox = failedOutbox,
                     expectedClaimedAt = claimedAtOf(claimedOutbox),
@@ -84,7 +85,7 @@ class PublishNotificationDispatchService(
 
             // 5. broker 발행이 끝난 뒤 발행 완료 상태를 claim 조건으로 outbox에 확정한다.
             // 발행이 visibility timeout보다 오래 걸려 다른 tick이 이 행을 회수했다면 claim이 달라져 결과가 버려진다.
-            val publishedOutbox = claimedOutbox.markPublished(now)
+            val publishedOutbox = claimedOutbox.markPublished(finishedAt)
             val finalized = outboxPersistencePort.finalizePublishing(
                 outbox = publishedOutbox,
                 expectedClaimedAt = claimedAtOf(claimedOutbox),
@@ -102,15 +103,15 @@ class PublishNotificationDispatchService(
             processed = processed + staleRecovered,
             published = published,
             failed = failed,
-            publishTickCompletedAt = now,
+            publishTickCompletedAt = Instant.now(clock),
         )
     }
 
     /**
      * claim을 잃어 버려진 결과를 남긴다.
      *
-     * 이 행은 다른 tick이 이미 회수했으므로 여기서 되돌릴 것은 없다. 발행이 visibility timeout보다
-     * 오래 걸리고 있다는 신호이므로 자주 보이면 timeout이나 batch 크기를 조정해야 한다.
+     * 이 행은 다른 tick이 이미 회수했으므로 여기서 되돌릴 것은 없다.
+     * 자주 보이면 행 하나의 발행이 visibility timeout보다 오래 걸린다는 신호다.
      */
     private fun warnDiscardedFinalize(outbox: NotificationOutbox, claimedAt: Instant, claimedBy: String) {
         log.warn(
