@@ -1,0 +1,486 @@
+{
+  "runs": 3,
+  "mongo": "7.0.40",
+  "documents": 1000000,
+  "indexBytes": [
+    13578240,
+    13578240,
+    13578240
+  ],
+  "countCommand": {
+    "가장 많은 20개": {
+      "24시간": {
+        "groups": 67,
+        "counted": 17566,
+        "keys": 17726,
+        "docs": 0,
+        "plans": [
+          "COUNT_SCAN { keywords: 1, status: 1, requestedAt: -1 }"
+        ],
+        "p50": [
+          50.41,
+          50.82,
+          50.58
+        ],
+        "p95": [
+          59.57,
+          60.03,
+          57.69
+        ]
+      },
+      "7일": {
+        "groups": 79,
+        "counted": 123198,
+        "keys": 123358,
+        "docs": 0,
+        "plans": [
+          "COUNT_SCAN { keywords: 1, status: 1, requestedAt: -1 }"
+        ],
+        "p50": [
+          67.3,
+          67.42,
+          67.61
+        ],
+        "p95": [
+          76.69,
+          75.61,
+          74.57
+        ]
+      },
+      "30일": {
+        "groups": 80,
+        "counted": 527472,
+        "keys": 527632,
+        "docs": 0,
+        "plans": [
+          "COUNT_SCAN { keywords: 1, status: 1, requestedAt: -1 }"
+        ],
+        "p50": [
+          143,
+          145.92,
+          146.58
+        ],
+        "p95": [
+          148.69,
+          160.93,
+          158.04
+        ]
+      }
+    },
+    "가운데 20개": {
+      "24시간": {
+        "groups": 28,
+        "counted": 207,
+        "keys": 367,
+        "docs": 0,
+        "plans": [
+          "COUNT_SCAN { keywords: 1, status: 1, requestedAt: -1 }"
+        ],
+        "p50": [
+          42.76,
+          43.91,
+          43.7
+        ],
+        "p95": [
+          45.76,
+          51.28,
+          48.78
+        ]
+      },
+      "7일": {
+        "groups": 49,
+        "counted": 1415,
+        "keys": 1575,
+        "docs": 0,
+        "plans": [
+          "COUNT_SCAN { keywords: 1, status: 1, requestedAt: -1 }"
+        ],
+        "p50": [
+          42.78,
+          42.96,
+          43.44
+        ],
+        "p95": [
+          44.8,
+          44.42,
+          45.58
+        ]
+      },
+      "30일": {
+        "groups": 62,
+        "counted": 5900,
+        "keys": 6060,
+        "docs": 0,
+        "plans": [
+          "COUNT_SCAN { keywords: 1, status: 1, requestedAt: -1 }"
+        ],
+        "p50": [
+          43.11,
+          43.8,
+          44.11
+        ],
+        "p95": [
+          44.55,
+          45.3,
+          46.54
+        ]
+      }
+    },
+    "가장 많은 1개": {
+      "24시간": {
+        "groups": 4,
+        "counted": 4859,
+        "keys": 4867,
+        "docs": 0,
+        "plans": [
+          "COUNT_SCAN { keywords: 1, status: 1, requestedAt: -1 }"
+        ],
+        "p50": [
+          2.96,
+          3,
+          3.04
+        ],
+        "p95": [
+          3.99,
+          3.36,
+          3.28
+        ]
+      },
+      "7일": {
+        "groups": 4,
+        "counted": 34163,
+        "keys": 34171,
+        "docs": 0,
+        "plans": [
+          "COUNT_SCAN { keywords: 1, status: 1, requestedAt: -1 }"
+        ],
+        "p50": [
+          8.62,
+          8.79,
+          8.84
+        ],
+        "p95": [
+          9.29,
+          9.97,
+          10.06
+        ]
+      },
+      "30일": {
+        "groups": 4,
+        "counted": 145503,
+        "keys": 145511,
+        "docs": 0,
+        "plans": [
+          "COUNT_SCAN { keywords: 1, status: 1, requestedAt: -1 }"
+        ],
+        "p50": [
+          31.05,
+          31.33,
+          31.91
+        ],
+        "p95": [
+          32.31,
+          37.25,
+          37.15
+        ]
+      }
+    },
+    "가운데 1개": {
+      "24시간": {
+        "groups": 2,
+        "counted": 11,
+        "keys": 19,
+        "docs": 0,
+        "plans": [
+          "COUNT_SCAN { keywords: 1, status: 1, requestedAt: -1 }"
+        ],
+        "p50": [
+          2.06,
+          2.18,
+          2.15
+        ],
+        "p95": [
+          2.34,
+          2.62,
+          2.4
+        ]
+      },
+      "7일": {
+        "groups": 3,
+        "counted": 77,
+        "keys": 85,
+        "docs": 0,
+        "plans": [
+          "COUNT_SCAN { keywords: 1, status: 1, requestedAt: -1 }"
+        ],
+        "p50": [
+          2.06,
+          2.16,
+          2.17
+        ],
+        "p95": [
+          2.14,
+          2.29,
+          2.44
+        ]
+      },
+      "30일": {
+        "groups": 3,
+        "counted": 307,
+        "keys": 315,
+        "docs": 0,
+        "plans": [
+          "COUNT_SCAN { keywords: 1, status: 1, requestedAt: -1 }"
+        ],
+        "p50": [
+          2.68,
+          2.19,
+          2.2
+        ],
+        "p95": [
+          5.65,
+          2.49,
+          2.47
+        ]
+      }
+    }
+  },
+  "countDocuments": {
+    "가장 많은 20개": {
+      "24시간": {
+        "groups": 67,
+        "counted": 17566,
+        "keys": 17726,
+        "docs": 0,
+        "plans": [
+          "COUNT_SCAN { keywords: 1, status: 1, requestedAt: -1 }"
+        ],
+        "p50": [
+          54.35,
+          54.62,
+          54.59
+        ],
+        "p95": [
+          63.31,
+          61.87,
+          60.67
+        ]
+      },
+      "7일": {
+        "groups": 79,
+        "counted": 123198,
+        "keys": 123358,
+        "docs": 0,
+        "plans": [
+          "COUNT_SCAN { keywords: 1, status: 1, requestedAt: -1 }"
+        ],
+        "p50": [
+          78.29,
+          79.38,
+          79.44
+        ],
+        "p95": [
+          81.73,
+          82.76,
+          84.65
+        ]
+      },
+      "30일": {
+        "groups": 80,
+        "counted": 527472,
+        "keys": 527632,
+        "docs": 0,
+        "plans": [
+          "COUNT_SCAN { keywords: 1, status: 1, requestedAt: -1 }"
+        ],
+        "p50": [
+          174.63,
+          178.29,
+          179.35
+        ],
+        "p95": [
+          185.02,
+          190.59,
+          194.64
+        ]
+      }
+    },
+    "가운데 20개": {
+      "24시간": {
+        "groups": 28,
+        "counted": 207,
+        "keys": 367,
+        "docs": 0,
+        "plans": [
+          "COUNT_SCAN { keywords: 1, status: 1, requestedAt: -1 }"
+        ],
+        "p50": [
+          48.61,
+          49.32,
+          48.97
+        ],
+        "p95": [
+          57.98,
+          56.58,
+          55.98
+        ]
+      },
+      "7일": {
+        "groups": 49,
+        "counted": 1415,
+        "keys": 1575,
+        "docs": 0,
+        "plans": [
+          "COUNT_SCAN { keywords: 1, status: 1, requestedAt: -1 }"
+        ],
+        "p50": [
+          49.3,
+          49.55,
+          49.28
+        ],
+        "p95": [
+          55.41,
+          54.84,
+          54.94
+        ]
+      },
+      "30일": {
+        "groups": 62,
+        "counted": 5900,
+        "keys": 6060,
+        "docs": 0,
+        "plans": [
+          "COUNT_SCAN { keywords: 1, status: 1, requestedAt: -1 }"
+        ],
+        "p50": [
+          49.99,
+          50,
+          50.41
+        ],
+        "p95": [
+          53.82,
+          52.12,
+          51.97
+        ]
+      }
+    },
+    "가장 많은 1개": {
+      "24시간": {
+        "groups": 4,
+        "counted": 4859,
+        "keys": 4867,
+        "docs": 0,
+        "plans": [
+          "COUNT_SCAN { keywords: 1, status: 1, requestedAt: -1 }"
+        ],
+        "p50": [
+          3.49,
+          3.61,
+          3.58
+        ],
+        "p95": [
+          3.92,
+          4.51,
+          4.04
+        ]
+      },
+      "7일": {
+        "groups": 4,
+        "counted": 34163,
+        "keys": 34171,
+        "docs": 0,
+        "plans": [
+          "COUNT_SCAN { keywords: 1, status: 1, requestedAt: -1 }"
+        ],
+        "p50": [
+          10.46,
+          10.72,
+          10.78
+        ],
+        "p95": [
+          11.52,
+          11.55,
+          11.45
+        ]
+      },
+      "30일": {
+        "groups": 4,
+        "counted": 145503,
+        "keys": 145511,
+        "docs": 0,
+        "plans": [
+          "COUNT_SCAN { keywords: 1, status: 1, requestedAt: -1 }"
+        ],
+        "p50": [
+          38.07,
+          38.68,
+          39.33
+        ],
+        "p95": [
+          41.3,
+          44.88,
+          44.01
+        ]
+      }
+    },
+    "가운데 1개": {
+      "24시간": {
+        "groups": 2,
+        "counted": 11,
+        "keys": 19,
+        "docs": 0,
+        "plans": [
+          "COUNT_SCAN { keywords: 1, status: 1, requestedAt: -1 }"
+        ],
+        "p50": [
+          2.41,
+          2.5,
+          2.81
+        ],
+        "p95": [
+          2.58,
+          3.01,
+          3.49
+        ]
+      },
+      "7일": {
+        "groups": 3,
+        "counted": 77,
+        "keys": 85,
+        "docs": 0,
+        "plans": [
+          "COUNT_SCAN { keywords: 1, status: 1, requestedAt: -1 }"
+        ],
+        "p50": [
+          2.44,
+          2.44,
+          2.52
+        ],
+        "p95": [
+          2.67,
+          2.83,
+          3.01
+        ]
+      },
+      "30일": {
+        "groups": 3,
+        "counted": 307,
+        "keys": 315,
+        "docs": 0,
+        "plans": [
+          "COUNT_SCAN { keywords: 1, status: 1, requestedAt: -1 }"
+        ],
+        "p50": [
+          2.48,
+          2.47,
+          2.49
+        ],
+        "p95": [
+          2.73,
+          2.91,
+          2.66
+        ]
+      }
+    }
+  }
+}
