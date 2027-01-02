@@ -9,7 +9,7 @@
 | 1 | `.env`·`.env.<profile>`의 실제 값 | 값이 바뀔 때마다 |
 | 2 | Testcontainers 실행 조건 | 세션마다 |
 | 3 | TEI·Qdrant 컨테이너 첫 기동 | 머신마다 한 번 |
-| 4 | LLM 실호출 검증 계정과 원격 모델의 입력 예산 | 과금 계정을 쓸 때, 요약 후보를 정할 때 |
+| 4 | LLM 실호출 검증 계정, 원격 모델의 입력 예산, Claude와 Kimi의 API 키 | 과금 계정을 쓸 때, 요약 후보를 정할 때, 키가 만료되기 전 |
 | 5 | 전체 사이클 스모크의 수신 확인 | 사이클 구성이 바뀔 때 |
 | 6 | PR 검토 봇의 secret, `main` 보호, 병합 설정 | 저장소마다 한 번 |
 | 7 | 이슈 입력 통제와 ADR 보관 저장소 | 6개월마다, 이관마다 |
@@ -68,7 +68,7 @@
   - 예: `http://localhost:8088/login/oauth2/code/google`, `http://localhost:8088/login/oauth2/code/kakao`, `http://localhost:8088/login/oauth2/code/naver`
 - [ ] `.env.local`에 로그인 토큰, 소셜 로그인 쿠키, 서비스 토큰, 관리자 계정의 값을 넣는다. 만드는 명령과 키 목록은 아래 "인증에 쓰는 값"에 있다.
 
-직접 만드는 값은 MySQL과 Redis의 비밀번호, 바인딩 키, Grafana의 비밀번호와 암호화 키, 인증에 쓰는 값이다. 외부 서비스 계정에서 발급받는 값은 OAuth 클라이언트(Google, Kakao)와 카카오 어드민 키, 뉴스 provider(Naver, Finnhub), LLM provider(OpenRouter, Groq, Together, Cerebras, Mistral), 알림 채널(Slack·Discord 웹훅, Telegram 봇 토큰과 chat id)의 키와 주소다. 에이전트는 `.env.example`과 `scripts/`만 작성하고 실제 값은 넣지 않는다(`AGENTS.md` 작업 방식). 전역 훅이 `.env*` 편집을 막는다.
+직접 만드는 값은 MySQL과 Redis의 비밀번호, 바인딩 키, Grafana의 비밀번호와 암호화 키, 인증에 쓰는 값이다. 외부 서비스 계정에서 발급받는 값은 OAuth 클라이언트(Google, Kakao)와 카카오 어드민 키, 뉴스 provider(Naver, Finnhub), LLM provider(Anthropic, Moonshot, OpenRouter, Groq, Together, Cerebras, Mistral), 알림 채널(Slack·Discord 웹훅, Telegram 봇 토큰과 chat id)의 키와 주소다. 에이전트는 `.env.example`과 `scripts/`만 작성하고 실제 값은 넣지 않는다(`AGENTS.md` 작업 방식). 전역 훅이 `.env*` 편집을 막는다.
 
 `local` 프로파일에서는 story-service만 값 없이 기동한다. 다른 프로파일은 값이 없으면 기동에 실패한다(README 6장).
 
@@ -162,7 +162,7 @@ env 파일에 `DOCKER_HOST` 줄이 있으면 `app.sh`가 셸에서 설정한 값
 
 story-service의 `realTest`와 전체 사이클 스모크가 이 컨테이너를 필요로 한다. 다운로드에 시간이 오래 걸리고 디스크를 차지하므로 사람이 실행 여부를 정한다(README 6장, `docs/테스트전략.md` 실행 명령).
 
-## 4. LLM 실호출 검증 계정과 원격 모델의 입력 예산
+## 4. LLM 실호출 검증 계정, 원격 모델의 입력 예산, Claude와 Kimi의 API 키
 
 - [ ] `./gradlew :ai-service:realTest`를 과금 계정으로 실행할지 정하고, 실행한다면 해당 provider의 API 키를 `.env`에 넣는다.
 
@@ -170,6 +170,38 @@ story-service의 `realTest`와 전체 사이클 스모크가 이 컨테이너를
 
 - [ ] `./gradlew :ai-service:realTest -Pkachi.llm.profile=default`로 기본 프로파일의 요약 후보 `GROQ_QWEN3_27B`와 `MISTRAL_SMALL_2603`이 `max-input-tokens`를 채운 입력을 받는지 확인한다. `GROQ_API_KEY`와 `MISTRAL_API_KEY`가 있어야 한다.
   - 실패하면 `application.yaml`에서 그 모델의 값을 고치거나 요약 후보에서 뺀다. 두 모델의 값은 `OLLAMA_QWEN3_9B`의 측정값이다.
+
+### Claude와 Kimi의 API 키
+
+요약과 키워드 확장을 Claude, Kimi, 로컬 모델 순서로 맡기는 데 쓴다(미구현, 이슈 #474). 키는 사용자가 `.env.local`에 직접 넣고 대화창, 이슈, PR에 붙이지 않는다. 붙였으면 그 키를 지우고 새로 만든다.
+
+- [ ] Claude의 키를 만들어 `.env.local`의 `ANTHROPIC_API_KEY`에 넣는다.
+  1. [claude.ai](https://claude.ai)의 **Settings > Billing**에 있는 **API credits**에서 매달 크레딧을 받을 Console 조직을 연결한다. 연결한 조직은 직접 바꿀 수 없다. 이미 연결했으면 넘어간다.
+  2. Console의 [Billing](https://platform.claude.com/spending/billing)에서 **Promotional credits**의 금액과 만료일을 본다.
+  3. [Workspaces](https://platform.claude.com/settings/workspaces)에서 **Create workspace**를 눌러 `kachi`를 만든다. 이 프로젝트의 비용이 따로 모인다.
+  4. [API keys](https://platform.claude.com/keys/api-keys)에서 **Create key**를 누른다. 다른 연결 방법이 먼저 나오면 **Somewhere else**를 누른다.
+     - **Linked account**: 이름 뒤에 **(you)**가 붙은 본인. 배포한 서버의 키는 서비스 계정으로 따로 만든다.
+     - **Scope**: `kachi`. **Organization**을 고르면 요청마다 workspace를 적어야 해 호출이 실패한다.
+     - **Expires**: 날짜를 직접 골라 90일 뒤로 정한다. 만든 뒤에는 바꿀 수 없다. 만료되기 전에 메일이 오면 새로 만들어 바꿔 넣는다.
+  5. 키는 한 번만 보인다. 바로 복사해 넣는다.
+- [ ] Kimi의 키를 만들어 `.env.local`의 `MOONSHOT_API_KEY`에 넣는다.
+  1. [Kimi API Platform](https://platform.kimi.ai/console/api-keys)의 **API Keys**에서 키를 만든다. 다른 지역의 Kimi 플랫폼에서 만든 키를 쓰면 401이 온다.
+  2. 1달러 이상 충전한 적이 있어야 호출할 수 있다. 실험에는 잔액이 2달러 이상 있어야 한다.
+  3. **Project Settings**의 하루와 한 달 예산은 걸지 않는다. 예산에 도달했을 때의 오류가 문서에 없어, 계속 다시 부르고 알람도 울리지 않을 수 있다.
+- [ ] `ANTHROPIC_API_KEY`는 셸에서 export하지 않는다. Claude Code가 구독 대신 그 키로 인증해 API 요금을 쓸 수 있다.
+- [ ] 저장소 루트에서 아래 명령으로 두 키를 확인한다. 모델을 부르지 않는 조회다. 첫 줄에 `claude-sonnet-5-6`이, 둘째 줄에 2 이상인 `available_balance`가 나오면 된다.
+
+  ```sh
+  (
+    value() { sed -n "s/^$1=\(..*\)$/\1/p" .env.local | head -n 1; }
+    printf 'header = "x-api-key: %s"\n' "$(value ANTHROPIC_API_KEY)" |
+      curl -sS -K - -H 'anthropic-version: 2026-10-21' https://api.anthropic.com/v1/models/claude-sonnet-5-6
+    echo
+    printf 'header = "Authorization: Bearer %s"\n' "$(value MOONSHOT_API_KEY)" |
+      curl -sS -K - https://api.moonshot.ai/v1/users/me/balance
+  )
+  ```
+- [ ] 실험에서 Sonnet의 월 비용이 매달 받는 크레딧을 넘으면 Sonnet과 Haiku의 요약을 비교한다.
 
 ## 5. 전체 사이클 스모크의 수신 확인
 

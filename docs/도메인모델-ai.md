@@ -562,6 +562,7 @@ _Enum_
 - `STORY_SUMMARY`, `KEYWORD_EXPANSION`
 - `LlmProviderPort`의 메서드와 1:1이다.
 - 용도마다 후보 모델의 순서가 따로 있다.
+- 순서에 이름을 붙인 모델 조합 가운데 하나를 고르고, 로컬 모델이 언제나 마지막 후보다 (계획, 미구현).
 
 ### 과금 방식(LlmBilling)
 
@@ -579,6 +580,7 @@ _Value Object_
 - `thinking`: `OMIT`, `ENABLED`, `DISABLED`
 - `OMIT`은 요청에 그 필드를 싣지 않는다.
 - 모든 모델 상수가 모든 값을 명시한다. 새 값이 생기면 컴파일이 누락을 잡는다.
+- 생각의 몫: 요청의 출력 상한을 정할 때 프롬프트의 `maxTokens`에 더하는 token 수. 생각하지 않는 모델은 0이다 (계획, 미구현).
 
 ### 프롬프트(LlmPrompt / StorySummaryPrompt / KeywordExpansionPrompt)
 
@@ -679,6 +681,8 @@ ai-service가 정의한 표준 LLM 실패 코드다. 각 상수가 `code`, `defa
 | `LLM_OUTPUT_TRUNCATED` | 200이지만 출력이 `max_tokens`에서 끊김(`finish_reason`이 `length`) | MODEL | true |
 | `LLM_NOT_PERMITTED` | 서킷·cooldown·hold가 호출 전에 막음 | NONE | true |
 | `LLM_UNKNOWN_ERROR` | 그 외 | PROVIDER | true |
+
+모델이 답하기를 거절한 응답의 코드를 따로 둔다. 책임은 INPUT이고 transient가 아니다 (계획, 미구현).
 
 ### LLM 실패 책임(LlmFailureAttribution)
 
