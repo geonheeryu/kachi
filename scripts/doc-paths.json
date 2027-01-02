@@ -8,6 +8,8 @@
     "*/README.md",
     "docs/*.md",
     "docs/decisions/*.md",
+    "specs/*/plan.md",
+    "specs/*/decisions.md",
     "experiments/**/*.md",
     "prompts/*.md",
     ".agents/*.md",
